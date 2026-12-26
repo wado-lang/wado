@@ -1,0 +1,600 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use LayerNormalizationGraph from "../LayerNormalization.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LayerNormalizationCase {
+}
+
+impl OperatorCase for LayerNormalizationCase {
+    fn oracle() -> String {
+        return #include_str("../LayerNormalization.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LayerNormalizationGraph::Model::new(LayerNormalizationGraph::Params::embedded(backend));
+        return Computed::floats(LayerNormalizationGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LayerNormalizationGraph::Params::embedded(cpu);
+        let output = LayerNormalizationGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LayerNormalizationLastGraph from "../LayerNormalizationLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LayerNormalizationLastCase {
+}
+
+impl OperatorCase for LayerNormalizationLastCase {
+    fn oracle() -> String {
+        return #include_str("../LayerNormalizationLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LayerNormalizationLastGraph::Model::new(LayerNormalizationLastGraph::Params::embedded(backend));
+        return Computed::floats(LayerNormalizationLastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LayerNormalizationLastGraph::Params::embedded(cpu);
+        let output = LayerNormalizationLastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormalizationGraph from "../RMSNormalization.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormalizationCase {
+}
+
+impl OperatorCase for RMSNormalizationCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormalization.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormalizationGraph::Model::new(RMSNormalizationGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormalizationGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormalizationGraph::Params::embedded(cpu);
+        let output = RMSNormalizationGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LayerNormalizationFrontGraph from "../LayerNormalizationFront.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LayerNormalizationFrontCase {
+}
+
+impl OperatorCase for LayerNormalizationFrontCase {
+    fn oracle() -> String {
+        return #include_str("../LayerNormalizationFront.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LayerNormalizationFrontGraph::Model::new(
+            LayerNormalizationFrontGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LayerNormalizationFrontGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LayerNormalizationFrontGraph::Params::embedded(cpu);
+        let output = LayerNormalizationFrontGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use RMSNormalizationFrontGraph from "../RMSNormalizationFront.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RMSNormalizationFrontCase {
+}
+
+impl OperatorCase for RMSNormalizationFrontCase {
+    fn oracle() -> String {
+        return #include_str("../RMSNormalizationFront.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RMSNormalizationFrontGraph::Model::new(RMSNormalizationFrontGraph::Params::embedded(backend));
+        return Computed::floats(RMSNormalizationFrontGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RMSNormalizationFrontGraph::Params::embedded(cpu);
+        let output = RMSNormalizationFrontGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use InstanceNormalizationGraph from "../InstanceNormalization.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct InstanceNormalizationCase {
+}
+
+impl OperatorCase for InstanceNormalizationCase {
+    fn oracle() -> String {
+        return #include_str("../InstanceNormalization.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = InstanceNormalizationGraph::Model::new(InstanceNormalizationGraph::Params::embedded(backend));
+        return Computed::floats(InstanceNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = InstanceNormalizationGraph::Params::embedded(cpu);
+        let output = InstanceNormalizationGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use InstanceNormalization1dGraph from "../InstanceNormalization1d.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct InstanceNormalization1dCase {
+}
+
+impl OperatorCase for InstanceNormalization1dCase {
+    fn oracle() -> String {
+        return #include_str("../InstanceNormalization1d.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = InstanceNormalization1dGraph::Model::new(
+            InstanceNormalization1dGraph::Params::embedded(backend),
+        );
+        return Computed::floats(InstanceNormalization1dGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = InstanceNormalization1dGraph::Params::embedded(cpu);
+        let output = InstanceNormalization1dGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupNormalizationGraph from "../GroupNormalization.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupNormalizationCase {
+}
+
+impl OperatorCase for GroupNormalizationCase {
+    fn oracle() -> String {
+        return #include_str("../GroupNormalization.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupNormalizationGraph::Model::new(GroupNormalizationGraph::Params::embedded(backend));
+        return Computed::floats(GroupNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupNormalizationGraph::Params::embedded(cpu);
+        let output = GroupNormalizationGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupNormalization1dGraph from "../GroupNormalization1d.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupNormalization1dCase {
+}
+
+impl OperatorCase for GroupNormalization1dCase {
+    fn oracle() -> String {
+        return #include_str("../GroupNormalization1d.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupNormalization1dGraph::Model::new(GroupNormalization1dGraph::Params::embedded(backend));
+        return Computed::floats(GroupNormalization1dGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupNormalization1dGraph::Params::embedded(cpu);
+        let output = GroupNormalization1dGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GroupNormalizationHalfGraph from "../GroupNormalizationHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GroupNormalizationHalfCase {
+}
+
+impl OperatorCase for GroupNormalizationHalfCase {
+    fn oracle() -> String {
+        return #include_str("../GroupNormalizationHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GroupNormalizationHalfGraph::Model::new(GroupNormalizationHalfGraph::Params::embedded(backend));
+        return Computed::floats(GroupNormalizationHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GroupNormalizationHalfGraph::Params::embedded(cpu);
+        let output = GroupNormalizationHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BatchNormalizationGraph from "../BatchNormalization.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BatchNormalizationCase {
+}
+
+impl OperatorCase for BatchNormalizationCase {
+    fn oracle() -> String {
+        return #include_str("../BatchNormalization.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BatchNormalizationGraph::Model::new(BatchNormalizationGraph::Params::embedded(backend));
+        return Computed::floats(BatchNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BatchNormalizationGraph::Params::embedded(cpu);
+        let output = BatchNormalizationGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BatchNormalizationMatrixGraph from "../BatchNormalizationMatrix.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BatchNormalizationMatrixCase {
+}
+
+impl OperatorCase for BatchNormalizationMatrixCase {
+    fn oracle() -> String {
+        return #include_str("../BatchNormalizationMatrix.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BatchNormalizationMatrixGraph::Model::new(BatchNormalizationMatrixGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(BatchNormalizationMatrixGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BatchNormalizationMatrixGraph::Params::embedded(cpu);
+        let output = BatchNormalizationMatrixGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BatchNormalizationVectorGraph from "../BatchNormalizationVector.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BatchNormalizationVectorCase {
+}
+
+impl OperatorCase for BatchNormalizationVectorCase {
+    fn oracle() -> String {
+        return #include_str("../BatchNormalizationVector.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BatchNormalizationVectorGraph::Model::new(BatchNormalizationVectorGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(BatchNormalizationVectorGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BatchNormalizationVectorGraph::Params::embedded(cpu);
+        let output = BatchNormalizationVectorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BatchNormalizationPerElementGraph from "../BatchNormalizationPerElement.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BatchNormalizationPerElementCase {
+}
+
+impl OperatorCase for BatchNormalizationPerElementCase {
+    fn oracle() -> String {
+        return #include_str("../BatchNormalizationPerElement.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BatchNormalizationPerElementGraph::Model::new(
+            BatchNormalizationPerElementGraph::Params::embedded(backend),
+        );
+        return Computed::floats(BatchNormalizationPerElementGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BatchNormalizationPerElementGraph::Params::embedded(cpu);
+        let output = BatchNormalizationPerElementGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BatchNormalization6Graph from "../BatchNormalization6.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BatchNormalization6Case {
+}
+
+impl OperatorCase for BatchNormalization6Case {
+    fn oracle() -> String {
+        return #include_str("../BatchNormalization6.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BatchNormalization6Graph::Model::new(BatchNormalization6Graph::Params::embedded(backend));
+        return Computed::floats(BatchNormalization6Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BatchNormalization6Graph::Params::embedded(cpu);
+        let output = BatchNormalization6Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LRNEvenGraph from "../LRNEven.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LRNEvenCase {
+}
+
+impl OperatorCase for LRNEvenCase {
+    fn oracle() -> String {
+        return #include_str("../LRNEven.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LRNEvenGraph::Model::new(LRNEvenGraph::Params::embedded(backend));
+        return Computed::floats(LRNEvenGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LRNEvenGraph::Params::embedded(cpu);
+        let output = LRNEvenGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LRNGraph from "../LRN.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LRNCase {
+}
+
+impl OperatorCase for LRNCase {
+    fn oracle() -> String {
+        return #include_str("../LRN.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LRNGraph::Model::new(LRNGraph::Params::embedded(backend));
+        return Computed::floats(LRNGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LRNGraph::Params::embedded(cpu);
+        let output = LRNGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LRNOfHalvesGraph from "../LRNOfHalves.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LRNOfHalvesCase {
+}
+
+impl OperatorCase for LRNOfHalvesCase {
+    fn oracle() -> String {
+        return #include_str("../LRNOfHalves.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LRNOfHalvesGraph::Model::new(LRNOfHalvesGraph::Params::embedded(backend));
+        return Computed::floats(LRNOfHalvesGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LRNOfHalvesGraph::Params::embedded(cpu);
+        let output = LRNOfHalvesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

@@ -1,0 +1,49 @@
+// A `_` among a trait's arguments is the call's to settle. What the one impl
+// that applies writes there does not, whatever that impl's shape.
+
+trait Tag<A> with () { fn tag() -> i32; }
+trait Marked with () {}
+trait Holder with () { type Item; }
+trait Src<A> with () {}
+
+struct Plain {}
+struct Wrap<T> { v: T }
+struct Boxed<T> { v: T }
+struct Held<T> { v: T }
+struct Fed<T> { v: T }
+struct M {}
+struct H {}
+
+impl Marked for M {}
+impl Holder for H { type Item = u8; }
+impl Src<u8> for H {}
+
+impl Tag<u8> for Plain { fn tag() -> i32 { return 1; } }
+impl<T> Tag<T> for Wrap<T> { fn tag() -> i32 { return 1; } }
+impl<T> Tag<List<T>> for Boxed<T> { fn tag() -> i32 { return 1; } }
+impl<A, T: Holder<Item = A>> Tag<A> for Held<T> { fn tag() -> i32 { return 1; } }
+impl<A, T: Src<A>> Tag<A> for Fed<T> { fn tag() -> i32 { return 1; } }
+impl<T: Marked> Tag<List<u8>> for T { fn tag() -> i32 { return 1; } }
+
+trait Whole<A> with () { fn whole() -> i32; }
+impl<T: Marked> Whole<T> for T { fn whole() -> i32 { return 1; } }
+
+fn plain() -> i32 { return Tag::<_, Self = Plain>::tag(); }
+fn wrap() -> i32 { return Tag::<_, Self = Wrap<u8>>::tag(); }
+fn boxed() -> i32 { return Tag::<_, Self = Boxed<u8>>::tag(); }
+fn boxed_nested() -> i32 { return Tag::<List<_>, Self = Boxed<u8>>::tag(); }
+fn held() -> i32 { return Tag::<_, Self = Held<H>>::tag(); }
+fn fed() -> i32 { return Tag::<_, Self = Fed<H>>::tag(); }
+fn blanket() -> i32 { return Tag::<_, Self = M>::tag(); }
+fn blanket_nested() -> i32 { return Tag::<List<_>, Self = M>::tag(); }
+fn whole() -> i32 { return Whole::<_, Self = M>::whole(); }
+
+export fn run() {
+    let _all = [plain(), wrap(), boxed(), boxed_nested(), held(), fed(), blanket(), blanket_nested(), whole()];
+}
+
+__DATA__
+{
+  "compile_error": "cannot infer type parameter `A` of trait `",
+  "compile_error_count": 9
+}

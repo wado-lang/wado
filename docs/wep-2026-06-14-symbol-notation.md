@@ -88,15 +88,14 @@ target module's import graph.
   build cache).
 - [ ] Name a reference and a function type. Alone among types they have no
   declaration to name them: a primitive, `()`, `!`, `Array<T>` and the tuple
-  family are all prelude declarations. So `MODULE` is `core:prelude` and
-  `SYMBOL` is the surface spelling — `core:prelude#&Point`,
-  `core:prelude#&mut Point`, `core:prelude#fn(i32) -> i32` — which is what
-  a type argument already does one level down (`core:prelude#List<String>`),
-  with the operator outermost. `TypeInfo::canonical_name` is the first
-  consumer ([Total Reflection](./wep-2026-09-05-total-reflection.md)) and
-  needs rendering alone; resolving one back has no `AstId` to land on and is
-  the open half. Nor is the rendering a key: `&Point` renders its pointee
-  bare, so two `Point` declarations collide in one string.
+  family are all prelude declarations. They render as their operator around
+  the notation of each type they hold (`&./geo.wado#Point`), as a type argument
+  does (`core:prelude/list.wado#List<./geo.wado#Point>`), and diagnostics
+  already print that. No module specifier starts with `&` or `fn(`, and a
+  nested module ends at its own `#`, so the rendering is unambiguous and is a
+  key. `TypeInfo::canonical_name` is the first consumer
+  ([Total Reflection](./wep-2026-09-05-total-reflection.md)); parsing one
+  back, which has no `AstId` to land on, is the open half.
 - [ ] Include doc-comment summaries in `hover` output.
 - [ ] `wado doc` anchors / type cross-links keyed by the notation.
 - [ ] Convert internal `name.rs` names back into this notation (so optimizer

@@ -1,0 +1,65 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/attention.wado";
+
+test "Attention over heads apart, packed and grouped" {
+    agrees_on_cpu::<cases::AttentionCase>();
+    agrees_on_cpu::<cases::AttentionPackedCase>();
+    agrees_on_cpu::<cases::AttentionGroupedCase>();
+    agrees_on_cpu::<cases::AttentionMultiQueryCase>();
+}
+
+test "Attention scales, caps and softens its scores as its attributes say" {
+    agrees_on_cpu::<cases::AttentionScaledCase>();
+    agrees_on_cpu::<cases::AttentionSoftcapCase>();
+    agrees_on_cpu::<cases::AttentionSoftmaxPrecisionCase>();
+}
+
+test "Attention over halves, which onnxruntime rounds at each step" {
+    agrees_on_cpu::<cases::AttentionF16Case>(2e-3);
+}
+
+test "Attention under a mask, a bias and a causal order" {
+    agrees_on_cpu::<cases::AttentionCausalCase>();
+    agrees_on_cpu::<cases::AttentionMaskCase>();
+    agrees_on_cpu::<cases::AttentionMaskCausalCase>();
+    agrees_on_cpu::<cases::AttentionBiasCase>();
+    agrees_on_cpu::<cases::AttentionShortMaskCase>();
+}
+
+test "Attention gives its scores at the stage its mode names" {
+    agrees_on_cpu::<cases::AttentionScoresRawCase>();
+    agrees_on_cpu::<cases::AttentionScoresCappedCase>();
+    agrees_on_cpu::<cases::AttentionScoresBiasedCase>();
+    agrees_on_cpu::<cases::AttentionScoresSoftmaxCase>();
+}
+
+test "Attention over a cache kept outside it" {
+    agrees_on_cpu::<cases::AttentionPaddedCase>();
+    agrees_on_cpu::<cases::AttentionPaddedCausalCase>();
+}
+
+test "Attention over a cache it extends" {
+    agrees_on_cpu::<cases::AttentionPastCase>();
+    agrees_on_cpu::<cases::AttentionPresentKeyCase>();
+    agrees_on_cpu::<cases::AttentionPresentValueCase>();
+}
+
+test "Attention over a sliding window" {
+    agrees_on_cpu::<cases::AttentionWindowCase>();
+    agrees_on_cpu::<cases::AttentionWindowLeftCase>();
+}
+
+test "RotaryEmbedding turns each pair by its position" {
+    agrees_on_cpu::<cases::RotaryEmbeddingCase>();
+    agrees_on_cpu::<cases::RotaryEmbeddingInterleavedCase>();
+    agrees_on_cpu::<cases::RotaryEmbeddingPlacedCase>();
+}
+
+test "RotaryEmbedding of packed heads and of part of each" {
+    agrees_on_cpu::<cases::RotaryEmbeddingPackedCase>();
+    agrees_on_cpu::<cases::RotaryEmbeddingPartialCase>();
+    agrees_on_cpu::<cases::RotaryEmbeddingPackedPartialCase>();
+}

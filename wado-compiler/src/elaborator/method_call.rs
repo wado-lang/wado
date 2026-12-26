@@ -29,7 +29,6 @@ use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
-use super::scope::BoundsOf;
 use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
@@ -702,23 +701,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // `T: Ord` gives `T` its `cmp`, and `type Seq: SerializeSeq` gives
         // `S::Seq` its `element`.
-        if method_info.is_none() {
-            let bounds = self.frame_bounds(BoundsOf::Type(base_type_id));
-            if !bounds.is_empty()
-                && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
-                    call_id,
-                    is_ref,
-                    &bounds,
-                    method_name,
-                    base_type_id,
-                    span,
-                    required_trait,
-                    ArgSource::Exprs(&mut probe),
-                )
-            {
-                trait_name = Some(found_trait);
-                method_info = Some(info);
-            }
+        if method_info.is_none()
+            && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
+                call_id,
+                is_ref,
+                method_name,
+                base_type_id,
+                span,
+                required_trait,
+                ArgSource::Exprs(&mut probe),
+            )
+        {
+            trait_name = Some(found_trait);
+            method_info = Some(info);
         }
 
         if method_info.is_none()
@@ -2470,25 +2465,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// `written`, the arguments `target` spells, as the block declaring `sig`
-    /// names its receiver: a newtype calling its base's static passes the
-    /// base's, which a re-shaping one (`type Wl<T> = Wrap<List<T>>`) does not
-    /// share with its own.
-    pub(super) fn args_at_callee(
-        &mut self,
-        target: TypeId,
-        written: &[TypeId],
-        sig: Option<&MethodSig>,
-    ) -> Vec<TypeId> {
-        if written.is_empty() || !self.applies_written_args(target) {
-            return written.to_vec();
-        }
-        let receiver = self.with_written_args(target, written, None);
-        self.tysys
-            .receiver_args_at_impl(Some(receiver), &[], sig.and_then(|s| s.declaring_impl))
-            .unwrap_or_else(|| written.to_vec())
-    }
-
     /// Whether `target` is a generic declaration applied to arguments, which
     /// [`Self::with_written_args`] can apply to others.
     pub(super) fn applies_written_args(&self, target: TypeId) -> bool {
@@ -2976,28 +2952,6 @@ impl TypeSystem {
                     .and_then(|sig| sig.method(method_name))
                     .is_some_and(|m| of_kind(m.sig.self_kind))
         })
-    }
-
-    /// A static-method receiver's key for impl / parameter lookups: newtypes
-    /// follow to the base, arrays to `core:array`.
-    pub(super) fn static_receiver_key(&self, target_type_id: TypeId) -> Option<ImplTargetKey> {
-        let table = self.type_table.borrow();
-        // A reference buckets by its kind, as an `impl … for &A` header does.
-        if let Some(kind) = RefKind::from_resolved(table.get(target_type_id)) {
-            return Some(ImplTargetKey::Ref(kind));
-        }
-        // Keyed on what a newtype wraps, not on itself: its impls are looked up
-        // on its base. A `flags` wraps nothing it inherits from.
-        let head = table.reflect_structure_head(target_type_id);
-        match table.get(head) {
-            ResolvedType::BuiltinArray(_) => {
-                Some(ImplTargetKey::Builtin(ARRAY_TYPE_NAME.to_string()))
-            }
-            ResolvedType::Unit => Some(ImplTargetKey::Builtin(UNIT_TYPE_NAME.to_string())),
-            _ => table
-                .nominal_def(head)
-                .map(|def| ImplTargetKey::of_decl(self.resolutions.defs(), def)),
-        }
     }
 
     /// The first row of a tuple `zip` whose layout differs from row zero's.

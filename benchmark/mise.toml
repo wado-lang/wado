@@ -11,9 +11,9 @@
 # neither is available.
 #
 # Three env vars pick an A/B arm without a second checkout. `WADO_BENCH_FLAGS`
-# is appended to every `wado compile` / `wado run` here, so a knob is swept
-# without rebuilding the compiler; `WADO_RUN_FLAGS` to every `wado run` and
-# `wado serve` alone, for a knob only the engine reads; `WADO_BIN` (see
+# is appended to every `wado run` here, so a knob is swept without rebuilding the
+# compiler; `WADO_RUN_FLAGS` to every `wado run` and to http-routing's
+# `wado serve`, for a knob the engine reads; `WADO_BIN` (see
 # `wado.sh`) names a prebuilt compiler to run instead of this tree's, which is
 # how a branch is measured against the `mise run benchmark-baseline` build of
 # `origin/main`.
@@ -26,10 +26,12 @@
 # the native rows beside them run without a sandbox to guard.
 #
 # Every row runs at the 256 MiB default GC heap. Each benchmark's task times
-# Wado twice, with and without the recorded profile (`wado_rows` in `wado.sh`).
+# Wado twice, with a profile it records first and without one (`wado_rows` in
+# `wado.sh`).
 #
-# `row`, `wado_row` and `wado_rows` name each row and append its records to the
-# run's results file, which `tools/` reads; the README's table names them.
+# `row`, `wado_row`, `pgo_row` and `wado_rows` name each row and append its
+# records to the run's results file, which `tools/` reads; the README's table
+# names them.
 
 [settings]
 lockfile = true
@@ -63,9 +65,6 @@ run = """
 set -e
 source ./wado.sh
 
-echo "=== Compiling Wado benchmark ==="
-wado compile -O2 $WADO_BENCH_FLAGS -o mandelbrot/mandelbrot.wasm mandelbrot/mandelbrot.wado
-
 echo "=== Compiling C benchmark ==="
 cc -O3 -ffp-contract=off -o mandelbrot/mandelbrot_c mandelbrot/mandelbrot.c
 
@@ -81,9 +80,6 @@ run = """
 #!/usr/bin/env bash
 set -e
 source ./wado.sh
-
-echo "=== Compiling Wado benchmark ==="
-wado compile -O2 $WADO_BENCH_FLAGS -o sieve/sieve.wasm sieve/sieve.wado
 
 echo "=== Compiling C benchmark ==="
 cc -O3 -o sieve/sieve_c sieve/sieve.c
@@ -286,6 +282,13 @@ npm install --prefix $dir --silent --no-audit --no-fund
 row "tree-sitter (Rust native)" $dir/target/release/tree_sitter_html_bench
 row "JavaScript highlighters (Node.js)" node $dir/highlighters.js
 
+# The package is released, so its profile is committed, and the one `WADO_BIN`
+# records must not replace it.
+profile=../package-gale-highlight-html/pgo/default.pgo
+committed=$(mktemp)
+cp $profile "$committed"
+trap 'cp "$committed" $profile; rm "$committed"' EXIT
+
 wado_rows "Gale (Wado)" $dir/gale_html.wado
 """
 
@@ -381,7 +384,7 @@ while IFS='|' read -r f impl; do
         done
         [ -n "$keep" ] || continue
     fi
-    wado_row "$impl" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$f" </dev/null
+    pgo_row "$impl" "$f" </dev/null
 done <<<"$ROWS"
 """
 
@@ -396,9 +399,10 @@ wado run tools/update_readme.wado -- "$@"
 [tasks.clean]
 description = "Clean benchmark artifacts"
 run = """
-rm -f mandelbrot/*.wasm sieve/*.wasm zlib/zlib_c.wasm
+rm -f zlib/zlib_c.wasm
 rm -f mandelbrot/mandelbrot_c sieve/sieve_c
 rm -f fts/fts_c fts/fts_rs microgpt/microgpt_rs
+rm -rf */pgo
 rm -rf zlib/target json_twitter/target json_canada/target json_catalog/target cbor/target syntax_highlight/target
 rm -rf cbor/node_modules cbor/package-lock.json
 rm -rf syntax_highlight/node_modules syntax_highlight/package-lock.json

@@ -448,15 +448,15 @@ fn "./cm_callback_returns_value.wado/$template_segment$./cm_callback_returns_val
 }
 
 fn "./cm_callback_returns_value.wado/$cm_binding__example:demo/walker#filter"(self, filter) with Walker {
-    return "wasi/$example:demo/walker#filter"(self, filter);
+    return "$host_call/wasi/$example:demo/walker#filter"(self, filter);
 }
 
 fn "./cm_callback_returns_value.wado/$cm_binding__example:demo/walker#double"(self, f) with Walker {
-    return "wasi/$example:demo/walker#double"(self, f);
+    return "$host_call/wasi/$example:demo/walker#double"(self, f);
 }
 
 fn "./cm_callback_returns_value.wado/$cm_binding__example:demo/walker#pick"(self, f) with Walker {
-    return "wasi/$example:demo/walker#pick"(self, f);
+    return "$host_call/wasi/$example:demo/walker#pick"(self, f);
 }
 
 fn "./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
@@ -1180,7 +1180,7 @@ fn "./cm_callback_returns_value.wado/./cm_callback_returns_value.wado/$Closure_5
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1266,7 +1266,62 @@ fn "closure/./cm_callback_returns_value.wado/$closure_inspect_wrapper_5"($env, $
     "./cm_callback_returns_value.wado/./cm_callback_returns_value.wado/$Closure_5^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
 }
 
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./cm_callback_returns_value.wado//$Dispatch_./cm_callback_returns_value.wado/Walker";
+    saved0 = global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker;
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = saved0;
+    return p0;
+}
+
+fn "$host_call/wasi/$example:demo/walker#filter"(p0, p1) {
+    let saved0: ref null "./cm_callback_returns_value.wado//$Dispatch_./cm_callback_returns_value.wado/Walker";
+    let result: i32;
+    saved0 = global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker;
+    result = "wasi/$example:demo/walker#filter"(p0, p1);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = saved0;
+    return result;
+}
+
+fn "$host_call/wasi/$example:demo/walker#double"(p0, p1) {
+    let saved0: ref null "./cm_callback_returns_value.wado//$Dispatch_./cm_callback_returns_value.wado/Walker";
+    let result: i32;
+    saved0 = global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker;
+    result = "wasi/$example:demo/walker#double"(p0, p1);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = saved0;
+    return result;
+}
+
+fn "$host_call/wasi/$example:demo/walker#pick"(p0, p1) {
+    let saved0: ref null "./cm_callback_returns_value.wado//$Dispatch_./cm_callback_returns_value.wado/Walker";
+    let result: i32;
+    saved0 = global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker;
+    result = "wasi/$example:demo/walker#pick"(p0, p1);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = saved0;
+    return result;
+}
+
+fn "$callback/./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16"(p0, p1) {
+    let result: u16;
+    result = "./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16"(p0, p1);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = ref.null none;
+    return result;
+}
+
+fn "$callback/./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32"(p0, p1) {
+    p1 = "./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32"(p0, p1);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = ref.null none;
+    return p1;
+}
+
+fn "$callback/./cm_callback_returns_value.wado/$cm_callback__call-to-handle"(p0) {
+    p0 = "./cm_callback_returns_value.wado/$cm_callback__call-to-handle"(p0);
+    global:./cm_callback_returns_value.wado::$effect_./cm_callback_returns_value.wado/Walker = ref.null none;
+    return p0;
+}
+
 export fn "./cm_callback_returns_value.wado/$cm_export__run" as "run"
-export fn "./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16" as "$cm_callback__call-handle-to-u16"
-export fn "./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32" as "$cm_callback__call-i32-to-i32"
-export fn "./cm_callback_returns_value.wado/$cm_callback__call-to-handle" as "$cm_callback__call-to-handle"
+export fn "$callback/./cm_callback_returns_value.wado/$cm_callback__call-handle-to-u16" as "$cm_callback__call-handle-to-u16"
+export fn "$callback/./cm_callback_returns_value.wado/$cm_callback__call-i32-to-i32" as "$cm_callback__call-i32-to-i32"
+export fn "$callback/./cm_callback_returns_value.wado/$cm_callback__call-to-handle" as "$cm_callback__call-to-handle"

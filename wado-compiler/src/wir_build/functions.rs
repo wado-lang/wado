@@ -9,7 +9,7 @@ use crate::nir::{FuncRef, NirFunction, NirUnaryOp};
 use crate::nir_arena::{Body, ExprKind, Operand};
 use crate::nir_value_graph::ValueKind;
 use crate::primitive::PrimitiveType;
-use crate::tir::ResolvedType;
+use crate::tir::{DeclarationLookup, ResolvedType};
 use crate::type_table::TypeTable;
 use crate::wir::{
     WirFunction, WirGlobal, WirImport, WirImportDesc, WirInstr, WirMeta, WirName, WirType,
@@ -116,6 +116,17 @@ fn register_imports(ctx: &mut WirContext<'_>) {
         if import.namespace == "wasi"
             && let Some(intrinsic) = CanonicalIntrinsic::from_import_name(&import.canonical_name)
         {
+            let declaration = DeclarationLookup {
+                module_source: &import.module_source,
+                name: &import.func_name,
+                generic_name: None,
+            };
+            assert_eq!(
+                intrinsic.suspends(),
+                ctx.package.builtin_declarations.may_suspend(declaration),
+                "`{}` and its declaration disagree on whether it suspends",
+                import.canonical_name
+            );
             ctx.needed_canonicals.insert(intrinsic, func_id.clone());
         }
 

@@ -986,7 +986,7 @@ fn run_optimization_passes(
                 // A callee that lost callers may now take what it could not
                 // while they called it: a constant every caller passes, a
                 // parameter none reads, inlining into its only caller.
-                for callee in remove_unreachable_functions(p, &reachable) {
+                for callee in remove_unreachable_functions(p, &reachable.all) {
                     gate.mark_changed(callee);
                 }
                 false
@@ -1266,9 +1266,9 @@ fn settle_after_loop(
     // binding locals.
     run_pass("nir/const_object_globalization", project, profiler, |p| {
         let mut reachability = ReachabilityCache::default();
-        let live =
+        let reachable =
             dce::reachable_function_positions(p, descriptor_cache, &mut reachability, exec, []);
-        globalize_const_objects(p, &live, exec)
+        globalize_const_objects(p, &reachable.entries, exec)
     });
     // Clean up after globalization: fold the `global:X.used` length reads it
     // exposes (recovered via `const_folding`'s `GlobalFieldEnv`) and prune the

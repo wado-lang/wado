@@ -6,9 +6,10 @@
 //! definition on, or does not run, is marked `exact`, and the definition,
 //! computed here, writes its output instead.
 //!
-//! It also writes the Wado that runs the cases: operators/cases.wado, which
-//! every backend's tests read, and the tests of each `Device`. `CpuBackend`'s are
-//! `operators_test.wado`, written by hand.
+//! It also writes the Wado that runs the cases of each `Family`:
+//! operators/cases/<family>.wado, which every backend's tests read, and the
+//! tests of each `Device`. `CpuBackend`'s are operators/<family>_test.wado,
+//! written by hand.
 //!
 //!   mise run loam-oracle-operators
 
@@ -37,9 +38,10 @@ mod signal;
 mod window;
 
 use std::fmt::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use half::f16;
+use loam_oracle::generated::Generated;
 use loam_oracle::model::{
     Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, INT64, Node, UINT8, f32_tensor,
     model_proto, node, tensor_attr, tensor_proto, value_info,
@@ -185,8 +187,7 @@ struct Spec {
     budget: Option<&'static str>,
 }
 
-/// A backend whose tests this writes. `CpuBackend`'s are written by hand, in
-/// `operators_test.wado`.
+/// A backend whose tests this writes. `CpuBackend`'s are written by hand.
 #[derive(Clone, Copy)]
 enum Device {
     Pjrt,
@@ -1411,11 +1412,70 @@ fn without(mut c: Spec, names: &[&str]) -> Spec {
     c
 }
 
-#[allow(clippy::too_many_lines)]
-fn cases() -> Vec<(String, Spec)> {
-    let mut cases: Vec<(String, Spec)> = Vec::new();
-    let mut add = |name: &str, spec: Spec| cases.push((name.to_string(), spec));
+/// The cases of operators of one kind, which one test file of each backend runs.
+/// The memory a file takes to compile grows faster than its cases do: 2 GiB at
+/// 150 of them, and 4 at 300. So a family holds `MOST` at the most.
+struct Family {
+    name: &'static str,
+    cases: Vec<(String, Spec)>,
+}
 
+impl Family {
+    const MOST: usize = 150;
+
+    fn new(name: &'static str, write: impl Fn(&mut dyn FnMut(&str, Spec))) -> Family {
+        let mut cases = Vec::new();
+        write(&mut |name, spec| cases.push((name.to_string(), spec)));
+        assert!(
+            cases.len() <= Family::MOST,
+            "{name}: {} cases are more than one test file compiles, so split it",
+            cases.len()
+        );
+        Family { name, cases }
+    }
+}
+
+fn families() -> Vec<Family> {
+    vec![
+        Family::new("algebra", |mut add| algebra::cases(&mut add)),
+        Family::new("arithmetic", |mut add| {
+            arithmetic(&mut add);
+            activations(&mut add);
+        }),
+        Family::new("attention", |mut add| attention::cases(&mut add)),
+        Family::new("contrib", |mut add| contrib::cases(&mut add)),
+        Family::new("core", |mut add| core(&mut add)),
+        Family::new("image", |mut add| {
+            image::cases(&mut add);
+            region::cases(&mut add);
+        }),
+        Family::new("language", |mut add| language(&mut add)),
+        Family::new("layout", |mut add| {
+            layouts(&mut add);
+            layout::cases(&mut add);
+            indexing::cases(&mut add);
+        }),
+        Family::new("logic", |mut add| logic(&mut add)),
+        Family::new("normalization", |mut add| {
+            layer_normalizations(&mut add);
+            channel_normalizations(&mut add);
+            normalization::cases(&mut add);
+        }),
+        Family::new("quantization", |mut add| {
+            quantization::cases(&mut add);
+            contrib_quantization::cases(&mut add);
+        }),
+        Family::new("reduction", |mut add| {
+            reductions(&mut add);
+            reduction::cases(&mut add);
+        }),
+        Family::new("signal", |mut add| signal::cases(&mut add)),
+        Family::new("window", |mut add| window::cases(&mut add)),
+    ]
+}
+
+#[allow(clippy::too_many_lines)]
+fn arithmetic(add: &mut impl FnMut(&str, Spec)) {
     add("AddSame", binary("Add", &[2, 3], &[2, 3]));
     add("AddSuffix", binary("Add", &[2, 3], &[3]));
     add("AddPrefix", binary("Add", &[3], &[2, 3]));
@@ -1663,7 +1723,12 @@ fn cases() -> Vec<(String, Spec)> {
             &["L", "H"],
         ),
     );
+}
 
+/// The operators Loam computes with an operation of its own, and those that
+/// come to one.
+#[allow(clippy::too_many_lines)]
+fn core(add: &mut impl FnMut(&str, Spec)) {
     add("MatMul", binary("MatMul", &[2, 3], &[3, 4]));
     add("MatMulBatched", binary("MatMul", &[2, 2, 3], &[2, 3, 4]));
     add("MatMulShared", binary("MatMul", &[2, 2, 3], &[3, 4]));
@@ -2346,7 +2411,11 @@ fn cases() -> Vec<(String, Spec)> {
     add("ExpandRank", expand(&[3], &[2, 1, 3]));
     // The target's 1 keeps the operand's extent, since Expand broadcasts both ways.
     add("ExpandBothWays", expand(&[2, 1], &[1, 3]));
+}
 
+/// The operators onnxruntime's builder of generative models writes.
+#[allow(clippy::too_many_lines)]
+fn language(add: &mut impl FnMut(&str, Spec)) {
     let g = |s: i64, past: i64, heads: i64, kv: i64| Gqa {
         s,
         past,
@@ -2547,10 +2616,12 @@ fn cases() -> Vec<(String, Spec)> {
             &["bits", "block_size"],
         ),
     );
+}
 
-    // Operators Loam reads as decompositions, each at every opset version whose
-    // form differs, and an attribute on each side of where the decomposition
-    // takes the other branch.
+/// Each at every opset version whose form differs, and an attribute on each side
+/// of where the decomposition takes the other branch.
+#[allow(clippy::too_many_lines)]
+fn activations(add: &mut impl FnMut(&str, Spec)) {
     let unary = |op: &str, opset: i64, attrs: &[(&str, Attr)]| unary(op, attrs).opset(opset);
     add("LeakyRelu", unary("LeakyRelu", 16, &[]));
     add(
@@ -2684,6 +2755,10 @@ fn cases() -> Vec<(String, Spec)> {
     add("SumOfThree", of_three("Sum"));
     add("SumOfOne", unary("Sum", 13, &[]));
     add("MeanOfThree", of_three("Mean"));
+    gated_units(add);
+}
+
+fn layer_normalizations(add: &mut impl FnMut(&str, Spec)) {
     // A [2, 3, 4] operand normalized over its axes from `axis`, the last where
     // it is left out, which the scale's dims and the shift's, where `shifted`,
     // are those of.
@@ -2721,6 +2796,10 @@ fn cases() -> Vec<(String, Spec)> {
         "RMSNormalizationFront",
         normalization("RMSNormalization", Some(2), false, &[]),
     );
+}
+
+#[allow(clippy::too_many_lines)]
+fn logic(add: &mut impl FnMut(&str, Spec)) {
     // A comparison of A and B. `halves` gives A and B the same leading
     // elements, so each direction meets equals.
     let compared = |op: &str, a: T, b: T| {
@@ -2958,12 +3037,19 @@ fn cases() -> Vec<(String, Spec)> {
             &[("detect_negative", i(0)), ("detect_positive", i(0))],
         ),
     );
+}
 
-    // An operator reducing its one operand A. A composite reduction names its
-    // axes as an attribute before opset 18 and as an operand from it.
-    let reduction = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
-        Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
-    };
+/// `op` of opset `opset` over its one operand A.
+fn over_one(op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]) -> Spec {
+    Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
+}
+
+/// A composite reduction names its axes as an attribute before opset 18 and as
+/// an operand from it.
+#[allow(clippy::too_many_lines)]
+fn reductions(add: &mut impl FnMut(&str, Spec)) {
+    let reduction = over_one;
+    let inf = f64::INFINITY;
     // The same, along the axes its operand X names.
     let by_operand = |op: &str, opset: i64, a: T, axes: &[i64], attrs: &[(&str, Attr)]| {
         Spec::new(&[("A", a)], one(op, &["A", "X"], attrs))
@@ -3314,7 +3400,9 @@ fn cases() -> Vec<(String, Spec)> {
             &[("p", i(1)), ("axis", i(1))],
         ),
     );
+}
 
+fn channel_normalizations(add: &mut impl FnMut(&str, Spec)) {
     // Four channels, each with its own scale and shift.
     let channels = [
         ("C", floats(&[4], &[1.0, -0.5, 2.0, 0.25])),
@@ -3408,7 +3496,10 @@ fn cases() -> Vec<(String, Spec)> {
         ..Oracle::default()
     });
     add("BatchNormalization6", tested_6);
+}
 
+fn gated_units(add: &mut impl FnMut(&str, Spec)) {
+    let inf = f64::INFINITY;
     // onnxruntime has no kernel for either, so it runs the function each
     // specification gives: the gate's activation, times the value.
     let gated = |op: &str, opset: i64, gate: (&str, i64), attrs: &[(&str, Attr)]| {
@@ -3468,15 +3559,18 @@ fn cases() -> Vec<(String, Spec)> {
             .exact(near_zero_exact),
         );
     }
+}
 
+#[allow(clippy::too_many_lines)]
+fn layouts(add: &mut impl FnMut(&str, Spec)) {
     let blocks = |block: i64| ("blocksize", i(block));
     add(
         "DepthToSpace",
-        reduction("DepthToSpace", 1, float(&[2, 8, 2, 3]), &[blocks(2)]),
+        over_one("DepthToSpace", 1, float(&[2, 8, 2, 3]), &[blocks(2)]),
     );
     add(
         "DepthToSpaceColumnFirst",
-        reduction(
+        over_one(
             "DepthToSpace",
             13,
             float(&[2, 8, 2, 3]),
@@ -3485,7 +3579,7 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add(
         "SpaceToDepth",
-        reduction("SpaceToDepth", 13, float(&[2, 2, 4, 6]), &[blocks(2)]),
+        over_one("SpaceToDepth", 13, float(&[2, 2, 4, 6]), &[blocks(2)]),
     );
     // `DepthToSpace` in the same mode undoes it.
     add(
@@ -3520,7 +3614,7 @@ fn cases() -> Vec<(String, Spec)> {
     let mode = |name: &str| ("mode", s(name));
     add(
         "PadByAttributes",
-        reduction(
+        over_one(
             "Pad",
             2,
             float(&[2, 3]),
@@ -3598,22 +3692,6 @@ fn cases() -> Vec<(String, Spec)> {
         ..Oracle::default()
     });
     add("TileAlongAxis", along);
-
-    algebra::cases(&mut add);
-    attention::cases(&mut add);
-    contrib::cases(&mut add);
-    contrib_quantization::cases(&mut add);
-    image::cases(&mut add);
-    indexing::cases(&mut add);
-    layout::cases(&mut add);
-    normalization::cases(&mut add);
-    quantization::cases(&mut add);
-    reduction::cases(&mut add);
-    region::cases(&mut add);
-    signal::cases(&mut add);
-    window::cases(&mut add);
-
-    cases
 }
 
 /// The line of the .txt that states a tensor: its element type, its dims and
@@ -3750,9 +3828,9 @@ fn run(environment: &Environment, bytes: &[u8], feeds: Vec<(String, DynValue)>) 
     }
 }
 
-fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
+fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &Spec) {
     let written = model(name, c, &c.nodes, &c.inits, c.opset, c.out);
-    std::fs::write(dir.join(format!("{name}.onnx")), &written).expect("the model must be writable");
+    files.write(&format!("{name}.onnx"), &written);
     let mut lines = String::new();
     let mut feeds = Vec::new();
     let mut given = c.inits.clone();
@@ -3786,8 +3864,7 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
         run(environment, &written, feeds)
     };
     write_line(&mut lines, "output", c.out, &y.dims, &y.data);
-    std::fs::write(dir.join(format!("{name}.txt")), lines)
-        .expect("the expectations must be writable");
+    files.write(&format!("{name}.txt"), lines);
 }
 
 fn main() {
@@ -3797,39 +3874,41 @@ fn main() {
             .expect("usage: operators <conformance directory>"),
     );
     let dir = here.join("operators");
-    std::fs::create_dir_all(&dir).expect("the operators directory must be writable");
+    let mut modules = Generated::new(dir.join("cases"));
+    let mut files = Generated::new(dir);
     let environment = onnxruntime();
-    let cases = cases();
-    for (name, c) in &cases {
-        write_case(&environment, &dir, name, c);
+    for family in families() {
+        for (name, c) in &family.cases {
+            write_case(&environment, &mut files, name, c);
+        }
+        let name = family.name;
+        modules.write(&format!("{name}.wado"), cases_module(&family));
+        for device in [Device::Pjrt, Device::WebGpu] {
+            files.write(
+                &format!("{name}_{}_test.wado", device.name()),
+                device_tests(device, &family),
+            );
+        }
     }
-    let write = |path: PathBuf, text: String| {
-        std::fs::write(path, text).expect("the conformance tests must be writable");
-    };
-    write(dir.join("cases.wado"), cases_module(&cases));
-    for device in [Device::Pjrt, Device::WebGpu] {
-        write(
-            here.join(format!("operators_{}_test.wado", device.name())),
-            device_tests(device, &cases),
-        );
-    }
+    modules.finish();
+    files.finish();
 }
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
 
-/// `operators/cases.wado`: each case as an `OperatorCase`. Every model is a
+/// The module of `family`: each case as an `OperatorCase`. Every model is a
 /// `use` of one module, so a test file compiles Loam's runtime once for them
 /// all.
-fn cases_module(cases: &[(String, Spec)]) -> String {
+fn cases_module(family: &Family) -> String {
     let mut out = format!(
-        "{GENERATED}//! Each case the oracle wrote, over the module Loam generates from its model.
+        "{GENERATED}//! Each case of the family, over the module Loam generates from its model.
 
 use {{ Backend, Budget, CpuBackend, Holds }} from \"wado-lang:loam\";
-use {{ QMOE_LAYERS_EXPERT_BYTES }} from \"../oracle.wado\";
-use {{ Computed, Inputs, OperatorCase }} from \"../operator_case.wado\";
+use {{ QMOE_LAYERS_EXPERT_BYTES }} from \"../../oracle.wado\";
+use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
 "
     );
-    for (name, c) in cases {
+    for (name, c) in &family.cases {
         let mut inputs = String::new();
         let mut uploaded = String::new();
         for (at, (_, t)) in c.inputs.iter().enumerate() {
@@ -3846,13 +3925,13 @@ use {{ Computed, Inputs, OperatorCase }} from \"../operator_case.wado\";
         write!(
             out,
             "
-use {name}Graph from \"./{name}.onnx\" with {{ type: \"onnx\", generator: {{ module: \"wado-lang:loam\" }} }};
+use {name}Graph from \"../{name}.onnx\" with {{ type: \"onnx\", generator: {{ module: \"wado-lang:loam\" }} }};
 
 pub struct {name}Case {{}}
 
 impl OperatorCase for {name}Case {{
     fn oracle() -> String {{
-        return #include_str(\"./{name}.txt\");
+        return #include_str(\"../{name}.txt\");
     }}
 
     fn exact() -> bool {{
@@ -3888,20 +3967,21 @@ fn held_as(ty: i32) -> &'static str {
     }
 }
 
-/// The tests that hold `device` to every case its specification settles, which
-/// `wado test --on` runs.
-fn device_tests(device: Device, cases: &[(String, Spec)]) -> String {
+/// The tests that hold `device` to every case of `family` its specification
+/// settles, which `wado test --on` runs.
+fn device_tests(device: Device, family: &Family) -> String {
     let device_name = device.name();
+    let kind = family.name;
     let mut out = format!(
-        "{GENERATED}//! Each operator case the device's specification settles, against onnxruntime:
+        "{GENERATED}//! Each case of the family the device's specification settles, against onnxruntime:
 //!
-//!     wado test -O0 --on \"wado run-{device_name}\" package-loam/tests/conformance/operators_{device_name}_test.wado
+//!     wado test -O0 --on \"wado run-{device_name}\" package-loam/tests/conformance/operators/{kind}_{device_name}_test.wado
 
-use {{ agrees_on_{device_name} }} from \"./operator_case.wado\";
-use cases from \"./operators/cases.wado\";
+use {{ agrees_on_{device_name} }} from \"../operator_case.wado\";
+use cases from \"./cases/{kind}.wado\";
 "
     );
-    for (name, c) in cases.iter().filter(|(_, c)| c.settled_on(device)) {
+    for (name, c) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         let tolerance = match (c.tolerance_on(device), c.drift_on(device)) {
             (None, None) => String::new(),
             (Some(t), None) => format!("{t:e}"),
