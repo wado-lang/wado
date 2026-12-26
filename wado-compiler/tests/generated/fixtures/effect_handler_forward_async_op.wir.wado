@@ -2481,7 +2481,7 @@ fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) w
         unreachable;
     }; set_4.value);
     packed = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
+    drop("$suspend/wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
         unreachable;
     }; set_4.value, packed));
     self_44 = builtin::load_i32(packed + 4);
@@ -2702,7 +2702,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
             $mv$$local_14$1;
         } else {
             "wasi/waitable-join"(returned, 0);
-            if local.tee returned("wasi/subtask-cancel"(if @unlikely(ref.is_null(subtask.backing) == 0) {
+            if local.tee returned("$suspend/wasi/subtask-cancel"(if @unlikely(ref.is_null(subtask.backing) == 0) {
                 unreachable;
             }; subtask.value)) == 0 -> "core:prelude/async.wado//enum:CallState" {
                 0;
@@ -3235,7 +3235,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -3255,7 +3255,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[
     $licm_arith_10 = self.value;
     b474: block {
         l475: loop {
-            break_if b474 (if ref.test "core:prelude/async.wado//ReadyEvent::Call"(local.tee $mv_event_1(multivalue_bind [$mv_event_1] = "core:rt/cm_wait_event"("wasi/waitable-set-wait"($licm_arith_10, local.tee out_ptr("mem/realloc"(0, 0, 4, 8))), out_ptr); $mv_event_1)) -> bool {
+            break_if b474 (if ref.test "core:prelude/async.wado//ReadyEvent::Call"(local.tee $mv_event_1(multivalue_bind [$mv_event_1] = "core:rt/cm_wait_event"("$suspend/wasi/waitable-set-wait"($licm_arith_10, local.tee out_ptr("mem/realloc"(0, 0, 4, 8))), out_ptr); $mv_event_1)) -> bool {
                 (0 | (local.tee out_ptr(ref.cast "core:prelude/async.wado//ReadyEvent::Call"($mv_event_1).payload_0) == 0)) | (out_ptr == 1);
             } else {
                 0;
@@ -3370,6 +3370,24 @@ fn "closure/./effect_handler_forward_async_op.wado/$closure_wrapper_2"($env, $p_
 
 fn "closure/./effect_handler_forward_async_op.wado/$closure_wrapper_3"($env, $p_0) {
     return "./effect_handler_forward_async_op.wado/./effect_handler_forward_async_op.wado/$Closure_3::$call$dae[self]"($p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_handler_forward_async_op.wado//$Dispatch_wasi:http/client.wado/Client";
+    saved0 = global:./effect_handler_forward_async_op.wado::$effect_wasi:http/client.wado/Client;
+    global:./effect_handler_forward_async_op.wado::$effect_wasi:http/client.wado/Client = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_handler_forward_async_op.wado::$effect_wasi:http/client.wado/Client = saved0;
+    return p0;
+}
+
+fn "$suspend/wasi/subtask-cancel"(p0) {
+    let saved0: ref null "./effect_handler_forward_async_op.wado//$Dispatch_wasi:http/client.wado/Client";
+    saved0 = global:./effect_handler_forward_async_op.wado::$effect_wasi:http/client.wado/Client;
+    global:./effect_handler_forward_async_op.wado::$effect_wasi:http/client.wado/Client = ref.null none;
+    p0 = "wasi/subtask-cancel"(p0);
+    global:./effect_handler_forward_async_op.wado::$effect_wasi:http/client.wado/Client = saved0;
+    return p0;
 }
 
 export fn "./effect_handler_forward_async_op.wado/$cm_export__handle" as "handle"

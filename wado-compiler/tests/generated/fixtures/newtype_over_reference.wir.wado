@@ -3445,7 +3445,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./newtype_o
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -3759,6 +3759,19 @@ fn "closure/./newtype_over_reference.wado/$closure_wrapper_7"($env) {
 fn "closure/./newtype_over_reference.wado/$closure_inspect_wrapper_7"($env, $formatter) {
     let $typed_formatter: ref "core:prelude/format.wado//Formatter";
     "./newtype_over_reference.wado/./newtype_over_reference.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./newtype_over_reference.wado//$Dispatch_./newtype_over_reference.wado/Tally";
+    let saved1: ref null "./newtype_over_reference.wado//$Dispatch_./newtype_over_reference.wado/Steps";
+    saved0 = global:./newtype_over_reference.wado::$effect_./newtype_over_reference.wado/Tally;
+    global:./newtype_over_reference.wado::$effect_./newtype_over_reference.wado/Tally = ref.null none;
+    saved1 = global:./newtype_over_reference.wado::$effect_./newtype_over_reference.wado/Steps;
+    global:./newtype_over_reference.wado::$effect_./newtype_over_reference.wado/Steps = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./newtype_over_reference.wado::$effect_./newtype_over_reference.wado/Tally = saved0;
+    global:./newtype_over_reference.wado::$effect_./newtype_over_reference.wado/Steps = saved1;
+    return p0;
 }
 
 export fn "./newtype_over_reference.wado/$cm_export__$test_0_a_reference_to_a_newtype_over_a_reference_reads_through_both" as "$test_0_a_reference_to_a_newtype_over_a_reference_reads_through_both"

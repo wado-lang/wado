@@ -745,7 +745,7 @@ fn "./default_arg_declared_in_trait_and_interface.wado/./default_arg_declared_in
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -782,6 +782,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 
 fn "closure/./default_arg_declared_in_trait_and_interface.wado/$closure_wrapper_0"($env, $p_0) {
     return "./default_arg_declared_in_trait_and_interface.wado/./default_arg_declared_in_trait_and_interface.wado/$Closure_0::$call"(ref.cast "./default_arg_declared_in_trait_and_interface.wado//$Closure_0"($env), $p_0);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./default_arg_declared_in_trait_and_interface.wado//$Dispatch_./default_arg_declared_in_trait_and_interface.wado/Tally";
+    saved0 = global:./default_arg_declared_in_trait_and_interface.wado::$effect_./default_arg_declared_in_trait_and_interface.wado/Tally;
+    global:./default_arg_declared_in_trait_and_interface.wado::$effect_./default_arg_declared_in_trait_and_interface.wado/Tally = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./default_arg_declared_in_trait_and_interface.wado::$effect_./default_arg_declared_in_trait_and_interface.wado/Tally = saved0;
+    return p0;
 }
 
 export fn "./default_arg_declared_in_trait_and_interface.wado/$cm_export__$test_0_defaults_declared_on_a_trait_and_an_interface" as "$test_0_defaults_declared_on_a_trait_and_an_interface"

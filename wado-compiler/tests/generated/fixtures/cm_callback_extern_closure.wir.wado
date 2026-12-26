@@ -255,11 +255,11 @@ fn "./cm_callback_extern_closure.wado/$template_segment$./cm_callback_extern_clo
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#listen"(self, listener) with Target {
-    "wasi/$example:demo/target#listen"(self, listener);
+    "$host_call/wasi/$example:demo/target#listen"(self, listener);
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_binding__example:demo/target#tick"(self, listener) with Target {
-    "wasi/$example:demo/target#tick"(self, listener);
+    "$host_call/wasi/$example:demo/target#tick"(self, listener);
 }
 
 fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(closure, a0) {
@@ -782,7 +782,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./cm_callba
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -825,6 +825,39 @@ fn "closure/./cm_callback_extern_closure.wado/$closure_wrapper_3"($env, $p_0) {
     "./cm_callback_extern_closure.wado/./cm_callback_extern_closure.wado/$Closure_3::$call"(ref.cast "./cm_callback_extern_closure.wado//$Closure_3"($env), $p_0);
 }
 
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    saved0 = global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target;
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = saved0;
+    return p0;
+}
+
+fn "$host_call/wasi/$example:demo/target#listen"(p0, p1) {
+    let saved0: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    saved0 = global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target;
+    "wasi/$example:demo/target#listen"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = saved0;
+}
+
+fn "$host_call/wasi/$example:demo/target#tick"(p0, p1) {
+    let saved0: ref null "./cm_callback_extern_closure.wado//$Dispatch_./cm_callback_extern_closure.wado/Target";
+    saved0 = global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target;
+    "wasi/$example:demo/target#tick"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = saved0;
+}
+
+fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-handle"(p0, p1) {
+    "./cm_callback_extern_closure.wado/$cm_callback__call-handle"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = ref.null none;
+}
+
+fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-i32"(p0, p1) {
+    "./cm_callback_extern_closure.wado/$cm_callback__call-i32"(p0, p1);
+    global:./cm_callback_extern_closure.wado::$effect_./cm_callback_extern_closure.wado/Target = ref.null none;
+}
+
 export fn "./cm_callback_extern_closure.wado/$cm_export__run" as "run"
-export fn "./cm_callback_extern_closure.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
-export fn "./cm_callback_extern_closure.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"
+export fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-handle" as "$cm_callback__call-handle"
+export fn "$callback/./cm_callback_extern_closure.wado/$cm_callback__call-i32" as "$cm_callback__call-i32"

@@ -440,7 +440,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -480,7 +480,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -586,6 +586,19 @@ fn "closure/./effects_handler_scope_leaves_out_family_member.wado/$closure_wrapp
 
 fn "closure/./effects_handler_scope_leaves_out_family_member.wado/$closure_wrapper_3"($env, $p_0) {
     return "./effects_handler_scope_leaves_out_family_member.wado/./effects_handler_scope_leaves_out_family_member.wado/$Closure_4::$call$dae[self#0,self#1]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effects_handler_scope_leaves_out_family_member.wado//$Dispatch_./effects_handler_scope_leaves_out_family_member.wado/EventTarget";
+    let saved1: ref null "./effects_handler_scope_leaves_out_family_member.wado//$Dispatch_./effects_handler_scope_leaves_out_family_member.wado/Node";
+    saved0 = global:./effects_handler_scope_leaves_out_family_member.wado::$effect_./effects_handler_scope_leaves_out_family_member.wado/EventTarget;
+    global:./effects_handler_scope_leaves_out_family_member.wado::$effect_./effects_handler_scope_leaves_out_family_member.wado/EventTarget = ref.null none;
+    saved1 = global:./effects_handler_scope_leaves_out_family_member.wado::$effect_./effects_handler_scope_leaves_out_family_member.wado/Node;
+    global:./effects_handler_scope_leaves_out_family_member.wado::$effect_./effects_handler_scope_leaves_out_family_member.wado/Node = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effects_handler_scope_leaves_out_family_member.wado::$effect_./effects_handler_scope_leaves_out_family_member.wado/EventTarget = saved0;
+    global:./effects_handler_scope_leaves_out_family_member.wado::$effect_./effects_handler_scope_leaves_out_family_member.wado/Node = saved1;
+    return p0;
 }
 
 export fn "./effects_handler_scope_leaves_out_family_member.wado/$cm_export__run" as "run"
