@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798252690396,
+  "lastUpdate": 1798254723054,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101257,6 +101257,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ccfcbc9f0b574810c7a7f971a09512d81916577c"
         },
         "date": 1798252689542,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b045e403b2cbf093c2ddb881901736b1304e4840",
+          "message": "Merge pull request #3264 from wado-lang/loam-regions\n\nfeat(loam): compile region pooling and deformable convolution",
+          "timestamp": "2026-12-26T11:31:38+09:00",
+          "tree_id": "4881e97603387ad5583051f82e6235e1d7880109",
+          "url": "https://github.com/wado-lang/wado/commit/b045e403b2cbf093c2ddb881901736b1304e4840"
+        },
+        "date": 1798254722386,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
