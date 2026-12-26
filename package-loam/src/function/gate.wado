@@ -117,6 +117,10 @@ internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut Function
 fn scales_every_element(decomposed: &mut Decomposed, branches: i64) -> Result<bool, String> {
     let shape = decomposed.extents_of(1)?;
     let row = decomposed.extents_of(0)?;
+    let own = if branches != 0 { 1 } else { 2 };
+    if row.len() < own {
+        return Result::Err(`${decomposed.node.site()}: X has ${row.len()} axes, and its branches take ${own}`);
+    }
     let last = row.len() - 1;
     let length = row[last].poly();
     if shape.len() == 1 {

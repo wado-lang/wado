@@ -2608,6 +2608,11 @@ test "a branchwise norm refuses a row its branches do not divide" {
     assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
 }
 
+test "a branchwise norm's scale needs the axes its branches take" {
+    let row = refused(`g (float[4] X, float[4] S) => (float[?] Y) { Y = com.microsoft.BranchwiseRMSNorm (X, S) }`);
+    assert row == "Y = com.microsoft.BranchwiseRMSNorm: X has 1 axes, and its branches take 2", row;
+}
+
 test "a gate refuses an extent of 1 its rows would repeat" {
     let gated = |inputs: String, node: String| refused(
         `g (float[2, 3, 4] X, float[1] O, ${inputs}) => (float[?, ?, ?] Y) { Y = com.microsoft.${node} }`,
