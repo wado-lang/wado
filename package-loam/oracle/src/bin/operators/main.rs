@@ -41,6 +41,7 @@ mod normalization;
 mod packed;
 mod packed_weight;
 mod quantization;
+mod recurrence;
 mod reduction;
 mod region;
 mod signal;
@@ -1562,6 +1563,7 @@ fn families() -> Vec<Family> {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
         }),
+        Family::new("recurrence", |mut add| recurrence::cases(&mut add)),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
             reduction::cases(&mut add);

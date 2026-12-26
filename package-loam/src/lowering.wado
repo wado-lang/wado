@@ -17,9 +17,9 @@ pub variant Lowering {
     Alias,
     /// A conditional over the condition, each of the branches a block of its
     /// own.
-    Branch([Region, Region]),
+    Branch([CheckedRegion, CheckedRegion]),
     /// A loop carrying this many states, its body a block of its own.
-    Loop([i32, Region]),
+    Loop([i32, CheckedRegion]),
     /// The operations of `Graph` that compute its output.
     Computed(ComputedOp),
     /// The operations of `Graph` that compute an attention's outputs.
@@ -506,23 +506,23 @@ pub fn is_alias(operation: &CoreNode, checked: &Checked) -> bool {
 }
 
 /// A graph an operation runs, and the scope stage 0 checked it in.
-pub struct Region {
+pub struct CheckedRegion {
     pub graph: Graph<CoreNode>,
     pub checked: Checked,
 }
 
 /// The regions of `operation`, one of the scope `checked`.
-pub fn regions(operation: &CoreNode, checked: &Checked) -> List<Region> {
-    let mut within: List<Region> = [];
+pub fn regions(operation: &CoreNode, checked: &Checked) -> List<CheckedRegion> {
+    let mut within: List<CheckedRegion> = [];
     for let [i, graph] of operation.regions.into_iter().enumerate() {
-        within.push(Region { graph, checked: checked.regions[operation.results[0]][i] });
+        within.push(CheckedRegion { graph, checked: checked.regions[operation.results[0]][i] });
     }
     return within;
 }
 
 /// The regions of every operation of `graph`, in order.
-pub fn regions_of(graph: &Graph<CoreNode>, checked: &Checked) -> List<Region> {
-    let mut found: List<Region> = [];
+pub fn regions_of(graph: &Graph<CoreNode>, checked: &Checked) -> List<CheckedRegion> {
+    let mut found: List<CheckedRegion> = [];
     for let operation of &graph.nodes {
         found.extend(&regions(operation, checked));
     }

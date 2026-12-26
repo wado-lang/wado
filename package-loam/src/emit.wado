@@ -50,7 +50,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { Region, lowering_of, regions, regions_of } from "./lowering.wado";
+use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, RowScope, Rows, SLOTS, folded_rows, graph_operands, judged_rows } from "./rows.wado";
 use { expected } from "./safetensors.wado";
@@ -2996,7 +2996,7 @@ fn bound_to(output: &String, call: String, names: &Names, exprs: &mut Operands) 
 /// blocks.
 fn branch_block(
     operation: &CoreNode,
-    pair: &[Region, Region],
+    pair: &[CheckedRegion, CheckedRegion],
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
@@ -3034,7 +3034,7 @@ fn branch_block(
 /// around it, yielding the `If`'s `results`.
 fn branch_lines(
     results: &List<String>,
-    taken: &Region,
+    taken: &CheckedRegion,
     rows: RowScope,
     around: &Checked,
     names: &Names,
@@ -3091,7 +3091,7 @@ fn region_operands(within: &Checked, rows: RowScope, around: &Checked, exprs: &O
 fn loop_block(
     operation: &CoreNode,
     states: i32,
-    region: &Region,
+    region: &CheckedRegion,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
@@ -3099,10 +3099,10 @@ fn loop_block(
 ) -> Result<List<String>, EmitError> {
     let { graph, checked: within } = region;
     let results = &operation.results;
-    let operands: List<String> = operation.operands
-        .into_iter()
-        .map(|t| erased_at(checked, &t, exprs.reference(&t)))
-        .collect();
+    let mut operands: List<String> = [];
+    for let t of operation.operands {
+        operands.push(erased_at(checked, &t, exprs.reference(&t)));
+    }
     let mut stacked: List<String> = [];
     for let vi of graph.outputs.into_iter().skip(states) {
         stacked.push(`[ElementKind::${any_case(&within.elements[vi.name])}, ${symbols.spell_shape(

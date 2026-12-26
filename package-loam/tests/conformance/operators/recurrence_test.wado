@@ -1,0 +1,141 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/recurrence.wado";
+
+test "RNN steps through a sequence from either end" {
+    agrees_on_cpu::<cases::RNNCase>();
+    agrees_on_cpu::<cases::RNNBareCase>();
+    agrees_on_cpu::<cases::RNNReverseCase>();
+    agrees_on_cpu::<cases::RNNBidirectionalCase>();
+    agrees_on_cpu::<cases::RNNLastHCase>();
+    agrees_on_cpu::<cases::RNNClipCase>();
+}
+
+test "RNN stops each row at its length" {
+    agrees_on_cpu::<cases::RNNLengthsCase>();
+    agrees_on_cpu::<cases::RNNLengthsLastHCase>();
+}
+
+test "RNN takes the batch first" {
+    agrees_on_cpu::<cases::RNNBatchwiseCase>();
+    agrees_on_cpu::<cases::RNNBatchwiseLastHCase>();
+}
+
+test "RNN over halves rounds once" {
+    agrees_on_cpu::<cases::RNNHalfCase>();
+    agrees_on_cpu::<cases::RNNBfloat16Case>();
+}
+
+test "RNN applies the activation it names, with its defaults" {
+    agrees_on_cpu::<cases::RNN_ReluCase>();
+    agrees_on_cpu::<cases::RNN_SigmoidCase>();
+    agrees_on_cpu::<cases::RNN_LeakyReluCase>();
+    agrees_on_cpu::<cases::RNN_ThresholdedReluCase>();
+    agrees_on_cpu::<cases::RNN_HardSigmoidCase>();
+    agrees_on_cpu::<cases::RNN_EluCase>();
+    agrees_on_cpu::<cases::RNN_SoftsignCase>();
+    agrees_on_cpu::<cases::RNN_SoftplusCase>();
+}
+
+test "RNN applies the activation it names, with the parameters given" {
+    agrees_on_cpu::<cases::RNN_AffineGivenCase>();
+    agrees_on_cpu::<cases::RNN_LeakyReluGivenCase>();
+    agrees_on_cpu::<cases::RNN_ThresholdedReluGivenCase>();
+    agrees_on_cpu::<cases::RNN_ScaledTanhGivenCase>();
+    agrees_on_cpu::<cases::RNN_HardSigmoidGivenCase>();
+    agrees_on_cpu::<cases::RNN_EluGivenCase>();
+}
+
+test "GRU steps through a sequence from either end" {
+    agrees_on_cpu::<cases::GRUCase>();
+    agrees_on_cpu::<cases::GRUBareCase>();
+    agrees_on_cpu::<cases::GRUReverseCase>();
+    agrees_on_cpu::<cases::GRUBidirectionalCase>();
+    agrees_on_cpu::<cases::GRULastHCase>();
+    agrees_on_cpu::<cases::GRUClipCase>();
+    agrees_on_cpu::<cases::GRUBefore14Case>();
+}
+
+test "GRU stops each row at its length" {
+    agrees_on_cpu::<cases::GRULengthsCase>();
+    agrees_on_cpu::<cases::GRULengthsLastHCase>();
+}
+
+test "GRU takes the batch first" {
+    agrees_on_cpu::<cases::GRUBatchwiseCase>();
+    agrees_on_cpu::<cases::GRUBatchwiseLastHCase>();
+}
+
+test "GRU over halves rounds once" {
+    agrees_on_cpu::<cases::GRUHalfCase>();
+    agrees_on_cpu::<cases::GRUBfloat16Case>();
+}
+
+test "GRU resets after the recurrence weights" {
+    agrees_on_cpu::<cases::GRULinearCase>();
+    agrees_on_cpu::<cases::GRULinearBareCase>();
+}
+
+test "GRU hands each activation its parameters in turn" {
+    agrees_on_cpu::<cases::GRUActivationsCase>();
+}
+
+test "LSTM steps through a sequence from either end" {
+    agrees_on_cpu::<cases::LSTMCase>();
+    agrees_on_cpu::<cases::LSTMBareCase>();
+    agrees_on_cpu::<cases::LSTMReverseCase>();
+    agrees_on_cpu::<cases::LSTMBidirectionalCase>();
+    agrees_on_cpu::<cases::LSTMLastHCase>();
+    agrees_on_cpu::<cases::LSTMLastCCase>();
+    agrees_on_cpu::<cases::LSTMClipCase>();
+}
+
+test "LSTM stops each row at its length" {
+    agrees_on_cpu::<cases::LSTMLengthsCase>();
+    agrees_on_cpu::<cases::LSTMLengthsLastHCase>();
+    agrees_on_cpu::<cases::LSTMLengthsLastCCase>();
+}
+
+test "LSTM takes the batch first" {
+    agrees_on_cpu::<cases::LSTMBatchwiseCase>();
+    agrees_on_cpu::<cases::LSTMBatchwiseLastHCase>();
+}
+
+test "LSTM over halves rounds once" {
+    agrees_on_cpu::<cases::LSTMHalfCase>();
+    agrees_on_cpu::<cases::LSTMBfloat16Case>();
+}
+
+test "LSTM hands each activation its parameters in turn" {
+    agrees_on_cpu::<cases::LSTMActivationsCase>();
+}
+
+test "LSTM's gates see the cell through peepholes" {
+    agrees_on_cpu::<cases::LSTMPeepholesCase>();
+    agrees_on_cpu::<cases::LSTMPeepholesCellCase>();
+    agrees_on_cpu::<cases::LSTMPeepholesClipCase>();
+}
+
+test "LSTM couples its input and forget gates" {
+    agrees_on_cpu::<cases::LSTMCoupledCase>();
+    agrees_on_cpu::<cases::LSTMCoupledClipCase>();
+}
+
+test "Scan stacks what each step gives and hands on its state" {
+    agrees_on_cpu::<cases::ScanStackedCase>();
+    agrees_on_cpu::<cases::ScanStateCase>();
+    agrees_on_cpu::<cases::ScanStatelessCase>();
+}
+
+test "Scan goes from either end, along any axis" {
+    agrees_on_cpu::<cases::ScanFromEndCase>();
+    agrees_on_cpu::<cases::ScanStackedFromEndCase>();
+    agrees_on_cpu::<cases::ScanAlongLastCase>();
+}
+
+test "Scan runs any graph as its step" {
+    agrees_on_cpu::<cases::ScanOfOuterCase>();
+    agrees_on_cpu::<cases::ScanChoosingCase>();
+}

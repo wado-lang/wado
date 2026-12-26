@@ -80,7 +80,9 @@ internal fn lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         let kept = step.binary(_::Mul, &forget, c);
         let next = step.binary(_::Add, &kept, &step.binary(_::Mul, &input, &candidate));
         let output = cell.peeped(step, &gates, 1, &next);
-        return [step.binary(_::Mul, &output, &cell.activated(step, 2, &next)), next];
+        // `clip` "is applied to the input of activations", which onnxruntime takes
+        // for the sums, and not the cell state `h` reads.
+        return [step.binary(_::Mul, &output, &cell.activations[2].applied(step, &next)), next];
     });
 }
 
@@ -213,14 +215,24 @@ impl Layer {
 
     /// The body: each direction a scan of the sequence, whose step `step`
     /// writes from what the input adds to each gate and the states before it.
-    /// Past a row's length its state stays, and its output is 0.
+    /// Past a row's length its state stays, and its output is 0. Computed in f32
+    /// and rounded once, since a half's rounding at each step would add up.
     fn written(
         &self,
         decomposed: &Decomposed,
         body: &mut FunctionBody,
         step: &fn(&mut FunctionBody, &Cell, String, List<String>) -> List<String>,
     ) -> Result<(), String> {
-        let node = decomposed.node;
+        let mut node = decomposed.node;
+        let element = decomposed.element_of(0)?;
+        body.computes_in(ElementKind::F32);
+        for let i of 0..<node.inputs.len() {
+            if i != LENGTHS && node.has_operand(i) {
+                node.inputs[i] = body.cast(node.inputs[i]);
+            }
+        }
+        // Where the directions lie in the sequence of outputs and in a state.
+        let [stacked, last]: [i64, i64] = if self.batchwise { [2, 1] } else { [1, 0] };
         let x = if self.batchwise { body.moved(&node.inputs[0], 3, 1, 0) } else { node.inputs[0] };
         let lengths: Option<String> = if node.has_operand(LENGTHS) {
             Option::Some(body.cast_to(node.inputs[LENGTHS], ElementKind::I64));
@@ -255,26 +267,23 @@ impl Layer {
                 return returned;
             });
             for let s of 0..<self.kind.states {
-                given[1 + s].push(body.binary(_::Unsqueeze, &scanned[s], &body.ints(
-                    [if self.batchwise { 1 } else { 0 }],
-                )));
+                given[1 + s].push(body.binary(_::Unsqueeze, &scanned[s], &body.ints([last])));
             }
             if stacks > 0 {
-                let stack = &scanned[self.kind.states];
-                let outputs = if backward { turned(body, stack) } else { *stack };
-                given[0].push(if self.batchwise {
-                    body.binary(_::Unsqueeze, &body.moved(&outputs, 3, 1, 0), &body.ints([2]));
-                } else {
-                    body.binary(_::Unsqueeze, &outputs, &body.ints([1]));
-                });
+                let mut outputs = scanned[self.kind.states];
+                if backward {
+                    outputs = turned(body, &outputs);
+                }
+                if self.batchwise {
+                    outputs = body.moved(&outputs, 3, 1, 0);
+                }
+                given[0].push(body.binary(_::Unsqueeze, &outputs, &body.ints([stacked])));
             }
         }
-        let axes: [i64, i64] = if self.batchwise { [2, 1] } else { [1, 0] };
         for let [i, directions] of given.into_iter().enumerate() {
             if node.has_output(i) {
-                let axis = if i == 0 { axes.0 } else { axes.1 };
-                let joined = body.node(_::Concat, directions, [int_holder("axis", axis)]);
-                body.output_to(_::Identity, [joined], node.outputs[i]);
+                let joined = body.node(_::Concat, directions, [int_holder("axis", if i == 0 { stacked } else { last })]);
+                body.output_to(_::Identity, [body.cast_to(joined, element)], node.outputs[i]);
             }
         }
         return Result::Ok(());
