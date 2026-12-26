@@ -1,5 +1,5 @@
 // A capture taken `&mut`, or indexed before a `&mut self` method, is written
-// in place. A write through a reference it holds leaves it alone: that is `fn`.
+// in place, and so is one written through a reference it holds.
 
 use { println, Stdout } from "core:cli";
 
@@ -7,11 +7,7 @@ fn bump(x: &mut i32) {
     *x += 1;
 }
 
-fn call(mut f: fn mut()) {
-    f();
-}
-
-fn call_plain(f: fn()) {
+fn call(f: &mut fn()) {
     f();
 }
 
@@ -29,16 +25,16 @@ export fn run() with Stdout {
         inner();
     };
     outer();
-    call(|| call(|| bump(&mut n)));
+    call(&mut || call(&mut || bump(&mut n)));
     println(`n=${n}`);
 
     let mut grid: List<List<i32>> = [[]];
-    call(|| grid[0].push(3));
+    call(&mut || grid[0].push(3));
     println(`grid=${grid:?}`);
 
     let mut xs: List<i32> = [];
     let mut h = Holder { r: &mut xs };
-    call_plain(|| h.r.push(1));
+    call(&mut || h.r.push(1));
     println(`xs=${xs:?}`);
 }
 

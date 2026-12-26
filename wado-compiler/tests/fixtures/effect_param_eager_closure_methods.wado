@@ -4,22 +4,22 @@
 use { println, Stdout } from "core:cli";
 
 export fn run() with Stdout {
-    let mut show: fn mut(i32) with Stdout = |x| println(`each ${x}`);
+    let mut show: fn(i32) with Stdout = |x| println(`each ${x}`);
     let xs: List<i32> = [3, 1, 2];
-    xs.into_iter().for_each(show);
+    xs.into_iter().for_each(&mut show);
 
-    let mut loud_cmp: fn mut(&i32, &i32) -> Ordering with Stdout = |a, b| {
+    let mut loud_cmp: fn(&i32, &i32) -> Ordering with Stdout = |a, b| {
         println("cmp");
         return a.cmp(b);
     };
-    let sorted = xs.sorted_by(loud_cmp);
+    let sorted = xs.sorted_by(&loud_cmp);
     println(`${sorted:?}`);
 
-    let mut loud_inc: fn mut(i32) -> i32 with Stdout = |x| {
+    let mut loud_inc: fn(i32) -> i32 with Stdout = |x| {
         println("inc");
         return x + 1;
     };
-    println(`${Option::Some(1).map(loud_inc):?}`);
+    println(`${Option::Some(1).map(&loud_inc):?}`);
 }
 
 __DATA__

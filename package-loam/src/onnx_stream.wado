@@ -195,7 +195,7 @@ impl Cursor {
         loop {
             if let Some(read) = decoder.feed(self.next(1)?[0]) {
                 let pos = self.pos();
-                return read.map_err(|reason| `${reason} at byte ${pos}`);
+                return read.map_err(&|reason| `${reason} at byte ${pos}`);
             }
         }
     }

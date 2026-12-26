@@ -13,7 +13,7 @@ fn ident<T>(t: T) -> T {
 
 fn wrapped() -> Option<List<P>> {
     let v: List<i64> = [1, 2];
-    return Option::Some(v).map(|w| w.into_iter().map(|c| P { c }).collect());
+    return Option::Some(v).map(&|w| w.into_iter().map(|c| P { c }).collect());
 }
 
 test "through a call" {
@@ -25,6 +25,6 @@ test "through a call" {
 
 test "through a closure" {
     let v: List<i64> = [1, 2];
-    let got = Option::Some(v).map(|w| w.into_iter().map(|c| P { c }).collect());
+    let got = Option::Some(v).map(&|w| w.into_iter().map(|c| P { c }).collect());
     assert got.unwrap()[1].c == 2 && wrapped().unwrap()[0].c == 1;
 }

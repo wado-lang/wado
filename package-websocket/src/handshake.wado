@@ -272,7 +272,7 @@ impl RequestReader {
         if self.end < 0 {
             return Ok(null);
         }
-        return parse(&(self.buffer.slice(self.request_start, self.end).to_list() as ByteList)).map(|r| Option::Some(r));
+        return parse(&(self.buffer.slice(self.request_start, self.end).to_list() as ByteList)).map(&|r| Option::Some(r));
     }
 
     /// The bytes that followed the head, which belong to the connection.
@@ -604,7 +604,7 @@ fn asks_to_upgrade(fields: &List<Field>) -> Result<bool, Refusal> {
 /// token.
 fn is_protocol(text: &String) -> bool {
     let parts: List<String> = text.split("/").map(|part| part.to_string()).collect();
-    return parts.len() <= 2 && parts.into_iter().all(|part| is_token(&part));
+    return parts.len() <= 2 && parts.into_iter().all(&|part| is_token(&part));
 }
 
 /// Whether `list` holds `wanted`, which is lowercase, in any case.
@@ -612,14 +612,14 @@ fn lists(list: &Option<List<String>>, wanted: String) -> bool {
     let Some(list) = list else {
         return false;
     };
-    return list.into_iter().any(|member| member.to_ascii_lowercase() == wanted);
+    return list.into_iter().any(&|member| member.to_ascii_lowercase() == wanted);
 }
 
 /// RFC 9112 §6.3: a request is framed by Transfer-Encoding or by a valid
 /// Content-Length. The handshake describes no content (RFC 6455 §4.2.1), so
 /// only a Content-Length of 0 is admitted.
 fn content_framing(fields: &List<Field>) -> Result<(), Refusal> {
-    if fields.position(|field| field.name == "transfer-encoding") matches { Some(_) } {
+    if fields.position(&|field| field.name == "transfer-encoding") matches { Some(_) } {
         return Err(refuse(400, "the request carries content"));
     }
     let lengths = members(
@@ -653,7 +653,7 @@ fn expectation(fields: &List<Field>) -> Result<bool, Refusal> {
 /// ("2" DIGIT DIGIT)`, "Limited to 0-255 range, with no leading zeros", sent
 /// once (§11.3.5).
 fn version(fields: &List<Field>) -> Result<(), Refusal> {
-    let value = single(fields, "sec-websocket-version").map_err(|refusal| version_refused(400, refusal.reason))?;
+    let value = single(fields, "sec-websocket-version").map_err(&|refusal| version_refused(400, refusal.reason))?;
     if value.is_empty() || !is_digits(&value) || value.len() > 1 && value.starts_with("0") || value.len() > 3 {
         return Err(version_refused(400, "Sec-WebSocket-Version is malformed"));
     }

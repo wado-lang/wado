@@ -17,7 +17,7 @@ pub fn check(
     let base = Uri::from_str(&DEFAULT_BASE).unwrap();
     let mut set = SchemaSet::new();
     set.insert(base, Schema::parse(schema).unwrap());
-    let validator = Validator::compile_loading(&mut set, &base, |u| {
+    let validator = Validator::compile_loading(&mut set, &base, &mut |u| {
         let name = `${*u}`;
         for let [uri, text] of remotes {
             if *uri == name {

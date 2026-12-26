@@ -54,7 +54,7 @@ pub fn index(decls: &List<Decl>) -> Index {
         let mut add = |text: &String, field: Field| {
             for let t of terms(text) {
                 if !w.word.contains(&t) {
-                    df.update(t, 0, |n| *n += 1);
+                    df.update(t, 0, &|n| *n += 1);
                 }
                 w.word.push(t);
                 w.field.push(field);
@@ -103,7 +103,7 @@ pub fn search(ix: &Index, query: &String, limit: i32, exact: bool) -> List<Hit> 
             hits.push(Hit { decl: i, score, holds: matches_pattern });
         }
     }
-    hits.sort_by(|a, b| {
+    hits.sort_by(&|a, b| {
         if a.holds != b.holds {
             return b.holds.cmp(&a.holds);
         }
@@ -327,7 +327,7 @@ pub fn code_tokens(text: &String) -> List<String> {
 /// punctuation.
 pub fn signature_pattern(query: &String) -> Option<List<String>> {
     let tokens = code_tokens(query);
-    let shaped = tokens.iter_ref().any(|t| *t == "(" || *t == "->" || *t == "&" || *t == "<" || *t == ":");
+    let shaped = tokens.iter_ref().any(&|t| *t == "(" || *t == "->" || *t == "&" || *t == "<" || *t == ":");
     return if shaped { Some(tokens) } else { null };
 }
 

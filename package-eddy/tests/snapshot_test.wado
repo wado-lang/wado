@@ -53,12 +53,12 @@ test "what reads a tree a run may have written reads it as checked out, and a tr
     // As a build script run before the review might.
     fs::write(`${root}/README.md`, &"rewritten").unwrap();
     fs::write(`${root}/left-behind.rs`, &"").unwrap();
-    let read = as_checked_out(&running, &head, || fs::read_to_string(`${root}/README.md`).unwrap());
+    let read = as_checked_out(&running, &head, &mut || fs::read_to_string(`${root}/README.md`).unwrap());
     assert read == "read me" && !fs::exists(`${root}/left-behind.rs`);
 
     let reading: Option<Workspace> = Some(Workspace { root, repo });
     fs::write(`${root}/kept-by-hand.rs`, &"").unwrap();
-    assert as_checked_out(&reading, &head, || fs::exists(`${root}/kept-by-hand.rs`));
+    assert as_checked_out(&reading, &head, &mut || fs::exists(`${root}/kept-by-hand.rs`));
 }
 
 test "a tree's own .git is not what checks it out again" {
