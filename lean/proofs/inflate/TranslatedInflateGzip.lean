@@ -1110,4 +1110,79 @@ theorem stage_crc {z0 : IS} (he : z0.state.«end» = Int32.ofNat data.size) {m0 
 
 end
 
+theorem clr_and (x a b c : UInt8) (h : ~~~a &&& b = c) :
+    (x &&& ~~~a).toNat &&& b.toNat = x.toNat &&& c.toNat := by
+  rw [← UInt8.toNat_and, ← UInt8.toNat_and, UInt8.and_assoc, h]
+
+theorem clr8 : ∀ fl : UInt8, fl.toNat &&& 8 = 0 → fl &&& ~~~8 = fl := by decide
+theorem clr16 : ∀ fl : UInt8, fl.toNat &&& 16 = 0 → fl &&& ~~~16 = fl := by decide
+
+section
+variable {input : Input} {data : ByteArray} {Pi F : Nat}
+
+/-- A gzip member's header, from `Header` to `Body`: where the spec reads it
+and it ends within the input, the stream reaches the blocks there with the
+spec's header; else it fails, and so does the spec. -/
+theorem stage_header (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) {z0 : IS}
+    {t : Nat} (hf : z0.format = .Gzip) (hpt : z0.part = .Header) (hn : z0.state.next = Int32.ofNat t)
+    (he : z0.state.«end» = Int32.ofNat data.size) {m0 : Mem} (hm : Holds Pi data 0 data.size m0)
+    (hw0 : z0.keeps_header = true → z0.header.extra.used = 0 ∧ z0.header.name.used = 0 ∧ z0.header.comment.used = 0)
+    (ht : t + 10 ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) {G : Nat} (hG : 13 ≤ G)
+    {Q : Nat × (IS × RU) → Mem → Prop}
+    (hok : ∀ h i w G', gzipHeader data t = .ok (h, i) → i ≤ data.size → HdrW z0.keeps_header z0.header w h →
+      G ≤ G' + 11 → Reaches F (loopN (parts input) G' (hz z0 i .Body w, default)) (· = m0) Q)
+    (herr : ∀ e q pt w', (e = .TruncatedDeflateData → pt ≠ .Header ∧ pt ≠ .End) →
+      (∀ h i, gzipHeader data t = .ok (h, i) → data.size < i) → Q (1, (hz z0 q pt w', .Err e)) m0) :
+    Reaches F (loopN (parts input) G (z0, default)) (· = m0) Q := by
+  have nH : ∀ {pt : Part}, pt ≠ .Header → pt ≠ .End → ∀ e : «core:deflate/DeflateError»,
+      e = .TruncatedDeflateData → pt ≠ .Header ∧ pt ≠ .End := fun a b _ _ => ⟨a, b⟩
+  refine stage_head hpi hil hf hpt hn he hm ht (by omega) (by omega) (fun hmo => ?_) fun e hne hmo =>
+    herr e _ _ _ (fun h => absurd h hne) fun h i hh => by
+      rw [gzipHeader_eq] at hh
+      simp only [bind, Except.bind] at hh
+      rcases hg : gzipFlags data t with _ | f <;> rw [hg] at hh
+      · cases hh
+      · exact absurd hg (gzipFlags_bad data t (by omega) hmo f)
+  have hF0 := gzipFlags_ok data t (by omega) hmo
+  have hagr := fun {v1 v2 v3 w2 w3} => @hdr_agrees data t z0 hw0 v1 v2 v3 w2 w3
+  generalize data[t + 3]! = fl0 at hF0 hagr ⊢
+  -- The flags `open_field` has yet to clear, against FLG.
+  have b14 : (fl0 &&& ~~~4).toNat &&& 4 = 0 := (clr_and fl0 4 4 0 (by decide)).trans (Nat.and_zero _)
+  have b28 : (fl0 &&& ~~~4 &&& ~~~8).toNat &&& 8 = 0 := (clr_and _ 8 8 0 (by decide)).trans (Nat.and_zero _)
+  have b24 : (fl0 &&& ~~~4 &&& ~~~8).toNat &&& 4 = 0 := (clr_and _ 8 4 4 (by decide)).trans b14
+  have b316 : (fl0 &&& ~~~4 &&& ~~~8 &&& ~~~16).toNat &&& 16 = 0 :=
+    (clr_and _ 16 16 0 (by decide)).trans (Nat.and_zero _)
+  have b38 : (fl0 &&& ~~~4 &&& ~~~8 &&& ~~~16).toNat &&& 8 = 0 := (clr_and _ 16 8 8 (by decide)).trans b28
+  have b34 : (fl0 &&& ~~~4 &&& ~~~8 &&& ~~~16).toNat &&& 4 = 0 := (clr_and _ 16 4 4 (by decide)).trans b24
+  have e8 : ((fl0 &&& ~~~4).toNat &&& (8 : UInt8).toNat != 0) = (fl0.toNat &&& 0x08 != 0) := by
+    rw [clr_and fl0 4 8 8 (by decide)]; rfl
+  have e16 : ((fl0 &&& ~~~4 &&& ~~~8).toNat &&& (16 : UInt8).toNat != 0) = (fl0.toNat &&& 0x10 != 0) := by
+    rw [clr_and _ 8 16 16 (by decide), clr_and fl0 4 16 16 (by decide)]; rfl
+  have e2 : ((fl0 &&& ~~~4 &&& ~~~8 &&& ~~~16).toNat &&& 2 != 0) = (fl0.toNat &&& 0x02 != 0) := by
+    rw [show (fl0 &&& ~~~4 &&& ~~~8 &&& ~~~16).toNat &&& 2 = fl0.toNat &&& 2 from
+      ((clr_and _ 16 2 2 (by decide)).trans (clr_and _ 8 2 2 (by decide))).trans (clr_and fl0 4 2 2 (by decide))]
+  refine stage_extra hpi hil he hm (by omega) (by omega) (show 2 ≤ G - 2 by omega) (by omega) fl0 _
+    (fun v1 p1 hE hp1 G1 hG1 => ?_)
+    fun e q pt w' a b hx => herr e q pt w' (nH a b e) (header_past data t hF0 fun p1 v1 hE r hr => by
+      have := hx _ hE; have := fromName_ge data _ _ hr; dsimp only at *; omega)
+  refine stage_text hpi he hm hds hF (show 2 ≤ G1 by omega) hp1 (fl0 &&& ~~~4) 8 _ nameUpd
+    (fun h z => open_name z b14 h) (clr8 _) (fun z a len hal => keep_name hpi hil z hal hds hF)
+    (fun v2 p2 w2 hN hp2 hT2 G2 hG2 => ?_)
+    fun e q pt w' a b hx => herr e q pt w' (nH a b e) (header_past data t hF0 fun p1' v1' hE' r hr => by
+      rw [hE] at hE'; cases hE'; rw [e8] at hx; exact fromName_past_name data hx r hr)
+  rw [e8] at hN
+  refine stage_text hpi he hm hds hF (show 2 ≤ G2 by omega) hp2 (fl0 &&& ~~~4 &&& ~~~8) 16 _ commentUpd
+    (fun h z => open_comment z b24 b28 h) (clr16 _) (fun z a len hal => keep_comment hpi hil z hal hds hF)
+    (fun v3 p3 w3 hC hp3 hT3 G3 hG3 => ?_)
+    fun e q pt w' a b hx => herr e q pt w' (nH a b e) (header_past data t hF0 fun p1' v1' hE' r hr => by
+      rw [hE] at hE'; cases hE'; rw [e16] at hx; exact fromName_past_comment data hN hx r hr)
+  rw [e16] at hC
+  refine stage_crc he hm (by omega) (show 3 ≤ G3 by omega) hp3 _ w3 b34 b38 b316 (fun G4 hG4 hpe => ?_)
+    fun e q pt w' a b hlt => herr e q pt w' (nH a b e) (header_past data t hF0 fun p1' v1' hE' r hr => by
+      rw [hE] at hE'; cases hE'; rw [e2] at hlt; exact fromName_past_crc data hN hC hlt r hr)
+  rw [e2] at hpe ⊢
+  exact hok _ _ w3 G4 (gzipHeader_run data t hF0 hE hN hC) hpe (hagr hT2 hT3) (by omega)
+
+end
+
 end TranslatedInflateGzip
