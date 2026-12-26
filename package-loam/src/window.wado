@@ -65,16 +65,10 @@ pub fn window_over(
             &site,
             &span,
             `the padded input's ${padded} must hold the kernel's reach of ${reach} along spatial axis ${i}`,
-<<<<<<< HEAD
         ).map_err(&|reason| AttrError { attr: "kernel_shape", reason })?;
-||||||| da04ccfd6ed
-        ).map_err(|reason| AttrError { attr: "kernel_shape", reason })?;
-=======
-        ).map_err(|reason| AttrError { attr: "kernel_shape", reason })?;
         // `VALID` gives "ceil((input - reach + 1) / stride)" windows under
         // `ceil_mode` too, which are those that fit.
         let ceil = ceil && mode == "NOTSET";
->>>>>>> origin/main
         let steps = if ceil { Poly::ceil_div(&span, &stride, &site) } else { Poly::floor_div(&span, &stride, &site) };
         let mut out = add(&steps, &Poly::constant(1));
         if ceil {
