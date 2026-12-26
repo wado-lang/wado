@@ -143,7 +143,7 @@ fn windowed(x: &[i64], past: &[i64], outputs: &[&str], layout: &[(&'static str, 
         let slots: Vec<&str> = slots.iter().map(String::as_str).collect();
         nodes.push(node("Concat", &slots, &["Y"], &[("axis", i(0))]));
     }
-    let attrs = [layout, &[("state_window", i(count))]].concat();
+    let attrs = [layout, &[("state_window", i(held))]].concat();
     let mut spec = convolved(x, Some(past), outputs, &attrs);
     spec.oracle = Some(Oracle {
         inits: Some(inits),
