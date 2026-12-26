@@ -198,13 +198,12 @@ impl HttpClient {
         &self,
         path: P,
         init: RequestInit,
-        write: fn mut(&StreamWritable<u8>) -> List<[String, String]> with E,
+        write: &mut fn(&StreamWritable<u8>) -> List<[String, String]> with E,
     ) -> Result<HttpResponse, HttpError> with (Client, E)
         contract init.body matches { null }, "a streamed request takes its body from `write`"
     {
         let mut pending = self.start(path, &init, true)?;
         let mut trailers = init.trailers;
-        let mut write = write;
         let Some(tx) = &pending.body_tx else {
             unreachable();
         };
@@ -259,14 +258,14 @@ impl HttpClient {
     /// Set where `req` goes. A setter the host refuses leaves its default in
     /// place, which would send the request somewhere else.
     fn address(&self, req: &Request, method: Method, target: String) -> Result<(), HttpError> with Client {
-        req.set_method(method).map_err(|_| HttpError::InvalidMethod(method))?;
+        req.set_method(method).map_err(&|_| HttpError::InvalidMethod(method))?;
         req.set_scheme(Option::Some(self.scheme)).unwrap();
         req
             .set_authority(Option::Some(self.authority))
-            .map_err(|_| HttpError::InvalidUrl(`not a valid authority: ${self.authority}`))?;
+            .map_err(&|_| HttpError::InvalidUrl(`not a valid authority: ${self.authority}`))?;
         req
             .set_path_with_query(Option::Some(target))
-            .map_err(|_| HttpError::InvalidUrl(`not a valid request target: ${target}`))?;
+            .map_err(&|_| HttpError::InvalidUrl(`not a valid request target: ${target}`))?;
         return Ok(());
     }
 
@@ -295,13 +294,13 @@ impl HttpClient {
         // A host may refuse a setter it does not support, so only a timeout
         // the caller asked for is set.
         if self.connect_timeout matches { Some(_) } {
-            options.set_connect_timeout(self.connect_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
+            options.set_connect_timeout(self.connect_timeout).map_err(&|e| HttpError::UnsupportedOption(e))?;
         }
         if self.first_byte_timeout matches { Some(_) } {
-            options.set_first_byte_timeout(self.first_byte_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
+            options.set_first_byte_timeout(self.first_byte_timeout).map_err(&|e| HttpError::UnsupportedOption(e))?;
         }
         if self.between_bytes_timeout matches { Some(_) } {
-            options.set_between_bytes_timeout(self.between_bytes_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
+            options.set_between_bytes_timeout(self.between_bytes_timeout).map_err(&|e| HttpError::UnsupportedOption(e))?;
         }
         return Ok(Option::Some(move options));
     }
@@ -312,7 +311,7 @@ fn to_fields(list: &List<[String, String]>) -> Result<Fields, HttpError> with Cl
     for let [name, value] of list {
         entries.push([*name as FieldName, value.bytes().collect() as FieldValue]);
     }
-    return Fields::from_list(entries).map_err(|e| HttpError::InvalidField(e));
+    return Fields::from_list(entries).map_err(&|e| HttpError::InvalidField(e));
 }
 
 /// A request whose send has started, while its body is still being written.
@@ -852,7 +851,7 @@ impl SseParser {
                 }
             },
             "retry" => {
-                if !value.is_empty() && value.find_char(|c| !c.is_ascii_digit()) matches { null } {
+                if !value.is_empty() && value.find_char(&|c| !c.is_ascii_digit()) matches { null } {
                     if let Ok(ms) = i64::from_str(value) {
                         self.retry = Option::Some(ms);
                     }

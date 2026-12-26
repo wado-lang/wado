@@ -321,7 +321,7 @@ impl<affine W: Waitable> Server<W> {
                 },
                 Deadline([call, mark]) => {
                     (move call).wait();
-                    let _ = self.timers.remove(self.timers.position(|timer| timer == mark).unwrap());
+                    let _ = self.timers.remove(self.timers.position(&|timer| timer == mark).unwrap());
                     self.expire();
                 },
                 Program(waitable) => {
@@ -700,7 +700,7 @@ impl<affine W: Waitable> Server<W> {
 
     /// Has `next` wake by `mark`, where no timer already does.
     fn wake_at(&mut self, mark: Mark) with MonotonicClock {
-        if self.timers.position(|timer| timer <= mark) matches { Some(_) } {
+        if self.timers.position(&|timer| timer <= mark) matches { Some(_) } {
             return;
         }
         self.timers.push(mark);

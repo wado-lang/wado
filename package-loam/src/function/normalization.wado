@@ -152,7 +152,7 @@ internal fn lp_normalization(decomposed: &mut Decomposed, body: &mut FunctionBod
     let axis = body.ints([decomposed.int_attr("axis")?]);
     body.computes_in(ElementKind::F32);
     let x = body.cast(node.inputs[0]);
-    let norm = body.lp_norm(&x, p as f32, |body, powers| body.binary(_::ReduceSum, powers, &axis));
+    let norm = body.lp_norm(&x, p as f32, &|body, powers| body.binary(_::ReduceSum, powers, &axis));
     let zero = body.constant(0.0);
     let y = body.node(_::Where, [
         body.binary(_::Equal, &norm, &zero),

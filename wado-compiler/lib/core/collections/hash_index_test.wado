@@ -18,7 +18,7 @@ struct Names {
 impl Names {
     fn row_of(&mut self, key: i64) -> i32 {
         let next = self.rows.len();
-        let row = self.index.find_or_insert(spread(key), |r| self.rows[r] == key, next);
+        let row = self.index.find_or_insert(spread(key), &|r| self.rows[r] == key, next);
         if row == next {
             self.rows.push(key);
         }
@@ -26,7 +26,7 @@ impl Names {
     }
 
     fn find(&self, key: i64) -> i32 {
-        return self.index.find(spread(key), |r| self.rows[r] == key);
+        return self.index.find(spread(key), &|r| self.rows[r] == key);
     }
 }
 
@@ -56,12 +56,12 @@ test "keys sharing a hash are told apart by the caller" {
     let rows: List<i64> = [10, 20, 30];
     let mut index = HashIndex::new();
     for let r of 0..<3 {
-        assert index.find_or_insert(42, |held| rows[held] == rows[r], r) == r;
+        assert index.find_or_insert(42, &|held| rows[held] == rows[r], r) == r;
     }
     for let r of 0..<3 {
-        assert index.find(42, |held| rows[held] == rows[r]) == r;
+        assert index.find(42, &|held| rows[held] == rows[r]) == r;
     }
-    assert index.find(42, |_held| false) == -1;
+    assert index.find(42, &|_held| false) == -1;
 }
 
 test "insert indexes a row without asking" {
@@ -70,7 +70,7 @@ test "insert indexes a row without asking" {
         index.insert(spread(r as i64), r);
     }
     for let r of 0..<100 {
-        assert index.find(spread(r as i64), |held| held == r) == r;
+        assert index.find(spread(r as i64), &|held| held == r) == r;
     }
 }
 

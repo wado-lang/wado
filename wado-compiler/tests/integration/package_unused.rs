@@ -469,7 +469,7 @@ export(Command::run) fn main() with FuelHost { bench(); }"#,
     (
         "util.wado",
         r#"use { measure, FuelHost } from "core:fuel";
-pub fn bench() with FuelHost { let _ = measure("one", || 1); }"#,
+pub fn bench() with FuelHost { let _ = measure("one", &mut || 1); }"#,
     ),
 ];
 

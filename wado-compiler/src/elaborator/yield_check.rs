@@ -100,7 +100,7 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
             }
             Stmt::Break(brk) => {
                 self.values(brk.value.as_deref(), at);
-                self.jump(brk.label.as_deref(), at, Jump::Break);
+                self.jump(brk.label_name(), at, Jump::Break);
                 Reached::NEVER
             }
             Stmt::Continue(_) => {
@@ -110,7 +110,7 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
             Stmt::Expr(e) => self.statement_expr(&e.expr, at),
             Stmt::If(branch) => self.branches(branch, at),
             Stmt::Match(m) => self.arms(m, at),
-            Stmt::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, at),
+            Stmt::LabeledBlock(lb) => self.labeled(&lb.label.name, &lb.block, at),
             Stmt::Let(l) => {
                 self.values(l.value.iter(), at);
                 if let Some(else_block) = &l.else_block {
@@ -159,7 +159,7 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
     fn statement_expr(&mut self, expr: &'a Expr, at: Reached) -> Reached {
         match expr {
             Expr::Block(block) => self.block(block, at),
-            Expr::LabeledBlock(lb) => self.labeled(&lb.label, &lb.block, at),
+            Expr::LabeledBlock(lb) => self.labeled(&lb.label.name, &lb.block, at),
             Expr::If(branch) => self.branches(branch, at),
             Expr::Match(m) => self.arms(m, at),
             _ => {
@@ -317,7 +317,7 @@ impl<'a> AstVisitor<'a> for Inside<'a> {
         match stmt {
             Stmt::Return(ret) if ret.keyword == ReturnKeyword::Yield => self.yields.push(ret.span),
             Stmt::Break(brk) if brk.label.is_some() || self.loops == 0 => {
-                self.jumps.push((brk.label.as_deref(), Jump::Break));
+                self.jumps.push((brk.label_name(), Jump::Break));
             }
             Stmt::Continue(_) if self.loops == 0 => self.jumps.push((None, Jump::Continue)),
             Stmt::Loop(_) | Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) => {

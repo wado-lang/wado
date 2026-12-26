@@ -28,7 +28,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
         let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opset)?) };
         let broadcasts = operator_form(node.op, opset) matches { Some(f) && f.attribute(&"broadcast") matches { Some(_) } };
         if broadcasts && node.attr("axis") matches { Some(_) } {
-            let aligns = node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
+            let aligns = node.int_attr_at("broadcast", opset).map_err(&|e| at_node(&node, e))? != 0;
             if !aligns {
                 out.push(Node { ..node, attrs: node.attrs.into_iter().filter(|a| a.name != "axis").collect() });
                 continue;

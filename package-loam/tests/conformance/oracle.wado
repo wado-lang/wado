@@ -6,6 +6,64 @@ use { HashMap } from "core:collections";
 use { Known, Stored } from "wado-lang:loam/src/graph.wado";
 use { known_tensor, read_tensor } from "wado-lang:loam/src/onnx_proto.wado";
 
+<<<<<<< HEAD
+||||||| 071e3895d6c
+/// The head of a program `ran` runs over the generated `source`: the module,
+/// and what a `run` prints with.
+pub fn program_over(source: &String) -> String {
+    return `${*source}
+use { println, Stdout } from "core:cli";
+`;
+}
+
+/// The module the generator writes for `graph`, or why the build refuses it.
+pub fn generated(graph: Graph<Node>) -> Result<String, String> {
+    let { graph, checked, .. } = infer(graph).map_err(|e| `${e}`)?;
+    return emit(&graph, &checked, &"wado-lang:loam").map_err(|e| `${e}`);
+}
+
+/// What `program` prints under `eval`, followed, where it does not exit
+/// cleanly, by how it stopped.
+pub fn ran(program: String) -> String with EvalHost {
+    return match eval(program) {
+        Ok(out) => if out.status matches { Exited(0) } {
+            out.stdout;
+        } else {
+            `${out.stdout}${out.status:?}: ${out.stderr}`;
+        },
+        Err(e) => `${e:?}`,
+    };
+}
+
+=======
+/// The head of a program `ran` runs over the generated `source`: the module,
+/// and what a `run` prints with.
+pub fn program_over(source: &String) -> String {
+    return `${*source}
+use { println, Stdout } from "core:cli";
+`;
+}
+
+/// The module the generator writes for `graph`, or why the build refuses it.
+pub fn generated(graph: Graph<Node>) -> Result<String, String> {
+    let { graph, checked, .. } = infer(graph).map_err(&|e| `${e}`)?;
+    return emit(&graph, &checked, &"wado-lang:loam").map_err(&|e| `${e}`);
+}
+
+/// What `program` prints under `eval`, followed, where it does not exit
+/// cleanly, by how it stopped.
+pub fn ran(program: String) -> String with EvalHost {
+    return match eval(program) {
+        Ok(out) => if out.status matches { Exited(0) } {
+            out.stdout;
+        } else {
+            `${out.stdout}${out.status:?}: ${out.stderr}`;
+        },
+        Err(e) => `${e:?}`,
+    };
+}
+
+>>>>>>> origin/main
 /// `bytes` as the one file `name` a `Params::load` reads.
 pub fn one_file(name: String, bytes: ByteList) -> HashMap<String, ByteList> {
     let mut files = HashMap::<String, ByteList>::new();

@@ -17,7 +17,7 @@ impl Ask for One {
     }
 }
 
-fn around<T, effect E>(mut body: fn mut() -> T with (Ask, E)) -> T with E {
+fn around<T, effect E>(body: &mut fn() -> T with (Ask, E)) -> T with E {
     let mut one = One {};
     return with Ask => &mut one do {
         body()
@@ -25,8 +25,8 @@ fn around<T, effect E>(mut body: fn mut() -> T with (Ask, E)) -> T with E {
 }
 
 export fn run() with Stdout {
-    around(|| { println(`${Ask::ask()}`); });
-    println(`${around(|| Ask::ask() + 1)}`);
+    around(&mut || { println(`${Ask::ask()}`); });
+    println(`${around(&mut || Ask::ask() + 1)}`);
 }
 
 __DATA__
