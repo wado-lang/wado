@@ -3098,11 +3098,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let names_world = scope
                 .tysys
                 .resolutions
-                .declared(target.id)
+                .declared(target.world.id)
                 .is_some_and(|def| scope.tysys.resolutions.defs().kind(def) == DefKind::World);
             if !names_world {
                 let _ = scope.emit(TypeError::ExportTargetNotWorld {
-                    world: target.world.clone(),
+                    world: target.world.name.clone(),
                     span: target.span,
                 });
             }

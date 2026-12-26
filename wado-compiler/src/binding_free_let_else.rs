@@ -69,6 +69,6 @@ impl AstVisitor<'_> for Tests {
 
 fn binds_a_name(pattern: &Pattern) -> bool {
     let mut binds = false;
-    for_each_pattern_name(pattern, &mut |_, _| binds = true);
+    for_each_pattern_name(pattern, &mut |_| binds = true);
     binds
 }

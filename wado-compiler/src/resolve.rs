@@ -7,7 +7,6 @@
 use std::sync::Arc;
 
 use crate::ast::{self, AstId, AstVisitor, GenericParam, Item, Module, Type};
-use crate::attribute::AMBIENT;
 use crate::bind::expr_references_var;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind, DefTable};
@@ -111,6 +110,11 @@ pub struct Resolutions {
     refs: IndexMap<AstId, Resolution>,
     /// Each module's imports that answered one of its reference sites.
     used_imports: IndexMap<ModuleSource, hashmap::IndexSet<String>>,
+    /// Each site spelling a name a `use` gives, an alias or a namespace, and
+    /// the node writing that name, which is a site of its own. The alias of a
+    /// re-export is spelled by every module importing it, its `use` specifier
+    /// included.
+    given_names: IndexMap<AstId, AstId>,
     /// The module scopes, layered. Held here rather than recomputed, so the
     /// site walk and a name-only caller run one implementation and cannot
     /// answer differently.
@@ -355,6 +359,7 @@ impl Resolutions {
         let scopes = Scopes::build(modules, symbols, &defs);
         let mut refs = IndexMap::default();
         let mut used_imports = IndexMap::default();
+        let mut given_names: IndexMap<AstId, AstId> = symbols.specifier_aliases().collect();
         let mut shadowings = Vec::new();
         let mut redeclarations = Vec::new();
         let mut effect_binders = IndexMap::default();
@@ -376,6 +381,7 @@ impl Resolutions {
                 scopes: &scopes,
                 refs: &mut refs,
                 used_imports: hashmap::IndexSet::default(),
+                given_names: &mut given_names,
                 namespaces: namespace_import_names(module).collect(),
                 shadowings: &mut shadowings,
                 redeclarations: &mut redeclarations,
@@ -404,6 +410,7 @@ impl Resolutions {
             defs,
             refs,
             used_imports,
+            given_names,
             scopes,
             shadowings,
             redeclarations,
@@ -524,6 +531,22 @@ impl Resolutions {
             .into_iter()
             .flatten()
             .map(String::as_str)
+    }
+
+    /// The node writing the alias or namespace name `site` spells, where it
+    /// spells one rather than a declaration's own name.
+    #[must_use]
+    pub fn given_name(&self, site: AstId) -> Option<AstId> {
+        self.given_names.get(&site).copied()
+    }
+
+    /// Every site spelling the alias or namespace name written at `name`,
+    /// itself included.
+    pub fn sites_of_given_name(&self, name: AstId) -> impl Iterator<Item = AstId> {
+        self.given_names
+            .iter()
+            .filter(move |(_, given)| **given == name)
+            .map(|(site, _)| *site)
     }
 
     /// Every binder that took a name already in scope.
@@ -793,16 +816,12 @@ impl Resolutions {
 }
 
 /// The names `module`'s namespace imports (`use ns from "…"`) bind.
-fn namespace_import_names(module: &Module) -> impl Iterator<Item = &str> {
+fn namespace_import_names(module: &Module) -> impl Iterator<Item = (&str, AstId)> {
     module
-        .items
-        .iter()
-        .flat_map(|item| match item {
-            Item::Use(decl) => decl.items.as_slice(),
-            _ => &[],
-        })
+        .use_decls()
+        .flat_map(|decl| &decl.items)
         .filter_map(|item| match item {
-            ast::UseItem::Namespace { name, .. } => Some(name.as_str()),
+            ast::UseItem::Namespace(ns) => Some((ns.name.as_str(), ns.id)),
             _ => None,
         })
 }
@@ -939,8 +958,9 @@ struct Resolver<'a> {
     /// namespace import is held by its own name where a site spells it bare,
     /// as a qualifier the elaborator reads by type (`ns::Case`).
     used_imports: hashmap::IndexSet<String>,
-    /// The names this module's namespace imports bind.
-    namespaces: hashmap::IndexSet<&'a str>,
+    given_names: &'a mut IndexMap<AstId, AstId>,
+    /// The names this module's namespace imports bind, each with its node.
+    namespaces: IndexMap<&'a str, AstId>,
     shadowings: &'a mut Vec<Shadowing>,
     redeclarations: &'a mut Vec<Redeclaration>,
     /// Off under an `#[allow(shadowed_name)]` on any enclosing node, the module
@@ -1041,24 +1061,48 @@ impl Resolver<'_> {
 
     /// Record what `site`, which named `key` in its scope, refers to.
     fn record(&mut self, site: AstId, key: &str, answer: Resolution) {
-        match answer {
-            Resolution::Def(def) => self.note_import(key, def),
-            // A bare namespace names no declaration; what it qualifies is the
-            // elaborator's to find.
-            Resolution::Unresolved if self.namespaces.contains(key) => {
-                self.used_imports.insert(key.to_string());
-            }
-            _ => {}
-        }
+        self.note_spelling(site, key, answer);
         self.refs.insert(site, answer);
     }
 
-    /// Note `name`, written where no reference site holds it, as the module's
-    /// scope answers it: an `#[ambient]` argument, or a world's
-    /// member, which the effect check and the world registry read by name.
-    fn note_unsited(&mut self, name: &str) {
-        if let Some(def) = self.scopes.resolve(self.module, name) {
-            self.note_import(name, def);
+    /// Note the import that `key`, spelled at `site`, names, where one
+    /// answered it.
+    fn note_spelling(&mut self, site: AstId, key: &str, answer: Resolution) {
+        let given = match answer {
+            Resolution::Def(def) => {
+                self.note_import(key, def);
+                (self.scopes.imported(self.module, key) == Some(def))
+                    .then(|| self.symbols.import_alias(self.module, key))
+                    .flatten()
+            }
+            // A bare namespace names no declaration; what it qualifies is the
+            // elaborator's to find.
+            Resolution::Unresolved => {
+                let namespace = self.namespaces.get(key).copied();
+                if namespace.is_some() {
+                    self.used_imports.insert(key.to_string());
+                }
+                namespace
+            }
+            Resolution::Binder(_) | Resolution::Projection(_) => None,
+        };
+        if let Some(given) = given {
+            self.given_names.insert(site, given);
+        }
+    }
+
+    /// Record what each segment of `path` names, read behind the ones before
+    /// it.
+    fn record_path(&mut self, path: &[ast::Ident]) {
+        for (at, segment) in path.iter().enumerate() {
+            match &path[..at] {
+                [] => self.record_name(segment.id, &segment.name),
+                qualifier => {
+                    let namespace = ast::joined_segments(qualifier);
+                    let key = namespace_member_alias(&namespace, &segment.name);
+                    self.record_name(segment.id, &key);
+                }
+            }
         }
     }
 
@@ -1370,9 +1414,9 @@ impl Resolver<'_> {
 /// whatever scope that binding sits, so the lint passes over it.
 fn derived_from(pattern: &ast::Pattern, source: &ast::Expr) -> Vec<String> {
     let mut out = Vec::new();
-    ast::for_each_pattern_name(pattern, &mut |name, _| {
-        if expr_references_var(source, name) {
-            out.push(name.to_string());
+    ast::for_each_pattern_name(pattern, &mut |bound| {
+        if expr_references_var(source, bound.name) {
+            out.push(bound.name.to_string());
         }
     });
     out
@@ -1401,12 +1445,13 @@ fn expr_scopes_bindings(expr: &ast::Expr) -> bool {
 
 impl AstVisitor<'_> for Resolver<'_> {
     fn visit_attributed(&mut self, attrs: &[ast::Attribute], body: impl FnOnce(&mut Self)) {
-        for arg in attrs
-            .iter()
-            .filter(|attr| attr.name == AMBIENT)
-            .flat_map(|attr| &attr.args)
-        {
-            self.note_unsited(arg.as_str());
+        for (arg, _) in ast::ambient_args(attrs) {
+            if let ast::AttrArg::Ident(name) = arg {
+                self.record_name(name.id, &name.name);
+            } else if let Some(def) = self.scopes.resolve(self.module, arg.as_str()) {
+                // A quoted name is no reference site.
+                self.note_import(arg.as_str(), def);
+            }
         }
         let saved = self.lint_shadowing;
         self.lint_shadowing &= !ast::attrs_allow(attrs, ast::lint::SHADOWED_NAME);
@@ -1415,18 +1460,14 @@ impl AstVisitor<'_> for Resolver<'_> {
     }
 
     fn visit_item(&mut self, item: &Item) {
+        if let Item::Use(decl) = item {
+            let given = decl.items.iter().flat_map(ast::UseItem::given_names);
+            self.given_names
+                .extend(given.map(|name| (name.id, name.id)));
+        }
         if let Item::World(world) = item {
-            let exports = world.exports.iter().filter_map(|export| match export {
-                ast::WorldExport::Interface(i) => Some(&i.interface_name),
-                ast::WorldExport::Function(_) => None,
-            });
-            for name in world
-                .imports
-                .iter()
-                .map(|i| &i.interface_name)
-                .chain(exports)
-            {
-                self.note_unsited(name);
+            for interface in world.interfaces() {
+                self.record_name(interface.id, &interface.name);
             }
         }
         // Every item that introduces type parameters opens a binder scope for
@@ -1520,14 +1561,8 @@ impl AstVisitor<'_> for Resolver<'_> {
     /// taking a parameter's name redeclares it.
     fn visit_function(&mut self, func: &ast::Function) {
         for target in &func.export_targets {
-            let (key, answer) = match &target.namespace {
-                Some(ns) => (
-                    namespace_member_alias(ns, &target.world),
-                    self.namespace_member(ns, &target.world),
-                ),
-                None => (target.world.clone(), self.resolve_name(&target.world)),
-            };
-            self.record(target.id, &key, answer);
+            let path = target.namespace.iter().chain([&target.world]);
+            self.record_path(&path.cloned().collect::<Vec<_>>());
         }
         let owner = self.defs.of_ast_id(func.id);
         self.in_scope(&func.type_params, None, owner, |s| {
@@ -1637,12 +1672,10 @@ impl AstVisitor<'_> for Resolver<'_> {
             return;
         }
         if let ast::Pattern::Struct {
-            type_name: Some(name),
-            type_name_id: Some(id),
-            ..
+            path: Some(path), ..
         } = pat
         {
-            self.record_name(*id, &name.replace("::", "$"));
+            self.record_path(&path.segments);
         }
         // The alternatives of an or-pattern are one binding set, not successive
         // ones: the language requires them to bind the same names, so each is
@@ -1699,7 +1732,10 @@ impl AstVisitor<'_> for Resolver<'_> {
     fn visit_trait_bounds(&mut self, bounds: &[ast::TraitBound]) {
         for bound in bounds {
             match &bound.namespace {
-                Some(ns) => self.record_qualified(bound.id, ns, &bound.name),
+                Some(ns) => {
+                    self.record_name(ns.id, &ns.name);
+                    self.record_qualified(bound.id, &ns.name, &bound.name);
+                }
                 None => self.record_name(bound.id, &bound.name),
             }
             let pinned = bound
@@ -1758,9 +1794,9 @@ impl AstVisitor<'_> for Resolver<'_> {
             return;
         }
         if let ast::Expr::StructLiteral(lit) = expr
-            && let (Some(name), Some(name_id)) = (lit.name.as_deref(), lit.name_id)
+            && let Some(path) = &lit.path
         {
-            self.record_name(name_id, &name.replace("::", "$"));
+            self.record_path(&path.segments);
         }
         // `_::Case` names no declaration in scope: its case is the expected
         // type's, which only the elaborator knows.
@@ -1777,22 +1813,20 @@ impl AstVisitor<'_> for Resolver<'_> {
         if let ast::Expr::Ident(ident) = expr {
             let written = ident.name.replace("::", "$");
             let answer = self.resolve_value_name(&written);
-            self.record(ident.id, &written, answer);
+            // A local binding taking the name leaves the import unread.
+            if !self
+                .bindings
+                .iter()
+                .any(|frame| frame.contains_key(&written))
+            {
+                self.note_spelling(ident.name_id(), &written, answer);
+            }
+            self.refs.insert(ident.id, answer);
         }
         if let ast::Expr::Ident(ident) = expr
-            && let [head, rest @ ..] = ident.segments.as_slice()
-            && !rest.is_empty()
+            && let [qualifier @ .., _] = ident.segments.as_slice()
         {
-            self.record_name(head.id, &head.name);
-            if let Some(owner) = ident.owner_index().filter(|i| *i > 0) {
-                let namespace = ident.segments[..owner]
-                    .iter()
-                    .map(|segment| segment.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join("::");
-                let qualified = namespace_member_alias(&namespace, &ident.segments[owner].name);
-                self.record_name(ident.segments[owner].id, &qualified);
-            }
+            self.record_path(qualifier);
         }
         ast::walk_expr(self, expr);
     }
@@ -1815,6 +1849,7 @@ impl AstVisitor<'_> for Resolver<'_> {
                 }
             }
             Type::NamespacedGeneric(ns) => {
+                self.record_path(&ns.qualifier);
                 self.record_qualified(ns.id, &ns.namespace, &ns.name);
                 for arg in &ns.args {
                     self.visit_type(arg);

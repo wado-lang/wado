@@ -326,7 +326,7 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
         }
         ast::Expr::Match(match_expr) => match_tails_use(match_expr, tysys),
         ast::Expr::Block(block) => block_tail_use(block, tysys),
-        ast::Expr::LabeledBlock(lb) => break_values(&lb.block, &lb.label)
+        ast::Expr::LabeledBlock(lb) => break_values(&lb.block, &lb.label.name)
             .into_iter()
             .map(|value| expected_type_use(value, tysys))
             .fold(block_tail_use(&lb.block, tysys), ExpectedTypeUse::max),

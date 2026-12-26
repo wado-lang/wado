@@ -1,8 +1,8 @@
 // AST definitions for Wado
 
 use crate::attribute::{
-    ALLOW, CM, CM_EXPORT, COVERAGE, EXPECT_TRAP, GENERATED, NO_PRELUDE, STDLIB, SYNOPSIS, TODO,
-    UNAVAILABLE, WADO_HOST_BOUND, WASM_MODULE, WORKLOAD, WadoHost, timeout_seconds,
+    ALLOW, AMBIENT, CM, CM_EXPORT, COVERAGE, EXPECT_TRAP, GENERATED, NO_PRELUDE, STDLIB, SYNOPSIS,
+    TODO, UNAVAILABLE, WADO_HOST_BOUND, WASM_MODULE, WORKLOAD, WadoHost, timeout_seconds,
 };
 use std::borrow::Cow;
 use std::fmt;
@@ -14,7 +14,7 @@ use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
-use crate::name::{RefKind, UNIT_TYPE_NAME, repeated_element};
+use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
@@ -492,6 +492,11 @@ pub trait AstVisitor<'ast>: Sized {
     /// `visit_*` methods instead.
     fn visit_id(&mut self, _id: AstId, _span: Span) {}
 
+    /// A name that is a node of its own: a path's segment, an alias, a label.
+    fn visit_ident(&mut self, ident: &'ast Ident) {
+        self.visit_id(ident.id, ident.span);
+    }
+
     /// A `with` clause's reference site, kept apart from [`Self::visit_id`]
     /// because it carries the effect name the site spells.
     fn visit_effect_name(&mut self, effect: &'ast EffectName) {
@@ -501,7 +506,8 @@ pub trait AstVisitor<'ast>: Sized {
     /// `body`, the walk of a node carrying `attrs`: an item, a method, a `let`,
     /// a parameter, a field, a case, an associated type or constant. Overridable
     /// because an attribute such as `#[allow]` scopes to what the node encloses.
-    fn visit_attributed(&mut self, _attrs: &'ast [Attribute], body: impl FnOnce(&mut Self)) {
+    fn visit_attributed(&mut self, attrs: &'ast [Attribute], body: impl FnOnce(&mut Self)) {
+        walk_idents(self, ambient_names(attrs));
         body(self);
     }
 
@@ -689,7 +695,15 @@ pub fn walk_item_contents<'ast, V: AstVisitor<'ast>>(v: &mut V, item: &'ast Item
             v.visit_id(u.source_id, u.source_span);
             for it in &u.items {
                 match it {
-                    UseItem::Simple { id, name_span, .. } => v.visit_id(*id, *name_span),
+                    UseItem::Simple {
+                        id,
+                        name_span,
+                        alias,
+                        ..
+                    } => {
+                        v.visit_id(*id, *name_span);
+                        walk_idents(v, alias);
+                    }
                     UseItem::InterfaceFunctions {
                         id,
                         name_span,
@@ -699,9 +713,11 @@ pub fn walk_item_contents<'ast, V: AstVisitor<'ast>>(v: &mut V, item: &'ast Item
                         v.visit_id(*id, *name_span);
                         for function in functions {
                             v.visit_id(function.id, function.name_span);
+                            walk_idents(v, &function.alias);
                         }
                     }
-                    UseItem::Wildcard | UseItem::Namespace { .. } => {}
+                    UseItem::Namespace(name) => v.visit_ident(name),
+                    UseItem::Wildcard => {}
                 }
             }
         }
@@ -814,12 +830,16 @@ pub fn walk_item_contents<'ast, V: AstVisitor<'ast>>(v: &mut V, item: &'ast Item
         }
         Item::World(w) => {
             v.visit_id(w.id, w.span);
-            // An exported signature declares parameters like any other.
+            walk_idents(v, w.interfaces());
             for export in &w.exports {
-                if let WorldExport::Function(f) = export {
-                    walk_params(v, &f.params);
-                    if let Some(return_type) = &f.return_type {
-                        v.visit_type(return_type);
+                match export {
+                    WorldExport::Interface(_) => {}
+                    // An exported signature declares parameters like any other.
+                    WorldExport::Function(f) => {
+                        walk_params(v, &f.params);
+                        if let Some(return_type) = &f.return_type {
+                            v.visit_type(return_type);
+                        }
                     }
                 }
             }
@@ -834,6 +854,12 @@ pub fn walk_item_contents<'ast, V: AstVisitor<'ast>>(v: &mut V, item: &'ast Item
             v.visit_expr(&g.initializer);
         }
         Item::Error(e) => v.visit_id(e.id, e.span),
+    }
+}
+
+fn walk_idents<'ast>(v: &mut impl AstVisitor<'ast>, idents: impl IntoIterator<Item = &'ast Ident>) {
+    for ident in idents {
+        v.visit_ident(ident);
     }
 }
 
@@ -871,7 +897,8 @@ pub fn walk_function<'ast, V: AstVisitor<'ast>>(v: &mut V, func: &'ast Function)
 pub fn walk_function_signature<'ast, V: AstVisitor<'ast>>(v: &mut V, func: &'ast Function) {
     v.visit_id(func.id, func.span);
     for target in &func.export_targets {
-        v.visit_id(target.id, target.span);
+        walk_idents(v, &target.namespace);
+        walk_idents(v, [&target.world, &target.name]);
     }
     v.visit_generic_params(&func.type_params);
     walk_params(v, &func.params);
@@ -957,6 +984,7 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
         Stmt::Loop(s) => v.visit_block(&s.body),
         Stmt::Match(m) => v.visit_match_expr(m),
         Stmt::Break(s) => {
+            walk_idents(v, &s.label);
             if let Some(val) = &s.value {
                 v.visit_expr(val);
             }
@@ -968,7 +996,10 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
                 v.visit_expr(msg);
             }
         }
-        Stmt::LabeledBlock(s) => v.visit_block(&s.block),
+        Stmt::LabeledBlock(s) => {
+            walk_idents(v, [&s.label]);
+            v.visit_block(&s.block);
+        }
         Stmt::Item(item) => v.visit_item(item),
         Stmt::Error(_) => {}
     }
@@ -1012,9 +1043,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
     v.visit_id(expr.id(), expr.span());
     match expr {
         Expr::Ident(i) => {
-            for segment in &i.segments {
-                v.visit_id(segment.id, segment.span);
-            }
+            walk_idents(v, &i.segments);
             // `Opt::<V>::None` pins its turbofish here rather than on a call.
             for ty in &i.type_args {
                 v.visit_type(ty);
@@ -1135,8 +1164,8 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             v.visit_type(&c.target_type);
         }
         Expr::StructLiteral(s) => {
-            if let (Some(name_id), Some(name_span)) = (s.name_id, s.name_span) {
-                v.visit_id(name_id, name_span);
+            if let Some(path) = &s.path {
+                walk_idents(v, &path.segments);
             }
             for ty in &s.type_args {
                 v.visit_type(ty);
@@ -1159,7 +1188,10 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             v.visit_pattern(&c.binding);
             v.visit_expr(&c.body);
         }
-        Expr::LabeledBlock(lb) => v.visit_block(&lb.block),
+        Expr::LabeledBlock(lb) => {
+            walk_idents(v, [&lb.label]);
+            v.visit_block(&lb.block);
+        }
         Expr::TryOp(t) => v.visit_expr(&t.expr),
         Expr::Spread(inner, _) => v.visit_expr(inner),
         Expr::Range(r) => {
@@ -1195,7 +1227,10 @@ pub fn walk_pattern<'ast, V: AstVisitor<'ast>>(v: &mut V, pat: &'ast Pattern) {
                 v.visit_pattern(p);
             }
         }
-        Pattern::Struct { fields, .. } => {
+        Pattern::Struct { path, fields, .. } => {
+            if let Some(path) = path {
+                walk_idents(v, &path.segments);
+            }
             for field in fields {
                 v.visit_id(field.id, field.span);
                 v.visit_pattern(&field.pattern);
@@ -1256,30 +1291,15 @@ pub fn walk_pattern<'ast, V: AstVisitor<'ast>>(v: &mut V, pat: &'ast Pattern) {
     }
 }
 
-/// Every name a pattern binds, however deeply nested, in source order.
-pub fn for_each_pattern_binding(pat: &Pattern, f: &mut impl FnMut(AstId)) {
-    struct Bindings<'a, F>(&'a mut F);
-
-    impl<F: FnMut(AstId)> AstVisitor<'_> for Bindings<'_, F> {
-        fn visit_pattern(&mut self, pat: &Pattern) {
-            if let Pattern::Ident { id, .. } | Pattern::MutIdent { id, .. } = pat {
-                (self.0)(*id);
-            }
-            walk_pattern(self, pat);
-        }
-    }
-
-    Bindings(f).visit_pattern(pat);
-}
-
-/// Every name a pattern binds, with the span of the identifier that binds it.
-pub fn for_each_pattern_name(pat: &Pattern, f: &mut impl FnMut(&str, Span)) {
+/// Every name a pattern binds, however deeply nested, in source order. An
+/// or-pattern gives each name once per alternative.
+pub fn for_each_pattern_name(pat: &Pattern, f: &mut impl FnMut(PatternName<'_>)) {
     struct Names<'a, F>(&'a mut F);
 
-    impl<F: FnMut(&str, Span)> AstVisitor<'_> for Names<'_, F> {
+    impl<F: FnMut(PatternName<'_>)> AstVisitor<'_> for Names<'_, F> {
         fn visit_pattern(&mut self, pat: &Pattern) {
-            if let Pattern::Ident { name, span, .. } | Pattern::MutIdent { name, span, .. } = pat {
-                (self.0)(name, *span);
+            if let Some(name) = pat.as_name() {
+                (self.0)(name);
             }
             walk_pattern(self, pat);
         }
@@ -1306,6 +1326,7 @@ pub fn walk_generic_params<'ast, V: AstVisitor<'ast>>(v: &mut V, params: &'ast [
 
 pub fn walk_trait_bounds<'ast, V: AstVisitor<'ast>>(v: &mut V, bounds: &'ast [TraitBound]) {
     for bound in bounds {
+        walk_idents(v, &bound.namespace);
         v.visit_id(bound.id, bound.name_span);
         for arg in &bound.type_args {
             v.visit_type(arg);
@@ -1350,6 +1371,7 @@ pub fn walk_type<'ast, V: AstVisitor<'ast>>(v: &mut V, ty: &'ast Type) {
             }
         }
         Type::NamespacedGeneric(t) => {
+            walk_idents(v, &t.qualifier);
             v.visit_id(t.id, t.name_span);
             for a in &t.args {
                 v.visit_type(a);
@@ -1937,7 +1959,7 @@ pub enum AttrArg {
     /// A quoted string literal, e.g. `"value"`.
     Str(StrLit),
     /// A bare identifier, e.g. `always` or `default`.
-    Ident(String),
+    Ident(Ident),
     /// A key = "value" pair, e.g. `rename = "type"`.
     KeyValue(String, StrLit),
     /// A key = \["value", ...\] pair whose value is a string array literal,
@@ -1956,12 +1978,23 @@ pub enum AttrArg {
 }
 
 impl AttrArg {
+    /// A bare `word`, as no source writes it.
+    #[cfg(test)]
+    pub fn word(word: &str) -> Self {
+        Self::Ident(Ident {
+            id: AstId::fresh(),
+            name: word.to_string(),
+            span: Span::default(),
+        })
+    }
+
     /// The value this argument carries, the key side aside. An array answers
     /// with its first element, empty where it holds none.
     pub fn as_str(&self) -> &str {
         match self {
             Self::Str(s) | Self::KeyValue(_, s) => s,
-            Self::Ident(s) | Self::Number(s) | Self::KeyIdent(_, s) | Self::KeyNumber(_, s) => s,
+            Self::Ident(word) => &word.name,
+            Self::Number(s) | Self::KeyIdent(_, s) | Self::KeyNumber(_, s) => s,
             Self::KeyArray(_, vs) => vs.first().map_or("", StrLit::as_str),
             Self::KeyIdentArray(_, vs) => vs.first().map_or("", String::as_str),
         }
@@ -1973,7 +2006,8 @@ impl AttrArg {
     pub fn name(&self) -> &str {
         match self {
             Self::Str(s) => s,
-            Self::Ident(s) | Self::Number(s) => s,
+            Self::Ident(word) => &word.name,
+            Self::Number(s) => s,
             Self::KeyValue(k, _)
             | Self::KeyArray(k, _)
             | Self::KeyIdentArray(k, _)
@@ -2122,7 +2156,21 @@ pub fn inner_attrs_allow(attrs: &[InnerAttribute], lint: &str) -> bool {
 
 fn args_name(args: &[AttrArg], lint: &str) -> bool {
     args.iter()
-        .any(|arg| matches!(arg, AttrArg::Ident(name) if name == lint))
+        .any(|arg| matches!(arg, AttrArg::Ident(word) if word.name == lint))
+}
+
+/// The arguments of every `#[ambient(…)]` among `attrs`.
+pub fn ambient_args(attrs: &[Attribute]) -> impl Iterator<Item = (&AttrArg, &Attribute)> {
+    (attrs.iter().filter(|attr| attr.name == AMBIENT))
+        .flat_map(|attr| attr.args.iter().map(move |arg| (arg, attr)))
+}
+
+/// The effects `#[ambient(…)]` names bare, each a node of its own.
+pub fn ambient_names(attrs: &[Attribute]) -> impl Iterator<Item = &Ident> {
+    ambient_args(attrs).filter_map(|(arg, _)| match arg {
+        AttrArg::Ident(name) => Some(name),
+        _ => None,
+    })
 }
 
 impl Attribute {
@@ -2558,13 +2606,24 @@ pub struct WorldDecl {
     pub span: Span,
 }
 
+impl WorldDecl {
+    /// The interfaces the world imports and exports, as it names them.
+    pub fn interfaces(&self) -> impl Iterator<Item = &Ident> {
+        let imports = self.imports.iter().map(|import| &import.interface);
+        imports.chain(self.exports.iter().filter_map(|export| match export {
+            WorldExport::Interface(export) => Some(&export.interface),
+            WorldExport::Function(_) => None,
+        }))
+    }
+}
+
 /// A world import declaration — a bare `import Stdout;`, WIT-faithful. Wado has
 /// no `from "<package>"` or `as` qualification: every importable interface is a
 /// `pub interface Foo` whose `#[cm("…")]` is the source of truth for its CM FQ
 /// name, and resource methods and types reach call sites through ordinary `use`.
 #[derive(Debug, Clone)]
 pub struct WorldImport {
-    pub interface_name: String,
+    pub interface: Ident,
     pub span: Span,
 }
 
@@ -2583,7 +2642,7 @@ pub enum WorldExport {
 
 #[derive(Debug, Clone)]
 pub struct WorldExportInterface {
-    pub interface_name: String,
+    pub interface: Ident,
     pub span: Span,
 }
 
@@ -2624,9 +2683,8 @@ pub enum UseItem {
         spelling: UseNameSpelling,
         /// Span of just the `name` identifier (narrower than the whole item).
         name_span: Span,
-        alias: Option<String>,
-        /// Span of the name this import binds: the alias where one is written.
-        local_span: Span,
+        /// The name after `as`, which this import binds in place of `name`.
+        alias: Option<Ident>,
     },
     /// Effect with functions: `Effect::{func1, func2}`
     InterfaceFunctions {
@@ -2642,7 +2700,27 @@ pub enum UseItem {
     /// Wildcard import: `use _ from "..."` (load module for side effects only)
     Wildcard,
     /// Namespace import: `use name from "..."` (import entire module as namespace)
-    Namespace { name: String, name_span: Span },
+    Namespace(Ident),
+}
+
+impl UseItem {
+    /// The names it gives of its own: each alias, or the namespace.
+    pub fn given_names(&self) -> impl Iterator<Item = &Ident> {
+        let (own, functions) = match self {
+            Self::Simple { alias, .. } => (alias.as_ref(), &[][..]),
+            Self::InterfaceFunctions { functions, .. } => (None, functions.as_slice()),
+            Self::Namespace(ns) => (Some(ns), &[][..]),
+            Self::Wildcard => (None, &[][..]),
+        };
+        own.into_iter()
+            .chain(functions.iter().filter_map(|f| f.alias.as_ref()))
+    }
+}
+
+/// The name a `use` specifier binds: the alias where one is written.
+#[must_use]
+pub fn bound_name<'a>(name: &'a str, alias: Option<&'a Ident>) -> &'a str {
+    alias.map_or(name, |alias| &alias.name)
 }
 
 /// How a `use` item spells the name it imports.
@@ -2662,9 +2740,8 @@ pub struct UseItemSimple {
     pub id: AstId,
     pub name: String,
     pub name_span: Span,
-    pub alias: Option<String>,
-    /// Span of the name this import binds: the alias where one is written.
-    pub local_span: Span,
+    /// The name after `as`, which this import binds in place of `name`.
+    pub alias: Option<Ident>,
 }
 
 /// Generic attribute-value tree produced by `with { ... }` clauses.
@@ -3068,14 +3145,12 @@ pub enum EffectsSource {
 /// One `World::name` in `export(…)`: the world export a function provides.
 #[derive(Debug, Clone)]
 pub struct ExportTarget {
-    /// The reference site of the world name.
-    pub id: AstId,
     /// The namespace in `ns::World::name`.
-    pub namespace: Option<String>,
+    pub namespace: Option<Ident>,
     /// The world, `World` in `World::name`.
-    pub world: String,
+    pub world: Ident,
     /// The export of that world, `name` in `World::name`.
-    pub name: String,
+    pub name: Ident,
     pub span: Span,
 }
 
@@ -3251,7 +3326,7 @@ pub struct ErrorStmt {
 #[derive(Debug, Clone)]
 pub struct LabeledBlockStmt {
     pub id: AstId,
-    pub label: String,
+    pub label: Ident,
     pub block: Block,
     pub span: Span,
 }
@@ -3464,10 +3539,18 @@ pub struct LoopStmt {
 pub struct BreakStmt {
     pub id: AstId,
     /// Optional label to break to (for labeled blocks)
-    pub label: Option<String>,
+    pub label: Option<Ident>,
     /// Optional value to return from the labeled block
     pub value: Option<Box<Expr>>,
     pub span: Span,
+}
+
+impl BreakStmt {
+    /// The label the statement names, where it names one.
+    #[must_use]
+    pub fn label_name(&self) -> Option<&str> {
+        self.label.as_ref().map(|label| label.name.as_str())
+    }
 }
 
 /// Continue statement: `continue;`
@@ -3626,7 +3709,7 @@ pub struct EffectHandlerBinding {
 #[derive(Debug, Clone)]
 pub struct LabeledBlockExpr {
     pub id: AstId,
-    pub label: String,
+    pub label: Ident,
     pub block: Block,
     pub span: Span,
 }
@@ -3898,15 +3981,9 @@ pub struct CastExpr {
 #[derive(Debug, Clone)]
 pub struct StructLiteralExpr {
     pub id: AstId,
-    /// The struct type name. None for implicit struct literals like `{ x: 1, y: 2 }`
+    /// The struct type written. None for implicit struct literals like `{ x: 1, y: 2 }`
     /// which require type context (e.g., `let p: Point = { x: 1, y: 2 }`).
-    pub name: Option<String>,
-    /// `AstId` of just the type name, for cursor-based navigation (jump-to-def).
-    /// Always `Some` iff `name` is `Some`.
-    pub name_id: Option<AstId>,
-    /// Span of just the type name token.
-    /// Always `Some` iff `name` is `Some`.
-    pub name_span: Option<Span>,
+    pub path: Option<TypePath>,
     /// Turbofish arguments pinning a generic struct's parameters,
     /// `Box::<i32> { value: 1 }`. Empty where the literal writes none.
     pub type_args: Vec<Type>,
@@ -4082,7 +4159,7 @@ pub struct IdentExpr {
     /// segment the cursor is on. Empty for simple identifiers. For a qualified
     /// path with N segments, this has N entries in left-to-right order; the
     /// last entry's name matches the suffix of `name` after the final `::`.
-    pub segments: Vec<PathSegment>,
+    pub segments: Vec<Ident>,
     /// Turbofish type arguments attached to this identifier when it appears
     /// as a bare expression (e.g. `identity::<i32>` in `let f = identity::<i32>;`).
     /// Call-site turbofish (`identity::<i32>(x)`) is recorded on `CallExpr.type_args`
@@ -4119,7 +4196,7 @@ impl IdentExpr {
     /// `ns::Color::Red` — the one before the member, so a namespace qualifier
     /// ahead of the owner does not stand in for it. `None` for a bare name,
     /// which qualifies nothing.
-    pub fn owner_segment(&self) -> Option<&PathSegment> {
+    pub fn owner_segment(&self) -> Option<&Ident> {
         self.segments.get(self.owner_index()?)
     }
 
@@ -4143,11 +4220,54 @@ impl IdentExpr {
     }
 }
 
+/// One written name that is a node of its own.
 #[derive(Debug, Clone)]
-pub struct PathSegment {
+pub struct Ident {
     pub id: AstId,
     pub name: String,
     pub span: Span,
+}
+
+/// `a::b::c`, as the segments spell it.
+#[must_use]
+pub fn joined_segments(segments: &[Ident]) -> String {
+    let names: Vec<&str> = segments
+        .iter()
+        .map(|segment| segment.name.as_str())
+        .collect();
+    names.join("::")
+}
+
+/// The type a struct literal or a struct pattern names: `Point`, `geo::Point`.
+#[derive(Debug, Clone)]
+pub struct TypePath {
+    /// The path as written.
+    pub name: String,
+    /// Never empty; the last one names the type.
+    pub segments: Vec<Ident>,
+}
+
+impl TypePath {
+    #[must_use]
+    pub fn new(segments: Vec<Ident>) -> Self {
+        assert!(!segments.is_empty(), "a path names something");
+        Self {
+            name: joined_segments(&segments),
+            segments,
+        }
+    }
+
+    /// The site naming the type, where its resolution is recorded.
+    #[must_use]
+    pub fn id(&self) -> AstId {
+        self.segments[self.segments.len() - 1].id
+    }
+
+    /// What is written ahead of the type's own name.
+    #[must_use]
+    pub fn qualifier(&self) -> &[Ident] {
+        &self.segments[..self.segments.len() - 1]
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -4440,6 +4560,7 @@ pub enum Pattern {
     MutIdent {
         id: AstId,
         name: String,
+        /// The name's, as [`Self::Ident`]'s is: it leaves out the `mut`.
         span: Span,
     },
     /// Literal pattern: `42`, `"text"`, `null`. `id` keys what a literal that
@@ -4472,11 +4593,10 @@ pub enum Pattern {
     },
     /// Struct destructuring pattern: `{ x, y }` or `Point { x, y }`
     Struct {
-        type_name: Option<String>,
-        /// The qualifier's own reference site. Naming a type in pattern
-        /// position is naming a declaration, so the walk answers for it and
-        /// the consumer compares declarations rather than spellings.
-        type_name_id: Option<AstId>,
+        /// Naming a type in pattern position is naming a declaration, so the
+        /// walk answers for it and the consumer compares declarations rather
+        /// than spellings.
+        path: Option<TypePath>,
         fields: Vec<StructPatternField>,
         has_rest: bool,
         span: Span,
@@ -4788,6 +4908,14 @@ impl Type {
             Type::NamespacedGeneric(g) => {
                 Type::NamespacedGeneric(Box::new(NamespacedGenericType {
                     id: fresh(),
+                    qualifier: g
+                        .qualifier
+                        .iter()
+                        .map(|segment| Ident {
+                            id: fresh(),
+                            ..segment.clone()
+                        })
+                        .collect(),
                     args: each(&g.args, fresh),
                     ..(**g).clone()
                 }))
@@ -4976,6 +5104,8 @@ pub struct NamespacedGenericType {
     pub id: AstId,
     /// Namespace (e.g., "json" for `json::Value`, or a type parameter `T`)
     pub namespace: String,
+    /// The segments `namespace` joins. Never empty.
+    pub qualifier: Vec<Ident>,
     /// Type name (e.g., "Value")
     pub name: String,
     /// Span of just the type name token. `span` covers the whole `ns::Value<T>`,
@@ -5106,7 +5236,7 @@ pub struct TraitBound {
     /// reference site, and two modules' `T: Greet` are two of them.
     pub id: AstId,
     /// The namespace import the trait is named through: `geo` in `geo::Show`.
-    pub namespace: Option<String>,
+    pub namespace: Option<Ident>,
     pub name: String,
     /// Where `name` is written; `span` covers the namespace too.
     pub name_span: Span,
@@ -5140,7 +5270,7 @@ impl TraitBound {
     /// The trait's name as written, with the namespace it is named through.
     pub fn written_name(&self) -> String {
         match &self.namespace {
-            Some(namespace) => format!("{namespace}::{}", self.name),
+            Some(namespace) => namespaced_name(&namespace.name, &self.name),
             None => self.name.clone(),
         }
     }
