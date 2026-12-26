@@ -390,6 +390,72 @@ theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : O
     exact decode_whole_gzip L (fun h i hh => by simpa [CapOk, runPeak, hh] using hLc) fr hpart hw0
       (by simp [least] at hsh; omega) hds hs hFo
 
+/-! ## The frame `decode_whole` starts from, and the drops after it -/
+
+/-- Dropping three blocks the heap owns leaves only the blocks `E` it holds
+besides them. -/
+theorem drops3 {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {E : List (Nat × Nat)} (v : α)
+    (mem : Mem) (F P1 B1 P2 B2 P3 B3 : Nat) (h : Heap bs bins fr mem)
+    (h1 : Owns mem P1 B1) (h2 : Owns mem P2 B2) (h3 : Owns mem P3 B3)
+    (h12 : (P2, B2) ∈ mem.blocks → P2 ≠ P1) (h13 : (P3, B3) ∈ mem.blocks → P3 ≠ P1)
+    (h23 : (P3, B3) ∈ mem.blocks → P3 ≠ P2) (hall : ∀ x ∈ mem.blocks, x.1 = P1 ∨ x.1 = P2 ∨ x.1 = P3 ∨ x ∈ E) :
+    ∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat P1, bytes := Int32.ofNat B1 } >>= fun _ =>
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat P2, bytes := Int32.ofNat B2 } >>= fun _ =>
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat P3, bytes := Int32.ofNat B3 } >>= fun _ => pure v) mem F = .ok (v, mem') ∧
+      ∀ x ∈ mem'.blocks, x ∈ E := by
+  obtain ⟨m1, bs1, bins1, d1, hh1, hk1, hb1⟩ := drop_ok mem F P1 B1 h h1
+  have h2' : Owns m1 P2 B2 := h2.imp (fun hq => hk1 _ hq (h12 hq)) id
+  obtain ⟨m2, bs2, bins2, d2, hh2, hk2, hb2⟩ := drop_ok m1 F P2 B2 hh1 h2'
+  have h3' : Owns m2 P3 B3 := h3.imp (fun hq => hk2 _ (hk1 _ hq (h13 hq)) (h23 hq)) id
+  obtain ⟨m3, -, -, d3, -, -, hb3⟩ := drop_ok m2 F P3 B3 hh2 h3'
+  refine ⟨m3, by rw [bind_ok _ _ _ _ _ _ d1, bind_ok _ _ _ _ _ _ d2, bind_ok _ _ _ _ _ _ d3]; rfl,
+    fun x hx => ?_⟩
+  obtain ⟨hx2, hx3⟩ := hb3 x hx
+  obtain ⟨hx1, hxP2⟩ := hb2 x hx2
+  obtain ⟨hx0, hxP1⟩ := hb1 x hx1
+  rcases hall x hx0 with h | h | h | h
+  · exact absurd h hxP1
+  · exact absurd h hxP2
+  · exact absurd h hx3
+  · exact h
+
+/-- Once `whole` has made the table block at `Q` beside the input's at `p`, the
+loop's frame holds for an empty output. -/
+theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {mem2 mem3 : Mem}
+    {bs3 : List Blk} {bins3 : Nat → List Nat} {fr3 : Nat} (st : St) (hfx : st.fixed = false)
+    (hhold : Holds p data 0 data.size mem2) (hin : (p, data.size) ∈ mem2.blocks)
+    (hall : ∀ x ∈ mem2.blocks, x = (p, data.size) ∨ x ∈ E)
+    (hH3 : Heap bs3 bins3 fr3 mem3) (hbl3 : mem3.blocks = (Q, 5800) :: mem2.blocks)
+    (hsz : mem2.bytes.size ≤ mem3.bytes.size) (hdis : ∀ q m, (q, m) ∈ mem2.blocks → q + m ≤ Q ∨ Q + 5800 ≤ q)
+    (hko : KeepsOthers mem2 mem3 Q) :
+    p ≠ Q ∧ OutG fr3 0 .empty (blks p data.size Q) E (Kept data p Q st) (newOut c).bytes .empty mem3 := by
+  have hQ3 : (Q, 5800) ∈ mem3.blocks := by rw [hbl3]; exact List.mem_cons_self
+  have hp3 : (p, data.size) ∈ mem3.blocks := by rw [hbl3]; exact List.mem_cons_of_mem _ hin
+  have hbQ := hH3.block hQ3
+  have hbp := hH3.block hp3
+  have hpQ : p ≠ Q := by have := hdis p data.size hin; omega
+  have hh3 : Holds p data 0 data.size mem3 :=
+    Holds.kept hhold (Nat.le_trans hhold.1 hsz) (Nat.le_refl _) (Nat.le_refl _) (Or.inl hin)
+      fun _ j h1 h2 => hko p data.size hin hpQ j h1 h2
+  refine ⟨hpQ, 0, 0, 0, rfl, rfl, Nat.le_refl _, Nat.le_refl _, by decide, Nat.zero_le _, rfl,
+    ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, ⟨hh3, fun h => by rw [hfx] at h; cases h⟩,
+      ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩, Or.inr ⟨rfl, rfl⟩, fun x hx => ?_, fun x hx => ?_,
+      bs3, bins3, fr3, 0, hH3, by omega, Or.inl ⟨rfl, rfl⟩⟩,
+    ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩⟩
+  · simp only [blks, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact ⟨hQ3, by omega⟩
+    · exact ⟨hp3, by omega⟩
+  · rw [hbl3, List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · exact .inr (.inl (by simp [blks]))
+    · rcases hall x hx with rfl | h
+      · exact .inr (.inl (by simp [blks]))
+      · exact .inr (.inr h)
+
 /-! ## An empty raw stream -/
 
 /-- On an empty input `decode_whole` fails reading a raw stream's first block
