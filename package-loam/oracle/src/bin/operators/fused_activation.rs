@@ -331,15 +331,15 @@ fn group_norms(add: &mut impl FnMut(&str, Spec)) {
         }
         attrs
     };
-    // `from` is what the operator is given, as `[batch, channels, ...]` in `to`.
-    let second = |from: &str, to: &str, last: bool| {
-        let order = if last { [0, 3, 1, 2] } else { [0, 1, 2, 3] };
+    let laid = |from: &str, to: &str, order: [i64; 4]| {
         node("Transpose", &[from], &[to], &[("perm", ints(&order))])
     };
-    let back = |from: &str, last: bool| {
-        let order = if last { [0, 2, 3, 1] } else { [0, 1, 2, 3] };
-        node("Transpose", &[from], &["M"], &[("perm", ints(&order))])
+    // `from` is what the operator is given, as `[batch, channels, ...]` in `to`.
+    let second = |from: &str, to: &str, last: bool| {
+        laid(from, to, if last { [0, 3, 1, 2] } else { [0, 1, 2, 3] })
     };
+    let back =
+        |from: &str, last: bool| laid(from, "M", if last { [0, 2, 3, 1] } else { [0, 1, 2, 3] });
     let dims = |last: bool| if last { [2, 3, 2, 4] } else { [2, 4, 3, 2] };
     for (name, last, silu) in [("GroupNorm", true, false), ("GroupNormFirst", false, true)] {
         let fed = vec![float(&dims(last)), small(&[4]), float(&[4])];

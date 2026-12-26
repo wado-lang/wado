@@ -255,12 +255,12 @@ internal fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
         decomposed.attr("seed");
     }
     infers(decomposed, 2)?;
-    let wants_mask = node.outputs.len() > 1 && node.outputs[1] != "";
+    let wants_mask = node.has_output(1);
     if wants_mask && decomposed.since < 7 {
         return Result::Err(`${node.site()}: its mask is not filled in inference before opset 7`);
     }
     let x = node.inputs[0];
-    if node.outputs[0] != "" {
+    if node.has_output(0) {
         body.output(x, &node);
     }
     if wants_mask {

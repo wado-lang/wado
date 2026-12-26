@@ -66,11 +66,17 @@ internal fn instance_normalization(decomposed: &mut Decomposed, body: &mut Funct
     let x = body.cast(given);
     let axes = body.axes_from(2, &given);
     let { centered, inverse, .. } = body.moments(&x, &axes, decomposed.float_attr("epsilon")?);
-    let scale = body.cast(body.per_channel(&node.inputs[1], &given));
-    let shift = body.cast(body.per_channel(&node.inputs[2], &given));
-    let scaled = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &scale);
-    body.output(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &shift), &given), &node);
+    let y = channels_scaled(&node, body, &body.binary(_::Mul, &centered, &inverse));
+    body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
+}
+
+/// `x`, whose axis 1 lists its channels, scaled by operand 1 and shifted by
+/// operand 2, which give one element a channel, in the body's element.
+fn channels_scaled(node: &Node, body: &mut FunctionBody, x: &String) -> String {
+    let scale = body.cast(body.per_channel(&node.inputs[1], x));
+    let shift = body.cast(body.per_channel(&node.inputs[2], x));
+    return body.binary(_::Add, &body.binary(_::Mul, x, &scale), &shift);
 }
 
 /// `GroupNormalization` from opset 21: "the first stage normalizes the elements
@@ -168,10 +174,7 @@ internal fn contrib_group_norm(decomposed: &mut Decomposed, body: &mut FunctionB
             return Result::Ok(());
         }
     }
-    let normalized = grouped_rows(body, &x, groups, epsilon);
-    let gamma = body.cast(body.per_channel(&node.inputs[1], &x));
-    let beta = body.cast(body.per_channel(&node.inputs[2], &x));
-    let line = body.binary(_::Add, &body.binary(_::Mul, &normalized, &gamma), &beta);
+    let line = channels_scaled(&node, body, &grouped_rows(body, &x, groups, epsilon));
     let y = if activation == 1 { body.silu(&line) } else { line };
     body.output(body.binary(_::CastLike, &back(body, &y), &given), &node);
     return Result::Ok(());
