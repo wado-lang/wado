@@ -1,0 +1,197 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/logic.wado";
+
+test "Less broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::LessBroadcastCase>();
+}
+
+test "Equal broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::EqualBroadcastCase>();
+}
+
+test "Greater broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::GreaterBroadcastCase>();
+}
+
+test "GreaterOrEqual broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::GreaterOrEqualBroadcastCase>();
+}
+
+test "LessOrEqual broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::LessOrEqualBroadcastCase>();
+}
+
+test "Equal holds a NaN equal to nothing and -0 equal to 0" {
+    agrees_on_cpu::<cases::EqualEdgesCase>();
+}
+
+test "Greater over a NaN, signed zeros and infinities" {
+    agrees_on_cpu::<cases::GreaterEdgesCase>();
+}
+
+test "GreaterOrEqual over a NaN, signed zeros and infinities" {
+    agrees_on_cpu::<cases::GreaterOrEqualEdgesCase>();
+}
+
+test "Less over a NaN, signed zeros and infinities" {
+    agrees_on_cpu::<cases::LessEdgesCase>();
+}
+
+test "LessOrEqual over a NaN, signed zeros and infinities" {
+    agrees_on_cpu::<cases::LessOrEqualEdgesCase>();
+}
+
+test "Equal over int64 past what a float tells apart" {
+    agrees_on_cpu::<cases::EqualInt64Case>();
+}
+
+test "Greater over int64 past what a float tells apart" {
+    agrees_on_cpu::<cases::GreaterInt64Case>();
+}
+
+test "LessOrEqual over int64 past what a float tells apart" {
+    agrees_on_cpu::<cases::LessOrEqualInt64Case>();
+}
+
+test "Greater before opset 7 aligns B at A's axis" {
+    agrees_on_cpu::<cases::GreaterAtAxisCase>();
+}
+
+test "And broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::AndBroadcastCase>();
+}
+
+test "Or broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::OrBroadcastCase>();
+}
+
+test "Xor broadcasts its operands against each other" {
+    agrees_on_cpu::<cases::XorBroadcastCase>();
+}
+
+test "Or before opset 7 aligns B at A's axis" {
+    agrees_on_cpu::<cases::OrAtAxisCase>();
+}
+
+test "Not" {
+    agrees_on_cpu::<cases::NotCase>();
+}
+
+test "Equal of bools" {
+    agrees_on_cpu::<cases::EqualBoolsCase>();
+}
+
+test "Equal of uint8s" {
+    agrees_on_cpu::<cases::EqualBitsUint8Case>();
+}
+
+test "Equal of int32s" {
+    agrees_on_cpu::<cases::EqualBitsInt32Case>();
+}
+
+test "Equal of int64s past 32 bits" {
+    agrees_on_cpu::<cases::EqualBitsInt64Case>();
+}
+
+test "BitwiseAnd of uint8s" {
+    agrees_on_cpu::<cases::BitwiseAndUint8Case>();
+}
+
+test "BitwiseAnd of int32s" {
+    agrees_on_cpu::<cases::BitwiseAndInt32Case>();
+}
+
+test "BitwiseAnd of int64s" {
+    agrees_on_cpu::<cases::BitwiseAndInt64Case>();
+}
+
+test "BitwiseOr of uint8s" {
+    agrees_on_cpu::<cases::BitwiseOrUint8Case>();
+}
+
+test "BitwiseOr of int32s" {
+    agrees_on_cpu::<cases::BitwiseOrInt32Case>();
+}
+
+test "BitwiseOr of int64s" {
+    agrees_on_cpu::<cases::BitwiseOrInt64Case>();
+}
+
+test "BitwiseXor of uint8s" {
+    agrees_on_cpu::<cases::BitwiseXorUint8Case>();
+}
+
+test "BitwiseXor of int32s" {
+    agrees_on_cpu::<cases::BitwiseXorInt32Case>();
+}
+
+test "BitwiseXor of int64s" {
+    agrees_on_cpu::<cases::BitwiseXorInt64Case>();
+}
+
+test "BitwiseNot of uint8s" {
+    agrees_on_cpu::<cases::BitwiseNotUint8Case>();
+}
+
+test "BitwiseNot of int32s" {
+    agrees_on_cpu::<cases::BitwiseNotInt32Case>();
+}
+
+test "BitwiseNot of int64s" {
+    agrees_on_cpu::<cases::BitwiseNotInt64Case>();
+}
+
+test "BitShift left of uint8s, past the width among them" {
+    agrees_on_cpu::<cases::BitShiftLUint8Case>();
+}
+
+test "BitShift right of uint8s, past the width among them" {
+    agrees_on_cpu::<cases::BitShiftRUint8Case>();
+}
+
+test "BitShift left of uint8s at opset 28" {
+    agrees_on_cpu::<cases::BitShiftLUint8Opset28Case>();
+}
+
+test "BitShift right of uint8s at opset 28" {
+    agrees_on_cpu::<cases::BitShiftRUint8Opset28Case>();
+}
+
+test "BitShift left of int32s at opset 28, past the sign bit and every amount" {
+    agrees_on_cpu::<cases::BitShiftLInt32Opset28Case>();
+}
+
+test "BitShift right of int32s at opset 28 extends the sign" {
+    agrees_on_cpu::<cases::BitShiftRInt32Opset28Case>();
+}
+
+test "BitShift left of int64s at opset 28, past the sign bit and every amount" {
+    agrees_on_cpu::<cases::BitShiftLInt64Opset28Case>();
+}
+
+test "BitShift right of int64s at opset 28 extends the sign" {
+    agrees_on_cpu::<cases::BitShiftRInt64Opset28Case>();
+}
+
+test "IsNaN" {
+    agrees_on_cpu::<cases::IsNaNCase>();
+}
+
+test "IsInf detects both signs by default" {
+    agrees_on_cpu::<cases::IsInfCase>();
+}
+
+test "IsInf detecting the positive infinity alone" {
+    agrees_on_cpu::<cases::IsInfPositiveCase>();
+}
+
+test "IsInf detecting the negative infinity alone" {
+    agrees_on_cpu::<cases::IsInfNegativeCase>();
+}
+
+test "IsInf detecting neither sign holds no element" {
+    agrees_on_cpu::<cases::IsInfNeitherCase>();
+}

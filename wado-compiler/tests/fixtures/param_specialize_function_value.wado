@@ -1,0 +1,47 @@
+// Where a closure's value is taken says nothing about how often it is called, so
+// no site makes its body cold. `run`'s closure is called directly on a cold path
+// alone, and the global's is made in an initializer, which is cold. A clone of
+// `scaled` or `shifted` for each constant they pass buys time in both.
+
+use { println, Stdout } from "core:cli";
+
+global HANDLER: fn(i32) -> i32 = |x| shifted(x, 0) + shifted(x, 5);
+
+#[inline(never)]
+fn scaled(n: i32, factor: i32) -> i32 {
+    if factor == 0 {
+        return 0;
+    }
+    return n * factor;
+}
+
+#[inline(never)]
+fn shifted(n: i32, by: i32) -> i32 {
+    if by == 0 {
+        return 0;
+    }
+    return n - by;
+}
+
+#[inline(never)]
+fn drive(f: fn(i32) -> i32, n: i32) -> i32 {
+    return f(n);
+}
+
+export fn run() with Stdout {
+    let f = |x: i32| scaled(x, 0) + scaled(x, 3);
+    let n = builtin::black_box(-7);
+    let mut total = drive(f, n) + drive(HANDLER, n);
+    if n < 0 {
+        builtin::cold_path();
+        total += f(n);
+    }
+    println(`${total}`);
+}
+
+__DATA__
+{
+    "stdout": "-54\n",
+    "wir_pass": {"O2": ["nir/param_specialize"]},
+    "wir_expect:O2": ["scaled$specialized", "shifted$specialized"]
+}

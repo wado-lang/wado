@@ -1460,7 +1460,7 @@ fn "./effects_resource_family_is_one_effect.wado/./effects_resource_family_is_on
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1551,6 +1551,23 @@ fn "closure/./effects_resource_family_is_one_effect.wado/$closure_wrapper_1"($en
 
 fn "closure/./effects_resource_family_is_one_effect.wado/$closure_wrapper_2"($env, $p_0) {
     return "./effects_resource_family_is_one_effect.wado/./effects_resource_family_is_one_effect.wado/$Closure_2::$call$dae[self#0,self#1]"();
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effects_resource_family_is_one_effect.wado//$Dispatch_./effects_resource_family_is_one_effect.wado/EventTarget";
+    let saved1: ref null "./effects_resource_family_is_one_effect.wado//$Dispatch_./effects_resource_family_is_one_effect.wado/Elem";
+    let saved2: ref null "./effects_resource_family_is_one_effect.wado//$Dispatch_./effects_resource_family_is_one_effect.wado/Other";
+    saved0 = global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/EventTarget;
+    global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/EventTarget = ref.null none;
+    saved1 = global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/Elem;
+    global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/Elem = ref.null none;
+    saved2 = global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/Other;
+    global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/Other = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/EventTarget = saved0;
+    global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/Elem = saved1;
+    global:./effects_resource_family_is_one_effect.wado::$effect_./effects_resource_family_is_one_effect.wado/Other = saved2;
+    return p0;
 }
 
 export fn "./effects_resource_family_is_one_effect.wado/$cm_export__$test_0" as "$test_0"

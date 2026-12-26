@@ -178,7 +178,7 @@ type "functype//core:linear/core:linear/ListView<f32>::to_list$cold0$dae[self]" 
 
 type "functype//core:linear/core:linear/ListView<u8>::to_list$cold0$dae[self]" = fn(bool);  // TypeId(56)
 
-type "functype//core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<T#core:linear/354>::lowered$cold0$dae[self,width,$v_3]" = fn(i32);  // TypeId(57)
+type "functype//core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<f32>::lowered$cold0$dae[self,width,$v_3]" = fn(i32);  // TypeId(57)
 
 type "functype//core:linear/core:linear/ListView<u8>::at$unchecked$cold0$dae[self,index]" = fn(bool);  // TypeId(58)
 
@@ -440,7 +440,7 @@ fn "./guest_effect_handler_list_view.wado/$cm_export__wado:lists/host@0.1.0#weig
     $temp_2 = struct.new "core:linear//ListView<u8>" { ptr: builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr_20, local.tee $p_0("mem/realloc"(0, 0, 1, $p_1)), $p_1); builtin::i64_extend_i32_u($p_0) | (builtin::i64_extend_i32_s($p_1) << 32_i64)), len: $p_1, owned_bytes: $p_1, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } };
     if @unlikely($p_3 > 536870911) {
         cold_path;
-        "core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<T#core:linear/354>::lowered$cold0$dae[self,width,$v_3]"($p_3);
+        "core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<f32>::lowered$cold0$dae[self,width,$v_3]"($p_3);
         unreachable;
     }
     $p_1 = "mem/realloc"(0, 0, 4, local.tee $p_0($p_3 * 4));
@@ -1161,7 +1161,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -1234,7 +1234,7 @@ self.released.value: "), used: 145 }, "core:prelude/string.wado/core:prelude/str
     unreachable;
 }
 
-fn "core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<T#core:linear/354>::lowered$cold0$dae[self,width,$v_3]"($v_0) {
+fn "core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<f32>::lowered$cold0$dae[self,width,$v_3]"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in Slice::lowered at core:linear:138: a list argument fits in linear memory
 condition: self.len() <= i32::MAX / width
@@ -2224,6 +2224,15 @@ fn "core:prelude/numeric.wado/f32::inspect_into$sroa[self.value]$specialized0$sr
 
 fn "closure/./guest_effect_handler_list_view.wado/$closure_wrapper_0"($env, $p_0, $p_1) {
     return "./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0::$call$dae[self]"($p_0, $p_1);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./guest_effect_handler_list_view.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_list.wat/Host";
+    saved0 = global:./guest_effect_handler_list_view.wado::$effect_./sub/wasm_import_cm_guest_effect_list.wat/Host;
+    global:./guest_effect_handler_list_view.wado::$effect_./sub/wasm_import_cm_guest_effect_list.wat/Host = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./guest_effect_handler_list_view.wado::$effect_./sub/wasm_import_cm_guest_effect_list.wat/Host = saved0;
+    return p0;
 }
 
 export fn "./guest_effect_handler_list_view.wado/$cm_export__run" as "run"

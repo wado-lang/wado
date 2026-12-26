@@ -246,7 +246,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_temporary_with_exit_drops_with_statement.wado/$tmpl$ebaa20f4a908b504,[i32]>" = fn(ref "./affine_temporary_with_exit_drops_with_statement.wado//$tmpl$ebaa20f4a908b504") -> ref "core:prelude/string.wado//String";  // TypeId(88)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from" = fn(ref "Array<core:prelude/string.wado/String>") -> [ref "Array<core:prelude/string.wado/String>", i32];  // TypeId(89)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/From<Array<core:prelude/string.wado/String>>::from" = fn(ref "Array<core:prelude/string.wado/String>") -> [ref "Array<core:prelude/string.wado/String>", i32];  // TypeId(89)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(90)
 
@@ -595,7 +595,7 @@ LOG: "), used: 157 }, "core:prelude/string.wado/core:prelude/string.wado/String:
 fn "./affine_temporary_with_exit_drops_with_statement.wado/$initialize_module"() {
     let $mv_repr_1: ref "Array<core:prelude/string.wado/String>";
     let $mv_used_2: i32;
-    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(array.new_fixed<ref "core:prelude/string.wado//String">());
+    multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/From<Array<core:prelude/string.wado/String>>::from"(array.new_fixed<ref "core:prelude/string.wado//String">());
     global:./affine_temporary_with_exit_drops_with_statement.wado::LOG = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $mv_repr_1, used: $mv_used_2 };
 }
 
@@ -1377,7 +1377,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_te
     return out;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2479>>::from"(elements) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/From<Array<core:prelude/string.wado/String>>::from"(elements) {
     return elements, builtin::array_len(elements);
 }
 
@@ -1609,7 +1609,7 @@ fn "./affine_temporary_with_exit_drops_with_statement.wado/./affine_temporary_wi
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1770,6 +1770,15 @@ fn "closure/./affine_temporary_with_exit_drops_with_statement.wado/$closure_wrap
 
 fn "closure/./affine_temporary_with_exit_drops_with_statement.wado/$closure_wrapper_1"($env) {
     return "./affine_temporary_with_exit_drops_with_statement.wado/./affine_temporary_with_exit_drops_with_statement.wado/$Closure_1::$call"(ref.cast "./affine_temporary_with_exit_drops_with_statement.wado//$Closure_1"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./affine_temporary_with_exit_drops_with_statement.wado//$Dispatch_./affine_temporary_with_exit_drops_with_statement.wado/Counter";
+    saved0 = global:./affine_temporary_with_exit_drops_with_statement.wado::$effect_./affine_temporary_with_exit_drops_with_statement.wado/Counter;
+    global:./affine_temporary_with_exit_drops_with_statement.wado::$effect_./affine_temporary_with_exit_drops_with_statement.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./affine_temporary_with_exit_drops_with_statement.wado::$effect_./affine_temporary_with_exit_drops_with_statement.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./affine_temporary_with_exit_drops_with_statement.wado/$cm_export__$test_0_a_return" as "$test_0_a_return"

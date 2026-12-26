@@ -565,7 +565,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -685,7 +685,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            drop("$suspend/wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
             packed_31 = builtin::load_i32(record + 4);
             drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
@@ -1081,6 +1081,15 @@ fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_h
 
 fn "closure/./effect_interface_operation_param_default.wado/$closure_wrapper_0"($env, $p_0) {
     return "./effect_interface_operation_param_default.wado/./effect_interface_operation_param_default.wado/$Closure_0::$call$dae[self]"($p_0.repr, $p_0.used);
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./effect_interface_operation_param_default.wado//$Dispatch_./effect_interface_operation_param_default.wado/Greet";
+    saved0 = global:./effect_interface_operation_param_default.wado::$effect_./effect_interface_operation_param_default.wado/Greet;
+    global:./effect_interface_operation_param_default.wado::$effect_./effect_interface_operation_param_default.wado/Greet = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./effect_interface_operation_param_default.wado::$effect_./effect_interface_operation_param_default.wado/Greet = saved0;
+    return p0;
 }
 
 export fn "./effect_interface_operation_param_default.wado/$cm_export__run" as "run"

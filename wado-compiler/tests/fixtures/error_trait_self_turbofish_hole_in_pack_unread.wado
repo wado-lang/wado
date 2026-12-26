@@ -1,0 +1,23 @@
+// A `_` in a trait's pack is settled only by an argument reading the pack. The
+// argument reading the parameter beside it settles that parameter alone.
+
+trait Lead<A, ..R> with () { fn lead(a: A) -> i32; }
+trait Trail<..R, Z> with () { fn trail(z: Z) -> i32; }
+
+struct S {}
+
+impl Lead<i32, u8> for S { fn lead(_a: i32) -> i32 { return 1; } }
+impl Trail<u8, bool, i32> for S { fn trail(_z: i32) -> i32 { return 1; } }
+
+fn after() -> i32 { return Lead::<i32, _, Self = S>::lead(5); }
+fn before() -> i32 { return Trail::<u8, _, i32, Self = S>::trail(5); }
+
+export fn run() {
+    let _all = [after(), before()];
+}
+
+__DATA__
+{
+  "compile_error": "cannot infer type parameter `R` of trait `",
+  "compile_error_count": 2
+}

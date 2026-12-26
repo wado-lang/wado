@@ -1,0 +1,206 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/window.wado";
+
+test "MaxPool by its kernel's stride" {
+    agrees_on_cpu::<cases::MaxPoolCase>();
+}
+
+test "MaxPool over padding" {
+    agrees_on_cpu::<cases::MaxPoolPaddedCase>();
+}
+
+test "MaxPool with ceil_mode keeps a partial last window" {
+    agrees_on_cpu::<cases::MaxPoolCeilCase>();
+}
+
+test "MaxPool with SAME_UPPER pads the end more" {
+    agrees_on_cpu::<cases::MaxPoolSameUpperCase>();
+}
+
+test "MaxPool with SAME_LOWER pads the start more" {
+    agrees_on_cpu::<cases::MaxPoolSameLowerCase>();
+}
+
+test "MaxPool with a dilated kernel" {
+    agrees_on_cpu::<cases::MaxPoolDilatedCase>();
+}
+
+test "MaxPool over one spatial axis" {
+    agrees_on_cpu::<cases::MaxPool1DCase>();
+}
+
+test "MaxPool with VALID keeps no partial window, whatever ceil_mode says" {
+    agrees_on_cpu::<cases::MaxPoolValidCeilCase>();
+}
+
+test "AveragePool by its kernel's stride" {
+    agrees_on_cpu::<cases::AveragePoolCase>();
+}
+
+test "AveragePool over padding it does not count" {
+    agrees_on_cpu::<cases::AveragePoolPaddedCase>();
+}
+
+test "AveragePool over padding it counts" {
+    agrees_on_cpu::<cases::AveragePoolCountedCase>();
+}
+
+test "AveragePool with ceil_mode counts no element past the input" {
+    agrees_on_cpu::<cases::AveragePoolCeilCase>();
+}
+
+test "AveragePool with ceil_mode counts its padding and nothing past it" {
+    agrees_on_cpu::<cases::AveragePoolCountedCeilCase>();
+}
+
+test "AveragePool with ceil_mode counts no window that starts in the trailing pad" {
+    agrees_on_cpu::<cases::AveragePoolCountedDroppedCase>();
+}
+
+test "AveragePool with VALID keeps no partial window, whatever ceil_mode says" {
+    agrees_on_cpu::<cases::AveragePoolValidCeilCase>();
+}
+
+test "AveragePool with SAME_UPPER pads the end more" {
+    agrees_on_cpu::<cases::AveragePoolSameUpperCase>();
+}
+
+test "AveragePool with SAME_LOWER pads the start more" {
+    agrees_on_cpu::<cases::AveragePoolSameLowerCase>();
+}
+
+test "AveragePool with a dilated kernel" {
+    agrees_on_cpu::<cases::AveragePoolDilatedCase>();
+}
+
+test "AveragePool over one spatial axis" {
+    agrees_on_cpu::<cases::AveragePool1DCase>();
+}
+
+test "AveragePool over halves" {
+    agrees_on_cpu::<cases::AveragePoolHalfCase>();
+}
+
+test "LpPool takes the 2-norm by default" {
+    agrees_on_cpu::<cases::LpPoolCase>();
+}
+
+test "LpPool of the 1-norm" {
+    agrees_on_cpu::<cases::LpPoolOneCase>();
+}
+
+test "LpPool of the 3-norm" {
+    agrees_on_cpu::<cases::LpPoolThreeCase>();
+}
+
+test "LpPool over padding" {
+    agrees_on_cpu::<cases::LpPoolPaddedCase>();
+}
+
+test "LpPool with ceil_mode keeps a partial last window" {
+    agrees_on_cpu::<cases::LpPoolCeilCase>();
+}
+
+test "LpPool with VALID keeps no partial window, whatever ceil_mode says" {
+    agrees_on_cpu::<cases::LpPoolValidCeilCase>();
+}
+
+test "LpPool with SAME_UPPER pads the end more" {
+    agrees_on_cpu::<cases::LpPoolSameUpperCase>();
+}
+
+test "LpPool with SAME_LOWER pads the start more" {
+    agrees_on_cpu::<cases::LpPoolSameLowerCase>();
+}
+
+test "LpPool with a dilated kernel" {
+    agrees_on_cpu::<cases::LpPoolDilatedCase>();
+}
+
+test "LpPool over one spatial axis" {
+    agrees_on_cpu::<cases::LpPool1DCase>();
+}
+
+test "ConvTranspose with a bias" {
+    agrees_on_cpu::<cases::ConvTransposeCase>();
+}
+
+test "ConvTranspose padded past its kernel's reach" {
+    agrees_on_cpu::<cases::ConvTransposePadsCase>();
+}
+
+test "ConvTranspose in groups" {
+    agrees_on_cpu::<cases::ConvTransposeGroupedCase>();
+}
+
+test "ConvTranspose strided and dilated, with output_padding" {
+    agrees_on_cpu::<cases::ConvTransposeDilatedCase>();
+}
+
+test "ConvTranspose padded to its output_shape" {
+    agrees_on_cpu::<cases::ConvTransposeOutputShapeCase>();
+}
+
+test "ConvTranspose padded to its output_shape pads the end more before opset 11" {
+    agrees_on_cpu::<cases::ConvTransposeOutputShapeBefore11Case>();
+}
+
+test "ConvTranspose with SAME_UPPER pads the end more" {
+    agrees_on_cpu::<cases::ConvTransposeSameUpperCase>();
+}
+
+test "ConvTranspose with SAME_LOWER pads the start more" {
+    agrees_on_cpu::<cases::ConvTransposeSameLowerCase>();
+}
+
+test "ConvTranspose with VALID pads nothing" {
+    agrees_on_cpu::<cases::ConvTransposeValidCase>();
+}
+
+test "ConvTranspose over one spatial axis" {
+    agrees_on_cpu::<cases::ConvTranspose1DCase>();
+}
+
+test "ConvTranspose over halves" {
+    agrees_on_cpu::<cases::ConvTransposeHalfCase>();
+}
+
+test "Col2Im of blocks side by side" {
+    agrees_on_cpu::<cases::Col2ImCase>();
+}
+
+test "Col2Im sums the blocks that overlap, over padding" {
+    agrees_on_cpu::<cases::Col2ImOverlappingCase>();
+}
+
+test "Col2Im into a volume" {
+    agrees_on_cpu::<cases::Col2Im3DCase>();
+}
+
+test "MaxUnpool puts each element back where it was" {
+    agrees_on_cpu::<cases::MaxUnpoolCase>();
+}
+
+test "MaxUnpool into its output_shape" {
+    agrees_on_cpu::<cases::MaxUnpoolOutputShapeCase>();
+}
+
+test "DeformConv reads each element where its offset moves it" {
+    agrees_on_cpu::<cases::DeformConvCase>();
+    agrees_on_cpu::<cases::DeformConvMaskCase>();
+    agrees_on_cpu::<cases::DeformConvGroupedCase>();
+}
+
+test "CausalConvWithState convolves the past and the input" {
+    agrees_on_cpu::<cases::CausalConvWithStateCase>();
+    agrees_on_cpu::<cases::CausalConvWithStateSiluCase>();
+}
+
+test "CausalConvWithState hands on its last samples" {
+    agrees_on_cpu::<cases::CausalConvWithStateNextCase>();
+    agrees_on_cpu::<cases::CausalConvWithStateShortCase>();
+    agrees_on_cpu::<cases::CausalConvWithStateEmptyCase>();
+}
