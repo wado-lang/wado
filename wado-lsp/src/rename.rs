@@ -1938,8 +1938,8 @@ pub fn later(a: i32 = cap, cap: i32 = 1) -> i32 { return a + cap; }
         );
     }
 
-    /// Two imports may share a name where one is a namespace: a function or a
-    /// global qualifies nothing, so ahead of `::` the name is the namespace's.
+    /// Two imports may share a name where one is a namespace: ahead of `::` the
+    /// name is the namespace's.
     #[test]
     fn a_namespace_beside_a_function_of_its_name() {
         let b = "pub enum Level { Hi, Lo }
