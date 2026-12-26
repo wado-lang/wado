@@ -26,6 +26,8 @@
 mod algebra;
 mod attention;
 mod contrib;
+mod contrib_quantization;
+mod gate;
 mod image;
 mod indexing;
 mod layout;
@@ -47,6 +49,7 @@ use loam_oracle::model::{
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
+use ort::session::builder::GraphOptimizationLevel;
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 /// A graph input or initializer: its element type, its dims, and its elements,
@@ -1460,7 +1463,10 @@ fn families() -> Vec<Family> {
             activations(&mut add);
         }),
         Family::new("attention", |mut add| attention::cases(&mut add)),
-        Family::new("contrib", |mut add| contrib::cases(&mut add)),
+        Family::new("contrib", |mut add| {
+            contrib::cases(&mut add);
+            gate::cases(&mut add);
+        }),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("image", |mut add| {
             image::cases(&mut add);
@@ -1478,7 +1484,10 @@ fn families() -> Vec<Family> {
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
-        Family::new("quantization", |mut add| quantization::cases(&mut add)),
+        Family::new("quantization", |mut add| {
+            quantization::cases(&mut add);
+            contrib_quantization::cases(&mut add);
+        }),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
             reduction::cases(&mut add);
@@ -2753,7 +2762,10 @@ fn activations(add: &mut impl FnMut(&str, Spec)) {
         Spec::new(
             &[(
                 "A",
-                floats(&[2, 3], &[f64::NAN, 0.0, -0.0, f64::INFINITY, -0.25, 3.0]),
+                floats(
+                    &[2, 3],
+                    &[f64::NEG_INFINITY, 0.0, -0.0, f64::INFINITY, -0.25, 3.0],
+                ),
             )],
             one("Sign", &["A"], &[]),
         ),
@@ -3808,9 +3820,17 @@ fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out
     )
 }
 
-/// What onnxruntime computes for `Y` from the model `bytes` over `feeds`.
-fn run(environment: &Environment, bytes: &[u8], feeds: Vec<(String, DynValue)>) -> Values {
+/// What onnxruntime computes for `Y` from the model `bytes` over `feeds`, once it
+/// has optimized the graph to `level`.
+fn run(
+    environment: &Environment,
+    level: GraphOptimizationLevel,
+    bytes: &[u8],
+    feeds: Vec<(String, DynValue)>,
+) -> Values {
     let mut session = single_threaded(environment)
+        .with_optimization_level(level)
+        .expect("onnxruntime must take the level")
         .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
     let outputs = session.run(feeds).expect("onnxruntime must run the case");
@@ -3873,9 +3893,10 @@ fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &
             oracle.opset.unwrap_or(c.opset),
             oracle.out.unwrap_or(c.out),
         );
-        run(environment, &bytes, feeds)
+        // Optimized, the graph may become the operator it stands in for.
+        run(environment, GraphOptimizationLevel::Disable, &bytes, feeds)
     } else {
-        run(environment, &written, feeds)
+        run(environment, GraphOptimizationLevel::All, &written, feeds)
     };
     write_line(&mut lines, "output", c.out, &y.dims, &y.data);
     files.write(&format!("{name}.txt"), lines);

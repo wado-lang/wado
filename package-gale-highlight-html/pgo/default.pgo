@@ -21,7 +21,7 @@ fn f7581f52cb9880ec format_rate
 fn c10f327bd4c78bb8 format_ms
 module core:builtin
 module core:cli
-fn 63339a68dd298644 write_to_stream
+fn 6a9f6f279dc7a4e7 write_to_stream
 fn b80b46aaba9e10f2 println
 fn df12e8cb969da517 eprintln
 fn 02acfa8541f32c59 print
@@ -571,6 +571,7 @@ fn 4aef7f707c822733 Array::new
 fn cfd4588d941a8fd3 Array::len
 0 942080
 fn 483792684bd5b753 Array::set
+fn c966c953a33a52b4 Array::iter_ref_mut
 fn 76e8b499fd079458 Array::filled
 0 1016
 fn a874d5ef79d8a2ed Array::fill
@@ -578,14 +579,16 @@ fn a874d5ef79d8a2ed Array::fill
 fn a5f35f04af00fc2c Array::copy_from
 0 1752
 fn d7481180b691d91d Array::default
-fn 6c2a202a075119a2 Array::len
+fn 4943f17f789be563 Array::len
 fn 5ac83768cec628b7 Array::at
 fn e191d358cc3b7ea9 Array::as_slice
 fn 24d3d68228f31b34 Array::contains
 fn df7cba43765d4758 Array::into_iter
+fn e72a0ea9b90e38bb into_iter
 fn 16be8ec990313857 Array::index
 0 389120
 fn 633e9dd75c0d7f11 Array::index_mut
+0 648
 fn 10b5fa8e92ffe1b5 Array::index_assign
 0 1040384
 fn 945af9c89e3a1b9c Array::index_swap
@@ -1050,6 +1053,7 @@ fn 7890ed33b2d7d456 IterSkip::next
 fn fd23219638b4fba0 IterStepBy::next
 fn 464cf99eef611fb1 IterChain::next
 fn e8c6c50c076e2a4d IterZip::next
+fn aace103519d4ac3d next
 fn fa90b33567c25319 T::sum_iter
 fn 72cdc6e61488886c T::sum_iter::{closure}
 fn 162e45c3305ad250 T::product_iter
@@ -1069,7 +1073,7 @@ fn dc1354d6688ea8bd List::grow_to
 3 63
 fn cdd54c1cf2a1d91a List::from_tuple
 fn 0432b5cecbcaed78 List::len
-0 1540096
+0 1392640
 fn 64ff531b1ce39af3 List::capacity
 0 7488
 fn d3da93c5052bbb73 List::internal_raw_data_ref
@@ -1124,25 +1128,28 @@ fn 7b91ccd641f4c5d3 List::copy_within_append
 fn 2f1d8cc706e02f27 List::from_le_bytes
 fn 05eee125c474ca52 List::internal_loaded
 fn 302823028c07e808 List::index
-0 1261568
+0 1114112
 fn f1da3e481313e60d List::index_mut
-0 656
+0 6
 fn 382461ed868701c4 List::index_assign
 0 109568
 fn cfb633dc83add746 List::index_swap
-fn 408a9934a2fc8c5b List::len
-0 157696
+fn 74fd61787962b214 List::len
+0 1264
 fn a86619d7f88e0da0 List::at
 0 416
 fn 7f6b71f7ac2ca9a7 List::as_slice
 0 26368
 fn 42681a16f1188496 List::contains
 0 26368
-fn dfc3eb6c63434688 List::contains_str
+fn 689af83abea45daa List::contains_str
+fn 0fea299cc15b2fc9 List::contains_str::{closure}
 fn 6c2016d3ed9e9df1 List::eq
 0 178
 fn 2d6a771e485ddb0d List::hash
 fn 693bd1c148326f59 List::cmp
+fn 47697a01e0782766 List::iter_ref_mut
+0 274
 fn b3a925fc486086f5 List::sorted_by
 fn 2100b479384d430b List::sort_by
 0 928
@@ -1168,6 +1175,10 @@ fn a13cc3ec3e3f74d9 List::start
 fn 649d11945e8d8f65 Array::start
 fn 28773d0d1dd1866f List::into_iter
 0 660
+fn 16193947ae7bd2a6 into_iter
+0 10752
+fn 76d7c16ad731e742 start
+0 274
 fn d01b1e90b33e5f36 List::sort
 0 908
 fn 79729f3ffcce7a5c List::sort::{closure}
@@ -1784,7 +1795,7 @@ fn 6d5c985b882c1e39 Shared::new
 fn 07a6435db1846ed6 Shared::default
 fn 30a7e5b1ec284976 Shared::inspect
 module core:prelude/slice.wado
-fn d81c2ad909707e66 Indexed::is_empty
+fn 0335c42725871b73 Sequence::is_empty
 fn 1ac2e6f113c0d855 Sequence::get
 0 432
 1 416
@@ -1807,7 +1818,7 @@ fn ecdd2cbed4936726 Slice::to_array
 fn 7b09ee4b844a8649 Slice::to_list
 fn 181b2d1923cd5237 Slice::internal_repr
 fn 28b1a23bebd548f9 Slice::internal_start
-fn 7b88a7421ecc80df Slice::len
+fn 3b762f0110ac981d Slice::len
 fn 88a743b7fe00c3a2 Slice::at
 fn d6485da86fdc48a6 Slice::as_slice
 fn 0b620d36fa0f4852 Slice::contains
@@ -1833,13 +1844,21 @@ fn 728b818ce16fb7a7 SliceValueIter::next
 3 1216
 fn 074b76272a132b2f SliceValueIter::collect
 fn 1ec774b79b895145 SliceRefIter::internal_new
-0 3088
+0 13824
 fn 240bc55644472730 SliceRefIter::iter_value
 fn e183b2be02b27a43 SliceRefIter::next
-0 38912
-1 2448
-2 36352
-3 36352
+0 194560
+1 12352
+2 182272
+3 182272
+fn e5dbac5df7d22ba0 SliceRefMutIter::internal_new
+0 274
+fn 51e5edecc940cd8a SliceRefMutIter::next
+0 924
+1 274
+2 648
+3 648
+fn 4d2e61bc01c56673 SliceRefMutIter::start
 fn 1cd83d59edcfe422 SliceWindows::next
 fn 1d5521de5dcdff32 SliceChunks::next
 fn 2608679b6cfc48dc AsSlice::slice
@@ -2257,9 +2276,9 @@ fn 5d7c851496490c66 memory_to_gc_array
 fn a481937121f0ab33 memory_into_gc_array
 fn f0d2c1a61d4c7ae1 memory_to_gc_string
 fn d77296fc159ddaed gc_array_to_memory
-fn bdec2e4201457264 write_string_to_stream
-fn 763b6312569090c2 log_stdout
-fn c027e307251dc28c log_stderr
+fn b69248c50ee329ef line_bytes
+fn 235c48dc8bfd32c6 log_stdout
+fn 863cc53a342e69d8 log_stderr
 fn 673361ea6500e29e panic
 fn 23aab69ce3ac0c46 i64_add128_soft
 fn 4c3ee4d04b8b29eb i64_sub128_soft

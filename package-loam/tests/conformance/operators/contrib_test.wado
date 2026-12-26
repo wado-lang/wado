@@ -1,7 +1,7 @@
 //! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
 //! not match yet is a `#[TODO]` test, so the run lists where the two part.
 
-use { agrees_on_cpu } from "../operator_case.wado";
+use { CUBIC_TOLERANCE, agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/contrib.wado";
 
 test "SkipLayerNormalization standardizes the sum of its input, skip and bias" {
@@ -73,4 +73,109 @@ test "FusedConv adds its fourth operand and passes through its activation" {
 test "onnxruntime's Trilu keeps the upper triangle by default" {
     agrees_on_cpu::<cases::ContribTriluCase>();
     agrees_on_cpu::<cases::ContribTriluLowerCase>();
+}
+
+test "ScaledSiLU scales by its operand or by alpha" {
+    agrees_on_cpu::<cases::ScaledSiLUCase>();
+    agrees_on_cpu::<cases::ScaledSiLUDefaultAlphaCase>();
+    agrees_on_cpu::<cases::ScaledSiLUGivenCase>();
+    agrees_on_cpu::<cases::ScaledSiLUHalfCase>();
+}
+
+test "GatedAdd takes a gate or projects one" {
+    agrees_on_cpu::<cases::GatedAddCase>();
+    agrees_on_cpu::<cases::GatedAddHalfCase>();
+    agrees_on_cpu::<cases::GatedAddProjectedCase>();
+}
+
+test "LinearAttentionGate gives a decay and a rate" {
+    agrees_on_cpu::<cases::LinearAttentionGateCase>();
+    agrees_on_cpu::<cases::LinearAttentionGateBetaCase>();
+    agrees_on_cpu::<cases::LinearAttentionGateHalfCase>();
+}
+
+test "BranchwiseRMSNorm takes its branches grouped or flat, and a scale of either" {
+    agrees_on_cpu::<cases::BranchwiseRMSNormDefaultCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormByBranchCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormByElementCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByBranchCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormFlatByElementCase>();
+    agrees_on_cpu::<cases::BranchwiseRMSNormHalfCase>();
+}
+
+test "GatedRMSNorm normalizes each group its scale is as long as" {
+    agrees_on_cpu::<cases::GatedRMSNorm_siluCase>();
+    agrees_on_cpu::<cases::GatedRMSNorm_swishCase>();
+    agrees_on_cpu::<cases::GatedRMSNorm_sigmoidCase>();
+    agrees_on_cpu::<cases::GatedRMSNormDefaultsCase>();
+    agrees_on_cpu::<cases::GatedRMSNormHalfCase>();
+}
+
+test "EngramGate gates a value by how its keys meet its queries" {
+    agrees_on_cpu::<cases::EngramGateCase>();
+    agrees_on_cpu::<cases::EngramGateNormedCase>();
+    agrees_on_cpu::<cases::EngramGateDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::EngramGateHalfCase>();
+}
+
+test "HyperConnectionPreMix sums the streams its mix weighs" {
+    agrees_on_cpu::<cases::PreMixDefaultsCase>();
+    agrees_on_cpu::<cases::PreMixColumnCase>();
+    agrees_on_cpu::<cases::PreMixByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatCase>();
+    agrees_on_cpu::<cases::PreMixFlatByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatGroupedCase>();
+    agrees_on_cpu::<cases::PreMixHalfCase>();
+}
+
+test "HyperConnectionPostMix adds a block's output to the streams it mixes" {
+    agrees_on_cpu::<cases::PostMixCase>();
+    agrees_on_cpu::<cases::PostMixColumnCase>();
+    agrees_on_cpu::<cases::PostMixFlatCase>();
+    agrees_on_cpu::<cases::PostMixHalfCase>();
+}
+
+test "onnxruntime's GridSample and CropAndResize sample an image" {
+    agrees_on_cpu::<cases::ContribGridSampleCase>();
+    agrees_on_cpu::<cases::ContribGridSampleNearestCase>();
+    agrees_on_cpu::<cases::ContribGridSampleCubicCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::CropAndResizeCase>();
+    agrees_on_cpu::<cases::CropAndResizeOneCase>();
+    agrees_on_cpu::<cases::CropAndResizeNearestCase>();
+}
+
+test "a crop of a whole image ends on its last element" {
+    // onnxruntime multiplies a rounded step by 18, 1.1e-6 off.
+    agrees_on_cpu::<cases::CropAndResizeWholeCase>(2e-6);
+}
+
+test "onnxruntime's GatherND and Pad read as the default domain's do" {
+    agrees_on_cpu::<cases::ContribGatherNDCase>();
+    agrees_on_cpu::<cases::ContribPadCase>();
+    agrees_on_cpu::<cases::ContribPadValueCase>();
+    agrees_on_cpu::<cases::ContribPadReflectCase>();
+}
+
+test "CDist measures each pair of rows" {
+    agrees_on_cpu::<cases::CDistCase>();
+    agrees_on_cpu::<cases::CDistEuclideanCase>();
+    agrees_on_cpu::<cases::CDistSquaredCase>();
+}
+
+test "ConvTransposeWithDynamicPads reads its pads from an operand" {
+    agrees_on_cpu::<cases::DynamicPadsAloneCase>();
+    agrees_on_cpu::<cases::DynamicPadsCase>();
+    agrees_on_cpu::<cases::DynamicPadsValidCase>();
+}
+
+test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
+    agrees_on_cpu::<cases::ExpandDimsCase>();
+    agrees_on_cpu::<cases::ExpandDimsLastCase>();
+    agrees_on_cpu::<cases::ContribRangeCase>();
+    agrees_on_cpu::<cases::ContribRangeDefaultDeltaCase>();
+    agrees_on_cpu::<cases::ContribRangeBackCase>();
+    agrees_on_cpu::<cases::UnfoldTensorCase>();
+    agrees_on_cpu::<cases::UnfoldTensorStepCase>();
 }

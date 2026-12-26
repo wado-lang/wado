@@ -8,7 +8,7 @@ use super::{Spec, T, f, float, floats, i, int64, ints, one, over_halves, s, to};
 /// over an image sums 16 terms of either sign, and the order it sums them in
 /// moves it by up to 1.2e-6. One between elements far apart moves by as many
 /// times its position's rounding.
-const SAMPLED: f32 = 3e-6;
+pub(super) const SAMPLED: f32 = 3e-6;
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     placements(add);

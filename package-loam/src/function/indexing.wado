@@ -49,7 +49,7 @@ internal fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let site = node.site();
     let rank = decomposed.extents_of(0)?.len();
     let given = decomposed.extents_of(1)?;
-    // Only from opset 12 on.
+    // Only from opset 12 on. onnxruntime's own `GatherND`, at version 1, has none.
     let batch = if decomposed.since < 12 { 0 as i64 } else { decomposed.int_attr("batch_dims")? };
     if !(0 <= batch < i32::min(rank, given.len()) as i64) {
         return Result::Err(`${site}: batch_dims ${batch} is not below both ranks, ${rank} and ${given.len()}`);

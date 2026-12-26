@@ -366,6 +366,48 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.SkipLayerNormalization", "epsilon", "1e-12"],
     ["com.microsoft.QuickGelu", "alpha", "1.702"],
     ["com.microsoft.Trilu", "upper", "1"],
+    // Unstated: `QLinearLeakyReluDefaultAlpha` shows it.
+    ["com.microsoft.QLinearLeakyRelu", "alpha", "0.01"],
+    // Unstated: `ContribQLinearConv` and `QGemmDefaults` show these.
+    ["com.microsoft.QLinearConv", "channels_last", "0"],
+    ["com.microsoft.QGemm", "alpha", "1.0"],
+    ["com.microsoft.QGemm", "transA", "0"],
+    ["com.microsoft.QGemm", "transB", "0"],
+    // Stated in words no heading repeats: "default value is NOTSET", "floor
+    // (default)" and "Default not".
+    ["com.microsoft.QLinearAveragePool", "auto_pad", "NOTSET"],
+    ["com.microsoft.QLinearAveragePool", "ceil_mode", "0"],
+    ["com.microsoft.QLinearAveragePool", "channels_last", "0"],
+    // Unstated: `QLinearSoftmaxDefaultAxis12` and `QLinearSoftmaxDefaultAxis13`
+    // show it.
+    ["com.microsoft.QLinearSoftmax", "axis", "-1"],
+    // Unstated: `QLinearGlobalAveragePool` shows it.
+    ["com.microsoft.QLinearGlobalAveragePool", "channels_last", "0"],
+    // Unstated: `ScaledSiLUDefaultAlpha`, `BranchwiseRMSNormDefault` and
+    // `GatedRMSNormDefaults` show these.
+    ["com.microsoft.ScaledSiLU", "alpha", "1.0"],
+    ["com.microsoft.BranchwiseRMSNorm", "epsilon", "1e-5"],
+    ["com.microsoft.GatedRMSNorm", "activation", "silu"],
+    ["com.microsoft.GatedRMSNorm", "epsilon", "1e-5"],
+    // "Omit or set to zero for grouped input."
+    ["com.microsoft.BranchwiseRMSNorm", "num_branches", "0"],
+    ["com.microsoft.HyperConnectionPreMix", "num_branches", "0"],
+    ["com.microsoft.HyperConnectionPostMix", "num_branches", "0"],
+    // Unstated: `PreMixDefaults` and `UnfoldTensor` show these.
+    ["com.microsoft.HyperConnectionPreMix", "reduction_scale", "1.0"],
+    ["com.microsoft.UnfoldTensor", "dim", "-1"],
+    ["com.microsoft.UnfoldTensor", "step", "1"],
+    // Unstated: `CDist`, `ContribGridSample` and `DynamicPadsAlone` show these.
+    ["com.microsoft.CDist", "metric", "sqeuclidean"],
+    ["com.microsoft.GridSample", "align_corners", "0"],
+    ["com.microsoft.ConvTransposeWithDynamicPads", "auto_pad", "NOTSET"],
+    ["com.microsoft.ConvTransposeWithDynamicPads", "group", "1"],
+    // Stated in words no heading repeats: "bilinear (default)", "`zeros`
+    // (default)", "`constant`(default)" and "Default is 'bilinear'".
+    ["com.microsoft.GridSample", "mode", "bilinear"],
+    ["com.microsoft.GridSample", "padding_mode", "zeros"],
+    ["com.microsoft.Pad", "mode", "constant"],
+    ["com.microsoft.CropAndResize", "mode", "bilinear"],
     // Unstated: a fused product without these is a `MatMul`, as `FusedMatMul`
     // and `TransposeMatMulDefaults` show.
     ["com.microsoft.FusedMatMul", "alpha", "1.0"],

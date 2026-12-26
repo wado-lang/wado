@@ -2492,6 +2492,11 @@ test "a RotaryEmbedding refuses a row for another batch or sequence" {
     let placed = |places: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[9, 2] C, int64[${places}] P) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C, P) }`;
     assert y_axes(placed("2, 5")) matches { Ok(_) };
     assert refused(placed("2, 1")) == "Y = RotaryEmbedding: axis 1 of P must be axis 2 of X, and it is not";
+    let contrib = |places: String| `g (float[2, 3, 5, 4] X, int64[${places}] P, float[9, 2] C) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.RotaryEmbedding (X, P, C, C) }`;
+    assert y_axes(contrib("2, 5")) matches { Ok(_) };
+    assert y_axes(contrib("1")) matches { Ok(_) };
+    assert refused(contrib("1, 5")) == "Y = com.microsoft.RotaryEmbedding: axis 0 of P must be axis 0 of X, and it is not";
+    assert refused(contrib("5")) == "Y = com.microsoft.RotaryEmbedding: axis 0 of P must be 1, and it is not";
 }
 
 test "an Attention takes a mask whose length names an axis of its own" {
@@ -2579,6 +2584,133 @@ test "a QLinearMatMul by a vector scales the axes its product keeps" {
 test "a DequantizeLinear refuses a zero point of another element" {
     let source = `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2] X, float S, int8 Z) => (float[2] Y) { Y = DequantizeLinear (X, S, Z) }`;
     assert refused(source) == "Y = DequantizeLinear: the zero point Z is i8, and X is u8";
+}
+
+test "onnxruntime's quantized operators hold a zero point to the bytes it moves" {
+    let source = |zero: String, out: String| `g (uint8[2] X, float S, ${zero} Z, ${out} W) => (uint8[2] Y) { Y = com.microsoft.QLinearSigmoid (X, S, Z, S, W) }`;
+    infer(read(&source("uint8", "uint8")).unwrap()).unwrap();
+    assert refused(source("int8", "uint8")) == "Y = com.microsoft.QLinearSigmoid: the zero point Z is i8, and X is u8";
+    assert refused(source("uint8", "int8")) == "Y = com.microsoft.QLinearSigmoid: the zero point W is i8, and X is u8";
+}
+
+test "onnxruntime's QuantizeLinear takes a list of scales only along an axis it names" {
+    let source = |attrs: String| `g (float[2, 3] X, float[3] S) => (uint8[2, 3] Y) { Y = com.microsoft.QuantizeLinear ${attrs} (X, S) }`;
+    assert y_axes(source("<axis = 1>")).is_ok();
+    assert refused(source("")) == "Y = com.microsoft.QuantizeLinear: axis 0 of S must be 1, and it is not";
+}
+
+test "a branchwise or gated norm splits a row the run sizes" {
+    let branches = `g (float[N, 12] X, float[4] S) => (float[?, ?] Y) { Y = com.microsoft.BranchwiseRMSNorm <num_branches = 3> (X, S) }`;
+    assert y_axes(branches).unwrap().ends_with("=12");
+    let groups = `g (float[N, 12] X, float[4] S, float[N, 12] G) => (float[?, ?] Y) { Y = com.microsoft.GatedRMSNorm (X, S, G) }`;
+    assert y_axes(groups).unwrap().ends_with("=12");
+}
+
+test "a branchwise norm refuses a row its branches do not divide" {
+    let uneven = refused(
+        `g (float[2, 12] X) => (float[?, ?] Y) { Y = com.microsoft.BranchwiseRMSNorm <num_branches = 5> (X) }`,
+    );
+    assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
+}
+
+test "a branchwise norm's scale needs the axes its branches take" {
+    let row = refused(`g (float[4] X, float[4] S) => (float[?] Y) { Y = com.microsoft.BranchwiseRMSNorm (X, S) }`);
+    assert row == "Y = com.microsoft.BranchwiseRMSNorm: X has 1 axes, and its branches take 2", row;
+}
+
+test "hyper-connections split a row the run sizes" {
+    let pre = `g (float[N, 12] X, float[N, 3] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPreMix <num_branches = 3> (X, M) }`;
+    assert y_axes(pre).unwrap().ends_with("=4");
+    let post = |mix: String| `g (float[N, 12] X, float[N, 4] B, float[N, ${mix}] M) => (float[?, ?] Y) { Y = com.microsoft.HyperConnectionPostMix <num_branches = 3> (X, B, M) }`;
+    assert y_axes(post("3")).unwrap().ends_with("=12");
+    // onnxruntime: "gate must have suffix (C), (C, 1), or (C, H)".
+    assert y_axes(post("12")).is_err();
+}
+
+test "a Range reads float bounds an initializer gives" {
+    let source = `g () => (float[?] Y) <float S = {0.5}, float L = {2.0}, float D = {0.25}> { Y = Range (S, L, D) }`;
+    assert y_axes(source).unwrap().ends_with("=6");
+}
+
+test "a CDist refuses a metric onnxruntime does not compute" {
+    let source = |metric: String| `g (float[N, 4] A, float[K, 4] B) => (float[?, ?] Y) { Y = com.microsoft.CDist <metric = "${metric}"> (A, B) }`;
+    assert y_axes(source("euclidean")).unwrap() == "N=N,K=K";
+    assert refused(source("cosine")) == "Y = com.microsoft.CDist: metric cosine is neither euclidean nor sqeuclidean";
+}
+
+test "a CDist refuses rows of two lengths, one of them 1" {
+    let source = `g (float[N, 4] A, float[K, 1] B) => (float[?, ?] Y) { Y = com.microsoft.CDist (A, B) }`;
+    assert refused(source) == "Y = com.microsoft.CDist: axis 1 of A must be axis 1 of B, and it is not";
+}
+
+test "a ConvTransposeWithDynamicPads needs pads for each side" {
+    let source = `g (float[1, 1, N, 3] X, float[1, 1, 3, 3] W) => (float[?, ?, ?, ?] Y) <int64[2] P = {1, 1}> { Y = com.microsoft.ConvTransposeWithDynamicPads (X, W, P) }`;
+    assert refused(source) == "Y = com.microsoft.ConvTransposeWithDynamicPads: axis 0 of P must be 4, and it is not";
+}
+
+test "an UnfoldTensor counts the slices of an axis the run sizes" {
+    let unfolded = |attrs: String| `g (float[N, 7] X) => (float[?, ?, ?] Y) { Y = com.microsoft.UnfoldTensor <${attrs}> (X) }`;
+    let axes = y_axes(unfolded("size = 3, step = 2")).unwrap();
+    assert axes == "N=N,Y1=3,Y2=3", axes;
+    assert y_axes(unfolded("size = 3, dim = 0")).is_ok();
+    assert refused(unfolded("size = 0")) == "Y = com.microsoft.UnfoldTensor: size 0 and step 1 are not both positive";
+}
+
+test "onnxruntime's RotaryEmbedding needs a head's length to count its heads" {
+    let turned = |attrs: String| `g (float[2, 3, W] X, int64[1] P, float[6, 2] C) => (float[?, ?, ?] Y) { Y = com.microsoft.RotaryEmbedding ${attrs} (X, P, C, C) }`;
+    assert refused(turned("")) == "Y = com.microsoft.RotaryEmbedding: only the run knows how long a head is, and no num_heads counts them";
+}
+
+test "a mix refuses an extent of 1 its streams would repeat" {
+    let mixed = |inputs: String, node: String| refused(
+        `g (float[2, 3, 4] X, float[2, 12] F, ${inputs}) => (float[?, ?] Y) { Y = com.microsoft.${node} }`,
+    );
+    let batch = mixed("float[1, 3] M", "HyperConnectionPreMix (X, M)");
+    assert batch == "Y = com.microsoft.HyperConnectionPreMix: axis 0 of M must be axis 0 of X, and it is not", batch;
+    let branch = mixed("float[2, 1, 4] M", "HyperConnectionPreMix (X, M)");
+    assert branch == "Y = com.microsoft.HyperConnectionPreMix: axis 1 of M must be axis 1 of X, and it is not", branch;
+    let flat = mixed("float[2, 1] M", "HyperConnectionPreMix <num_branches = 3> (F, M)");
+    assert flat == "Y = com.microsoft.HyperConnectionPreMix: axis 1 of M must be 3, and it is not", flat;
+    let whole = mixed("float[1, 12] M", "HyperConnectionPreMix <num_branches = 3> (F, M)");
+    assert whole == "Y = com.microsoft.HyperConnectionPreMix: axis 0 of M must be axis 0 of F, and it is not", whole;
+    let block = mixed("float[2, 1] B, float[2, 3, 1] M", "HyperConnectionPostMix (X, B, M)");
+    assert block == "Y = com.microsoft.HyperConnectionPostMix: axis 1 of B must be axis 2 of X, and it is not", block;
+    let streams = mixed("float[2, 4] B, float[2, 3] M, float[1, 3, 3] S", "HyperConnectionPostMix (X, B, M, S)");
+    assert streams == "Y = com.microsoft.HyperConnectionPostMix: axis 0 of S must be axis 0 of X, and it is not", streams;
+}
+
+test "a gate refuses an extent of 1 its rows would repeat" {
+    let gated = |inputs: String, node: String| refused(
+        `g (float[2, 3, 4] X, float[1] O, ${inputs}) => (float[?, ?, ?] Y) { Y = com.microsoft.${node} }`,
+    );
+    let added = gated("float[2, 3, 4] Z, float[2, 1, 1] G", "GatedAdd (X, Z, G)");
+    assert added == "Y = com.microsoft.GatedAdd: axis 1 of G must be axis 1 of X, and it is not", added;
+    let addend = gated("float[2, 3, 1] Z, float[2, 3, 1] G", "GatedAdd (X, Z, G)");
+    assert addend == "Y = com.microsoft.GatedAdd: axis 2 of Z must be axis 2 of X, and it is not", addend;
+    let decayed = gated("float[4] S", "LinearAttentionGate (X, O, S)");
+    assert decayed == "Y = com.microsoft.LinearAttentionGate: axis 0 of O must be axis 2 of X, and it is not", decayed;
+    let normed = gated("float[4] S, float[2, 3, 1] G", "GatedRMSNorm (X, S, G)");
+    assert normed == "Y = com.microsoft.GatedRMSNorm: axis 2 of G must be axis 2 of X, and it is not", normed;
+    let branch = gated("float[4] S", "BranchwiseRMSNorm (X, O)");
+    assert branch == "Y = com.microsoft.BranchwiseRMSNorm: axis 0 of O must be axis 2 of X, and it is not", branch;
+    let flat = gated("float[4] S", "BranchwiseRMSNorm <num_branches = 2> (X, O)");
+    assert flat == "Y = com.microsoft.BranchwiseRMSNorm: axis 2 of X must be 2, and it is not", flat;
+    let engram = refused(
+        `g (float[2, 3, 2, 4] K, float[2, 3, 4] V, float[2, 4] S, float[1, 4] O) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.EngramGate (K, K, V, S, O) }`,
+    );
+    assert engram == "Y = com.microsoft.EngramGate: axis 0 of O must be axis 2 of K, and it is not", engram;
+}
+
+test "a gate refuses operands its definition does not take" {
+    let gated = |inputs: String, node: String| refused(
+        `g (float[2, 3] X, float[2, 3] Z, ${inputs}) => (float[?, ?] Y) { ${node} }`,
+    );
+    let wide = gated("float[2, 3] G", "Y = com.microsoft.GatedAdd (X, Z, G)");
+    assert wide == "Y = com.microsoft.GatedAdd: axis 1 of G must be 1, and it is not", wide;
+    let rate = gated("float[3] D, float[3] S", "D1, Y = com.microsoft.LinearAttentionGate (X, D, S)");
+    assert rate == "D1 = com.microsoft.LinearAttentionGate: gives beta, which it reads b for, and is given none", rate;
+    let activation = gated("float[3] S", `Y = com.microsoft.GatedRMSNorm <activation = "relu"> (X, S, Z)`);
+    assert activation == "Y = com.microsoft.GatedRMSNorm: activation relu is none of silu, swish and sigmoid", activation;
 }
 
 test "a zero point given as a Constant quantizes as an initializer does" {
