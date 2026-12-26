@@ -61,6 +61,7 @@ pub mod test;
 mod test_cache;
 mod test_report;
 mod test_runner;
+mod test_selection;
 pub mod tool;
 pub mod update;
 pub mod wit;

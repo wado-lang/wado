@@ -95,11 +95,21 @@ source-order test schedule.
 
 ### Files without test blocks
 
-Parsed and compiled for validation, at `-O0`: the optimizer removes only dead
-items there, so the level costs no diagnostic. The component is discarded, never
-loaded or executed. A compile failure in such a file fails the `wado test`
-invocation (non-zero exit) and is reported on the compile axis of the summary,
-separate from test pass/fail.
+Compiled and loaded like any other, so an error in one fails the run on the
+compile axis. A file with no test is no reason to skip an optimizer pass or
+Wasm validation.
+
+One that another file of the run imports is not compiled on its own. A compile
+checks every module it loads in full, so the importer reports what the file's
+own compile would, and compiling it again finds nothing new. The rule holds
+only while some compile does reach the file, which sets its conditions:
+
+- The importer is itself compiled, or reached from a file that is. Of files that
+  only import each other, one is compiled.
+- The importer is in the same package.
+- The importer is not a `#![TODO]` module, whose expected failure would hide an
+  error in what it imports.
+- The file was discovered, not named on the command line.
 
 ### Reporting
 
@@ -173,7 +183,7 @@ whatever the walk returns, so naming a file directly always resolves it.
 - `--filter` is path-based wildcard matching; users expecting regex must
   adjust.
 - A compile error in any reached `.wado` file fails `wado test`, even when
-  the file has no test blocks. This is the compile-only validation axis.
+  the file has no test blocks.
 - Test blocks in transitively imported modules are not executed
   per-importer; they only run in the file that owns them.
 
@@ -188,6 +198,8 @@ whatever the walk returns, so naming a file directly always resolves it.
   (root + recursively discovered sub-packages), applies `--filter`, drives
   the compile/run pipeline per package, and emits the per-package and
   aggregate three-axis summaries.
+- `wado-cli/src/test_selection.rs`: takes out the files an importer's compile
+  answers for.
 - `wado-manifest/`: `[test].exclude: Vec<String>` on the manifest schema.
 - `wado-compiler/src/loader.rs`: `#include_str` / `#include_bytes` path
   resolution recognises the entry module so that running with a
