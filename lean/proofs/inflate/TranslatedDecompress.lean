@@ -967,4 +967,50 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
     obtain ⟨P, B, hb, hbm, hd⟩ := outG_drops3 hO' hpQ F
     exact ⟨fun r hr => by simpa using hE r hr, rfl, hm', rfl, hbm, Q, P, B, hc', hb, hd⟩
 
+
+/-! ## The members after the first -/
+
+/-- What `decompress` decodes before its check for trailing data: for gzip
+every member, otherwise the one stream. -/
+def specWhole : Fmt → ByteArray → Except Error (ByteArray × Nat)
+  | .Gzip, data => gzWhole data
+  | .Raw, data => rawAt data 0
+  | .Zlib, data => zlibAt data 0
+
+/-- The most output there is while `decompress` decodes. -/
+def specPeak : Fmt → ByteArray → Nat
+  | .Gzip, data => gzTail data
+  | .Raw, data => runPeak .Raw data 0
+  | .Zlib, data => runPeak .Zlib data 0
+
+/-- From where the first member ends, the loop decodes what the spec does. -/
+theorem loop_reaches {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {fmt : Fmt} {p Q mx base F : Nat}
+    {E : List (Nat × Nat)} {out : ByteArray} {t : Nat} (hz : decodeAt (specFmt fmt) data 0 = .ok (out, t))
+    (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q) (hmx : mx + 273 < 2 ^ 31)
+    (hmem : base + 8 * (min mx (specPeak fmt data) + 273) + 1024 < 2 ^ 32)
+    (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (s : LoopSt) :
+    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» fmt
+        (sliceOf inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
+  have hn : data.size < F := Nat.lt_of_le_of_lt (show data.size ≤ 2 ^ 31 + data.size * 8 by omega) hF
+  cases fmt with
+  | Gzip =>
+    have hz' : gzipAt data 0 = .ok (out, t) := hz
+    show Reaches _ _ _ (LPost .Gzip (gzWhole data) data p Q mx base E)
+    intro mem hM
+    refine loop_measure _ (MInv data p Q mx (gzTail data) base E (gzWhole data)) _ F
+      (fun n s' mem' h => by
+        obtain ⟨a, m, e, hq⟩ := member_step (Lc := gzTail data) (E := E) (W := gzWhole data) hr hPi hPQ hmx hmem
+          (hds rfl) hF n s' mem' h
+        exact ⟨a, m, e, by cases a <;> exact hq⟩)
+      (data.size - t) s (by omega) mem
+      ⟨out, t, data.size, rfl, by omega, by simp only [gzWhole, hz', bind, Except.bind], by
+        simp only [gzTail, hz', Nat.le_refl], hM⟩
+  | Raw | Zlib =>
+    intro mem hM
+    refine loop_measure _ (fun _ s' mem => s' = s ∧ Mid _ data p Q mx base E out t s mem) _ F
+      (fun _ s' mem' ⟨hs, hM'⟩ => ⟨.done 0 s, mem', ?_, out, t, hz, hM'⟩) 0 s (by omega) mem ⟨rfl, hM⟩
+    subst hs
+    obtain ⟨lin, z, k, ret⟩ := s'
+    rfl
+
 end TranslatedDecompress
