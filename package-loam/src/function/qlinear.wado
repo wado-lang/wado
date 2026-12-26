@@ -2,7 +2,7 @@
 //! operands, computes in f32, and quantizes the result.
 
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { dequantized, quantized_like, scaled_product } from "./quantization.wado";
 
 /// `QLinearAdd`, "C = (A_scale * (A - A_zero_point) + B_scale * (B -
@@ -36,6 +36,26 @@ internal fn q_linear_activation(decomposed: &mut Decomposed, body: &mut Function
         _ => unreachable(),
     };
     body.output(quantized_like(decomposed, body, &y, 3, 0)?, &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `QLinearConcat`: `Concat` of any number of operands, each followed by its
+/// scale and its zero point, after the output's two.
+internal fn q_linear_concat(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if node.inputs.len() % 3 != 2 {
+        return Result::Err(
+            `${node.site()}: its operands past the second are not a tensor, a scale and a zero point each`,
+        );
+    }
+    body.computes_in(ElementKind::F32);
+    let mut reals: List<String> = [];
+    for let at of (2..<node.inputs.len()).into_iter().step_by(3) {
+        reals.push(dequantized(decomposed, body, at)?);
+    }
+    let axis = decomposed.axis_attr("axis", decomposed.extents_of(2)?.len())?;
+    let joined = body.node(_::Concat, reals, [int_holder("axis", axis as i64)]);
+    body.output(quantized_like(decomposed, body, &joined, 0, 1)?, &node);
     return Result::Ok(());
 }
 

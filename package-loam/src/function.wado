@@ -34,6 +34,15 @@ use {
     tensor_scatter,
 } from "./function/indexing.wado";
 use {
+    conv_integer,
+    dynamic_quantize_mat_mul,
+    mat_mul_integer,
+    mat_mul_integer_to_float,
+    q_gemm,
+    q_linear_conv,
+    q_linear_mat_mul,
+} from "./function/integer_product.wado";
+use {
     center_crop_pad,
     depth_to_space,
     eye_like,
@@ -57,16 +66,8 @@ use {
     skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
-use { q_linear_activation, q_linear_add, q_linear_mul, q_linear_where } from "./function/qlinear.wado";
-use {
-    conv_integer,
-    dequantize_linear,
-    dynamic_quantize_linear,
-    mat_mul_integer,
-    q_linear_conv,
-    q_linear_mat_mul,
-    quantize_linear,
-} from "./function/quantization.wado";
+use { q_linear_activation, q_linear_add, q_linear_concat, q_linear_mul, q_linear_where } from "./function/qlinear.wado";
+use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
 use {
     arg_extreme,
     composite_reduction,
@@ -294,6 +295,11 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftQLinearSigmoid, needed: 2, stretched: [], write: q_linear_activation },
     Function { op: _::ComMicrosoftQLinearLeakyRelu, needed: 2, stretched: [], write: q_linear_activation },
     Function { op: _::ComMicrosoftQLinearWhere, needed: 3, stretched: [], write: q_linear_where },
+    Function { op: _::ComMicrosoftQLinearConcat, needed: 4, stretched: [], write: q_linear_concat },
+    Function { op: _::ComMicrosoftQLinearConv, needed: 8, stretched: [], write: q_linear_conv },
+    Function { op: _::ComMicrosoftMatMulIntegerToFloat, needed: 4, stretched: [], write: mat_mul_integer_to_float },
+    Function { op: _::ComMicrosoftDynamicQuantizeMatMul, needed: 3, stretched: [], write: dynamic_quantize_mat_mul },
+    Function { op: _::ComMicrosoftQGemm, needed: 6, stretched: [], write: q_gemm },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

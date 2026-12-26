@@ -32,7 +32,7 @@ pub(super) fn bytes(ty: i32, dims: &[i64]) -> T {
 
 /// Uint8s below 128, for a product by int8s: on x86 without VNNI, onnxruntime
 /// adds two products in 16 bits, which greater ones saturate.
-fn below_half(dims: &[i64]) -> T {
+pub(super) fn below_half(dims: &[i64]) -> T {
     let values: Vec<i64> = (0..count(dims) as i64)
         .map(|k| (k * 87 + 13) % 128)
         .collect();

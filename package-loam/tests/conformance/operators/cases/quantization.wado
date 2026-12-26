@@ -2096,3 +2096,309 @@ impl OperatorCase for QLinearWhereCase {
         return Computed::ints(cpu.download(&output));
     }
 }
+
+use QLinearConcatGraph from "../QLinearConcat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QLinearConcatCase {
+}
+
+impl OperatorCase for QLinearConcatCase {
+    fn oracle() -> String {
+        return #include_str("../QLinearConcat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QLinearConcatGraph::Model::new(QLinearConcatGraph::Params::embedded(backend));
+        return Computed::ints(QLinearConcatGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QLinearConcatGraph::Params::embedded(cpu);
+        let output = QLinearConcatGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MatMulIntegerToFloatGraph from "../MatMulIntegerToFloat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulIntegerToFloatCase {
+}
+
+impl OperatorCase for MatMulIntegerToFloatCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulIntegerToFloat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulIntegerToFloatGraph::Model::new(MatMulIntegerToFloatGraph::Params::embedded(backend));
+        return Computed::floats(MatMulIntegerToFloatGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulIntegerToFloatGraph::Params::embedded(cpu);
+        let output = MatMulIntegerToFloatGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use MatMulIntegerToFloatColumnsGraph from "../MatMulIntegerToFloatColumns.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulIntegerToFloatColumnsCase {
+}
+
+impl OperatorCase for MatMulIntegerToFloatColumnsCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulIntegerToFloatColumns.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulIntegerToFloatColumnsGraph::Model::new(MatMulIntegerToFloatColumnsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(MatMulIntegerToFloatColumnsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulIntegerToFloatColumnsGraph::Params::embedded(cpu);
+        let output = MatMulIntegerToFloatColumnsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeMatMulGraph from "../DynamicQuantizeMatMul.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeMatMulCase {
+}
+
+impl OperatorCase for DynamicQuantizeMatMulCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeMatMul.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeMatMulGraph::Model::new(DynamicQuantizeMatMulGraph::Params::embedded(backend));
+        return Computed::floats(DynamicQuantizeMatMulGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeMatMulGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeMatMulGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DynamicQuantizeMatMulColumnsGraph from "../DynamicQuantizeMatMulColumns.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DynamicQuantizeMatMulColumnsCase {
+}
+
+impl OperatorCase for DynamicQuantizeMatMulColumnsCase {
+    fn oracle() -> String {
+        return #include_str("../DynamicQuantizeMatMulColumns.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DynamicQuantizeMatMulColumnsGraph::Model::new(
+            DynamicQuantizeMatMulColumnsGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DynamicQuantizeMatMulColumnsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DynamicQuantizeMatMulColumnsGraph::Params::embedded(cpu);
+        let output = DynamicQuantizeMatMulColumnsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QGemmDefaultsGraph from "../QGemmDefaults.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QGemmDefaultsCase {
+}
+
+impl OperatorCase for QGemmDefaultsCase {
+    fn oracle() -> String {
+        return #include_str("../QGemmDefaults.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QGemmDefaultsGraph::Model::new(QGemmDefaultsGraph::Params::embedded(backend));
+        return Computed::ints(QGemmDefaultsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QGemmDefaultsGraph::Params::embedded(cpu);
+        let output = QGemmDefaultsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QGemmTransposedGraph from "../QGemmTransposed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QGemmTransposedCase {
+}
+
+impl OperatorCase for QGemmTransposedCase {
+    fn oracle() -> String {
+        return #include_str("../QGemmTransposed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QGemmTransposedGraph::Model::new(QGemmTransposedGraph::Params::embedded(backend));
+        return Computed::ints(QGemmTransposedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QGemmTransposedGraph::Params::embedded(cpu);
+        let output = QGemmTransposedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QGemmToFloatGraph from "../QGemmToFloat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QGemmToFloatCase {
+}
+
+impl OperatorCase for QGemmToFloatCase {
+    fn oracle() -> String {
+        return #include_str("../QGemmToFloat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QGemmToFloatGraph::Model::new(QGemmToFloatGraph::Params::embedded(backend));
+        return Computed::floats(QGemmToFloatGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QGemmToFloatGraph::Params::embedded(cpu);
+        let output = QGemmToFloatGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribQLinearConvGraph from "../ContribQLinearConv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribQLinearConvCase {
+}
+
+impl OperatorCase for ContribQLinearConvCase {
+    fn oracle() -> String {
+        return #include_str("../ContribQLinearConv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribQLinearConvGraph::Model::new(ContribQLinearConvGraph::Params::embedded(backend));
+        return Computed::ints(ContribQLinearConvGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribQLinearConvGraph::Params::embedded(cpu);
+        let output = ContribQLinearConvGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ContribQLinearConvChannelsLastGraph from "../ContribQLinearConvChannelsLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribQLinearConvChannelsLastCase {
+}
+
+impl OperatorCase for ContribQLinearConvChannelsLastCase {
+    fn oracle() -> String {
+        return #include_str("../ContribQLinearConvChannelsLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribQLinearConvChannelsLastGraph::Model::new(
+            ContribQLinearConvChannelsLastGraph::Params::embedded(backend),
+        );
+        return Computed::ints(ContribQLinearConvChannelsLastGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribQLinearConvChannelsLastGraph::Params::embedded(cpu);
+        let output = ContribQLinearConvChannelsLastGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
