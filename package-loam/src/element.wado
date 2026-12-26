@@ -9,8 +9,8 @@ use { OnnxOp } from "./onnx_op.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 
 global KINDS: List<ElementKind> = [
-    ElementKind::F32, ElementKind::F16, ElementKind::BF16, ElementKind::U8, ElementKind::I64, ElementKind::I32,
-    ElementKind::Bool,
+    ElementKind::F32, ElementKind::F16, ElementKind::BF16, ElementKind::U8, ElementKind::I8, ElementKind::I64,
+    ElementKind::I32, ElementKind::Bool,
 ];
 
 /// The element type name the textual format spells for a `TensorProto.DataType`:
@@ -65,6 +65,7 @@ impl Named for ElementKind {
             _::F16 => onnx::TensorProtoDataType::Float16,
             _::BF16 => onnx::TensorProtoDataType::Bfloat16,
             _::U8 => onnx::TensorProtoDataType::Uint8,
+            _::I8 => onnx::TensorProtoDataType::Int8,
             _::I64 => onnx::TensorProtoDataType::Int64,
             _::I32 => onnx::TensorProtoDataType::Int32,
             _::Bool => onnx::TensorProtoDataType::Bool,
@@ -78,6 +79,7 @@ impl Named for ElementKind {
             _::F16 => "F16",
             _::BF16 => "BF16",
             _::U8 => "U8",
+            _::I8 => "I8",
             _::I64 => "I64",
             _::I32 => "I32",
             _::Bool => "BOOL",

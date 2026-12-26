@@ -2491,3 +2491,69 @@ test "a GroupedMatMul refuses a bias not given per group" {
     assert refused("2") == "Y = GroupedMatMul: operand 3 has rank 1 and the operator reads rank 2";
     assert refused("1, 2") == "Y = GroupedMatMul: axis 0 of B must be axis 0 of W, and it is not";
 }
+
+test "a QuantizeLinear refuses a scale that does not fit its operand" {
+    let refused = |scale: String, attrs: String| refused(
+        `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 5] X, float[${scale}] S) => (uint8[?, ?] Y) { Y = QuantizeLinear ${attrs} (X, S) }`,
+    );
+    assert refused("4", "") == "Y = QuantizeLinear: axis 0 of S must be axis 1 of X, and it is not";
+    assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
+    assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
+    assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
+    assert refused("5", "<output_dtype = 5>") == "Y = QuantizeLinear: output_dtype 5 is not an element type Loam holds";
+    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8 or i8";
+}
+
+test "a QuantizeLinear and a DequantizeLinear hold the default axis to no scale of the whole" {
+    let source = `<ir_version: 10, opset_import: ["" : 21]> g (float X, float S) => (float Y) { Q = QuantizeLinear (X, S) Y = DequantizeLinear (Q, S) }`;
+    assert y_axes(source).unwrap() == "";
+}
+
+test "a MatMulInteger refuses a zero point that does not fit its operand" {
+    let refused = |zero: String| refused(
+        `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2, 3] A, int8[3, 4] B, ${zero} Z) => (int32[?, ?] Y) { Y = MatMulInteger (A, B, Z) }`,
+    );
+    assert refused("uint8[3]") == "Y = MatMulInteger: axis 0 of Z must be axis 0 of A, and it is not";
+    assert refused("uint8[2, 3]") == "Y = MatMulInteger: axis 1 of Z must be 1, and it is not";
+    assert refused("int8") == "Y = MatMulInteger: the zero point Z is i8, and A is u8";
+}
+
+test "an integer product owes a sum no longer than its digits add exactly" {
+    let source = |length: String| `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2, ${length}] A, int8[${length}, 4] B) => (int32[?, ?] Y) { Y = MatMulInteger (A, B) }`;
+    assert refused(source("65537")) == "Y = MatMulInteger: a sum of 65537 products must be of at most 65536, and it is not";
+    let Ok({ checked, .. }) = infer(read(&source("K")).unwrap()) else {
+        panic("a symbolic length is owed");
+    };
+    let reasons: List<String> = checked.owed.into_iter().map(|c| c.reason).collect();
+    assert reasons.contains(&"Y = MatMulInteger: a sum of K products must be of at most 65536");
+}
+
+test "a QLinearMatMul by a vector scales the axes its product keeps" {
+    let axes = |a: String, sa: String, b: String, sb: String| y_axes(
+        `<ir_version: 10, opset_import: ["" : 21]> g (uint8[${a}] A, float${sa} SA, uint8[${b}] B, float${sb} SB, float S, uint8 Z) => (uint8[] Y) {
+            Y = QLinearMatMul (A, SA, Z, B, SB, Z, S, Z)
+        }`,
+    )
+        .unwrap()
+        .split(",")
+        .map(|axis| axis.split("=").collect()[1].to_string())
+        .collect()
+        .join(",");
+    assert axes("3", "", "3, 4", "[1, 4]") == "4";
+    assert axes("3", "", "5, 3, 4", "[5, 1, 4]") == "5,4";
+    assert axes("2, 3", "[2]", "3", "") == "2";
+    assert axes("2, 3", "[2, 1]", "3", "") == "2";
+}
+
+test "a DequantizeLinear refuses a zero point of another element" {
+    let source = `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2] X, float S, int8 Z) => (float[2] Y) { Y = DequantizeLinear (X, S, Z) }`;
+    assert refused(source) == "Y = DequantizeLinear: the zero point Z is i8, and X is u8";
+}
+
+test "a zero point given as a Constant quantizes as an initializer does" {
+    let source = `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 3] X, float S) => (int8[2, 3] Y) {
+        Z = Constant <value = int8 {-3}> ()
+        Y = QuantizeLinear (X, S, Z)
+    }`;
+    assert y_axes(source).unwrap() == "X0=2,X1=3";
+}

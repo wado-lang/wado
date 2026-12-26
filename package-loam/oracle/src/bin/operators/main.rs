@@ -29,6 +29,7 @@ mod image;
 mod indexing;
 mod layout;
 mod normalization;
+mod quantization;
 mod reduction;
 mod region;
 mod signal;
@@ -40,7 +41,7 @@ use std::path::PathBuf;
 use half::f16;
 use loam_oracle::generated::Generated;
 use loam_oracle::model::{
-    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT32, INT64, Node, UINT8, f32_tensor,
+    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, INT64, Node, UINT8, f32_tensor,
     model_proto, node, tensor_attr, tensor_proto, value_info,
 };
 use loam_oracle::{onnxruntime, single_threaded};
@@ -1456,6 +1457,7 @@ fn families() -> Vec<Family> {
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
+        Family::new("quantization", |mut add| quantization::cases(&mut add)),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
             reduction::cases(&mut add);
@@ -3722,6 +3724,11 @@ fn raw(ty: i32, values: &Elements) -> Vec<u8> {
             .ints()
             .iter()
             .map(|v| u8::try_from(*v).expect("a uint8 element"))
+            .collect(),
+        INT8 => values
+            .ints()
+            .iter()
+            .flat_map(|v| i8::try_from(*v).expect("an int8 element").to_le_bytes())
             .collect(),
         BOOL => values.ints().iter().map(|v| u8::from(*v != 0)).collect(),
         INT64 => values.ints().iter().flat_map(|v| v.to_le_bytes()).collect(),
