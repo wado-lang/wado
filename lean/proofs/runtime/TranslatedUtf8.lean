@@ -6,8 +6,8 @@ import Zlib.Utf8
 
 It never traps on a slice that ends at byte `b` of its array, whatever its
 bytes, for `b` below `2^28 - 2` and fuel past `b + 4`. A gzip header's FNAME
-and FCOMMENT go through it, so `gzip_parse_header` returns on every input only
-if it does. On bytes that are UTF-8 (RFC 3629), it returns them as they are.
+and FCOMMENT that are not UTF-8 go through it, so `header_text` returns on
+every input only if it does. On bytes that are UTF-8 (RFC 3629), it returns them as they are.
 -/
 
 open Wado Translated TranslatedStep

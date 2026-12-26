@@ -343,16 +343,6 @@ def WDone (fmt : Fmt) (data : ByteArray) (t : Nat) (Pi mi Q : Nat) (z : IS) (o :
       st.codes = codesAt Q ∧ st.«$moved» = false ∧
       OutG base s pre (blks Pi mi Q) E (Holds Pi data 0 data.size) bytes out mem
 
-section
-variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat} {pre : ByteArray}
-  {E : List (Nat × Nat)}
-
-theorem len_eq (L : Loop input data Pi mi Q o base s mx Lc w F pre) :
-    «core:linear/core:linear/LinearArray<u8>::len» input = pure (Int32.ofNat data.size) := by
-  simp only [«core:linear/core:linear/LinearArray<u8>::len», L.hil]
-
-end
-
 /-- The bytes a member of the format takes at least. -/
 def least : Fmt → Nat
   | .Raw => 0

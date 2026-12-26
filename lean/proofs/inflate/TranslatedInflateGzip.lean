@@ -69,10 +69,6 @@ theorem Reads.bind {F : Nat} {m : M α} {f : α → M β} {H : Mem → Prop} {P 
     (h1 : Reads F m H P) (h2 : ∀ a, P a → Reads F (f a) H Q) : Reads F (m >>= f) H Q := fun m0 hm =>
   Reaches.bind (h1 m0 hm) fun a mem hq => h2 a hq.2 m0 hm mem hq.1
 
-theorem Reads.mono {F : Nat} {m : M α} {H : Mem → Prop} {P Q : α → Prop} (h : Reads F m H P)
-    (hq : ∀ a, P a → Q a) : Reads F m H Q :=
-  fun m0 hm => (h m0 hm).mono (fun _ h => h) fun _ _ ⟨e, ha⟩ => ⟨e, hq _ ha⟩
-
 section
 variable {input : Input} {data : ByteArray} {Pi F : Nat}
 
@@ -696,10 +692,6 @@ theorem zt_on (data : ByteArray) {p k : Nat} (hpk : p ≤ k) (hk : k ≤ data.si
   · simp [zeroTerminated, h1 hlt, bind, Except.bind, pure, Except.pure]
   · obtain ⟨e, he⟩ := h2 heq
     simp [zeroTerminated, he, bind, Except.bind]
-
-theorem zt_past (data : ByteArray) {p : Nat} (hp : data.size < p) (x) : zeroTerminated data true p ≠ .ok x := by
-  simp [zeroTerminated, skipZeroTerminated, skipZeroTerminated.go, byteAt, show ¬ p < data.size by omega,
-    bind, Except.bind]
 
 /-- The spec's fields from FNAME on, from `p`. -/
 def fromName (data : ByteArray) (flg p : Nat) : Except Error (Option ByteArray × Option ByteArray × Nat) := do

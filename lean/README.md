@@ -684,7 +684,7 @@ toolchain that the libraries the task builds import, those included.
   (`HeaderHolds`); `decode` replaces bytes that are not.
   `decode_left` runs `decode` on the memory `compress`
   leaves: a `RoomyHeap` through `decode_from`, the fresh instance through
-  `decode_started`, and leaves no block but those that memory held.
+  `decode_copied` from the input `fresh_copies` copies, and leaves no block but those that memory held.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it

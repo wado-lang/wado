@@ -120,103 +120,6 @@ theorem OutG.touched {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {F
     Holds.touched ht (by omega) hH⟩
   unfold Owns; rw [t3]; exact hown
 
-/-- Freeing a block of `S` other than the output's keeps the output, and
-leaves a free block at least as large as the freed one. -/
-theorem OutG.free {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
-    {out : ByteArray} {mem : Mem} {q m : Nat} (hpre : pre.size ≤ s) (h : OutG base s pre ((q, m) :: S) E Fr bytes out mem)
-    (hFr : Supported Fr S) (hqS : ∀ x ∈ S, x.1 ≠ q) (F : Nat) (os al : Int32) :
-    ∃ mem', Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat q) os al 0 mem F = .ok (0, mem') ∧
-      OutG base s pre S E Fr bytes out mem' ∧ Spare m mem' := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩,
-    hH⟩ := h
-  obtain ⟨hqm, hqP⟩ := hS _ (List.mem_cons_self ..)
-  obtain ⟨mem', bs', bins', hr, hh', hbl, hsz, -, -, -, hko, hsp⟩ := realloc_free_ok mem F q m hh hqm os al
-  have hw := hh.hwsz
-  have hw' := hh'.hwsz
-  have hin : ∀ x ∈ mem.blocks, x.1 ≠ q → x ∈ mem'.blocks := fun x hx hne => by
-    rw [hbl, List.mem_filter]; exact ⟨hx, by simpa using hne⟩
-  refine ⟨mem', hr, ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨by omega, by omega, b3, hFr mem mem' hF0 (by omega)
-    fun x hx j hj1 hj2 => hko x.1 x.2 (hS x (List.mem_cons_of_mem _ hx)).1 (hqS x hx) j hj1 hj2, ?_, ?_,
-    fun x hx => ⟨hin x (hS x (List.mem_cons_of_mem _ hx)).1 (hqS x hx), (hS x (List.mem_cons_of_mem _ hx)).2⟩,
-    fun x hx => ?_, bs', bins', fr, k, hh', hfr, hk⟩, ?_⟩, bs', bins', fr, hh', hsp⟩
-  · exact Holds.kept hpr (by omega) (Nat.le_refl _) (by omega) hown fun hPB => hko P B hPB (Ne.symm hqP)
-  · rcases hown with hPB | hPB
-    · exact .inl (hin _ hPB (Ne.symm hqP))
-    · exact .inr hPB
-  · rw [hbl, List.mem_filter] at hx
-    have hxq : x.1 ≠ q := by simpa using hx.2
-    rcases hA x hx.1 with h | h | h
-    · exact .inl h
-    · rcases List.mem_cons.mp h with rfl | h
-      · exact absurd rfl hxq
-      · exact .inr (.inl h)
-    · exact .inr (.inr h)
-  · exact Holds.kept hH (by omega) (Nat.le_add_right _ _) (by omega) hown fun hPB => hko P B hPB (Ne.symm hqP)
-
-/-- Room for the table block: `t` more bytes of frontier, or none where a free
-block holds it. -/
-def TabRoom (t : Nat) (mem : Mem) : Prop := t = wide 5800 ∨ t = 0 ∧ Spare 5800 mem
-
-/-- `InflateState::new` hands out the table block apart from the output's
-and the blocks `S`, and keeps them, the frontier moving at most `t` past
-`base`. -/
-theorem OutG.new {base s B0 t : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
-    {out : ByteArray} {mem : Mem} (hpre : pre.size ≤ s) (h : OutG base s pre S E Fr bytes out mem) (ht : TabRoom t mem)
-    (hFr : Supported Fr S)
-    (hB0 : bytes.block.bytes = Int32.ofNat B0) (hroom : base + 2 * B0 + 1024 + wide 5800 < 2 ^ 32) (F : Nat)
-    (hF : 2 ^ 27 + 33 < F) (next «end» : Int32) :
-    ∃ mem' Q, «core:deflate/core:deflate/InflateState::new» next «end» mem F =
-        .ok (TranslatedInflateNew.newState next «end» Q, mem') ∧
-      (∀ x ∈ S, x.1 ≠ Q) ∧ OutG (base + t) s pre ((Q, 5800) :: S) E Fr bytes out mem' := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs0, bins0, fr, k, hh0, hfr, hk⟩,
-    hH⟩ := h
-  -- Allocate from the heap whose records hold the free block, if there is one.
-  obtain ⟨bs, bins, hh, hfit⟩ : ∃ bs bins, Heap bs bins fr mem ∧
-      (t = 0 → ∃ b ∈ bs, b.used = false ∧ wide 5800 ≤ b.size) := by
-    rcases ht with rfl | ⟨rfl, bs, bins, fr2, hh2, hb⟩
-    · exact ⟨bs0, bins0, hh0, fun h0 => absurd h0 (by decide)⟩
-    · exact ⟨bs, bins, by rw [hh0.fr_eq hh2]; exact hh2, fun _ => hb⟩
-  rw [e1] at hB0
-  have hBB : B = B0 := i32_ofNat_inj hB0 (by omega) (by
-    have := hh.hsz; have := (Owns.bound hh hown).2; omega)
-  subst hBB
-  have hk32 : k < 32 := Nat.lt_of_not_le fun hk' => by
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) hk'
-    rcases hk with ⟨rfl, -⟩ | hk
-    · omega
-    · omega
-  obtain ⟨mem', Q, bs', bins', fr', hn, hh', hfr', hbl, hsz, hap, -, -, hko, hre⟩ :=
-    TranslatedInflateNew.new_ok mem F next «end» hh (by have := hh.length; omega) (by omega) (by omega)
-  have hfrt : fr' ≤ base + t + 2 * B + 32 * k := by
-    rcases ht with rfl | ⟨rfl, -⟩
-    · omega
-    · have := hre (hfit rfl); omega
-  have hQ := hh'.block (show (Q, 5800) ∈ mem'.blocks by rw [hbl]; exact List.mem_cons_self ..)
-  have hne : ∀ q m, (q, m) ∈ mem.blocks → q ≠ Q := fun q m hqm => by
-    have := hh.block hqm; have := hap q m hqm; omega
-  have hw := hh.hwsz
-  have hw' := hh'.hwsz
-  refine ⟨mem', Q, hn, fun x hx => hne x.1 x.2 (hS x hx).1, P, B, cap, e1, e2, e3, e4, e5, e6, e7,
-    ⟨by omega, by omega, b3, hFr mem mem' hF0 hsz
-      fun x hx j hj1 hj2 => hko x.1 x.2 (hS x hx).1 (hne x.1 x.2 (hS x hx).1) j hj1 hj2, ?_, ?_, ?_,
-    fun x hx => ?_, bs', bins', fr', k, hh', hfrt, hk⟩, ?_⟩
-  · exact Holds.kept hpr (by omega) (Nat.le_refl _) (by omega) hown fun hPB => hko P B hPB (hne P B hPB)
-  · rcases hown with hPB | hPB
-    · exact .inl (by rw [hbl]; exact List.mem_cons_of_mem _ hPB)
-    · exact .inr hPB
-  · intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · refine ⟨by rw [hbl]; exact List.mem_cons_self .., fun e => ?_⟩
-      rcases hown with hPB | ⟨rfl, rfl⟩
-      · exact hne P B hPB e.symm
-      · dsimp only at e; omega
-    · exact ⟨by rw [hbl]; exact List.mem_cons_of_mem _ (hS x hx).1, (hS x hx).2⟩
-  · rw [hbl, List.mem_cons] at hx
-    rcases hx with rfl | hx
-    · exact .inr (.inl List.mem_cons_self)
-    · exact (hA x hx).imp id (Or.imp_left (List.mem_cons_of_mem _))
-  · exact Holds.kept hH (by omega) (Nat.le_add_right _ _) (by omega) hown fun hPB => hko P B hPB (hne P B hPB)
-
 /-! ## Where the tables lie -/
 
 open TranslatedInflateDecode TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTable
@@ -274,21 +177,6 @@ theorem dist_dom {R0 ts : Nat} {la : Array UInt16} {lo n : Nat} {wa : Array UInt
 
 open TranslatedInflateNew TranslatedInflateStored TranslatedInflateCodesRun
 
-theorem stored_end {data : ByteArray} {w pos pos' : Nat} {out out' : ByteArray} (hpos : pos ≤ data.size * 8)
-    (h : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩) :
-    pos' % 8 = 0 ∧ pos' ≤ data.size * 8 ∧ pos ≤ pos' ∧ out'.size + pos ≤ out.size + pos' := by
-  rw [stored_spec data w pos out hpos] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  simp only [EStateM.Result.ok.injEq, Zlib.State.mk.injEq, true_and] at h
-  obtain ⟨rfl, rfl⟩ := h
-  simp only [ByteArray.size_append, ByteArray.size_extract]
-  omega
-
 /-- What a pass leaves of the state for the next: the table block at `Q`, the
 input's end, and the arrays the tables are read into. -/
 structure Base (st : St) (data : ByteArray) (Q : Nat) : Prop where
@@ -337,24 +225,10 @@ theorem kept_supported {data : ByteArray} {Pi mi Q : Nat} (st : St) (hdi : data.
     refine dist_dom (ts := litEnd (litLa la0) wa0 288) (.inl hC2) ?_ k v (by rw [(hC2.dist _).1]; exact hk)
     have := hC1.used_le 0; simp only [enoughOf, ↓reduceIte] at this; exact this
 
-
 @[simp] theorem seek_moved (st : St) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).«$moved» = st.«$moved» := rfl
 @[simp] theorem seek_codes (st : St) (data : ByteArray) (pos b : Nat) : (seek st data pos b).codes = st.codes := rfl
 @[simp] theorem codesAt_moved (Q : Nat) : (codesAt Q).«$moved» = false := rfl
-
-/-- Dropping the table block keeps the output in a block of the heap, and
-leaves a free block at least as large as the table block. -/
-theorem drop_reaches {X : Type} (v : X) {base s Pi mi Q : Nat} {pre : ByteArray} {Fr : Mem → Prop} {bytes : Arr}
-    {out : ByteArray} {F : Nat} (hpre : pre.size ≤ s) (hFr : Supported Fr [(Pi, mi)]) (hPQ : Pi ≠ Q) :
-    Reaches F (do «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» (codesAt Q).block; pure v)
-      (OutG base s pre (blks Pi mi Q) E Fr bytes out)
-      (fun r mem => r = v ∧ OutG base s pre [(Pi, mi)] E Fr bytes out mem ∧ Spare 5800 mem) := by
-  intro mem h
-  obtain ⟨mem', hr, h', hsp⟩ := OutG.free hpre h hFr (by simpa using hPQ) F (Int32.ofNat 5800) 16
-  refine ⟨v, mem', ?_, rfl, h', hsp⟩
-  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN»]
-  simp only [bind, StateT.bind, ReaderT.bind, Except.bind, pure, StateT.pure, ReaderT.pure, Except.pure, hr]
 
 section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc w F : Nat} {pre : ByteArray}

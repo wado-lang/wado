@@ -123,16 +123,6 @@ theorem slice_rest {input : Bytes} {data : ByteArray} (hr : Rep input data) (t :
     clamp_eq data.size t data.size (by omega) ht (by omega), pure_bind,
     show min (max data.size t) data.size = data.size by omega, i32_add, i32_add, Nat.zero_add, Nat.zero_add]
 
-theorem sliceOf_at {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat) (hk : k < data.size) :
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index»
-      (sliceOf input) (Int32.ofNat k) = pure data[k]! := by
-  have h30 := hr.h30
-  have hsz := hr.hsz
-  have := TranslatedStep.slice_at input.repr 0 data.size k (by omega) hsz (by omega)
-  rw [Nat.zero_add] at this
-  rw [sliceOf, hr.hu, ← hr.hd k hk]
-  exact this
-
 /-- `Output::to_list` copies the output out of its block. -/
 theorem to_list_ok {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (o : Output) (out : ByteArray) (mem : Mem)
     (F : Nat) (hol : o.len = Int32.ofNat out.size) (hsz : out.size < 2 ^ 30) (hF : out.size < F)
