@@ -772,6 +772,8 @@ struct CompiledArtifact {
     is_todo_module: bool,
     /// What the compile read, where none of it is untracked.
     reads: Option<Vec<Input>>,
+    /// The file's place in `PipelineBudget::files`, held until its load ends.
+    _file_permit: OwnedSemaphorePermit,
 }
 
 /// Load-stage output: a module fully resident in wasmtime. Wrapped in
@@ -836,11 +838,16 @@ pub(crate) struct LoadFailure {
 /// that per-stage buffer sizes and the number of packages can't multiply.
 /// `core:eval`, whose compiles can outlive a package, shares it too.
 ///
+/// `files` caps the files between the start of their compile and the end of
+/// their load. `cpu` serves in turn, so without it every package's queued
+/// compiles would run ahead of the first load, their output held meanwhile.
+///
 /// `modules` caps live wasmtime `Component`s independently of channel
 /// buffering, bounding peak memory. The permit is held via
 /// `LoadedModule::_module_permit` until execute-stage `Arc`s drop.
 struct PipelineBudget {
     cpu: Arc<Semaphore>,
+    files: Arc<Semaphore>,
     modules: Arc<Semaphore>,
 }
 
@@ -850,6 +857,7 @@ impl PipelineBudget {
         assert!(compile_jobs > 0 && execute_jobs > 0);
         Self {
             cpu,
+            files: Arc::new(Semaphore::new(compile_jobs)),
             modules: Arc::new(Semaphore::new(compile_jobs + execute_jobs)),
         }
     }
@@ -1108,6 +1116,7 @@ async fn compile_artifact(
     observer: Arc<StageObserver>,
     run_cache: Arc<RunCache>,
     reporter: Arc<dyn TestReporter>,
+    file_permit: OwnedSemaphorePermit,
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
@@ -1147,6 +1156,7 @@ async fn compile_artifact(
                 wasm: (!untested).then(|| Arc::from(result.wasm)),
                 is_todo_module: result.is_todo_module,
                 reads: scope.reads(),
+                _file_permit: file_permit,
             })
         }
         Err(failure) if failure.is_todo_module => {
@@ -1347,6 +1357,7 @@ async fn run_compile_stage(
     flags: Arc<CompileFlags>,
     parallelism: usize,
     cpu_budget: Arc<Semaphore>,
+    files_budget: Arc<Semaphore>,
     observer: Arc<StageObserver>,
     artifact_tx: mpsc::Sender<CompiledArtifact>,
     todo_tx: mpsc::Sender<TodoCompileError>,
@@ -1362,6 +1373,7 @@ async fn run_compile_stage(
             let flags = Arc::clone(&flags);
             let observer_inner = Arc::clone(&observer);
             let cpu_budget = Arc::clone(&cpu_budget);
+            let files_budget = Arc::clone(&files_budget);
             let run_cache = Arc::clone(&run_cache);
             let reporter = Arc::clone(&reporter);
             let testing = path.clone();
@@ -1371,6 +1383,10 @@ async fn run_compile_stage(
             // `artifact_tx.send` (channel full), the spawned tasks
             // still progress and release their CPU permit on completion.
             let task = tokio::spawn(async move {
+                let file_permit = files_budget
+                    .acquire_owned()
+                    .await
+                    .expect("files semaphore closed");
                 // Acquire one CPU permit (shared across all three
                 // stages) — held for the entire compile body so the
                 // pipeline's total in-flight CPU work is `≤ cpus`,
@@ -1391,6 +1407,7 @@ async fn run_compile_stage(
                                 observer_inner,
                                 run_cache,
                                 reporter,
+                                file_permit,
                             )),
                             Err(e) => {
                                 let message = format!("unable to create compile runtime: {e}");
@@ -1794,6 +1811,7 @@ async fn run_pipeline(
         flags.clone(),
         compile_jobs,
         budget.cpu.clone(),
+        budget.files.clone(),
         compile_observer.clone(),
         artifact_tx,
         todo_tx,
