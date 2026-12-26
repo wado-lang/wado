@@ -25,6 +25,7 @@ mod external_subcommand;
 mod fuel;
 mod gale_cli;
 mod git_dependency;
+mod imported_files;
 mod kiln_build_dep;
 mod kiln_check;
 mod kiln_compile;

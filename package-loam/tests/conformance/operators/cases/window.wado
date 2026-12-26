@@ -1821,3 +1821,364 @@ impl OperatorCase for CausalConvWithStateEmptyCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use ContribCausalConvGraph from "../ContribCausalConv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvCase {
+}
+
+impl OperatorCase for ContribCausalConvCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvGraph::Model::new(ContribCausalConvGraph::Params::embedded(backend));
+        return Computed::floats(ContribCausalConvGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvGraph::Params::embedded(cpu);
+        let output = ContribCausalConvGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvPastGraph from "../ContribCausalConvPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvPastCase {
+}
+
+impl OperatorCase for ContribCausalConvPastCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvPastGraph::Model::new(ContribCausalConvPastGraph::Params::embedded(backend));
+        return Computed::floats(ContribCausalConvPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvPastGraph::Params::embedded(cpu);
+        let output = ContribCausalConvPastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvLastGraph from "../ContribCausalConvLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvLastCase {
+}
+
+impl OperatorCase for ContribCausalConvLastCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvLastGraph::Model::new(ContribCausalConvLastGraph::Params::embedded(backend));
+        return Computed::floats(ContribCausalConvLastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvLastGraph::Params::embedded(cpu);
+        let output = ContribCausalConvLastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvLastStateGraph from "../ContribCausalConvLastState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvLastStateCase {
+}
+
+impl OperatorCase for ContribCausalConvLastStateCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvLastState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvLastStateGraph::Model::new(ContribCausalConvLastStateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribCausalConvLastStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvLastStateGraph::Params::embedded(cpu);
+        let output = ContribCausalConvLastStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvWindowGraph from "../ContribCausalConvWindow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindow.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowGraph::Model::new(
+            ContribCausalConvWindowGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvWindowGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvWindowGraph::Params::embedded(cpu);
+        let output = ContribCausalConvWindowGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvWindowStatesGraph from "../ContribCausalConvWindowStates.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowStatesCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowStatesCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindowStates.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowStatesGraph::Model::new(
+            ContribCausalConvWindowStatesGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvWindowStatesGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvWindowStatesGraph::Params::embedded(cpu);
+        let output = ContribCausalConvWindowStatesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvWindowShortGraph from "../ContribCausalConvWindowShort.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowShortCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowShortCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindowShort.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowShortGraph::Model::new(
+            ContribCausalConvWindowShortGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvWindowShortGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvWindowShortGraph::Params::embedded(cpu);
+        let output = ContribCausalConvWindowShortGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvWindowOneGraph from "../ContribCausalConvWindowOne.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowOneCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowOneCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindowOne.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowOneGraph::Model::new(ContribCausalConvWindowOneGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribCausalConvWindowOneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvWindowOneGraph::Params::embedded(cpu);
+        let output = ContribCausalConvWindowOneGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvWindowLastGraph from "../ContribCausalConvWindowLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowLastCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowLastCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindowLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowLastGraph::Model::new(ContribCausalConvWindowLastGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribCausalConvWindowLastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvWindowLastGraph::Params::embedded(cpu);
+        let output = ContribCausalConvWindowLastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

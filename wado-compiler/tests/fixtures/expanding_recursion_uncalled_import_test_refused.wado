@@ -1,0 +1,16 @@
+// A compile for the test world judges every function of the modules it loads
+// from its own package, so a generic whose instances would never end is refused
+// in an imported module though nothing calls it.
+
+use { one } from "./sub/expanding_recursion_uncalled_lib.wado";
+
+test {
+    assert one() == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "expanding_recursion_uncalled_lib.wado:9:5: analysis error: 'walk' reaches itself through a type argument built over its own type parameter, so each instance needs a larger one and they never end",
+    "compile_error_codes": ["EXPANDING_RECURSION"]
+}

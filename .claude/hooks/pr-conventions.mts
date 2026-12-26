@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type Command, commands, denial, payloadCommand, readStdin } from "./shell-commands.mts";
+import { type Arg, type Command, commands, denial, payloadCommand, readStdin } from "./shell-commands.mts";
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), "../skills/pull-request/SKILL.md");
 
@@ -57,9 +57,45 @@ function ghTitle({ name, args }: Command): Title | null {
     return sub === "edit" ? null : { problem: `\`gh pr ${sub}\` without --title. ${ONE_TITLE}` };
   }
   const value = rest[at[0] + 1];
-  // A title the shell expands is not known until it runs.
-  if (value && /[$`]/.test(value.raw) && !/^'[^']*'$/.test(value.raw)) return { problem: ONE_TITLE };
+  if (value && expands(value)) return { problem: ONE_TITLE };
   return { title: value?.value ?? "" };
+}
+
+/** Whether the shell may expand part of `arg`, whose text is then unknown until
+ * it runs. */
+function expands({ raw }: Arg): boolean {
+  return /[$`]/.test(raw) && !/^(title=)?'[^']*'$/.test(raw);
+}
+
+const ONE_FIELD =
+  "Spell the title as one `-f title=<value>` or `--raw-field title=<value>` of fixed text, the only form this hook reads.";
+
+/** What a `gh api` call to a pull request endpoint sets as its title, or null
+ * when it sets none. As in `ghTitle`, a spelling this does not read is refused. */
+function ghApiTitle({ name, args }: Command): Title | null {
+  if (name !== "gh" || args[0]?.value !== "api") return null;
+  const values = args.map((a) => a.value);
+  const endpoint = values.find((v) => /^\/?repos\/.+\/pulls(\/[^/]+)?$/.test(v));
+  if (!endpoint) return null;
+  const method = values.flatMap((v, i) => {
+    if (v === "-X" || v === "--method") return [values[i + 1] ?? ""];
+    const joined = /^(?:-X|--method=)(.+)$/.exec(v);
+    return joined ? [joined[1]] : [];
+  });
+  const input = values.some((v) => v === "--input" || v.startsWith("--input="));
+  // `gh api` posts once it is given a field, unless told its method.
+  const field = values.some((v) => /^(-[fF]|--(raw-)?field)/.test(v));
+  if (method.length === 0 ? !field && !input : method.at(-1)?.toUpperCase() === "GET") return null;
+  if (input) return { problem: `\`--input\` hides the title. ${ONE_FIELD}` };
+
+  const set = args.flatMap((a, i) => (/^(-[fF]|--(raw-)?field=)?title=/.test(a.value) ? [i] : []));
+  if (set.length === 0) {
+    return endpoint.endsWith("/pulls") ? { problem: `A pull request without a title. ${ONE_FIELD}` } : null;
+  }
+  const at = set[0];
+  const read = ["-f", "--raw-field"].includes(values[at - 1]) && values[at].startsWith("title=");
+  if (set.length > 1 || !read || expands(args[at])) return { problem: ONE_FIELD };
+  return { title: values[at].slice("title=".length) };
 }
 
 /** Every title the tool call would set. */
@@ -67,7 +103,7 @@ export function titles(input: string): Title[] {
   const payload = JSON.parse(input);
   if (payload.tool_name === "Bash") {
     return commands(payloadCommand(input))
-      .map(ghTitle)
+      .map((command) => ghTitle(command) ?? ghApiTitle(command))
       .filter((t): t is Title => t !== null);
   }
   const fields = payload.tool_input ?? {};

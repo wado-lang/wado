@@ -1,8 +1,9 @@
 //! The cases of onnxruntime's gates and the normalizations that go with them.
 
-use loam_oracle::model::{Attr, node};
+use loam_oracle::model::{Attr, BFLOAT16, FLOAT, FLOAT16, Node, node};
 
-use super::{Oracle, Spec, T, f, float, floats, i, over_halves, s};
+use super::contrib_attention::small;
+use super::{Oracle, Spec, T, f, float, floats, halves, i, int64, ints, named, over_halves, s, to};
 
 const NAMES: [&str; 6] = ["A", "B", "C", "D", "E", "G"];
 
@@ -14,6 +15,8 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     gated_norms(add);
     engram_gates(add);
     hyper_connections(add);
+    residuals(add);
+    gated_biases(add);
 }
 
 /// `op` over `fed`, its output `output` the one the case checks.
@@ -206,4 +209,225 @@ fn engram_gates(add: &mut impl FnMut(&str, Spec)) {
         "EngramGateHalf",
         over_halves(of(keys(), &epsilon, 1), &NAMES),
     );
+}
+
+/// How an `AttentionResidual` of a case mixes.
+#[derive(Clone, Copy)]
+struct Residual {
+    fixed: bool,
+    normalize_values: bool,
+    scale: f64,
+    weight: Option<&'static [i64]>,
+    /// The output the case checks, of the query row it is made by.
+    row: usize,
+}
+
+/// `AttentionResidual` of 3 sources, `[2, 2, 4]` each, which onnxruntime
+/// computes on CUDA alone, by the nodes its definition writes out.
+fn residual(mixed: Residual) -> Spec {
+    let sources = ["C", "D", "E"];
+    let half = halves(48);
+    let query = float(&[3, if mixed.fixed { 3 } else { 4 }]);
+    let mut inputs = vec![("A", query)];
+    if let Some(dims) = mixed.weight {
+        inputs.push(("B", float(dims)));
+    }
+    inputs.extend(
+        (sources.into_iter().zip(half.chunks(16))).map(|(n, x)| (n, floats(&[2, 2, 4], x))),
+    );
+    let held = sources.map(|n| format!("H{n}"));
+    let mut nodes: Vec<Node> = (sources.iter().zip(&held))
+        .map(|(n, h)| node("Cast", &[n], &[h], &[to(BFLOAT16)]))
+        .collect();
+    let mut oracle = nodes.clone();
+
+    let weight = if mixed.weight.is_some() { "B" } else { "" };
+    let operands = [&["A", weight], &held.each_ref().map(String::as_str)[..]].concat();
+    let outputs = [["S", "O"], ["O", "S"]][mixed.row];
+    let epsilon = 0.03;
+    let attrs = [
+        ("epsilon", f(epsilon)),
+        ("output_norm_epsilon", f(2.0 * epsilon)),
+        ("static_weights", i(i64::from(mixed.fixed))),
+        ("normalize_values", i(i64::from(mixed.normalize_values))),
+        ("scale", f(mixed.scale)),
+    ];
+    let op = "com.microsoft.AttentionResidual";
+    nodes.push(node(op, &operands, &outputs, &attrs));
+    nodes.push(node("Cast", &["S"], &["Y"], &[to(FLOAT)]));
+
+    for h in &held {
+        oracle.push(node("Cast", &[h], &[&format!("{h}F")], &[to(FLOAT)]));
+        let [wide, row] = ["F", "U"].map(|step| format!("{h}{step}"));
+        oracle.push(node("Unsqueeze", &[&wide, "AT"], &[&row], &[]));
+    }
+    let rows = held.map(|h| format!("{h}U"));
+    let rows = rows.each_ref().map(String::as_str);
+    oracle.push(node("Concat", &rows, &["X"], &[("axis", i(2))]));
+    let unit = |x: &str, epsilon: &str, y: &str| {
+        let [square, mean, sum, root] = ["2", "M", "P", "R"].map(|step| format!("{y}{step}"));
+        [
+            node("Mul", &[x, x], &[&square], &[]),
+            node("ReduceMean", &[&square], &[&mean], &[("axes", ints(&[-1]))]),
+            node("Add", &[&mean, epsilon], &[&sum], &[]),
+            node("Sqrt", &[&sum], &[&root], &[]),
+            node("Div", &[x, &root], &[y], &[]),
+        ]
+    };
+    if mixed.fixed {
+        oracle.push(node("MatMul", &["A", "X"], &["M"], &[]));
+    } else {
+        let values = if mixed.normalize_values { "K" } else { "X" };
+        oracle.extend(unit("X", "SMALL", "K"));
+        oracle.extend([
+            node(
+                "Transpose",
+                &["K"],
+                &["KT"],
+                &[("perm", ints(&[0, 1, 3, 2]))],
+            ),
+            node("MatMul", &["A", "KT"], &["DOT"], &[]),
+            node("Mul", &["DOT", "SCALE"], &["LOGIT"], &[]),
+            node("Softmax", &["LOGIT"], &["SHARE"], &[("axis", i(-1))]),
+            node("MatMul", &["SHARE", values], &["M"], &[]),
+        ]);
+    }
+    let mut last = "M";
+    if mixed.weight.is_some() {
+        oracle.extend(unit("M", "LARGE", "N"));
+        oracle.push(node("Mul", &["N", "B"], &["W"], &[]));
+        last = "W";
+    }
+    oracle.extend([
+        node("Gather", &[last, "ROW"], &["G"], &[("axis", i(2))]),
+        node("Cast", &["G"], &["S"], &[to(BFLOAT16)]),
+        node("Cast", &["S"], &["Y"], &[to(FLOAT)]),
+    ]);
+    let scale = if mixed.scale == 0.0 { 0.5 } else { mixed.scale };
+    let mut spec = Spec::new(&inputs, nodes).microsoft();
+    spec.oracle = Some(Oracle {
+        inits: Some(named(&[
+            ("AT", int64(&[1], &[2])),
+            ("ROW", int64(&[], &[mixed.row as i64])),
+            ("SMALL", floats(&[], &[epsilon])),
+            ("LARGE", floats(&[], &[2.0 * epsilon])),
+            ("SCALE", floats(&[], &[scale])),
+        ])),
+        nodes: Some(oracle),
+        ..Oracle::default()
+    });
+    spec
+}
+
+fn residuals(add: &mut impl FnMut(&str, Spec)) {
+    let plain = Residual {
+        fixed: false,
+        normalize_values: true,
+        scale: 0.0,
+        weight: None,
+        row: 0,
+    };
+    add("AttentionResidual", residual(plain));
+    add(
+        "AttentionResidualRaw",
+        residual(Residual {
+            normalize_values: false,
+            scale: 0.3,
+            row: 1,
+            ..plain
+        }),
+    );
+    let fixed = Residual {
+        fixed: true,
+        row: 1,
+        ..plain
+    };
+    add("AttentionResidualFixed", residual(fixed));
+    for (name, weight) in [
+        ("Normed", &[4][..]),
+        ("NormedOnce", &[1, 4]),
+        ("NormedEach", &[3, 4]),
+    ] {
+        add(
+            &format!("AttentionResidual{name}"),
+            residual(Residual {
+                weight: Some(weight),
+                ..fixed
+            }),
+        );
+    }
+}
+
+/// `GatedRelativePositionBias` of 2 batches, 2 heads and 3 tokens, which
+/// onnxruntime computes on CUDA alone, by the nodes its definition writes out.
+fn gated_biases(add: &mut impl FnMut(&str, Spec)) {
+    let fed = vec![
+        float(&[2, 3, 4]),
+        float(&[4]),
+        float(&[1, 2, 3, 3]),
+        small(&[2, 6]),
+        small(&[6]),
+        floats(&[1, 2, 1, 1], &[0.7, -1.2]),
+    ];
+    let gated = gating("GatedRelativePositionBias", fed, &[("num_heads", i(2))], 0);
+    let cases = [
+        ("GatedRelativePositionBias", gated.clone()),
+        ("GatedRelativePositionBiasHalf", over_halves(gated, &NAMES)),
+    ];
+    for (name, mut case) in cases {
+        let half = case.oracle.is_some();
+        let [query, bias, positions, weight, line, eco] =
+            NAMES.map(|n| if half { format!("W{n}") } else { n.to_string() });
+        let mut nodes = Vec::new();
+        if half {
+            for n in NAMES {
+                nodes.push(node("Cast", &[n], &[&format!("H{n}")], &[to(FLOAT16)]));
+                nodes.push(node(
+                    "Cast",
+                    &[&format!("H{n}")],
+                    &[&format!("W{n}")],
+                    &[to(FLOAT)],
+                ));
+            }
+        }
+        nodes.extend([
+            node("Add", &[&query, &bias], &["Q"], &[]),
+            node("Reshape", &["Q", "HEADS"], &["QH"], &[]),
+            node(
+                "Transpose",
+                &["QH"],
+                &["QT"],
+                &[("perm", ints(&[0, 2, 1, 3]))],
+            ),
+            node("MatMul", &["QT", &weight], &["P"], &[]),
+            node("Add", &["P", &line], &["L"], &[]),
+            node("Reshape", &["L", "HALVES"], &["LH"], &[]),
+            node("ReduceSum", &["LH", "LAST"], &["T"], &[("keepdims", i(0))]),
+            node("Sigmoid", &["T"], &["GATES"], &[]),
+            node("Split", &["GATES"], &["U", "R"], &[("axis", i(3))]),
+            node("Mul", &["R", &eco], &["RE"], &[]),
+            node("Sub", &["RE", "ONE"], &["RS"], &[]),
+            node("Mul", &["U", "RS"], &["UR"], &[]),
+            node("Add", &["UR", "TWO"], &["F"], &[]),
+            node("Mul", &["F", &positions], &["M"], &[]),
+            node(
+                "Cast",
+                &["M"],
+                &["Y"],
+                &[to(if half { FLOAT16 } else { FLOAT })],
+            ),
+        ]);
+        case.oracle = Some(Oracle {
+            inits: Some(named(&[
+                ("HEADS", int64(&[4], &[2, 3, 2, 2])),
+                ("HALVES", int64(&[5], &[2, 2, 3, 2, 3])),
+                ("LAST", int64(&[1], &[-1])),
+                ("ONE", floats(&[], &[1.0])),
+                ("TWO", floats(&[], &[2.0])),
+            ])),
+            nodes: Some(nodes),
+            ..case.oracle.unwrap_or_default()
+        });
+        add(name, case);
+    }
 }

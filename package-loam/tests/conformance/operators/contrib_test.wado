@@ -164,6 +164,35 @@ test "CDist measures each pair of rows" {
     agrees_on_cpu::<cases::CDistSquaredCase>();
 }
 
+test "MaxpoolWithMask reads the elements its mask keeps" {
+    agrees_on_cpu::<cases::MaskedPoolCase>();
+    agrees_on_cpu::<cases::MaskedPoolGapsCase>();
+    agrees_on_cpu::<cases::MaskedPoolMaskedCase>();
+    agrees_on_cpu::<cases::MaskedPoolPaddedCase>();
+}
+
+test "WordConvEmbedding embeds words of differing lengths" {
+    agrees_on_cpu::<cases::WordConvCase>();
+    agrees_on_cpu::<cases::WordConvGapCase>();
+    agrees_on_cpu::<cases::WordConvShortCase>();
+}
+
+test "Inverse exchanges rows for the greatest pivot" {
+    agrees_on_cpu::<cases::InverseCase>();
+    agrees_on_cpu::<cases::InverseBatchCase>();
+    agrees_on_cpu::<cases::InverseOfOneCase>();
+}
+
+test "EmbedLayerNormalization sums the embeddings it normalizes" {
+    agrees_on_cpu::<cases::EmbedLayerNormCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormAllCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormHalfCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormMaskCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormNoMaskCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormSumCase>();
+}
+
 test "ConvTransposeWithDynamicPads reads its pads from an operand" {
     agrees_on_cpu::<cases::DynamicPadsAloneCase>();
     agrees_on_cpu::<cases::DynamicPadsCase>();
@@ -178,4 +207,21 @@ test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
     agrees_on_cpu::<cases::ContribRangeBackCase>();
     agrees_on_cpu::<cases::UnfoldTensorCase>();
     agrees_on_cpu::<cases::UnfoldTensorStepCase>();
+}
+
+test "AttentionResidual mixes sources by attention" {
+    agrees_on_cpu::<cases::AttentionResidualCase>();
+    agrees_on_cpu::<cases::AttentionResidualRawCase>();
+}
+
+test "AttentionResidual mixes sources by fixed weights" {
+    agrees_on_cpu::<cases::AttentionResidualFixedCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedOnceCase>();
+    agrees_on_cpu::<cases::AttentionResidualNormedEachCase>();
+}
+
+test "GatedRelativePositionBias gates a bias by the queries" {
+    agrees_on_cpu::<cases::GatedRelativePositionBiasCase>();
+    agrees_on_cpu::<cases::GatedRelativePositionBiasHalfCase>();
 }

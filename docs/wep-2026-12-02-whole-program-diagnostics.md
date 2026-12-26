@@ -22,10 +22,10 @@ entry module, liveness emits it without counting that as a use, so `dead_code`
 still reports it, and the sub-passes of lowering that can refuse a program run
 ahead of the prune.
 
-`wado test` enters every file of a package, so it judges the package. A file
-without a `test` block runs nothing, so it is compiled at `-O0` and its
-component is discarded. The optimizer then removes only dead items, the least
-any level removes, so the level costs no diagnostic.
+A compilation for the `test` world judges every module it loads from the entry's
+package as it does the entry module. Every file `wado test` discovers is an
+entry or loaded by one, so it judges the package. See
+[WEP: Test Discovery](./wep-2026-05-02-test-discovery.md#files-without-test-blocks).
 
 A generic body is judged once, as its template is written, whether or not the
 program instantiates it. A dispatch through a bound is read as the trait
