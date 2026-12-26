@@ -1,0 +1,82 @@
+//! Two walks over one pack, one inside the other, where a type names both
+//! elements: `[..[..[F, F@1]]]`. The outer element stays apart from the inner
+//! one wherever that type goes.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+fn same<T>(t: T) -> T {
+    return t;
+}
+
+fn equal<T: Eq>(t: T) -> bool {
+    return t == t;
+}
+
+fn grid<..F: Inspect>(t: [..F]) -> String {
+    let m = [for let v of t { [for let w of t { [v, w] }] }];
+    return `${m:?}`;
+}
+
+fn grid_of_two_packs<..F: Inspect, ..G: Inspect>(t: [..F], u: [..G]) -> String {
+    let m = [for let v of t { [for let w of u { [v, w] }] }];
+    return `${m:?}`;
+}
+
+fn rows<..F: Inspect>(t: [..F]) -> String {
+    let mut s = "";
+    for let v of t {
+        let row = [for let w of t { [v, w] }];
+        s.push_str(`${row:?}`);
+    }
+    return s;
+}
+
+fn cells<..F: Inspect>(t: [..F]) -> String {
+    let m = [for let v of t { same([for let w of t { [v, w] }]) }];
+    let mut s = "";
+    for let row of m {
+        for let p of row {
+            s.push_str(`${p.0:?}/${p.1:?};`);
+        }
+    }
+    return s;
+}
+
+fn grid_equal<..F: Eq>(t: [..F]) -> bool {
+    return equal([for let v of t { [for let w of t { [v, w] }] }]);
+}
+
+fn mapped<..F: Inspect>(t: [..F]) -> String {
+    let m = [for let v of t { Option::Some(v) }];
+    let mut s = "";
+    for let a of m {
+        for let b of m {
+            s.push_str(`${[a, b]:?}`);
+        }
+    }
+    return s;
+}
+
+test "a nested comprehension pairs every two elements" {
+    assert grid([1, "x"]) == "[[[1, 1], [1, \"x\"]], [[\"x\", 1], [\"x\", \"x\"]]]";
+}
+
+test "a nested comprehension over two packs" {
+    assert grid_of_two_packs([1, "x"], [true]) == "[[[1, true]], [[\"x\", true]]]";
+}
+
+test "a comprehension names the element of the loop around it" {
+    assert rows([1, "x"]) == "[[1, 1], [1, \"x\"]][[\"x\", 1], [\"x\", \"x\"]]";
+}
+
+test "a generic call takes and returns such a row" {
+    assert cells([1, "x"]) == "1/1;1/\"x\";\"x\"/1;\"x\"/\"x\";";
+}
+
+test "a bound holds of such a tuple" {
+    assert grid_equal([1, "x"]);
+}
+
+test "a mapped pack walked twice" {
+    assert mapped([1, "x"])
+        == "[Option::Some(1), Option::Some(1)][Option::Some(1), Option::Some(\"x\")][Option::Some(\"x\"), Option::Some(1)][Option::Some(\"x\"), Option::Some(\"x\")]";
+}

@@ -1,0 +1,49 @@
+//! `[..F::default()]` is a walk of its own: inside a walk over `F` it still
+//! covers the whole pack, where a bare `F` means the element walked.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+fn defaults<..F: Default + Inspect>(t: [..F]) -> String {
+    let mut s = "";
+    for let v of t {
+        let all = [..F::default()];
+        s.push_str(`${v:?}: ${F::default():?} of ${all:?};`);
+    }
+    return s;
+}
+
+trait Make with () {
+    fn make() -> Self;
+    fn twice(&self) -> Self;
+}
+
+impl Make for i32 {
+    fn make() -> i32 {
+        return 1;
+    }
+
+    fn twice(&self) -> i32 {
+        return *self * 2;
+    }
+}
+
+impl Make for String {
+    fn make() -> String {
+        return "a";
+    }
+
+    fn twice(&self) -> String {
+        return `${*self}${*self}`;
+    }
+}
+
+fn made<..F: Make>() -> [..F] {
+    return [..F::make().twice()];
+}
+
+test "a spread call inside a walk covers the pack" {
+    assert defaults([1, "x"]) == "1: 0 of [0, \"\"];\"x\": \"\" of [0, \"\"];";
+}
+
+test "a method call on a spread call runs per element" {
+    assert made::<[i32, String]>() == [2, "aa"];
+}

@@ -11,7 +11,7 @@ use crate::ast::{
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
 use crate::name::RefKind;
-use crate::tir::{InstancePattern, ResolvedType, TirPattern, TypeId};
+use crate::tir::{InstancePattern, PackStep, PackWalk, ResolvedType, TirPattern, TypeId};
 use crate::tir_visitor::remap_local_reads;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -23,6 +23,7 @@ use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
 use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
+use super::scope::BoundsOf;
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, LendTaken, MustBind, TypeError};
 use super::tysys::TypeSystem;
@@ -41,6 +42,7 @@ use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
 use crate::elaborator::types::{ImplMemberKind, ParamSlot, StructFieldInfo};
 use crate::elaborator::util::reserve_float_pattern_locals;
+use crate::hashmap::IndexSet;
 use crate::name::{
     Receiver, constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
     namespace_member_alias, range_local_name,
@@ -2619,7 +2621,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         if let Some(element) = unwalked {
             self.record_desugar(for_of.id, DesugarKind::ForOfNever);
-            let binding_type = self.for_of_binding_type(is_enumerate, element);
+            let binding_type =
+                (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, element);
             let mut scope = ctx.enter_scope();
             self.resolve_let_pattern(
                 &for_of.binding,
@@ -2665,25 +2668,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     (elems, has_type_pack, by_ref)
                 })
         };
-        // TupleZip with nested TypePacks: treat as variadic so expansion
-        // is deferred to monomorphization when concrete types are known.
-        // `TirExprKind::TupleZip` is produced only by the `<tuple>.zip()`
-        // method arm when the receiver tuple contains a `TypePack`
-        // (`method_call.rs`); a concrete-tuple `.zip()` expands inline and a
-        // non-tuple receiver never yields a pack-containing result. So the AST
-        // shape (a `.zip()` call) plus a pack-containing result type detect the
-        // deferred form without reading the resolved `iterable.kind`.
-        let is_zip_variadic = matches!(
-            actual_iterable,
-            Expr::MethodCall(mc) if mc.method == "zip" && mc.args.is_empty()
-        ) && self
-            .tysys
-            .type_table
-            .borrow()
-            .contains_type_pack(iterable_type_id);
 
         if let Some((elems, has_type_pack, by_ref)) = tuple_info {
-            if has_type_pack || is_zip_variadic {
+            if has_type_pack {
                 self.record_desugar(for_of.id, DesugarKind::ForOfVariadic);
                 self.resolve_variadic_for_of(for_of, iterable_type_id, is_enumerate, ctx);
             } else {
@@ -2790,19 +2777,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// What a for-of binds per element: the element, or `[i32, element]` under
-    /// `.enumerate()`.
-    fn for_of_binding_type(&self, is_enumerate: bool, element: TypeId) -> TypeId {
-        if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, element])
-        } else {
-            element
-        }
-    }
-
     /// Create a deferred `VariadicForOf` TIR node for `for let v of iterable`
     /// where `iterable` has a tuple type containing `TypePack` elements.
     ///
@@ -2822,16 +2796,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let unique_id = ctx.fresh_serial();
 
-        let binding_type = {
-            let (bound, _) = self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .pack_walk_binding(iterable, ctx.pack_walks)
-                .expect("variadic for-of requires tuple iterable");
-            // Expansion supplies the index literal per unrolled element.
-            self.for_of_binding_type(is_enumerate, bound)
+        let walked = (self.tysys.type_table.borrow_mut())
+            .pack_walk(iterable, ctx.pack_walks)
+            .expect("a variadic for-of walks a tuple holding a pack");
+        let Some(walked) = self.one_typed_walk(walked, ctx.pack_walks, for_of.span) else {
+            return;
         };
+        // Expansion supplies the index literal per unrolled element.
+        let binding_type = (self.tysys.type_table.borrow_mut()).walk_binding(&walked, is_enumerate);
 
         if !self.check_pack_binding(&for_of.binding, binding_type, for_of.span) {
             return;
@@ -2856,8 +2828,79 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let index_binding = util::enumerate_index_local(is_enumerate, &for_of.binding, ctx);
         let ctx = &mut ctx.enter_enumerate_body(index_binding);
+        self.in_pack_walk(walked.named_pack(), ctx, |this, ctx| {
+            this.resolve_block(&for_of.body, ctx, None);
+        });
+    }
+
+    /// The walk [`TypeTable::pack_walk`] found, or `None` once a position its
+    /// element's type does not fit is reported. What the pack's declaration
+    /// promises the body of its element, each position beside the pack owes.
+    pub(super) fn one_typed_walk(
+        &mut self,
+        walked: Result<PackWalk, (TypeId, TypeId)>,
+        walk: u32,
+        span: Span,
+    ) -> Option<PackWalk> {
+        let walked = walked
+            .inspect_err(|&(element, held)| {
+                let (element, held) = {
+                    let table = self.tysys.type_table.borrow();
+                    (table.name(element), table.name(held))
+                };
+                let _ = self.emit(TypeError::InvalidPattern {
+                    message: format!(
+                        "a walk over this tuple binds `{element}`, but the tuple also holds `{held}`"
+                    ),
+                    span,
+                });
+            })
+            .ok()?;
+        let element = (self.tysys.type_table.borrow_mut())
+            .make_pack_element(walked.pack, PackStep::Walk(walk));
+        let beside: IndexSet<TypeId> = (walked.parts.iter())
+            .filter_map(|part| part.step)
+            .filter(|&step| step != element)
+            .collect();
+        if !beside.is_empty() {
+            let pack_name = util::bound_param_name(&self.tysys.type_table.borrow(), element)
+                .expect("a walked pack is declared by a parameter")
+                .to_string();
+            let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+            let may_copy = !self.tysys.is_affine(element, &affine_params);
+            let bounds = self.frame_bounds(BoundsOf::Type(element));
+            for step in beside {
+                if may_copy {
+                    self.enforce_copyable(step, false, &pack_name, span);
+                }
+                self.enforce_declared_bounds(step, bounds.clone(), &pack_name, span);
+            }
+        }
+        Some(walked)
+    }
+
+    /// Run `body` over the code a walk unrolls, where the bare name of `pack`
+    /// is the element the walk binds.
+    pub(super) fn in_pack_walk<R>(
+        &mut self,
+        pack: Option<TypeId>,
+        ctx: &mut FunctionContext,
+        body: impl FnOnce(&mut Self, &mut FunctionContext) -> R,
+    ) -> R {
+        let mut elements = self.annotate_ctx.trait_ctx.walked_elements.clone();
+        if let Some(pack) = pack {
+            let mut table = self.tysys.type_table.borrow_mut();
+            let element = table.make_pack_element(pack, PackStep::Walk(ctx.pack_walks));
+            elements.insert(table.plain_pack(pack), element);
+        }
         let ctx = &mut ctx.enter_pack_walk();
-        self.resolve_block(&for_of.body, ctx, None);
+        util::replaced(
+            self,
+            |e| &mut e.annotate_ctx.trait_ctx.walked_elements,
+            elements,
+            |this| body(this, ctx),
+        )
+        .0
     }
 
     /// Expand `for let v of tuple { body }` by unrolling the body once per
@@ -2924,7 +2967,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `DesugarKind::ForOfTuple` tag and per-element overlays. This walk
             // binds the loop variable(s) into `ctx` and walks the body so every
             // element's facts are captured.
-            let binding_type = self.for_of_binding_type(is_enumerate, bind_elem_type);
+            let binding_type =
+                (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, bind_elem_type);
             self.resolve_let_pattern(
                 &for_of.binding,
                 binding_type,

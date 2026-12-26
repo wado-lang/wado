@@ -25,8 +25,8 @@ use crate::name::{
 use crate::symbol::SymbolTable;
 use crate::tir::{
     self as tir, CallArg, CaptureSource, GlobalInit, GlobalRole, InstancePattern, LetStorage,
-    LocalFrame, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
-    TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
+    LocalFrame, PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase,
+    TirExpr, TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
     assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
 };
@@ -4261,21 +4261,10 @@ impl<'a> Reify<'a> {
         let iterable = self.reify_expr(actual_iterable, ctx, None);
         let unique_id = ctx.fresh_serial();
 
-        let (bound_type, by_ref) = self
-            .tysys
-            .type_table
-            .borrow_mut()
-            .pack_walk_binding(iterable.type_id, ctx.pack_walks)
-            .unwrap_or((TypeTable::UNKNOWN, false));
+        let walked = self.reported_walk(iterable.type_id, ctx.pack_walks);
+        let by_ref = walked.by_ref;
         // Expansion supplies the index literal per unrolled element.
-        let binding_type = if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, bound_type])
-        } else {
-            bound_type
-        };
+        let binding_type = (self.tysys.type_table.borrow_mut()).walk_binding(&walked, is_enumerate);
 
         if for_of.binding.as_name().is_none()
             && !matches!(
@@ -4297,7 +4286,8 @@ impl<'a> Reify<'a> {
             &mut ctx.enter_enumerate_body(index_binding).enter_pack_walk(),
             None,
         );
-        if !destruct_stmts.is_empty() {
+        let destructured = destruct_stmts.len();
+        if destructured > 0 {
             destruct_stmts.extend(body.stmts);
             body.stmts = destruct_stmts;
         }
@@ -4309,14 +4299,23 @@ impl<'a> Reify<'a> {
                 binding_local,
                 is_mut,
                 body,
+                destructured,
                 unique_id,
                 by_ref,
                 is_enumerate,
                 walk: ctx.pack_walks,
-                moves: !by_ref && self.is_affine_type(bound_type),
+                moves: !by_ref && self.is_affine_type(walked.element),
             },
             span,
         )
+    }
+
+    /// The walk over `iterable` the body walk typed.
+    fn reported_walk(&self, iterable: TypeId, walk: u32) -> PackWalk {
+        (self.tysys.type_table.borrow_mut())
+            .pack_walk(iterable, walk)
+            .expect("a variadic walk is over a tuple holding a pack")
+            .expect("the body walk reported a position the element does not fit")
     }
 
     /// Reify `[for let v of tuple { expr }]` into the deferred
@@ -4333,18 +4332,9 @@ impl<'a> Reify<'a> {
         let iterable = self.reify_expr(source, ctx, None);
         let unique_id = ctx.fresh_serial();
 
-        let elem_type = self
-            .tysys
-            .comprehension_pack_elem(iterable.type_id, ctx.pack_walks)
-            .unwrap_or(TypeTable::UNKNOWN);
-        let binding_type = if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, elem_type])
-        } else {
-            elem_type
-        };
+        let elem_type = self.reported_walk(iterable.type_id, ctx.pack_walks).element;
+        let binding_type =
+            (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, elem_type);
 
         let ctx = &mut ctx.enter_scope();
         let (binding_name, binding_local, destructure) =
@@ -5057,7 +5047,7 @@ impl<'a> Reify<'a> {
                 .template_shape_of_type(template_ty)
                 .expect("a template type has a shape")
                 .hole_types();
-            (func, vec![template_ty, tt.make_tuple_of_steps(&hole_types)])
+            (func, vec![template_ty, tt.make_tuple_of_each(&hole_types)])
         };
         let call = TirExpr::new(
             TirExprKind::Call {
@@ -6717,6 +6707,23 @@ impl<'a> Reify<'a> {
 
         for elem in &tuple_lit.elements {
             if let ast::Expr::Spread(inner, _span) = elem {
+                if let Some(pack) = self.ann_pack_spread_subject(inner.id()) {
+                    let walk = ctx.pack_walks;
+                    let step = self.reify_expr(inner, &mut ctx.enter_pack_walk(), None);
+                    let mut table = self.tysys.type_table.borrow_mut();
+                    let run = table.map_pack_by_step(pack, walk, step.type_id);
+                    elem_types.push(run);
+                    elements.push(TirExpr::new(
+                        TirExprKind::TypePackExpansion {
+                            call_expr: Box::new(step),
+                            pack_type_id: pack,
+                            walk,
+                        },
+                        run,
+                        elem.span(),
+                    ));
+                    continue;
+                }
                 let spread_expr = self.reify_expr(inner, ctx, None);
                 let contains_pack = self
                     .tysys
@@ -6730,54 +6737,18 @@ impl<'a> Reify<'a> {
                     .get(spread_expr.type_id)
                     .clone();
                 if contains_pack {
-                    let is_direct_pack = matches!(
-                        self.tysys.type_table.borrow().get(spread_expr.type_id),
-                        ResolvedType::TypePack { .. }
+                    let spread_type_id = spread_expr.type_id;
+                    elem_types.extend(
+                        self.tysys
+                            .type_table
+                            .borrow()
+                            .elem_types_or_self(spread_type_id),
                     );
-                    if is_direct_pack {
-                        let pack_type_id = spread_expr.type_id;
-                        elem_types.push(spread_expr.type_id);
-                        elements.push(TirExpr::new(
-                            TirExprKind::TypePackExpansion {
-                                call_expr: Box::new(spread_expr),
-                                pack_type_id,
-                            },
-                            *elem_types.last().unwrap(),
-                            elem.span(),
-                        ));
-                    } else {
-                        let spread_type_id = spread_expr.type_id;
-                        elem_types.extend(
-                            self.tysys
-                                .type_table
-                                .borrow()
-                                .elem_types_or_self(spread_type_id),
-                        );
-                        elements.push(TirExpr::new(
-                            TirExprKind::TupleSpread {
-                                expr: Box::new(spread_expr),
-                            },
-                            spread_type_id,
-                            elem.span(),
-                        ));
-                    }
-                } else if let Some(plain_pack) = self.ann_pack_spread_subject(inner.id()) {
-                    // Pack-map `..F::method()` (pack-independent return): the
-                    // expansion iterates the *plain* pack `F` to rewrite the call
-                    // per field type; the element type is the mapped pack, which
-                    // splices to the return type repeated `|F|` times.
-                    let mapped = self
-                        .tysys
-                        .type_table
-                        .borrow_mut()
-                        .map_pack(plain_pack, spread_expr.type_id);
-                    elem_types.push(mapped);
                     elements.push(TirExpr::new(
-                        TirExprKind::TypePackExpansion {
-                            call_expr: Box::new(spread_expr),
-                            pack_type_id: plain_pack,
+                        TirExprKind::TupleSpread {
+                            expr: Box::new(spread_expr),
                         },
-                        mapped,
+                        spread_type_id,
                         elem.span(),
                     ));
                 } else if let ResolvedType::Tuple(inner_elems) = spread_type {

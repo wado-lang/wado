@@ -5008,8 +5008,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ///
     /// Only a pack-typed tuple is walkable: a concrete tuple's elements have
     /// unrelated types, so the body would need resolving once per element.
-    /// The result is the mapped pack `[..body_type]` — one element per source
-    /// element, each carrying the body's type at that element.
+    /// The result holds one element per source element, each carrying the
+    /// body's type at that element.
     pub(super) fn resolve_tuple_comprehension(
         &mut self,
         comp: &ast::TupleComprehensionExpr,
@@ -5017,8 +5017,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let (source, is_enumerate) = util::split_enumerate(&comp.iterable);
         let iterable_type = self.resolve_expr(source, ctx, None);
+        if self.reports_open_pack(iterable_type, "walk its elements", comp.span) {
+            return TypeTable::ERROR;
+        }
         let walk = ctx.pack_walks;
-        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, walk) else {
+        let walked = (self.tysys.type_table.borrow_mut()).pack_walk(iterable_type, walk);
+        let Some(walked) = walked else {
             let type_name = self.tysys.type_table.borrow().name(iterable_type);
             let _ = self.emit(TypeError::InvalidPattern {
                 message: format!(
@@ -5028,34 +5032,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return TypeTable::UNKNOWN;
         };
-
-        let binding_type = if is_enumerate {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .make_tuple(vec![TypeTable::I32, elem_type])
-        } else {
-            elem_type
+        let Some(walked) = self.one_typed_walk(walked, walk, comp.span) else {
+            return TypeTable::ERROR;
         };
+        let binding_type =
+            (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, walked.element);
 
         let mut scope = ctx.enter_scope();
         self.check_pack_binding(&comp.binding, binding_type, comp.span);
         self.bind_pack_binding(&comp.binding, binding_type, false, &mut scope);
         let index_binding = util::enumerate_index_local(is_enumerate, &comp.binding, &scope);
-        let body_type = self.resolve_expr(
-            &comp.body,
-            &mut scope.enter_enumerate_body(index_binding).enter_pack_walk(),
-            None,
-        );
-
-        // A body that yields the element unchanged reproduces the source shape;
-        // anything else maps the pack through the body's type.
-        if body_type == elem_type {
-            return iterable_type;
-        }
-        let mut type_table = self.tysys.type_table.borrow_mut();
-        let mapped = type_table.map_pack_by_step(pack, walk, body_type);
-        type_table.make_tuple(vec![mapped])
+        let mut body_scope = scope.enter_enumerate_body(index_binding);
+        let body_type = self.in_pack_walk(walked.named_pack(), &mut body_scope, |this, ctx| {
+            this.resolve_expr(&comp.body, ctx, None)
+        });
+        (self.tysys.type_table.borrow_mut()).collected_walk(&walked, walk, body_type)
     }
 
     /// Resolve a tuple literal expression: `[1, 2, 3]` or `[1, "hello", true]`
@@ -5160,6 +5151,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected: Option<TypeId>,
     ) -> SpreadElems {
+        if let Some(pack) = self.spread_pack_subject(inner) {
+            // Only this scope knows `F` is a pack rather than a plain type
+            // param, so record the answer for reify.
+            self.sem.types.pack_spread_subjects.insert(inner.id(), pack);
+            let walk = ctx.pack_walks;
+            let element = self.in_pack_walk(Some(pack), ctx, |this, ctx| {
+                this.resolve_expr(inner, ctx, expected)
+            });
+            let mut table = self.tysys.type_table.borrow_mut();
+            return SpreadElems::Open(vec![table.map_pack_by_step(pack, walk, element)]);
+        }
         let spread_type_id = self.resolve_expr(inner, ctx, expected);
         if self
             .tysys
@@ -5169,20 +5171,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             // A tuple carrying packs (`[..rest]` where `rest: [..T]`) splices
             // its own elements, so each pack lands directly in the literal's
-            // type and monomorphize expands it there. A bare `TypePack`
-            // (`[..T::method()]`) is already one.
+            // type and monomorphize expands it there.
             return SpreadElems::Open(
                 self.tysys
                     .type_table
                     .borrow()
                     .elem_types_or_self(spread_type_id),
             );
-        }
-        if let Some(mapped) = self.spread_pack_map_type(inner, spread_type_id) {
-            // Pack-map `..F::method()` whose return type is pack-independent:
-            // a homogeneous pack of the return type, arity `|F|`, expanded at
-            // monomorphization.
-            return SpreadElems::Open(vec![mapped]);
         }
         let spread_elems = self.tysys.type_table.borrow().as_tuple(spread_type_id);
         let Some(inner_elems) = spread_elems else {
@@ -5195,12 +5190,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         SpreadElems::Fixed(inner_elems)
     }
 
-    /// The type pack a spread operand's static call is made on: `F::method()`
-    /// parses as a `Call` whose callee is a two-segment path `F::method`;
-    /// returns `Some` when `F` is a type pack in scope.
-    pub(super) fn call_pack_subject(&self, inner: &Expr) -> Option<TypeId> {
-        let Expr::Call(call) = inner else {
-            return None;
+    /// The pack a spread walks: the operand is evaluated once per element of
+    /// the `F` it starts by calling, as `F::method()`, `F::method()?` and
+    /// `F::method().then()` do.
+    fn spread_pack_subject(&self, operand: &Expr) -> Option<TypeId> {
+        let call = match operand {
+            Expr::Call(call) => call,
+            Expr::TryOp(tried) => return self.spread_pack_subject(&tried.expr),
+            Expr::MethodCall(call) => return self.spread_pack_subject(&call.receiver),
+            Expr::FieldAccess(access) => return self.spread_pack_subject(&access.expr),
+            _ => return None,
         };
         let Expr::Ident(id) = &call.callee else {
             return None;
@@ -5215,22 +5214,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .is_type_pack(subject)
             .then_some(subject)
-    }
-
-    /// If `inner` is a static call on a type-pack subject (`F::method()`) whose
-    /// return type `result_type` is pack-independent, build the mapped pack
-    /// `..F::method()` — `result_type` repeated `|F|` times.
-    fn spread_pack_map_type(&mut self, inner: &Expr, result_type: TypeId) -> Option<TypeId> {
-        let pack = self.call_pack_subject(inner)?;
-        // Only this scope knows `F` is a pack rather than a plain type param,
-        // so record the answer for reify instead of leaving it to re-derive one.
-        self.sem.types.pack_spread_subjects.insert(inner.id(), pack);
-        Some(
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .map_pack(pack, result_type),
-        )
     }
 
     /// Reconstruct the operand's expected type for `?` from the `?`-stripped
@@ -5624,19 +5607,6 @@ impl TypeSystem {
         Some(Pat::Int { lo, hi, domain })
     }
 
-    /// The pack a comprehension's iterable walks: its `(name, index)` and the
-    /// type one step of `walk` binds.
-    pub(super) fn comprehension_pack(
-        &self,
-        iterable_type: TypeId,
-        walk: u32,
-    ) -> Option<(TypeId, TypeId)> {
-        let mut table = self.type_table.borrow_mut();
-        let (elems, _) = table.as_tuple_through_ref(iterable_type)?;
-        let pack = table.pack_in(&elems)?;
-        Some((pack, table.pack_step_type(pack, walk)))
-    }
-
     /// The type one step of `walk` over the pack in `elements` binds.
     pub(super) fn pack_element_type(&self, elements: &[TypeId], walk: u32) -> Option<TypeId> {
         let mut table = self.type_table.borrow_mut();
@@ -5668,16 +5638,6 @@ impl TypeSystem {
              types are only known once it expands; walk the tuple with `for-of` or \
              a comprehension instead"
         ))
-    }
-
-    /// The type one step of `walk` over a comprehension's iterable binds.
-    pub(super) fn comprehension_pack_elem(
-        &self,
-        iterable_type: TypeId,
-        walk: u32,
-    ) -> Option<TypeId> {
-        self.comprehension_pack(iterable_type, walk)
-            .map(|(_, elem)| elem)
     }
 }
 

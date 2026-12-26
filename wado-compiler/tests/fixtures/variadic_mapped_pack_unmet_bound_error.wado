@@ -1,0 +1,15 @@
+// A bound a mapped pack misses is reported, whether it falls on the tuple or on
+// each element.
+
+fn whole<T: Eq>(t: T) {}
+fn each<..T: Eq>(t: [..T]) {}
+
+fn f<..F>(t: [..F]) {
+    whole([for let v of t { Option::Some(v) }]);
+    each([for let v of t { Option::Some(v) }]);
+}
+
+fn run() { f([1, "a"]); }
+
+__DATA__
+{"compile_error": "8:5: analysis error: type '[..Option<F>]' does not implement trait 'Eq' required by bound on 'T'; 9:5: type 'Option<F>' does not implement trait 'Eq' required by bound on 'T'\n  note: `Option<F>` does not implement `Eq` because variant `Some` of type `F` does not implement `Eq`"}

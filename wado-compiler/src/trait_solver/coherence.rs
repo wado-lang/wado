@@ -86,6 +86,7 @@ fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
         }
         SolverType::Decl(..)
         | SolverType::Pack(_)
+        | SolverType::Element(..)
         | SolverType::MappedPack(..)
         | SolverType::Ref { .. }
         | SolverType::Tuple(_)

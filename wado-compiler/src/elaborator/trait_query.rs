@@ -2108,7 +2108,7 @@ impl TypeSystem {
     /// tuples. A non-tuple argument is a pack of one.
     pub(super) fn bound_subjects(&self, each_element: bool, type_arg: TypeId) -> Vec<TypeId> {
         if each_element {
-            self.type_table.borrow().elem_types_or_self(type_arg)
+            self.type_table.borrow_mut().elements_alone(type_arg)
         } else {
             vec![type_arg]
         }
@@ -2489,6 +2489,37 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .find(|&subject| self.tysys.is_affine(subject, affine_params))
     }
 
+    /// Refuse an affine `type_arg` for `param_name`, which is not declared
+    /// `affine`, each element of it where the slot is a pack.
+    pub(super) fn enforce_copyable(
+        &self,
+        type_arg: TypeId,
+        is_pack: bool,
+        param_name: &str,
+        span: Span,
+    ) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        // An element of an enclosing pack is no one type, yet its kind is its
+        // pack's: only a hole leaves the kind open, until it settles.
+        let settled = !self.tysys.type_table.borrow().contains_infer_var(type_arg)
+            || (self.tysys.solver()).is_rigid(&self.tysys, &self.annotate_ctx, type_arg);
+        if !settled {
+            self.infer_holes.require(Obligation::Copyable {
+                ty: type_arg,
+                is_pack,
+                affine_params,
+                param: param_name.to_string(),
+                span,
+            });
+        } else if let Some(affine) = self.affine_subject(is_pack, type_arg, &affine_params) {
+            let _ = self.emit(TypeError::AffineArgument {
+                type_name: self.tysys.type_id_to_string(affine),
+                param_name: param_name.to_string(),
+                span,
+            });
+        }
+    }
+
     /// Require each of `type_args` the source wrote for a closure-bound one of
     /// `params` to fit under its bound, read with `params` bound to
     /// `type_args`. An argument inference still owes fits as it settles
@@ -2537,27 +2568,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .solver()
                 .is_rigid(&self.tysys, &self.annotate_ctx, type_arg);
-            // An element of an enclosing pack is no one type, yet its kind is
-            // its pack's: only a hole leaves the kind open, until it settles.
-            let settled = rigid || !self.tysys.type_table.borrow().contains_infer_var(type_arg);
-            let affine_params = self.annotate_ctx.trait_ctx.affine_params();
-            if !param.is_affine && !settled {
-                self.infer_holes.require(Obligation::Copyable {
-                    ty: type_arg,
-                    is_pack: param.is_pack,
-                    affine_params,
-                    param: param.name.clone(),
-                    span,
-                });
-            } else if !param.is_affine
-                && let Some(affine) = self.affine_subject(param.is_pack, type_arg, &affine_params)
-            {
-                let type_name = self.tysys.type_id_to_string(affine);
-                let _ = self.emit(TypeError::AffineArgument {
-                    type_name,
-                    param_name: param.name.clone(),
-                    span,
-                });
+            if !param.is_affine {
+                self.enforce_copyable(type_arg, param.is_pack, &param.name, span);
             }
             let bounds = self.bounds_at_use(param, &at);
             for bound in &bounds {

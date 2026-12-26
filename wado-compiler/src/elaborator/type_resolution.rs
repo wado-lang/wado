@@ -455,9 +455,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .self_type
                 .expect("a `Self::X` naming a binding is read where `Self` is bound");
         }
-        self.projected_binder(namespaced)
-            .expect("`projects` reached the binder")
-            .type_id
+        let binder = self
+            .projected_binder(namespaced)
+            .expect("`projects` reached the binder");
+        trait_ctx.named_alone(binder.type_id)
     }
 
     /// The binder `namespaced`'s namespace reaches at its own site, not by its
@@ -650,7 +651,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let binder = *self
             .projected_binder(namespaced)
             .expect("`projects` reached the binder");
-        self.project_off(BoundsOf::Binder(binder.key()), namespaced)
+        let named = (self.annotate_ctx.trait_ctx).named_alone(binder.type_id);
+        let of = if named == binder.type_id {
+            BoundsOf::Binder(binder.key())
+        } else {
+            BoundsOf::Type(named)
+        };
+        self.project_off(of, namespaced)
     }
 
     /// Each argument list the frame's trait stands at `owner` at on
@@ -1038,7 +1045,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         if let Some(type_id) = site.and_then(|site| self.binder_at(site, name)) {
-            return type_id;
+            return self.annotate_ctx.trait_ctx.named_alone(type_id);
         }
 
         if let Some(def) = self.decl_key_at(site) {
@@ -1524,7 +1531,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `H: Holder<i32, Out = A> + Holder<String, Out = B>` is two answers.
     /// `of` names the type the bound is read at: the binder, or an element of
     /// the pack it binds, whose `Self` is the element. A binding naming no type
-    /// is no answer, so the projection stays abstract.
+    /// is no answer, so the projection stays abstract. A reflection kind's
+    /// `Members` follows from what its bound pins, so it is asked first.
     pub(super) fn frame_projection_of_trait(
         &mut self,
         of: BoundsOf,
@@ -1542,6 +1550,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             |scope| &mut scope.frame_projection_stack,
             asked,
             |e| {
+                if let Some(known) = e.bound_reflect_assoc_type(of.base(), trait_, assoc) {
+                    return Some(known);
+                }
                 for bound in e.bounds_reached_as_written(of) {
                     // A bound on a subtrait binds what its supertraits declare
                     // too (`T: Stacked<Load = Box>` with `Load` from `Base`),

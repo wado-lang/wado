@@ -677,6 +677,38 @@ impl Lowering {
             if *head == self.anonymous_head() || *head == self.template_head())
     }
 
+    /// [`Self::lower_noting`] for one of a tuple's elements, where a pack is the
+    /// run it splices rather than the whole list as one type.
+    fn lower_in_run(
+        &self,
+        table: &TypeTable,
+        id: TypeId,
+        param: &dyn Fn(Binder) -> Option<u32>,
+        variables: Variables,
+        noted: Option<&RefCell<Noted>>,
+    ) -> Result<SolverType, Unsaid> {
+        let ResolvedType::TypePack {
+            id: pack,
+            mapped_elem,
+        } = table.get(id)
+        else {
+            return self.lower_noting(table, id, param, variables, noted);
+        };
+        let pack = param(Binder::Param(*pack)).ok_or(Unsaid::Open)?;
+        let lowered = match mapped_elem {
+            None => SolverType::Pack(pack),
+            Some(mapped) => {
+                let mapped = self.lower_noting(table, *mapped, param, variables, noted)?;
+                SolverType::MappedPack(pack, Box::new(mapped))
+            }
+        };
+        if let Some(noted) = noted {
+            let mut noted = noted.borrow_mut();
+            noted.parts.entry(lowered.clone()).or_insert(id);
+        }
+        Ok(lowered)
+    }
+
     fn lower_shape(
         &self,
         table: &TypeTable,
@@ -692,26 +724,6 @@ impl Lowering {
                 .ok_or(Unsaid::Unsayable)
         };
         let placed = |id: TypeParamId| param(Binder::Param(id)).ok_or(Unsaid::Open);
-        // A pack spliced into a tuple is the pack itself, not one of its
-        // elements.
-        let tuple_elem = |a: TypeId| {
-            let ResolvedType::TypePack {
-                id, mapped_elem, ..
-            } = table.get(a)
-            else {
-                return lower(a);
-            };
-            let pack = placed(*id)?;
-            let lowered = match mapped_elem {
-                None => SolverType::Pack(pack),
-                Some(mapped) => SolverType::MappedPack(pack, Box::new(lower(*mapped)?)),
-            };
-            if let Some(noted) = noted {
-                let mut noted = noted.borrow_mut();
-                noted.parts.entry(lowered.clone()).or_insert(a);
-            }
-            Ok(lowered)
-        };
         let instance = |def: DefId, type_args: &[TypeId]| {
             decl(
                 DeclKey::Def(def),
@@ -767,26 +779,30 @@ impl Lowering {
             | ResolvedType::Variant { def, type_args }
             | ResolvedType::Newtype { def, type_args, .. } => instance(*def, type_args),
             ResolvedType::Tuple(elems) => {
-                said(elems.iter().map(|&a| tuple_elem(a))).map(SolverType::Tuple)
+                let elem = |&a: &TypeId| self.lower_in_run(table, a, param, variables, noted);
+                said(elems.iter().map(elem)).map(SolverType::Tuple)
             }
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Ok(SolverType::Ref {
                 is_mut: table.is_spelled_mut_ref(id),
                 inner: Box::new(lower(*inner)?),
             }),
             ResolvedType::TypeParam { id, .. } => placed(*id).map(SolverType::Param),
-            // Outside a tuple, a pack stands for one of its elements: a rigid
-            // type carrying the pack's bounds, at the pack's slot. A mapped
-            // one is `R` at that element.
+            // Outside a tuple, a pack is the whole list as one type: a rigid
+            // type carrying the pack's bounds, at the pack's slot.
             ResolvedType::TypePack {
                 id,
                 mapped_elem: None,
-                ..
             } => placed(*id).map(SolverType::Param),
             ResolvedType::TypePack {
-                mapped_elem: Some(mapped),
+                mapped_elem: Some(_),
                 ..
-            } => lower(*mapped),
-            ResolvedType::PackElement { pack, .. } => lower(*pack),
+            } => unreachable!("a mapped pack stands in a run, which `lower_in_run` lowers"),
+            ResolvedType::PackElement { pack, step } => match table.get(*pack) {
+                ResolvedType::TypePack { id, .. } => {
+                    placed(*id).map(|at| SolverType::Element(at, *step))
+                }
+                _ => lower(*pack),
+            },
             ResolvedType::Function {
                 params,
                 return_type,
@@ -3504,7 +3520,11 @@ impl SolverBridge {
                 trait_args,
             } => trait_args.to_vec(),
         };
-        let lowered = self.lower_ask(table, frame, &positions);
+        let written = match ask {
+            ImplAsk::Positions(_) => Written::at_target(&def.target),
+            ImplAsk::Whole { .. } => Written::Alone,
+        };
+        let lowered = self.lower_ask(table, frame, &positions, written);
         let (asked, trait_args) = match ask {
             ImplAsk::Positions(_) => (
                 self.lowering.asked_at_positions(
@@ -3565,6 +3585,7 @@ impl SolverBridge {
         table: &TypeTable,
         frame: Option<&FrameEnv>,
         positions: &[TypeId],
+        written: Written,
     ) -> LoweredAsk {
         let ask = LoweredAsk::default();
         let in_frame = frame.map_or(&[][..], |frame| frame.binders.as_slice());
@@ -3598,9 +3619,14 @@ impl SolverBridge {
             for &position in positions {
                 let said = (position != TypeTable::UNKNOWN)
                     .then(|| {
-                        (self.lowering)
-                            .lower_noting(table, position, &place, variables, Some(&ask.noted))
-                            .ok()
+                        let noted = Some(&ask.noted);
+                        match written {
+                            Written::Alone => (self.lowering)
+                                .lower_noting(table, position, &place, variables, noted),
+                            Written::InRun => (self.lowering)
+                                .lower_in_run(table, position, &place, variables, noted),
+                        }
+                        .ok()
                     })
                     .flatten();
                 lowered.push(match said {
@@ -3758,7 +3784,7 @@ impl SolverBridge {
             .chain(written.iter().copied())
             .chain(family_args.iter().copied())
             .collect();
-        let ask = self.lower_ask(table, None, &positions);
+        let ask = self.lower_ask(table, None, &positions, Written::Alone);
         let (ty, rest) = ask
             .positions
             .split_first()
@@ -4035,8 +4061,7 @@ impl Readback<'_> {
                         let read = self.raise(element, table)?;
                         Some(match element {
                             SolverType::Pack(_) | SolverType::MappedPack(..) => read,
-                            // One element of a pack reads back as the pack.
-                            _ => table.one_step(read),
+                            _ => table.one_element(read),
                         })
                     })
                     .collect::<Option<Vec<_>>>()?;
@@ -4045,7 +4070,11 @@ impl Readback<'_> {
             SolverType::MappedPack(index, step) => {
                 let pack = self.raise(&SolverType::Pack(*index), table)?;
                 let step = self.raise(step, table)?;
-                Some(table.map_pack_by_element(pack, step))
+                Some(table.map_pack(pack, step))
+            }
+            SolverType::Element(index, step) => {
+                let pack = self.raise(&SolverType::Pack(*index), table)?;
+                Some(table.make_pack_element(pack, *step))
             }
             SolverType::Ref { is_mut, inner } => {
                 let inner = self.raise(inner, table)?;
@@ -4250,6 +4279,33 @@ impl ImplAsk<'_> {
         ImplAsk::Whole {
             receiver: Some(receiver),
             trait_args: &[],
+        }
+    }
+}
+
+/// How an ask's positions are written, which says what a pack among them is.
+#[derive(Clone, Copy)]
+enum Written {
+    /// Each a type of its own.
+    Alone,
+    /// The elements of one tuple.
+    InRun,
+}
+
+impl Written {
+    /// How an impl `target` reads its receiver's positions.
+    fn at_target(target: &SolverType) -> Self {
+        match target {
+            SolverType::Tuple(_) => Self::InRun,
+            SolverType::Ref { inner, .. } => Self::at_target(inner),
+            SolverType::Decl(..)
+            | SolverType::Param(_)
+            | SolverType::Pack(_)
+            | SolverType::Element(..)
+            | SolverType::MappedPack(..)
+            | SolverType::Projection { .. }
+            | SolverType::OpenRow(_)
+            | SolverType::Var(_) => Self::Alone,
         }
     }
 }

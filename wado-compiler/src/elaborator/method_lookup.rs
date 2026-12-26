@@ -669,41 +669,40 @@ impl TypeSystem {
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Shared scan-and-map prologue behind `find_indexing_trait_impl`,
     /// `find_assoc_type_in_trait_impl`, and `find_arithmetic_trait_impl`: walk
-    /// the trait impls on `target` whose name satisfies `trait_matches`
-    /// (prefix for indexing / assoc, exact for arithmetic), align each
-    /// candidate's slots against `concrete_type_args`, and return the first
-    /// non-`None` `project`. Per-candidate filtering and projection live in
-    /// `project` (which also receives the impl's declared type params);
-    /// returning `None` skips the candidate.
+    /// the impls of `trait_` on `target`, align each candidate's slots against
+    /// the receiver `ask` names, and return the first non-`None` `project`.
+    /// Per-candidate filtering and projection live in `project`, which receives
+    /// the candidate's fill and its header there; returning `None` skips the
+    /// candidate.
     fn probe_trait_impls<R>(
         &mut self,
         target: &ImplTargetKey,
-        concrete_type_args: &[TypeId],
+        ask: ImplAsk<'_>,
         trait_: DefId,
-        mut project: impl FnMut(&mut Self, &ImplBlockRef, &InstantiatedImplSig) -> Option<R>,
+        mut project: impl FnMut(
+            &mut Self,
+            &ImplBlockRef,
+            &HeaderFill,
+            &InstantiatedImplSig,
+        ) -> Option<R>,
     ) -> Option<R> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let impl_refs = self.tysys.collect_trait_impl_refs(target);
         for impl_ref in &impl_refs {
             let ctx = &self.annotate_ctx;
             if impl_header(&trait_env, impl_ref).trait_def() != Some(trait_)
-                || !self
-                    .tysys
-                    .impl_reaches(ctx, impl_ref.0, Some(concrete_type_args))
+                || !self.tysys.impl_reaches_at(ctx, impl_ref.0, ask)
             {
                 continue;
             }
-            let fill = self.tysys.header_fill(
-                impl_ref.0,
-                ImplAsk::Positions(concrete_type_args),
-                (self.tysys).impl_slots(ctx, impl_ref.0, concrete_type_args),
-            );
+            let slots = self.tysys.impl_slots_asked(ctx, impl_ref.0, ask);
+            let fill = self.tysys.header_fill(impl_ref.0, ask, slots);
             let impl_sig = self
                 .tysys
                 .signatures
                 .impl_sig(impl_ref.0)
                 .instantiate(&self.tysys.type_table, &fill);
-            if let Some(result) = project(self, impl_ref, &impl_sig) {
+            if let Some(result) = project(self, impl_ref, &fill, &impl_sig) {
                 return Some(result);
             }
         }
@@ -716,13 +715,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn collect_trait_impls<R>(
         &mut self,
         target: &ImplTargetKey,
-        concrete_type_args: &[TypeId],
+        ask: ImplAsk<'_>,
         trait_: DefId,
-        mut project: impl FnMut(&mut Self, &ImplBlockRef, &InstantiatedImplSig) -> Option<R>,
+        mut project: impl FnMut(
+            &mut Self,
+            &ImplBlockRef,
+            &HeaderFill,
+            &InstantiatedImplSig,
+        ) -> Option<R>,
     ) -> Vec<R> {
         let mut found = Vec::new();
-        self.probe_trait_impls::<()>(target, concrete_type_args, trait_, |s, r, sig| {
-            if let Some(projected) = project(s, r, sig) {
+        self.probe_trait_impls::<()>(target, ask, trait_, |s, r, fill, sig| {
+            if let Some(projected) = project(s, r, fill, sig) {
                 found.push(projected);
             }
             None
@@ -4170,9 +4174,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .unwrap_or_default();
         self.collect_trait_impls(
             &self.impl_target_of(base_type_id),
-            &concrete_type_args,
+            ImplAsk::Positions(&concrete_type_args),
             trait_,
-            |s, impl_ref, _| {
+            |s, impl_ref, _, _| {
                 let open = s
                     .tysys
                     .type_table
@@ -4279,103 +4283,69 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         };
 
-        let mut found = self.collect_trait_impls(
-            target,
-            &concrete_type_args,
-            trait_,
-            |s, impl_ref, impl_sig| {
-                let trait_env = Arc::clone(&s.tysys.trait_env);
-                let header = impl_header(&trait_env, impl_ref);
-                if !s.tysys.check_impl_block_bounds(
-                    &s.annotate_ctx,
-                    impl_ref.0,
-                    Some(receiver),
-                    Some(&concrete_type_args),
-                    Unsettled::MayHold,
-                ) {
+        // A `&T` block meets the reference whole.
+        let ask = match pointee {
+            Some(_) => ImplAsk::receiver(receiver),
+            None => ImplAsk::Positions(&concrete_type_args),
+        };
+        let mut found = self.collect_trait_impls(target, ask, trait_, |s, impl_ref, fill, sig| {
+            let trait_env = Arc::clone(&s.tysys.trait_env);
+            let header = impl_header(&trait_env, impl_ref);
+            if !s.tysys.check_impl_block_bounds(
+                &s.annotate_ctx,
+                impl_ref.0,
+                Some(receiver),
+                Some(&concrete_type_args),
+                Unsettled::MayHold,
+            ) {
+                return None;
+            }
+
+            let method_header = header.methods.iter().find(|m| m.name == method_name)?;
+            let method_sig = s.tysys.signatures.method_sig(method_header.def)?;
+            let self_kind = method_sig.self_kind;
+            let rhs_index = usize::from(self_kind != ast::SelfKind::None);
+            let rhs_type = method_sig
+                .decl
+                .instantiate_in_block(&s.tysys.type_table, fill)
+                .param_types
+                .get(rhs_index)
+                .copied();
+
+            // The declared parameter is `&Rhs`; the operand is the
+            // referent, so admissibility compares against that.
+            if let Some(class) = rhs {
+                let declared = rhs_type.map(|t| s.tysys.through_ref(t));
+                if let Some(declared) = declared
+                    && !s.class_admits(declared, class)
+                {
                     return None;
                 }
+            }
 
-                // The method's signature comes from the decl pass, resolved
-                // in the impl's frame; instantiating it with the receiver's
-                // type arguments is what the by-name re-resolution below used
-                // to approximate.
-                let ctx = &s.annotate_ctx;
-                let mut slots = s.tysys.impl_slots(ctx, impl_ref.0, &concrete_type_args);
-                if let Some(pointee) = pointee {
-                    if !s.tysys.impl_reaches_instance(ctx, impl_ref.0, receiver) {
-                        return None;
-                    }
-                    let binder = {
-                        let table = s.tysys.type_table.borrow();
-                        let referent = table
-                            .spelled_ref_pointee(table.impl_target_whole(impl_ref.0))
-                            .expect("a reference key's blocks target a reference");
-                        table.type_param_id(referent)
-                    };
-                    if let Some(id) = binder {
-                        slots = TypeArgMap::from_iter([(id, pointee)]);
-                    }
-                }
-                let ask = ImplAsk::Positions(&concrete_type_args);
-                let fill = s.tysys.header_fill(impl_ref.0, ask, slots);
+            let output_type = sig
+                .associated_types
+                .get("Output")
+                .copied()
+                .unwrap_or(receiver);
 
-                let method_header = header.methods.iter().find(|m| m.name == method_name)?;
-                let method_sig = s.tysys.signatures.method_sig(method_header.def)?;
-                let self_kind = method_sig.self_kind;
-                let rhs_index = usize::from(self_kind != ast::SelfKind::None);
-                let rhs_type = method_sig
-                    .decl
-                    .instantiate_in_block(&s.tysys.type_table, &fill)
-                    .param_types
-                    .get(rhs_index)
-                    .copied();
-
-                // The declared parameter is `&Rhs`; the operand is the
-                // referent, so admissibility compares against that.
-                if let Some(class) = rhs {
-                    let declared = rhs_type.map(|t| s.tysys.through_ref(t));
-                    if let Some(declared) = declared
-                        && !s.class_admits(declared, class)
-                    {
-                        return None;
-                    }
-                }
-
-                // A `&T` block's slots are not its target's arguments, which
-                // `impl_sig` was filled from.
-                let ref_sig = pointee.map(|_| {
-                    s.tysys
-                        .signatures
-                        .impl_sig(impl_ref.0)
-                        .instantiate(&s.tysys.type_table, &fill)
-                });
-                let output_type = ref_sig
-                    .as_ref()
-                    .unwrap_or(impl_sig)
-                    .associated_types
-                    .get("Output")
-                    .copied()
-                    .unwrap_or(receiver);
-
-                Some(ArithmeticTraitInfo {
-                    impl_def: impl_ref.0,
-                    output_type,
-                    self_kind,
-                    impl_module_source: header.module.clone(),
-                    receiver: s.impl_receiver(header, receiver),
-                    // The *full* spelling (`Add<Feet>`), not the operator's
-                    // base name: it is what the mangled method name
-                    // discriminates instantiations on, exactly as the indexing
-                    // path records `Index<i32>`.
-                    trait_name: s
-                        .tysys
-                        .trait_env
-                        .fq_trait_of_impl(header, &s.tysys.resolutions)?,
-                    rhs_type,
-                })
-            },
-        );
+            Some(ArithmeticTraitInfo {
+                impl_def: impl_ref.0,
+                output_type,
+                self_kind,
+                impl_module_source: header.module.clone(),
+                receiver: s.impl_receiver(header, receiver),
+                // The *full* spelling (`Add<Feet>`), not the operator's
+                // base name: it is what the mangled method name
+                // discriminates instantiations on, exactly as the indexing
+                // path records `Index<i32>`.
+                trait_name: s
+                    .tysys
+                    .trait_env
+                    .fq_trait_of_impl(header, &s.tysys.resolutions)?,
+                rhs_type,
+            })
+        });
         if let Some(class) = rhs {
             self.tysys.retain_most_specific_rhs(&mut found, class);
         }
@@ -4503,9 +4473,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         self.collect_trait_impls(
             &self.impl_target_of(base_type_id),
-            &concrete_type_args,
+            ImplAsk::Positions(&concrete_type_args),
             trait_,
-            |s, impl_ref, impl_sig| {
+            |s, impl_ref, _, impl_sig| {
                 // The trait's index-type argument (`List<i32>` in `impl
                 // Index<List<i32>>`), returned for subscript coercion and used
                 // to disambiguate overlapping impls when `expected_index_type`

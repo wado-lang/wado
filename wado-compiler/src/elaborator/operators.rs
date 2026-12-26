@@ -1762,7 +1762,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             // A key assignable to the impl's (`!`) still reaches no impl at
             // its own type.
-            if self.tysys.typecheck(key, impl_key).is_err() {
+            if self.check_fits(key, impl_key).is_err() {
                 self.typecheck(key, impl_key, index.index.span());
             } else {
                 let _ = self.emit(TypeError::MissingTraitImpl {
@@ -2161,24 +2161,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             RefKind::Mut if right_is_shared => &[RefKind::ImmutableReference, RefKind::Mut],
             RefKind::Mut => &[RefKind::Mut, RefKind::ImmutableReference],
         };
-        let (kind, info) = kinds.iter().find_map(|&kind| {
+        let pointee = self.tysys.pointee_of(left).expect("`left` is a reference");
+        let (kind, receiver, info) = kinds.iter().find_map(|&kind| {
+            // The block's `Self` is the reference it is written for, which a
+            // coerced `&mut` left operand is not.
+            let receiver = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, pointee);
             let info = self.find_operator_impl_on(
                 &ImplTargetKey::Ref(kind),
-                left,
+                receiver,
                 trait_,
                 &method,
                 rhs.as_ref(),
             )?;
-            Some((kind, info))
+            Some((kind, receiver, info))
         })?;
-        // The block's `Self` is the reference it is written for, which a
-        // coerced `&mut` left operand is not.
-        let receiver = if kind == RefKind::ImmutableReference {
-            let pointee = self.tysys.pointee_of(left).expect("`left` is a reference");
-            self.tysys.type_table.borrow_mut().make_ref(pointee)
-        } else {
-            left
-        };
         let found = OperatorImpl {
             info,
             impl_name: kind.prefix().to_string(),

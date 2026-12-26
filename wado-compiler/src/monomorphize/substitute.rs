@@ -156,49 +156,26 @@ impl Monomorphizer {
                         new_elems.push(self.substitute_type(e, substitution, type_table));
                         continue;
                     };
-                    // A splice position spells the whole pack, so inside a
-                    // variadic for-of body it reads the pack's own tuple rather
-                    // than the element the loop binds (see
-                    // `pack_splice_bindings`).
-                    let pack_type = self
-                        .pack_splice_bindings
-                        .borrow()
-                        .get(&pack)
-                        .copied()
-                        .or_else(|| substitution.get(&pack).copied())
-                        .unwrap_or_else(|| {
-                            panic!(
-                                "TypePack `{}` ({pack:?}) not found in substitution map",
-                                type_table.name(e)
-                            )
-                        });
+                    let pack_type = substitution.get(&pack).copied().unwrap_or_else(|| {
+                        panic!(
+                            "TypePack `{}` ({pack:?}) not found in substitution map",
+                            type_table.name(e)
+                        )
+                    });
                     assert!(
                         !type_table.is_infer_var(pack_type),
                         "finalize answers every pack variable before monomorphization"
                     );
-                    match mapped_elem {
-                        // Mapped pack: substitute `elem` once per source
-                        // element with the pack param bound to it —
-                        // `[..Case<T, P>]` yields `Case<T, P_k>`, a
-                        // pack-independent `..F::method()` repeats `R`.
-                        Some(elem) => {
-                            let pack_elems = type_table.elem_types_or_self(pack_type);
-                            // The element binding must not reach a splice
-                            // position nested in `elem`: one still spells the
-                            // whole pack, so it reads the pack's tuple, not `pe`.
-                            let displaced = self.bind_pack_splice(pack, pack_type);
-                            for pe in pack_elems {
-                                let mut elem_substitution = substitution.clone();
-                                elem_substitution.insert(pack, pe);
-                                new_elems.push(self.substitute_type(
-                                    elem,
-                                    &elem_substitution,
-                                    type_table,
-                                ));
-                            }
-                            self.restore_pack_splice(pack, displaced);
-                        }
-                        None => new_elems.extend(type_table.elem_types_or_self(pack_type)),
+                    let run = type_table.elem_types_or_self(pack_type);
+                    if mapped_elem.is_none() {
+                        new_elems.extend(run);
+                        continue;
+                    }
+                    // `[..Case<T, P>]` yields a `Case<T, P_k>` per element, and
+                    // a mapping naming no element repeats itself.
+                    for element in run {
+                        let at = type_table.at_step(e, element);
+                        new_elems.push(self.substitute_type(at, substitution, type_table));
                     }
                 }
                 type_table.make_tuple(new_elems)

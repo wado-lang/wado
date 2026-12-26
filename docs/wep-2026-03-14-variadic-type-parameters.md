@@ -257,6 +257,25 @@ No changes to the existing `for let v of tuple` semantics are required. The only
 requirement is that the monomorphizer recognizes `[..T]` as a concrete tuple type once
 `T` is substituted.
 
+#### The element of a walk
+
+Each walk over a pack binds an element of its own. The element's type carries the pack
+and the walk that binds it, and the type table, the trait solver and the monomorphizer all
+read that one type. The monomorphizer keeps a pack bound to its whole tuple and binds each
+walk's element beside it. So a nested walk never disturbs what the walk around it means,
+and `[v, w]` over two walks of `T` prints as `[T, T@1]`.
+
+A mapped pack such as `[..Option<T>]` binds an element too, one per level of nesting.
+
+#### A tuple holding more than the pack
+
+A walk may take a tuple holding fixed elements or a second pack: `[i32, ..T]`,
+`[..A, ..B]`. Its body is typed once, at the element of the first pack. Each other
+position says what that element is there, which is `i32` at the first position of
+`[i32, ..T]`. That type is checked as an argument for the pack would be, where the walk is
+written. [Tuple for-of](./spec-control-flow.md#tuple-for-of-compile-time-expansion) in the
+specification states the rule.
+
 ### 8. Expansion Syntax
 
 Two syntactic forms exist for constructing a new tuple from a type pack:
@@ -277,6 +296,9 @@ impl<..T: Default> Default for [..T] {
 `[..T::default()]` expands at monomorphization to `[T_0::default(), T_1::default(), ...]`
 — one call per type in the pack.
 
+The expansion is a walk of its own. [Variadic Type Packs](./spec-functions.md#variadic-type-packs)
+in the specification says which operands start one and what it covers.
+
 #### 8b. Value-Transform Collection: `[for let v of tuple { expr }]`
 
 When a source tuple exists and each element is transformed to produce the result tuple,
@@ -294,10 +316,9 @@ The braces hold one expression — the element's value — not a statement block
 comprehension produces a tuple, so every element has a value.
 
 At monomorphization, the compiler unrolls the loop and collects each result expression
-into the corresponding position of a new tuple literal. A body that yields the element
-unchanged reproduces the source shape; anything else maps the pack through the body's
-type, so a body interpolating the element into a template yields a walkable
-`[..String]`.
+into the corresponding position of a new tuple literal. The result has the source's layout,
+each position holding the body's type there. So a body interpolating the element into a
+template yields a walkable `[..String]`.
 
 The `[for let [i, v] of tuple.enumerate() { expr }]` form (with index binding) is also
 valid.
@@ -388,34 +409,21 @@ mints an unwritten pack for each such spread (`name::repeat_pack_name`), and
 the resolver maps it to `X` per position. A walk over it binds `X` itself.
 
 A walk over a pack binds a `PackElement` scoped to that walk, which is rigid, as
-a type parameter is. Earlier the element was left open, so `pick(x, v)` across
-two nested walks over `[1, "a"]` unified an `i32` with a `String` and emitted
-invalid Wasm (`variadic_nested_walks_distinct_elements_error.wado`).
+a type parameter is. An element left open would let `pick(x, v)` across two
+nested walks over `[1, "a"]` unify an `i32` with a `String`
+(`variadic_nested_walks_distinct_elements_error.wado`).
 
 ---
 
 ## Type Checking Model
 
-Variadic generics follow the same **C++ template model** used by compile-time tuple
-enumeration (WEP-2026-02-10): type-checking occurs at monomorphization time, not at
-definition time.
+A body over a pack is checked where it is written, as any generic body is, and
+not once per instance. A walk's element has only what the pack's bounds promise.
+Two packs of the signature are two types, and so are a pack and a `[..X]`,
+whatever a call gives them. A call checks each element of the tuple it passes
+against the pack's bounds.
 
-At definition time the compiler:
-
-- Parses and stores pack declarations and bounds
-- Does not verify that pack element types satisfy method calls in the body
-- Does verify structural well-formedness (e.g., that `..T` is used in a valid position)
-
-At monomorphization time the compiler:
-
-- Substitutes concrete types for the pack
-- Unrolls `for let v of tuple` and `[for let v of tuple { }]` loops
-- Type-checks each unrolled block independently
-- Checks trait bounds on each concrete element type
-
-Error messages must include: the call site where the concrete pack was determined, the
-specific element index and type that failed, and the location in the body where the error
-occurred.
+Monomorphization substitutes the concrete types and unrolls the walks.
 
 ---
 

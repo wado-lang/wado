@@ -173,6 +173,7 @@ fn types_equal(a: &SolverType, b: &SolverType, met: &mut Met) -> bool {
         (
             SolverType::Param(_)
             | SolverType::Pack(_)
+            | SolverType::Element(..)
             | SolverType::OpenRow(_)
             | SolverType::Var(_),
             _,
