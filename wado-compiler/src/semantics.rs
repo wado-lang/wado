@@ -577,6 +577,29 @@ impl Semantics {
             .collect()
     }
 
+    /// The node writing the name `site` spells, where a `use` gives that name:
+    /// the alias in `use { a as b }`, the namespace in `use ns from "…"`.
+    #[must_use]
+    pub fn given_name(&self, site: AstId) -> Option<AstId> {
+        self.resolutions()?.given_name(site)
+    }
+
+    /// Every site spelling the name a `use` gives at `name`, itself included.
+    #[must_use]
+    pub fn sites_of_given_name(&self, name: AstId) -> Vec<AstId> {
+        self.resolutions()
+            .into_iter()
+            .flat_map(|resolutions| resolutions.sites_of_given_name(name))
+            .collect()
+    }
+
+    /// The alias `module` exports `name` by, which some re-export writes;
+    /// `None` for a name spelled as its declaration, or reaching none.
+    #[must_use]
+    pub fn exported_given_name(&self, module: &ModuleSource, name: &str) -> Option<AstId> {
+        self.symbols.export_alias(module, name)
+    }
+
     /// Resolved type for the declaring symbol at `key`, if `key` refers to a
     /// type-declaring AST node (struct, enum, variant, flags, newtype,
     /// resource).
@@ -1080,15 +1103,25 @@ impl Semantics {
         self.declaration_of(b.trait_type.as_ref()?)
     }
 
-    /// The declarations that must share the name of the member `id`: a trait or
-    /// interface member, together with the member of that name in every loaded
-    /// `impl` of it. A member of an `impl` of a trait reaches the trait's
-    /// declaration and so every other `impl`. Anything else is its own family.
+    /// The bindings of the one variable `id` binds, in source order: an
+    /// or-pattern binds it once per alternative, anything else once.
+    #[must_use]
+    pub fn alternatives_of(&self, id: AstId) -> Vec<AstId> {
+        self.module_of_id(id)
+            .and_then(|module| self.ast_index(module)?.alternatives_of(id))
+            .map_or_else(|| vec![id], <[AstId]>::to_vec)
+    }
+
+    /// The declarations that must share the name of `id`. A trait or interface
+    /// member goes with the member of that name in every loaded `impl` of it: a
+    /// member of an `impl` of a trait reaches the trait's declaration and so
+    /// every other `impl`. A variable goes with its
+    /// [alternatives](Self::alternatives_of). Anything else is its own family.
     /// The trait's or interface's member comes first, where it is loaded.
     #[must_use]
-    pub fn member_family(&self, id: AstId) -> Vec<AstId> {
+    pub fn name_family(&self, id: AstId) -> Vec<AstId> {
         let Some((member, item)) = self.member_and_item_at(id) else {
-            return vec![id];
+            return self.alternatives_of(id);
         };
         let declaring = match item {
             Item::Impl(b) => match self.implemented(b) {
@@ -2023,7 +2056,7 @@ fn export_mappings_of(
         .flat_map(|func| {
             func.export_targets.iter().map(move |target| ExportMapping {
                 world: world_named(target, modules, resolutions),
-                export_name: target.name.clone(),
+                export_name: target.name.name.clone(),
                 function: defs.def_at(func.id),
                 function_name: func.name.clone(),
                 span: target.span,
@@ -2041,7 +2074,7 @@ fn world_named(
 ) -> String {
     let defs = resolutions.defs();
     let world_def = resolutions
-        .declared(target.id)
+        .declared(target.world.id)
         .expect("lowering rejects an export target naming no world");
     let world_id = defs.ast_id(world_def);
     modules[defs.module(world_def)]
@@ -2085,7 +2118,7 @@ fn check_member_worlds<H: CompilerHost>(
                         format!(
                             "`{}` names the world `{world}`, which the package does not \
                              give this module; it is given `{given}`",
-                            target.world,
+                            target.world.name,
                         ),
                         &target.span,
                     );
@@ -2291,17 +2324,17 @@ mod tests {
         let go = ids_of(Member::Function("go"));
         assert_eq!(go.len(), 3);
         for id in &go {
-            assert_eq!(sem.member_family(*id), go);
+            assert_eq!(sem.name_family(*id), go);
         }
         let tick = ids_of(Member::Function("tick"));
         assert_eq!(tick.len(), 2);
-        assert_eq!(sem.member_family(tick[1]), tick);
+        assert_eq!(sem.name_family(tick[1]), tick);
         let own = ids_of(Member::Function("own"));
-        assert_eq!(sem.member_family(own[0]), own);
+        assert_eq!(sem.name_family(own[0]), own);
         for both in [Member::Function("both"), Member::AssocType("both")] {
             let ids = ids_of(both);
             assert_eq!(ids.len(), 2);
-            assert_eq!(sem.member_family(ids[1]), ids);
+            assert_eq!(sem.name_family(ids[1]), ids);
         }
     }
 

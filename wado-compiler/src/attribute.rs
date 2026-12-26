@@ -767,7 +767,7 @@ pub fn check(written: &WrittenAttribute<'_>, in_program: bool) -> Option<Attribu
     {
         return Some(AttributeFault::RepeatedInModule);
     }
-    if name == COVERAGE && !matches!(args, [AttrArg::Ident(word)] if word == "off") {
+    if name == COVERAGE && !matches!(args, [AttrArg::Ident(word)] if word.name == "off") {
         return Some(AttributeFault::Arguments { schema });
     }
     if name == WADO_HOST_BOUND && WadoHost::from_args(args).is_none() {
@@ -826,7 +826,7 @@ impl WadoHost {
     #[must_use]
     pub fn from_args(args: &[AttrArg]) -> Option<Self> {
         match args {
-            [AttrArg::Ident(word)] => Self::from_word(word),
+            [AttrArg::Ident(word)] => Self::from_word(&word.name),
             _ => None,
         }
     }
@@ -1221,9 +1221,7 @@ mod tests {
             );
         }
         for target in [AttrTarget::Impl, AttrTarget::Use, AttrTarget::Module] {
-            assert!(
-                check_args(ALLOW, &[AttrArg::Ident("dead_code".to_string())], target).is_none()
-            );
+            assert!(check_args(ALLOW, &[AttrArg::word("dead_code")], target).is_none());
         }
     }
 

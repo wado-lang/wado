@@ -5534,3 +5534,28 @@ fn test_format_keeps_a_comment_between_wrapped_links() {
     assert_eq!(formatted, source);
     assert_format_preserves_ast(source);
 }
+
+#[test]
+fn test_format_keeps_a_comment_after_a_name_where_it_was() {
+    let source = concat!(
+        "use {\n",
+        "    double as twice,  // the alias\n",
+        "    Dot as Spot,  // the point\n",
+        "} from \"./a.wado\";\n",
+        "use geo from \"./geo.wado\";  // the namespace\n",
+        "\n",
+        "fn find() -> i32 {\n",
+        "    let hit = search: {\n",
+        "        // the walk\n",
+        "        break search: 1;  // the first\n",
+        "    };\n",
+        "    done: {\n",
+        "        break done;  // out\n",
+        "    }\n",
+        "    return hit;\n",
+        "}\n",
+    );
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert_eq!(formatted, source);
+    assert_format_preserves_ast(source);
+}
