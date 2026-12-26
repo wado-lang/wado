@@ -281,6 +281,11 @@ One human-readable line per event on stderr:
 2026-08-08T11:47:08.204Z INFO 42 handle_request: user logged in user_id=7 ip=127.0.0.1
 ```
 
+An event is always one line, and a field's value never reads as another
+field: a control character is escaped, and a value holding a space, a `"` or
+an `=` is quoted, as is an empty one. Text from outside the program, such as
+a request header, belongs in a field rather than in the message.
+
 Each part its configuration turns off is omitted; `location` appends
 ` at file:line`. Writes through the ambient `debug_eprintln`, so the sink
 needs no `Stderr` in its signature and installs in any world. `C` selects
