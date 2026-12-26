@@ -462,6 +462,29 @@ test "the committed external tiny GPT-2 is what externalizing its model writes" 
     assert data == #include_bytes("./models/tiny-gpt2/external/model.onnx_data");
 }
 
+test "an initializer that shapes an output names an element type the build does not read" {
+    let e = read(grog::encode(&onnx::ModelProto {
+        graph: Option::Some(onnx::GraphProto {
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("Resize"),
+                    input: ["X", "R", "", "Z"],
+                    output: ["Y"],
+                },
+            ],
+            initializer: [
+                onnx::TensorProto {
+                    dims: [2],
+                    data_type: typed(Double),
+                    name: Option::Some("R"),
+                    double_data: [0.0, 1.0],
+                },
+            ],
+        }),
+    })).unwrap_err().reason;
+    assert e == "R: a double tensor, and the build reads its values";
+}
+
 test "a model whose weights are external already is not externalized again" {
     let external = #include_bytes("./models/tiny-gpt2/external/model.onnx");
     let e = externalize(&external, "model.onnx_data").unwrap_err();

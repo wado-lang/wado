@@ -22,6 +22,7 @@
     clippy::similar_names
 )]
 
+mod image;
 mod indexing;
 mod layout;
 mod normalization;
@@ -3544,6 +3545,7 @@ fn cases() -> Vec<(String, Spec)> {
     add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
 
+    image::cases(&mut add);
     indexing::cases(&mut add);
     layout::cases(&mut add);
     normalization::cases(&mut add);
