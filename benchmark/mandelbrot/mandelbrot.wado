@@ -69,7 +69,7 @@ test "smoke" {
 }
 
 test "fuel" {
-    measure("compute/mandelbrot", || mandelbrot_total(1024, 768, 256));
+    measure("compute/mandelbrot", &mut || mandelbrot_total(1024, 768, 256));
 }
 
 export fn run() with (Stdout, MonotonicClock) {
@@ -83,6 +83,6 @@ export fn run() with (Stdout, MonotonicClock) {
         unit: "px",
     };
     b.println(`${width}x${height}, max_iter=${max_iter}`);
-    let total = b.run("", || mandelbrot_total(width, height, max_iter));
+    let total = b.run("", &mut || mandelbrot_total(width, height, max_iter));
     b.println(`total iterations = ${total}`);
 }

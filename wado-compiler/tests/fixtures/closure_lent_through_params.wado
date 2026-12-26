@@ -1,0 +1,68 @@
+// A closure lent as `&fn` or `&mut fn` is called through however many
+// parameters lend it on, from inside another closure too. A callee that
+// replaces the function behind a `&mut fn` calls the one it put there.
+
+fn call_twice(f: &fn(i32) -> i32, n: i32) -> i32 {
+    return f(f(n));
+}
+
+fn forward(f: &fn(i32) -> i32, n: i32) -> i32 {
+    return call_twice(f, n) + f(n);
+}
+
+#[inline(never)]
+fn forwarded(n: i32) -> i32 {
+    let k = n;
+    return forward(&|x| x + k, n);
+}
+
+test "a lent closure is lent on" {
+    assert forwarded(3) == 15;
+}
+
+fn each(xs: &List<i32>, f: &mut fn(i32)) {
+    for let x of xs {
+        f(*x);
+    }
+}
+
+fn each_and_tenfold(xs: &List<i32>, f: &mut fn(i32)) {
+    each(xs, f);
+    each(xs, &mut |x| f(x * 10));
+}
+
+test "a writing closure is lent on, whole and inside another" {
+    let mut sum = 0;
+    each_and_tenfold(&[1, 2], &mut |x| sum += x);
+    assert sum == 33;
+}
+
+fn mapped(xs: &List<i32>, f: &fn(i32) -> i32) -> List<i32> {
+    let mut out: List<i32> = [];
+    each(xs, &mut |x| out.push(f(x)));
+    return out;
+}
+
+test "a writing closure calls the one lent around it" {
+    let k = 2;
+    assert mapped(&[1, 2], &|x| x * k) == [2, 4];
+}
+
+fn put<T>(slot: &mut T, v: T) {
+    *slot = v;
+}
+
+fn replaced_by_call(f: &mut fn(i32) -> i32) -> i32 {
+    put(f, |x| x + 100);
+    return f(1);
+}
+
+fn replaced_here(f: &mut fn(i32) -> i32) -> i32 {
+    *f = |x| x + 200;
+    return f(1);
+}
+
+test "a replaced function is the one called" {
+    assert replaced_by_call(&mut |x| x) == 101;
+    assert replaced_here(&mut |x| x) == 201;
+}

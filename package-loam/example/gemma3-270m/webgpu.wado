@@ -40,7 +40,7 @@ export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgp
     let Some(mut model) = loaded(move gpu) else {
         return;
     };
-    continued(generate, |ids, count, room| model.next_tokens(ids, count, &Sampling {}, room), || [
+    continued(generate, &mut |ids, count, room| model.next_tokens(ids, count, &Sampling {}, room), &|| [
         model.backend().read_backs(),
         model.backend().dispatches(),
     ]);

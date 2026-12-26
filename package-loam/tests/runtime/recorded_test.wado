@@ -194,12 +194,12 @@ fn doubled_on_host<affine G: Graph>(
     x: &G::Tensor<f32, [A]>,
     pred: &G::Tensor<bool, [C]>,
 ) -> List<Any<G>> with _ {
-    return g.repeated(count, &[Any::F32(g.relabeled::<f32, [A], Untyped>(x))], |_, state| {
+    return g.repeated(count, &[Any::F32(g.relabeled::<f32, [A], Untyped>(x))], &mut |_, state| {
         let v = typed::<G, f32, [A]>(g, &state[0]);
-        let doubled = branched::<G, [C], G::Tensor<f32, [A]>>(g, pred, Option::Some(true), || {
+        let doubled = branched::<G, [C], G::Tensor<f32, [A]>>(g, pred, Option::Some(true), &mut || {
             let sum = g.binary(Binary::Add, &v, &v);
             return g.yielded(&sum);
-        }, || g.yielded(&v));
+        }, &mut || g.yielded(&v));
         return [Any::F32(g.relabeled::<f32, [A], Untyped>(&doubled))];
     });
 }
@@ -251,7 +251,7 @@ test "a loop's body returns what it carries, at its extents" {
     let x = r.parameter::<f32, [A]>([2]);
     let wider = r.parameter::<f32, [A]>([3]);
     let start: List<Any<Recorder>> = [Any::F32(r.relabeled::<f32, [A], Untyped>(&x))];
-    r.repeated(&count, &start, |_, _| [Any::F32(r.relabeled::<f32, [A], Untyped>(&wider))]);
+    r.repeated(&count, &start, &mut |_, _| [Any::F32(r.relabeled::<f32, [A], Untyped>(&wider))]);
 }
 
 #[expect_trap]
@@ -270,7 +270,7 @@ test "a loop on CpuBackend holds its body to what it carries, as a recording doe
         extents: [2],
     });
     let start: List<Any<CpuBackend>> = [Any::F32(cpu.relabeled::<f32, [A], Untyped>(&x))];
-    cpu.repeated(&count, &start, |_, _| [Any::F32(cpu.relabeled::<f32, [A], Untyped>(&wider))]);
+    cpu.repeated(&count, &start, &mut |_, _| [Any::F32(cpu.relabeled::<f32, [A], Untyped>(&wider))]);
 }
 
 #[expect_trap]
@@ -456,7 +456,7 @@ test "a pass split at a host step hands the host what it reads, and the programs
     let mut steps = 0;
     let got = programs.run(&mut cpu, [
         [3],
-    ], stepped_pass, || [host_of(&x)], || [host_of(&w)], |step, read, weights| {
+    ], &stepped_pass, &mut || [host_of(&x)], &mut || [host_of(&w)], &mut |step, read, weights| {
         assert step == 7;
         steps += 1;
         let doubled = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
@@ -490,7 +490,7 @@ fn stepped_loop(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
     let count = r.parameter::<i64, []>(extents[1]);
     let weight = r.parameter::<f32, [A]>(extents[2]);
     let w = r.binary(Binary::Add, &weight, &weight);
-    let last = r.repeated(&count, &[Any::F32(r.relabeled::<f32, [A], Untyped>(&x))], |_, state| {
+    let last = r.repeated(&count, &[Any::F32(r.relabeled::<f32, [A], Untyped>(&x))], &mut |_, state| {
         let fetched = r.fetched(3, state, &[
             [
                 ElementKind::F32,
@@ -543,10 +543,10 @@ test "a loop holding a host step runs on the host, each run reading the weights 
         let mut steps = 0;
         let got = programs.run(&mut cpu, [
             [3],
-        ], stepped_loop, || [
+        ], &stepped_loop, &mut || [
             host_of(&x),
             host_of(&count),
-        ], || [host_of(&w)], |step, read, weights| {
+        ], &mut || [host_of(&w)], &mut |step, read, weights| {
             assert step == 3;
             return hundred_more(&mut steps, read, weights);
         });
@@ -566,7 +566,7 @@ test "a loop holding a host step runs on the host, each run reading the weights 
 fn stepped_branch(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
     let x = r.parameter::<f32, [A]>(extents[0]);
     let pred = r.parameter::<bool, []>(extents[1]);
-    let chosen = r.conditional(&pred, || {
+    let chosen = r.conditional(&pred, &mut || {
         let fetched = r.fetched(5, &[Any::F32(r.relabeled::<f32, [A], Untyped>(&x))], &[
             [
                 ElementKind::F32,
@@ -574,7 +574,7 @@ fn stepped_branch(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
             ],
         ]);
         return r.yielded(&typed::<Recorder, f32, [A]>(r, &fetched[0]));
-    }, || r.yielded(&x));
+    }, &mut || r.yielded(&x));
     return r.finished([chosen.id]);
 }
 
@@ -593,10 +593,10 @@ test "a branch holding a host step runs on the host, the step only where it is t
         let mut steps = 0;
         let got = programs.run(&mut cpu, [
             [3],
-        ], stepped_branch, || [
+        ], &stepped_branch, &mut || [
             host_of(&x),
             host_of(&pred),
-        ], || [], |step, read, _| {
+        ], &mut || [], &mut |step, read, _| {
             assert step == 5;
             steps += 1;
             let given = typed::<CpuBackend, f32, [A]>(&CpuBackend {}, &read[0]).value();
@@ -642,7 +642,7 @@ fn rewritten_branch(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
     let pred = r.parameter::<bool, []>(extents[1]);
     let weight = r.parameter::<f32, [A]>(extents[2]);
     let w = r.binary(Binary::Add, &weight, &weight);
-    let chosen = r.conditional(&pred, || {
+    let chosen = r.conditional(&pred, &mut || {
         r.fetched(5, &[Any::F32(r.relabeled::<f32, [A], Untyped>(&x))], &[
             [
                 ElementKind::F32,
@@ -650,7 +650,7 @@ fn rewritten_branch(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
             ],
         ]);
         return r.yielded(&w);
-    }, || r.yielded(&w));
+    }, &mut || r.yielded(&w));
     return r.finished([chosen.id]);
 }
 
@@ -679,7 +679,10 @@ test "the host reads a value of the weights alone as the last host step left the
     let mut cpu = CpuBackend {};
     let got = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
-    ], rewritten_pass, || [host_of(&x)], || [host_of(&w)], |_, read, weights| ones_written(read, weights));
+    ], &rewritten_pass, &mut || [host_of(&x)], &mut || [host_of(&w)], &mut |_, read, weights| ones_written(
+        read,
+        weights,
+    ));
     assert got == [twos, twos] as List<Any<CpuBackend>>;
     let pred = Tensor::<bool, []> {
         data: [true],
@@ -687,10 +690,10 @@ test "the host reads a value of the weights alone as the last host step left the
     };
     let yielded = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
-    ], rewritten_branch, || [
+    ], &rewritten_branch, &mut || [
         host_of(&x),
         host_of(&pred),
-    ], || [host_of(&w)], |_, read, weights| ones_written(read, weights));
+    ], &mut || [host_of(&w)], &mut |_, read, weights| ones_written(read, weights));
     assert yielded == [twos] as List<Any<CpuBackend>>;
 }
 
@@ -725,7 +728,7 @@ test "the host reads a routing of the weights alone as the last host step left t
     let mut cpu = CpuBackend {};
     let got = Programs::<CpuBackend>::new().run(&mut cpu, [
         [3],
-    ], rewritten_routing, || [host_of(&x)], || [logits(3.0)], |_, read, weights| {
+    ], &rewritten_routing, &mut || [host_of(&x)], &mut || [logits(3.0)], &mut |_, read, weights| {
         weights[0] = logits(1.0);
         return [read[0]];
     });

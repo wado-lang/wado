@@ -37,7 +37,7 @@ impl GateCond {
     }
 
     /// The text, handing `note` the fn it calls.
-    pub fn text_noting(&self, mut note: fn mut(&String)) -> String {
+    pub fn text_noting(&self, note: &mut fn(&String)) -> String {
         if let Some(name) = &self.calls {
             note(name);
         }
@@ -154,7 +154,7 @@ internal fn actions_have_gate(
     site: &PredicateSite,
 ) -> bool {
     return settings.emit_actions
-        && edge_gates(actions).iter_ref().any(|a| gate_condition_for(a, settings, facts, site) matches { Some(_) });
+        && edge_gates(actions).iter_ref().any(&|a| gate_condition_for(a, settings, facts, site) matches { Some(_) });
 }
 
 /// Whether a predicate met at a decision reaches the simulator as a verdict:

@@ -366,9 +366,9 @@ impl Workspace {
     fn write(&self, input: &WriteInput) -> Result<String, String> with Preopens {
         let path = self.resolve(&input.file_path)?;
         if let Some(parent) = fs::Path::parse(&path).unwrap().parent() {
-            fs::create_dir_all(&parent).map_err(|e| `${e}`)?;
+            fs::create_dir_all(&parent).map_err(&|e| `${e}`)?;
         }
-        fs::write(&path, &input.content).map_err(|e| `${e}`)?;
+        fs::write(&path, &input.content).map_err(&|e| `${e}`)?;
         return Ok(`Wrote ${input.file_path}`);
     }
 
@@ -488,11 +488,11 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
             return Err("offset must be at least 0 and limit at least 1");
         }
         let path = self.resolve(&input.file_path)?;
-        let meta = fs::metadata(&path).map_err(|e| `${e}`)?;
+        let meta = fs::metadata(&path).map_err(&|e| `${e}`)?;
         if meta.type matches { _::Directory } {
             return Err(`${input.file_path} is a directory; use Glob to list it`);
         }
-        let text = String::from_utf8_lossy(fs::read(&path).map_err(|e| `${e}`)?);
+        let text = String::from_utf8_lossy(fs::read(&path).map_err(&|e| `${e}`)?);
         if text.is_empty() {
             return Ok(`${input.file_path} is empty.`);
         }
@@ -620,7 +620,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
         let root = fs::Path::parse(&self.root).unwrap();
         // Or no path would compare as inside it.
         assert root.as_str_slice() == self.root.as_str_slice(), "a workspace's root must be spelled as a Path spells it";
-        let full = root.join(unrooted(path)).map_err(|e| `${e}`)?;
+        let full = root.join(unrooted(path)).map_err(&|e| `${e}`)?;
         if full.as_str_slice() != self.root.as_str_slice() && !full.starts_with(`${self.root}/`) {
             return Err(`${*path} is outside the repository`);
         }
@@ -665,7 +665,7 @@ fn unrooted(path: &String) -> String {
 }
 
 fn input_of<T: Deserialize>(input: &Value) -> Result<T, String> {
-    return from_value::<T>(input).map_err(|e| `invalid input: ${e}`);
+    return from_value::<T>(input).map_err(&|e| `invalid input: ${e}`);
 }
 
 fn page(lines: &List<String>, offset: i32, limit: i32) -> Result<String, String> {

@@ -316,7 +316,10 @@ def stored : Dec Unit := do
   let input := (← read).input
   let s ← get
   let start := s.pos / 8
-  if start + len > input.size then throw .truncated
+  -- A decoder may write what the input holds of the block before it fails.
+  if start + len > input.size then
+    set { s with pos := input.size * 8, out := s.out ++ input.extract start input.size }
+    throw .truncated
   set { s with pos := s.pos + len * 8, out := s.out ++ input.extract start (start + len) }
 
 /-- The code lengths of section 3.2.6's table, value by value. -/

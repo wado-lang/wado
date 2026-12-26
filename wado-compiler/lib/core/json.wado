@@ -2860,7 +2860,7 @@ fn canonical_encode<T: Serialize>(value: &T) -> Result<String, SerializeError> {
 /// Emit `entries` (unescaped key, encoded value) into `buf` as a JSON object
 /// with its keys in `utf16_cmp` order.
 fn emit_sorted_object(buf: &mut String, entries: &mut List<[String, String]>) {
-    entries.sort_by(|a: &[String, String], b: &[String, String]| utf16_cmp(&a.0, &b.0));
+    entries.sort_by(&|a: &[String, String], b: &[String, String]| utf16_cmp(&a.0, &b.0));
     buf.push('{');
     for let mut i = 0; i < entries.len(); i += 1 {
         if i > 0 {

@@ -33,7 +33,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
                 return Result::Err(Error::InvalidSchema(`jade: '${path}' is not UTF-8: ${e}`));
             },
         };
-        let schema = Schema::parse(text).map_err(|e| Error::InvalidSchema(`jade: '${path}': ${e}`))?;
+        let schema = Schema::parse(text).map_err(&|e| Error::InvalidSchema(`jade: '${path}': ${e}`))?;
         set.insert(input_uri(&path), schema);
     }
     let source = match generate_in(&set, &primary, &module, GenerateOptions { root: req.options.root }) {
