@@ -476,7 +476,10 @@ internal fn inverse(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     body.computes_in(ElementKind::F32);
     let mut x = Matrices::square(decomposed, body)?;
     let size = x.rows;
-    let [rows, columns] = [int_holder("axis", x.rank as i64 - 2), int_holder("axis", x.rank as i64 - 1)];
+    let [rows, columns] = [
+        int_holder("axis", x.rank as i64 - 2),
+        int_holder("axis", x.rank as i64 - 1),
+    ];
     let identity = body.cast(body.binary(_::Equal, &body.diagonals(&x.tensor, x.rank), &body.whole(0)));
     let beside = body.binary(_::Expand, &identity, &body.unary(_::Shape, &x.tensor));
     x = Matrices { ..x, tensor: body.node(_::Concat, [x.tensor, beside], [columns]), columns: 2 * size };

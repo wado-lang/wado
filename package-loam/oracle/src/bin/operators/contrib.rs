@@ -5,8 +5,8 @@ use loam_oracle::model::{Attr, FLOAT, INT32, INT64};
 
 use super::image::SAMPLED;
 use super::{
-    Oracle, Spec, T, f, float, floats, halves, i, int64, integers, ints, node, one, over_halves, s,
-    to, without,
+    Elements, Named, Oracle, Spec, T, Values, f, float, floats, halves, i, int64, integers, ints,
+    node, one, operand, over_halves, s, to, without,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -24,6 +24,33 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     words(add);
     inverses(add);
     embed_layer_norms(add);
+}
+
+/// The greatest element the mask M keeps in each 2 by 2 window of A, or the
+/// least f32 where it keeps none.
+fn masked_pool_exact(_: &Spec, given: &Named) -> Values {
+    let (a, data) = operand(given, "A");
+    let (_, mask) = operand(given, "M");
+    let [_, _, rows, columns] = a.dims[..] else {
+        panic!("A is one channel of an image")
+    };
+    let greatest = |row: i64, column: i64| {
+        [(0, 0), (0, 1), (1, 0), (1, 1)]
+            .iter()
+            .map(|(r, c)| ((row + r) * columns + column + c) as usize)
+            .filter(|&at| mask.ints()[at] != 0)
+            .map(|at| data.floats()[at])
+            .fold(f64::from(f32::MIN), f64::max)
+    };
+    Values {
+        dims: vec![1, 1, rows - 1, columns - 1],
+        data: Elements::Float(
+            (0..rows - 1)
+                .flat_map(|r| (0..columns - 1).map(move |c| (r, c)))
+                .map(|(r, c)| greatest(r, c))
+                .collect(),
+        ),
+    }
 }
 
 fn masked_pools(add: &mut impl FnMut(&str, Spec)) {
@@ -46,10 +73,15 @@ fn masked_pools(add: &mut impl FnMut(&str, Spec)) {
         .microsoft()
     };
     add("MaskedPool", pooled(&[1; 12], &[]));
-    // onnxruntime skips what follows a masked element in a row of the window, so
-    // each row's elements are masked from its end.
+    // Each row is masked from its end, as padding on the right is.
     let ragged = [1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0];
     add("MaskedPoolMasked", pooled(&ragged, &[]));
+    // onnxruntime skips the kept elements after a masked one in a row of the
+    // window, so what a mask keeps would depend on the window's place.
+    add(
+        "MaskedPoolGaps",
+        pooled(&[1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1], &[]).exact(masked_pool_exact),
+    );
     add(
         "MaskedPoolPadded",
         pooled(
@@ -110,6 +142,11 @@ fn words(add: &mut impl FnMut(&str, Spec)) {
         "WordConvShort",
         embedded(&[3, 4], &[1, 2, 3, 0, 1, 2, 0, 0, 3, 0, 0, 0], &sizes),
     );
+    // A word is as long as it has letters, wherever the 0 is.
+    add(
+        "WordConvGap",
+        embedded(&[2, 4], &[1, 0, 2, 0, 3, 0, 1, 2], &[]),
+    );
 }
 
 /// `EmbedLayerNormalization` of two sequences of three words, whose words and
@@ -128,14 +165,14 @@ fn embed_layer_norm(tables: [T; 2], optional: &[&str], output: usize) -> Spec {
     let mut inits = vec![
         ("I", ids(&[2, 3], &[4, 0, 2, 1, 1, 3])),
         ("G", floats(&[4], &[1.0, -0.5, 2.0, 0.25])),
-        ("E", floats(&[4], &[0.1, 0.2, -3.0, 0.0])),
+        ("E", floats(&[4], &[0.125, 0.25, -3.0, 0.0])),
     ];
-    if optional.contains(&"S") {
+    if optional.contains(&"J") {
         fed.push((
             "T",
             floats(&[2, 4], &[0.5, 1.0, -1.5, 2.0, -0.5, 0.25, 3.0, 1.0]),
         ));
-        inits.push(("S", ids(&[2, 3], &[0, 1, 1, 0, 0, 1])));
+        inits.push(("J", ids(&[2, 3], &[0, 1, 1, 0, 0, 1])));
     }
     if optional.contains(&"M") {
         inits.push(("M", ids(&[2, 3], &[1, 1, 0, 1, 1, 1])));
@@ -145,7 +182,7 @@ fn embed_layer_norm(tables: [T; 2], optional: &[&str], output: usize) -> Spec {
     }
     let names = [
         "I",
-        given("S"),
+        given("J"),
         "W",
         "P",
         given("T"),
@@ -167,13 +204,20 @@ fn embed_layer_norm(tables: [T; 2], optional: &[&str], output: usize) -> Spec {
 }
 
 fn embed_layer_norms(add: &mut impl FnMut(&str, Spec)) {
-    let all = ["S", "T", "M", "Q"];
+    let all = ["J", "T", "M", "Q"];
     let tables = || [float(&[5, 4]), float(&[4, 4])];
     add("EmbedLayerNorm", embed_layer_norm(tables(), &[], 0));
     add("EmbedLayerNormAll", embed_layer_norm(tables(), &all, 0));
     add("EmbedLayerNormSum", embed_layer_norm(tables(), &all, 2));
     add("EmbedLayerNormMask", embed_layer_norm(tables(), &all, 1));
     add("EmbedLayerNormNoMask", embed_layer_norm(tables(), &[], 1));
+    add(
+        "EmbedLayerNormHalf",
+        over_halves(
+            embed_layer_norm(tables(), &all, 0),
+            &["W", "P", "T", "G", "E"],
+        ),
+    );
     // So small that the epsilon decides the deviation.
     let words: Vec<f64> = halves(20).iter().map(|v| v * 1e-6).collect();
     let tiny = [floats(&[5, 4], &words), floats(&[4, 4], &[0.0; 16])];

@@ -84,11 +84,10 @@ internal fn nhwc_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 /// window has none.
 internal fn masked_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let rank = spatial_axes(decomposed)? + 2;
-    decomposed.ranked(1, rank)?;
-    for let axis of 0..<rank {
-        decomposed.fitted([1, axis], [0, axis], _::Equal)?;
-    }
+    spatial_axes(decomposed)?;
+    decomposed.shaped_as(1, 0)?;
+    // It orders the indices of a second output, which this operator has not.
+    decomposed.attr("storage_order");
     let kept = body.cast_to(node.inputs[1], ElementKind::Bool);
     let x = body.node(_::Where, [kept, node.inputs[0], body.constant(f32::MIN)], []);
     body.output(body.node(_::MaxPool, [x], window_attrs(decomposed)), &node);
@@ -98,7 +97,8 @@ internal fn masked_max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody
 /// onnxruntime's `WordConvEmbedding`: a word's letters, embedded by `C`,
 /// convolved by `W` "from left to right" and shifted by `B`, then the greatest
 /// `tanh` of each filter. A 0 pads a word on the right, so a window past the
-/// last letter counts only where it is the word's first.
+/// last letter counts only where it is the word's first. onnxruntime leaves the
+/// row of a word of no letters unset, so nothing holds what it computes here.
 internal fn word_conv_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let letters = node.inputs[0];
@@ -117,13 +117,12 @@ internal fn word_conv_embedding(decomposed: &mut Decomposed, body: &mut Function
         }
     }
     body.computes_in(ElementKind::F32);
-    let embedded = body.binary(_::Unsqueeze, &body.binary(_::Gather, &node.inputs[3], &letters), &body.ints([1]));
+    let embedded = body.binary(_::Unsqueeze, &body.looked_up(&node.inputs[3], &letters), &body.ints([1]));
     let convolved = body.node(_::Conv, [embedded, node.inputs[1], node.inputs[2]], []);
     let y = body.binary(_::Squeeze, &convolved, &body.ints([3]));
 
-    let past = body.binary(_::Add, &body.positions_along(&letters, 1, 2), &body.whole(1));
-    let held = body.node(_::Where, [body.cast_to(letters, ElementKind::Bool), past, body.whole(0)], []);
-    let length = body.binary(_::Unsqueeze, &body.binary(_::ReduceMax, &held, &body.ints([1])), &body.ints([2]));
+    let held = body.cast_to(body.cast_to(letters, ElementKind::Bool), ElementKind::I64);
+    let length = body.binary(_::Unsqueeze, &body.binary(_::ReduceSum, &held, &body.ints([1])), &body.ints([2]));
     let places = body.positions_along(&y, 2, 3);
     let first = body.binary(_::Equal, &places, &body.whole(0));
     let within = body.binary(_::LessOrEqual, &body.binary(_::Add, &places, &body.whole(weight[2])), &length);
@@ -533,10 +532,7 @@ internal fn max_unpool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let strides = listed(decomposed, "strides", spatial, 1)?;
     let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
     // "Dimensions must be the same as input tensor X."
-    decomposed.ranked(1, spatial + 2)?;
-    for let axis of 0..<spatial + 2 {
-        decomposed.fitted([1, axis], [0, axis], _::Equal)?;
-    }
+    decomposed.shaped_as(1, 0)?;
     let x = node.inputs[0];
     let shape = if node.has_operand(2) {
         node.inputs[2];

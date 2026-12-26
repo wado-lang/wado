@@ -205,33 +205,56 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
     let node = decomposed.node;
     let ids = node.inputs[0];
     decomposed.ranked(0, 2)?;
-    for let [index, rank] of [[2, 2], [3, 2], [5, 1], [6, 1]] as List<[i32, i32]> {
+    for let index of [2, 3, 5, 6] as List<i32> {
         if !node.has_operand(index) {
             return Result::Err(`${node.site()}: is not given operand ${index}`);
         }
-        decomposed.ranked(index, rank)?;
+    }
+    let segmented = node.has_operand(1);
+    if segmented != node.has_operand(4) {
+        return Result::Err(`${node.site()}: is given one of segment_ids and segment_embedding, which go together`);
+    }
+    // The tables, `gamma` and `beta`, whose last axis is "hidden_size".
+    for let [index, rank] of [
+        [2, 2],
+        [3, 2],
+        [4, 2],
+        [5, 1],
+        [6, 1],
+    ] as List<[i32, i32]> {
+        if node.has_operand(index) {
+            decomposed.ranked(index, rank)?;
+            decomposed.fitted([index, rank - 1], [2, 1], _::Equal)?;
+        }
+    }
+    for let index of [1, 7] as List<i32> {
+        if node.has_operand(index) {
+            decomposed.shaped_as(index, 0)?;
+        }
     }
     let words = node.inputs[2];
     let epsilon = decomposed.float_attr("epsilon")?;
     // Only onnxruntime's shape inference reads it.
     decomposed.attr("mask_index_type");
-    if node.has_operand(1) != node.has_operand(4) {
-        return Result::Err(`${node.site()}: is given one of segment_ids and segment_embedding, which go together`);
-    }
     body.computes_in(ElementKind::F32);
     let places = if node.has_operand(8) {
+        // "(batch_size, sequence_length) or (1, sequence_length)".
+        decomposed.ranked(8, 2)?;
+        if !decomposed.extents_of(8)?[0].is_one() {
+            decomposed.fitted([8, 0], [0, 0], _::Equal)?;
+        }
+        decomposed.fitted([8, 1], [0, 1], _::Equal)?;
         node.inputs[8];
     } else {
         body.counted_to(0, &body.extents(&ids, 1, null));
     };
     let mut sum = body.binary(
         _::Add,
-        &body.binary(_::Gather, &body.cast(words), &ids),
-        &body.binary(_::Gather, &body.cast(node.inputs[3]), &places),
+        &body.looked_up(&words, &ids),
+        &body.looked_up(&node.inputs[3], &places),
     );
-    if node.has_operand(1) {
-        let segments = body.binary(_::Gather, &body.cast(node.inputs[4]), &node.inputs[1]);
-        sum = body.binary(_::Add, &sum, &segments);
+    if segmented {
+        sum = body.binary(_::Add, &sum, &body.looked_up(&node.inputs[4], &node.inputs[1]));
     }
     if node.has_output(1) {
         let counted = if node.has_operand(7) {

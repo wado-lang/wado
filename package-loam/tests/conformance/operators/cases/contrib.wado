@@ -2412,6 +2412,36 @@ impl OperatorCase for MaskedPoolMaskedCase {
     }
 }
 
+use MaskedPoolGapsGraph from "../MaskedPoolGaps.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaskedPoolGapsCase {
+}
+
+impl OperatorCase for MaskedPoolGapsCase {
+    fn oracle() -> String {
+        return #include_str("../MaskedPoolGaps.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaskedPoolGapsGraph::Model::new(MaskedPoolGapsGraph::Params::embedded(backend));
+        return Computed::floats(MaskedPoolGapsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaskedPoolGapsGraph::Params::embedded(cpu);
+        let output = MaskedPoolGapsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use MaskedPoolPaddedGraph from "../MaskedPoolPadded.onnx"
     with {
         type: "onnx",
@@ -2516,6 +2546,44 @@ impl OperatorCase for WordConvShortCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = WordConvShortGraph::Params::embedded(cpu);
         let output = WordConvShortGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use WordConvGapGraph from "../WordConvGap.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct WordConvGapCase {
+}
+
+impl OperatorCase for WordConvGapCase {
+    fn oracle() -> String {
+        return #include_str("../WordConvGap.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = WordConvGapGraph::Model::new(WordConvGapGraph::Params::embedded(backend));
+        return Computed::floats(WordConvGapGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = WordConvGapGraph::Params::embedded(cpu);
+        let output = WordConvGapGraph::build(
             cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
@@ -2810,6 +2878,48 @@ impl OperatorCase for EmbedLayerNormNoMaskCase {
         let output = EmbedLayerNormNoMaskGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use EmbedLayerNormHalfGraph from "../EmbedLayerNormHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct EmbedLayerNormHalfCase {
+}
+
+impl OperatorCase for EmbedLayerNormHalfCase {
+    fn oracle() -> String {
+        return #include_str("../EmbedLayerNormHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = EmbedLayerNormHalfGraph::Model::new(EmbedLayerNormHalfGraph::Params::embedded(backend));
+        return Computed::floats(EmbedLayerNormHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = EmbedLayerNormHalfGraph::Params::embedded(cpu);
+        let output = EmbedLayerNormHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }

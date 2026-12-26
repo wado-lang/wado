@@ -370,10 +370,11 @@ fn turned_heads(
         ];
     };
     let mut cached = |index: i32| {
-        let mut table = body.cast(node.inputs[index]);
-        if let Some(positions) = placed {
-            table = body.binary(_::Gather, &table, positions);
-        }
+        let given = node.inputs[index];
+        let table = match placed {
+            Some(positions) => body.looked_up(&given, positions),
+            null => body.cast(given),
+        };
         return body.binary(_::Unsqueeze, &table, &body.ints([1]));
     };
     let [cos, sin] = [

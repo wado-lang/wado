@@ -121,6 +121,16 @@ impl Decomposed {
         return held.map_err(&|reason| `${site}: ${reason}`);
     }
 
+    /// Owes that operand `index` has the shape of operand `whole`.
+    internal fn shaped_as(&mut self, index: i32, whole: i32) -> Result<(), String> {
+        let rank = self.extents_of(whole)?.len();
+        self.ranked(index, rank)?;
+        for let axis of 0..<rank {
+            self.fitted([index, axis], [whole, axis], _::Equal)?;
+        }
+        return Result::Ok(());
+    }
+
     /// Owes that axis `place.1` of operand `place.0` is `needed` long.
     internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
         let site = self.node.site();
@@ -840,6 +850,12 @@ impl FunctionBody {
     /// `given` in `element`.
     internal fn cast_to(&mut self, given: String, element: ElementKind) -> String {
         return self.node(_::Cast, [given], [int_holder("to", element.number())]);
+    }
+
+    /// The rows of `table` that `indices` name, in the element the body computes
+    /// in. Only the rows read are cast, since a table may hold many more.
+    internal fn looked_up(&mut self, table: &String, indices: &String) -> String {
+        return self.cast(self.binary(_::Gather, table, indices));
     }
 
     /// Operand `index` in the element the body then computes in.

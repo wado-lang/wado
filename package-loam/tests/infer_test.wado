@@ -2620,6 +2620,19 @@ test "a MaxpoolWithMask needs a mask in the shape of its input" {
     assert refused(source) == "Y = com.microsoft.MaxpoolWithMask: axis 3 of M must be axis 3 of X, and it is not";
 }
 
+test "a MaxpoolWithMask takes the order of the indices it does not give" {
+    let source = `g (float[N, 1, 4, 4] X, int32[N, 1, 4, 4] M) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.MaxpoolWithMask <kernel_shape = [2, 2], storage_order = 0> (X, M) }`;
+    assert y_axes(source).unwrap() == "N=N,X1=1,Y2=3,Y3=3";
+}
+
+test "an EmbedLayerNormalization refuses an extent of 1 its rows would repeat" {
+    let source = |places: i32, shift: i32, mask: i32| `g (int32[3, S] I, float[9, 4] W, float[6, ${places}] P, float[4] G, float[${shift}] B, int32[${mask}, S] M) => (float[?, ?, ?] Y) { Y = com.microsoft.EmbedLayerNormalization (I, "", W, P, "", G, B, M) }`;
+    assert y_axes(source(4, 4, 3)) matches { Ok(_) };
+    assert refused(source(1, 4, 3)) == "Y = com.microsoft.EmbedLayerNormalization: axis 1 of P must be axis 1 of W, and it is not";
+    assert refused(source(4, 1, 3)) == "Y = com.microsoft.EmbedLayerNormalization: axis 0 of B must be axis 1 of W, and it is not";
+    assert refused(source(4, 4, 1)) == "Y = com.microsoft.EmbedLayerNormalization: axis 0 of M must be axis 0 of I, and it is not";
+}
+
 test "a WordConvEmbedding refuses a size its weight does not have" {
     let source = |attrs: String| `g (int32[N, 6] S, float[8, 1, 3, 4] W, float[8] B, float[20, 4] C) => (float[?, ?] Y) { Y = com.microsoft.WordConvEmbedding <${attrs}> (S, W, B, C) }`;
     assert y_axes(source("embedding_size = 8")).unwrap() == "N=N,W0=8";
