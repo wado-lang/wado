@@ -980,7 +980,7 @@ fn "./resource_drop_method_keeping_handle.wado/./resource_drop_method_keeping_ha
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1028,6 +1028,19 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./resource_
 
 fn "closure/./resource_drop_method_keeping_handle.wado/$closure_wrapper_0"($env, $p_0) {
     "./resource_drop_method_keeping_handle.wado/./resource_drop_method_keeping_handle.wado/$Closure_0::$call$dae[self#1]"(ref.cast "./resource_drop_method_keeping_handle.wado//$Closure_0"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./resource_drop_method_keeping_handle.wado//$Dispatch_./resource_drop_method_keeping_handle.wado/Lamp";
+    let saved1: ref null "./resource_drop_method_keeping_handle.wado//$Dispatch_./resource_drop_method_keeping_handle.wado/Switch";
+    saved0 = global:./resource_drop_method_keeping_handle.wado::$effect_./resource_drop_method_keeping_handle.wado/Lamp;
+    global:./resource_drop_method_keeping_handle.wado::$effect_./resource_drop_method_keeping_handle.wado/Lamp = ref.null none;
+    saved1 = global:./resource_drop_method_keeping_handle.wado::$effect_./resource_drop_method_keeping_handle.wado/Switch;
+    global:./resource_drop_method_keeping_handle.wado::$effect_./resource_drop_method_keeping_handle.wado/Switch = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./resource_drop_method_keeping_handle.wado::$effect_./resource_drop_method_keeping_handle.wado/Lamp = saved0;
+    global:./resource_drop_method_keeping_handle.wado::$effect_./resource_drop_method_keeping_handle.wado/Switch = saved1;
+    return p0;
 }
 
 export fn "./resource_drop_method_keeping_handle.wado/$cm_export__$test_0_a_component_s__drop__method_runs_where_it_is_called" as "$test_0_a_component_s__drop__method_runs_where_it_is_called"

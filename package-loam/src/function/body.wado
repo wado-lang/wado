@@ -1,7 +1,7 @@
 //! What a function's body is written with: the node it stands for, as its
 //! writer reads it, and the nodes written so far.
 
-use { Named, index_checked } from "../element.wado";
+use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
 use { Attr, AttrError, Known, Node, at_node, rank_apart } from "../graph.wado";
@@ -121,6 +121,15 @@ impl Decomposed {
         return held.map_err(|reason| `${site}: ${reason}`);
     }
 
+    /// Owes that axis `place.1` of operand `place.0` is `needed` long.
+    internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
+        let site = self.node.site();
+        let [index, axis] = place;
+        let given = self.extents_of(index)?[axis].poly();
+        let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
+        return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(|reason| `${site}: ${reason}`);
+    }
+
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
@@ -176,6 +185,22 @@ impl Decomposed {
         return Result::Ok(numbers);
     }
 
+    /// The number operand `index` holds, a scalar, which the build must know.
+    internal fn number_of(&self, index: i32) -> Result<i64, String> {
+        return Result::Ok(self.numbers_of(index)?[0]);
+    }
+
+    /// The floats operand `index` holds, which the build must know.
+    internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
+        let site = self.node.site();
+        let input = self.node.inputs[index];
+        return match self.known[index] {
+            Some({ elements: Floats(values), .. }) => Result::Ok(values),
+            Some(_) => Result::Err(`${site}: operand ${input} holds no floats`),
+            null => Result::Err(`${site}: ${known_at_run_time(&input)}`),
+        };
+    }
+
     internal fn attr(&mut self, name: String) -> Option<Attr> {
         self.read.push(name);
         return self.node.attr(name);
@@ -193,8 +218,20 @@ impl Decomposed {
         return self.noted(name, self.node.ints_attr(name));
     }
 
+    internal fn floats_attr(&mut self, name: String) -> Result<List<f32>, String> {
+        return self.noted(name, self.node.floats_attr(name));
+    }
+
     internal fn string_attr(&mut self, name: String) -> Result<String, String> {
         return self.noted(name, self.node.string_attr(name));
+    }
+
+    /// The element attribute `name` numbers.
+    internal fn element_attr(&mut self, name: String) -> Result<ElementKind, String> {
+        let number = self.int_attr(name)?;
+        return kind_of_number(number).ok_or(
+            `${self.node.site()}: ${name} ${number} is not an element type Loam holds`,
+        );
     }
 
     /// `value`, attribute `name` as read, noted as read and said at the node.
@@ -412,9 +449,29 @@ impl FunctionBody {
         return self.node(_::Reshape, [*x, self.joined(extents)], [int_holder("allowzero", 1)]);
     }
 
+    /// `x`, of `rank` axes, with its axis `from` at `to` and the others in order.
+    internal fn moved(&mut self, x: &String, rank: i32, from: i32, to: i32) -> String {
+        let mut order: List<i64> = (0..<rank as i64).into_iter().filter(|a| a != from as i64).collect();
+        order.insert(to, from as i64);
+        return self.permuted(x, order);
+    }
+
+    /// `x` with its axes in `order`.
+    internal fn permuted(&mut self, x: &String, order: List<i64>) -> String {
+        if (0..<order.len()).into_iter().all(|i| order[i] == i as i64) {
+            return *x;
+        }
+        return self.node(_::Transpose, [*x], [ints_holder("perm", &order)]);
+    }
+
     /// The int64 scalar `value`.
     internal fn whole(&mut self, value: i64) -> String {
         return self.node(_::Constant, [], [int_holder("value_int", value)]);
+    }
+
+    /// `count`, an integer scalar, as an int64 list of one.
+    internal fn listed(&mut self, count: String) -> String {
+        return self.binary(_::Reshape, &self.cast_to(count, ElementKind::I64), &self.ints([1]));
     }
 
     /// Element `at` of `list`, a scalar.
@@ -538,6 +595,15 @@ impl FunctionBody {
         let within = self.wrapped(positions, &period);
         let mirrored = self.binary(_::Sub, &period, &within);
         return self.node(_::Where, [self.binary(_::Less, &last, &within), mirrored, within], []);
+    }
+
+    /// `positions`, an axis of `extent` mirrored on its two edges in both
+    /// directions, so that its first and last elements repeat.
+    internal fn repeated_back(&mut self, positions: &String, extent: &String) -> String {
+        let period = self.binary(_::Add, extent, extent);
+        let within = self.wrapped(positions, &period);
+        let mirrored = self.binary(_::Sub, &self.binary(_::Sub, &period, &self.whole(1)), &within);
+        return self.node(_::Where, [self.binary(_::Less, &within, extent), within, mirrored], []);
     }
 
     /// The elements of `x` at `coordinates` along its first axes, one for each,
@@ -672,6 +738,11 @@ impl FunctionBody {
         return self.binary(_::Pow, &summed(self, &powers), &self.constant(1.0 / p));
     }
 
+    /// `x` reduced by `over` along `axes`, which it then lacks.
+    internal fn reduced_away(&mut self, over: OnnxOp, x: &String, axes: List<i64>) -> String {
+        return self.node(over, [*x, self.ints(axes)], [int_holder("keepdims", 0)]);
+    }
+
     /// The polynomial of `x` whose coefficients are `terms`, the constant one
     /// first.
     internal fn polynomial(&mut self, x: &String, terms: List<f32>) -> String {
@@ -732,7 +803,7 @@ impl FunctionBody {
     /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
+    internal fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
     }
 

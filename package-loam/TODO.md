@@ -57,12 +57,12 @@ beside the roadmap and holds no item up.
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
    - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
-     `Pack` and `Unpack`, `Tile` along one axis, as before opset 6, and
-     `CenterCropPad` where a symbolic length decides whether it crops or pads,
-     which it refuses.
-   - Convolution, pooling and images: `DeformConv`, `MaxRoiPool`, `Resize`,
-     `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
-     and `ImageDecoder`.
+     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides
+     whether it crops or pads, which it refuses.
+   - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
+     `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
+     each region is long, and `MaxRoiPool` over an image whose height or width
+     only the run knows. Loam refuses the last two.
    - Attention and its parts: `Attention`, `RotaryEmbedding`,
      `GroupedMatMul`, `LinearAttention` with each of its update rules,
      and `CausalConvWithState`. The cases cover each with and without a past
@@ -82,9 +82,10 @@ beside the roadmap and holds no item up.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
      rather than by their values.
-   - Signal processing and linear algebra: `DFT`, `STFT`,
-     `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
-   - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
+   - Signal processing: a `DFT` whose length only the run knows, or is a
+     prime, in less memory than the square of that length.
+   - Linear algebra: a `Det` of matrices whose size only the run knows or whose
+     extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    `operators_test.wado` holds each to onnxruntime at every opset version the
    operator has.

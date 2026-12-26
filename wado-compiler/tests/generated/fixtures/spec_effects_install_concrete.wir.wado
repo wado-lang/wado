@@ -732,7 +732,7 @@ fn "./spec_effects_install_concrete.wado/./spec_effects_install_concrete.wado/$C
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -769,6 +769,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 
 fn "closure/./spec_effects_install_concrete.wado/$closure_wrapper_0"($env) {
     return "./spec_effects_install_concrete.wado/./spec_effects_install_concrete.wado/$Closure_0::$call"(ref.cast "./spec_effects_install_concrete.wado//$Closure_0"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./spec_effects_install_concrete.wado//$Dispatch_./spec_effects_install_concrete.wado/Counter";
+    saved0 = global:./spec_effects_install_concrete.wado::$effect_./spec_effects_install_concrete.wado/Counter;
+    global:./spec_effects_install_concrete.wado::$effect_./spec_effects_install_concrete.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./spec_effects_install_concrete.wado::$effect_./spec_effects_install_concrete.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./spec_effects_install_concrete.wado/$cm_export__$test_0" as "$test_0"

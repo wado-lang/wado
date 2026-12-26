@@ -1,7 +1,6 @@
 //! The functions of a tensor's shape: those that rearrange, pad and repeat its
 //! elements, those that fill one by position, and `Size`.
 
-use { kind_of_number } from "../element.wado";
 use { axis_indices } from "../fold.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Poly, owe } from "../poly.wado";
@@ -148,15 +147,32 @@ internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
 }
 
 /// `Tile`: each repeated axis is given an axis of 1 before it, which stretches
-/// to the count, and the two are merged.
+/// to the count, and the two are merged. Before opset 6 `tiles` is the count
+/// along one axis, operand 2.
 internal fn tile(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    if decomposed.since < 6 {
-        return Result::Err(`${node.site()}: repeats one axis, as before opset 6, which is not supported`);
-    }
-    let [x, repeats] = [node.inputs[0], node.inputs[1]];
+    let x = node.inputs[0];
     let rank = decomposed.extents_of(0)?.len();
-    let counts = decomposed.polys_of(1)?;
+    let mut repeats = node.inputs[1];
+    let mut counts = decomposed.polys_of(1)?;
+    if decomposed.since < 6 {
+        let given = decomposed.polys_of(2)?;
+        if counts.len() != 1 || given.len() != 1 {
+            return Result::Err(`${node.site()}: tiles and axis are not each one element`);
+        }
+        let Some(along) = given[0].as_constant() else {
+            return Result::Err(`${node.site()}: only the run knows the axis ${given[0]}`);
+        };
+        let axis = axis_indices(&[along], rank).map_err(|reason| `${node.site()}: ${reason}`)?[0];
+        let once = |n: i32| body.ints((0..<n).into_iter().map(|_| 1 as i64).collect());
+        repeats = body.joined([
+            once(axis),
+            body.binary(_::Reshape, &repeats, &body.ints([1])),
+            once(rank - axis - 1),
+        ]);
+        let tiles = counts[0];
+        counts = (0..<rank).into_iter().map(|i| if i == axis { tiles } else { Poly::constant(1) }).collect();
+    }
     if counts.len() != rank {
         return Result::Err(`${node.site()}: ${counts.len()} repeats are given for rank ${rank}`);
     }
@@ -235,7 +251,7 @@ internal fn one_hot(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     let node = decomposed.node;
     let given = decomposed.extents_of(0)?.len() + 1;
     let axis = decomposed.axis_attr("axis", given)?;
-    let depth = body.binary(_::Reshape, &body.cast_to(node.inputs[1], ElementKind::I64), &body.ints([1]));
+    let depth = body.listed(node.inputs[1]);
     let indices = body.binary(
         _::Unsqueeze,
         &body.cast_to(node.inputs[0], ElementKind::I64),
@@ -281,9 +297,7 @@ internal fn eye_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
     decomposed.ranked(0, 2)?;
     let on = body.binary(_::Equal, &body.diagonals(&x, 2), &body.whole(decomposed.int_attr("k")?));
     let y = if decomposed.attr("dtype") matches { Some(_) } {
-        let dtype = decomposed.int_attr("dtype")?;
-        let element = kind_of_number(dtype).ok_or(`${node.site()}: dtype ${dtype} is not an element type Loam holds`)?;
-        body.cast_to(on, element);
+        body.cast_to(on, decomposed.element_attr("dtype")?);
     } else {
         body.binary(_::CastLike, &on, &x);
     };

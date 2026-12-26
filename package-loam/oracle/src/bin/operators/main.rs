@@ -22,10 +22,14 @@
     clippy::similar_names
 )]
 
+mod algebra;
+mod image;
 mod indexing;
 mod layout;
 mod normalization;
 mod reduction;
+mod region;
+mod signal;
 mod window;
 
 use std::fmt::Write;
@@ -47,6 +51,15 @@ struct T {
     ty: i32,
     dims: Vec<i64>,
     values: Option<Elements>,
+}
+
+impl T {
+    /// The elements a case feeds it.
+    fn fed(&self) -> Elements {
+        self.values
+            .clone()
+            .unwrap_or_else(|| Elements::Float(halves(count(&self.dims))))
+    }
 }
 
 /// A tensor's elements: a float's as the f64 that holds every f32 and f16
@@ -159,8 +172,9 @@ struct Spec {
     /// How far a device may sit from the output, where the order it sums in
     /// moves it past the conformance tests' `TOLERANCE`.
     summed_within: Option<f32>,
-    /// Whether how a sum rounds decides if the output is a NaN, so no device is
-    /// held to it.
+    /// Whether how a device rounds decides what the case computes past any
+    /// tolerance, such as a NaN or a truncated element, so no device is held to
+    /// it.
     rounding_decides: bool,
     /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
     /// not hold every one.
@@ -200,8 +214,9 @@ impl Device {
 fn wgsl_admits(node: &Node) -> Option<f32> {
     match node.op.as_str() {
         // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
-        // `asin` and `acos` inherit.
-        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" => Some(5e-4),
+        // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
+        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" | "HannWindow" | "HammingWindow"
+        | "BlackmanWindow" => Some(5e-4),
         // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
         "Tan" => Some(8e-3),
         // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
@@ -297,6 +312,25 @@ impl Spec {
             .chain(self.summed_within)
             .reduce(f32::max)
     }
+    /// How far `device` may sit from the output of a transform, however small
+    /// the output: WGSL's absolute 2^-11 for the `cos` and the `sin` that turn
+    /// each element fed, twice where Loam splits the transform. An inverse
+    /// divides by its length, at least that of the axis before the parts.
+    fn drift_on(&self, device: Device) -> Option<f32> {
+        let transforms = |n: &&Node| matches!(n.op.as_str(), "DFT" | "STFT");
+        let transform = self.nodes.iter().find(transforms)?;
+        if !matches!(device, Device::WebGpu) {
+            return None;
+        }
+        let signal = &self.inputs[0].1;
+        let fed: f64 = signal.fed().floats().iter().map(|x| x.abs()).sum();
+        let shared = if transform.attr("inverse").is_some() {
+            signal.dims[signal.dims.len() - 2] as f64
+        } else {
+            1.0
+        };
+        Some((1e-3 * fed / shared) as f32)
+    }
     /// Whether the specification of `device` settles what the case computes.
     /// WGSL lets a shader assume that no operand is a NaN.
     fn settled_on(&self, device: Device) -> bool {
@@ -324,11 +358,11 @@ fn rounds_nothing(node: &Node) -> bool {
         | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
         | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
-        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "Min" | "Mod" | "Neg" | "Not"
-        | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape" | "ReverseSequence"
-        | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "SpaceToDepth"
-        | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu" | "Tile" | "Transpose"
-        | "Unsqueeze" | "Where" | "Xor" => true,
+        | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
+        | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"
+        | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size"
+        | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu"
+        | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
@@ -3543,11 +3577,29 @@ fn cases() -> Vec<(String, Spec)> {
     add("Tile", tiled(float(&[2, 3]), &[2, 3]));
     add("TileMiddle", tiled(float(&[2, 3, 2]), &[1, 2, 1]));
     add("TileOnce", tiled(float(&[2, 3]), &[1, 1]));
+    // onnxruntime runs no `Tile` before opset 6.
+    let mut along = Spec::new(
+        &[("A", float(&[2, 3, 2]))],
+        one("Tile", &["A", "N", "X"], &[]),
+    )
+    .inits(&[("N", int64(&[], &[2])), ("X", int64(&[], &[1]))])
+    .opset(1);
+    along.oracle = Some(Oracle {
+        inits: Some(named(&[("R", int64(&[3], &[1, 2, 1]))])),
+        nodes: Some(one("Tile", &["A", "R"], &[])),
+        opset: Some(13),
+        ..Oracle::default()
+    });
+    add("TileAlongAxis", along);
 
+    algebra::cases(&mut add);
+    image::cases(&mut add);
     indexing::cases(&mut add);
     layout::cases(&mut add);
     normalization::cases(&mut add);
     reduction::cases(&mut add);
+    region::cases(&mut add);
+    signal::cases(&mut add);
     window::cases(&mut add);
 
     cases
@@ -3689,10 +3741,7 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
     let mut feeds = Vec::new();
     let mut given = c.inits.clone();
     for (i, t) in &c.inputs {
-        let values = t
-            .values
-            .clone()
-            .unwrap_or_else(|| Elements::Float(halves(count(&t.dims))));
+        let values = t.fed();
         feeds.push((i.clone(), feed(t.ty, &t.dims, &values)));
         write_line(&mut lines, &format!("input {i}"), t.ty, &t.dims, &values);
         given.push((
@@ -3837,9 +3886,12 @@ use cases from \"./operators/cases.wado\";
 "
     );
     for (name, c) in cases.iter().filter(|(_, c)| c.settled_on(device)) {
-        let tolerance = c
-            .tolerance_on(device)
-            .map_or(String::new(), |t| format!("{t:e}"));
+        let tolerance = match (c.tolerance_on(device), c.drift_on(device)) {
+            (None, None) => String::new(),
+            (Some(t), None) => format!("{t:e}"),
+            (Some(t), Some(drift)) => format!("{t:e}, {drift:e}"),
+            (None, Some(_)) => panic!("{name}: a transform states how far its sums may sit"),
+        };
         write!(
             out,
             "\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"

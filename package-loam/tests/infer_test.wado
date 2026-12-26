@@ -199,10 +199,6 @@ test "each axis's name says where it came from" {
 }
 
 test "an operator with no shape rule stops the build naming it" {
-    let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = Einsum <equation = "ij -> ij"> (X)
-    }`;
-    assert refused(source) == "Einsum: no shape rule for this operator";
     let indices = `agraph (int64[2, 3] X) => (int64[2, 3] Y) {
         Y = NonZero(X)
     }`;
@@ -1061,6 +1057,14 @@ test "a Pad, a Tile and a gather keep the symbolic axes they do not touch" {
     }
 }
 
+test "a Tile before opset 6 repeats the axis it names, which the build must know" {
+    let source = |axis: String| `<ir_version: 3, opset_import: ["" : 1]> agraph (float[2, 3] X, int64 N) => (float[?, ?] Y) <int64 T = {2}, int64 One = {1}, int64 Two = {2}> { Y = Tile(X, T, ${axis}) }`;
+    let y = y_axes(source("One")).unwrap();
+    assert y.starts_with("X0=2,") && y.ends_with("=6");
+    assert refused(source("Two")) == "Y = Tile: axis 2 is outside rank 2";
+    assert refused(source("N")) == "Y = Tile: operand N is computed at run time, and the build reads it";
+}
+
 test "a Pad, a Tile or a gather its operands do not fit stops the build" {
     let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[1, 4] K, int64[1, 1] L, float[1, 2] F, int64[4] P";
     for let [node, reason] of [
@@ -1815,6 +1819,129 @@ test "a MaxUnpool refuses a window it was not given and indices of another shape
     assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: operand 1 has rank 3 and the operator reads rank 4";
 }
 
+/// `node` over an image `X` that the run sizes, with `S` a float initializer of
+/// `scales` and `Like` an image to match.
+fn resizing(node: String, scales: String = "1.0, 1.0, 2.0, 0.5") -> String {
+    return `g (float[1, C, H, W] X, float[1, C, P, Q] Like, float[4] Late) => (float[?, ?, ?, ?] Y)
+        <float[4] S = {${scales}}> {
+        Z = Shape (Like)
+        Y = ${node}
+    }`;
+}
+
+test "a Resize of an image the run sizes scales its extents or takes another's" {
+    let shapes: List<String> = [
+        y_axes(resizing(`Resize <mode = "linear"> (X, "", S)`)).unwrap(),
+        y_axes(resizing(`Resize <mode = "cubic"> (X, "", "", Z)`)).unwrap(),
+        y_axes(`<ir_version: 7, opset_import: ["" : 9]> ${resizing(`Upsample (X, S)`)}`).unwrap(),
+    ];
+    assert shapes == ["X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)", "X0=1,C=C,Y2=P,Y3=Q", "X0=1,C=C,Y2=2 * H,Y3=floor(W / 2)"], `${shapes:?}`;
+}
+
+test "a Resize reads the scales an Identity hands it" {
+    let source = `g (float[1, 1, 4, 4] X) => (float[1, 1, 8, 8] Y) <float[4] S = {1.0, 1.0, 2.0, 2.0}> {
+        T = Identity (S)
+        R = Identity (T)
+        Y = Resize (X, "", R)
+    }`;
+    assert y_axes(source).unwrap() == "X0=1,X1=1,Y2=8,Y3=8";
+}
+
+test "a Resize inside a branch reads the scales of the graph around it" {
+    let source = `g (bool C, float[1, 1, 4, 4] X) => (float[1, 1, 8, 8] Y) <float[4] S = {1.0, 1.0, 2.0, 2.0}> {
+        Y = If <
+            then_branch = t () => (float[1, 1, 8, 8] A) { A = Resize(X, "", S) },
+            else_branch = e () => (float[1, 1, 8, 8] B) { B = Resize<mode = "linear">(X, "", S) }
+        > (C)
+    }`;
+    assert y_axes(source).unwrap() == "X0=1,X1=1,Y2=8,Y3=8";
+}
+
+test "a Resize refuses what only the run could shape" {
+    let late = refused(resizing(`Resize (X, "", Late)`));
+    assert late == "Y = Resize: operand Late is computed at run time, and the build reads it";
+    let uneven = refused(resizing(`Resize (X, "", S)`, "1.0, 1.0, 0.7, 1.0"));
+    assert uneven == "Y = Resize: only the run knows how long H is, scaled by 0.7";
+    let filter = refused(resizing(`Resize <mode = "linear", antialias = 1> (X, "", "", Z)`));
+    assert filter == "Y = Resize: only the run knows how far antialias stretches the filter";
+    let kept = refused(resizing(`Resize <keep_aspect_ratio_policy = "not_larger"> (X, "", "", Z)`));
+    assert kept == "Y = Resize: only the run knows C, and the build reads it";
+}
+
+test "a GridSample refuses a grid of another batch or rank" {
+    let refused = |grid: String| refused(
+        `g (float[2, 3, 4, 5] X, float[${grid}] G) => (float[?, ?, ?, ?] Y) { Y = GridSample (X, G) }`,
+    );
+    assert refused("1, 4, 4, 2") == "Y = GridSample: axis 0 of G must be axis 0 of X, and it is not";
+    assert refused("2, 4, 4, 3") == "Y = GridSample: axis 3 of G must be 2, and it is not";
+    assert refused("2, 4, 2") == "Y = GridSample: operand 1 has rank 3 and the operator reads rank 4";
+}
+
+test "a RoiAlign refuses regions the build cannot lay out" {
+    let refused = |rois: String, attrs: String| refused(
+        `g (float[2, 3, H, W] X, float[${rois}] R, int64[5] B) =>(float[?, ?, ?, ?] Y) { Y = RoiAlign <${attrs}> (X, R, B) }`,
+    );
+    assert refused("5, 4", "output_height = 7") == "Y = RoiAlign: sampling_ratio 0 takes as many samples as each region is long, which only the run knows";
+    assert refused("5, 5", "sampling_ratio = 2") == "Y = RoiAlign: axis 1 of R must be 4, and it is not";
+    assert refused("3, 4", "sampling_ratio = 2") == "Y = RoiAlign: axis 0 of B must be axis 0 of R, and it is not";
+    assert refused("5, 4", `sampling_ratio = 2, mode = "min"`) == "Y = RoiAlign: mode min is neither avg nor max";
+}
+
+test "a MaxRoiPool refuses an image whose extents only the run knows" {
+    let refused = |image: String, attrs: String| refused(
+        `g (float[${image}] X, float[N, 5] R) => (float[?, ?, ?, ?] Y) { Y = MaxRoiPool <${attrs}> (X, R) }`,
+    );
+    assert refused("1, 3, H, 8", "pooled_shape = [2, 2]") == "Y = MaxRoiPool: only the run knows H, which sizes the regions' tables";
+    assert refused("1, 3, 8, 8", "pooled_shape = [2]") == "Y = MaxRoiPool: pooled_shape has 1 extents, and a region has a height and a width";
+}
+
+test "a DeformConv refuses offsets that move no element of its kernel" {
+    let refused = |offset: String, attrs: String| refused(
+        `<ir_version: 9, opset_import: ["" : 19]> g (float[1, 4, 5, 5] X, float[6, 4, 2, 2] K, float[${offset}] O) => (float[?, ?, ?, ?] Y) { Y = DeformConv <${attrs}> (X, K, O) }`,
+    );
+    assert refused("1, 8, 5, 4", "group = 1") == "Y = DeformConv: axis 2 of O must be 4, and it is not";
+    assert refused("1, 6, 4, 4", "group = 1") == "Y = DeformConv: axis 1 of O must be 8, and it is not";
+    assert refused("1, 8, 4, 4", "offset_group = 3") == "Y = DeformConv: offset_group 3 does not divide the 4 input channels";
+    assert refused("1, 8, 4, 4", "group = 4") == "Y = DeformConv: group 4 does not divide the 6 output channels";
+}
+
+test "a DeformConv refuses a bias of another length than its outputs" {
+    let source = `<ir_version: 9, opset_import: ["" : 19]> g (float[1, 4, 5, 5] X, float[6, 4, 2, 2] K, float[1, 8, 4, 4] O, float[1] B) => (float[?, ?, ?, ?] Y) { Y = DeformConv (X, K, O, B) }`;
+    assert refused(source) == "Y = DeformConv: axis 0 of B must be 6, and it is not";
+}
+
+test "a DFT over symbolic lengths keeps them, and halves a one-sided spectrum" {
+    let lowered = |shape: String, attrs: String| y_axes(
+        `<ir_version: 9, opset_import: ["" : 20]> g (${shape} X) => (float[?, ?, 2] Y) { Y = DFT <${attrs}> (X) }`,
+    ).unwrap();
+    assert lowered("float[B, N, 1]", "inverse = 0") == "B=B,Y1=N,Y2=2";
+    assert lowered("float[B, N, 1]", "onesided = 1") == "B=B,Y1=floor(N / 2) + 1,Y2=2";
+}
+
+test "a DFT refuses what is no signal" {
+    let refused = |shape: String, attrs: String, operands: String| refused(
+        `<ir_version: 9, opset_import: ["" : 20]> g (${shape} X) => (float[?, ?, ?] Y) <int64 N = {8}, int64 L = {2}> { Y = DFT <${attrs}> (${operands}) }`,
+    );
+    assert refused("float[2, 8, 3]", "inverse = 0", "X") == "Y = DFT: the last axis of X is 3 long, and a number has 1 part or 2";
+    assert refused("float[2, 8, 2]", "onesided = 1", "X") == "Y = DFT: a one-sided transform reads a real signal, or with inverse a complex spectrum";
+    assert refused("float[2, 8, 1]", "inverse = 0", "X, N, L") == "Y = DFT: axis 2 holds the real and imaginary parts, and no signal";
+    assert refused("float[2, M, 1]", "inverse = 0", "X, N") == "Y = DFT: only the run knows whether 8 elements are more than M";
+}
+
+test "a STFT counts the frames of a signal of symbolic length" {
+    let source = `<ir_version: 9, opset_import: ["" : 17]> g (float[B, N, 1] X, float[8] W) => (float[?, ?, ?, ?] Y) <int64 S = {2}> {
+        Y = STFT (X, S, W)
+    }`;
+    assert y_axes(source).unwrap() == "B=B,Y1=max(ceil((N - 7) / 2), 0),Y2=5,Y3=2";
+}
+
+test "a STFT refuses a frame longer than its signal" {
+    let source = `<ir_version: 9, opset_import: ["" : 17]> g (float[1, 8, 1] X, float[9] W) => (float[?, ?, ?, ?] Y) <int64 S = {2}> {
+        Y = STFT (X, S, W)
+    }`;
+    assert refused(source) == "Y = STFT: a frame of 9 must be at most as long as X, and it is not";
+}
+
 test "a ConvTranspose refuses what it cannot pad" {
     let given = "float[1, 4, H, 5] X, float[4, 2, 3, 3] K";
     let refused = |attrs: String| refused(
@@ -2227,4 +2354,54 @@ test "an integer Mod the build knows folds into the shape it computes" {
         Y = Reshape(X, S)
     }`;
     assert y_axes(source).unwrap() == "Y0=2,Y1=3";
+}
+
+test "an Einsum over symbolic lengths keeps them" {
+    let source = `<ir_version: 9, opset_import: ["" : 12]> g (float[N, 4, M] X, float[N, M, K] W) => (float[?, ?, ?] Y) {
+        Y = Einsum <equation = "bij, bjk -> kbi"> (X, W)
+    }`;
+    assert y_axes(source).unwrap() == "K=K,N=N,X1=4";
+}
+
+test "an Einsum refuses an equation its operands do not fit" {
+    let refused = |equation: String| refused(
+        `<ir_version: 9, opset_import: ["" : 12]> g (float[2, 3] X) => (float[?] Y) { Y = Einsum <equation = "${equation}"> (X) }`,
+    );
+    assert refused("ij,jk") == "Y = Einsum: equation ij,jk is of 2 operands, and the node gives 1";
+    assert refused("ijk") == "Y = Einsum: term ijk does not name the axes of an operand of rank 2";
+    assert refused("i") == "Y = Einsum: term i does not name the axes of an operand of rank 2";
+    assert refused("ij->k") == "Y = Einsum: equation ij->k outputs axis k, which no operand has";
+    assert refused("ij->ii") == "Y = Einsum: equation ij->ii outputs axis i twice";
+    assert refused("i1") == "Y = Einsum: term i1 names an axis 1, which is no letter";
+    assert refused("ij->i->j") == "Y = Einsum: equation ij->i->j has more than one ->";
+    assert refused("...i...j") == "Y = Einsum: term ...i...j has more than one ellipsis";
+    assert refused("...i->i") == "Y = Einsum: equation ...i->i outputs no ellipsis, which its operands have";
+    assert refused("ii->i") == "Y = Einsum: axis 1 of X must be axis 0 of X, and it is not";
+}
+
+test "an Einsum refuses operands that give a letter two lengths" {
+    let refused = |shape: String| refused(
+        `<ir_version: 9, opset_import: ["" : 12]> g (float[2, 3] X, float[${shape}] W) => (float Y) { Y = Einsum <equation = "ij,ij->"> (X, W) }`,
+    );
+    assert refused("3, 2") == "Y = Einsum: axis 0 of W must be axis 0 of X, and it is not";
+    assert refused("1, 3") == "Y = Einsum: axis 0 of W must be axis 0 of X, and it is not";
+}
+
+test "a Det refuses what is no matrix of a size the build knows" {
+    let refused = |shape: String| refused(
+        `<ir_version: 9, opset_import: ["" : 11]> g (float[${shape}] X) => (float[?] Y) { Y = Det (X) }`,
+    );
+    assert refused("3") == "Y = Det: X has rank 1, which holds no matrix";
+    assert refused("65, 65") == "Y = Det: a matrix of extent 65 is outside 1 to 64";
+    assert refused("2, N, N") == "Y = Det: only the run knows N, the extent of a matrix";
+    assert refused("2, 3, 4") == "Y = Det: axis 1 of X must be 4, and it is not";
+}
+
+test "a loss refuses labels its scores do not fit" {
+    let refused = |labels: String, attrs: String| refused(
+        `<ir_version: 9, opset_import: ["" : 13]> g (float[2, 3, 5] X, int64[${labels}] L) => (float Y) { Y = NegativeLogLikelihoodLoss ${attrs} (X, L) }`,
+    );
+    assert refused("2", "") == "Y = NegativeLogLikelihoodLoss: operand 1 has rank 1 and the operator reads rank 2";
+    assert refused("2, 4", "") == "Y = NegativeLogLikelihoodLoss: axis 1 of L must be axis 2 of X, and it is not";
+    assert refused("2, 5", "<reduction = \"max\">") == "Y = NegativeLogLikelihoodLoss: reduction max is none of none, sum and mean";
 }

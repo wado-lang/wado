@@ -138,8 +138,9 @@ documented API.
   path panics instead, see "wasmtime" below.
 - jco does not yet, see "jco" below.
 
-The failure the web bindings record under jco is therefore jco's, not the
-spec's.
+The failure under jco is therefore jco's, not the spec's. The web bindings do
+not meet it: a listener enters through a core export of the main module, which
+jco does not wrap.
 
 ### Exceptions from the host
 
@@ -160,7 +161,8 @@ spec's.
 ### jco
 
 A program that dispatches an event to its own listener, compiled by Wado and
-transpiled by jco, run on Node against jsdom:
+transpiled by jco, run on Node against jsdom, with the listener entering through
+a component export:
 
 ```wado
 export fn run() with Dom {

@@ -1609,7 +1609,7 @@ fn "./affine_temporary_with_exit_drops_with_statement.wado/./affine_temporary_wi
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -1770,6 +1770,15 @@ fn "closure/./affine_temporary_with_exit_drops_with_statement.wado/$closure_wrap
 
 fn "closure/./affine_temporary_with_exit_drops_with_statement.wado/$closure_wrapper_1"($env) {
     return "./affine_temporary_with_exit_drops_with_statement.wado/./affine_temporary_with_exit_drops_with_statement.wado/$Closure_1::$call"(ref.cast "./affine_temporary_with_exit_drops_with_statement.wado//$Closure_1"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./affine_temporary_with_exit_drops_with_statement.wado//$Dispatch_./affine_temporary_with_exit_drops_with_statement.wado/Counter";
+    saved0 = global:./affine_temporary_with_exit_drops_with_statement.wado::$effect_./affine_temporary_with_exit_drops_with_statement.wado/Counter;
+    global:./affine_temporary_with_exit_drops_with_statement.wado::$effect_./affine_temporary_with_exit_drops_with_statement.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./affine_temporary_with_exit_drops_with_statement.wado::$effect_./affine_temporary_with_exit_drops_with_statement.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./affine_temporary_with_exit_drops_with_statement.wado/$cm_export__$test_0_a_return" as "$test_0_a_return"

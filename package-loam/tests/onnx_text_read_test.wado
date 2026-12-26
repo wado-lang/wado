@@ -266,6 +266,15 @@ test "a tensor attribute of an element type not read carries no value" {
     assert g.nodes[0].attrs[0].values.is_empty();
 }
 
+test "an initializer that shapes an output names an element type the build does not read" {
+    let e = read(
+        `agraph (float[1] X, int64[1] Z) => (float[?] Y) <double[2] R = {0.0, 1.0}> {
+            Y = Resize <coordinate_transformation_mode = "tf_crop_and_resize"> (X, R, "", Z)
+        }`,
+    ).unwrap_err().reason;
+    assert e == "R: a double tensor, and the build reads its values";
+}
+
 test "a list of tensor attributes is refused as one" {
     let e = read(
         `agraph (float[2] X) => (float[2] Y) {
@@ -447,8 +456,10 @@ test "a node given fewer operands than its form takes stops the read" {
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {
-    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Det <axis = 0, gamma = 3> (X) }`).unwrap();
-    assert g.nodes[0].op == OnnxOp::Det;
+    let g = read(
+        `agraph (float[2] X) => (float[2] Y) { Y = ai.onnx.preview.training.Adagrad <axis = 0, gamma = 3> (X) }`,
+    ).unwrap();
+    assert g.nodes[0].op == OnnxOp::AiOnnxPreviewTrainingAdagrad;
 }
 
 test "a negative dimension names the tensor, as the protobuf reader does" {

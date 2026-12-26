@@ -362,7 +362,7 @@ fn bind_monomorphized<H: CompilerHost>(
         synthesis::cm_binding::rewrite_async_primitives_monomorphized(flat, &validated, unbound);
         let bound = flat.functions.len();
         mono.resume(flat);
-        refuse_instances(mono.expanding_recursion(), logger)?;
+        refuse_instances(mono.refused_templates(), logger)?;
         if flat.functions.len() == bound {
             return Ok(());
         }
@@ -2674,7 +2674,7 @@ fn build_after_load<H: CompilerHost>(
             .map(|bound| bound.entry.clone())
             .collect();
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
-        refuse_instances(mono.expanding_recursion(), logger)?;
+        refuse_instances(mono.refused_templates(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;

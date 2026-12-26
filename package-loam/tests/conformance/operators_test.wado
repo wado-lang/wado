@@ -1716,6 +1716,10 @@ test "Tile along a middle axis alone" {
     agrees_on_cpu::<cases::TileMiddleCase>();
 }
 
+test "Tile before opset 6 takes a count and an axis" {
+    agrees_on_cpu::<cases::TileAlongAxisCase>();
+}
+
 test "Tile once is the input" {
     agrees_on_cpu::<cases::TileOnceCase>();
 }
@@ -2038,4 +2042,294 @@ test "Dropout's mask before opset 12" {
 
 test "Dropout's mask before opset 10" {
     agrees_on_cpu::<cases::DropoutMaskBefore10Case>();
+}
+
+test "Resize places its samples as each coordinate transformation says" {
+    agrees_on_cpu::<cases::ResizeHalfPixelCase>();
+    agrees_on_cpu::<cases::ResizeHalfPixelSymmetricCase>();
+    agrees_on_cpu::<cases::ResizePytorchHalfPixelCase>();
+    agrees_on_cpu::<cases::ResizeAlignCornersCase>();
+    agrees_on_cpu::<cases::ResizeAsymmetricCase>();
+}
+
+test "Resize crops to a region, and fills what lies past the image" {
+    agrees_on_cpu::<cases::ResizeCropCase>();
+    agrees_on_cpu::<cases::ResizeCropWholeCase>();
+}
+
+test "Resize takes the nearest element by each rounding" {
+    agrees_on_cpu::<cases::ResizeNearestHalfDownCase>();
+    agrees_on_cpu::<cases::ResizeNearestHalfUpCase>();
+    agrees_on_cpu::<cases::ResizeNearestFloorCase>();
+    agrees_on_cpu::<cases::ResizeNearestCeilCase>();
+}
+
+test "Resize by cubic interpolation" {
+    agrees_on_cpu::<cases::ResizeCubicCase>();
+}
+
+test "Resize by cubic interpolation weighs nothing outside where asked" {
+    agrees_on_cpu::<cases::ResizeCubicExcludingCase>();
+}
+
+test "Resize stretches its filter over a shrinking axis" {
+    agrees_on_cpu::<cases::ResizeLinearAntialiasCase>();
+    agrees_on_cpu::<cases::ResizeCubicAntialiasCase>();
+}
+
+test "Resize stretches its filter over what is inside where asked" {
+    agrees_on_cpu::<cases::ResizeAntialiasExcludingCase>();
+}
+
+test "Resize along three axes" {
+    agrees_on_cpu::<cases::ResizeLinear3DCase>();
+}
+
+test "Resize of halves" {
+    agrees_on_cpu::<cases::ResizeHalfCase>();
+}
+
+test "Resize of integers interpolates in f32" {
+    agrees_on_cpu::<cases::ResizeIntegerCase>();
+}
+
+test "Resize along the axes it names" {
+    agrees_on_cpu::<cases::ResizeAxesCase>();
+}
+
+test "Resize keeps the aspect ratio by each policy" {
+    agrees_on_cpu::<cases::ResizeNotLargerCase>();
+    agrees_on_cpu::<cases::ResizeNotSmallerCase>();
+}
+
+test "Resize before opset 11 scales from the first element" {
+    agrees_on_cpu::<cases::ResizeBefore11Case>();
+    agrees_on_cpu::<cases::ResizeBefore11LinearCase>();
+    agrees_on_cpu::<cases::ResizeBefore11ShrinkingCase>();
+    agrees_on_cpu::<cases::ResizeBefore11ShrinkingLinearCase>();
+}
+
+test "Upsample by an operand, and by an attribute before opset 9" {
+    agrees_on_cpu::<cases::UpsampleCase>();
+    agrees_on_cpu::<cases::UpsampleLinearCase>();
+    agrees_on_cpu::<cases::UpsampleBefore9Case>();
+}
+
+test "AffineGrid over an image, by its pixels' edges and by their centers" {
+    agrees_on_cpu::<cases::AffineGridCase>();
+    agrees_on_cpu::<cases::AffineGridAlignedCase>();
+    agrees_on_cpu::<cases::AffineGridAlignedOneCase>();
+}
+
+test "AffineGrid over a volume" {
+    agrees_on_cpu::<cases::AffineGrid3DCase>();
+}
+
+test "GridSample interpolates linearly by each padding" {
+    agrees_on_cpu::<cases::GridSampleLinearCase>();
+    agrees_on_cpu::<cases::GridSampleLinearAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleLinearBorderCase>();
+    agrees_on_cpu::<cases::GridSampleLinearBorderAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleLinearReflectionCase>();
+    agrees_on_cpu::<cases::GridSampleLinearReflectionAlignedCase>();
+}
+
+test "GridSample takes the nearest element by each padding" {
+    agrees_on_cpu::<cases::GridSampleNearestCase>();
+    agrees_on_cpu::<cases::GridSampleNearestAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleNearestBorderCase>();
+    agrees_on_cpu::<cases::GridSampleNearestBorderAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleNearestReflectionCase>();
+    agrees_on_cpu::<cases::GridSampleNearestReflectionAlignedCase>();
+}
+
+/// A sample by cubics over an image sums 16 terms of either sign, in another
+/// order than onnxruntime's.
+global CUBIC_TOLERANCE: f32 = 3e-6;
+
+test "GridSample interpolates by cubics by each padding" {
+    agrees_on_cpu::<cases::GridSampleCubicCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicAlignedCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicBorderCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicBorderAlignedCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicReflectionCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicReflectionAlignedCase>(CUBIC_TOLERANCE);
+}
+
+test "GridSample of volumes" {
+    agrees_on_cpu::<cases::GridSample3DCase>();
+}
+
+test "RoiAlign averages the samples of each bin" {
+    agrees_on_cpu::<cases::RoiAlignCase>();
+    agrees_on_cpu::<cases::RoiAlignUnshiftedCase>();
+    agrees_on_cpu::<cases::RoiAlignScaledCase>();
+}
+
+test "RoiAlign takes the greatest sample of each bin" {
+    agrees_on_cpu::<cases::RoiAlignMaxCase>();
+}
+
+test "RoiAlign before opset 16 shifts no sample" {
+    agrees_on_cpu::<cases::RoiAlignBefore16Case>();
+}
+
+test "MaxRoiPool takes the greatest element of each bin" {
+    agrees_on_cpu::<cases::MaxRoiPoolCase>();
+    agrees_on_cpu::<cases::MaxRoiPoolScaledCase>();
+    agrees_on_cpu::<cases::MaxRoiPoolLongCase>();
+}
+
+test "DeformConv reads each element where its offset moves it" {
+    agrees_on_cpu::<cases::DeformConvCase>();
+    agrees_on_cpu::<cases::DeformConvMaskCase>();
+    agrees_on_cpu::<cases::DeformConvGroupedCase>();
+}
+
+test "a window sums cosines over its length, or over one less where it is symmetric" {
+    agrees_on_cpu::<cases::HannWindowCase>();
+    agrees_on_cpu::<cases::HannWindowSymmetricCase>();
+    agrees_on_cpu::<cases::HammingWindowCase>();
+    agrees_on_cpu::<cases::HammingWindowSymmetricCase>();
+    agrees_on_cpu::<cases::BlackmanWindowCase>();
+    agrees_on_cpu::<cases::BlackmanWindowSymmetricCase>();
+}
+
+test "HammingWindow from opset 29 on names its coefficients" {
+    agrees_on_cpu::<cases::HammingWindowWeighedCase>();
+}
+
+test "a window in the element its output_datatype gives" {
+    agrees_on_cpu::<cases::HannWindowF16Case>();
+    agrees_on_cpu::<cases::HannWindowI64Case>();
+}
+
+test "MelWeightMatrix gives each band the bins around its center" {
+    agrees_on_cpu::<cases::MelWeightMatrixCase>();
+    agrees_on_cpu::<cases::MelWeightMatrixWideCase>();
+}
+
+/// A transform sums products that cancel, so what is 0 comes out as the rounding
+/// of terms far greater, in Loam and in onnxruntime alike.
+global TRANSFORM_TOLERANCE: f32 = 1e-5;
+
+test "DFT of real and complex signals" {
+    agrees_on_cpu::<cases::DFTCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTComplexCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTAxisCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTBefore20Case>(TRANSFORM_TOLERANCE);
+}
+
+test "DFT pads or crops the signal to dft_length" {
+    agrees_on_cpu::<cases::DFTPaddedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTCroppedCase>(TRANSFORM_TOLERANCE);
+}
+
+test "DFT one-sided and inverse" {
+    agrees_on_cpu::<cases::DFTOnesidedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTInverseCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTInverseOnesidedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTInverseOnesidedOddCase>(TRANSFORM_TOLERANCE);
+}
+
+/// The 600 elements sum to bins of several hundred, which f32 rounds by 3e-5.
+global LONG_TRANSFORM_TOLERANCE: f32 = 1e-4;
+
+test "DFT split by the factors of a long signal" {
+    agrees_on_cpu::<cases::DFTSplitCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitOnesidedCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitInverseCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitAxisCase>(LONG_TRANSFORM_TOLERANCE);
+}
+
+test "STFT of each frame" {
+    agrees_on_cpu::<cases::STFTCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTUnweighedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTTwosidedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTComplexCase>(TRANSFORM_TOLERANCE);
+}
+
+test "GridSample before opset 20 calls its mode bilinear" {
+    agrees_on_cpu::<cases::GridSampleBefore20Case>();
+}
+
+test "Einsum of one operand sums, orders and reads diagonals" {
+    agrees_on_cpu::<cases::EinsumImplicitCase>();
+    agrees_on_cpu::<cases::EinsumSumCase>();
+    agrees_on_cpu::<cases::EinsumDiagonalCase>();
+    agrees_on_cpu::<cases::EinsumTraceCase>();
+    agrees_on_cpu::<cases::EinsumDiagonalBatchCase>();
+    agrees_on_cpu::<cases::EinsumDiagonalTwiceCase>();
+}
+
+test "Einsum multiplies two operands and sums what the output does not name" {
+    agrees_on_cpu::<cases::EinsumCase>();
+    agrees_on_cpu::<cases::EinsumImplicitProductCase>();
+    agrees_on_cpu::<cases::EinsumBatchCase>();
+    agrees_on_cpu::<cases::EinsumSumEachCase>();
+    agrees_on_cpu::<cases::EinsumOuterCase>();
+    agrees_on_cpu::<cases::EinsumDotCase>();
+    agrees_on_cpu::<cases::EinsumElementwiseCase>();
+    agrees_on_cpu::<cases::EinsumContractionCase>();
+}
+
+test "Einsum over the axes an ellipsis stands for" {
+    agrees_on_cpu::<cases::EinsumEllipsisCase>();
+    agrees_on_cpu::<cases::EinsumEllipsisImplicitCase>();
+    agrees_on_cpu::<cases::EinsumEllipsisBroadcastCase>();
+}
+
+test "Einsum of three operands" {
+    agrees_on_cpu::<cases::EinsumThreeCase>();
+    agrees_on_cpu::<cases::EinsumBilinearCase>();
+}
+
+test "Einsum in integers and in half" {
+    agrees_on_cpu::<cases::EinsumI64Case>();
+    agrees_on_cpu::<cases::EinsumF16Case>();
+    agrees_on_cpu::<cases::EinsumF16ThreeCase>();
+}
+
+test "Det eliminates by the greatest pivot" {
+    agrees_on_cpu::<cases::DetCase>();
+    agrees_on_cpu::<cases::DetBatchCase>();
+    agrees_on_cpu::<cases::DetOfOneCase>();
+    agrees_on_cpu::<cases::DetPivotedCase>();
+    agrees_on_cpu::<cases::DetSingularCase>();
+}
+
+test "NegativeLogLikelihoodLoss picks, weighs and reduces" {
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossWeighedCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossSumCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossNoneCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossI32Case>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossOfRowCase>();
+}
+
+test "NegativeLogLikelihoodLoss leaves an ignored label out" {
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossIgnoringCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossIgnoringUnweighedCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossIgnoringNoClassCase>();
+    agrees_on_cpu::<cases::NegativeLogLikelihoodLossIgnoringMaskedCase>();
+}
+
+test "SoftmaxCrossEntropyLoss picks, weighs and reduces" {
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossWeighedCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossSumCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossNoneCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossI32Case>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossOfRowCase>();
+}
+
+test "SoftmaxCrossEntropyLoss leaves an ignored label out" {
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossIgnoringCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossIgnoringUnweighedCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossIgnoringNoClassCase>();
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossIgnoringMaskedCase>();
+}
+
+test "SoftmaxCrossEntropyLoss gives the log probabilities as its second output" {
+    agrees_on_cpu::<cases::SoftmaxCrossEntropyLossLogProbCase>();
 }

@@ -11,6 +11,7 @@ use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
     ElementKind,
+    UnaryOp,
     checked_element_count,
     element_count,
     from_end,
@@ -73,7 +74,8 @@ pub fn fold<Op>(
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
         Slice(cuts) => slice(x, &cuts),
-        Unary(_) | Binary(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+        Unary(kind) => exactly(kind, x),
+        Binary(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
     return Result::Ok(found.map(|k| in_width(k, operation)));
 }
@@ -774,6 +776,25 @@ fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T
         out.push(if *h { on_true[i] } else { on_false[i] });
     }
     return out;
+}
+
+/// `op` of each of `x`'s floats where a float holds every value it gives, or
+/// `None` where the run computes it. An exporter rounds a scaled extent so.
+fn exactly(op: UnaryOp, x: &Known) -> Option<Known> {
+    let Floats(values) = x.elements else {
+        return null;
+    };
+    let apply: fn(f32) -> f32 = match op {
+        _::Floor => |v| f32::floor(v),
+        _::Ceil => |v| f32::ceil(v),
+        _::Round => |v| f32::round_ties_even(v),
+        _::Neg => |v| -v,
+        _::Abs => |v| f32::abs(v),
+        _::Relu | _::Sigmoid | _::Tanh | _::Erf | _::Exp | _::Log | _::Sqrt | _::Sin | _::Cos | _::Tan | _::Asin | _::Acos | _::Atan | _::Sinh | _::Cosh | _::Asinh | _::Acosh | _::Atanh => {
+            return null;
+        },
+    };
+    return Option::Some(Known { ..*x, elements: Elements::Floats(values.into_iter().map(apply).collect()) });
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it, or

@@ -720,7 +720,7 @@ fn "./local_item_in_with_body.wado/./local_item_in_with_body.wado/$Closure_0::$c
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
+    drop("$suspend/wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -757,6 +757,15 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 
 fn "closure/./local_item_in_with_body.wado/$closure_wrapper_0"($env) {
     return "./local_item_in_with_body.wado/./local_item_in_with_body.wado/$Closure_0::$call"(ref.cast "./local_item_in_with_body.wado//$Closure_0"($env));
+}
+
+fn "$suspend/wasi/waitable-set-wait"(p0, p1) {
+    let saved0: ref null "./local_item_in_with_body.wado//$Dispatch_./local_item_in_with_body.wado/Counter";
+    saved0 = global:./local_item_in_with_body.wado::$effect_./local_item_in_with_body.wado/Counter;
+    global:./local_item_in_with_body.wado::$effect_./local_item_in_with_body.wado/Counter = ref.null none;
+    p0 = "wasi/waitable-set-wait"(p0, p1);
+    global:./local_item_in_with_body.wado::$effect_./local_item_in_with_body.wado/Counter = saved0;
+    return p0;
 }
 
 export fn "./local_item_in_with_body.wado/$cm_export__$test_0_a_local_item_declared_in_a_with_body" as "$test_0_a_local_item_declared_in_a_with_body"
