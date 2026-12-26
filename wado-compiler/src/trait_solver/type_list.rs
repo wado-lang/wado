@@ -141,6 +141,9 @@ fn types_equal(a: &SolverType, b: &SolverType, met: &mut Met) -> bool {
                 inner: b,
             },
         ) => x == y && types_equal(a, b, met),
+        (SolverType::MappedPack(x, a), SolverType::MappedPack(y, b)) => {
+            x == y && types_equal(a, b, met)
+        }
         (
             SolverType::Projection {
                 base: a,
@@ -177,6 +180,7 @@ fn types_equal(a: &SolverType, b: &SolverType, met: &mut Met) -> bool {
         (
             SolverType::Decl(..)
             | SolverType::Tuple(_)
+            | SolverType::MappedPack(..)
             | SolverType::Ref { .. }
             | SolverType::Projection { .. },
             _,

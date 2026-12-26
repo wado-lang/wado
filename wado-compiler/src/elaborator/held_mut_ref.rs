@@ -116,13 +116,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if table.contains_undecided(pointee) {
             return true;
         }
-        let ref_mut = table.compiler_trait_fq(CompilerItem::RefMut);
         drop(table);
+        let implements = |item| {
+            (self.tysys.compiler_trait(item)).is_some_and(|trait_| {
+                self.tysys
+                    .type_implements_trait(&self.annotate_ctx, pointee, &trait_)
+            })
+        };
         // An `affine T` parameter admits a copyable argument, so only a type
         // affine in every instantiation counts.
-        self.tysys.is_affine(pointee, &[])
-            || self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, pointee, &ref_mut)
+        self.tysys.is_affine(pointee, &[]) || implements(CompilerItem::RefMut)
     }
 }

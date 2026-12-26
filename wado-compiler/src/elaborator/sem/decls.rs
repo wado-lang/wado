@@ -9,7 +9,7 @@ use crate::module_source::ModuleSource;
 use crate::tir::TypeId;
 use crate::token::Span;
 
-use super::super::scope::{ScopedBound, TraitContext};
+use super::super::scope::{TraitContext, WrittenBound};
 use super::super::sig::{DeclSig, MethodSig};
 use super::super::types::{DataDecls, StructFieldInfo};
 use crate::defs::DefId;
@@ -60,7 +60,7 @@ pub(in crate::elaborator) enum Owed {
     /// bounds. They are read when it is answered: a `Self::Assoc` among them
     /// asks about impls the decl pass may not have reached.
     BoundArgs {
-        bound: Box<ScopedBound>,
+        bound: Box<WrittenBound>,
         subject: TypeId,
     },
     /// An argument owing bounds already instantiated, on behalf of
