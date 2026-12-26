@@ -1,6 +1,6 @@
 //! The functions that compute each element from the operands' own at its place.
 
-use { Attr } from "../graph.wado";
+use { Attr, default_attr } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
@@ -76,8 +76,12 @@ internal fn named_activation(
         "Relu" => body.unary(_::Relu, x),
         "Tanh" => body.unary(_::Tanh, x),
         "Sigmoid" => body.unary(_::Sigmoid, x),
-        "LeakyRelu" => body.leaky_relu(x, alpha.unwrap_or(0.01)),
-        "HardSigmoid" => body.hard_sigmoid(x, alpha.unwrap_or(0.2), beta.unwrap_or(0.5)),
+        "LeakyRelu" => body.leaky_relu(x, given_or_default(alpha, _::LeakyRelu, "alpha")),
+        "HardSigmoid" => body.hard_sigmoid(
+            x,
+            given_or_default(alpha, _::HardSigmoid, "alpha"),
+            given_or_default(beta, _::HardSigmoid, "beta"),
+        ),
         "Clip" => {
             let raised = body.binary(_::Max, x, &body.constant(alpha.unwrap_or(f32::MIN)));
             body.binary(_::Min, &raised, &body.constant(beta.unwrap_or(f32::MAX)));
@@ -86,6 +90,14 @@ internal fn named_activation(
             return null;
         },
     });
+}
+
+/// `given`, or what `op` defaults its float attribute `name` to.
+fn given_or_default(given: Option<f32>, op: OnnxOp, name: String) -> f32 {
+    if let Some(value) = given {
+        return value;
+    }
+    return default_attr(op, &name, null).unwrap().float().unwrap();
 }
 
 /// Each of these computes the function `Operators.md` defines, or for

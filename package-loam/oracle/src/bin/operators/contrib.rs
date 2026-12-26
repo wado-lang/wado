@@ -28,14 +28,13 @@ fn fused_products(add: &mut impl FnMut(&str, Spec)) {
         "FusedMatMul",
         over("FusedMatMul", vec![batched(), float(&[4, 2])], &[]),
     );
-    add(
-        "FusedMatMulTransposed",
-        over(
-            "FusedMatMul",
-            vec![batched(), float(&[2, 5, 3])],
-            &[("transA", i(1)), ("transB", i(1)), ("alpha", f(0.5))],
-        ),
+    let transposed = over(
+        "FusedMatMul",
+        vec![batched(), float(&[2, 5, 3])],
+        &[("transA", i(1)), ("transB", i(1)), ("alpha", f(0.5))],
     );
+    add("FusedMatMulTransposed", transposed.clone());
+    add("FusedMatMulHalf", over_halves(transposed, &["A", "B"]));
     // Each operand's first axis is moved past its other batches.
     add(
         "FusedMatMulBatches",
@@ -81,25 +80,35 @@ fn fused_products(add: &mut impl FnMut(&str, Spec)) {
             ("activation_alpha", f(0.25)),
         ]),
     );
-    // onnxruntime's CPU runs no `FusedMatMulActivation`.
-    let mut activated = over(
-        "FusedMatMulActivation",
-        vec![batched(), float(&[4, 2])],
-        &[("activation", s("Tanh")), ("alpha", f(0.5))],
-    );
-    activated.oracle = Some(Oracle {
-        nodes: Some(vec![
-            node(
-                "com.microsoft.FusedMatMul",
-                &["A", "B"],
-                &["P"],
-                &[("alpha", f(0.5))],
-            ),
-            node("Tanh", &["P"], &["Y"], &[]),
-        ]),
-        ..Oracle::default()
-    });
-    add("FusedMatMulActivation", activated);
+    let hard_sigmoid = gemm(&[
+        ("activation", s("HardSigmoid")),
+        ("activation_alpha", f(0.1)),
+        ("activation_beta", f(0.25)),
+    ]);
+    add("FusedGemmHardSigmoid", hard_sigmoid.clone());
+    add("FusedGemmHalf", over_halves(hard_sigmoid, &["A", "B", "C"]));
+    // onnxruntime's CPU runs no `FusedMatMulActivation`. An activation given no
+    // parameter takes its operator's defaults.
+    for activation in ["Tanh", "LeakyRelu", "HardSigmoid"] {
+        let mut activated = over(
+            "FusedMatMulActivation",
+            vec![batched(), float(&[4, 2])],
+            &[("activation", s(activation)), ("alpha", f(0.5))],
+        );
+        activated.oracle = Some(Oracle {
+            nodes: Some(vec![
+                node(
+                    "com.microsoft.FusedMatMul",
+                    &["A", "B"],
+                    &["P"],
+                    &[("alpha", f(0.5))],
+                ),
+                node(activation, &["P"], &["Y"], &[]),
+            ]),
+            ..Oracle::default()
+        });
+        add(&format!("FusedMatMul{activation}"), activated);
+    }
 }
 
 fn fused_convolutions(add: &mut impl FnMut(&str, Spec)) {
@@ -128,7 +137,16 @@ fn fused_convolutions(add: &mut impl FnMut(&str, Spec)) {
         }
         add(&format!("FusedConv{name}"), conv(false, &attrs));
     }
-    add("FusedConvSum", conv(true, &[("activation", s("Relu"))]));
+    let sum = conv(true, &[("activation", s("Relu"))]);
+    add("FusedConvSum", sum.clone());
+    add(
+        "FusedConvSumHalf",
+        over_halves(sum.clone(), &["A", "B", "C", "D"]),
+    );
+    let mut unbiased = sum;
+    unbiased.inputs.retain(|(name, _)| name != "C");
+    unbiased.nodes[0].inputs[2].clear();
+    add("FusedConvSumUnbiased", unbiased);
 }
 
 fn triangles(add: &mut impl FnMut(&str, Spec)) {

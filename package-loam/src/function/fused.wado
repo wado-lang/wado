@@ -51,9 +51,10 @@ fn rearranged(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, 
 }
 
 /// `FusedGemm`, "the same as Gemm besides it includes attributes activation".
+/// An integer stays one, for the core `Gemm` to refuse.
 internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    body.computes_in(ElementKind::F32);
+    body.computes_widened(decomposed, 0);
     let product = unfused(decomposed, body, _::Gemm);
     let parameters = named_parameters(decomposed)?;
     let y = activated(decomposed, body, &product, parameters)?;

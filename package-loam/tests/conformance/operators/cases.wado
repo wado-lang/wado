@@ -15856,6 +15856,43 @@ impl OperatorCase for FusedMatMulTransposedCase {
     }
 }
 
+use FusedMatMulHalfGraph from "./FusedMatMulHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedMatMulHalfCase {
+}
+
+impl OperatorCase for FusedMatMulHalfCase {
+    fn oracle() -> String {
+        return #include_str("./FusedMatMulHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedMatMulHalfGraph::Model::new(FusedMatMulHalfGraph::Params::embedded(backend));
+        return Computed::floats(
+            FusedMatMulHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedMatMulHalfGraph::Params::embedded(cpu);
+        let output = FusedMatMulHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use FusedMatMulBatchesGraph from "./FusedMatMulBatches.onnx"
     with {
         type: "onnx",
@@ -16095,18 +16132,18 @@ impl OperatorCase for FusedGemmLeakyReluCase {
     }
 }
 
-use FusedMatMulActivationGraph from "./FusedMatMulActivation.onnx"
+use FusedGemmHardSigmoidGraph from "./FusedGemmHardSigmoid.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct FusedMatMulActivationCase {
+pub struct FusedGemmHardSigmoidCase {
 }
 
-impl OperatorCase for FusedMatMulActivationCase {
+impl OperatorCase for FusedGemmHardSigmoidCase {
     fn oracle() -> String {
-        return #include_str("./FusedMatMulActivation.txt");
+        return #include_str("./FusedGemmHardSigmoid.txt");
     }
 
     fn exact() -> bool {
@@ -16114,8 +16151,125 @@ impl OperatorCase for FusedMatMulActivationCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = FusedMatMulActivationGraph::Model::new(FusedMatMulActivationGraph::Params::embedded(backend));
-        return Computed::floats(FusedMatMulActivationGraph::compute(
+        let mut model = FusedGemmHardSigmoidGraph::Model::new(FusedGemmHardSigmoidGraph::Params::embedded(backend));
+        return Computed::floats(FusedGemmHardSigmoidGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedGemmHardSigmoidGraph::Params::embedded(cpu);
+        let output = FusedGemmHardSigmoidGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FusedGemmHalfGraph from "./FusedGemmHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedGemmHalfCase {
+}
+
+impl OperatorCase for FusedGemmHalfCase {
+    fn oracle() -> String {
+        return #include_str("./FusedGemmHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedGemmHalfGraph::Model::new(FusedGemmHalfGraph::Params::embedded(backend));
+        return Computed::floats(FusedGemmHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedGemmHalfGraph::Params::embedded(cpu);
+        let output = FusedGemmHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FusedMatMulTanhGraph from "./FusedMatMulTanh.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedMatMulTanhCase {
+}
+
+impl OperatorCase for FusedMatMulTanhCase {
+    fn oracle() -> String {
+        return #include_str("./FusedMatMulTanh.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedMatMulTanhGraph::Model::new(FusedMatMulTanhGraph::Params::embedded(backend));
+        return Computed::floats(
+            FusedMatMulTanhGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedMatMulTanhGraph::Params::embedded(cpu);
+        let output = FusedMatMulTanhGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FusedMatMulLeakyReluGraph from "./FusedMatMulLeakyRelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedMatMulLeakyReluCase {
+}
+
+impl OperatorCase for FusedMatMulLeakyReluCase {
+    fn oracle() -> String {
+        return #include_str("./FusedMatMulLeakyRelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedMatMulLeakyReluGraph::Model::new(FusedMatMulLeakyReluGraph::Params::embedded(backend));
+        return Computed::floats(FusedMatMulLeakyReluGraph::compute(
             backend,
             &inputs.floats(0),
             &inputs.floats(1),
@@ -16124,8 +16278,45 @@ impl OperatorCase for FusedMatMulActivationCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = FusedMatMulActivationGraph::Params::embedded(cpu);
-        let output = FusedMatMulActivationGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+        let params = FusedMatMulLeakyReluGraph::Params::embedded(cpu);
+        let output = FusedMatMulLeakyReluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FusedMatMulHardSigmoidGraph from "./FusedMatMulHardSigmoid.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedMatMulHardSigmoidCase {
+}
+
+impl OperatorCase for FusedMatMulHardSigmoidCase {
+    fn oracle() -> String {
+        return #include_str("./FusedMatMulHardSigmoid.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedMatMulHardSigmoidGraph::Model::new(FusedMatMulHardSigmoidGraph::Params::embedded(backend));
+        return Computed::floats(FusedMatMulHardSigmoidGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedMatMulHardSigmoidGraph::Params::embedded(cpu);
+        let output = FusedMatMulHardSigmoidGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
             1,
         )), &params);
         return Computed::floats(cpu.download(&output));
@@ -16420,6 +16611,88 @@ impl OperatorCase for FusedConvSumCase {
             &cpu.upload(&inputs.floats(3)),
             &params,
         );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FusedConvSumHalfGraph from "./FusedConvSumHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedConvSumHalfCase {
+}
+
+impl OperatorCase for FusedConvSumHalfCase {
+    fn oracle() -> String {
+        return #include_str("./FusedConvSumHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedConvSumHalfGraph::Model::new(FusedConvSumHalfGraph::Params::embedded(backend));
+        return Computed::floats(FusedConvSumHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedConvSumHalfGraph::Params::embedded(cpu);
+        let output = FusedConvSumHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FusedConvSumUnbiasedGraph from "./FusedConvSumUnbiased.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FusedConvSumUnbiasedCase {
+}
+
+impl OperatorCase for FusedConvSumUnbiasedCase {
+    fn oracle() -> String {
+        return #include_str("./FusedConvSumUnbiased.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FusedConvSumUnbiasedGraph::Model::new(FusedConvSumUnbiasedGraph::Params::embedded(backend));
+        return Computed::floats(FusedConvSumUnbiasedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FusedConvSumUnbiasedGraph::Params::embedded(cpu);
+        let output = FusedConvSumUnbiasedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

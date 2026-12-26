@@ -812,7 +812,19 @@ test "FusedMatMul transposes its operands' matrices and batches" {
 test "a fused product passes through its activation" {
     agrees_on_cpu::<cases::FusedGemmCase>();
     agrees_on_cpu::<cases::FusedGemmLeakyReluCase>();
-    agrees_on_cpu::<cases::FusedMatMulActivationCase>();
+    agrees_on_cpu::<cases::FusedGemmHardSigmoidCase>();
+    agrees_on_cpu::<cases::FusedMatMulTanhCase>();
+}
+
+test "a fused activation given no parameter takes its operator's defaults" {
+    agrees_on_cpu::<cases::FusedMatMulLeakyReluCase>();
+    agrees_on_cpu::<cases::FusedMatMulHardSigmoidCase>();
+}
+
+test "a fused operator over halves computes in f32 and rounds once" {
+    agrees_on_cpu::<cases::FusedMatMulHalfCase>();
+    agrees_on_cpu::<cases::FusedGemmHalfCase>();
+    agrees_on_cpu::<cases::FusedConvSumHalfCase>();
 }
 
 test "FusedConv adds its fourth operand and passes through its activation" {
@@ -823,6 +835,7 @@ test "FusedConv adds its fourth operand and passes through its activation" {
     agrees_on_cpu::<cases::FusedConvHardSigmoidCase>();
     agrees_on_cpu::<cases::FusedConvClipCase>();
     agrees_on_cpu::<cases::FusedConvSumCase>();
+    agrees_on_cpu::<cases::FusedConvSumUnbiasedCase>();
 }
 
 test "onnxruntime's Trilu keeps the upper triangle by default" {
