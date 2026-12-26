@@ -4,7 +4,7 @@
 // in for, and the call passes the double by.
 use { println, Stdout } from "core:cli";
 
-#[cm("test:dom/dom#event-target", linearity = "unrestricted", repr = "externref", classes = "0..=6")]
+#[cm("test:dom/dom#event-target", linearity = "unrestricted", repr = "externref", classes = "0..=7")]
 resource EventTarget {
     #[cm("test:dom/dom#tag")]
     fn tag(&self) -> String;
@@ -49,6 +49,12 @@ resource Fifth extends EventTarget {
 resource Sixth extends EventTarget {
     #[cm("test:dom/dom#g")]
     fn g(&self) -> String;
+}
+
+#[cm("test:dom/dom#seventh", linearity = "unrestricted", repr = "externref", classes = "7..=7")]
+resource Seventh extends EventTarget {
+    #[cm("test:dom/dom#h")]
+    fn h(&self) -> String;
 }
 
 // `tag` is `EventTarget`'s, which `with Node` holds through the family.
@@ -134,6 +140,52 @@ fn never_called(o: Other) -> String with EventTarget {
     }
 }
 
+// What the callee's own handler answers goes no further, and what it leaves out
+// on any way to the closure does.
+#[allow(dead_code)]
+fn doubled(f: fn() -> String with _) -> String with _ {
+    with EventTarget => &Mock {} do {
+        return call(f);
+    }
+}
+
+#[allow(dead_code)]
+fn doubled_once(f: fn() -> String with _) -> String with _ {
+    return `${doubled(f)}${call(f)}`;
+}
+
+#[allow(dead_code)]
+fn answered_by_the_callee(o: Other) -> String with EventTarget {
+    with Other => &Mock {} do {
+        return doubled(|| o.tag());
+    }
+}
+
+#[allow(dead_code)]
+fn answered_on_one_way(s: Seventh) -> String with EventTarget {
+    with Seventh => &Mock {} do {                         // warns: `EventTarget`
+        return doubled_once(|| s.tag());
+    }
+}
+
+// A callee walking its iterator reaches nothing of a closure it never calls.
+#[allow(dead_code)]
+fn first_beside<I: Iterator<Item = String>>(
+    it: &mut I,
+    _ignored: fn() -> String with _,
+) -> Option<String> with _ {
+    return it.next();
+}
+
+#[allow(dead_code)]
+fn never_called_beside_a_bound(o: Other) -> Option<String> with EventTarget {
+    let names: List<String> = ["a"];
+    let mut iter = names.into_iter();
+    with Other => &Mock {} do {
+        return first_beside(&mut iter, || o.tag());
+    }
+}
+
 struct Tags {
     of: EventTarget,
 }
@@ -156,10 +208,14 @@ fn through_a_bound(of: EventTarget) -> Option<String> with EventTarget {
 }
 
 #[allow(dead_code)]
+fn counted<I: Iterator>(mut it: I) -> i32 with _ {
+    return it.count();
+}
+
+#[allow(dead_code)]
 fn through_a_default_method(of: EventTarget) -> i32 with EventTarget {
-    let mut tags = Tags { of };
     with Sixth => &Mock {} do {                           // warns: `EventTarget`
-        return tags.count();
+        return counted(Tags { of });
     }
 }
 
@@ -216,6 +272,12 @@ impl Sixth for Mock {
     }
 }
 
+impl Seventh for Mock {
+    fn h(&self, this: &Seventh) -> String {
+        resume "h"
+    }
+}
+
 __DATA__
 {
     "stdout": "enclosed\nn:t\nn:t\n",
@@ -224,7 +286,8 @@ __DATA__
         "through the `extends` family of `Third`",
         "through the `extends` family of `Fourth`",
         "through the `extends` family of `Fifth`",
-        "through the `extends` family of `Sixth`"
+        "through the `extends` family of `Sixth`",
+        "through the `extends` family of `Seventh`"
     ],
     "warnings_not_contains": ["family of `Other`", "family of `EventTarget`", "`Node`, `EventTarget`"]
 }

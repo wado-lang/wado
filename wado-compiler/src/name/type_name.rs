@@ -875,6 +875,17 @@ impl FqTypeName {
         self
     }
 
+    /// The same name with its outermost `&` / `&mut` dropped. `None` where it
+    /// stands behind none.
+    #[must_use]
+    pub fn pointee(&self) -> Option<Self> {
+        let (_, reference) = self.reference.split_first()?;
+        Some(Self {
+            reference: reference.to_vec(),
+            ..self.clone()
+        })
+    }
+
     #[must_use]
     pub fn head(&self) -> &TypeHead {
         &self.head
