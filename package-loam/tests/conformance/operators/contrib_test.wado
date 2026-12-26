@@ -119,3 +119,30 @@ test "EngramGate gates a value by how its keys meet its queries" {
     agrees_on_cpu::<cases::EngramGateDefaultEpsilonCase>();
     agrees_on_cpu::<cases::EngramGateHalfCase>();
 }
+
+test "HyperConnectionPreMix sums the streams its mix weighs" {
+    agrees_on_cpu::<cases::PreMixDefaultsCase>();
+    agrees_on_cpu::<cases::PreMixColumnCase>();
+    agrees_on_cpu::<cases::PreMixByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatCase>();
+    agrees_on_cpu::<cases::PreMixFlatByElementCase>();
+    agrees_on_cpu::<cases::PreMixFlatGroupedCase>();
+    agrees_on_cpu::<cases::PreMixHalfCase>();
+}
+
+test "HyperConnectionPostMix adds a block's output to the streams it mixes" {
+    agrees_on_cpu::<cases::PostMixCase>();
+    agrees_on_cpu::<cases::PostMixColumnCase>();
+    agrees_on_cpu::<cases::PostMixFlatCase>();
+    agrees_on_cpu::<cases::PostMixHalfCase>();
+}
+
+test "ExpandDims, onnxruntime's Range and UnfoldTensor lay elements out" {
+    agrees_on_cpu::<cases::ExpandDimsCase>();
+    agrees_on_cpu::<cases::ExpandDimsLastCase>();
+    agrees_on_cpu::<cases::ContribRangeCase>();
+    agrees_on_cpu::<cases::ContribRangeDefaultDeltaCase>();
+    agrees_on_cpu::<cases::ContribRangeBackCase>();
+    agrees_on_cpu::<cases::UnfoldTensorCase>();
+    agrees_on_cpu::<cases::UnfoldTensorStepCase>();
+}

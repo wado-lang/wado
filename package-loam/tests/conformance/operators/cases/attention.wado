@@ -1238,3 +1238,295 @@ impl OperatorCase for RotaryEmbeddingPlacedCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use ContribRotaryGraph from "../ContribRotary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryCase {
+}
+
+impl OperatorCase for ContribRotaryCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryGraph::Model::new(ContribRotaryGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryGraph::Params::embedded(cpu);
+        let output = ContribRotaryGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryStartGraph from "../ContribRotaryStart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryStartCase {
+}
+
+impl OperatorCase for ContribRotaryStartCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryStart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryStartGraph::Model::new(ContribRotaryStartGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryStartGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryStartGraph::Params::embedded(cpu);
+        let output = ContribRotaryStartGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryPackedGraph from "../ContribRotaryPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryPackedCase {
+}
+
+impl OperatorCase for ContribRotaryPackedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryPackedGraph::Model::new(ContribRotaryPackedGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryPackedGraph::Params::embedded(cpu);
+        let output = ContribRotaryPackedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryPackedPartialGraph from "../ContribRotaryPackedPartial.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryPackedPartialCase {
+}
+
+impl OperatorCase for ContribRotaryPackedPartialCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryPackedPartial.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryPackedPartialGraph::Model::new(ContribRotaryPackedPartialGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribRotaryPackedPartialGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryPackedPartialGraph::Params::embedded(cpu);
+        let output = ContribRotaryPackedPartialGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryScaleGraph from "../ContribRotaryScale.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryScaleCase {
+}
+
+impl OperatorCase for ContribRotaryScaleCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryScale.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryScaleGraph::Model::new(ContribRotaryScaleGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryScaleGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryScaleGraph::Params::embedded(cpu);
+        let output = ContribRotaryScaleGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryRaggedGraph from "../ContribRotaryRagged.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryRaggedCase {
+}
+
+impl OperatorCase for ContribRotaryRaggedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryRagged.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryRaggedGraph::Model::new(ContribRotaryRaggedGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryRaggedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryRaggedGraph::Params::embedded(cpu);
+        let output = ContribRotaryRaggedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribRotaryHalfGraph from "../ContribRotaryHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribRotaryHalfCase {
+}
+
+impl OperatorCase for ContribRotaryHalfCase {
+    fn oracle() -> String {
+        return #include_str("../ContribRotaryHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribRotaryHalfGraph::Model::new(ContribRotaryHalfGraph::Params::embedded(backend));
+        return Computed::floats(ContribRotaryHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribRotaryHalfGraph::Params::embedded(cpu);
+        let output = ContribRotaryHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}

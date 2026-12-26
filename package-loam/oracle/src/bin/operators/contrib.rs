@@ -1,10 +1,10 @@
 //! The cases of the operators onnxruntime defines beyond ONNX that are functions
 //! of the core ones.
 
-use loam_oracle::model::Attr;
+use loam_oracle::model::{Attr, INT32, INT64};
 
 use super::{
-    Oracle, Spec, T, f, float, floats, i, int64, ints, node, one, over_halves, s, without,
+    Oracle, Spec, T, f, float, floats, i, int64, integers, ints, node, one, over_halves, s, without,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -13,6 +13,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     fused_products(add);
     fused_convolutions(add);
     triangles(add);
+    layouts(add);
 }
 
 /// One node of `op` over `fed`, named A, B and so on, as many as it is given.
@@ -158,6 +159,50 @@ fn triangles(add: &mut impl FnMut(&str, Spec)) {
             vec![float(&[4, 5]), int64(&[], &[1])],
             &[("upper", i(0))],
         ),
+    );
+}
+
+fn layouts(add: &mut impl FnMut(&str, Spec)) {
+    for (name, axis) in [("ExpandDims", 1), ("ExpandDimsLast", -1)] {
+        add(
+            name,
+            Spec::new(
+                &[("A", float(&[2, 3]))],
+                one("com.microsoft.ExpandDims", &["A", "X"], &[]),
+            )
+            .inits(&[("X", integers(INT32, &[], &[axis]))])
+            .microsoft(),
+        );
+    }
+    let range = |bounds: &[(&str, T)]| {
+        let names: Vec<&str> = bounds.iter().map(|(n, _)| *n).collect();
+        Spec::new(&[], one("com.microsoft.Range", &names, &[]))
+            .inits(bounds)
+            .microsoft()
+    };
+    let whole = |n: i64| int64(&[1], &[n]);
+    add(
+        "ContribRange",
+        range(&[("S", whole(-2)), ("L", whole(3))]).out(INT64),
+    );
+    add(
+        "ContribRangeDefaultDelta",
+        range(&[("S", floats(&[1], &[-0.5])), ("L", floats(&[1], &[2.25]))]),
+    );
+    add(
+        "ContribRangeBack",
+        range(&[
+            ("S", floats(&[], &[2.0])),
+            ("L", floats(&[], &[-1.25])),
+            ("D", floats(&[], &[-0.75])),
+        ]),
+    );
+    let unfolded = |attrs: &[(&str, Attr)]| over("UnfoldTensor", vec![float(&[2, 7, 3])], attrs);
+    let size = ("size", i(3));
+    add("UnfoldTensor", unfolded(std::slice::from_ref(&size)));
+    add(
+        "UnfoldTensorStep",
+        unfolded(&[size, ("dim", i(1)), ("step", i(2))]),
     );
 }
 

@@ -115,9 +115,8 @@ beside the roadmap and holds no item up.
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents. The
    first are the ones onnxruntime's transformer optimizer and its generative
-   models' builder write: `Attention`, `MultiHeadAttention`,
-   `EmbedLayerNormalization` and `RotaryEmbedding` (a rotation of part of each
-   head by `rotary_embedding_dim` and one by position ids among the cases).
+   models' builder write: `Attention`, `MultiHeadAttention` and
+   `EmbedLayerNormalization`.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
