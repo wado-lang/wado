@@ -463,7 +463,7 @@ internal fn quantized_like(
     let target = output_element(decomposed, like, into + 1)?;
     let scale = single(decomposed, body, into)?;
     let quotient = body.binary(_::Div, y, &body.cast(scale));
-    return moved(decomposed, body, &quotient, into + 1, target);
+    return quantized_by(decomposed, body, &quotient, into + 1, target);
 }
 
 /// The product of the two operands `of`, each of bytes with its scale and zero
@@ -508,11 +508,11 @@ fn rescaled(
     let unit = body.binary(_::Mul, &body.cast(scales.0), &body.cast(scales.1));
     let factor = body.binary(_::Div, &unit, &body.cast(scale));
     let y = body.binary(_::Mul, &body.cast(*sums), &factor);
-    return moved(decomposed, body, &y, into + 1, target);
+    return quantized_by(decomposed, body, &y, into + 1, target);
 }
 
 /// `quantized` by operand `zero_point`, a `single` the node may leave out.
-fn moved(
+fn quantized_by(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     y: &String,
