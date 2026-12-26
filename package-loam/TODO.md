@@ -37,9 +37,9 @@ beside the roadmap and holds no item up.
    and every oracle holds Loam to it.
 2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
    and `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. `TopK` and
-   `MaxPool`'s indices are not given yet. Finished when a node of any operator
-   produces each output its definition gives.
+   function of them gives each output its definition names. `MaxPool`'s indices
+   are not given yet. Finished when a node of any operator produces each output
+   its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
@@ -56,7 +56,7 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `Pack` and
+   - Indexing and layout: `NonZero`, `Compress`, `Unique`, `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
      whose length only the run knows, and `CenterCropPad` where a symbolic length
      decides whether it crops or pads. Loam refuses the last three.
@@ -122,6 +122,13 @@ beside the roadmap and holds no item up.
    - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
      find a repeat, and with `append_indices` every one of a query with every
      one of its base, so its memory grows with the product of the two widths.
+   - `DynamicSparseAttention`, only over a `total_sequence_length` the build
+     knows as a number or as the past and the sequence, and without the
+     validation of `committed_length` and `validation_status`. The documentation
+     states no default for `qk_norm_epsilon`, `attention_mode` or
+     `selected_kv_source`, so a node that reads one gives it.
+   - `SparseAttentionIndexer`, only under the policy `qsa`: of `csa` the
+     documentation does not say at which position a compressed entry turns.
    - `PackedMultiHeadAttention`, without a bias beside a packed query.
    - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
      its `dtype` given, and without its `GELU`: the documentation says neither
@@ -188,9 +195,12 @@ beside the roadmap and holds no item up.
    memory, which a graph of Loam has not.
 
    The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
-   `GatedDeltaNetMixer` or `GatedDeltaNetStateReplay`, so the cases judge them
-   by a definition written from the documentation. It does not say what
-   `qk_l2_norm` makes of a head of zeros, which Loam leaves zeros.
+   `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention` or
+   `SparseAttentionIndexer`, so the cases judge them by a definition written
+   from the documentation. It does not say what `qk_l2_norm` makes of a head of
+   zeros, which Loam leaves zeros, nor which row of a buffer
+   `DynamicSparseAttention` starts an entry shorter than the longest at. Loam
+   ends its new rows at the entry's own length, as a `GroupQueryAttention` does.
 
    `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
    read the formats of `docs/PackedWeightFormats.md`, without `IQ1_S`,
@@ -452,8 +462,8 @@ JSON, so its probe has to parse one to report an extent.
 
 ### WebGPU
 
-The WebGPU backend runs `convolution`, `reduce_window`, a running fold and a
-`scatter` that folds on the CPU, each downloading its operands. So does a
+The WebGPU backend runs `convolution`, `reduce_window`, a running fold, a `sort`
+and a `scatter` that folds on the CPU, each downloading its operands. So does a
 kernel over an element type other than a float or `bool`, a product with more
 batch elements or tiles than one dispatch dimension holds, and an elementwise
 kernel, a row kernel or a product whose output outgrows one binding. A model

@@ -3700,3 +3700,86 @@ test "a GatedDeltaNet takes tokens its batch divides" {
     );
     assert axes matches { Ok(_) }, `${axes:?}`;
 }
+
+/// Why a `SparseAttention` of 4 tokens over a cache of 32 is refused: 4 heads of
+/// 8 in the query, 2 in the key.
+fn sparse_attention(attrs: String, layouts: i32, operands: String) -> String {
+    return refused(
+        `g (float[1, 4, 32] Q, float[1, 4, 16] K, float[1, 2, 32, 8] P, float[1, 2, 40, 8] L, float[33, 4] W, int32[${layouts}, 3] R, int32[${layouts}, 2] C) => (float[?, ?, ?] Y) <int32 T = {4}, int32[1] N = {4}> { Y, NK, NV = com.microsoft.SparseAttention <num_heads = 4, kv_num_heads = 2, sparse_block_size = 16, ${attrs}> (${operands}, R, C, T, N, W, W) }`,
+    );
+}
+
+test "a SparseAttention refuses heads, layouts and a cache that do not go together" {
+    let half = sparse_attention("scale = 0.5", 1, "Q, K, \"\", P, P");
+    assert half == "Y = com.microsoft.SparseAttention: is given one of key and value, which go together", half;
+    let layouts = sparse_attention("scale = 0.5", 3, "Q, K, K, P, P");
+    assert layouts == "Y = com.microsoft.SparseAttention: 3 layouts do not divide the 4 heads", layouts;
+    let long = sparse_attention("scale = 0.5", 1, "Q, K, K, L, L");
+    assert long == "Y = com.microsoft.SparseAttention: the 40 keys of the cache must lie in 2 blocks of 16, and it is not", long;
+    let turned = sparse_attention("do_rotary = 1", 1, "Q, Q, K, P, P");
+    assert turned == "Y = com.microsoft.SparseAttention: axis 2 of Q must be 16, and it is not", turned;
+}
+
+/// Why a `DynamicSparseAttention` of 2 tokens after 3 is refused: 2 heads of 8,
+/// which one key head serves.
+fn dynamic_sparse_attention(outputs: String, attrs: String, operands: String, total: i32, more: String) -> String {
+    return refused(
+        `g (float[1, 2, 16] Q, float[1, 2, 8] K, float[1, 1, 3, 8] P, float[8] W, float[9, 2] C, int32[2, 1] I, int32[2] M, int8[1, 1, 3, 8] B) => (float[?, ?, ?] Y) <int32[1] N = {4}, int32 T = {${total}}> { ${outputs} = com.microsoft.DynamicSparseAttention <num_heads = 2, kv_num_heads = 1, ${attrs}> (Q, K, K, ${operands}, I, M, N, T${more}) }`,
+    );
+}
+
+test "a DynamicSparseAttention refuses a mode that does not read its source" {
+    let of = |attrs: String| dynamic_sparse_attention("Y", attrs, "P, P, \"\", \"\"", 5, "");
+    let apart = of("attention_mode = \"selected_only\", selected_kv_source = \"auxiliary\"");
+    assert apart == "Y = com.microsoft.DynamicSparseAttention: attention_mode selected_only does not read the selected_kv_source auxiliary", apart;
+    let local = "attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\"";
+    let bare = of(`${local}, local_window_size = 0`);
+    assert bare == "Y = com.microsoft.DynamicSparseAttention: local_window_size 0 is not positive", bare;
+    let missing = of(`${local}, local_window_size = 2`);
+    assert missing == "Y = com.microsoft.DynamicSparseAttention: is given no operand 5, which it needs", missing;
+}
+
+test "a DynamicSparseAttention refuses operands that do not go together" {
+    let main = "attention_mode = \"selected_only\", selected_kv_source = \"main\"";
+    let of = |attrs: String, past: String, total: i32, more: String| dynamic_sparse_attention(
+        "Y",
+        `${main}, ${attrs}`,
+        `${past}, "", ""`,
+        total,
+        more,
+    );
+    let unit = "scale = 0.5";
+    let total = of(unit, "P, P", 6, "");
+    assert total == "Y = com.microsoft.DynamicSparseAttention: total_sequence_length must be the past and the sequence, and it is not", total;
+    let whole = of(unit, "B, B", 5, "");
+    assert whole == "Y = com.microsoft.DynamicSparseAttention: an int8 cache and its scales go together", whole;
+    let offset = of("do_rotary = 1, rotary_offset = 4", "P, P", 5, ", C, C");
+    assert offset == "Y = com.microsoft.DynamicSparseAttention: rotary_offset 4 is no multiple of 8", offset;
+    let long = of("do_rotary = 1, rotary_offset = 8", "P, P", 5, ", C, C");
+    assert long == "Y = com.microsoft.DynamicSparseAttention: turns 4 elements from 8 of a head of 8", long;
+    let single = of("output_bf16 = 1", "P, P", 5, "");
+    assert single == "Y = com.microsoft.DynamicSparseAttention: output_bf16 rounds the result of a float16 query alone", single;
+    let norm = of(unit, "P, P", 5, ", \"\", \"\", \"\", W");
+    assert norm.contains("qk_norm_epsilon"), norm;
+    let status = dynamic_sparse_attention("Y, K2, V2, S", main, "P, P, \"\", \"\"", 5, "");
+    assert status == "Y = com.microsoft.DynamicSparseAttention: the validation of committed_length and validation_status is not compiled", status;
+}
+
+test "a SparseAttentionIndexer refuses the policy csa, and what only it reads" {
+    let of = |attrs: String, more: String| refused(
+        `g (float[1, 2, 8] Q, float[1, 2, 4] K, float[4] W, float[9, 4] C, float[9, 6] L, float[1, 3, 4] P, int64[1, 4] M) => (int32[?, ?, ?] Y) { Y, N = com.microsoft.SparseAttentionIndexer <compress_ratio = 2, ${attrs}> (Q, K, W, W, ${more}) }`,
+    );
+    let csa = of("policy_mode = \"csa\", index_topk = 2", "C, C, \"\", P");
+    assert csa == "Y = com.microsoft.SparseAttentionIndexer: policy_mode csa is not compiled: its documentation does not say which position turns an entry", csa;
+    let qsa = "policy_mode = \"qsa\", token_budget = 4";
+    let both = of(`${qsa}, index_topk = 2`, "C, C, \"\", P");
+    assert both == "Y = com.microsoft.SparseAttentionIndexer: index_topk is only for policy_mode csa", both;
+    let gate = of(qsa, "C, C, \"\", P, K");
+    assert gate == "Y = com.microsoft.SparseAttentionIndexer: operand K is only for policy_mode csa", gate;
+    let odd = of("policy_mode = \"qsa\", token_budget = 5", "C, C, \"\", P");
+    assert odd == "Y = com.microsoft.SparseAttentionIndexer: compress_ratio 2 does not divide token_budget 5", odd;
+    let wide = of(qsa, "L, L, \"\", P");
+    assert wide == "Y = com.microsoft.SparseAttentionIndexer: turns 6 elements of a head of 4", wide;
+    let short = of(qsa, "C, C, M, P");
+    assert short == "Y = com.microsoft.SparseAttentionIndexer: axis 1 of M must be 5, and it is not", short;
+}
