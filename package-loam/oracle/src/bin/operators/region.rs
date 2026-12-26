@@ -2,7 +2,7 @@
 
 use loam_oracle::model::Attr;
 
-use super::{Spec, T, f, float, floats, i, int64, ints, one, s};
+use super::{Elements, Named, Spec, T, Values, f, float, floats, i, int64, ints, one, s};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     roi_align(add);
@@ -73,4 +73,29 @@ fn max_roi_pool(add: &mut impl FnMut(&str, Spec)) {
             &[("spatial_scale", f(0.5))],
         ),
     );
+    // Each bin's greatest element is its last. onnxruntime divides the 57 rows
+    // into bins in f32, whose rounding carries the last bin past the region.
+    let rising: Vec<f64> = (0..60).map(f64::from).collect();
+    add(
+        "MaxRoiPoolLong",
+        pooled(
+            floats(&[1, 1, 60, 1], &rising),
+            &[7, 1],
+            &[0.0, 0.0, 0.0, 0.0, 56.0],
+            &[],
+        )
+        .exact(last_rows_exact),
+    );
+}
+
+/// The last row of each seventh of a region of 57 rows.
+fn last_rows_exact(_: &Spec, _: &Named) -> Values {
+    Values {
+        dims: vec![1, 1, 7, 1],
+        data: Elements::Float(
+            (1..=7i32)
+                .map(|bin| f64::from((bin * 57 + 6) / 7 - 1))
+                .collect(),
+        ),
+    }
 }
