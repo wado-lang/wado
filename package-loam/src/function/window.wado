@@ -417,10 +417,6 @@ internal fn conv_state_replay(decomposed: &mut Decomposed, body: &mut FunctionBo
         field(6),
         field(7),
     ];
-    let [zero, one] = [
-        body.whole(0),
-        body.whole(1),
-    ];
     // Every element of the result is one of the three allocations' put end to
     // end: of the last, where it is outside the view.
     let every = body.joined([node.inputs[0], node.inputs[1], node.inputs[2]]);
@@ -428,14 +424,9 @@ internal fn conv_state_replay(decomposed: &mut Decomposed, body: &mut FunctionBo
     let held = body.binary(_::Add, &captured, &body.extent(&node.inputs[1], 0));
     let own = body.counted_to(0, &body.unary(_::Shape, &node.inputs[2]));
 
-    let place = body.binary(_::Sub, &own, &destination);
-    let count = body.folded(_::Mul, [batch, channels, history]);
-    let is_replayed = body.binary(
-        _::And,
-        &body.binary(_::LessOrEqual, &zero, &place),
-        &body.binary(_::Less, &place, &count),
-    );
+    let [place, is_replayed] = places_in(body, &node.inputs[2], &destination, [batch, channels, history]);
     // "Zero batch size, history width, or capture capacity is valid."
+    let one = body.whole(1);
     let width = body.node(_::Where, [body.binary(_::Less, &history, &one), one, history], []);
     let row = body.binary(_::Div, &place, &width);
     let channel = body.wrapped(&row, &channels);
@@ -451,6 +442,18 @@ internal fn conv_state_replay(decomposed: &mut Decomposed, body: &mut FunctionBo
     let at = body.node(_::Where, [is_replayed, replayed, body.binary(_::Add, &held, &own)], []);
     body.output(body.binary(_::Gather, &every, &at), &node);
     return Result::Ok(());
+}
+
+/// The place of each element of the list `whole` in a view of the extents `shape`
+/// that starts at `offset`, and whether the view holds it.
+internal fn places_in(body: &mut FunctionBody, whole: &String, offset: &String, shape: List<String>) -> [String, String] {
+    let place = body.binary(_::Sub, &body.counted_to(0, &body.unary(_::Shape, whole)), offset);
+    let is_held = body.binary(
+        _::And,
+        &body.binary(_::LessOrEqual, &body.whole(0), &place),
+        &body.binary(_::Less, &place, &body.folded(_::Mul, shape)),
+    );
+    return [place, is_held];
 }
 
 /// `z` through the `activation` a causal convolution names: "`z / (1 + exp(-z))`

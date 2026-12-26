@@ -187,18 +187,10 @@ fn attention(add: &mut impl FnMut(&str, Spec)) {
     // "Value/state head h uses query and key head floor(h/(H_v/H_kv))."
     for (name, outputs) in [("", ["Y", "F"]), ("State", ["O", "Y"])] {
         let heads = [2, 2, 4];
-        let mut inputs = operands(heads, "PDR");
-        let [mut fed, mut inits] = [Vec::new(), Vec::new()];
-        let mut again = Vec::new();
-        for (n, t) in inputs.drain(..) {
-            if n == "Q" || n == "K" {
-                again.push((n, repeated(&t, 2, 2)));
-                inits.push((n, t));
-            } else {
-                fed.push((n, t));
-            }
-        }
-        let all = [&inits[..], &fed[..]].concat();
+        let all = operands(heads, "PDR");
+        let is_shared = |(n, _): &(&str, T)| "QK".contains(n);
+        let (inits, fed): (Given, Given) = all.iter().cloned().partition(is_shared);
+        let again: Given = inits.iter().map(|(n, t)| (*n, repeated(t, 2, 2))).collect();
         let apart = [("v_num_heads", i(4))];
         let mut case = Spec::new(
             &fed,
