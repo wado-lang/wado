@@ -159,8 +159,8 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
     // until neither shrinks.
     loop {
         let before = lexer.len() + parser.len();
-        parser = reduce(parser, grammar_tree, |p| judge(&lexer, p, &PARSER));
-        lexer = reduce(lexer, grammar_tree, |l| judge(l, &parser, &LEXER));
+        parser = reduce(parser, grammar_tree, &mut |p| judge(&lexer, p, &PARSER));
+        lexer = reduce(lexer, grammar_tree, &mut |l| judge(l, &parser, &LEXER));
         eprintln(`after ${tests} tests: lexer ${lexer.len()} bytes, parser ${parser.len()} bytes`);
         if lexer.len() + parser.len() == before {
             break;

@@ -23,9 +23,18 @@ use crate::name::{
     ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
     TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
     display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
+<<<<<<< HEAD
     mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
     mangle_tuple_type, minted_name, pack_element_name, ref_type_name, template_shape_name,
     type_pack_name,
+||||||| b57ed427c37e
+    mangle_builtin_array_type, mangle_declared, mangle_generic_name, mangle_local_item_name,
+    mangle_tuple_type, minted_name, pack_element_name, ref_type_name, repeated_element,
+    template_shape_name, type_pack_name,
+=======
+    mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
+    pack_element_name, ref_type_name, repeated_element, template_shape_name, type_pack_name,
+>>>>>>> origin/main
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -36,8 +45,8 @@ use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
     ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution, SlotProjections, StructDef,
     TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp, TraitFrame, TraitRef, TupleSlot,
-    TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits, positional_substitution,
-    projection_arguments, range_item, solve_row,
+    TypeArgMap, TypeId, TypeParamId, canonicalize_row, positional_substitution,
+    projection_arguments, range_item, row_fits, solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a
@@ -478,12 +487,10 @@ impl TypeTable {
             // The effect check has run: a row distinguishes nothing any later
             // phase reads.
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects: _,
             } => ResolvedType::Function {
-                is_mut: *is_mut,
                 params: self.erase_types(params),
                 return_type: self.erase_type(*return_type),
                 effects: Vec::new(),
@@ -614,27 +621,6 @@ impl TypeTable {
         let spelling = match kind {
             RefKind::ImmutableReference => ResolvedType::Ref(pointee),
             RefKind::Mut => ResolvedType::MutRef(pointee),
-        };
-        self.intern_map.get(&spelling).copied()
-    }
-
-    /// The `fn mut` type of the `fn` type `ty`, if the table holds it.
-    #[must_use]
-    pub fn find_fn_mut_of(&self, ty: TypeId) -> Option<TypeId> {
-        let ResolvedType::Function {
-            is_mut: false,
-            params,
-            return_type,
-            effects,
-        } = self.get(ty)
-        else {
-            return None;
-        };
-        let spelling = ResolvedType::Function {
-            is_mut: true,
-            params: params.clone(),
-            return_type: *return_type,
-            effects: effects.clone(),
         };
         self.intern_map.get(&spelling).copied()
     }
@@ -900,10 +886,10 @@ impl TypeTable {
     /// The type two branches agree on: [`Self::resource_join`]'s, or for two
     /// function types taking the same parameters and returning the same type,
     /// one each converts to. A return is invariant, so a join there names a
-    /// type neither branch converts to. The join is `fn mut` where either is,
-    /// and has a row covering both: their union where both are solved, an
-    /// effect parameter being one effect, else a fresh variable, which the
-    /// effect check solves from the rows the caller records flowing into it.
+    /// type neither branch converts to. The join has a row covering both: their
+    /// union where both are solved, an effect parameter being one effect, else
+    /// a fresh variable, which the effect check solves from the rows the caller
+    /// records flowing into it.
     pub fn branch_join(&mut self, a: TypeId, b: TypeId) -> Option<TypeId> {
         if a == b {
             return Some(a);
@@ -913,13 +899,11 @@ impl TypeTable {
         }
         let (
             ResolvedType::Function {
-                is_mut: a_mut,
                 params: a_params,
                 return_type: a_return,
                 effects: a_row,
             },
             ResolvedType::Function {
-                is_mut: b_mut,
                 params: b_params,
                 return_type: b_return,
                 effects: b_row,
@@ -946,7 +930,7 @@ impl TypeTable {
             canonicalize_row(&mut union);
             union
         };
-        Some(self.make_function_with_mut(a_mut || b_mut, a_params, a_return, row))
+        Some(self.make_function(a_params, a_return, row))
     }
 
     /// The resource `ty` is a handle to, where it takes no type arguments:
@@ -2661,18 +2645,7 @@ impl TypeTable {
         return_type: TypeId,
         effects: Vec<EffectRef>,
     ) -> TypeId {
-        self.make_function_with_mut(false, params, return_type, effects)
-    }
-
-    pub fn make_function_with_mut(
-        &mut self,
-        is_mut: bool,
-        params: Vec<TypeId>,
-        return_type: TypeId,
-        effects: Vec<EffectRef>,
-    ) -> TypeId {
         self.intern(ResolvedType::Function {
-            is_mut,
             params,
             return_type,
             effects,
@@ -3315,6 +3288,27 @@ impl TypeTable {
             type_id = inner;
         }
         type_id
+    }
+
+    /// Whether any reference layer of `type_id` is a `&mut`.
+    pub fn crosses_mut_ref(&self, mut type_id: TypeId) -> bool {
+        while let Some((kind, inner)) = self.reference(type_id) {
+            if kind == RefKind::Mut {
+                return true;
+            }
+            type_id = inner;
+        }
+        false
+    }
+
+    /// Whether `type_id` is a reference to a function, which may be a closure
+    /// that is lent a variable.
+    pub fn is_lent_function(&self, type_id: TypeId) -> bool {
+        self.is_reference(type_id)
+            && matches!(
+                self.get(self.callable_head(self.peel_refs(type_id))),
+                ResolvedType::Function { .. }
+            )
     }
 
     /// What `type_id` points at through every `&` and `&mut` spelled as one,
@@ -4438,7 +4432,6 @@ impl TypeTable {
             // A row solved while the bodies are walked is the row the type
             // has, so the key is the function type that writes it.
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
@@ -4448,7 +4441,6 @@ impl TypeTable {
             }) =>
             {
                 let solved = ResolvedType::Function {
-                    is_mut: *is_mut,
                     params: params.clone(),
                     return_type: *return_type,
                     effects: self.read_effect_row(effects),
@@ -5108,7 +5100,6 @@ impl TypeTable {
                 }
             }
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
@@ -5121,7 +5112,7 @@ impl TypeTable {
                 {
                     type_id
                 } else {
-                    self.make_function_with_mut(is_mut, new_params, new_return_type, new_effects)
+                    self.make_function(new_params, new_return_type, new_effects)
                 }
             }
             ResolvedType::Tuple(elems) => {
@@ -6339,7 +6330,6 @@ impl TypeTable {
             }
             ResolvedType::Enum { def } => self.head_name(*def, qualified),
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
@@ -6354,7 +6344,6 @@ impl TypeTable {
                         .map(|e| e.display_name(qualified))
                         .collect();
                 name::display_fn_type(
-                    *is_mut,
                     &param_names,
                     &render(*return_type),
                     matches!(self.get(*return_type), ResolvedType::Function { .. }),
@@ -6456,46 +6445,8 @@ impl TypeTable {
     /// name that matches the post-erasure call site, whose `field_ty` is
     /// erased.
     pub fn mangle_type_arg_erased(&self, id: TypeId) -> String {
-        if let Some(held) = self.cell_value(id) {
-            return ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(held));
-        }
-        match self.get(id) {
-            ResolvedType::Newtype { .. } | ResolvedType::Flags { .. } => {
-                self.mangle_type_arg_erased(self.representation_head(id))
-            }
-            ResolvedType::Tuple(elems) => mangle_tuple_type(
-                &elems
-                    .iter()
-                    .map(|t| self.mangle_type_arg_erased(*t))
-                    .collect::<Vec<_>>(),
-            ),
-            ResolvedType::Struct {
-                def: StructDef::Decl(def),
-                type_args,
-            }
-            | ResolvedType::Resource { def, type_args }
-            | ResolvedType::Variant { def, type_args } => {
-                let args: Vec<String> = type_args
-                    .iter()
-                    .map(|t| self.mangle_type_arg_erased(*t))
-                    .collect();
-                let unqualified = mangle_generic_name(&self.decl_mangled_name(*def), &args);
-                mangle_declared(self.def_module(*def), &unqualified)
-            }
-            ResolvedType::Ref(inner) => ref_type_name(
-                RefKind::ImmutableReference,
-                &self.mangle_type_arg_erased(*inner),
-            ),
-            ResolvedType::MutRef(inner) => {
-                ref_type_name(RefKind::Mut, &self.mangle_type_arg_erased(*inner))
-            }
-            ResolvedType::BuiltinArray(elem) => {
-                mangle_builtin_array_type(&self.mangle_type_arg_erased(*elem))
-            }
-            _ => self
-                .fq_type_name_spelled_in(id, RowSpelling::Erased)
-                .to_mangled(),
-        }
+        self.fq_type_name_spelled_in(id, TypeSpelling::Erased)
+            .to_mangled()
     }
 
     /// The base type name without type arguments: the head's own name, so
@@ -6587,7 +6538,6 @@ impl TypeTable {
         name_of: impl Fn(TypeId) -> FqTypeName,
     ) -> FqTypeName {
         let ResolvedType::Function {
-            is_mut,
             params,
             return_type,
             effects,
@@ -6596,7 +6546,6 @@ impl TypeTable {
             panic!("fq_fn_name expects a function type");
         };
         FqTypeName::function(
-            *is_mut,
             params.iter().map(|&p| name_of(p)).collect(),
             name_of(*return_type),
             effects.clone(),
@@ -6658,24 +6607,31 @@ impl TypeTable {
     /// the name stays structured all the way to its consumers.
     #[must_use]
     pub fn fq_type_name(&self, id: TypeId) -> FqTypeName {
-        self.fq_type_name_spelled_in(id, RowSpelling::Full)
+        self.fq_type_name_spelled_in(id, TypeSpelling::Full)
     }
 
     /// [`Self::fq_type_name`] with no effect variable spelled: the name of an
     /// instance whose rows the effect check has yet to solve, which a variable
     /// solved to nothing would otherwise tell apart from the instance it is.
     pub fn fq_type_name_solved(&self, id: TypeId) -> FqTypeName {
-        self.fq_type_name_spelled_in(id, RowSpelling::Solved)
+        self.fq_type_name_spelled_in(id, TypeSpelling::Solved)
     }
 
-    /// [`Self::fq_type_name`], with function types' rows spelled as `rows`
-    /// says.
-    fn fq_type_name_spelled_in(&self, id: TypeId, rows: RowSpelling) -> FqTypeName {
+    /// [`Self::fq_type_name`], with `id` and every type it names spelled as
+    /// `spelling` says.
+    fn fq_type_name_spelled_in(&self, id: TypeId, spelling: TypeSpelling) -> FqTypeName {
+        let name_of = |id: TypeId| self.fq_type_name_spelled_in(id, spelling);
         let args_of = |type_args: &[TypeId]| -> Vec<FqTypeName> {
-            type_args
-                .iter()
-                .map(|t| self.fq_type_name_spelled_in(*t, rows))
-                .collect()
+            type_args.iter().map(|&t| name_of(t)).collect()
+        };
+        let id = match spelling {
+            TypeSpelling::Full | TypeSpelling::Solved => id,
+            TypeSpelling::Erased => {
+                if let Some(held) = self.cell_value(id) {
+                    return name_of(held).with_reference(RefKind::Mut);
+                }
+                self.representation_head(id)
+            }
         };
         // The erased view, unlike [`Self::fq_base_type_name`]: this spelling
         // also names representation-level functions minted after erasure — a
@@ -6718,14 +6674,11 @@ impl TypeTable {
                 }
             }
             ResolvedType::Tuple(elems) => FqTypeName::tuple(args_of(elems)),
-            ResolvedType::BuiltinArray(elem) => FqTypeName::builtin(ARRAY_TYPE_NAME)
-                .with_args(vec![self.fq_type_name_spelled_in(*elem, rows)]),
-            ResolvedType::Ref(inner) => self
-                .fq_type_name_spelled_in(*inner, rows)
-                .with_reference(RefKind::ImmutableReference),
-            ResolvedType::MutRef(inner) => self
-                .fq_type_name_spelled_in(*inner, rows)
-                .with_reference(RefKind::Mut),
+            ResolvedType::BuiltinArray(elem) => {
+                FqTypeName::builtin(ARRAY_TYPE_NAME).with_args(args_of(&[*elem]))
+            }
+            ResolvedType::Ref(inner) => name_of(*inner).with_reference(RefKind::ImmutableReference),
+            ResolvedType::MutRef(inner) => name_of(*inner).with_reference(RefKind::Mut),
             // Structural, so substituting the base reaches it: the base is what
             // a monomorphized call answers, and the projection follows.
             ResolvedType::AssocTypeProjection {
@@ -6744,23 +6697,18 @@ impl TypeTable {
             )
             .with_args(args_of(args)),
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
             } => FqTypeName::function(
-                *is_mut,
-                params
-                    .iter()
-                    .map(|&p| self.fq_type_name_spelled_in(p, rows))
-                    .collect(),
-                self.fq_type_name_spelled_in(*return_type, rows),
-                match rows {
-                    RowSpelling::Full => effects.clone(),
-                    RowSpelling::Solved => {
+                args_of(params),
+                name_of(*return_type),
+                match spelling {
+                    TypeSpelling::Full => effects.clone(),
+                    TypeSpelling::Solved => {
                         effects.iter().filter(|e| !e.is_var()).cloned().collect()
                     }
-                    RowSpelling::Erased => Vec::new(),
+                    TypeSpelling::Erased => Vec::new(),
                 },
             ),
             ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
@@ -7143,23 +7091,20 @@ impl TypeTable {
     /// return types, paired.
     #[must_use]
     pub fn fn_parts_paired(&self, answer: TypeId, bound: TypeId) -> Option<Vec<(TypeId, TypeId)>> {
-        let (_, _, parts) = self.function_shape(answer)?;
-        let (_, _, bound_parts) = self.function_shape(bound)?;
+        let (_, parts) = self.function_shape(answer)?;
+        let (_, bound_parts) = self.function_shape(bound)?;
         (parts.len() == bound_parts.len()).then(|| parts.into_iter().zip(bound_parts).collect())
     }
 
-    /// A function type as [`Self::callable_head`] reads it: whether it is a
-    /// `fn mut`, its row, and its parameter types and then its return type.
-    /// `None` for any other type.
-    fn function_shape(&self, ty: TypeId) -> Option<(bool, Vec<EffectRef>, Vec<TypeId>)> {
+    /// A function type as [`Self::callable_head`] reads it: its row, and its
+    /// parameter types and then its return type. `None` for any other type.
+    fn function_shape(&self, ty: TypeId) -> Option<(Vec<EffectRef>, Vec<TypeId>)> {
         match self.get(self.callable_head(ty)) {
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
             } => Some((
-                *is_mut,
                 self.read_effect_row(effects),
                 params.iter().copied().chain([*return_type]).collect(),
             )),
@@ -7480,25 +7425,21 @@ impl TypeTable {
             }
             (
                 ResolvedType::Function {
-                    is_mut: x_mut,
                     params: x_params,
                     return_type: x_ret,
                     effects: x_effects,
                 },
                 ResolvedType::Function {
-                    is_mut: y_mut,
                     params: y_params,
                     return_type: y_ret,
                     effects: y_effects,
                 },
             ) => Some(
-                x_mut == y_mut
-                    && rows_agree(
-                        &self.read_effect_row(x_effects),
-                        &self.read_effect_row(y_effects),
-                        binders,
-                    )
-                    && all(x_params, y_params)
+                rows_agree(
+                    &self.read_effect_row(x_effects),
+                    &self.read_effect_row(y_effects),
+                    binders,
+                ) && all(x_params, y_params)
                     && all(&[*x_ret], &[*y_ret]),
             ),
             (
@@ -7786,12 +7727,12 @@ impl TypeTable {
         if matches!(self.get(other), ResolvedType::Unknown | ResolvedType::Error) {
             return true;
         }
-        let (Some((bound_mut, bound_row, bound_parts)), Some((other_mut, other_row, other_parts))) =
+        let (Some((bound_row, bound_parts)), Some((other_row, other_parts))) =
             (self.function_shape(bound), self.function_shape(other))
         else {
             return false;
         };
-        let fits = other_is_bound || fn_head_fits((other_mut, &other_row), (bound_mut, &bound_row));
+        let fits = other_is_bound || row_fits(&other_row, &bound_row);
         fits && bound_parts.len() == other_parts.len()
             && bound_parts.into_iter().zip(other_parts).all(|(x, y)| {
                 let projections = Projections::Open(Unanswered::MayMeet);
@@ -8256,16 +8197,15 @@ static NO_ROWS: EffectRows = IndexMap::with_hasher(FxBuildHasher);
 static NO_SUBTERMS: IndexMap<TypeId, TypeId> = IndexMap::with_hasher(FxBuildHasher);
 static NO_RENAMES: IndexMap<TypeParamId, TypeParamId> = IndexMap::with_hasher(FxBuildHasher);
 
-/// Which effects a type's spelling writes in its function types' rows. A row
-/// selects an impl, so instances whose arguments differ only there answer
-/// different names.
+/// What a type's name tells apart. A function type's row selects an impl, so
+/// instances whose arguments differ only there answer different names.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RowSpelling {
-    /// Every effect, variables included.
+enum TypeSpelling {
+    /// Every effect of a row, variables included.
     Full,
-    /// Every effect but a variable.
+    /// Every effect of a row but a variable.
     Solved,
-    /// No effect: a function type as [`TypeTable::erase_type`] leaves it.
+    /// A type as [`TypeTable::erase_type`] leaves it, cells included.
     Erased,
 }
 
@@ -8512,18 +8452,10 @@ mod tests {
         let (e, d) = (effect("E"), effect("D"));
         let f = table.make_type_param(DefId::for_test(0), "F".to_string(), 0);
         let g = table.make_type_param(DefId::for_test(0), "G".to_string(), 1);
-        let f_bound = table.make_function_with_mut(
-            false,
-            vec![],
-            TypeTable::UNIT,
-            vec![EffectRef::Param(e.clone())],
-        );
-        let g_bound = table.make_function_with_mut(
-            false,
-            vec![g],
-            TypeTable::UNIT,
-            vec![EffectRef::Param(d.clone())],
-        );
+        let f_bound =
+            table.make_function(vec![], TypeTable::UNIT, vec![EffectRef::Param(e.clone())]);
+        let g_bound =
+            table.make_function(vec![g], TypeTable::UNIT, vec![EffectRef::Param(d.clone())]);
         for (param, bound) in [(f, f_bound), (g, g_bound)] {
             let id = table.type_param_id(param).expect("a parameter");
             table.bound_by_fn(id, bound);

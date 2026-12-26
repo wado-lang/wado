@@ -1773,8 +1773,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// Whether `type_id` mentions a `fn(...)` / `fn mut(...)` closure type
-    /// anywhere within it, which no Component Model signature can carry.
+    /// Whether `type_id` mentions a `fn(...)` closure type anywhere
+    /// within it, which no Component Model signature can carry.
     pub(super) fn type_contains_closure(&self, type_id: TypeId) -> bool {
         self.first_type_within(type_id, true, &|scope: &Self, t| {
             let tt = scope.tysys.type_table.borrow();
@@ -3072,11 +3072,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let names_world = scope
                 .tysys
                 .resolutions
-                .declared(target.id)
+                .declared(target.world.id)
                 .is_some_and(|def| scope.tysys.resolutions.defs().kind(def) == DefKind::World);
             if !names_world {
                 let _ = scope.emit(TypeError::ExportTargetNotWorld {
-                    world: target.world.clone(),
+                    world: target.world.name.clone(),
                     span: target.span,
                 });
             }

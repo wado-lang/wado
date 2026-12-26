@@ -91,7 +91,7 @@ pub fn token_from<A: AsByteSlice>(alphabet: &A, len: i32) -> String with Random 
 /// draws inside it can share a host call. A draw larger than the block, or than
 /// what a short block held, reaches the host again.
 pub fn with_buffered<T, effect E>(
-    mut body: fn mut() -> T with (Random, E),
+    body: &mut fn() -> T with (Random, E),
     pool_bytes: i32 = POOL_BYTES,
 ) -> T with (Random, E)
     contract pool_bytes > 0
@@ -109,7 +109,7 @@ test {
     assert token_from(&b"0123456789", 6).len() == 6;
 
     // The small draws inside the body can share a host call.
-    with_buffered(|| {
+    with_buffered(&mut || {
         assert bytes(16).len() == 16;
     });
 }

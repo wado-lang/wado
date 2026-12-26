@@ -126,14 +126,14 @@ pub fn decls<K: Hash, T>(
     path: &String,
     source: &String,
     error: Option<String>,
-    walk: fn(fn mut(K, i32, i32), fn mut(), fn mut(i32, T, i32, i32)),
+    walk: &fn(&mut fn(K, i32, i32), &mut fn(), &mut fn(i32, T, i32, i32)),
     grammar: &Grammar<K>,
 ) -> Result<List<Decl>, String> {
     if let Some(error) = error {
         return Err(error);
     }
     let mut nodes = Nodes::<K> {};
-    walk(|kind, _, _| nodes.open(kind), || nodes.close(), |_, _, start, end| nodes.token(start, end));
+    walk(&mut |kind, _, _| nodes.open(kind), &mut || nodes.close(), &mut |_, _, start, end| nodes.token(start, end));
     return Ok(extract(path, source, &nodes, grammar));
 }
 
@@ -149,10 +149,10 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
     let mut tested: List<i32> = [];
     let mut i = 0;
     while i < nodes.kind.len() {
-        leave_closed(nodes, &mut items, i, |n| *n);
-        leave_closed(nodes, &mut owners, i, |o| o.node);
-        leave_closed(nodes, &mut modules, i, |m| m.0);
-        leave_closed(nodes, &mut tested, i, |n| *n);
+        leave_closed(nodes, &mut items, i, &|n| *n);
+        leave_closed(nodes, &mut owners, i, &|o| o.node);
+        leave_closed(nodes, &mut modules, i, &|m| m.0);
+        leave_closed(nodes, &mut tested, i, &|n| *n);
         let Some(role) = grammar.roles.get(nodes.kind[i]) else {
             i += 1;
             continue;
@@ -215,7 +215,7 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
 }
 
 /// Pops the scopes of `stack` whose node closes at or before row `i`.
-fn leave_closed<K, T>(nodes: &Nodes<K>, stack: &mut List<T>, i: i32, node: fn(&T) -> i32) {
+fn leave_closed<K, T>(nodes: &Nodes<K>, stack: &mut List<T>, i: i32, node: &fn(&T) -> i32) {
     while !stack.is_empty() && nodes.close[node(&stack[stack.len() - 1])] <= i {
         stack.pop();
     }
@@ -269,7 +269,7 @@ fn target_names<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String
     let mut out: List<String> = [];
     let mut j = owner + 1;
     while j < nodes.close[owner] {
-        let is_target = nodes.parent[j] == owner && grammar.roles.get(nodes.kind[j]).map(|r| r.target).unwrap_or(false);
+        let is_target = nodes.parent[j] == owner && grammar.roles.get(nodes.kind[j]).map(&|r| r.target).unwrap_or(false);
         if !is_target {
             j += 1;
             continue;

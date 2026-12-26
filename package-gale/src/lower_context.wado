@@ -272,7 +272,7 @@ impl LowerContext {
     /// `rule_overlap::overlap_groups_of` for the rule being lowered.
     pub fn rule_overlap(&mut self, rule: &ParserRule, alt_indices: List<i32>, multi_alt: bool) -> RuleOverlap {
         let meets_gate = |alt: &Alternative| self.alt_meets_gate(alt);
-        return overlap_groups_of(rule, alt_indices, multi_alt, &mut self.analysis, &self.follow, meets_gate);
+        return overlap_groups_of(rule, alt_indices, multi_alt, &mut self.analysis, &self.follow, &meets_gate);
     }
 
     /// Whether the simulator makes the choice among the alternatives
@@ -284,7 +284,7 @@ impl LowerContext {
             return false;
         }
         let meets_gate = |alt: &Alternative| self.alt_meets_gate(alt);
-        let overlap = overlap_groups_of(rule, alt_indices, multi_alt, &mut self.analysis, &self.follow, meets_gate);
+        let overlap = overlap_groups_of(rule, alt_indices, multi_alt, &mut self.analysis, &self.follow, &meets_gate);
         return overlap_ambiguous(rule, &overlap, &mut self.analysis);
     }
 }

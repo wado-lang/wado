@@ -1,49 +1,49 @@
 test "find returns first matching element" {
     let arr: List<i32> = [1, 2, 3, 4, 5];
-    let found = arr.iter_value().find(|x: i32| x % 2 == 0);
+    let found = arr.iter_value().find(&|x: i32| x % 2 == 0);
     assert found matches { Some(v) && v == 2 };
 }
 
 test "find returns null when no match" {
     let arr: List<i32> = [1, 2, 3];
-    let found = arr.iter_value().find(|x: i32| x > 10);
+    let found = arr.iter_value().find(&|x: i32| x > 10);
     assert found matches { null };
 }
 
 test "find on empty array" {
     let arr: List<i32> = [];
-    let found = arr.iter_value().find(|x: i32| x == 1);
+    let found = arr.iter_value().find(&|x: i32| x == 1);
     assert found matches { null };
 }
 
 test "any returns true when predicate matches" {
     let arr: List<i32> = [1, 2, 3, 4, 5];
-    assert arr.iter_value().any(|x: i32| x % 2 == 0);
+    assert arr.iter_value().any(&|x: i32| x % 2 == 0);
 }
 
 test "any returns false when no match" {
     let arr: List<i32> = [1, 2, 3];
-    assert !arr.iter_value().any(|x: i32| x > 10);
+    assert !arr.iter_value().any(&|x: i32| x > 10);
 }
 
 test "any on empty array returns false" {
     let arr: List<i32> = [];
-    assert !arr.iter_value().any(|x: i32| x > 0);
+    assert !arr.iter_value().any(&|x: i32| x > 0);
 }
 
 test "all returns true when all match" {
     let arr: List<i32> = [2, 4, 6, 8];
-    assert arr.iter_value().all(|x: i32| x % 2 == 0);
+    assert arr.iter_value().all(&|x: i32| x % 2 == 0);
 }
 
 test "all returns false when some don't match" {
     let arr: List<i32> = [2, 3, 6, 8];
-    assert !arr.iter_value().all(|x: i32| x % 2 == 0);
+    assert !arr.iter_value().all(&|x: i32| x % 2 == 0);
 }
 
 test "all on empty array returns true" {
     let arr: List<i32> = [];
-    assert arr.iter_value().all(|x: i32| x > 0);
+    assert arr.iter_value().all(&|x: i32| x > 0);
 }
 
 test "last returns last element" {
@@ -82,35 +82,35 @@ test "nth out of bounds returns null" {
 
 test "position returns index of first match" {
     let arr: List<i32> = [10, 20, 30, 40, 50];
-    let pos = arr.iter_value().position(|x: i32| x == 30);
+    let pos = arr.iter_value().position(&|x: i32| x == 30);
     assert pos matches { Some(v) && v == 2 };
 }
 
 test "position returns null when not found" {
     let arr: List<i32> = [10, 20, 30];
-    assert arr.iter_value().position(|x: i32| x == 99) matches { null };
+    assert arr.iter_value().position(&|x: i32| x == 99) matches { null };
 }
 
 test "position on empty array" {
     let arr: List<i32> = [];
-    assert arr.iter_value().position(|x: i32| x == 1) matches { null };
+    assert arr.iter_value().position(&|x: i32| x == 1) matches { null };
 }
 
 test "reduce with addition" {
     let arr: List<i32> = [1, 2, 3, 4, 5];
-    let result = arr.iter_value().reduce(|a: i32, b: i32| a + b);
+    let result = arr.iter_value().reduce(&|a: i32, b: i32| a + b);
     assert result matches { Some(v) && v == 15 };
 }
 
 test "reduce on single element" {
     let arr: List<i32> = [42];
-    let result = arr.iter_value().reduce(|a: i32, b: i32| a + b);
+    let result = arr.iter_value().reduce(&|a: i32, b: i32| a + b);
     assert result matches { Some(v) && v == 42 };
 }
 
 test "reduce on empty array" {
     let arr: List<i32> = [];
-    assert arr.iter_value().reduce(|a: i32, b: i32| a + b) matches { null };
+    assert arr.iter_value().reduce(&|a: i32, b: i32| a + b) matches { null };
 }
 
 test "take first n elements" {
@@ -330,26 +330,26 @@ test "max of strings" {
 
 test "min_by and max_by" {
     let arr: List<i32> = [3, 1, 4, 1, 5];
-    assert arr.iter_value().min_by(|a: &i32, b: &i32| a.cmp(b)) matches { Some(v) && v == 1 };
-    assert arr.iter_value().max_by(|a: &i32, b: &i32| a.cmp(b)) matches { Some(v) && v == 5 };
+    assert arr.iter_value().min_by(&|a: &i32, b: &i32| a.cmp(b)) matches { Some(v) && v == 1 };
+    assert arr.iter_value().max_by(&|a: &i32, b: &i32| a.cmp(b)) matches { Some(v) && v == 5 };
 }
 
 test "min_by and max_by of empty array" {
     let arr: List<i32> = [];
-    assert arr.iter_value().min_by(|a: &i32, b: &i32| a.cmp(b)) matches { null };
-    assert arr.iter_value().max_by(|a: &i32, b: &i32| a.cmp(b)) matches { null };
+    assert arr.iter_value().min_by(&|a: &i32, b: &i32| a.cmp(b)) matches { null };
+    assert arr.iter_value().max_by(&|a: &i32, b: &i32| a.cmp(b)) matches { null };
 }
 
 test "min_by_key and max_by_key" {
     let words: List<String> = ["bb", "a", "ccc"];
-    assert words.iter_value().min_by_key(|w: String| w.len()) matches { Some(v) && v == "a" };
-    assert words.iter_value().max_by_key(|w: String| w.len()) matches { Some(v) && v == "ccc" };
+    assert words.iter_value().min_by_key(&|w: String| w.len()) matches { Some(v) && v == "a" };
+    assert words.iter_value().max_by_key(&|w: String| w.len()) matches { Some(v) && v == "ccc" };
 }
 
 test "min_by_key keeps the first of equal keys, max_by_key the last" {
     let words: List<String> = ["ax", "bx", "cx"];
-    assert words.iter_value().min_by_key(|w: String| w.len()) matches { Some(v) && v == "ax" };
-    assert words.iter_value().max_by_key(|w: String| w.len()) matches { Some(v) && v == "cx" };
+    assert words.iter_value().min_by_key(&|w: String| w.len()) matches { Some(v) && v == "ax" };
+    assert words.iter_value().max_by_key(&|w: String| w.len()) matches { Some(v) && v == "cx" };
 }
 
 test "map doubles elements" {
@@ -406,25 +406,25 @@ test "filter on empty array" {
 
 test "fold sum" {
     let arr: List<i32> = [1, 2, 3, 4, 5];
-    let sum = arr.iter_value().fold(0, |acc: i32, x: i32| acc + x);
+    let sum = arr.iter_value().fold(0, &|acc: i32, x: i32| acc + x);
     assert sum == 15;
 }
 
 test "fold product" {
     let arr: List<i32> = [1, 2, 3, 4, 5];
-    let product = arr.iter_value().fold(1, |acc: i32, x: i32| acc * x);
+    let product = arr.iter_value().fold(1, &|acc: i32, x: i32| acc * x);
     assert product == 120;
 }
 
 test "fold count" {
     let arr: List<i32> = [1, 2, 3, 4, 5];
-    let count = arr.iter_value().fold(0, |acc: i32, _x: i32| acc + 1);
+    let count = arr.iter_value().fold(0, &|acc: i32, _x: i32| acc + 1);
     assert count == 5;
 }
 
 test "fold on empty array" {
     let arr: List<i32> = [];
-    let result = arr.iter_value().fold(42, |acc: i32, x: i32| acc + x);
+    let result = arr.iter_value().fold(42, &|acc: i32, x: i32| acc + x);
     assert result == 42;
 }
 

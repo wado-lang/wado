@@ -476,7 +476,7 @@ impl Monomorphization {
         let tt = flat.type_table.borrow();
         let signature = |params: &[TypeId], returns: TypeId| {
             let params: Vec<String> = params.iter().map(|&param| tt.name(param)).collect();
-            display_fn_type(false, &params, &tt.name(returns), false, &[])
+            display_fn_type(&params, &tt.name(returns), false, &[])
         };
         self.monomorphizer
             .outranked_calls

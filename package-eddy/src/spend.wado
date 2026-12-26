@@ -115,7 +115,7 @@ fn charge_turn(s: &mut Spend, calls: &List<Call>, turn: i32, dollars: f64) {
         s.charge(&"untracked calls", dollars);
         return;
     }
-    let bytes = made.into_iter().fold(0, |sum, c| sum + c.bytes);
+    let bytes = made.into_iter().fold(0, &|sum, c| sum + c.bytes);
     for let c of &made {
         let share = if bytes == 0 { 1.0 / made.len() as f64 } else { c.bytes as f64 / bytes as f64 };
         s.charge(&c.name, dollars * share);
@@ -135,7 +135,7 @@ pub fn spend_report(steps: &List<Spend>) -> String {
         for let [part, dollars] of s.parts.entries() {
             parts.push([*part, *dollars]);
         }
-        parts.sort_by(|a, b| b[1].cmp(&a[1]));
+        parts.sort_by(&|a, b| b[1].cmp(&a[1]));
         let shown: List<String> = parts.into_iter().map(|p| `${p[0]} $${p[1]:.4}`).collect();
         out.push_str(`\n  ${s.reviewer}: $${s.total():.4} in ${s.turns} turns (${shown.join(", ")})`);
     }

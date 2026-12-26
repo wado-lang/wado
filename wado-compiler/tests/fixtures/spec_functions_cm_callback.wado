@@ -6,16 +6,16 @@
 resource Target {
     #[cm("example:demo/target#listen")]
     #[cm_params("self", "listener")]
-    fn listen(&self, listener: fn mut(i32));
+    fn listen(&self, listener: fn(i32));
 }
 
 test {
     let target = mock_target();
-    let mut seen: List<i32> = [];
+    let seen = Shared::new(0);
     with Target => &mut EchoTarget {} do {
-        target.listen(|v| seen.push(v));
+        target.listen(|v| seen.value += v);
     }
-    assert seen == [7];                 // `EchoTarget` calls the listener with 7
+    assert seen.value == 7;             // `EchoTarget` calls the listener with 7
 }
 
 // A handle no host backs: every call on it reaches `EchoTarget`.
@@ -26,9 +26,8 @@ fn mock_target() -> Target {
 struct EchoTarget {}
 
 impl Target for EchoTarget {
-    fn listen(&mut self, this: &Target, listener: fn mut(i32)) {
-        let mut l = listener;
-        l(7);
+    fn listen(&mut self, this: &Target, listener: fn(i32)) {
+        listener(7);
         resume ();
     }
 }

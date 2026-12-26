@@ -253,18 +253,16 @@ pub fn mangle_method_generic(struct_name: &str, type_args: &[String], method_nam
 /// run into what follows it.
 ///
 /// Examples:
-/// - `mangle_fn_type(false, &["i32"], "i32", false, &[])` → `"fn(i32)->i32"`
-/// - `mangle_fn_type(true, &[], "()", false, &["wasi:cli/Stdout".into()])`
-///   → `"fn mut()->()with(wasi:cli/Stdout)"`
+/// - `mangle_fn_type(&["i32"], "i32", false, &[])` → `"fn(i32)->i32"`
+/// - `mangle_fn_type(&[], "()", false, &["wasi:cli/Stdout".into()])`
+///   → `"fn()->()with(wasi:cli/Stdout)"`
 pub fn mangle_fn_type(
-    is_mut: bool,
     params: &[String],
     ret_type: &str,
     return_is_function: bool,
     with_clause: &[String],
 ) -> String {
-    let mut out = String::from(fn_keyword(is_mut));
-    out.push('(');
+    let mut out = String::from("fn(");
     out.push_str(&params.join(","));
     out.push_str(")->");
     if return_is_function {
@@ -288,14 +286,13 @@ fn push_with_clause(out: &mut String, effects: &[String]) {
 
 /// How a function type is spelled from its parts, as [`mangle_fn_type`] and
 /// [`display_fn_type`] take them.
-type FnTypeSpeller = fn(bool, &[String], &str, bool, &[String]) -> String;
+type FnTypeSpeller = fn(&[String], &str, bool, &[String]) -> String;
 
 /// Spell a function type for a diagnostic, as source writes it:
 /// `fn(i32, String) -> bool with (Stdout, Stderr)`. A function-typed return is
 /// parenthesised for the reason [`mangle_fn_type`] gives.
 #[must_use]
 pub fn display_fn_type(
-    is_mut: bool,
     params: &[String],
     ret_type: &str,
     return_is_function: bool,
@@ -311,15 +308,7 @@ pub fn display_fn_type(
         [one] => format!(" with {one}"),
         many => format!(" with ({})", many.join(", ")),
     };
-    format!(
-        "{}({}) -> {ret_type}{clause}",
-        fn_keyword(is_mut),
-        params.join(", ")
-    )
-}
-
-fn fn_keyword(is_mut: bool) -> &'static str {
-    if is_mut { "fn mut" } else { "fn" }
+    format!("fn({}) -> {ret_type}{clause}", params.join(", "))
 }
 
 /// An effect as a [`mangle_fn_type`] `with` member. A concrete one carries its
@@ -340,7 +329,7 @@ fn mangle_effect_ref(effect: &tir::EffectRef) -> String {
 /// it — the receiver a closure value dispatches through.
 #[must_use]
 pub fn is_fn_type_name(name: &str) -> bool {
-    name.starts_with("fn(") || name.starts_with("fn mut(")
+    name.starts_with("fn(")
 }
 
 /// Build an Option type name from inner type name.
@@ -579,7 +568,6 @@ pub enum TypeHead {
     /// it is the shape itself, not an instantiation of one, so no name carries
     /// type arguments beside it.
     Function {
-        is_mut: bool,
         /// The parameters, then the return.
         signature: Vec<FqTypeName>,
         effects: Vec<tir::EffectRef>,
@@ -643,7 +631,7 @@ impl TypeHead {
             | Self::Binder { name, .. } => name,
             Self::Projection(head) => &head.assoc,
             Self::Tuple => TUPLE_TYPE_NAME,
-            Self::Function { is_mut, .. } => fn_keyword(*is_mut),
+            Self::Function { .. } => "fn",
         }
     }
 
@@ -661,7 +649,7 @@ impl TypeHead {
             | Self::Binder { name, .. } => name,
             Self::Projection(head) => &head.assoc,
             Self::Tuple => TUPLE_TYPE_NAME,
-            Self::Function { is_mut, .. } => fn_keyword(*is_mut),
+            Self::Function { .. } => "fn",
         }
     }
 
@@ -826,7 +814,6 @@ impl FqTypeName {
     /// `effects`.
     #[must_use]
     pub fn function(
-        is_mut: bool,
         params: Vec<FqTypeName>,
         ret: FqTypeName,
         mut effects: Vec<tir::EffectRef>,
@@ -836,11 +823,7 @@ impl FqTypeName {
         tir::canonicalize_row(&mut effects);
         let mut signature = params;
         signature.push(ret);
-        Self::of_head_kind(TypeHead::Function {
-            is_mut,
-            signature,
-            effects,
-        })
+        Self::of_head_kind(TypeHead::Function { signature, effects })
     }
 
     /// A builtin shape, spelled bare by every mangler: a primitive, `()`, `!`,
@@ -1152,12 +1135,7 @@ impl FqTypeName {
                     .as_ref()
                     .map(|args| args.iter().map(at).collect()),
             })),
-            TypeHead::Function {
-                is_mut,
-                signature,
-                effects,
-            } => TypeHead::Function {
-                is_mut: *is_mut,
+            TypeHead::Function { signature, effects } => TypeHead::Function {
                 signature: signature.iter().map(at).collect(),
                 effects: effects.clone(),
             },
@@ -1224,12 +1202,7 @@ impl FqTypeName {
         effect: fn(&tir::EffectRef) -> String,
         spell: FnTypeSpeller,
     ) -> Option<String> {
-        let TypeHead::Function {
-            is_mut,
-            signature,
-            effects,
-        } = &self.head
-        else {
+        let TypeHead::Function { signature, effects } = &self.head else {
             return None;
         };
         let (ret, params) = signature
@@ -1238,7 +1211,6 @@ impl FqTypeName {
         let params: Vec<String> = params.iter().map(render).collect();
         let effects: Vec<String> = effects.iter().map(effect).collect();
         Some(spell(
-            *is_mut,
             &params,
             &render(ret),
             matches!(ret.head, TypeHead::Function { .. }) && ret.reference.is_empty(),
@@ -1565,9 +1537,8 @@ mod tests {
 
     #[test]
     fn a_function_type_name_spells_as_its_mangle() {
-        let inner = FqTypeName::function(false, vec![], FqTypeName::builtin("()"), vec![]);
+        let inner = FqTypeName::function(vec![], FqTypeName::builtin("()"), vec![]);
         let f = FqTypeName::function(
-            true,
             vec![FqTypeName::binder("T"), FqTypeName::builtin("i32")],
             inner,
             vec![tir::EffectRef::Param(tir::EffectParam {
@@ -1575,8 +1546,8 @@ mod tests {
                 name: "E".into(),
             })],
         );
-        assert_eq!(f.to_mangled(), "fn mut(T,i32)->(fn()->())with(E)");
-        assert_eq!(f.to_display(), "fn mut(T, i32) -> (fn() -> ()) with E");
+        assert_eq!(f.to_mangled(), "fn(T,i32)->(fn()->())with(E)");
+        assert_eq!(f.to_display(), "fn(T, i32) -> (fn() -> ()) with E");
         assert!(f.mentions_binder());
         assert_eq!(f.head_only(), f);
     }

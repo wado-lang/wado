@@ -34,7 +34,7 @@ use crate::type_table::TypeTable;
 fn is_literal_expr(expr: &Expr) -> bool {
     match expr {
         Expr::Literal(_) | Expr::TupleLiteral(_) => true,
-        Expr::StructLiteral(struct_lit) => struct_lit.name.is_none(),
+        Expr::StructLiteral(struct_lit) => struct_lit.path.is_none(),
         Expr::Unary(unary) => unary.op == UnaryOp::Neg && matches!(&unary.expr, Expr::Literal(_)),
         _ => false,
     }
@@ -220,7 +220,7 @@ impl Evidence {
             }
             Expr::Spread(inner, _) => Self::of(inner),
             Expr::TupleLiteral(tuple) => Self::of_parts(tuple.elements.iter()),
-            Expr::StructLiteral(lit) if lit.name.is_none() => Self::of_parts(
+            Expr::StructLiteral(lit) if lit.path.is_none() => Self::of_parts(
                 (lit.fields.iter().map(|field| &field.value))
                     .chain(lit.spreads.iter().map(|spread| &*spread.expr)),
             ),
@@ -941,7 +941,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let takes_context = match arg {
             Expr::TupleLiteral(_) => true,
             Expr::Closure(_) => hints.reach_closures,
-            Expr::StructLiteral(lit) => lit.name.is_none(),
+            Expr::StructLiteral(lit) => lit.path.is_none(),
             _ => false,
         };
         if !takes_context || hints.vars.is_empty() {
@@ -1358,7 +1358,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A key-value literal whose generic target takes no fields and builds
         // from no pair array here: say what is missing where it is written.
         if let Expr::StructLiteral(struct_lit) = expr
-            && struct_lit.name.is_none()
+            && struct_lit.path.is_none()
             && match self.tysys.type_table.borrow().get(target_type) {
                 ResolvedType::Tuple(_) => true,
                 ResolvedType::Struct {
@@ -1448,7 +1448,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .newtype_representation(target_type)?;
         let takes_base = match expr {
             Expr::StructLiteral(struct_lit) => {
-                struct_lit.name.is_none()
+                struct_lit.path.is_none()
                     && self.implicit_struct_target(Some(base)).is_some()
                     && !self.is_key_value_literal_target(target_type)
             }
@@ -1487,7 +1487,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .newtype_representation(target_type)?;
         let composite = match expr {
-            Expr::StructLiteral(struct_lit) => struct_lit.name.is_none(),
+            Expr::StructLiteral(struct_lit) => struct_lit.path.is_none(),
             Expr::TupleLiteral(_) => true,
             _ => false,
         };
@@ -1541,7 +1541,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Expr::StructLiteral(struct_lit) = expr else {
             return None;
         };
-        if struct_lit.name.is_some() {
+        if struct_lit.path.is_some() {
             return None;
         }
 

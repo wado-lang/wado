@@ -137,7 +137,7 @@ impl MockHost {
         if self.refused_timeout == Option::Some(self.timeouts.len()) {
             return Err(RequestOptionsError::NotSupported);
         }
-        self.timeouts.push(duration.map(|d| d as u64));
+        self.timeouts.push(duration.map(&|d| d as u64));
         return Ok(());
     }
 }
@@ -432,7 +432,7 @@ test "a streamed body is written by the function, whose trailers follow init's" 
                 trailers: [
                     ["x-a", "1"],
                 ],
-            }, |tx| {
+            }, &mut |tx| {
                 let _ = tx.write_raw_all(b"part1,".as_slice());
                 let _ = tx.write_raw_all(b"part2".as_slice());
                 return [
@@ -834,7 +834,7 @@ test "a request body the host failed to take is a transport error" {
 test "a streamed request checks its path before writing" {
     let mut host = MockHost {};
     let failed = with &mut host do {
-        let result = client().request_streaming("no-slash", {}, |_tx| panic("a rejected path writes nothing"));
+        let result = client().request_streaming("no-slash", {}, &mut |_tx| panic("a rejected path writes nothing"));
         let failed = result matches { Err(InvalidUrl(_)) };
         if let Ok(res) = move result {
             builtin::drop(move res);
