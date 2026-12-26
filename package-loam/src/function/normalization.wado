@@ -2,6 +2,7 @@
 
 use { kind_of_number } from "../element.wado";
 use { Node } from "../graph.wado";
+use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
@@ -65,11 +66,17 @@ internal fn instance_normalization(decomposed: &mut Decomposed, body: &mut Funct
     let x = body.cast(given);
     let axes = body.axes_from(2, &given);
     let { centered, inverse, .. } = body.moments(&x, &axes, decomposed.float_attr("epsilon")?);
-    let scale = body.cast(body.per_channel(&node.inputs[1], &given));
-    let shift = body.cast(body.per_channel(&node.inputs[2], &given));
-    let scaled = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &scale);
-    body.output(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &shift), &given), &node);
+    let y = channels_scaled(&node, body, &body.binary(_::Mul, &centered, &inverse));
+    body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
+}
+
+/// `x`, whose axis 1 lists its channels, scaled by operand 1 and shifted by
+/// operand 2, which give one element a channel, in the body's element.
+fn channels_scaled(node: &Node, body: &mut FunctionBody, x: &String) -> String {
+    let scale = body.cast(body.per_channel(&node.inputs[1], x));
+    let shift = body.cast(body.per_channel(&node.inputs[2], x));
+    return body.binary(_::Add, &body.binary(_::Mul, x, &scale), &shift);
 }
 
 /// `GroupNormalization` from opset 21: "the first stage normalizes the elements
@@ -85,21 +92,91 @@ internal fn group_normalization(decomposed: &mut Decomposed, body: &mut Function
         return Result::Err(`${node.site()}: num_groups ${groups} is not positive`);
     }
     computes_in_stash(decomposed, body)?;
-    let grouped = body.shaped(&body.cast(given), [
-        body.extents(&given, 0, Option::Some(1)),
-        body.ints([groups]),
-        body.binary(_::Div, &body.extents(&given, 1, Option::Some(2)), &body.ints([groups])),
-        body.extents(&given, 2, null),
-    ]);
-    let axes = body.axes_from(2, &grouped);
-    let { centered, inverse, .. } = body.moments(&grouped, &axes, decomposed.float_attr("epsilon")?);
-    let normalized = body.shaped(&body.binary(_::Mul, &centered, &inverse), [body.extents(&given, 0, null)]);
+    let normalized = grouped_rows(body, &body.cast(given), groups, decomposed.float_attr("epsilon")?);
     let scaled = body.binary(
         _::Mul,
         &body.binary(_::CastLike, &normalized, &given),
         &body.per_channel(&node.inputs[1], &given),
     );
     body.output(body.binary(_::Add, &scaled, &body.per_channel(&node.inputs[2], &given)), &node);
+    return Result::Ok(());
+}
+
+/// `x` standardized over each of the `groups` its channels, axis 1, are in.
+fn grouped_rows(body: &mut FunctionBody, x: &String, groups: i64, epsilon: f32) -> String {
+    let grouped = body.shaped(x, [
+        body.extents(x, 0, Option::Some(1)),
+        body.ints([groups]),
+        body.binary(_::Div, &body.extents(x, 1, Option::Some(2)), &body.ints([groups])),
+        body.extents(x, 2, null),
+    ]);
+    let axes = body.axes_from(2, &grouped);
+    let { centered, inverse, .. } = body.moments(&grouped, &axes, epsilon);
+    return body.shaped(&body.binary(_::Mul, &centered, &inverse), [body.extents(x, 0, null)]);
+}
+
+/// onnxruntime's `GroupNorm`, "y = gamma * (x - mean) / sqrt(variance +
+/// epsilon) + beta" over each group of channels, and `SkipGroupNorm`, which
+/// normalizes "s = x + skip + bias" and gives it too. Either computes in f32,
+/// its activation included, and rounds once.
+internal fn contrib_group_norm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    let groups = decomposed.int_attr("groups")?;
+    if groups <= 0 {
+        return Result::Err(`${site}: groups ${groups} is not positive`);
+    }
+    let epsilon = decomposed.float_attr("epsilon")?;
+    let activation = decomposed.int_attr("activation")?;
+    if activation != 0 && activation != 1 {
+        return Result::Err(`${site}: activation ${activation} is neither 0 nor 1`);
+    }
+    decomposed.ranked(0, 4)?;
+    let last = decomposed.int_attr("channels_last")? != 0;
+    let channels = if last { 3 } else { 1 };
+    // "1D gamma tensor for normalization with shape (C)", and so of the others.
+    for let index of [1, 2, 4] as List<i32> {
+        if node.has_operand(index) {
+            decomposed.spans(index, 0, [channels])?;
+        }
+    }
+    body.computes_in(ElementKind::F32);
+    let second = |body: &mut FunctionBody, x: &String| if last { body.moved(x, 4, 3, 1) } else { *x };
+    let back = |body: &mut FunctionBody, x: &String| if last { body.moved(x, 4, 1, 3) } else { *x };
+    let mut x = second(body, &body.cast(given));
+    if node.op == OnnxOp::ComMicrosoftSkipGroupNorm {
+        let mut skip = body.cast(node.inputs[3]);
+        let shape = decomposed.extents_of(3)?;
+        if shape.len() == 2 {
+            decomposed.spans(3, 0, [0, channels])?;
+            skip = body.binary(_::Unsqueeze, &skip, &body.ints([2, 3]));
+        } else {
+            // "(N x H x W x C) or (N x 1 x 1 x C) or (N x C)".
+            decomposed.ranked(3, 4)?;
+            let spatial = if last { 1 } else { 2 };
+            let spread = shape[spatial].is_one() && shape[spatial + 1].is_one();
+            for let axis of 0..<4 {
+                if !(spread && spatial <= axis <= spatial + 1) {
+                    decomposed.fitted([3, axis], [0, axis], _::Equal)?;
+                }
+            }
+            skip = second(body, &skip);
+        }
+        x = body.binary(_::Add, &x, &skip);
+        if node.has_operand(4) {
+            x = body.binary(_::Add, &x, &body.cast(body.per_channel(&node.inputs[4], &x)));
+        }
+        if node.has_output(1) {
+            body.output_to(_::CastLike, [back(body, &x), given], node.outputs[1]);
+        }
+        if !node.has_output(0) {
+            return Result::Ok(());
+        }
+    }
+    let line = channels_scaled(&node, body, &grouped_rows(body, &x, groups, epsilon));
+    let y = if activation == 1 { body.silu(&line) } else { line };
+    body.output(body.binary(_::CastLike, &back(body, &y), &given), &node);
     return Result::Ok(());
 }
 

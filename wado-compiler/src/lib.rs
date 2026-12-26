@@ -129,6 +129,7 @@ pub mod unparse;
 pub mod unportable_import;
 pub mod unresolved_types;
 pub mod unused_import;
+pub mod unused_must_use;
 pub mod unused_variable;
 pub mod wasm_module_calls;
 pub mod wir;
@@ -193,6 +194,7 @@ use synthesis::SynthesisError;
 use synthesis::cm_binding::validate_boundary_signatures;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
+use unused_must_use::unused_must_use_diagnostics;
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
 pub use write_check::{WriteError, check_writes};
@@ -941,6 +943,7 @@ pub fn lint_diagnostics(
     out.extend(hex_suffix_lookalike_diagnostics(sem, lints));
     out.extend(binding_free_let_else_diagnostics(sem, lints));
     out.extend(float_literal_pattern_diagnostics(sem, lints));
+    out.extend(unused_must_use_diagnostics(sem, lints));
     // An unused verdict reads the absence of a use, which a partial snapshot
     // cannot tell from one its error left unrecorded.
     if unused && sem.is_complete() {

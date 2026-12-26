@@ -472,7 +472,7 @@ impl Projected {
             let positions = body.positions_along(&self.k.tensor, 2, 3);
             let given = shape[0].poly();
             let mut bounds = body.cast_to(mask, ElementKind::I64);
-            let beside = |body: &mut FunctionBody, one: &String| body.binary(_::Unsqueeze, one, &body.ints([1, 2, 3]));
+            let each_row = |body: &mut FunctionBody, one: &String| body.binary(_::Unsqueeze, one, &body.ints([1, 2, 3]));
             let twice = batch.try_mul(&Poly::constant(2)).ok_or(`${site}: 2 * ${batch} leaves i64`)?;
             if given == twice {
                 // "the exclusive end positions followed by the inclusive start
@@ -488,14 +488,14 @@ impl Projected {
                 return Result::Ok(
                     body.binary(
                         _::And,
-                        &body.binary(_::Less, &positions, &beside(body, &end)),
-                        &body.binary(_::LessOrEqual, &beside(body, &start), &positions),
+                        &body.binary(_::Less, &positions, &each_row(body, &end)),
+                        &body.binary(_::LessOrEqual, &each_row(body, &start), &positions),
                     ),
                 );
             }
             // "value is actual sequence length excluding padding".
             decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-            return Result::Ok(body.binary(_::Less, &positions, &beside(body, &bounds)));
+            return Result::Ok(body.binary(_::Less, &positions, &each_row(body, &bounds)));
         }
         if shape.len() != 2 && shape.len() != 3 {
             return Result::Err(`${site}: a mask of rank ${shape.len()} is not compiled`);

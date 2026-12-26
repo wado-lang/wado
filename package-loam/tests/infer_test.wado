@@ -2485,10 +2485,10 @@ test "an Attention refuses operands of another batch, one of 1 among them" {
 }
 
 test "a RotaryEmbedding refuses a row for another batch or sequence" {
-    let read = |table: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[${table}] C) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C) }`;
-    assert y_axes(read("2, 5, 2")) matches { Ok(_) };
-    assert refused(read("1, 5, 2")) == "Y = RotaryEmbedding: axis 0 of C must be axis 0 of X, and it is not";
-    assert refused(read("2, 1, 2")) == "Y = RotaryEmbedding: axis 1 of C must be axis 2 of X, and it is not";
+    let turned = |table: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[${table}] C) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C) }`;
+    assert y_axes(turned("2, 5, 2")) matches { Ok(_) };
+    assert refused(turned("1, 5, 2")) == "Y = RotaryEmbedding: axis 0 of C must be axis 0 of X, and it is not";
+    assert refused(turned("2, 1, 2")) == "Y = RotaryEmbedding: axis 1 of C must be axis 2 of X, and it is not";
     let placed = |places: String| `<ir_version: 11, opset_import: ["" : 23]> g (float[2, 3, 5, 4] X, float[9, 2] C, int64[${places}] P) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C, P) }`;
     assert y_axes(placed("2, 5")) matches { Ok(_) };
     assert refused(placed("2, 1")) == "Y = RotaryEmbedding: axis 1 of P must be axis 2 of X, and it is not";
@@ -2868,4 +2868,79 @@ test "onnxruntime's CausalConvWithState keeps at most 8 states" {
     assert y_axes(source(8)).unwrap() == "X0=1,Y1=4,Y2=5";
     let over = refused(source(9));
     assert over == "Y = com.microsoft.CausalConvWithState: state_window 9 is not in [0, 8]", over;
+}
+
+test "a fused activation refuses a bias that is not one row" {
+    let fused = |inputs: String, node: String| refused(
+        `g (float[2, 3, 4] X, ${inputs}) => (float[?, ?, ?] Y) { ${node} }`,
+    );
+    let one = fused("float[1] B", "Y = com.microsoft.BiasAdd (X, B, X)");
+    assert one == "Y = com.microsoft.BiasAdd: axis 0 of B must be axis 2 of X, and it is not", one;
+    let skip = fused("float[4] B, float[1, 3, 4] S", "Y = com.microsoft.BiasAdd (X, B, S)");
+    assert skip == "Y = com.microsoft.BiasAdd: axis 0 of S must be axis 0 of X, and it is not", skip;
+    let split = fused("float[1] B", "Y = com.microsoft.BiasSplitGelu (X, B)");
+    assert split == "Y = com.microsoft.BiasSplitGelu: axis 0 of B must be axis 2 of X, and it is not", split;
+    let product = fused("float[4, 2] W, float[1] B", "Y = com.microsoft.GemmFastGelu (X, W, B)");
+    assert product == "Y = com.microsoft.GemmFastGelu: axis 0 of B must be axis 1 of W, and it is not", product;
+}
+
+test "a fused dropout is refused in training, and its packed mask with it" {
+    let dropped = |node: String| refused(
+        `g (float[2, 4] X, float[4] B, bool T) => (float[?, ?] Y) { ${node} }`,
+    );
+    let training = dropped(`Y = com.microsoft.BiasDropout (X, B, "", "", T)`);
+    assert training == "Y = com.microsoft.BiasDropout: training_mode is not known false at build time, and training draws random numbers", training;
+    let mask = dropped("Y, M = com.microsoft.BitmaskDropout (X)");
+    assert mask == "Y = com.microsoft.BitmaskDropout: its mask, which packs bits in a uint32, is not compiled", mask;
+}
+
+test "a BiasSoftmax broadcasts its bias only before its axis" {
+    let biased = |bias: String, inner: i32| refused(
+        `g (float[2, 3, 4, 5] X, float[${bias}] B) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.BiasSoftmax <axis = 3, is_inner_broadcast = ${inner}> (X, B) }`,
+    );
+    let row = biased("4, 1", 0);
+    assert row == "Y = com.microsoft.BiasSoftmax: axis 1 of B must be axis 3 of X, and it is not", row;
+    let outer = biased("2, 5", 0);
+    assert outer == "Y = com.microsoft.BiasSoftmax: axis 0 of B must be axis 2 of X, and it is not", outer;
+}
+
+test "a RouterGateUpProj refuses columns and an activation it cannot split" {
+    let projected = |attrs: String| refused(
+        `g (float[2, 4] X, float[4, 8] W) => (float[?, ?] Y) { R, Y = com.microsoft.RouterGateUpProj <activation_alpha = 1.0, ${attrs}> (X, W) }`,
+    );
+    let odd = projected("router_size = 3");
+    assert odd == "R = com.microsoft.RouterGateUpProj: 8 columns are not 3 of a router and two halves", odd;
+    let relu = projected(`router_size = 2, activation = "relu"`);
+    assert relu == "R = com.microsoft.RouterGateUpProj: activation relu is not swiglu, the only one defined", relu;
+}
+
+test "onnxruntime's GroupNorm refuses a scale or a skip that does not fit" {
+    let normed = |scale: i32, skip: String, attrs: String| refused(
+        `g (float[2, 3, 2, 4] X, float[${scale}] S, float[4] B, float[${skip}] K) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.SkipGroupNorm <epsilon = 0.1, ${attrs}> (X, S, B, K) }`,
+    );
+    let scale = normed(1, "2, 4", "groups = 2, activation = 0");
+    assert scale == "Y = com.microsoft.SkipGroupNorm: axis 0 of S must be axis 3 of X, and it is not", scale;
+    let half = normed(4, "2, 3, 1, 4", "groups = 2, activation = 0");
+    assert half == "Y = com.microsoft.SkipGroupNorm: axis 2 of K must be axis 2 of X, and it is not", half;
+    let batch = normed(4, "1, 4", "groups = 2, activation = 0");
+    assert batch == "Y = com.microsoft.SkipGroupNorm: axis 0 of K must be axis 0 of X, and it is not", batch;
+    let other = normed(4, "2, 4", "groups = 2, activation = 2");
+    assert other == "Y = com.microsoft.SkipGroupNorm: activation 2 is neither 0 nor 1", other;
+}
+
+test "a node that leaves an output out keeps the attributes of it" {
+    let sum = `g (float[2, 3, 2, 4] X, float[4] S, float[4] B, float[2, 4] K) => (float[?, ?, ?, ?] Y) { "", Y = com.microsoft.SkipGroupNorm <epsilon = 0.1, groups = 2, activation = 1> (X, S, B, K) }`;
+    assert y_axes(sum) matches { Ok(_) }, `${y_axes(sum):?}`;
+    let router = `g (float[2, 4] X, float[4, 8] W) => (float[?, ?] Y) { Y, "" = com.microsoft.RouterGateUpProj <router_size = 2, activation_alpha = 1.0, limit = 7.0> (X, W) }`;
+    assert y_axes(router) matches { Ok(_) }, `${y_axes(router):?}`;
+}
+
+test "a BiasSoftmax takes scores the run sizes, and none at all" {
+    let biased = |scores: String, bias: String| y_axes(
+        `g (float[${scores}] X, float[${bias}] B) => (float[?, ?, ?, ?] Y) { Y = com.microsoft.BiasSoftmax <axis = 3, is_inner_broadcast = 0> (X, B) }`,
+    );
+    let sized = biased("N, H, S, T", "S, T");
+    assert sized matches { Ok(_) }, `${sized:?}`;
+    let empty = biased("0, 3, 4, 5", "4, 5");
+    assert empty matches { Ok(_) }, `${empty:?}`;
 }

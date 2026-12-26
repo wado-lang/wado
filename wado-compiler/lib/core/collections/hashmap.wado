@@ -20,6 +20,7 @@ use {
     MapValuesRefIter,
     MapEntriesRefIter,
 } from "core:collections/entries.wado";
+use { MIN_SLOTS, slots_for } from "core:collections/hash_index.wado";
 
 // A `HashMap` keeps its entries in an `EntryLog`, and an open-addressing table
 // of entry indices over them, probed linearly. Each entry also keeps its key's
@@ -27,7 +28,6 @@ use {
 // and rebuilds the table without rehashing a key.
 
 global NO_ENTRY: i32 = -1;
-global MIN_SLOTS: i32 = 8;
 /// A table this many times its entry count is emptied slot by slot: filling
 /// it would cost more than finding each entry's slot.
 global SPARSE_TABLE: i32 = 16;
@@ -154,6 +154,35 @@ impl<K: Hash, V> HashMap<K, V> {
         };
     }
 
+    /// An empty map, hashing under the host's seed, that takes `capacity`
+    /// entries without growing.
+    pub fn with_capacity(capacity: i32) -> HashMap<K, V>
+        contract capacity >= 0
+    {
+        let mut map = HashMap::<K, V>::new();
+        map.reserve(capacity);
+        return map;
+    }
+
+    /// Reserves capacity for at least `additional` more entries.
+    pub fn reserve(&mut self, additional: i32)
+        contract additional >= 0
+    {
+        if additional == 0 {
+            return;
+        }
+        // A new entry goes after the dead ones too.
+        let entries = self.log.count + additional;
+        let slots = slots_for(entries);
+        if slots > self.table.len() {
+            self.rebuild_table(slots);
+        }
+        self.log.reserve(entries);
+        if entries > self.fps.len() {
+            self.resize_fps(i32::max(entries, self.fps.len() * 2));
+        }
+    }
+
     /// Returns the number of key-value pairs in the map.
     #[compiler_item("hash_map_len")]
     pub fn len(&self) -> i32 {
@@ -236,12 +265,17 @@ impl<K: Hash, V> HashMap<K, V> {
             self.table[-1 - s] = e;
         }
         if e == self.fps.len() {
-            let mut fps = Array::<i32>::new(i32::max(4, e * 2));
-            fps.copy_from(0, &self.fps, 0, e);
-            self.fps = fps;
+            self.resize_fps(i32::max(4, e * 2));
         }
         self.fps[e] = fp;
         return -1;
+    }
+
+    /// Room for `cap` fingerprints, those of the entries there are kept.
+    fn resize_fps(&mut self, cap: i32) {
+        let mut fps = Array::<i32>::new(cap);
+        fps.copy_from(0, &self.fps, 0, self.log.count);
+        self.fps = fps;
     }
 
     /// A table of `slots`, a power of two, over the live entries. A dead entry
@@ -416,19 +450,13 @@ impl<K: Hash, V> HashMap<K, V> {
     pub fn shrink_to_fit(&mut self) {
         let size = self.log.size;
         self.compact_entries();
-        let mut fps = Array::<i32>::new(size);
-        fps.copy_from(0, &self.fps, 0, size);
-        self.fps = fps;
+        self.resize_fps(size);
         if size == 0 {
             self.table = Array::new(0);
             self.shift = 32;
             return;
         }
-        let mut slots = MIN_SLOTS;
-        while slots < size * 2 {
-            slots *= 2;
-        }
-        self.rebuild_table(slots);
+        self.rebuild_table(slots_for(size));
     }
 }
 
@@ -554,6 +582,21 @@ impl<T: Hash> HashSet<T> {
     /// An empty set hashing with `seed`.
     pub fn with_seed(seed: HashSeed) -> HashSet<T> {
         return HashSet { inner: HashMap::with_seed(seed) };
+    }
+
+    /// An empty set, hashing under the host's seed, that takes `capacity`
+    /// elements without growing.
+    pub fn with_capacity(capacity: i32) -> HashSet<T>
+        contract capacity >= 0
+    {
+        return HashSet { inner: HashMap::with_capacity(capacity) };
+    }
+
+    /// Reserves capacity for at least `additional` more elements.
+    pub fn reserve(&mut self, additional: i32)
+        contract additional >= 0
+    {
+        self.inner.reserve(additional);
     }
 
     /// Returns the number of elements in the set.

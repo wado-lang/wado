@@ -31,6 +31,15 @@ use {
 } from "./function/elementwise.wado";
 use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
 use {
+    bias_add,
+    bias_softmax,
+    bias_split_gelu,
+    contrib_swiglu,
+    fused_dropout,
+    gemm_fast_gelu,
+    router_gate_up_proj,
+} from "./function/fused_activation.wado";
+use {
     attention_residual,
     branchwise_rms_norm,
     engram_gate,
@@ -78,6 +87,7 @@ use {
 use { likelihood_loss } from "./function/loss.wado";
 use {
     batch_normalization,
+    contrib_group_norm,
     embed_layer_normalization,
     group_normalization,
     instance_normalization,
@@ -391,6 +401,17 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftDecoderMaskedMultiHeadAttention, needed: 1, stretched: [], write: decoder_attention },
     // Its second operand is optional, and a source follows it.
     Function { op: _::ComMicrosoftAttentionResidual, needed: 1, stretched: [], write: attention_residual },
+    Function { op: _::ComMicrosoftBiasAdd, needed: 3, stretched: [], write: bias_add },
+    Function { op: _::ComMicrosoftBiasDropout, needed: 2, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBitmaskBiasDropout, needed: 2, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBitmaskDropout, needed: 1, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBiasSoftmax, needed: 2, stretched: [], write: bias_softmax },
+    Function { op: _::ComMicrosoftBiasSplitGelu, needed: 2, stretched: [], write: bias_split_gelu },
+    Function { op: _::ComMicrosoftGemmFastGelu, needed: 2, stretched: [], write: gemm_fast_gelu },
+    Function { op: _::ComMicrosoftSwiGLU, needed: 1, stretched: [], write: contrib_swiglu },
+    Function { op: _::ComMicrosoftRouterGateUpProj, needed: 2, stretched: [], write: router_gate_up_proj },
+    Function { op: _::ComMicrosoftGroupNorm, needed: 3, stretched: [], write: contrib_group_norm },
+    Function { op: _::ComMicrosoftSkipGroupNorm, needed: 4, stretched: [], write: contrib_group_norm },
     Function { op: _::ComMicrosoftGemmaRotaryEmbedding, needed: 5, stretched: [], write: gemma_rotary_embedding },
     Function {
         op: _::ComMicrosoftGatedRelativePositionBias,

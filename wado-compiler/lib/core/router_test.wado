@@ -702,7 +702,7 @@ fn match_get(
 ) -> Option<&RouteMatch<i32>> with (Fields, Request, Future, FutureWritable) {
     let [trailers, end] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [req, _] = Request::new(Headers::new(), null, move trailers, null);
-    req.set_path_with_query(path);
+    req.set_path_with_query(path).unwrap();
     let matched = r.match_request(&req);
     builtin::drop(move req);
     (move end).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
