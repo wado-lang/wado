@@ -68,6 +68,21 @@ impl Decomposed {
         return self.extents[index].ok_or(`${self.node.site()}: operand ${input} has no shape the build knows`);
     }
 
+    /// How many elements operand `index` holds along `axes`, all of its other
+    /// axes at one place.
+    internal fn elements_along(&self, index: i32, axes: RangeExclusive<i32>) -> Result<Poly, String> {
+        let shape = self.extents_of(index)?;
+        let mut count = Poly::constant(1);
+        for let axis of axes {
+            count = count
+                .try_mul(&shape[axis].poly())
+                .ok_or(
+                    `${self.node.site()}: axes ${axes.start} to ${axes.end} of ${self.node.inputs[index]} hold more elements than i64`,
+                )?;
+        }
+        return Result::Ok(count);
+    }
+
     /// Refused where operand `index` is not of rank `needed`.
     internal fn ranked(&self, index: i32, needed: i32) -> Result<(), String> {
         let rank = self.extents_of(index)?.len();

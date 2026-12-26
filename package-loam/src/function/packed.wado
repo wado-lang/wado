@@ -198,13 +198,9 @@ fn unpadded(
         decomposed.required(index)?;
     }
     decomposed.ranked(at, 2)?;
-    let padded = decomposed.extents_of(at)?;
+    let sequence = decomposed.extents_of(at)?[1].poly();
     let tokens = decomposed.extents_of(0)?[0].poly();
-    let [batch, sequence] = [
-        padded[0].poly(),
-        padded[1].poly(),
-    ];
-    let places = batch.try_mul(&sequence).ok_or(`${site}: ${batch} * ${sequence} leaves i64`)?;
+    let places = decomposed.elements_along(at, 0..<2)?;
     decomposed.at_most(&tokens, &places, `${tokens} tokens must fit in ${places} places`)?;
     let requests = Requests::of(decomposed, body, at + 1)?;
     decomposed.extent_is([at, 0], &requests.count)?;

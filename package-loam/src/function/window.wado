@@ -208,17 +208,9 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
         return Result::Err(`${site}: ${given} has rank ${rank}, which holds no batch of sequences of channels`);
     }
     let causal = Causal::of(decomposed, true)?;
-    let shape = decomposed.extents_of(0)?;
     if last {
         // "channels = d_1 * ... * d_n".
-        let mut channels = Poly::constant(1);
-        for let extent of shape.into_iter().skip(2) {
-            channels = channels
-                .try_mul(&extent.poly())
-                .ok_or(
-                    `${site}: the channels of ${given} leave i64`,
-                )?;
-        }
+        let channels = decomposed.elements_along(0, 2..<rank)?;
         if channels != Poly::constant(causal.channels) {
             return Result::Err(`${site}: ${given} has ${channels} channels, and the weight ${causal.channels}`);
         }

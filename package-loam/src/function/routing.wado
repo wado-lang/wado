@@ -22,11 +22,7 @@ internal fn moe(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
 
     let last = decomposed.last_axis(0)?;
     decomposed.ranked(1, 2)?;
-    let mut tokens = Poly::constant(1);
-    for let extent of decomposed.extents_of(0)?.into_iter().take(last) {
-        tokens = tokens.try_mul(&extent.poly()).ok_or(`${site}: the tokens of ${given} leave i64`)?;
-    }
-    decomposed.extent_is([1, 0], &tokens)?;
+    decomposed.extent_is([1, 0], &decomposed.elements_along(0, 0..<last)?)?;
     decomposed.at_most(
         &Poly::constant(picked),
         &decomposed.extents_of(1)?[1].poly(),
