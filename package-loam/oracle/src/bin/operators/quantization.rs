@@ -329,7 +329,8 @@ fn ranged(add: &mut impl FnMut(&str, Spec)) {
         )
         .out(out)
     };
-    let x = floats(&[2, 3], &[0.0, 2.0, -3.0, -2.5, 1.34, 0.5]);
+    // No quotient is near a tie, which WGSL's division may land on either side of.
+    let x = floats(&[2, 3], &[0.0, 2.0, -3.0, -2.4, 1.34, 0.6]);
     add("DynamicQuantizeLinear", run(x.clone(), 0));
     add("DynamicQuantizeLinearScale", run(x.clone(), 1));
     add("DynamicQuantizeLinearZeroPoint", run(x, 2));
