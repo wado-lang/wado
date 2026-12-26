@@ -23,6 +23,7 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
+use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
 use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
     gather_elements,
@@ -152,6 +153,12 @@ global FUNCTIONS: List<Function> = [
         write: gelu,
     },
     Function { op: _::ComMicrosoftQuickGelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::ComMicrosoftFusedMatMul, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftTransposeMatMul, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftFusedMatMulActivation, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftFusedGemm, needed: 2, stretched: [], write: fused_gemm },
+    Function { op: _::ComMicrosoftFusedConv, needed: 2, stretched: [], write: fused_conv },
+    Function { op: _::ComMicrosoftTrilu, needed: 1, stretched: [], write: trilu },
     Function { op: _::Max, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Clip, needed: 1, stretched: [], write: clip },

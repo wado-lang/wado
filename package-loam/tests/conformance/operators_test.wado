@@ -800,6 +800,36 @@ test "QuickGelu is a sigmoid gate, of an alpha of 1.702 by default" {
     agrees_on_cpu::<cases::QuickGeluDefaultAlphaCase>();
 }
 
+test "FusedMatMul transposes its operands' matrices and batches" {
+    agrees_on_cpu::<cases::FusedMatMulCase>();
+    agrees_on_cpu::<cases::FusedMatMulTransposedCase>();
+    agrees_on_cpu::<cases::FusedMatMulBatchesCase>();
+    agrees_on_cpu::<cases::FusedMatMulBatchesTransposedCase>();
+    agrees_on_cpu::<cases::TransposeMatMulCase>();
+    agrees_on_cpu::<cases::TransposeMatMulDefaultsCase>();
+}
+
+test "a fused product passes through its activation" {
+    agrees_on_cpu::<cases::FusedGemmCase>();
+    agrees_on_cpu::<cases::FusedGemmLeakyReluCase>();
+    agrees_on_cpu::<cases::FusedMatMulActivationCase>();
+}
+
+test "FusedConv adds its fourth operand and passes through its activation" {
+    agrees_on_cpu::<cases::FusedConvCase>();
+    agrees_on_cpu::<cases::FusedConvReluCase>();
+    agrees_on_cpu::<cases::FusedConvSigmoidCase>();
+    agrees_on_cpu::<cases::FusedConvLeakyReluCase>();
+    agrees_on_cpu::<cases::FusedConvHardSigmoidCase>();
+    agrees_on_cpu::<cases::FusedConvClipCase>();
+    agrees_on_cpu::<cases::FusedConvSumCase>();
+}
+
+test "onnxruntime's Trilu keeps the upper triangle by default" {
+    agrees_on_cpu::<cases::ContribTriluCase>();
+    agrees_on_cpu::<cases::ContribTriluLowerCase>();
+}
+
 test "Gelu approximated by tanh" {
     agrees_on_cpu::<cases::GeluTanhCase>();
 }

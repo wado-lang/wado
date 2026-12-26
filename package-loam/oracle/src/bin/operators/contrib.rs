@@ -3,18 +3,148 @@
 
 use loam_oracle::model::Attr;
 
-use super::{Spec, T, f, float, floats, node, one, over_halves, without};
+use super::{
+    Oracle, Spec, T, f, float, floats, i, int64, ints, node, one, over_halves, s, without,
+};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     gelus(add);
     skip_layer_norms(add);
+    fused_products(add);
+    fused_convolutions(add);
+    triangles(add);
+}
+
+/// One node of `op` over `fed`, named A, B and so on, as many as it is given.
+fn over(op: &str, fed: Vec<T>, attrs: &[(&str, Attr)]) -> Spec {
+    let names = &["A", "B", "C", "D"][..fed.len()];
+    let inputs: Vec<(&str, T)> = names.iter().copied().zip(fed).collect();
+    Spec::new(&inputs, one(&format!("com.microsoft.{op}"), names, attrs)).microsoft()
+}
+
+fn fused_products(add: &mut impl FnMut(&str, Spec)) {
+    let batched = || float(&[2, 3, 4]);
+    add(
+        "FusedMatMul",
+        over("FusedMatMul", vec![batched(), float(&[4, 2])], &[]),
+    );
+    add(
+        "FusedMatMulTransposed",
+        over(
+            "FusedMatMul",
+            vec![batched(), float(&[2, 5, 3])],
+            &[("transA", i(1)), ("transB", i(1)), ("alpha", f(0.5))],
+        ),
+    );
+    // Each operand's first axis is moved past its other batches.
+    add(
+        "FusedMatMulBatches",
+        over(
+            "FusedMatMul",
+            vec![float(&[3, 2, 5, 4]), float(&[4, 2, 5, 6])],
+            &[("transBatchA", i(1)), ("transBatchB", i(1))],
+        ),
+    );
+    add(
+        "FusedMatMulBatchesTransposed",
+        over(
+            "FusedMatMul",
+            vec![float(&[4, 2, 5, 3]), float(&[2, 5, 4, 6])],
+            &[("transBatchA", i(1)), ("transA", i(1))],
+        ),
+    );
+    add(
+        "TransposeMatMul",
+        over(
+            "TransposeMatMul",
+            vec![batched(), float(&[2, 5, 4])],
+            &[("transB", i(1)), ("alpha", f(-2.0))],
+        ),
+    );
+    add(
+        "TransposeMatMulDefaults",
+        over("TransposeMatMul", vec![batched(), float(&[4])], &[]),
+    );
+
+    let gemm = |attrs: &[(&str, Attr)]| {
+        over(
+            "FusedGemm",
+            vec![float(&[3, 4]), float(&[2, 4]), float(&[2])],
+            &[&[("transB", i(1)), ("alpha", f(0.5))], attrs].concat(),
+        )
+    };
+    add("FusedGemm", gemm(&[("activation", s("Relu"))]));
+    add(
+        "FusedGemmLeakyRelu",
+        gemm(&[
+            ("activation", s("LeakyRelu")),
+            ("activation_alpha", f(0.25)),
+        ]),
+    );
+    // onnxruntime's CPU runs no `FusedMatMulActivation`.
+    let mut activated = over(
+        "FusedMatMulActivation",
+        vec![batched(), float(&[4, 2])],
+        &[("activation", s("Tanh")), ("alpha", f(0.5))],
+    );
+    activated.oracle = Some(Oracle {
+        nodes: Some(vec![
+            node(
+                "com.microsoft.FusedMatMul",
+                &["A", "B"],
+                &["P"],
+                &[("alpha", f(0.5))],
+            ),
+            node("Tanh", &["P"], &["Y"], &[]),
+        ]),
+        ..Oracle::default()
+    });
+    add("FusedMatMulActivation", activated);
+}
+
+fn fused_convolutions(add: &mut impl FnMut(&str, Spec)) {
+    let conv = |sum: bool, attrs: &[(&str, Attr)]| {
+        let mut fed = vec![float(&[1, 2, 5, 4]), float(&[3, 2, 3, 3]), float(&[3])];
+        if sum {
+            fed.push(float(&[1, 3, 5, 4]));
+        }
+        over(
+            "FusedConv",
+            fed,
+            &[&[("pads", ints(&[1, 1, 1, 1]))], attrs].concat(),
+        )
+    };
+    add("FusedConv", conv(false, &[]));
+    for (name, activation, parameters) in [
+        ("Relu", "Relu", vec![]),
+        ("Sigmoid", "Sigmoid", vec![]),
+        ("LeakyRelu", "LeakyRelu", vec![0.25]),
+        ("HardSigmoid", "HardSigmoid", vec![0.1, 0.25]),
+        ("Clip", "Clip", vec![-1.0, 2.0]),
+    ] {
+        let mut attrs = vec![("activation", s(activation))];
+        if !parameters.is_empty() {
+            attrs.push(("activation_params", Attr::Floats(parameters)));
+        }
+        add(&format!("FusedConv{name}"), conv(false, &attrs));
+    }
+    add("FusedConvSum", conv(true, &[("activation", s("Relu"))]));
+}
+
+fn triangles(add: &mut impl FnMut(&str, Spec)) {
+    add("ContribTrilu", over("Trilu", vec![float(&[2, 4, 3])], &[]));
+    add(
+        "ContribTriluLower",
+        over(
+            "Trilu",
+            vec![float(&[4, 5]), int64(&[], &[1])],
+            &[("upper", i(0))],
+        ),
+    );
 }
 
 fn gelus(add: &mut impl FnMut(&str, Spec)) {
-    let of = |op: &str, attrs: &[(&str, Attr)], x: T| {
-        let nodes = one(&format!("com.microsoft.{op}"), &["A"], attrs);
-        Spec::new(&[("A", x)], nodes).microsoft()
-    };
+    let of = |op: &str, attrs: &[(&str, Attr)], x: T| over(op, vec![x], attrs);
     let biased = |op: &str| {
         let nodes = one(&format!("com.microsoft.{op}"), &["A", "B"], &[]);
         Spec::new(&[("A", float(&[2, 3]))], nodes)
