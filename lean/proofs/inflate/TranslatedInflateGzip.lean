@@ -1477,7 +1477,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
               have hE := ended_of (z := z) (z' := { skip Z2 8 with part := .End }) hs1 hs2 hs4 hs5 hs6 hs7 rfl
                 (by rw [hZ, hz']; rfl) (O := outWith (withWin o o.window) bytes' (s + out.size)) hout2
               refine ⟨out, (pos + 7) / 8 + 8, _, bytes', o.window, _, _, _, _, ?_, ?_, hs', hE.trans (by rw [hst3]),
-                base_pos _ _ _ hB', rfl, rfl, ?_, OutG.imp hO fun h => kept_pos _ st0.«end» _ _ h⟩
+                base_pos _ _ _ hB', rfl, rfl, ?_, OutG.imp hO fun h => kept_pos _ st0.«end» _ _ h, fun _ => rfl⟩
               · simp only [specFmt, decodeAt, hspec, u32le_ok data _ (show (pos + 7) / 8 + 4 ≤ data.size by omega),
                   u32le_ok data _ h8, bind, Except.bind, hc3', hs3'', Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
               · have hn3 : (skip Z2 8).state.next = Int32.ofNat ((pos + 7) / 8 + 8) := by rw [hst3]
