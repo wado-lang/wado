@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798244135467,
+  "lastUpdate": 1798247602125,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101125,6 +101125,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b06b694cdd45dc6a7041a7aa4a537def4deb1906"
         },
         "date": 1798244134533,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ffaecca87422f565035bf20184f97851befc3eaa",
+          "message": "Merge pull request #3261 from wado-lang/gfx/intelligent-albattani-trldge\n\nfix(ci): keep the nightly EMI and Lean runs out of the working day",
+          "timestamp": "2026-12-26T09:51:08+09:00",
+          "tree_id": "4224341c1f6694b965467308872d46ea7074f727",
+          "url": "https://github.com/wado-lang/wado/commit/ffaecca87422f565035bf20184f97851befc3eaa"
+        },
+        "date": 1798247600888,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
