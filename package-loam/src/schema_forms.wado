@@ -7686,9 +7686,9 @@ pub global FORMS: List<OperatorForm> = [
         op: OnnxOp::ComMicrosoftQGemm,
         since: 1,
         attributes: [
-            AttributeForm { name: "alpha", kind: AttributeKind::Float },
-            AttributeForm { name: "transA", kind: AttributeKind::Int },
-            AttributeForm { name: "transB", kind: AttributeKind::Int },
+            AttributeForm { name: "alpha", kind: AttributeKind::Float, default: Option::Some(["1.0"]) },
+            AttributeForm { name: "transA", kind: AttributeKind::Int, default: Option::Some(["0"]) },
+            AttributeForm { name: "transB", kind: AttributeKind::Int, default: Option::Some(["0"]) },
         ],
         inputs: [6, 9],
         outputs: [1, 1],
@@ -7728,7 +7728,7 @@ pub global FORMS: List<OperatorForm> = [
         since: 1,
         attributes: [
             AttributeForm { name: "auto_pad", kind: AttributeKind::String },
-            AttributeForm { name: "channels_last", kind: AttributeKind::Int },
+            AttributeForm { name: "channels_last", kind: AttributeKind::Int, default: Option::Some(["0"]) },
             AttributeForm { name: "dilations", kind: AttributeKind::Ints },
             AttributeForm { name: "group", kind: AttributeKind::Int },
             AttributeForm { name: "kernel_shape", kind: AttributeKind::Ints },

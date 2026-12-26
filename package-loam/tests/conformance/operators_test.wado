@@ -2594,3 +2594,25 @@ test "QLinearSigmoid and QLinearLeakyRelu compute the reals their bytes stand fo
 test "QLinearWhere chooses between two quantizations" {
     agrees_on_cpu::<cases::QLinearWhereCase>();
 }
+
+test "QLinearConcat joins operands each of its own quantization" {
+    agrees_on_cpu::<cases::QLinearConcatCase>();
+}
+
+test "MatMulIntegerToFloat and DynamicQuantizeMatMul scale a product of bytes to reals" {
+    agrees_on_cpu::<cases::MatMulIntegerToFloatCase>();
+    agrees_on_cpu::<cases::MatMulIntegerToFloatColumnsCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeMatMulCase>();
+    agrees_on_cpu::<cases::DynamicQuantizeMatMulColumnsCase>();
+}
+
+test "QGemm quantizes its product where the output has a scale" {
+    agrees_on_cpu::<cases::QGemmDefaultsCase>();
+    agrees_on_cpu::<cases::QGemmTransposedCase>();
+    agrees_on_cpu::<cases::QGemmToFloatCase>();
+}
+
+test "onnxruntime's QLinearConv may hold its channels last" {
+    agrees_on_cpu::<cases::ContribQLinearConvCase>();
+    agrees_on_cpu::<cases::ContribQLinearConvChannelsLastCase>();
+}

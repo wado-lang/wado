@@ -503,6 +503,13 @@ internal fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
     return Result::Ok(rank - 2);
 }
 
+/// Whether operand 0 and the output hold their channels on the last axis rather
+/// than the second, as an attribute only some of onnxruntime's operators have
+/// says.
+internal fn channels_last(decomposed: &mut Decomposed) -> Result<bool, String> {
+    return Result::Ok(decomposed.node.declares("channels_last") && decomposed.int_attr("channels_last")? != 0);
+}
+
 /// The node's attributes that place its window, as the core pool reads them.
 fn window_attrs(decomposed: &mut Decomposed) -> List<Attr> {
     let mut given: List<Attr> = [];
