@@ -11,8 +11,8 @@
 //! alone ([`Semantics::given_name`]).
 //!
 //! An occurrence is edited where its text spells the name, or a path ending in
-//! it. A reference through an alias, or through `Self`, names the
-//! declaration without spelling it and is left alone. A shorthand field names a
+//! it. A reference through an alias, or through `Self`, names the declaration
+//! without spelling it and is left alone. A shorthand field names a
 //! field and a binding at once, so it is expanded: `{ x }` becomes `{ new: x }`
 //! when the field is renamed and `{ x: new }` when the binding is.
 //!
@@ -339,15 +339,6 @@ fn name_span(sem: &Semantics, def: AstId) -> Option<Span> {
     }
 }
 
-/// Every declaration renaming `def` renames.
-fn family(sem: &Semantics, def: AstId) -> Vec<AstId> {
-    if is_given(sem, def) {
-        vec![def]
-    } else {
-        sem.name_family(def)
-    }
-}
-
 /// The name `target` names in `sem`: a declaration, or the alias or namespace
 /// a `use` gives. `text_of` answers a module's text.
 pub(crate) fn target_def(
@@ -441,7 +432,7 @@ pub(crate) fn name_at(
 /// Whether every declaration renaming `def` renames lies in the entry's
 /// package, which alone a rename edits.
 pub(crate) fn within_package(sem: &Semantics, def: AstId) -> bool {
-    family(sem, def).into_iter().all(|member| {
+    sem.name_family(def).into_iter().all(|member| {
         sem.module_of_id(member)
             .is_some_and(ModuleSource::is_entry_package)
     })
@@ -532,12 +523,6 @@ pub(crate) fn draft(
         return Err(RenameError::NoSymbol);
     }
     let mut notices = Vec::new();
-    if republished {
-        notices.push(RenameNotice {
-            declaration: old_name.clone(),
-            change: NameChange::Export,
-        });
-    }
     let module = sem
         .module_of_id(def)
         .expect("a declaration the draft edits lies in a module");
@@ -563,6 +548,12 @@ pub(crate) fn draft(
                     change,
                 }),
         );
+    }
+    if republished && !notices.iter().any(|n| n.change == NameChange::Export) {
+        notices.push(RenameNotice {
+            declaration: old_name.clone(),
+            change: NameChange::Export,
+        });
     }
     Ok(Draft {
         def,
@@ -1884,12 +1875,17 @@ pub fn spot(s: Spot) -> ns::Spot { return ns::Spot { x: s.x }; }
     /// whichever declaration it reaches.
     #[test]
     fn the_name_an_export_use_gives_is_noted_as_exported() {
-        let a = "pub struct Dot { pub x: i32 }\n";
-        for (facade, column, noted) in [
-            ("export use { Dot as Spot } from \"./a.wado\";\n", 21, true),
-            ("export use { Dot as Spot } from \"./a.wado\";\n", 14, false),
-            ("export use { Dot } from \"./a.wado\";\n", 14, true),
-            ("pub use { Dot as Spot } from \"./a.wado\";\n", 18, false),
+        let public = "pub struct Dot { pub x: i32 }\n";
+        let exported = "export struct Dot { pub x: i32 }\n";
+        let same = "export use { Dot } from \"./a.wado\";\n";
+        let aliased = "export use { Dot as Spot } from \"./a.wado\";\n";
+        let unexported = "pub use { Dot as Spot } from \"./a.wado\";\n";
+        for (a, facade, column, noted) in [
+            (public, aliased, 21, 1),
+            (public, aliased, 14, 0),
+            (public, same, 14, 1),
+            (public, unexported, 18, 0),
+            (exported, same, 14, 1),
         ] {
             let renamed = plan(
                 &[("./a.wado", a), ("./facade.wado", facade)],
@@ -1899,9 +1895,12 @@ pub fn spot(s: Spot) -> ns::Spot { return ns::Spot { x: s.x }; }
             )
             .unwrap();
             assert_eq!(
-                changes(&renamed).contains(&NameChange::Export),
+                changes(&renamed)
+                    .iter()
+                    .filter(|change| **change == NameChange::Export)
+                    .count(),
                 noted,
-                "{facade} at {column}"
+                "{a}{facade} at {column}"
             );
         }
     }

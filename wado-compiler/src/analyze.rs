@@ -1664,14 +1664,8 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         functions,
                         ..
                     } => {
-                        // One reaching nothing is reported at each function.
-                        if (self.symbols)
-                            .lookup_in_module(&module_source, interface_name)
-                            .is_some()
-                        {
-                            self.symbols
-                                .register_specifier(*id, &module_source, interface_name);
-                        }
+                        self.symbols
+                            .register_specifier(*id, &module_source, interface_name);
                         for func_item in functions {
                             self.import_symbol(
                                 from_module_source,

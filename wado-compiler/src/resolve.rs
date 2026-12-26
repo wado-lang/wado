@@ -1091,6 +1091,18 @@ impl Resolver<'_> {
         }
     }
 
+    /// Record what `site` names by `name`, and what its namespace does where it
+    /// writes one.
+    fn record_behind(&mut self, namespace: Option<&ast::Ident>, site: AstId, name: &str) {
+        match namespace {
+            Some(ns) => {
+                self.record_name(ns.id, &ns.name);
+                self.record_qualified(site, &ns.name, name);
+            }
+            None => self.record_name(site, name),
+        }
+    }
+
     /// Record what each segment of `path` names, read behind the ones before
     /// it.
     fn record_path(&mut self, path: &[ast::Ident]) {
@@ -1561,8 +1573,11 @@ impl AstVisitor<'_> for Resolver<'_> {
     /// taking a parameter's name redeclares it.
     fn visit_function(&mut self, func: &ast::Function) {
         for target in &func.export_targets {
-            let path = target.namespace.iter().chain([&target.world]);
-            self.record_path(&path.cloned().collect::<Vec<_>>());
+            self.record_behind(
+                target.namespace.as_ref(),
+                target.world.id,
+                &target.world.name,
+            );
         }
         let owner = self.defs.of_ast_id(func.id);
         self.in_scope(&func.type_params, None, owner, |s| {
@@ -1731,13 +1746,7 @@ impl AstVisitor<'_> for Resolver<'_> {
     /// supertrait bound carries a resolved site just like a written one.
     fn visit_trait_bounds(&mut self, bounds: &[ast::TraitBound]) {
         for bound in bounds {
-            match &bound.namespace {
-                Some(ns) => {
-                    self.record_name(ns.id, &ns.name);
-                    self.record_qualified(bound.id, &ns.name, &bound.name);
-                }
-                None => self.record_name(bound.id, &bound.name),
-            }
+            self.record_behind(bound.namespace.as_ref(), bound.id, &bound.name);
             let pinned = bound
                 .assoc_types
                 .iter()

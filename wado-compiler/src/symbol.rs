@@ -412,12 +412,10 @@ impl SymbolTable {
 
     /// The alias spelling `name`, which `module_source` exports: its own
     /// re-export's, or one further along the chain an unaliased re-export
-    /// starts. `None` for a name spelled as its declaration.
+    /// starts. `None` for a name spelled as its declaration, or reaching none.
     pub fn export_alias(&self, module_source: &ModuleSource, name: &str) -> Option<AstId> {
-        assert!(
-            self.lookup_in_module(module_source, name).is_some(),
-            "the chain ends at a declaration"
-        );
+        // A chain that reaches a declaration is no cycle, so the walk ends.
+        self.lookup_in_module(module_source, name)?;
         let mut at = (module_source, name);
         while !self.is_defined_in_module(at.0, at.1) {
             let reexport = self.get_reexport(at.0, at.1)?;

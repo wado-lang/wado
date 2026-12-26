@@ -594,7 +594,7 @@ impl Semantics {
     }
 
     /// The alias `module` exports `name` by, which some re-export writes;
-    /// `None` for a name spelled as its declaration. `name` must resolve.
+    /// `None` for a name spelled as its declaration, or reaching none.
     #[must_use]
     pub fn exported_given_name(&self, module: &ModuleSource, name: &str) -> Option<AstId> {
         self.symbols.export_alias(module, name)
