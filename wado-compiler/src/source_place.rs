@@ -78,6 +78,26 @@ pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
     }
 }
 
+/// Whether `expr` names storage: a variable, what a reference points to or a
+/// cell holds, and a field or element of any, the reference read implicitly or
+/// not, or the place a projection lends: `x`, `self.f`, `f().g[i]`.
+/// `names_elsewhere` answers whether an expression's value is a reference or a
+/// cell, and `lends` whether it calls a projection.
+pub fn names_storage(
+    expr: &Expr,
+    names_elsewhere: impl Fn(&Expr) -> bool,
+    lends: impl Fn(&Expr) -> bool,
+) -> bool {
+    let mut at = expr;
+    while let Some((step, base)) = step(at) {
+        if step == Step::Deref || names_elsewhere(base) {
+            return true;
+        }
+        at = base;
+    }
+    matches!(at, Expr::Ident(_)) || lends(at)
+}
+
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
 /// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
 /// A dereference projects nothing: what it reaches is another place's.

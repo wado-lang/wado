@@ -47,7 +47,7 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
-use crate::source_place::Write;
+use crate::source_place::{self, Write};
 use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
@@ -3235,27 +3235,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(walk)
     }
 
-    /// Whether `expr` names storage: a variable, what a reference points to or
-    /// a cell holds, and a field or element of any, the reference read
-    /// implicitly or not, or the place a projection lends: `x`, `self.f`,
-    /// `f().g[i]`.
+    /// [`source_place::names_storage`], over the types recorded so far.
     fn names_storage(&self, expr: &ast::Expr) -> bool {
-        let projects_storage = |base: &ast::Expr| {
-            self.names_storage(base)
-                || self
-                    .sem
+        source_place::names_storage(
+            expr,
+            |base| {
+                self.sem
                     .types
                     .expression_types
                     .get(&base.id())
                     .is_some_and(|&ty| self.tysys.type_table.borrow().names_elsewhere(ty))
-        };
-        match expr {
-            ast::Expr::Ident(_) => true,
-            ast::Expr::Unary(u) => u.op == ast::UnaryOp::Deref,
-            ast::Expr::FieldAccess(fa) => projects_storage(&fa.expr),
-            ast::Expr::Index(idx) => projects_storage(&idx.expr),
-            _ => self.call_lends(expr).is_some(),
-        }
+            },
+            |call| self.call_lends(call).is_some(),
+        )
     }
 
     /// Whether an `IntoIterator` or `ForOf` (`item`) written for the reference

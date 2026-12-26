@@ -86,6 +86,16 @@ test "each branch of a discarded value is reported" {
     assert taken == 1;
 }
 
+struct Part {} struct Element {}
+
+fn pair() -> [Result<Part, String>, i32] { return [fail::<Part>(), 1]; }
+fn all() -> List<Result<Element, String>> { return [fail::<Element>()]; }
+
+test "a part of a temporary, which the statement drops with the rest" {
+    pair().0;
+    all()[0];
+}
+
 struct Kept {}
 
 fn through() -> Result<Kept, String> {
@@ -94,6 +104,8 @@ fn through() -> Result<Kept, String> {
 }
 
 fn peek(r: &Result<Kept, String>) -> &Result<Kept, String> { yield r; }
+
+fn lent(l: &List<Result<Kept, String>>) -> &List<Result<Kept, String>> { yield l; }
 
 struct Plain { id: i32 }
 fn plain() -> Plain { return Plain { id: 2 }; }
@@ -119,6 +131,7 @@ test "a value used, or discarded on purpose" {
     from_if;
     let held = [from_if] as List<Result<Kept, String>>;
     held[0];
+    lent(&held)[0];
     let _ = through();
 }
 
@@ -139,7 +152,8 @@ __DATA__
         "`Result<Arm, String>`", "`Result<ArmBlock, String>`",
         "`Result<Break, String>`", "`Result<Tail, String>`",
         "`Result<Update, String>`", "`Result<Closure, String>`",
-        "`Result<Handled, String>`", "`Result<NotLast, String>`", "`Result<OneArmed, String>`"
+        "`Result<Handled, String>`", "`Result<NotLast, String>`", "`Result<OneArmed, String>`",
+        "`Result<Part, String>`", "`Result<Element, String>`"
     ],
     "warnings_not_contains": ["`Result<Kept, String>`", "`Plain`", "`Result<Waived, String>`"]
 }

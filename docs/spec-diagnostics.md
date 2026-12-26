@@ -583,9 +583,11 @@ leave, so the lint reports the branch's own expression. So is the value a
 something takes the value, the branches discard nothing, whether or not the last
 statement ends in `;`.
 
-Reading a place is not reported, since the value stays there: a variable, a
-field, an element, or what a [projection](./spec-functions.md#projections)
-lends. Neither is a reference to a marked type.
+Reading a place is not reported, since the value stays there: a variable, what a
+reference points to, what a [projection](./spec-functions.md#projections) lends,
+or a field or an element of any of them. A part of a temporary, as in
+`save_both().0;`, is lost with the temporary, so it is reported. A reference to a
+marked type is not.
 
 A generic body is judged as it is written, so a value of type `T` is not
 reported.

@@ -697,8 +697,24 @@ impl Semantics {
         ))
     }
 
+    /// [`source_place::names_storage`], over the types every walk recorded.
+    pub(crate) fn names_storage(&self, expr: &Expr) -> bool {
+        source_place::names_storage(
+            expr,
+            |base| self.names_elsewhere(base),
+            |call| self.call_lends(call).is_some(),
+        )
+    }
+
+    /// Whether the value of `expr` is a reference or a cell.
+    fn names_elsewhere(&self, expr: &Expr) -> bool {
+        self.expr_types(expr)
+            .into_iter()
+            .any(|ty| self.types.names_elsewhere(ty))
+    }
+
     /// How the call `expr` lends its result, where it calls a projection.
-    pub(crate) fn call_lends(&self, expr: &Expr) -> Option<RefKind> {
+    fn call_lends(&self, expr: &Expr) -> Option<RefKind> {
         self.state.as_ref()?.tysys.call_lends(
             expr,
             |id| self.method_dispatch_at(id)?.method_def,
@@ -785,10 +801,7 @@ impl Semantics {
         let mut at = place;
         while let Some((step, base)) = source_place::step(at)
             && step != Step::Deref
-            && !self
-                .expr_types(base)
-                .into_iter()
-                .any(|ty| self.types.names_elsewhere(ty))
+            && !self.names_elsewhere(base)
         {
             indexes |= step == Step::Index;
             at = base;

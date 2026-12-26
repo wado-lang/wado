@@ -11,7 +11,6 @@ use crate::attribute::MUST_USE;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::IndexSet;
 use crate::semantics::Semantics;
-use crate::source_place::step;
 use crate::tir::TypeId;
 use crate::token::Span;
 
@@ -125,14 +124,6 @@ struct Discards<'a> {
 }
 
 impl Discards<'_> {
-    /// Whether the value of `expr` stays where it was read from, so that
-    /// discarding it loses nothing.
-    fn reads_a_place(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::Ident(_))
-            || step(expr).is_some()
-            || self.sem.call_lends(expr).is_some()
-    }
-
     fn settle_expr(&mut self, expr: &Expr, value: Value) {
         if value == Value::Discarded {
             self.discarded.insert(expr.id());
@@ -250,8 +241,9 @@ impl AstVisitor<'_> for Discards<'_> {
                 }
             }
             _ => {
+                // A value read from storage stays there, so nothing is lost.
                 if value == Value::Discarded
-                    && !self.reads_a_place(expr)
+                    && !self.sem.names_storage(expr)
                     && let Some(ty) = self
                         .sem
                         .expression_types(expr.id())
