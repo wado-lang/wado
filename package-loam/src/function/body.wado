@@ -505,10 +505,16 @@ impl FunctionBody {
         if before >= 0 && after >= 0 {
             return *y;
         }
+        return self.sliced(y, axis, i64::max(-before, 0), if after < 0 { after } else { i64::MAX });
+    }
+
+    /// The elements of `x` along `axis` from `start` up to `end`, a negative one
+    /// counted from the axis's end.
+    internal fn sliced(&mut self, x: &String, axis: i32, start: i64, end: i64) -> String {
         return self.node(_::Slice, [
-            *y,
-            self.ints([i64::max(-before, 0)]),
-            self.ints([if after < 0 { after } else { i64::MAX }]),
+            *x,
+            self.ints([start]),
+            self.ints([end]),
             self.ints([axis as i64]),
         ], []);
     }
@@ -823,6 +829,16 @@ impl FunctionBody {
             return;
         }
         self.output_to(_::Identity, [y], name);
+    }
+
+    /// Names `values` the outputs of `function` past its first, in order, each
+    /// where the node names it.
+    internal fn outputs_after(&mut self, function: &Node, values: List<String>) {
+        for let [i, value] of values.into_iter().enumerate() {
+            if function.has_output(i + 1) {
+                self.output_to(_::Identity, [value], function.outputs[i + 1]);
+            }
+        }
     }
 
     /// A node computing the function's output `name`.

@@ -64,6 +64,11 @@ impl HostWeight {
                     bytes[i] = values[i];
                 }
             },
+            I8(values) => {
+                for let i of 0..<count {
+                    bytes[i] = values[i] as u8;
+                }
+            },
             I64(values) => {
                 for let i of 0..<count {
                     bytes.store_at::<i64>(8 * i, values[i]);
@@ -129,7 +134,7 @@ impl HostWeight {
             _::F16 => f16::from_bits(self.bytes.load_at::<u16>(2 * i)) as f32,
             _::BF16 => bf16::from_bits(self.bytes.load_at::<u16>(2 * i)) as f32,
             _::U8 | _::Bool => self.bytes[i] as f32,
-            _::I64 | _::I32 => unreachable(),
+            _::I8 | _::I64 | _::I32 => unreachable(),
         };
     }
 
@@ -157,6 +162,7 @@ impl HostWeight {
             _::F16 => Any::F16(self.values::<f16>()),
             _::BF16 => Any::BF16(self.values::<bf16>()),
             _::U8 => Any::U8(self.values::<u8>()),
+            _::I8 => Any::I8(self.values::<i8>()),
             _::I64 => Any::I64(self.values::<i64>()),
             _::I32 => Any::I32(self.values::<i32>()),
             _::Bool => Any::Bool(self.values::<bool>()),

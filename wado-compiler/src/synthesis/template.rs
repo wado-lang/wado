@@ -12,9 +12,7 @@ use std::sync::Arc;
 
 use crate::compiler_item::{CompilerItem, FormatterField};
 use crate::defs::{DefId, DefKind};
-use crate::elaborator::trait_env::{
-    BlanketBound, BlanketImpl, BlanketReceiver, ImplReceiver, TraitEnv,
-};
+use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, ImplReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::format_spec;
 use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
@@ -936,7 +934,7 @@ fn instance_order(
     tt: &TypeTable,
 ) -> Option<InstanceOrder> {
     tt.solver()
-        .instance_order(tt, receiver, trait_name.canonical()?, trait_name.args())
+        .instance_order_named(tt, receiver, trait_name.canonical()?, trait_name.args())
 }
 
 /// The link of `receiver`'s chain whose written impl of `trait_name` the order
@@ -984,18 +982,12 @@ pub(crate) fn written_newtype_link(
         .filter(|&link| matches!(tt.get(link), ResolvedType::Newtype { .. }))
 }
 
-/// The reflection trait `bound` names, or `None` for any other bound.
-fn reflect_bound_item(bound: &BlanketBound, tt: &TypeTable) -> Option<CompilerItem> {
-    tt.compiler_items()
-        .trait_among(bound.decl()?, &CompilerItem::REFLECT_KINDS)
-}
-
 /// Whether a blanket derives over reflection: one of its receiver-param bounds
 /// is a `Reflect*` trait.
-pub(crate) fn blanket_is_reflect_keyed(bounds: &[BlanketBound], tt: &TypeTable) -> bool {
-    bounds
-        .iter()
-        .any(|bound| reflect_bound_item(bound, tt).is_some())
+pub(crate) fn blanket_is_reflect_keyed(blanket: &BlanketImpl, tt: &TypeTable) -> bool {
+    let items = tt.compiler_items();
+    (blanket.bound_traits.iter())
+        .any(|&bound| (items.trait_among(bound, &CompilerItem::REFLECT_KINDS)).is_some())
 }
 
 /// The blanket a `type_id.trait::method()` call dispatches to where the order

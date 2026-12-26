@@ -2,12 +2,7 @@
 //! Dimensions are extents without identity, since an ONNX shape is positional.
 
 use { HashMap, HashSet } from "core:collections";
-use { Enumeration } from "wado-lang:grog";
-use onnx from "./onnx.proto"
-    with {
-        generator: { module: "wado-lang:grog" },
-    };
-use { kind_of_dtype } from "./element.wado";
+use { Named } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
@@ -82,22 +77,17 @@ pub struct ValueInfo {
     pub data: Option<ByteList> = null,
 }
 
-/// The `TensorProto.DataType` an attribute's number names, as `Cast`'s `to`
-/// carries one. `None` for a number the enum does not declare.
-pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
-    let Ok(n) = i32::try_from(number) else {
-        return null;
-    };
-    return onnx::TensorProtoDataType::from_number(n);
-}
-
-/// An integer standing for one element, as `int32_data` and the text form write
-/// a half: its bit pattern, which must fit `width` bytes.
-pub fn bit_pattern(tensor: &String, dtype: &String, v: i32, width: i32) -> Result<u32, String> {
-    if v < 0 || v >= 1 << 8 * width {
-        return Result::Err(`${tensor}: ${v} is not a ${dtype} bit pattern`);
+/// The bits of the `element` that the integer `v` stands for, as `int32_data`
+/// and the text form write a byte, by its value, and a half, by its bits.
+pub fn bit_pattern(tensor: &String, element: ElementKind, v: i32) -> Result<u32, String>
+    contract element.width() < 4
+{
+    let count = 1 << 8 * element.width();
+    let least = if element matches { _::I8 } { -count / 2 } else { 0 };
+    if !(least <= v < least + count) {
+        return Result::Err(`${tensor}: ${v} is not a ${element.dtype()} bit pattern`);
     }
-    return Result::Ok(v as u32);
+    return Result::Ok((v & count - 1) as u32);
 }
 
 /// Whether `text` is a float the text form spells as a word, as ONNX's parser
@@ -159,6 +149,8 @@ impl Known {
     pub fn element(&self) -> ElementKind {
         return match [&self.elements, self.stored] {
             [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
+            [Ints(_) | Symbolic(_), _::Uint8] => ElementKind::U8,
+            [Ints(_) | Symbolic(_), _::Int8] => ElementKind::I8,
             [Ints(_) | Symbolic(_), _] => ElementKind::I64,
             [Floats(_), _::Float16] => ElementKind::F16,
             [Floats(_), _::BFloat16] => ElementKind::BF16,
@@ -174,20 +166,34 @@ impl Known {
 pub enum Stored {
     /// int64, float or bool, each computed as it is stored.
     Computed,
-    /// Computed in `i64` at the build, but wrapping at 32 bits where int64 does
-    /// not.
+    /// An integer computed in `i64` at the build, but wrapping at its own width.
     Int32,
+    Uint8,
+    Int8,
     Float16,
     BFloat16,
 }
 
 impl Stored {
-    /// The half type `dtype` names, or `None` for any other.
-    pub fn half(dtype: &String) -> Option<Stored> {
-        return match kind_of_dtype(dtype) {
-            Some(_::F16) => Option::Some(Stored::Float16),
-            Some(_::BF16) => Option::Some(Stored::BFloat16),
-            _ => null,
+    pub fn of(element: ElementKind) -> Stored {
+        return match element {
+            _::F32 | _::I64 | _::Bool => Stored::Computed,
+            _::I32 => Stored::Int32,
+            _::U8 => Stored::Uint8,
+            _::I8 => Stored::Int8,
+            _::F16 => Stored::Float16,
+            _::BF16 => Stored::BFloat16,
+        };
+    }
+
+    /// What an integer stored so keeps of `v`: its low bits.
+    pub fn wrapped(&self, v: i64) -> i64 {
+        return match self {
+            _::Computed => v,
+            _::Int32 => v as i32 as i64,
+            _::Uint8 => v as u8 as i64,
+            _::Int8 => v as i8 as i64,
+            _::Float16 | _::BFloat16 => unreachable(),
         };
     }
 
