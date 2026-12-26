@@ -23,8 +23,9 @@ fn gelus(add: &mut impl FnMut(&str, Spec)) {
     };
     let x = || float(&[2, 3]);
     // Where `erf` or `tanh` nears -1, and where the cube passes a half's range.
+    // At -3.5 onnxruntime's `erf` is off by more than a device is held to.
     let half = |op: &str| {
-        let far = floats(&[2, 3], &[-4.0, -3.5, -5.0, 3.0, 48.0, -48.0]);
+        let far = floats(&[2, 3], &[-4.0, -4.5, -5.0, 3.0, 48.0, -48.0]);
         over_halves(of(op, &[], far), &["A"])
     };
     add("ContribGelu", of("Gelu", &[], x()));
