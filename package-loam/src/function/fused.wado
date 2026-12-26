@@ -5,6 +5,7 @@ use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
 use { named_activation } from "./elementwise.wado";
+use { spatial_axes } from "./window.wado";
 
 /// `FusedMatMul` and `TransposeMatMul`, "Duplicate of FusedMatMul": the product
 /// of two operands, each transposed as its attributes say, times `alpha`. And
@@ -55,7 +56,7 @@ fn rearranged(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, 
 internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     body.computes_widened(decomposed, 0);
-    let product = unfused(decomposed, body, _::Gemm);
+    let product = unfused(decomposed, body, _::Gemm, body.cast(node.inputs[0]));
     let parameters = named_parameters(decomposed)?;
     let y = activated(decomposed, body, &product, parameters)?;
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
@@ -64,11 +65,24 @@ internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 
 /// `FusedConv`, "the same as Conv besides it includes an attribute activation".
 /// Its fourth operand, which the documentation leaves unsaid, is added to the
-/// convolution before the activation, as `FusedConvSum` shows.
+/// convolution before the activation, as `FusedConvSum` shows. `NhwcFusedConv`
+/// is that convolution "in channels-last layout", its fourth operand "in the
+/// same channels-last layout". `NhwcConv` is read as the one without the rest,
+/// by its name: its documentation is `Conv`'s, whose input "has size (N x C x H
+/// x W)", word for word.
 internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
+    let last = node.op matches { _::ComMicrosoftNhwcConv | _::ComMicrosoftNhwcFusedConv };
+    let rank = spatial_axes(decomposed)? + 2;
     body.computes_in(ElementKind::F32);
-    let mut y = unfused(decomposed, body, _::Conv);
+    let mut x = body.cast(node.inputs[0]);
+    if last {
+        x = body.moved(&x, rank, rank - 1, 1);
+    }
+    let mut y = unfused(decomposed, body, _::Conv, x);
+    if last {
+        y = body.moved(&y, rank, 1, rank - 1);
+    }
     if node.has_operand(3) {
         y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
     }
@@ -86,12 +100,12 @@ internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     return Result::Ok(());
 }
 
-/// The operator `op` that the node fuses, over its operands but a fourth, and
-/// with its attributes but the activation's.
-fn unfused(decomposed: &mut Decomposed, body: &mut FunctionBody, op: OnnxOp) -> String {
+/// The operator `op` that the node fuses, over `first` and its second and third
+/// operands, and with its attributes but the activation's.
+fn unfused(decomposed: &mut Decomposed, body: &mut FunctionBody, op: OnnxOp, first: String) -> String {
     let node = decomposed.node;
-    let mut operands: List<String> = [];
-    for let i of 0..<3 {
+    let mut operands = [first] as List<String>;
+    for let i of 1..<3 {
         operands.push(if node.has_operand(i) { body.cast(node.inputs[i]) } else { "" });
     }
     let attrs = node.attrs.into_iter().filter(|a| !a.name.starts_with("activation")).collect();

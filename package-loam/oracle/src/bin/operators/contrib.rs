@@ -1,13 +1,13 @@
 //! The cases of the operators onnxruntime defines beyond ONNX that are functions
 //! of the core ones.
 
-use loam_oracle::model::{Attr, FLOAT, INT32, INT64};
+use loam_oracle::model::{Attr, BOOL, FLOAT, INT32, INT64};
 
 use super::algebra::PIVOTED;
 use super::image::SAMPLED;
 use super::{
-    Elements, Named, Oracle, Spec, T, Values, f, float, floats, halves, i, int64, integers, ints,
-    node, one, operand, over_halves, s, to, without,
+    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, halves, i, int64,
+    integers, ints, node, one, operand, over_halves, s, to, without,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -15,6 +15,9 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     skip_layer_norms(add);
     fused_products(add);
     fused_convolutions(add);
+    channels_last_convolutions(add);
+    finite_checks(add);
+    lookups(add);
     triangles(add);
     layouts(add);
     samples(add);
@@ -677,4 +680,119 @@ fn skip_layer_norms(add: &mut impl FnMut(&str, Spec)) {
             ),
         );
     }
+}
+
+/// Convolutions of `[1, 5, 4, 2]` "in channels-last layout", which onnxruntime
+/// computes on no CPU, by the convolution of the channels moved second.
+fn channels_last_convolutions(add: &mut impl FnMut(&str, Spec)) {
+    let pads = ("pads", ints(&[1, 0, 1, 1]));
+    let moved = |from: &str, to: &str, order: &[i64]| {
+        node("Transpose", &[from], &[to], &[("perm", ints(order))])
+    };
+    for (name, op, operands, half) in [
+        ("NhwcConv", "NhwcConv", 2, false),
+        ("NhwcConvHalf", "NhwcConv", 3, true),
+        ("NhwcFusedConv", "NhwcFusedConv", 4, false),
+        ("NhwcFusedConvHalf", "NhwcFusedConv", 4, true),
+    ] {
+        let mut fed = vec![
+            float(&[1, 5, 4, 2]),
+            float(&[3, 2, 3, 3]),
+            float(&[3]),
+            float(&[1, 5, 3, 3]),
+        ];
+        fed.truncate(operands);
+        let mut attrs = vec![pads.clone()];
+        let operand = ["X", "WB", "WC"];
+        let mut nodes = vec![
+            moved("WA", "X", &[0, 3, 1, 2]),
+            node("Conv", &operand[..operands.min(3)], &["P"], &attrs),
+            moved("P", "L", &[0, 2, 3, 1]),
+        ];
+        if operands == 4 {
+            attrs.push(("activation", s("Relu")));
+            nodes.push(node("Add", &["L", "WD"], &["S"], &[]));
+            nodes.push(node("Relu", &["S"], &["M"], &[]));
+        } else {
+            nodes.push(node("Identity", &["L"], &["M"], &[]));
+        }
+        add(name, defined(over(op, fed, &attrs), half, &[], &nodes));
+    }
+}
+
+/// `IsAllFinite` of 2 tensors, whether none of their elements is what `checks`
+/// says it looks for.
+fn finite_checks(add: &mut impl FnMut(&str, Spec)) {
+    let inf = f64::INFINITY;
+    let nan = f64::NAN;
+    let only = |name: &'static str| [(name, i(1))];
+    for (name, odd, attrs, checks) in [
+        ("", 1.0, &[][..], &["IsInf", "IsNaN"][..]),
+        ("Infinite", -inf, &[], &["IsInf", "IsNaN"]),
+        ("NotANumber", nan, &[], &["IsInf", "IsNaN"]),
+        ("InfinityOnly", inf, &only("isinf_only"), &["IsInf"]),
+        (
+            "InfinityOnlyNotANumber",
+            nan,
+            &only("isinf_only"),
+            &["IsInf"],
+        ),
+        ("NotANumberOnly", nan, &only("isnan_only"), &["IsNaN"]),
+        (
+            "NotANumberOnlyInfinite",
+            inf,
+            &only("isnan_only"),
+            &["IsNaN"],
+        ),
+    ] {
+        let fed = [
+            ("A", floats(&[2, 3], &[0.0, 1.0, -2.0, 3.0, 0.5, 4.0])),
+            ("B", floats(&[2], &[odd, 0.0])),
+        ];
+        let op = "com.microsoft.IsAllFinite";
+        let nodes = vec![
+            node(op, &["A", "B"], &["R"], attrs),
+            node("Cast", &["R"], &["Y"], &[to(FLOAT)]),
+        ];
+        let mut case = Spec::new(&fed, nodes).microsoft();
+        let mut found: Vec<String> = Vec::new();
+        let mut oracle = Vec::new();
+        for operand in ["A", "B"] {
+            for check in checks {
+                let [held, count, sum] =
+                    ["H", "N", "S"].map(|step| format!("{operand}{check}{step}"));
+                oracle.push(node(check, &[operand], &[&held], &[]));
+                oracle.push(node("Cast", &[&held], &[&count], &[to(FLOAT)]));
+                oracle.push(node("ReduceSum", &[&count], &[&sum], &[("keepdims", i(0))]));
+                found.push(sum);
+            }
+        }
+        let found: Vec<&str> = found.iter().map(String::as_str).collect();
+        oracle.extend([
+            node("Sum", &found, &["ALL"], &[]),
+            node("Cast", &["ALL"], &["ANY"], &[to(BOOL)]),
+            node("Not", &["ANY"], &["R"], &[]),
+            node("Cast", &["R"], &["Y"], &[to(FLOAT)]),
+        ]);
+        case.oracle = Some(Oracle {
+            nodes: Some(oracle),
+            ..Oracle::default()
+        });
+        add(&format!("IsAllFinite{name}"), case);
+    }
+}
+
+fn lookups(add: &mut impl FnMut(&str, Spec)) {
+    let ids = || int64(&[2, 2], &[4, 0, 1, 3]);
+    let fed = [("A", float(&[5, 3])), ("I", ids())];
+    let op = "com.microsoft.TorchEmbedding";
+    let mut rows = Spec::new(&fed, one(op, &["A", "I", "PAD"], &[]))
+        .inits(&[("PAD", int64(&[], &[1]))])
+        .microsoft();
+    rows.oracle = Some(Oracle {
+        nodes: Some(one("Gather", &["A", "I"], &[])),
+        ..Oracle::default()
+    });
+    add("TorchEmbedding", rows);
+    add("SampleOp", over("SampleOp", vec![float(&[2, 3])], &[]));
 }

@@ -45,6 +45,14 @@ impl Decomposed {
         return self.elements[index] matches { Some(e) && !e.is_float() };
     }
 
+    /// Operand `index`'s element, which the body must be written for.
+    internal fn element_of(&self, index: i32) -> Result<ElementKind, String> {
+        let input = self.node.inputs[index];
+        return self.elements[index].ok_or(
+            `${self.node.site()}: operand ${input} has no element type the build knows`,
+        );
+    }
+
     /// The extents of operand `index`, which the body must be written for.
     internal fn extents_of(&self, index: i32) -> Result<List<Extent>, String> {
         let input = self.node.inputs[index];
@@ -58,6 +66,16 @@ impl Decomposed {
             return Result::Err(`${self.node.site()}: ${rank_apart(index, rank, needed)}`);
         }
         return Result::Ok(());
+    }
+
+    /// The last axis of operand `index`, along which it holds its elements.
+    /// Refused where it is a scalar.
+    internal fn last_axis(&self, index: i32) -> Result<i32, String> {
+        let rank = self.extents_of(index)?.len();
+        if rank == 0 {
+            return Result::Err(`${self.node.site()}: ${self.node.inputs[index]} has no axis to hold its elements`);
+        }
+        return Result::Ok(rank - 1);
     }
 
     /// The integers operand `index` holds, which the build must know, symbolic
@@ -160,6 +178,15 @@ impl Decomposed {
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
         let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(axes[0]);
+    }
+
+    /// The attribute `name`, a count, which must be positive.
+    internal fn count_attr(&mut self, name: String) -> Result<i64, String> {
+        let count = self.int_attr(name)?;
+        if count <= 0 {
+            return Result::Err(`${self.node.site()}: ${name} ${count} is not positive`);
+        }
+        return Result::Ok(count);
     }
 
     /// The `p` of a pool's norm, a float before opset 2.
@@ -811,8 +838,13 @@ impl FunctionBody {
 
     /// `x` over the root of its mean square over `axes` plus `epsilon`.
     internal fn rms_normalized(&mut self, x: &String, axes: &String, epsilon: f32) -> String {
+        return self.binary(_::Div, x, &self.rms_root(x, axes, epsilon));
+    }
+
+    /// The root of the mean square of `x` over `axes` plus `epsilon`.
+    internal fn rms_root(&mut self, x: &String, axes: &String, epsilon: f32) -> String {
         let mean = self.binary(_::ReduceMean, &self.binary(_::Mul, x, x), axes);
-        return self.binary(_::Div, x, &self.unary(_::Sqrt, &self.binary(_::Add, &mean, &self.constant(epsilon))));
+        return self.unary(_::Sqrt, &self.binary(_::Add, &mean, &self.constant(epsilon)));
     }
 
     /// How many times `length` goes into the last axis of `x`, each a list of

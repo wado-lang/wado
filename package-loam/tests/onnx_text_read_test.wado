@@ -194,7 +194,7 @@ test "an operator no specification defines stops the read" {
 test "an attribute is read as the text the operator's schema types" {
     let g = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = com.microsoft.SampleOp <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X)
+            Y = com.microsoft.Snpe <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X)
         }`,
     ).unwrap();
     let a = &g.nodes[0].attrs;
@@ -278,7 +278,7 @@ test "an initializer that shapes an output names an element type the build does 
 test "a list of tensor attributes is refused as one" {
     let e = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = com.microsoft.SampleOp <values = [float {1}, float {2}]> (X)
+            Y = com.microsoft.Snpe <values = [float {1}, float {2}]> (X)
         }`,
     ).unwrap_err().reason;
     assert e.ends_with("values: a list of tensors is not read");
@@ -592,7 +592,7 @@ test "a subgraph attribute is read as the graph it spells" {
 test "a list of subgraphs is refused as one" {
     let e = read(
         `agraph (bool C, float[2] X) => (float[2] Y) {
-            Y = com.microsoft.SampleOp <bodies = [t () => (float[2] A) { A = Relu(X) }]> (C)
+            Y = com.microsoft.Snpe <bodies = [t () => (float[2] A) { A = Relu(X) }]> (C)
         }`,
     ).unwrap_err().reason;
     assert e == "bodies: a list of subgraphs is not read";
@@ -601,7 +601,7 @@ test "a list of subgraphs is refused as one" {
 test "an attribute holding a graph is refused where a value is read" {
     let g = read(
         `agraph (bool C, float[2] X) => (float[2] Y) {
-            Y = com.microsoft.SampleOp <n = t () => (float[2] A) { A = Relu(X) }> (C)
+            Y = com.microsoft.Snpe <n = t () => (float[2] A) { A = Relu(X) }> (C)
         }`,
     ).unwrap();
     assert `${g.nodes[0].int_attr("n").unwrap_err()}` == "attribute n holds a graph, and the operator reads numbers";

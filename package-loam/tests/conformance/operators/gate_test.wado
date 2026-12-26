@@ -138,3 +138,36 @@ test "SkipGroupNorm normalizes the sum of its input, skip and bias" {
     agrees_on_cpu::<cases::SkipGroupNormFirstCase>();
     agrees_on_cpu::<cases::SkipGroupNormSumCase>();
 }
+
+test "GatedLowRankUpdate blends a message through gates of low rank" {
+    agrees_on_cpu::<cases::GatedLowRankUpdateCase>();
+    agrees_on_cpu::<cases::GatedLowRankUpdateNormedCase>();
+}
+
+test "HyperConnectionLowRankMix rounds each step of its mix" {
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixCase>();
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixHalfCase>();
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixPlainCase>();
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixGateCase>();
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixGateHalfCase>();
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixStreamsCase>();
+    agrees_on_cpu::<cases::HyperConnectionLowRankMixStreamsPlainCase>();
+}
+
+test "RMSNormRotary rotates in bfloat16 only what is narrow throughout" {
+    agrees_on_cpu::<cases::RMSNormRotaryCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryFp32Case>();
+    agrees_on_cpu::<cases::RMSNormRotaryPrefillCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryPrefillFedCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryDecodeFedCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryHalfCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryHalfOutputCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryTablesCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryBasedCase>();
+}
+
+test "RMSNormRotary gives what it normalized" {
+    agrees_on_cpu::<cases::RMSNormRotaryNormalizedCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryNormalizedPrefillCase>();
+    agrees_on_cpu::<cases::RMSNormRotaryNormalizedWideCase>();
+}

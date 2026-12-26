@@ -51,7 +51,7 @@ internal fn fused_dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     }
     // "a vector with the same shape as last dim of data OR same shape with data".
     if decomposed.extents_of(1)?.len() == 1 {
-        decomposed.spans(1, 0, [decomposed.extents_of(0)?.len() - 1])?;
+        decomposed.spans(1, 0, [decomposed.last_axis(0)?])?;
     } else {
         decomposed.shaped_as(1, 0)?;
     }
@@ -128,7 +128,7 @@ internal fn gemm_fast_gelu(decomposed: &mut Decomposed, body: &mut FunctionBody)
     body.computes_in(ElementKind::F32);
     let mut x = body.binary(_::MatMul, &body.cast(given), &body.cast(node.inputs[1]));
     if node.has_operand(2) {
-        decomposed.spans(2, 1, [decomposed.extents_of(1)?.len() - 1])?;
+        decomposed.spans(2, 1, [decomposed.last_axis(1)?])?;
         x = body.binary(_::Add, &x, &body.cast(node.inputs[2]));
     }
     body.output(body.binary(_::CastLike, &body.fast_gelu(&x), &given), &node);

@@ -2944,3 +2944,75 @@ test "a BiasSoftmax takes scores the run sizes, and none at all" {
     let empty = biased("0, 3, 4, 5", "4, 5");
     assert empty matches { Ok(_) }, `${empty:?}`;
 }
+
+test "a gate of low rank refuses projections of another width" {
+    let blended = |down: String, up: String| refused(
+        `g (float[2, 4] X, float[2, 4] Z, float[${down}] D, float[${up}] U) => (float[?, ?] Y) { Y = com.microsoft.GatedLowRankUpdate (X, Z, D, U) }`,
+    );
+    let down = blended("4, 3", "3, 8");
+    assert down == "Y = com.microsoft.GatedLowRankUpdate: axis 0 of D must be 8, and it is not", down;
+    let up = blended("8, 3", "1, 8");
+    assert up == "Y = com.microsoft.GatedLowRankUpdate: axis 0 of U must be axis 1 of D, and it is not", up;
+}
+
+test "a HyperConnectionLowRankMix takes its prologue whole, and a branch at least" {
+    let mixed = |branches: i32, div: String, rest: String| refused(
+        `g (float[2, 6] X, float[6] S, float[6, 2] D, float[2, 6] U, float[6, 2] I, float[2, 3] B) => (float[?, ?] Y) { Y, G = com.microsoft.HyperConnectionLowRankMix <num_branches = ${branches}, epsilon = 0.1, gate_div = ${div}, gate_mul = 1.0, reduction_scale = 1.0, silu_alpha = 1.0> (X, S, D, U, I ${rest}) }`,
+    );
+    let alone = mixed(2, "1.0", ", B");
+    assert alone == "Y = com.microsoft.HyperConnectionLowRankMix: is given one of prev_block_output and prev_post_gate without the other", alone;
+    let none = mixed(0, "1.0", "");
+    assert none == "Y = com.microsoft.HyperConnectionLowRankMix: num_branches 0 is not positive", none;
+    let zero = mixed(2, "0.0", "");
+    assert zero == "Y = com.microsoft.HyperConnectionLowRankMix: gate_div is 0", zero;
+    let gates = mixed(3, "1.0", "");
+    assert gates == "Y = com.microsoft.HyperConnectionLowRankMix: axis 1 of I must be 3, and it is not", gates;
+}
+
+test "an RMSNormRotary refuses a slice, a rotation and positions that do not fit" {
+    let turned = |positions: String, attrs: String| refused(
+        `g (bfloat16[2, 3, 2, 6] X, float[4] S, int64[${positions}] P, bfloat16[5, 2] C) => (bfloat16[?, ?, ?] Y) { Y = com.microsoft.RMSNormRotary <epsilon = 0.1, ${attrs}> (X, S, P, C, C) }`,
+    );
+    let slice = turned("2, 3", "rotary_embedding_dim = 4, input_start = 3, input_width = 4");
+    assert slice == "Y = com.microsoft.RMSNormRotary: normalizes 4 elements from 3 of the 6 of a head", slice;
+    let odd = turned("2, 3", "rotary_embedding_dim = 3, input_width = 4");
+    assert odd == "Y = com.microsoft.RMSNormRotary: rotates 3 elements of a head of 4, which must be even", odd;
+    let batch = turned("1, 3", "rotary_embedding_dim = 4, input_width = 4");
+    assert batch == "Y = com.microsoft.RMSNormRotary: axis 0 of P must be axis 0 of X, and it is not", batch;
+    let based = turned("1", "rotary_embedding_dim = 4, input_width = 4, flatten_batch = 1");
+    assert based == "Y = com.microsoft.RMSNormRotary: axis 0 of X must be 1, and it is not", based;
+}
+
+test "an RMSNormRotary takes numerics only the run knows" {
+    let source = "g (bfloat16[2, 3, 2, 6] X, float[6] S, int64[2, 3] P, bfloat16[5, 2] C, int32 M) => (bfloat16[?, ?, ?] Y) { Y = com.microsoft.RMSNormRotary <epsilon = 0.1, rotary_embedding_dim = 4> (X, S, P, C, C, M) }";
+    let axes = y_axes(source).unwrap();
+    assert axes.ends_with("=12"), axes;
+}
+
+test "an operand read along its last axis is no scalar" {
+    let mix = refused(
+        "g (float X, float[6] S, float[6, 2] D, float[2, 6] U, float[6, 2] I) => (float[?] Y) { Y, G = com.microsoft.HyperConnectionLowRankMix <num_branches = 2, epsilon = 0.1, gate_div = 1.0, gate_mul = 1.0, reduction_scale = 1.0, silu_alpha = 1.0> (X, S, D, U, I) }",
+    );
+    assert mix == "Y = com.microsoft.HyperConnectionLowRankMix: X has no axis to hold its elements", mix;
+    let sum = refused(
+        "g (float X, float P) => (float Y) { Y = com.microsoft.HyperConnectionPreMix <num_branches = 2> (X, P) }",
+    );
+    assert sum == "Y = com.microsoft.HyperConnectionPreMix: X has no axis to hold its elements", sum;
+    let product = refused(
+        "g (float[2, 3] X, float W, float[1] B) => (float[2] Y) { Y = com.microsoft.GemmFastGelu (X, W, B) }",
+    );
+    assert product == "Y = com.microsoft.GemmFastGelu: W has no axis to hold its elements", product;
+    let dropout = refused("g (float X, float[1] B) => (float Y) { Y = com.microsoft.BiasDropout (X, B) }");
+    assert dropout == "Y = com.microsoft.BiasDropout: X has no axis to hold its elements", dropout;
+}
+
+test "a check for finite elements and a sum of bytes refuse what they do not compute" {
+    let both = refused(
+        "g (float[2] X) => (bool Y) { Y = com.microsoft.IsAllFinite <isinf_only = 1, isnan_only = 1> (X) }",
+    );
+    assert both == "Y = com.microsoft.IsAllFinite: checks only for an infinity and only for a NaN", both;
+    let sum = refused(
+        "g (uint8[2] X) => (uint32[?] Y) { Y = com.microsoft.ReduceSumInteger <axes = [0], keepdims = 1> (X) }",
+    );
+    assert sum == "Y = com.microsoft.ReduceSumInteger: sums uint8 as uint32, which is not compiled", sum;
+}

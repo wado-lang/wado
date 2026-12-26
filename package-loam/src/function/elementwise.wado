@@ -385,9 +385,7 @@ internal fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
 /// How many bits the integer operand 0 of a bitwise operator holds.
 fn integer_bits(decomposed: &Decomposed) -> Result<i32, String> {
     let node = &decomposed.node;
-    let Some(element) = decomposed.elements[0] else {
-        return Result::Err(`${node.site()}: the element of ${node.inputs[0]} is not known`);
-    };
+    let element = decomposed.element_of(0)?;
     if element.is_float() || element == ElementKind::Bool {
         return Result::Err(
             `${node.site()}: operand ${node.inputs[0]} is ${element}, and ${node.op} reads an integer's bits`,
@@ -396,12 +394,54 @@ fn integer_bits(decomposed: &Decomposed) -> Result<i32, String> {
     return Result::Ok(8 * element.width());
 }
 
-/// `IsNaN`: "Returns which elements of the input are NaN". A NaN is the one
-/// value not equal to itself.
+/// `SampleOp`, a "Sample echo operator".
+internal fn echoed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.output(decomposed.node.inputs[0], &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `IsNaN`: "Returns which elements of the input are NaN".
 internal fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.output(nan_in(body, &decomposed.node.inputs[0]), &decomposed.node);
+    return Result::Ok(());
+}
+
+/// Which elements of `x` are NaN, the one value not equal to itself.
+fn nan_in(body: &mut FunctionBody, x: &String) -> String {
+    return body.negated(&body.binary(_::Equal, x, x));
+}
+
+/// Which elements of `x` are an infinity of either sign.
+fn infinite_in(body: &mut FunctionBody, x: &String) -> String {
+    return body.binary(_::Equal, &body.unary(_::Abs, x), &body.constant(f32::INFINITY));
+}
+
+/// `IsAllFinite`: "Its value is true if all input tensors are finite", or, by its
+/// flags, if none holds an infinity, or none a NaN. No element is counted twice,
+/// so a count is 0 exactly where none is held.
+internal fn is_all_finite(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let x = node.inputs[0];
-    body.output(body.negated(&body.binary(_::Equal, &x, &x)), &node);
+    let only_infinities = decomposed.int_attr("isinf_only")? != 0;
+    let only_nans = decomposed.int_attr("isnan_only")? != 0;
+    if only_infinities && only_nans {
+        return Result::Err(`${node.site()}: checks only for an infinity and only for a NaN`);
+    }
+    body.computes_in(ElementKind::F32);
+    let mut held: List<String> = [];
+    for let [index, given] of node.inputs.into_iter().enumerate() {
+        let x = body.cast(given);
+        let mut found: List<String> = [];
+        if !only_nans {
+            found.push(infinite_in(body, &x));
+        }
+        if !only_infinities {
+            found.push(nan_in(body, &x));
+        }
+        let all: List<i64> = (0..<decomposed.extents_of(index)?.len() as i64).into_iter().collect();
+        let counted = body.reduced_away(_::ReduceSum, &body.cast(body.folded(_::Or, found)), all);
+        held.push(body.binary(_::Equal, &counted, &body.constant(0.0)));
+    }
+    body.output(body.folded(_::And, held), &node);
     return Result::Ok(());
 }
 
@@ -414,7 +454,7 @@ internal fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let negative = decomposed.int_attr("detect_negative")? != 0;
     let positive = decomposed.int_attr("detect_positive")? != 0;
     let y = match [negative, positive] {
-        [true, true] => body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY)),
+        [true, true] => infinite_in(body, &x),
         [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
         [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
         // Detecting neither sign holds no element: nothing is below -inf.
