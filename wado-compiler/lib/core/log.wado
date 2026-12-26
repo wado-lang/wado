@@ -1008,14 +1008,9 @@ fn write_on_one_line(text: &String, out: &mut String) {
 /// Write `text` bare where a reader finds its end without help, and quoted
 /// otherwise, so one value never reads as two fields.
 fn write_word(text: &String, out: &mut String) {
-    let mut bare = !text.is_empty();
-    for let c of text.chars() {
-        if c == '"' || c == '=' || c.is_whitespace() || breaks_line(c) {
-            bare = false;
-            break;
-        }
-    }
-    if bare {
+    let ambiguous = text.is_empty()
+        || text.chars().any(&|c| c == '"' || c == '=' || c.is_whitespace() || breaks_line(c));
+    if !ambiguous {
         out.push_str(text);
         return;
     }
