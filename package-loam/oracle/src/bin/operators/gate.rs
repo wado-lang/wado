@@ -9,6 +9,18 @@ use super::{
 
 const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "G", "H"];
 
+/// `y`, `x` over the root of its mean square and `epsilon` along its last axis.
+pub(super) fn unit(x: &str, epsilon: &str, y: &str) -> [Node; 5] {
+    let [square, mean, sum, root] = ["2", "M", "P", "R"].map(|step| format!("{y}{step}"));
+    [
+        node("Mul", &[x, x], &[&square], &[]),
+        node("ReduceMean", &[&square], &[&mean], &[("axes", ints(&[-1]))]),
+        node("Add", &[&mean, epsilon], &[&sum], &[]),
+        node("Sqrt", &[&sum], &[&root], &[]),
+        node("Div", &[x, &root], &[y], &[]),
+    ]
+}
+
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     scaled_silus(add);
     gated_sums(add);
@@ -266,16 +278,6 @@ fn residual(mixed: Residual) -> Spec {
     let rows = held.map(|h| format!("{h}U"));
     let rows = rows.each_ref().map(String::as_str);
     oracle.push(node("Concat", &rows, &["X"], &[("axis", i(2))]));
-    let unit = |x: &str, epsilon: &str, y: &str| {
-        let [square, mean, sum, root] = ["2", "M", "P", "R"].map(|step| format!("{y}{step}"));
-        [
-            node("Mul", &[x, x], &[&square], &[]),
-            node("ReduceMean", &[&square], &[&mean], &[("axes", ints(&[-1]))]),
-            node("Add", &[&mean, epsilon], &[&sum], &[]),
-            node("Sqrt", &[&sum], &[&root], &[]),
-            node("Div", &[x, &root], &[y], &[]),
-        ]
-    };
     if mixed.fixed {
         oracle.push(node("MatMul", &["A", "X"], &["M"], &[]));
     } else {

@@ -60,10 +60,9 @@ internal fn hyper_connection_low_rank_mix(decomposed: &mut Decomposed, body: &mu
     let node = decomposed.node;
     let site = node.site();
     let given = node.inputs[0];
-    let branches = decomposed.int_attr("num_branches")?;
-    if branches <= 0 {
-        return Result::Err(`${site}: num_branches ${branches} is not positive`);
-    }
+    // Always flattened, so 0, which elsewhere says the branches are an axis, is
+    // refused.
+    decomposed.count_attr("num_branches")?;
     let epsilon = decomposed.float_attr("epsilon")?;
     let alpha = decomposed.float_attr("silu_alpha")?;
     let reduction = decomposed.float_attr("reduction_scale")?;

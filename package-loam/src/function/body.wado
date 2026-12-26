@@ -180,6 +180,15 @@ impl Decomposed {
         return Result::Ok(axes[0]);
     }
 
+    /// The attribute `name`, a count, which must be positive.
+    internal fn count_attr(&mut self, name: String) -> Result<i64, String> {
+        let count = self.int_attr(name)?;
+        if count <= 0 {
+            return Result::Err(`${self.node.site()}: ${name} ${count} is not positive`);
+        }
+        return Result::Ok(count);
+    }
+
     /// The `p` of a pool's norm, a float before opset 2.
     internal fn norm_order(&mut self) -> Result<f32, String> {
         let p = if self.since < 2 { self.float_attr("p")? } else { self.int_attr("p")? as f32 };

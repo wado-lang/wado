@@ -5,25 +5,13 @@
 use loam_oracle::model::{BFLOAT16, FLOAT, FLOAT16, INT32, Node, node};
 
 use super::contrib_attention::small;
-use super::gate::gating;
-use super::{Spec, T, f, float, floats, held_in, i, int64, integers, ints, to};
+use super::gate::{gating, unit};
+use super::{Spec, T, f, float, floats, held_in, i, int64, integers, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     updates(add);
     mixes(add);
     rotations(add);
-}
-
-/// `y`, `x` over the root of its mean square and `epsilon` along its last axis.
-fn unit(x: &str, epsilon: &str, y: &str) -> [Node; 5] {
-    let [square, mean, sum, root] = ["2", "M", "P", "R"].map(|step| format!("{y}{step}"));
-    [
-        node("Mul", &[x, x], &[&square], &[]),
-        node("ReduceMean", &[&square], &[&mean], &[("axes", ints(&[-1]))]),
-        node("Add", &[&mean, epsilon], &[&sum], &[]),
-        node("Sqrt", &[&sum], &[&root], &[]),
-        node("Div", &[x, &root], &[y], &[]),
-    ]
 }
 
 /// `y`, `x` rounded to `element`.
