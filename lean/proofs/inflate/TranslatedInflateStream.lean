@@ -1,6 +1,7 @@
 import TranslatedInflateBlocks
 import TranslatedCrc32
 import TranslatedAdler32
+import TranslatedInflateCopy
 
 /-!
 # `InflateStream::decode_body` decodes a member's blocks and sums them
@@ -10,6 +11,7 @@ over what it wrote.
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedLinear TranslatedInflateBlocks
+  TranslatedInflateCopy
   TranslatedInflateReserve TranslatedInflateGrow TranslatedInflateFast TranslatedInflateNew
 
 namespace TranslatedInflateStream
@@ -400,6 +402,86 @@ theorem decode_whole_of {input : Input} {data : ByteArray} {F t : Nat} {z : IS} 
                | exact (he rfl).elim
                | exact ⟨_, _, rfl, hq _ fun h => (h rfl).elim⟩)
 
+/-! ## A member's fixed fields -/
+
+/-- The `n` bytes at `t`, least significant first. -/
+abbrev lev (data : ByteArray) (t n : Nat) : Nat := digits 8 (fun k => data[t + k]!.toNat) n
+
+/-- The stream past `n` more bytes of the input. -/
+def skip (z : IS) (n : Int32) : IS := { z with state := { z.state with next := z.state.next + n } }
+
+section
+variable {input : Input} {data : ByteArray} {Pi F : Nat}
+
+theorem take_u16 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
+    (ht : t + 2 ≤ data.size) (hds : data.size < 2 ^ 31) :
+    Yields F («core:deflate/core:deflate/InflateStream::take_field<u16>» z input)
+      (.Ok (UInt16.ofNat (lev data t 2)), skip z 2) (Holds Pi data 0 data.size) := by
+  have e : «core:linear/core:linear/LinearArray<u8>::load_at<u16>» input (Int32.ofNat t) =
+      Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
+    wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u16>»,
+      «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u16>», «core:linear/core:linear/LinearArray<u8>::len»,
+      Builtin.size_of, hil, hpi, show Bits.width UInt16 = 2 from rfl]
+  intro mem hm
+  have hl := load_yields (α := UInt16) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u16>», Builtin.size_of, hn, he,
+    show Bits.width UInt16 = 2 from rfl, skip]
+  rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
+  rfl
+
+theorem take_u32 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
+    (ht : t + 4 ≤ data.size) (hds : data.size < 2 ^ 31) :
+    Yields F («core:deflate/core:deflate/InflateStream::take_field<u32>» z input)
+      (.Ok (UInt32.ofNat (lev data t 4)), skip z 4) (Holds Pi data 0 data.size) := by
+  have e : «core:linear/core:linear/LinearArray<u8>::load_at<u32>» input (Int32.ofNat t) =
+      Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
+    wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u32>»,
+      «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u32>», «core:linear/core:linear/LinearArray<u8>::len»,
+      Builtin.size_of, hil, hpi, show Bits.width UInt32 = 4 from rfl]
+  intro mem hm
+  have hl := load_yields (α := UInt32) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u32>», Builtin.size_of, hn, he,
+    show Bits.width UInt32 = 4 from rfl, skip]
+  rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
+  rfl
+
+theorem take_u64 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
+    (ht : t + 8 ≤ data.size) (hds : data.size < 2 ^ 31) :
+    Yields F («core:deflate/core:deflate/InflateStream::take_field<u64>» z input)
+      (.Ok (UInt64.ofNat (lev data t 8)), skip z 8) (Holds Pi data 0 data.size) := by
+  have e : «core:linear/core:linear/LinearArray<u8>::load_at<u64>» input (Int32.ofNat t) =
+      Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
+    wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u64>»,
+      «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>», «core:linear/core:linear/LinearArray<u8>::len»,
+      Builtin.size_of, hil, hpi, show Bits.width UInt64 = 8 from rfl]
+  intro mem hm
+  have hl := load_yields (α := UInt64) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u64>», Builtin.size_of, hn, he,
+    show Bits.width UInt64 = 8 from rfl, skip]
+  rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
+  rfl
+
+theorem take_u32_short (z : IS) {t : Nat} (hn : z.state.next = Int32.ofNat t)
+    (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size) (hs : data.size < t + 4)
+    (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::take_field<u32>» z input = pure (.Err .TruncatedDeflateData, z) := by
+  have := hds
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u32>», Builtin.size_of, hn, he,
+    show Bits.width UInt32 = 4 from rfl]
+
+theorem take_u64_short (z : IS) {t : Nat} (hn : z.state.next = Int32.ofNat t)
+    (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size) (hs : data.size < t + 8)
+    (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::take_field<u64>» z input = pure (.Err .TruncatedDeflateData, z) := by
+  have := hds
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u64>», Builtin.size_of, hn, he,
+    show Bits.width UInt64 = 8 from rfl]
+
+end
+
 section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat} {pre : ByteArray}
   {E : List (Nat × Nat)}
@@ -459,5 +541,199 @@ theorem decode_whole_raw (L : Loop input data Pi mi Q o base s mx Lc 32768 F pre
     · simp [lsb]
 
 end
+
+/-! ## Bytes of a field -/
+
+theorem cast_u16_u8 (n : Nat) : (Wado.cast (UInt16.ofNat n) : UInt8) = UInt8.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt8.ofInt, UInt16.toNat_ofNat']
+  apply UInt8.toNat_inj.mp
+  simp
+  omega
+
+theorem u16_shr (n k : Nat) (h : n < 2 ^ 16) (hk : k < 16) :
+    UInt16.ofNat n >>> UInt16.ofNat k = UInt16.ofNat (n / 2 ^ k) := by
+  apply UInt16.toNat_inj.mp
+  rw [UInt16.toNat_shiftRight, UInt16.toNat_ofNat', UInt16.toNat_ofNat', UInt16.toNat_ofNat',
+    Nat.mod_eq_of_lt h, Nat.mod_eq_of_lt (show k < 2 ^ 16 by omega), Nat.mod_eq_of_lt hk,
+    Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self n _) h)]
+
+theorem lev_two (data : ByteArray) (t : Nat) : lev data t 2 = data[t]!.toNat + data[t + 1]!.toNat * 256 := by
+  rw [lev, digits_succ, digits_succ, show digits 8 (fun k => data[t + k]!.toNat) 0 = 0 from rfl]
+  simp only [Nat.add_zero, Nat.zero_add, Nat.mul_zero, Nat.pow_zero, Nat.mul_one]
+
+theorem lev_four (data : ByteArray) (t : Nat) :
+    lev data t 4 = data[t]!.toNat + data[t + 1]!.toNat * 256 + data[t + 2]!.toNat * 65536 +
+      data[t + 3]!.toNat * 16777216 := by
+  rw [lev, digits_succ, digits_succ, digits_succ, digits_succ,
+    show digits 8 (fun k => data[t + k]!.toNat) 0 = 0 from rfl]
+  simp only [Nat.add_zero, Nat.zero_add, Nat.mul_zero, Nat.pow_zero, Nat.mul_one]
+
+theorem u8_byte0 (x y : UInt8) : UInt8.ofNat (x.toNat + y.toNat * 256) = x := by
+  apply UInt8.toNat_inj.mp; simp only [UInt8.toNat_ofNat']; have := x.toNat_lt; omega
+
+theorem u8_byte1 (x y : UInt8) : UInt8.ofNat ((x.toNat + y.toNat * 256) / 2 ^ 8) = y := by
+  apply UInt8.toNat_inj.mp; simp only [UInt8.toNat_ofNat']; have := x.toNat_lt; have := y.toNat_lt; omega
+
+theorem nat_and_65280 (m : Nat) : m &&& 65280 = m / 256 % 256 * 256 := by
+  have hlo : ∀ i < 8, (65280 : Nat).testBit i = false := by decide
+  have hmid : ∀ j < 8, (65280 : Nat).testBit (8 + j) = true := by decide
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and, show (256 : Nat) = 2 ^ 8 from rfl, Nat.testBit_mul_two_pow, Nat.testBit_mod_two_pow]
+  by_cases h : 8 ≤ i
+  · obtain ⟨j, rfl⟩ : ∃ j, i = 8 + j := ⟨i - 8, by omega⟩
+    rw [Nat.testBit_div_two_pow, Nat.add_sub_cancel_left, Nat.add_comm j 8]
+    by_cases hj : j < 8
+    · simp [hmid j hj, hj]
+    · have : (65280 : Nat).testBit (8 + j) = false :=
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (show 65280 < 2 ^ 16 by decide)
+          (Nat.pow_le_pow_right (by decide) (by omega)))
+      simp [this, hj]
+  · simp [hlo i (by omega), h]
+
+theorem u32_or (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    UInt32.ofNat a ||| UInt32.ofNat b = UInt32.ofNat (a ||| b) := by
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_or, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha,
+    Nat.mod_eq_of_lt hb, Nat.mod_eq_of_lt (Nat.or_lt_two_pow ha hb)]
+
+theorem u32_and (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    UInt32.ofNat a &&& UInt32.ofNat b = UInt32.ofNat (a &&& b) := by
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_and, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha,
+    Nat.mod_eq_of_lt hb, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt Nat.and_le_left ha)]
+
+theorem nat_or_low (x y k : Nat) (h : y < 2 ^ k) : x * 2 ^ k ||| y = x * 2 ^ k + y := by
+  rw [Nat.mul_comm, Nat.two_pow_add_eq_or_of_lt h]
+
+/-- Four bytes, each in its own byte of the number. -/
+theorem u32_bytes (a b c d : Nat) (ha : a < 256) (hb : b < 256) (hc : c < 256) (hd : d < 256) :
+    UInt32.ofNat (a * 16777216) ||| UInt32.ofNat (b * 65536) ||| UInt32.ofNat (c * 256) ||| UInt32.ofNat d =
+      UInt32.ofNat (((a * 256 + b) * 256 + c) * 256 + d) := by
+  rw [u32_or _ _ (by omega) (by omega), nat_or_low a (b * 65536) 24 (by omega),
+    show a * 2 ^ 24 + b * 65536 = (a * 256 + b) * 2 ^ 16 by omega,
+    u32_or _ _ (by omega) (by omega), nat_or_low _ (c * 256) 16 (by omega),
+    show (a * 256 + b) * 2 ^ 16 + c * 256 = ((a * 256 + b) * 256 + c) * 2 ^ 8 by omega,
+    u32_or _ _ (by omega) (by omega), nat_or_low _ d 8 (by omega),
+    show ((a * 256 + b) * 256 + c) * 2 ^ 8 = ((a * 256 + b) * 256 + c) * 256 by rfl]
+
+/-- Swapping the four bytes of a number reads them in the other order. -/
+theorem u32_bswap (n : Nat) (hn : n < 2 ^ 32) :
+    (UInt32.ofNat n <<< (24 : UInt32) ||| (UInt32.ofNat n &&& (65280 : UInt32)) <<< (8 : UInt32) |||
+      (UInt32.ofNat n >>> (8 : UInt32)) &&& (65280 : UInt32) ||| UInt32.ofNat n >>> (24 : UInt32)) =
+      UInt32.ofNat (((n % 256 * 256 + n / 256 % 256) * 256 + n / 65536 % 256) * 256 + n / 16777216) := by
+  rw [show (24 : UInt32) = UInt32.ofNat 24 from rfl, show (8 : UInt32) = UInt32.ofNat 8 from rfl,
+    show (65280 : UInt32) = UInt32.ofNat 65280 from rfl, u32_shl _ _ (by decide),
+    u32_and _ _ hn (by decide), u32_shl _ _ (by decide), u32_shr _ _ hn (by decide),
+    u32_and _ _ (by omega) (by decide), u32_shr _ _ hn (by decide), nat_and_65280, nat_and_65280]
+  simp only [Nat.reducePow] at hn ⊢
+  have ha : n % 256 < 256 := Nat.mod_lt _ (by decide)
+  have hb : n / 256 % 256 < 256 := Nat.mod_lt _ (by decide)
+  have hc : n / 65536 % 256 < 256 := Nat.mod_lt _ (by decide)
+  have hd : n / 16777216 < 256 := by omega
+  have e1 : UInt32.ofNat (n * 16777216) = UInt32.ofNat (n % 256 * 16777216) := by
+    apply UInt32.toNat_inj.mp; simp only [UInt32.toNat_ofNat']; omega
+  have e2 : n / 256 % 256 * 256 * 256 = n / 256 % 256 * 65536 := by omega
+  have e3 : n / 256 / 256 % 256 * 256 = n / 65536 % 256 * 256 := by rw [Nat.div_div_eq_div_mul]
+  rw [e1, e2, e3]
+  exact u32_bytes _ _ _ _ ha hb hc hd
+
+/-! ## The zlib header and trailer -/
+
+theorem u8_and_15 (x : UInt8) : (x &&& 15 != 8) = !decide (x.toNat % 16 = 8) := by
+  have : (x &&& 15).toNat = x.toNat % 16 := by
+    rw [UInt8.toNat_and, show (15 : UInt8).toNat = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  by_cases h : x.toNat % 16 = 8
+  · have e : x &&& 15 = 8 := UInt8.toNat_inj.mp (by rw [this, h]; rfl)
+    simp [e, h]
+  · have e : x &&& 15 ≠ 8 := fun e => h (by rw [← this, e]; rfl)
+    simp [e, h]
+
+theorem u8_and_32 (x : UInt8) : (x &&& 32 != 0) = !decide (x.toNat &&& 32 = 0) := by
+  have : (x &&& 32).toNat = x.toNat &&& 32 := UInt8.toNat_and _ _
+  by_cases h : x.toNat &&& 32 = 0
+  · have e : x &&& 32 = 0 := UInt8.toNat_inj.mp (by rw [this, h]; rfl)
+    simp [e, h]
+  · have e : x &&& 32 ≠ 0 := fun e => h (by rw [← this, e]; rfl)
+    simp [e, h]
+
+/-- RFC 1950's header checks, on `CMF` and `FLG`. -/
+def HdrOk (c f : Nat) : Prop := c % 16 = 8 ∧ ¬ c / 16 > 7 ∧ (c * 256 + f) % 31 = 0 ∧ f &&& 32 = 0
+
+instance (c f : Nat) : Decidable (HdrOk c f) := by unfold HdrOk; infer_instance
+
+/-- `zlib_window` answers the window where the header is one the spec reads,
+and elsewhere an error other than truncation. -/
+theorem zlib_window_eq (c f : UInt8) : ∃ r, «core:deflate/zlib_window» c f = pure r ∧
+    (HdrOk c.toNat f.toNat → r = .Ok (Int32.ofNat (2 ^ (c.toNat / 16 + 8)))) ∧
+    (¬ HdrOk c.toNat f.toNat → ∃ e, r = .Err e ∧ e ≠ .TruncatedDeflateData) := by
+  have hc := UInt8.toNat_lt c
+  have hf := UInt8.toNat_lt f
+  have hrem : (WDiv.rem ((Wado.cast c : Int32) * (256 : Int32) + (Wado.cast f : Int32)) (31 : Int32) : M Int32) =
+      pure (Int32.ofNat ((c.toNat * 256 + f.toNat) % 31)) := by
+    rw [cast_u8_i32, cast_u8_i32, show (256 : Int32) = Int32.ofNat 256 from rfl, i32_mul, i32_add,
+      show (31 : Int32) = Int32.ofNat 31 from rfl, i32_rem _ _ (by omega) (by omega) (by omega)]
+  have hbad : ∀ x, x < 31 → (Int32.ofNat x != 0) = !decide (x = 0) := fun x hx => by
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedInflateTableEdge.i32_bne _ _ (by omega) (by omega)]
+    simp
+  have hci : (Wado.cast c : Int32) >>> (4 : Int32) = Int32.ofNat (c.toNat / 16) := by
+    rw [cast_u8_i32, show (4 : Int32) = Int32.ofNat 4 from rfl, i32_shr _ _ (by omega) (by omega)]
+  have hgt : decide (Int32.ofNat (c.toNat / 16) > (7 : Int32)) = decide (c.toNat / 16 > 7) := by
+    simp only [GT.gt, decide_eq_decide]
+    rw [show (7 : Int32) = Int32.ofNat 7 from rfl, i32_lt _ _ (by omega) (by omega)]
+  simp only [«core:deflate/zlib_window», pure_bind, hrem, hbad _ (Nat.mod_lt _ (by omega)), u8_and_15, hci, hgt,
+    u8_and_32]
+  by_cases hh : HdrOk c.toNat f.toNat
+  · obtain ⟨h1, h2, h3, h4⟩ := id hh
+    have hwin : (1 : Int32) <<< (Int32.ofNat (c.toNat / 16) + 8) = Int32.ofNat (2 ^ (c.toNat / 16 + 8)) := by
+      rw [show (8 : Int32) = Int32.ofNat 8 from rfl, i32_add, show (1 : Int32) = Int32.ofNat 1 from rfl,
+        i32_shl _ _ (by omega), Nat.one_mul]
+    simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hwin]
+    exact ⟨_, rfl, fun _ => rfl, fun h => absurd hh h⟩
+  · by_cases h1 : c.toNat % 16 = 8 <;> by_cases h2 : c.toNat / 16 > 7 <;>
+      by_cases h3 : (c.toNat * 256 + f.toNat) % 31 = 0 <;> by_cases h4 : f.toNat &&& 32 = 0 <;>
+      first
+        | refine absurd ?_ hh; refine ⟨?_, ?_, ?_, ?_⟩ <;> assumption
+        | simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+            ↓reduceIte]
+          exact ⟨_, rfl, fun h => absurd h hh, fun _ => ⟨_, rfl, fun h => nomatch h⟩⟩
+
+/-- The zlib stream past its header, with the window the header declares. -/
+def zlibOpened (z : IS) (w : Nat) : IS :=
+  { skip z 2 with output := { z.output with window := Int32.ofNat w } }
+
+/-- `read_header` on a zlib stream at `t`: its header, read as the spec
+reads it. -/
+theorem read_header_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : input.block.ptr = Int32.ofNat Pi)
+    (hil : input.len = Int32.ofNat data.size) (z : IS) {t : Nat} (hf : z.format = .Zlib)
+    (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size) (ht : t + 2 ≤ data.size)
+    (hds : data.size < 2 ^ 31) (hw : z.window = 32768) :
+    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
+      (HdrOk data[t]!.toNat data[t + 1]!.toNat →
+        r = (.Ok .Body, zlibOpened z (2 ^ (data[t]!.toNat / 16 + 8)))) ∧
+      (¬ HdrOk data[t]!.toNat data[t + 1]!.toNat → ∃ e, r = (.Err e, skip z 2) ∧ e ≠ .TruncatedDeflateData) := by
+  obtain ⟨r, hr1, hok, hbad⟩ := zlib_window_eq data[t]! data[t + 1]!
+  have hfz : (z.format == .Zlib) = true := by rw [hf]; rfl
+  have hv : lev data t 2 < 2 ^ 16 := by rw [lev_two]; have := data[t]!.toNat_lt; have := data[t + 1]!.toNat_lt; omega
+  have hcast : (Wado.cast (UInt16.ofNat (lev data t 2)) : UInt8) = data[t]! := by
+    rw [cast_u16_u8, lev_two, u8_byte0]
+  have hcast' : (Wado.cast (UInt16.ofNat (lev data t 2) >>> (8 : UInt16)) : UInt8) = data[t + 1]! := by
+    rw [show (8 : UInt16) = UInt16.ofNat 8 from rfl, u16_shr _ _ hv (by decide), cast_u16_u8, lev_two, u8_byte1]
+  by_cases hh : HdrOk data[t]!.toNat data[t + 1]!.toNat
+  · refine ⟨_, fun mem hm => ?_, fun _ => rfl, fun h => absurd hh h⟩
+    have hw15 : 2 ^ (data[t]!.toNat / 16 + 8) ≤ 32768 :=
+      Nat.pow_le_pow_right (n := 2) (by decide) (show data[t]!.toNat / 16 + 8 ≤ 15 by have := hh.2.1; omega)
+    simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, ↓reduceIte]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u16 hpi hil z hn he ht hds mem hm)]
+    simp only [hcast, hcast', hr1, hok hh, pure_bind, skip, hw, show (32768 : Int32) = Int32.ofNat 32768 from rfl,
+      TranslatedStep.i32_min (2 ^ (data[t]!.toNat / 16 + 8)) 32768 (by omega) (by omega), Nat.min_eq_left hw15,
+      zlibOpened]
+    rfl
+  · obtain ⟨e, rfl, hne⟩ := hbad hh
+    refine ⟨_, fun mem hm => ?_, fun h => absurd h hh, fun _ => ⟨e, rfl, hne⟩⟩
+    simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, ↓reduceIte]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u16 hpi hil z hn he ht hds mem hm)]
+    simp only [hcast, hcast', hr1, pure_bind]
+    rfl
 
 end TranslatedInflateStream
