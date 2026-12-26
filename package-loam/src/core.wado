@@ -7,7 +7,7 @@ use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
 use { Geometry } from "./window.wado";
-use { Accumulation, Binary, Comparison, Fold } from "./runtime/hlo.wado";
+use { Accumulation, Binary, Comparison, Fold, Sorting } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
 /// A core operation, each carrying its attributes typed.
@@ -97,6 +97,9 @@ pub variant ComputedOp {
     Scatter(Option<Fold>),
     /// The running fold of the operand, whose shape it keeps.
     Running(Accumulation),
+    /// The index along the axis of each of the operand's elements, an i64, in
+    /// the order the sort puts its lane.
+    ArgSort(Sorting),
     /// The operand narrowed along each cut's axis, every other axis whole.
     Slice(List<Cut>),
     /// One part a `Split` cuts its operand's axis into.
@@ -517,6 +520,7 @@ impl Display for ComputedOp {
             Gather(_) => f.write_str("Gather"),
             Scatter(_) => f.write_str("Scatter"),
             Running(along) => f.write_str(`Running${along.fold}`),
+            ArgSort(_) => f.write_str("ArgSort"),
             Slice(_) => f.write_str("Slice"),
             Part(_) => f.write_str("Part"),
             MatMul(_::AsGiven) => f.write_str("MatMul"),
@@ -693,7 +697,7 @@ impl ComputedOp {
             _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
             Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
             PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
-            Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
+            Scatter(_) | Running(_) | ArgSort(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
         };
     }
 }

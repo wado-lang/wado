@@ -80,6 +80,50 @@ test "GatherElements of a vector" {
     agrees_on_cpu::<cases::GatherElementsVectorCase>();
 }
 
+test "TopK, the lower index first of equal elements" {
+    agrees_on_cpu::<cases::TopKCase>();
+}
+
+test "TopK of the least elements" {
+    agrees_on_cpu::<cases::TopKLeastCase>();
+}
+
+test "TopK along the first axis" {
+    agrees_on_cpu::<cases::TopKFirstCase>();
+}
+
+test "TopK of a whole middle axis" {
+    agrees_on_cpu::<cases::TopKMiddleCase>();
+}
+
+test "TopK of a vector" {
+    agrees_on_cpu::<cases::TopKVectorCase>();
+}
+
+test "TopK before opset 11 ranks from the greatest" {
+    agrees_on_cpu::<cases::TopKBefore11Case>();
+}
+
+test "TopK before opset 10 takes its count as an attribute" {
+    agrees_on_cpu::<cases::TopKBefore10Case>();
+}
+
+test "TopK of a half" {
+    agrees_on_cpu::<cases::TopKHalfCase>();
+}
+
+test "TopK of a uint8" {
+    agrees_on_cpu::<cases::TopKUint8Case>();
+}
+
+test "TopK of the least int8s" {
+    agrees_on_cpu::<cases::TopKInt8Case>();
+}
+
+test "TopK of int64s a float cannot tell apart, its indices alone" {
+    agrees_on_cpu::<cases::TopKInt64Case>();
+}
+
 test "GatherND by tuples that index every axis" {
     agrees_on_cpu::<cases::GatherNDElementsCase>();
 }

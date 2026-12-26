@@ -32,6 +32,7 @@ use {
     QuantizedWeight,
     ScatterDims,
     Slots,
+    Sorting,
     Unary,
     WindowReduce,
     broadcast_in_dim_extents,
@@ -769,6 +770,14 @@ impl Graph for WebGpuBackend {
         along: &Accumulation,
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         return hosted(self.cpu.running(&self.on_cpu(x), along));
+    }
+
+    fn arg_sort<E: Element, Axes>(
+        &mut self,
+        x: &Placed<E, Axes>,
+        sorting: &Sorting,
+    ) -> Placed<i64, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        return hosted(self.cpu.arg_sort(&self.on_cpu(x), sorting));
     }
 
     /// A view: each reversed axis read from its last element back.

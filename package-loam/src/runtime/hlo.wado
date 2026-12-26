@@ -218,6 +218,13 @@ pub struct Accumulation {
     pub reverse: bool,
 }
 
+/// How a sort orders each lane along `axis`: from its least element, or from
+/// its greatest where `descending`, equal elements staying in their own order.
+pub struct Sorting {
+    pub axis: i32,
+    pub descending: bool,
+}
+
 /// The attributes of a StableHLO `convolution` whose input and output are laid
 /// out batch, feature, then the spatial axes, and whose kernel is laid out
 /// output feature, input feature, then the spatial axes. `padding` holds each
@@ -470,6 +477,9 @@ pub affine trait Graph: Holds with _ {
     /// Each element the fold of the elements of `x` that `along` reads for it,
     /// accumulating as `reduce` does.
     fn running<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, along: &Accumulation) -> Self::Tensor<E, Axes>;
+    /// The index along the axis of each element of `x`, in the order `sorting`
+    /// puts its lane.
+    fn arg_sort<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, sorting: &Sorting) -> Self::Tensor<i64, Axes>;
     fn convolution<E: Float, In, K, Out>(
         &mut self,
         x: &Self::Tensor<E, In>,
@@ -2114,6 +2124,20 @@ impl Graph for CpuBackend {
         return CpuTensor::Value(Tensor { data, extents: x.extents });
     }
 
+    fn arg_sort<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, sorting: &Sorting) -> CpuTensor<i64, Axes> {
+        let x = &self.held(x);
+        let data = if E::is_float() {
+            sorted_indices(&f32s_of(&x.data), &x.extents, sorting);
+        } else {
+            sorted_indices(
+                &x.data.into_iter().map(|v| v.cast_to::<i64>()).collect::<List<i64>>(),
+                &x.extents,
+                sorting,
+            );
+        };
+        return CpuTensor::Value(Tensor { data, extents: x.extents });
+    }
+
     fn convolution<E: Float, In, K, Out>(
         &mut self,
         x: &CpuTensor<E, In>,
@@ -2479,6 +2503,28 @@ internal fn binary_i64(op: Binary, a: i64, b: i64) -> i64 {
         _::Subtract => a - b,
         _::Xor => a ^ b,
     };
+}
+
+/// `Graph::arg_sort` of `data`, a tensor of `extents`.
+fn sorted_indices<K: Ord>(data: &List<K>, extents: &List<i32>, sorting: &Sorting) -> List<i64> {
+    let extent = extents[sorting.axis];
+    let step = element_count(&extents[sorting.axis + 1..<extents.len()].to_list());
+    let mut out = List::<i64>::filled(data.len(), 0);
+    for let first of 0..<data.len() {
+        // Each lane is sorted once, from the element it starts at.
+        if first / step % extent != 0 {
+            continue;
+        }
+        let mut order: List<i32> = (0..<extent).into_iter().collect();
+        order.sort_by(&|a, b| {
+            let [x, y] = [&data[first + *a * step], &data[first + *b * step]];
+            return if sorting.descending { y.cmp(x) } else { x.cmp(y) };
+        });
+        for let [i, at] of order.into_iter().enumerate() {
+            out[first + i * step] = at as i64;
+        }
+    }
+    return out;
 }
 
 internal fn compared_f32(direction: Comparison, a: f32, b: f32) -> bool {

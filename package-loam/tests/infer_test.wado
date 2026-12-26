@@ -1153,6 +1153,37 @@ test "a gather owes that its indices fit the axes they do not index" {
     assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
 }
 
+test "a TopK keeps every axis but the one it ranks, along which it owes K elements" {
+    let source = |k: String| `<ir_version: 8, opset_import: ["" : 24]> g (float[B, S, 4] X, float[T] Z) => (float[?, ?, ?] Y)
+        <int64[1] Three = {3}> {
+        T = Shape(Z)
+        Y, I = TopK <axis = 1, sorted = 0> (X, ${k})
+    }`;
+    assert y_axes(source("Three")) == Result::Ok("B=B,Y1=3,X2=4");
+    assert owed_by(source("Three")) == ["Y = TopK: K must be at most axis 1 of X (S - 3 >= 0)"] as List<String>;
+    assert y_axes(source("T")) == Result::Ok("B=B,Y1=T,X2=4");
+    assert owed_by(source("T")).len() == 2;
+}
+
+test "a TopK its operands do not fit stops the build" {
+    for let [node, reason] of [
+        ["TopK(X, N)", "operand N is computed at run time, and the build reads it"],
+        ["TopK(X, None)", "K must be positive, and it is not"],
+        ["TopK(X, Four)", "K must be at most axis 1 of X, and it is not"],
+        ["TopK <axis = 0> (X, Three)", "K must be at most axis 0 of X, and it is not"],
+        ["TopK(X, Two)", "K holds 2 counts, and the operator reads one"],
+        ["TopK <axis = 2> (X, Three)", "axis 2 is outside rank 2"],
+        ["TopK(B, Three)", "B is bool"],
+    ] as List<[String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 19]> g (float[2, 3] X, bool[2, 3] B, int64[1] N) => (float[?, ?] Y)
+            <int64[1] None = {0}, int64[1] Three = {3}, int64[1] Four = {4}, int64[2] Two = {1, 1}> {
+            Y, I = ${node}
+        }`;
+        let refusal = y_axes(source).unwrap_err();
+        assert refusal.contains(&reason), node;
+    }
+}
+
 test "a Pad by a count the run knows owes that it removes nothing" {
     for let mode of ["constant", "wrap"] {
         let owed = owed_by(
