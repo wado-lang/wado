@@ -89,6 +89,7 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     }
     let history = (weight[2] - 1) * dilation;
     let past = if node.has_operand(3) {
+        decomposed.ranked(3, 3)?;
         decomposed.extent_is([3, 2], &Poly::constant(history))?;
         body.node(_::Concat, [node.inputs[3], given], [int_holder("axis", 2)]);
     } else {

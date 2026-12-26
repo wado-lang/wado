@@ -318,9 +318,15 @@ internal fn grouped_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody
         decomposed.ranked(index, rank)?;
     }
     decomposed.fitted([2, 0], [0, 0], _::Equal)?;
+    let transposed = decomposed.int_attr("transB")? != 0;
+    if node.has_operand(3) {
+        decomposed.ranked(3, 2)?;
+        decomposed.fitted([3, 0], [1, 0], _::Equal)?;
+        decomposed.fitted([3, 1], [1, if transposed { 1 } else { 2 }], _::Equal)?;
+    }
     body.computes_in(ElementKind::F32);
     let mut weights = body.cast(node.inputs[1]);
-    if decomposed.int_attr("transB")? != 0 {
+    if transposed {
         weights = body.permuted(&weights, [0, 2, 1]);
     }
     let mut products = body.binary(_::MatMul, &body.cast(given), &weights);

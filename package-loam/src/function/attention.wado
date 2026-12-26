@@ -1,6 +1,7 @@
 //! Attention, and the rotation that gives its queries and keys their positions.
 
 use { Attr } from "../graph.wado";
+use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
@@ -11,8 +12,9 @@ struct Heads {
     width: i64,
 }
 
-/// `Attention`: "MatMul(softmax(scale * Q K^T + bias), V)", each query head
-/// reading the key and value head its group shares. The query heads of a group
+/// `Attention`: the scaled product of the queries and the keys, capped, masked
+/// and softened, times the values, each query head reading the key and value
+/// head its group shares. The query heads of a group
 /// lie side by side, so they are rows of one product and no key is repeated.
 internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
@@ -27,11 +29,16 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     if q.count % k.count != 0 {
         return Result::Err(`${site}: ${k.count} key heads do not divide the ${q.count} query heads`);
     }
+    if v.count != k.count {
+        return Result::Err(`${site}: ${k.count} key heads read ${v.count} value heads`);
+    }
     let cached = node.has_operand(4);
     if cached != node.has_operand(5) {
         return Result::Err(`${site}: is given one of past_key and past_value, which go together`);
     }
     if cached {
+        decomposed.ranked(4, 4)?;
+        decomposed.ranked(5, 4)?;
         let along = [int_holder("axis", 2)] as List<Attr>;
         k.tensor = body.node(_::Concat, [node.inputs[4], k.tensor], along);
         v.tensor = body.node(_::Concat, [node.inputs[5], v.tensor], along);
@@ -112,12 +119,19 @@ fn by_head(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, cou
             `${site}: only the run knows axis ${axis} of ${given}, which its heads share`,
         );
     let last = known(rank - 1)?;
-    if rank == 4 {
+    let count = if rank == 4 {
         decomposed.attr(counted);
-        return Result::Ok(Heads { tensor: given, count: known(1)?, width: last });
+        known(1)?;
+    } else {
+        decomposed.int_attr(counted)?;
+    };
+    if count <= 0 {
+        return Result::Err(`${site}: reads ${given} by ${count} heads`);
     }
-    let count = decomposed.int_attr(counted)?;
-    if count <= 0 || last % count != 0 {
+    if rank == 4 {
+        return Result::Ok(Heads { tensor: given, count, width: last });
+    }
+    if last % count != 0 {
         return Result::Err(`${site}: ${count} heads do not share the ${last} elements of ${given}'s last axis`);
     }
     let width = last / count;
@@ -274,6 +288,11 @@ internal fn rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBod
     }
     let interleaved = decomposed.int_attr("interleaved")? != 0;
     let half = turned / 2;
+    let table_rank = if node.has_operand(3) { 2 } else { 3 };
+    for let table of [1, 2] as List<i32> {
+        decomposed.ranked(table, table_rank)?;
+        decomposed.extent_is([table, table_rank - 1], &Poly::constant(half))?;
+    }
 
     body.computes_in(ElementKind::F32);
     let x = body.cast(tensor);

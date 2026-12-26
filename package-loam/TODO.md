@@ -35,11 +35,12 @@ beside the roadmap and holds no item up.
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-2. Several outputs per node. Only `Split`, `If`, `GroupQueryAttention` and
-   `Dropout` produce more than one. Stage 0 gives only those four a shape per
-   output. `TopK`, `MaxPool`'s indices, `LayerNormalization`'s mean
-   and inverse deviation, and the recurrent operators name several. Finished
-   when a node of any operator produces each output its definition gives.
+2. Several outputs per node. Of the core operations only `Split`, `If` and
+   `GroupQueryAttention` produce more than one; an operator written as a
+   function of them gives each output its definition names. `TopK`,
+   `MaxPool`'s indices and the recurrent operators name several and give none
+   yet. Finished when a node of any operator produces each output its
+   definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
@@ -219,7 +220,7 @@ Work no roadmap item holds yet. It is unordered.
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
 - Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
-  `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
+  `LinearAttention` and a `GroupQueryAttention` that
   rotates part of each head, from the roadmap. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
