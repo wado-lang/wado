@@ -233,7 +233,10 @@ fn wgsl_admits(node: &Node, case: &Spec) -> Option<f32> {
         "Gelu" if matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => {
             Some(5e-5)
         }
-        "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => Some(5e-5),
+        "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
+            Some(5e-5)
+        }
+        _ if matches!(node.attr("activation"), Some(Attr::Str(a)) if a == "Tanh") => Some(5e-5),
         _ => None,
     }
 }
