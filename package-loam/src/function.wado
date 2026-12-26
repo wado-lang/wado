@@ -6,7 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
-use { det, einsum, grouped_mat_mul, pair_distances } from "./function/algebra.wado";
+use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
 use {
     activation,
@@ -70,6 +70,7 @@ use {
 use { likelihood_loss } from "./function/loss.wado";
 use {
     batch_normalization,
+    embed_layer_normalization,
     group_normalization,
     instance_normalization,
     layer_normalization,
@@ -111,8 +112,10 @@ use {
     conv_transpose_with_dynamic_pads,
     deform_conv,
     lp_pool,
+    masked_max_pool,
     max_unpool,
     nhwc_max_pool,
+    word_conv_embedding,
 } from "./function/window.wado";
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -374,6 +377,11 @@ global FUNCTIONS: List<Function> = [
         stretched: [],
         write: conv_transpose_with_dynamic_pads,
     },
+    Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },
+    Function { op: _::ComMicrosoftMaxpoolWithMask, needed: 2, stretched: [], write: masked_max_pool },
+    Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
+    // The operand after its first is optional, and the body checks the rest.
+    Function { op: _::ComMicrosoftEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

@@ -111,12 +111,12 @@ beside the roadmap and holds no item up.
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
+   - `Inverse`, only of matrices whose extent the build knows and is at most 64.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents. The
    first are the ones onnxruntime's transformer optimizer and its generative
-   models' builder write: `Attention`, `MultiHeadAttention` and
-   `EmbedLayerNormalization`.
+   models' builder write: `Attention` and `MultiHeadAttention`.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the

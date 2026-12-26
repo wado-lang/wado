@@ -164,6 +164,35 @@ test "CDist measures each pair of rows" {
     agrees_on_cpu::<cases::CDistSquaredCase>();
 }
 
+test "MaxpoolWithMask reads the elements its mask keeps" {
+    agrees_on_cpu::<cases::MaskedPoolCase>();
+    agrees_on_cpu::<cases::MaskedPoolGapsCase>();
+    agrees_on_cpu::<cases::MaskedPoolMaskedCase>();
+    agrees_on_cpu::<cases::MaskedPoolPaddedCase>();
+}
+
+test "WordConvEmbedding embeds words of differing lengths" {
+    agrees_on_cpu::<cases::WordConvCase>();
+    agrees_on_cpu::<cases::WordConvGapCase>();
+    agrees_on_cpu::<cases::WordConvShortCase>();
+}
+
+test "Inverse exchanges rows for the greatest pivot" {
+    agrees_on_cpu::<cases::InverseCase>();
+    agrees_on_cpu::<cases::InverseBatchCase>();
+    agrees_on_cpu::<cases::InverseOfOneCase>();
+}
+
+test "EmbedLayerNormalization sums the embeddings it normalizes" {
+    agrees_on_cpu::<cases::EmbedLayerNormCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormAllCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormDefaultEpsilonCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormHalfCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormMaskCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormNoMaskCase>();
+    agrees_on_cpu::<cases::EmbedLayerNormSumCase>();
+}
+
 test "ConvTransposeWithDynamicPads reads its pads from an operand" {
     agrees_on_cpu::<cases::DynamicPadsAloneCase>();
     agrees_on_cpu::<cases::DynamicPadsCase>();

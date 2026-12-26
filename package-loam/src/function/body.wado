@@ -857,6 +857,12 @@ impl FunctionBody {
         return self.node(_::Cast, [given], [int_holder("to", element.number())]);
     }
 
+    /// The rows of `table` that `indices` name, in the element the body computes
+    /// in. Only the rows read are cast, since a table may hold many more.
+    internal fn looked_up(&mut self, table: &String, indices: &String) -> String {
+        return self.cast(self.binary(_::Gather, table, indices));
+    }
+
     /// Operand `index` in the element the body then computes in.
     internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
         self.computes_widened(decomposed, index);
