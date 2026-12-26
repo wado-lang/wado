@@ -92,7 +92,8 @@ fn einsums_in_other_elements(add: &mut impl FnMut(&str, Spec)) {
         einsum(
             "ij,jk->ik",
             &[
-                ("A", int64(&[2, 3], &[1, -2, 3, 4, 5, -6])),
+                // The first is past the integers an f32 holds.
+                ("A", int64(&[2, 3], &[16_777_217, -2, 3, 4, 5, -6])),
                 ("B", int64(&[3, 2], &[7, 8, -9, 10, 11, 12])),
             ],
         )
