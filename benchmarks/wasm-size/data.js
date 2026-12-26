@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798254723054,
+  "lastUpdate": 1798256246322,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101301,6 +101301,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b045e403b2cbf093c2ddb881901736b1304e4840"
         },
         "date": 1798254722386,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2fe0cea3c9d6d6f93a16b83d9dc0d6b2d5796dd2",
+          "message": "Merge pull request #3263 from wado-lang/gfx/handlers-per-task\n\nfix(compiler): keep one request's effect handlers from answering another",
+          "timestamp": "2026-12-26T12:13:42+09:00",
+          "tree_id": "7a99659bc62fe519a529f0cc20e251ecf269d59d",
+          "url": "https://github.com/wado-lang/wado/commit/2fe0cea3c9d6d6f93a16b83d9dc0d6b2d5796dd2"
+        },
+        "date": 1798256245451,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
