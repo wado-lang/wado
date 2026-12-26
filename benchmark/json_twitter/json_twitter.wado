@@ -42,8 +42,11 @@ test "workload" {
 test "fuel" {
     let json_data = #include_bytes("./twitter.json");
     let resp = from_bytes::<TwitterResponse, _>(json_data).unwrap();
-    measure("serde/json/twitter/ser", || to_bytes::<TwitterResponse>(&resp).unwrap().len());
-    let count = measure("serde/json/twitter/de", || from_bytes::<TwitterResponse, _>(json_data).unwrap().statuses.len());
+    measure("serde/json/twitter/ser", &mut || to_bytes::<TwitterResponse>(&resp).unwrap().len());
+    let count = measure(
+        "serde/json/twitter/de",
+        &mut || from_bytes::<TwitterResponse, _>(json_data).unwrap().statuses.len(),
+    );
     assert count == 100;
 }
 
@@ -57,8 +60,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
         input_size: Option::Some(json_size),
     };
 
-    b.run("ser", || to_bytes::<TwitterResponse>(&resp).unwrap().len());
-    let count = b.run("de", || from_bytes::<TwitterResponse, _>(json_data).unwrap().statuses.len());
+    b.run("ser", &mut || to_bytes::<TwitterResponse>(&resp).unwrap().len());
+    let count = b.run("de", &mut || from_bytes::<TwitterResponse, _>(json_data).unwrap().statuses.len());
     assert count == 100;
     b.println(`round-tripped ${count} total statuses`);
 }

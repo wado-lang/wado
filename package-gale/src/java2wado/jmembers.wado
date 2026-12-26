@@ -285,7 +285,7 @@ fn expr_mutates(e: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
 }
 
 fn args_mutate(args: &List<JExpr>, scope: &List<String>, writers: &Writers) -> bool {
-    return args.iter_ref().any(|a| expr_mutates(a, scope, writers));
+    return args.iter_ref().any(&|a| expr_mutates(a, scope, writers));
 }
 
 /// Whether the callee is `push` or `pop` on a deque field, bare or through `this.`.

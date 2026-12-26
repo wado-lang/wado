@@ -76,7 +76,7 @@ pub fn fold<Op>(
         Unary(kind) => exactly(kind, x),
         Binary(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
-    return Result::Ok(found.map(|k| in_width(k, operation)));
+    return Result::Ok(found.map(&|k| in_width(k, operation)));
 }
 
 /// Whether the elements `op` reads agree as its definition requires: one element
@@ -261,16 +261,16 @@ pub fn constant(node: &Node) -> Result<Known, String> {
         return Result::Ok(t);
     }
     if let Some(a) = node.attr("value_int") {
-        return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(|e| `${e}`)?]) });
+        return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(&|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_ints") {
-        return Result::Ok(Known::ints(a.ints().map_err(|e| `${e}`)?));
+        return Result::Ok(Known::ints(a.ints().map_err(&|e| `${e}`)?));
     }
     if let Some(a) = node.attr("value_float") {
-        return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(|e| `${e}`)?]) });
+        return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(&|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_floats") {
-        let values = a.floats().map_err(|e| `${e}`)?;
+        let values = a.floats().map_err(&|e| `${e}`)?;
         return Result::Ok(Known {
             extents: [values.len()],
             elements: Elements::Floats(values),
@@ -284,7 +284,7 @@ pub fn constant(node: &Node) -> Result<Known, String> {
 pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
     let r = rank as i64;
     let end = match node.attr("end") {
-        Some(a) => clamped(a.int().map_err(|e| `${e}`)?, r, 0, r),
+        Some(a) => clamped(a.int().map_err(&|e| `${e}`)?, r, 0, r),
         null => r,
     };
     let start = clamped(int_attr(node, "start")?, r, 0, r);
@@ -984,7 +984,7 @@ global MOST_SPREAD: i32 = 65_536;
 /// `operands` over, or `None` where it leaves that to the run.
 fn spread_count(extents: &List<i32>, operands: &List<Known>) -> Result<Option<i32>, String> {
     let count = listed_count(extents)?;
-    let spreads = !operands.into_iter().any(|o| o.len() >= count);
+    let spreads = !operands.into_iter().any(&|o| o.len() >= count);
     return Result::Ok(if spreads && count > MOST_SPREAD { null } else { Option::Some(count) });
 }
 
@@ -1074,12 +1074,12 @@ pub fn axes_of(
     attr: String,
 ) -> Result<Option<List<i64>>, String> {
     if node.has_operand(index) {
-        return ints_of(&known_tensor(&node.inputs[index], known)?).map(|v| Option::Some(v));
+        return ints_of(&known_tensor(&node.inputs[index], known)?).map(&|v| Option::Some(v));
     }
     let Some(a) = node.attr(attr) else {
         return Result::Ok(null);
     };
-    return a.ints().map(|v| Option::Some(v)).map_err(|e| `${e}`);
+    return a.ints().map(&|v| Option::Some(v)).map_err(&|e| `${e}`);
 }
 
 /// The integers operand `index` holds, which the operator requires and the
@@ -1102,10 +1102,10 @@ pub fn polys_at(
     attr: String,
 ) -> Result<Option<List<Poly>>, String> {
     if node.has_operand(index) {
-        return operand_polys(node, known, index).map(|v| Option::Some(v));
+        return operand_polys(node, known, index).map(&|v| Option::Some(v));
     }
     return axes_of(node, known, index, attr).map(
-        |read| read.map(|v| v.into_iter().map(|c| Poly::constant(c)).collect()),
+        &|read| read.map(&|v| v.into_iter().map(|c| Poly::constant(c)).collect()),
     );
 }
 
@@ -1119,7 +1119,7 @@ internal fn known_at_run_time(tensor: &String) -> String {
 }
 
 fn int_attr(node: &Node, name: String) -> Result<i64, String> {
-    return node.int_attr(name).map_err(|e| `${e}`);
+    return node.int_attr(name).map_err(&|e| `${e}`);
 }
 
 fn axis_index(axis: i64, rank: i32) -> Result<i32, String> {

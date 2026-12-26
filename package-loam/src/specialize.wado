@@ -122,7 +122,7 @@ pub fn keep_outputs(graph: &mut Graph<Node>, names: &List<String>) -> Result<(),
     let mut outputs: List<ValueInfo> = [];
     let mut needed = HashSet::<String>::new();
     for let name of *names {
-        let Some(at) = graph.outputs.position(|vi| vi.name == name) else {
+        let Some(at) = graph.outputs.position(&|vi| vi.name == name) else {
             return conflict("outputs", `the graph declares no output ${name}`);
         };
         outputs.push(graph.outputs[at]);
@@ -178,7 +178,7 @@ fn output_with_axis<N>(
     output: &String,
     axis: i32,
 ) -> Result<[i32, i32], OptionConflict> {
-    let Some(at) = graph.outputs.position(|vi| vi.name == *output) else {
+    let Some(at) = graph.outputs.position(&|vi| vi.name == *output) else {
         return conflict(option, `the graph declares no output ${*output}`);
     };
     let rank = checked.shapes.get(*output).unwrap().rank();
@@ -229,7 +229,7 @@ pub fn take_arg_max(
 /// Whether `graph` computes `tensor`: a node writes it, or stage 0 folded it
 /// into a constant the graph holds.
 fn computes(graph: &Graph<CoreNode>, tensor: &String) -> bool {
-    return graph.constants.contains_key(*tensor) || graph.nodes.into_iter().any(|n| n.results.contains_str(tensor));
+    return graph.constants.contains_key(*tensor) || graph.nodes.into_iter().any(&|n| n.results.contains_str(tensor));
 }
 
 /// Whether `tensor` names anything of `graph`: what it is given, or what it
@@ -272,9 +272,9 @@ fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
         graph.constants[to] = k;
         return;
     }
-    let at = graph.nodes.position(|n| n.results.contains_str(tensor)).unwrap();
+    let at = graph.nodes.position(&|n| n.results.contains_str(tensor)).unwrap();
     let results = &mut graph.nodes[at].results;
-    results[results.position(|o| o == *tensor).unwrap()] = to;
+    results[results.position(&|o| o == *tensor).unwrap()] = to;
 }
 
 /// `output` cut to its last position along `axis`, counted from the end.
@@ -292,7 +292,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
         let Some(positional) = positional_reads(operation, checked, axis) else {
             continue;
         };
-        let kept = operation.results.into_iter().all(|o| {
+        let kept = operation.results.into_iter().all(&|o| {
             if o == *output {
                 return true;
             }
@@ -301,7 +301,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
                 && !read.is_empty()
                 && read
                     .into_iter()
-                    .all(|r| cut.get(r) matches { Some(p) && reads_only_at_position(
+                    .all(&|r| cut.get(r) matches { Some(p) && reads_only_at_position(
                         &graph.nodes[r],
                         &p,
                         &o,
@@ -358,7 +358,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
                 let computed = slice(&input, &shapes[input], "").op;
                 let made = graph.nodes[0..<first_cut]
                     .into_iter()
-                    .find(|n| n.op == computed && n.operands.len() == 1 && n.operands[0] == input);
+                    .find(&|n| n.op == computed && n.operands.len() == 1 && n.operands[0] == input);
                 if let Some(n) = made {
                     sliced_of[input] = n.results[0];
                 } else {

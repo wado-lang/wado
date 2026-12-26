@@ -2,8 +2,7 @@
 // function's is: callable wherever a value of it is, a field among them, and
 // the impl matches the struct whose field holds a closure of it, solving the
 // parameters only the signature names. The lazy iterator adapters of WEP
-// 2026-10-11 are written this way, built through a function whose parameter
-// takes a `fn` where a `fn mut` is expected.
+// 2026-10-11 are written this way.
 
 trait Pull with () {
     type Item;
@@ -30,7 +29,7 @@ struct Mapped<I, F> {
     f: F,
 }
 
-impl<I: Pull, U, F: fn mut(I::Item) -> U> Pull for Mapped<I, F> {
+impl<I: Pull, U, F: fn(I::Item) -> U> Pull for Mapped<I, F> {
     type Item = U;
     fn pull(&mut self) -> Option<U> {
         let Some(x) = self.inner.pull() else {
@@ -40,7 +39,7 @@ impl<I: Pull, U, F: fn mut(I::Item) -> U> Pull for Mapped<I, F> {
     }
 }
 
-fn mapped<I: Pull, U>(inner: I, f: fn mut(I::Item) -> U) -> Mapped<I, fn mut(I::Item) -> U> {
+fn mapped<I: Pull, U>(inner: I, f: fn(I::Item) -> U) -> Mapped<I, fn(I::Item) -> U> {
     return Mapped { inner, f };
 }
 
@@ -57,15 +56,15 @@ test "an impl calls the closure its fn-bound parameter types a field as" {
     assert total(&mut m) == 60;
 }
 
-test "a closure writing its captures through the field still counts" {
-    let mut seen = 0;
+test "a closure writing a cell through the field still counts" {
+    let seen = Shared::new(0);
     let mut m = Mapped {
         inner: Count { n: 0 },
         f: |x: i32| {
-            seen += 1;
+            seen.value += 1;
             return x;
         },
     };
     assert total(&mut m) == 6;
-    assert seen == 3;
+    assert seen.value == 3;
 }

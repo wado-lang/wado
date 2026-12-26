@@ -59,7 +59,7 @@ impl<affine T> Option<T> {
     }
 
     /// Applies `f` to the contained value, leaving None untouched.
-    pub fn map<affine U>(self, mut f: fn mut(T) -> U with _) -> Option<U> with _ {
+    pub fn map<affine U>(self, f: &fn(T) -> U with _) -> Option<U> with _ {
         return match move self {
             Some(v) => Option::<U>::Some(f(move v)),
             null => Option::<U>::None,
@@ -144,7 +144,7 @@ impl<affine T, affine E> Result<T, E> {
     }
 
     /// Applies `f` to the contained Ok value, leaving an Err untouched.
-    pub fn map<affine U>(self, mut f: fn mut(T) -> U with _) -> Result<U, E> with _ {
+    pub fn map<affine U>(self, f: &fn(T) -> U with _) -> Result<U, E> with _ {
         return match move self {
             Ok(v) => Result::<U, E>::Ok(f(move v)),
             Err(e) => Result::<U, E>::Err(move e),
@@ -152,7 +152,7 @@ impl<affine T, affine E> Result<T, E> {
     }
 
     /// Applies `f` to the contained Err value, leaving an Ok untouched.
-    pub fn map_err<affine F>(self, mut f: fn mut(E) -> F with _) -> Result<T, F> with _ {
+    pub fn map_err<affine F>(self, f: &fn(E) -> F with _) -> Result<T, F> with _ {
         return match move self {
             Ok(v) => Result::<T, F>::Ok(move v),
             Err(e) => Result::<T, F>::Err(f(move e)),

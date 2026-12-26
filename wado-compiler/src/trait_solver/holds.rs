@@ -2961,12 +2961,11 @@ fn reaches_target(
 }
 
 /// Whether what each closure-bound parameter of `def` is bound to fits under
-/// its bound: a function type of a head the bound admits, whose signature
-/// matches the bound's, binding what the bound alone names (`U` in
-/// `F: fn mut(I::Item) -> U`). A newtype is read as its base, and the asking
-/// frame's own parameter as the closure bound `asking` gives it at its
-/// position, if any. A parameter one fit binds is fitted in turn, whatever
-/// order the impl declares them in.
+/// its bound: a function type whose signature matches the bound's, binding what
+/// the bound alone names (`U` in `F: fn(I::Item) -> U`). A newtype is read as
+/// its base, and the asking frame's own parameter as the closure bound `asking`
+/// gives it at its position, if any. A parameter one fit binds is fitted in
+/// turn, whatever order the impl declares them in.
 fn fits_fn_bounds(
     program: &Program,
     asking: Asking<'_>,
@@ -2995,16 +2994,16 @@ fn fits_fn_bounds(
             // A newtype over a function type is that function type.
             met => Some(peel_newtypes(program, asking.clone(), &met)),
         };
+        let SolverType::Decl(bound_head, bound_signature) = fn_bound else {
+            unreachable!("a closure bound is a function type")
+        };
         match met {
-            Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
-                let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
-                    unreachable!("a closure bound is a function type")
-                };
+            Some(SolverType::Decl(head, signature)) if head == *bound_head => {
                 let mut signature = signature.to_vec();
-                // The row widens as the head does: a call through the bound
-                // may perform every effect the bound's row names, so a
-                // function performing some of them fits. A row an effect
-                // parameter opens covers any, the parameter taking the rest.
+                // The row widens: a call through the bound may perform every
+                // effect the bound's row names, so a function performing some
+                // of them fits. A row an effect parameter opens covers any,
+                // the parameter taking the rest.
                 if let (Some(row @ SolverType::Tuple(_)), Some(bound_row)) =
                     (signature.last_mut(), bound_signature.last())
                 {
@@ -3019,8 +3018,8 @@ fn fits_fn_bounds(
                         row.clone_from(bound_row);
                     }
                 }
-                let fitted = SolverType::Decl(*bound_head, signature.into());
-                if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
+                let fitted = SolverType::Decl(head, signature.into());
+                if !match_target(fn_bound, &fitted, bindings, deferred, unifier) {
                     return false;
                 }
             }
@@ -3047,7 +3046,7 @@ fn fits_fn_bounds(
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::{ArgDefault, CLAUSE_SELF, Fact, FnBound, TraitDef, TypeDef};
+    use super::super::program::{ArgDefault, CLAUSE_SELF, Fact, TraitDef, TypeDef};
     use super::super::testing::{Builder, concrete, decl, generic, holds, holds_with_args, ref_to};
     use super::holds as verdict_of;
     use super::*;
@@ -4421,10 +4420,7 @@ mod tests {
         let p = Builder::default()
             .impl_(ImplDef {
                 params: vec![ParamDef {
-                    fn_bound: Some(FnBound {
-                        shape: decl(FN_HEAD),
-                        admits: vec![FN_HEAD],
-                    }),
+                    fn_bound: Some(decl(FN_HEAD)),
                     ..ParamDef::default()
                 }],
                 ..concrete(BETA, list_of(SolverType::Param(0)))

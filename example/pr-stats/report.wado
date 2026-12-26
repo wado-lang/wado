@@ -71,7 +71,7 @@ struct Tally {
 impl Tally {
     fn add(&mut self, ty: &String) {
         self.total += 1;
-        self.by_type.update(*ty, 0, |n| *n += 1);
+        self.by_type.update(*ty, 0, &|n| *n += 1);
     }
 
     fn count(&self, ty: &String) -> i32 {
@@ -86,7 +86,7 @@ fn columns(all: &Tally, top: i32) -> List<String> {
     for let ty of all.by_type.keys() {
         cols.push(*ty);
     }
-    cols.sort_by(|a, b| {
+    cols.sort_by(&|a, b| {
         let [na, nb] = [
             all.count(a),
             all.count(b),
@@ -143,8 +143,8 @@ export fn run() with (Stdout, Environment, Preopens) {
             pr.created_at;
         };
         let ty = conventional_type(&pr.title);
-        months.update(at.substr_bytes(0, 7), Tally {}, |t| t.add(&ty));
-        years.update(at.substr_bytes(0, 4), Tally {}, |t| t.add(&ty));
+        months.update(at.substr_bytes(0, 7), Tally {}, &|t| t.add(&ty));
+        years.update(at.substr_bytes(0, 4), Tally {}, &|t| t.add(&ty));
         all.add(&ty);
     }
 

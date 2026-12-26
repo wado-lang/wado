@@ -14,9 +14,9 @@ use crate::tir::{ResolvedType, StructFields, TirExpr, TirExprKind, TypeId};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
-/// A `fn` type's parameter and return types. A `fn` value passes where a
-/// `fn mut`, or one with other effects, is expected, so only the shape says
-/// which closures a value of the type can be.
+/// A `fn` type's parameter and return types. A `fn` value passes where one
+/// with other effects is expected, so only the shape says which closures a
+/// value of the type can be.
 type FnShape = (Vec<TypeId>, TypeId);
 
 /// The types the closures of each shape capture: what a `fn` value of that

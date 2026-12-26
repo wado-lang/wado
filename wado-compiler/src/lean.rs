@@ -1521,7 +1521,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             self.stmt(&stmt.kind)?;
         }
         match &last.kind {
-            TirStmtKind::Expr(tail) if tail.type_id != TypeTable::NEVER => {
+            TirStmtKind::Expr(tail)
+                if tail.type_id != TypeTable::NEVER && !is_if_without_else(tail) =>
+            {
                 Ok(Some(self.expr(tail)?))
             }
             kind => {
@@ -3464,6 +3466,18 @@ fn ends_in_jump(block: &TirBlock) -> bool {
         TirStmtKind::Expr(expr) => expr.type_id == TypeTable::NEVER,
         _ => false,
     })
+}
+
+/// An `if` with no `else` computes nothing, so a block ending in one ends in a
+/// statement.
+fn is_if_without_else(expr: &TirExpr) -> bool {
+    matches!(
+        expr.kind,
+        TirExprKind::If {
+            else_branch: None,
+            ..
+        }
+    )
 }
 
 fn expr_kind(kind: &TirExprKind) -> String {

@@ -170,7 +170,7 @@ fn described_default(kind: &String, description: &String) -> Option<String> {
             continue;
         };
         let after = description.substr_bytes(at + phrase.len(), description.len()).to_string();
-        let end = after.find_char(|c| c == ' ' || c == ',' || c == '<').unwrap_or(after.len());
+        let end = after.find_char(&|c| c == ' ' || c == ',' || c == '<').unwrap_or(after.len());
         let word = after.substr_bytes(0, end).trim_suffix(".").to_string();
         let number = if *kind == "float" { word.trim_suffix("f").to_string() } else { word };
         let parses = if *kind == "int" { i64::from_str(&number).is_ok() } else { f64::from_str(&number).is_ok() };

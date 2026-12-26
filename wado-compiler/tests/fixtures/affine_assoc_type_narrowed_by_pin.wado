@@ -1,0 +1,11 @@
+// `Index` declares `affine type Output`. Pinned to an unmarked parameter it is
+// not affine, so the body copies the element out.
+
+fn first<A, C: Index<i32, Output = A>>(c: &C) -> A {
+    return c[0];
+}
+
+test {
+    let xs: List<i32> = [7, 8];
+    assert first(&xs) == 7;
+}

@@ -13,9 +13,8 @@ fn two(a: &mut i32, b: &mut i32) {
     *b += 10;
 }
 
-fn apply(f: fn mut()) {
-    let mut g = f;
-    g();
+fn apply(f: &mut fn()) {
+    f();
 }
 
 test "disjoint fields" {
@@ -39,7 +38,7 @@ test "two literal indexes" {
 test "a closure called inside the arm it captures" {
     let mut o: Option<i32> = Option::Some(1);
     if let Some(v) = &mut o {
-        apply(|| { *v += 10; });
+        apply(&mut || { *v += 10; });
         let mut h = || { *v += 100; };
         h();
     }
