@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798293767805,
+  "lastUpdate": 1798297020740,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101917,6 +101917,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c33102c6d79efbc65c4ec4a0106ce7e5bc7daf2a"
         },
         "date": 1798293766664,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343131,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "961a66156a0f35f42a9130f4eaff328003d33e91",
+          "message": "Merge pull request #3282 from wado-lang/loam-contrib\n\nfeat(loam): compile the Gelu family and SkipLayerNormalization of onnxruntime",
+          "timestamp": "2026-12-26T23:35:06+09:00",
+          "tree_id": "db20d15963e161c4d261b42052f7bcef25e26cb4",
+          "url": "https://github.com/wado-lang/wado/commit/961a66156a0f35f42a9130f4eaff328003d33e91"
+        },
+        "date": 1798297019695,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
