@@ -56,6 +56,15 @@ use {
     skip_rms_normalization,
 } from "./function/normalization.wado";
 use {
+    conv_integer,
+    dequantize_linear,
+    dynamic_quantize_linear,
+    mat_mul_integer,
+    q_linear_conv,
+    q_linear_mat_mul,
+    quantize_linear,
+} from "./function/quantization.wado";
+use {
     arg_extreme,
     composite_reduction,
     extreme_reduction,
@@ -242,6 +251,13 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::RotaryEmbedding, needed: 3, stretched: [], write: rotary_embedding },
     Function { op: _::NegativeLogLikelihoodLoss, needed: 2, stretched: [], write: likelihood_loss },
     Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
+    Function { op: _::QuantizeLinear, needed: 2, stretched: [], write: quantize_linear },
+    Function { op: _::DequantizeLinear, needed: 2, stretched: [], write: dequantize_linear },
+    Function { op: _::DynamicQuantizeLinear, needed: 1, stretched: [], write: dynamic_quantize_linear },
+    Function { op: _::MatMulInteger, needed: 2, stretched: [], write: mat_mul_integer },
+    Function { op: _::ConvInteger, needed: 2, stretched: [], write: conv_integer },
+    Function { op: _::QLinearMatMul, needed: 8, stretched: [], write: q_linear_mat_mul },
+    Function { op: _::QLinearConv, needed: 8, stretched: [], write: q_linear_conv },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

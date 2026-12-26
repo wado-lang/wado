@@ -42,7 +42,7 @@ beside the roadmap and holds no item up.
    yet. Finished when a node of any operator produces each output its
    definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i64`, `i32` or `bool` (see Element types and precision). Any other type
+   `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
    type onnxruntime computes it over but `double` (see Later): every integer
    width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
@@ -66,12 +66,11 @@ beside the roadmap and holds no item up.
      only the run knows. Loam refuses the last two.
    - Attention: `LinearAttention` with each of its update rules, with and
      without a past state.
-   - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
-     `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`, `QLinearMatMul`
-     and `QLinearConv`. A `DequantizeLinear` with a `block_size` before the
-     `MatMul` it feeds is a quantized product, as `MatMulNBits` is, and an int4
-     checkpoint from GPTQ or AWQ then produces the f16 checkpoint's output
-     within the tolerance.
+   - Quantization: `DequantizePacked`. A `DequantizeLinear` with a `block_size`
+     before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
+     and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
+     output within the tolerance. Loam computes it as the dequantized weight and
+     a product.
    - Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
    - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
@@ -335,10 +334,10 @@ products take most of the device time (`benchmark/gemma3_270m/profile.wado`).
 A norm runs apart from the product it feeds. The `q4f16` export's products
 are slower still: each weight rounds to f16 through an emulated conversion.
 
-A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i64`, `i32` or `bool`, and
-every other element type stops the build naming it. `i64` and `i32` compute
-`ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the bitwise
-operators, `u8` computes `Equal` and the bitwise operators, and every other
+A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `i64`, `i32` or `bool`,
+and every other element type stops the build naming it. `i64`, `i32` and `i8`
+compute `ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the
+bitwise operators, `u8` computes `Equal` and the bitwise operators, and every other
 operator over an integer stops the build. Arithmetic in `double` and the
 other integer types is a second instantiation of the same kernels. Wado has a
 primitive for nearly every ONNX element type, so what a step adds is kernels

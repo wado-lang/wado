@@ -69,6 +69,7 @@ pub variant Data {
     F16(List<f16>),
     BF16(List<bf16>),
     U8(List<u8>),
+    I8(List<i8>),
     I64(List<i64>),
     I32(List<i32>),
     Bool(List<bool>),
@@ -342,6 +343,7 @@ internal fn data_of<E: Element>(v: &List<E>) -> Data {
         _::F16 => Data::F16(v.into_iter().map(|x| x.cast_to::<f16>()).collect()),
         _::BF16 => Data::BF16(v.into_iter().map(|x| x.cast_to::<bf16>()).collect()),
         _::U8 => Data::U8(v.into_iter().map(|x| x.cast_to::<u8>()).collect()),
+        _::I8 => Data::I8(v.into_iter().map(|x| x.cast_to::<i8>()).collect()),
         _::I64 => Data::I64(v.into_iter().map(|x| x.cast_to::<i64>()).collect()),
         _::I32 => Data::I32(v.into_iter().map(|x| x.cast_to::<i32>()).collect()),
         _::Bool => Data::Bool(v.into_iter().map(|x| x.cast_to::<bool>()).collect()),
@@ -777,6 +779,7 @@ fn node_of(a: &Any<Recorder>) -> i32 {
         F16(v) => v.id,
         BF16(v) => v.id,
         U8(v) => v.id,
+        I8(v) => v.id,
         I64(v) => v.id,
         I32(v) => v.id,
         Bool(v) => v.id,
@@ -790,6 +793,7 @@ fn any_at(kind: ElementKind, id: i32) -> Any<Recorder> {
         _::F16 => Any::F16(Value { id }),
         _::BF16 => Any::BF16(Value { id }),
         _::U8 => Any::U8(Value { id }),
+        _::I8 => Any::I8(Value { id }),
         _::I64 => Any::I64(Value { id }),
         _::I32 => Any::I32(Value { id }),
         _::Bool => Any::Bool(Value { id }),
@@ -808,6 +812,7 @@ pub variant Any<affine G: Holds> {
     F16(G::Tensor<f16, Untyped>),
     BF16(G::Tensor<bf16, Untyped>),
     U8(G::Tensor<u8, Untyped>),
+    I8(G::Tensor<i8, Untyped>),
     I64(G::Tensor<i64, Untyped>),
     I32(G::Tensor<i32, Untyped>),
     Bool(G::Tensor<bool, Untyped>),
@@ -820,6 +825,7 @@ pub fn kind_of<affine G: Holds>(a: &Any<G>) -> ElementKind {
         F16(_) => ElementKind::F16,
         BF16(_) => ElementKind::BF16,
         U8(_) => ElementKind::U8,
+        I8(_) => ElementKind::I8,
         I64(_) => ElementKind::I64,
         I32(_) => ElementKind::I32,
         Bool(_) => ElementKind::Bool,
@@ -883,6 +889,19 @@ impl Erasable for u8 {
     }
 }
 
+impl Erasable for i8 {
+    fn any<affine G: Holds>(t: G::Tensor<i8, Untyped>) -> Any<G> {
+        return Any::I8(t);
+    }
+
+    fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i8, Untyped> {
+        let I8(t) = a else {
+            unreachable();
+        };
+        yield t;
+    }
+}
+
 impl Erasable for i64 {
     fn any<affine G: Holds>(t: G::Tensor<i64, Untyped>) -> Any<G> {
         return Any::I64(t);
@@ -923,6 +942,7 @@ pub fn host_of<E: Element, Axes>(t: &Tensor<E, Axes>) -> Any<CpuBackend> {
         F16(data) => Any::F16(CpuTensor::Value(Tensor { data, extents: t.extents })),
         BF16(data) => Any::BF16(CpuTensor::Value(Tensor { data, extents: t.extents })),
         U8(data) => Any::U8(CpuTensor::Value(Tensor { data, extents: t.extents })),
+        I8(data) => Any::I8(CpuTensor::Value(Tensor { data, extents: t.extents })),
         I64(data) => Any::I64(CpuTensor::Value(Tensor { data, extents: t.extents })),
         I32(data) => Any::I32(CpuTensor::Value(Tensor { data, extents: t.extents })),
         Bool(data) => Any::Bool(CpuTensor::Value(Tensor { data, extents: t.extents })),
@@ -936,6 +956,7 @@ pub fn zeros_on_host(kind: ElementKind, extents: List<i32>) -> Any<CpuBackend> {
         _::F16 => zeros_of::<f16>(extents),
         _::BF16 => zeros_of::<bf16>(extents),
         _::U8 => zeros_of::<u8>(extents),
+        _::I8 => zeros_of::<i8>(extents),
         _::I64 => zeros_of::<i64>(extents),
         _::I32 => zeros_of::<i32>(extents),
         _::Bool => zeros_of::<bool>(extents),
@@ -956,6 +977,7 @@ pub fn uploaded_any<affine H: Holds>(h: &mut H, value: &Any<CpuBackend>) -> Any<
         F16(t) => Any::F16(h.upload(&t.value())),
         BF16(t) => Any::BF16(h.upload(&t.value())),
         U8(t) => Any::U8(h.upload(&t.value())),
+        I8(t) => Any::I8(h.upload(&t.value())),
         I64(t) => Any::I64(h.upload(&t.value())),
         I32(t) => Any::I32(h.upload(&t.value())),
         Bool(t) => Any::Bool(h.upload(&t.value())),
@@ -969,6 +991,7 @@ pub fn kept_any<affine H: Holds>(h: &mut H, value: &Any<CpuBackend>) -> Any<H> w
         F16(t) => Any::F16(h.keep(&t.value())),
         BF16(t) => Any::BF16(h.keep(&t.value())),
         U8(t) => Any::U8(h.keep(&t.value())),
+        I8(t) => Any::I8(h.keep(&t.value())),
         I64(t) => Any::I64(h.keep(&t.value())),
         I32(t) => Any::I32(h.keep(&t.value())),
         Bool(t) => Any::Bool(h.keep(&t.value())),
@@ -987,6 +1010,7 @@ internal fn extents_of_any<affine G: Graph>(g: &G, a: &Any<G>) -> List<i32> with
         F16(t) => g.extents_of(t),
         BF16(t) => g.extents_of(t),
         U8(t) => g.extents_of(t),
+        I8(t) => g.extents_of(t),
         I64(t) => g.extents_of(t),
         I32(t) => g.extents_of(t),
         Bool(t) => g.extents_of(t),
@@ -1849,6 +1873,7 @@ impl<affine G: Graph> Run<G> {
                 F16(v) => Any::F16(g.upload(&Tensor::<f16, Untyped> { data: *v, extents: node.extents })),
                 BF16(v) => Any::BF16(g.upload(&Tensor::<bf16, Untyped> { data: *v, extents: node.extents })),
                 U8(v) => Any::U8(g.upload(&Tensor::<u8, Untyped> { data: *v, extents: node.extents })),
+                I8(v) => Any::I8(g.upload(&Tensor::<i8, Untyped> { data: *v, extents: node.extents })),
                 I64(v) => Any::I64(g.upload(&Tensor::<i64, Untyped> { data: *v, extents: node.extents })),
                 I32(v) => Any::I32(g.upload(&Tensor::<i32, Untyped> { data: *v, extents: node.extents })),
                 Bool(v) => Any::Bool(g.upload(&Tensor::<bool, Untyped> { data: *v, extents: node.extents })),
@@ -1865,7 +1890,7 @@ impl<affine G: Graph> Run<G> {
                 _::F32 => self.computed_in::<f32>(g, id, node),
                 _::F16 => self.computed_in::<f16>(g, id, node),
                 _::BF16 => self.computed_in::<bf16>(g, id, node),
-                _::U8 | _::I64 | _::I32 | _::Bool => unreachable(),
+                _::U8 | _::I8 | _::I64 | _::I32 | _::Bool => unreachable(),
             };
         }
         return match over {
@@ -1873,6 +1898,7 @@ impl<affine G: Graph> Run<G> {
             _::F16 => self.computed_of::<f16>(g, node),
             _::BF16 => self.computed_of::<bf16>(g, node),
             _::U8 => self.computed_of::<u8>(g, node),
+            _::I8 => self.computed_of::<i8>(g, node),
             _::I64 => self.computed_of::<i64>(g, node),
             _::I32 => self.computed_of::<i32>(g, node),
             _::Bool => self.computed_of::<bool>(g, node),
@@ -1888,6 +1914,7 @@ impl<affine G: Graph> Run<G> {
                 _::F16 => Any::F16(g.convert::<E, f16, Untyped>(&self.of::<E>(node, 0))),
                 _::BF16 => Any::BF16(g.convert::<E, bf16, Untyped>(&self.of::<E>(node, 0))),
                 _::U8 => Any::U8(g.convert::<E, u8, Untyped>(&self.of::<E>(node, 0))),
+                _::I8 => Any::I8(g.convert::<E, i8, Untyped>(&self.of::<E>(node, 0))),
                 _::I64 => Any::I64(g.convert::<E, i64, Untyped>(&self.of::<E>(node, 0))),
                 _::I32 => Any::I32(g.convert::<E, i32, Untyped>(&self.of::<E>(node, 0))),
                 _::Bool => Any::Bool(g.convert::<E, bool, Untyped>(&self.of::<E>(node, 0))),

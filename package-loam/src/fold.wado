@@ -518,9 +518,9 @@ fn cast(x: &Known, to: i64) -> Result<Option<Known>, String> {
         });
     }
     // An integer would round to f32 and then to the half; the run rounds once.
-    // The build holds no u8.
+    // The build holds no byte.
     if target matches { Some(_::Float16 | _::Bfloat16) } && !x.elements matches { Floats(_) }
-        || target matches { Some(_::Uint8) } {
+        || target matches { Some(_::Uint8 | _::Int8) } {
         return Result::Ok(null);
     }
     let count = x.len();

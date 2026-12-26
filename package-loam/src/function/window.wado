@@ -82,7 +82,7 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
     let site = node.site();
     let given = node.inputs[0];
     decomposed.ranked(0, 3)?;
-    let weight = weight_extents(decomposed, 1)?;
+    let weight = weight_extents(decomposed, 1, 1)?;
     let dilation = if decomposed.since < 29 { 1 as i64 } else { decomposed.int_attr("dilation")? };
     if dilation < 1 {
         return Result::Err(`${site}: dilation ${dilation} is not positive`);
@@ -133,7 +133,7 @@ internal fn causal_conv_with_state(decomposed: &mut Decomposed, body: &mut Funct
 internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let spatial = spatial_axes(decomposed)?;
-    let weight = weight_extents(decomposed, spatial)?;
+    let weight = weight_extents(decomposed, 1, spatial)?;
     let group = grouping(decomposed, "group", weight[0], "input")?;
     let strides = listed(decomposed, "strides", spatial, 1)?;
     let dilations = listed(decomposed, "dilations", spatial, 1)?;
@@ -264,7 +264,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let site = node.site();
     let [given, offset] = [node.inputs[0], node.inputs[2]];
     let spatial = spatial_axes(decomposed)?;
-    let weight = weight_extents(decomposed, spatial)?;
+    let weight = weight_extents(decomposed, 1, spatial)?;
     let group = grouping(decomposed, "group", weight[0], "output")?;
     let channels = group * weight[1];
     let moved = grouping(decomposed, "offset_group", channels, "input")?;
@@ -473,24 +473,27 @@ fn grouping(decomposed: &mut Decomposed, name: String, channels: i64, side: Stri
     return Result::Ok(groups);
 }
 
-/// The extents of a convolution's weight, operand 1, over `spatial` axes, which
-/// the build must know.
-fn weight_extents(decomposed: &mut Decomposed, spatial: i32) -> Result<List<i64>, String> {
+/// The extents of a convolution's weight, operand `index`, over `spatial` axes,
+/// which the build must know.
+internal fn weight_extents(decomposed: &mut Decomposed, index: i32, spatial: i32) -> Result<List<i64>, String> {
     let node = decomposed.node;
-    decomposed.ranked(1, spatial + 2)?;
+    decomposed.ranked(index, spatial + 2)?;
     // The kernel's extents are read off the weight, as `Conv` reads them.
     decomposed.attr("kernel_shape");
     let mut extents: List<i64> = [];
-    for let extent of decomposed.extents_of(1)? {
+    for let extent of decomposed.extents_of(index)? {
         extents.push(
-            extent.poly().as_constant().ok_or(`${node.site()}: only the run knows the extents of ${node.inputs[1]}`)?,
+            extent
+                .poly()
+                .as_constant()
+                .ok_or(`${node.site()}: only the run knows the extents of ${node.inputs[index]}`)?,
         );
     }
     return Result::Ok(extents);
 }
 
 /// How many axes operand 0 has past its first two, which a window slides over.
-fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
+internal fn spatial_axes(decomposed: &Decomposed) -> Result<i32, String> {
     let rank = decomposed.extents_of(0)?.len();
     if rank < 3 {
         return Result::Err(

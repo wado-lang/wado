@@ -743,6 +743,7 @@ pub enum ElementKind {
     BF16,
     /// What a packed int4 weight is stored in.
     U8,
+    I8,
     I64,
     I32,
     Bool,
@@ -754,7 +755,7 @@ impl ElementKind {
     }
 
     pub fn is_signed_integer(&self) -> bool {
-        return self matches { _::I64 | _::I32 };
+        return self matches { _::I64 | _::I32 | _::I8 };
     }
 
     /// `v` as this integer element holds it: truncated and saturated as `as`
@@ -762,6 +763,7 @@ impl ElementKind {
     pub fn saturated(&self, v: f32) -> i64 {
         return match self {
             _::U8 => v as u8 as i64,
+            _::I8 => v as i8 as i64,
             _::I32 => v as i32 as i64,
             _::I64 => v as i64,
             _::Bool | _::F32 | _::F16 | _::BF16 => unreachable(),
@@ -773,7 +775,7 @@ impl ElementKind {
         return match self {
             _::F32 | _::I32 => 4,
             _::F16 | _::BF16 => 2,
-            _::U8 | _::Bool => 1,
+            _::U8 | _::I8 | _::Bool => 1,
             _::I64 => 8,
         };
     }
@@ -787,6 +789,7 @@ impl Display for ElementKind {
             _::F16 => "f16",
             _::BF16 => "bf16",
             _::U8 => "u8",
+            _::I8 => "i8",
             _::I64 => "i64",
             _::I32 => "i32",
             _::Bool => "bool",
@@ -869,6 +872,33 @@ impl Element for u8 {
 
     fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<u8> {
         return bytes.to_list_of::<u8>(start, start + count);
+    }
+}
+
+impl Element for i8 {
+    fn kind() -> ElementKind {
+        return ElementKind::I8;
+    }
+
+    fn cast_to<T: Element>(&self) -> T {
+        return T::from_i64(*self as i64);
+    }
+
+    fn from_f32(v: f32) -> i8 {
+        return v as i8;
+    }
+
+    /// The low 8 bits, as ONNX's `Cast` from a wider integer keeps them.
+    fn from_i64(v: i64) -> i8 {
+        return v as i8;
+    }
+
+    fn from_bool(v: bool) -> i8 {
+        return if v { 1 } else { 0 };
+    }
+
+    fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<i8> {
+        return bytes.to_list_of::<i8>(start, start + count);
     }
 }
 
