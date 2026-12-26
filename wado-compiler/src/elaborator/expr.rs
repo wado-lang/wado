@@ -31,8 +31,8 @@ use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::type_resolution::ArgList;
 use super::typecheck::{
-    Dereference, MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition,
-    check_assignable, meetings,
+    Dereference, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable,
+    equations,
 };
 use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
@@ -4876,16 +4876,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// type the literal's site expects is no party to that: it fills the same
     /// variable, and what a field says against it is the site's to report.
     fn meet_struct_field(&mut self, value: TypeId, declared: TypeId, span: Span) {
-        let mut met = Meetings::default();
-        meetings(
+        let met = equations(
             value,
             declared,
-            &self.tysys.type_table.borrow(),
+            &mut self.tysys.type_table.borrow_mut(),
             MeetRules::PLAIN,
-            &mut met,
         );
-        let equations = met.into_equations(&mut self.tysys.type_table.borrow_mut());
-        for (value, slot) in equations {
+        for (value, slot) in met {
             let first = self.apply_infer_holes(slot);
             let disagrees = {
                 let table = self.tysys.type_table.borrow();

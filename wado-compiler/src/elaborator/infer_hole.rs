@@ -32,9 +32,7 @@ use crate::elaborator::sem::types::{
     KeyValueCoercionFacts, LiteralCallee, LiteralFromCall, MethodDispatch, OperatorDispatch,
     SequenceCoercionFacts, StaticMethodDispatch,
 };
-use crate::elaborator::typecheck::{
-    MeetRules, Meetings, NeverMeets, TypeMismatchPayload, meetings,
-};
+use crate::elaborator::typecheck::{MeetRules, NeverMeets, TypeMismatchPayload, equations};
 use crate::name::mangle_generic_name;
 use crate::tir;
 
@@ -1119,21 +1117,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
         let outer = std::mem::replace(&mut self.infer_holes.equating, true);
         loop {
-            let mut met = Meetings::default();
-            meetings(
+            let met = equations(
                 self.apply_infer_holes(actual),
                 self.apply_infer_holes(expected),
-                &self.tysys.type_table.borrow(),
+                &mut self.tysys.type_table.borrow_mut(),
                 MeetRules {
                     never,
                     written_base: &|base| {
                         actual_bases.contains(&base) && expected_bases.contains(&base)
                     },
                 },
-                &mut met,
             );
-            let equations = met.into_equations(&mut self.tysys.type_table.borrow_mut());
-            if !equations
+            if !met
                 .into_iter()
                 .any(|(a, e)| self.settle_meeting(a, e, &scope))
             {
@@ -1729,16 +1724,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Equate each variable `asked` writes with the part of `offered` at its
     /// position, where the two agree on every head above it.
     fn equate_open_parts(&mut self, asked: TypeId, offered: TypeId) {
-        let mut met = Meetings::default();
-        meetings(
+        let met = equations(
             offered,
             asked,
-            &self.tysys.type_table.borrow(),
+            &mut self.tysys.type_table.borrow_mut(),
             MeetRules::PLAIN,
-            &mut met,
         );
-        let equations = met.into_equations(&mut self.tysys.type_table.borrow_mut());
-        for (offered, hole) in equations {
+        for (offered, hole) in met {
             if !self.tysys.type_table.borrow().is_infer_var(hole) {
                 continue;
             }

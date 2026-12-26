@@ -311,7 +311,7 @@ pub(super) enum NeverMeets {
     Variables,
 }
 
-/// What [`meetings`] reads beyond the two types.
+/// What [`equations`] reads beyond the two types.
 #[derive(Clone, Copy)]
 pub(super) struct MeetRules<'a> {
     pub(super) never: NeverMeets,
@@ -334,8 +334,25 @@ impl MeetRules<'_> {
 /// same rules before an undecided type stops it. A place where no coercion
 /// can be chosen, since a head is still a variable, equates the two whole.
 /// A `!`, `unknown` or `error` side equates nothing, which every check admits,
-/// but for an actual `!` meeting a variable where `rules` asks for it.
-pub(super) fn meetings(
+/// but for an actual `!` meeting a variable where `rules` asks for it. A pack
+/// variable equates with the run of elements it meets, as one tuple.
+pub(super) fn equations(
+    actual: TypeId,
+    expected: TypeId,
+    type_table: &mut TypeTable,
+    rules: MeetRules<'_>,
+) -> Vec<(TypeId, TypeId)> {
+    let mut met = Meetings::default();
+    meetings(actual, expected, type_table, rules, &mut met);
+    let mut equations = met.pairs;
+    for run in met.packs {
+        equations.push((type_table.make_tuple(run.elems), run.var));
+    }
+    equations
+}
+
+/// [`equations`], before a pack variable's run is one tuple.
+fn meetings(
     actual: TypeId,
     expected: TypeId,
     type_table: &TypeTable,
@@ -449,22 +466,11 @@ pub(super) fn meetings(
 
 /// What [`meetings`] finds two types meet at.
 #[derive(Default)]
-pub(super) struct Meetings {
+struct Meetings {
     /// Each `(actual, expected)` pair to equate.
     pairs: Vec<(TypeId, TypeId)>,
     /// Each pack variable a tuple holds, with the run of elements it meets.
     packs: Vec<PackRun>,
-}
-
-impl Meetings {
-    /// Each pair to equate, a pack variable's with its run as one tuple.
-    pub(super) fn into_equations(self, type_table: &mut TypeTable) -> Vec<(TypeId, TypeId)> {
-        let mut equations = self.pairs;
-        for run in self.packs {
-            equations.push((type_table.make_tuple(run.elems), run.var));
-        }
-        equations
-    }
 }
 
 /// A pack variable, as the plain variable, and the elements the other tuple
