@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798247602125,
+  "lastUpdate": 1798249084078,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101169,6 +101169,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ffaecca87422f565035bf20184f97851befc3eaa"
         },
         "date": 1798247600888,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "98d23e085af51906d6491a3c8a95014924910dfe",
+          "message": "Merge pull request #3262 from wado-lang/loam-images\n\nfeat(loam): compile Resize, Upsample, GridSample and AffineGrid",
+          "timestamp": "2026-12-26T10:10:08+09:00",
+          "tree_id": "51d3d102b2807da1d1f838762be0c7346126336d",
+          "url": "https://github.com/wado-lang/wado/commit/98d23e085af51906d6491a3c8a95014924910dfe"
+        },
+        "date": 1798249083012,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
