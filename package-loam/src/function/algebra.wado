@@ -1,0 +1,374 @@
+//! The functions of linear algebra over any axes.
+
+use { HashMap } from "core:collections";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+/// A tensor whose axes are named, a letter each or an axis an ellipsis stands
+/// for.
+struct Named {
+    tensor: String,
+    axes: List<String>,
+}
+
+/// An `Einsum`'s equation: the names of each operand's axes, and the output's.
+struct Equation {
+    operands: List<List<String>>,
+    output: List<String>,
+}
+
+/// `Einsum`, "output[output-term] = reduce-sum( input1[term1] * input2[term2]
+/// )": the operands multiplied two at a time, each axis summed as soon as neither
+/// a later operand nor the output names it. The result is rounded once.
+internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let mut ranks: List<i32> = [];
+    for let i of 0..<node.inputs.len() {
+        ranks.push(decomposed.extents_of(i)?.len());
+    }
+    let written = decomposed.string_attr("equation")?;
+    let equation = Equation::parsed(&written, &ranks).map_err(|reason| `${site}: ${reason}`)?;
+    equation.fitted(decomposed)?;
+    let integers = decomposed.is_integer_operand(0);
+    body.computes_widened(decomposed, 0);
+    let mut product: Option<Named> = null;
+    for let [i, axes] of equation.operands.into_iter().enumerate() {
+        let mut read = equation.output;
+        for let later of equation.operands.into_iter().skip(i + 1) {
+            read.extend(&later);
+        }
+        let factor = diagonal(body, Named { tensor: body.cast(node.inputs[i]), axes });
+        product = Option::Some(match &product {
+            null => factor.summed(body, &read),
+            Some(so_far) => {
+                let left = so_far.summed(body, &together([read, factor.axes]));
+                let right = factor.summed(body, &together([read, so_far.axes]));
+                multiplied(body, &left, &right, &read, integers);
+            },
+        });
+    }
+    let y = product.unwrap().ordered(body, &equation.output);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+impl Equation {
+    /// `written` over operands of `ranks`: "every occurrence of ellipsis in the
+    /// equation must represent the same number of dimensions". Without a "->",
+    /// "output indices are (implicitly) set to the sequence of indices appearing
+    /// exactly once in the equation, sorted in increasing order of their ASCII
+    /// values", and "the ellipsis dimensions are set to the beginning of the
+    /// output".
+    fn parsed(written: &String, ranks: &List<i32>) -> Result<Equation, String> {
+        let text = written.replace(" ", "");
+        let sides: List<String> = text.split("->").map(|side| side.to_string()).collect();
+        if sides.len() > 2 {
+            return Result::Err(`equation ${text} has more than one ->`);
+        }
+        let terms: List<String> = sides[0].split(",").map(|term| term.to_string()).collect();
+        if terms.len() != ranks.len() {
+            return Result::Err(`equation ${text} is of ${terms.len()} operands, and the node gives ${ranks.len()}`);
+        }
+        let mut operands: List<List<String>> = [];
+        let mut hidden: Option<i32> = null;
+        for let [term, rank] of terms.into_iter().zip(ranks.into_iter()) {
+            let letters = term.replace("...", "").len();
+            let spare = *rank - letters;
+            let elided = term.contains("...");
+            if spare < 0 || spare > 0 && !elided {
+                return Result::Err(`term ${term} does not name the axes of an operand of rank ${*rank}`);
+            }
+            if elided {
+                if let Some(h) = hidden && h != spare {
+                    return Result::Err(
+                        `the ellipsis of equation ${text} stands for ${h} axes in one term and ${spare} in another`,
+                    );
+                }
+                hidden = Option::Some(spare);
+            }
+            operands.push(names_of(&term, spare)?);
+        }
+        let hidden = hidden.unwrap_or(0);
+        let output = if sides.len() == 2 {
+            names_of(&sides[1], hidden)?;
+        } else {
+            let named = together(operands);
+            let mut once: List<String> = named
+                .into_iter()
+                .filter(|a| !is_elided(&a) && named.into_iter().filter(|b| b == a).count() == 1)
+                .collect();
+            once.sort();
+            let mut output = elided_axes(hidden);
+            output.extend(&once);
+            output;
+        };
+        // As onnxruntime and NumPy refuse it.
+        if !elided_axes(hidden).into_iter().all(|a| output.contains(&a)) {
+            return Result::Err(`equation ${text} outputs no ellipsis, which its operands have`);
+        }
+        for let [i, axis] of output.into_iter().enumerate() {
+            if !operands.into_iter().any(|axes| axes.contains(&axis)) {
+                return Result::Err(`equation ${text} outputs axis ${axis}, which no operand has`);
+            }
+            if output[0..<i].contains(&axis) {
+                return Result::Err(`equation ${text} outputs axis ${axis} twice`);
+            }
+        }
+        return Result::Ok(Equation { operands, output });
+    }
+
+    /// Owes that a letter is one length wherever it is written. Only an ellipsis
+    /// is there "to enable broadcasting".
+    fn fitted(&self, decomposed: &mut Decomposed) -> Result<(), String> {
+        let mut seen: HashMap<String, [i32, i32]> = {};
+        for let [i, axes] of self.operands.into_iter().enumerate() {
+            for let [j, name] of axes.into_iter().enumerate() {
+                if is_elided(&name) {
+                    continue;
+                }
+                if let Some(first) = seen.get(name) {
+                    decomposed.fitted([i, j], first, _::Equal)?;
+                } else {
+                    seen[name] = [i, j];
+                }
+            }
+        }
+        return Result::Ok(());
+    }
+}
+
+/// The names of the axes `term` lists, its ellipsis standing for `hidden`.
+fn names_of(term: &String, hidden: i32) -> Result<List<String>, String> {
+    let mut names: List<String> = [];
+    for let [i, part] of term.split("...").enumerate() {
+        if i == 1 {
+            names.extend(&elided_axes(hidden));
+        } else if i > 1 {
+            return Result::Err(`term ${*term} has more than one ellipsis`);
+        }
+        for let c of part.chars() {
+            if !c.is_ascii_alphabetic() {
+                return Result::Err(`term ${*term} names an axis ${c}, which is no letter`);
+            }
+            names.push(`${c}`);
+        }
+    }
+    return Result::Ok(names);
+}
+
+/// The axes an ellipsis stands for, named as no letter is.
+fn elided_axes(count: i32) -> List<String> {
+    return (0..<count).into_iter().map(|i| `...${i}`).collect();
+}
+
+fn is_elided(axis: &String) -> bool {
+    return axis.starts_with("...");
+}
+
+/// `given` with each two axes of one name read at one position.
+fn diagonal(body: &mut FunctionBody, given: Named) -> Named {
+    let mut held = given;
+    for let mut j = 1; j < held.axes.len(); j += 1 {
+        let Some(i) = held.axes[0..<j].into_iter().position(|a| a == held.axes[j]) else {
+            continue;
+        };
+        let mut order: List<i64> = [i as i64, j as i64];
+        order.extend(
+            &(0..<held.axes.len())
+                .into_iter()
+                .filter(|a| a != i && a != j)
+                .map(|a| a as i64)
+                .collect::<List<i64>>(),
+        );
+        let fronted = body.permuted(&held.tensor, order);
+        let along = body.counted_to(0, &body.extents(&fronted, 0, Option::Some(1)));
+        held = Named {
+            tensor: body.gathered_at(&fronted, [along, along], []),
+            axes: order.into_iter().filter(|a| a != j as i64).map(|a| held.axes[a as i32]).collect(),
+        };
+        j = 0;
+    }
+    return held;
+}
+
+impl Named {
+    /// The tensor summed over every axis but `kept`.
+    fn summed(&self, body: &mut FunctionBody, kept: &List<String>) -> Named {
+        let away = outside(&self.axes, kept);
+        if away.is_empty() {
+            return *self;
+        }
+        return Named {
+            tensor: body.reduced_away(_::ReduceSum, &self.tensor, away),
+            axes: among(&self.axes, kept),
+        };
+    }
+
+    /// The tensor with its axes in the order of `axes`, which holds each.
+    fn ordered(&self, body: &mut FunctionBody, axes: &List<String>) -> String {
+        let order: List<i64> = among(axes, &self.axes)
+            .into_iter()
+            .map(|a| self.axes.into_iter().position(|b| b == a).unwrap() as i64)
+            .collect();
+        return body.permuted(&self.tensor, order);
+    }
+
+    /// `ordered`, with an axis of 1 for each of `axes` it lacks.
+    fn spread(&self, body: &mut FunctionBody, axes: &List<String>) -> String {
+        let lacking = outside(axes, &self.axes);
+        let y = self.ordered(body, axes);
+        return if lacking.is_empty() { y } else { body.binary(_::Unsqueeze, &y, &body.ints(lacking)) };
+    }
+}
+
+/// The lists `parts` hold, one after another.
+fn together(parts: List<List<String>>) -> List<String> {
+    let mut whole: List<String> = [];
+    for let part of &parts {
+        whole.extend(part);
+    }
+    return whole;
+}
+
+/// Those of `axes` that `named` holds.
+fn among(axes: &List<String>, named: &List<String>) -> List<String> {
+    return (*axes).into_iter().filter(|a| named.contains(&a)).collect();
+}
+
+/// Those of `axes` that `named` does not hold.
+fn beyond(axes: &List<String>, named: &List<String>) -> List<String> {
+    return (*axes).into_iter().filter(|a| !named.contains(&a)).collect();
+}
+
+/// Where in `axes` each one is that `named` does not hold.
+fn outside(axes: &List<String>, named: &List<String>) -> List<i64> {
+    return (0..<axes.len()).into_iter().filter(|i| !named.contains(&axes[i])).map(|i| i as i64).collect();
+}
+
+/// `a` times `b`, summed over the axes both have and `read` does not name. Where
+/// there are such axes the sum is a `MatMul`, which computes no integer.
+fn multiplied(body: &mut FunctionBody, a: &Named, b: &Named, read: &List<String>, integers: bool) -> Named {
+    let both = among(&a.axes, &b.axes);
+    let batch = among(&both, read);
+    let away = beyond(&both, read);
+    let left = beyond(&a.axes, &both);
+    let right = beyond(&b.axes, &both);
+    let axes = together([batch, left, right]);
+    if away.is_empty() || integers {
+        let all = together([axes, away]);
+        let y = body.binary(_::Mul, &a.spread(body, &all), &b.spread(body, &all));
+        return Named { tensor: y, axes: all }.summed(body, &axes);
+    }
+    let rows = a.ordered(body, &together([batch, left, away]));
+    let columns = b.ordered(body, &together([batch, away, right]));
+    let [shared, l, k] = [
+        batch.len(),
+        left.len(),
+        away.len(),
+    ];
+    let mut y = body.binary(
+        _::MatMul,
+        &merged(body, &rows, [shared, l, k]),
+        &merged(body, &columns, [shared, k, right.len()]),
+    );
+    if l != 1 || right.len() != 1 {
+        y = body.shaped(&y, [
+            body.extents(&y, 0, Option::Some(shared as i64)),
+            body.extents(&rows, shared as i64, Option::Some((shared + l) as i64)),
+            body.extents(&columns, (shared + k) as i64, null),
+        ]);
+    }
+    return Named { tensor: y, axes };
+}
+
+/// `x`, whose axes are `counts[0]` that stay, then `counts[1]` made one axis and
+/// `counts[2]` made one.
+fn merged(body: &mut FunctionBody, x: &String, counts: [i32, i32, i32]) -> String {
+    let [shared, first, second] = counts;
+    if first == 1 && second == 1 {
+        return *x;
+    }
+    let mut length = |from: i32, count: i32| {
+        let mut product = body.ints([1]);
+        for let axis of from..<from + count {
+            product = body.binary(_::Mul, &product, &body.extents(x, axis as i64, Option::Some(axis as i64 + 1)));
+        }
+        return product;
+    };
+    return body.shaped(x, [
+        body.extents(x, 0, Option::Some(shared as i64)),
+        length(shared, first),
+        length(shared + first, second),
+    ]);
+}
+
+/// The largest matrix `Det` eliminates. Each column is nodes of its own.
+global LARGEST_MATRIX: i64 = 64;
+
+/// `Det`, by elimination with partial pivoting: at each column the row whose
+/// element is greatest in magnitude is exchanged with the first, "`[*, M, M]`"
+/// becoming one smaller, and the determinant is the product of those elements,
+/// negated at each exchange.
+internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    let extents = decomposed.extents_of(0)?;
+    let rank = extents.len();
+    if rank < 2 {
+        return Result::Err(`${site}: ${given} has rank ${rank}, which holds no matrix`);
+    }
+    let size = extents[rank - 1].poly();
+    decomposed.extent_is([0, rank - 2], &size)?;
+    let size = size.as_constant().ok_or(`${site}: only the run knows ${size}, the extent of a matrix`)?;
+    if !(1 <= size <= LARGEST_MATRIX) {
+        return Result::Err(`${site}: a matrix of extent ${size} is outside 1 to ${LARGEST_MATRIX}`);
+    }
+
+    body.computes_in(ElementKind::F32);
+    let [rows, columns] = [rank as i64 - 2, rank as i64 - 1];
+    let zero = body.constant(0.0);
+    let one = body.constant(1.0);
+    let mut x = body.cast(given);
+    let mut product = one;
+    for let mut left = size; left > 0; left -= 1 {
+        let mut sliced = |t: &String, from: i64, to: i64, axis: i64| body.node(
+            _::Slice,
+            [
+                *t,
+                body.ints([from]),
+                body.ints([to]),
+                body.ints([axis]),
+            ],
+            [],
+        );
+        let column = sliced(&x, 0, 1, columns);
+        let at = body.node(_::ArgMax, [body.unary(_::Abs, &column)], [int_holder("axis", rows)]);
+        let positions = body.followed(&body.counted_to(0, &body.ints([left])), &body.ints([2]));
+        let chosen = body.binary(_::Equal, &positions, &at);
+        let row = body.node(_::ReduceSum, [
+            body.node(_::Where, [chosen, x, zero], []),
+            body.ints([rows]),
+        ], []);
+        let pivot = sliced(&row, 0, 1, columns);
+        let kept = body.binary(_::Equal, &at, &body.whole(0));
+        let signed = body.node(_::Where, [kept, pivot, body.unary(_::Neg, &pivot)], []);
+        product = body.binary(_::Mul, &product, &signed);
+        if left == 1 {
+            break;
+        }
+        let exchanged = body.node(_::Where, [chosen, sliced(&x, 0, 1, rows), x], []);
+        let below = sliced(&exchanged, 1, left, rows);
+        let divisor = body.node(_::Where, [body.binary(_::Equal, &pivot, &zero), one, pivot], []);
+        let ratio = body.binary(_::Div, &sliced(&below, 0, 1, columns), &divisor);
+        x = body.binary(
+            _::Sub,
+            &sliced(&below, 1, left, columns),
+            &body.binary(_::Mul, &ratio, &sliced(&row, 1, left, columns)),
+        );
+    }
+    let y = body.shaped(&product, [body.extents(&given, 0, Option::Some(rows))]);
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}

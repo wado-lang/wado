@@ -22,6 +22,7 @@
     clippy::similar_names
 )]
 
+mod algebra;
 mod image;
 mod indexing;
 mod layout;
@@ -3591,6 +3592,7 @@ fn cases() -> Vec<(String, Spec)> {
     });
     add("TileAlongAxis", along);
 
+    algebra::cases(&mut add);
     image::cases(&mut add);
     indexing::cases(&mut add);
     layout::cases(&mut add);
