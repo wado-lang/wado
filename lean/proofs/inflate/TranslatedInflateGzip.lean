@@ -1185,4 +1185,117 @@ theorem stage_header (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len =
 
 end
 
+/-! ## The trailer -/
+
+theorem lev_eight (data : ByteArray) (t : Nat) : lev data t 8 = lev data t 4 + lev data (t + 4) 4 * 2 ^ 32 := by
+  rw [lev_four, lev_four]
+  simp only [lev, digits_succ, show digits 8 (fun k => data[t + k]!.toNat) 0 = 0 from rfl, Nat.add_assoc,
+    Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.zero_add, Nat.add_zero]
+  omega
+
+theorem cast_u64_u32 (n : Nat) : (Wado.cast (UInt64.ofNat n) : UInt32) = UInt32.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.ofInt, UInt64.toNat_ofNat']
+  apply UInt32.toNat_inj.mp
+  simp
+  omega
+
+theorem u64_shr32 (n : Nat) (hn : n < 2 ^ 64) : UInt64.ofNat n >>> (32 : UInt64) = UInt64.ofNat (n / 2 ^ 32) := by
+  apply UInt64.toNat_inj.mp
+  simp [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt hn]
+  omega
+
+theorem u32_ofNat_low (a b : Nat) : UInt32.ofNat (a + b * 2 ^ 32) = UInt32.ofNat a := by
+  apply UInt32.toNat_inj.mp
+  simp
+
+section
+variable {input : Input} {data : ByteArray} {Pi F : Nat}
+
+/-- `check_trailer` on a gzip member: CRC-32, then ISIZE. -/
+theorem check_trailer_gzip (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
+    {q : Nat} (hf : z.format = .Gzip) (hn : z.state.next = Int32.ofNat q) (he : z.state.«end» = Int32.ofNat data.size)
+    (hq : q ≤ data.size) (hds : data.size < 2 ^ 31) :
+    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::check_trailer» z input) r (Holds Pi data 0 data.size) ∧
+      (q + 8 ≤ data.size →
+        r = (if z.checksum != UInt32.ofNat (lev data q 4) then .Err .Crc32Mismatch
+          else if z.total != UInt32.ofNat (lev data (q + 4) 4) then .Err .IsizeMismatch else .Ok, skip z 8)) ∧
+      (data.size < q + 8 → r = (.Err .TruncatedDeflateData, z)) := by
+  have hfz : (z.format == .Zlib) = false := by rw [hf]; rfl
+  by_cases h8 : q + 8 ≤ data.size
+  · refine ⟨_, fun mem hm => ?_, fun _ => rfl, fun h => absurd h8 (by omega)⟩
+    have hl : lev data (q + 4) 4 < 2 ^ 32 := by
+      rw [lev_four]
+      have := data[q + 4]!.toNat_lt; have := data[q + 4 + 1]!.toNat_lt; have := data[q + 4 + 2]!.toNat_lt
+      have := data[q + 4 + 3]!.toNat_lt; omega
+    have hl4 : lev data q 4 < 2 ^ 32 := by
+      rw [lev_four]
+      have := data[q]!.toNat_lt; have := data[q + 1]!.toNat_lt; have := data[q + 2]!.toNat_lt
+      have := data[q + 3]!.toNat_lt; omega
+    have h64 : lev data q 8 < 2 ^ 64 := by rw [lev_eight]; omega
+    simp only [«core:deflate/core:deflate/InflateStream::check_trailer», hfz, Bool.false_eq_true, ↓reduceIte]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u64 hpi hil z hn he h8 hds mem hm)]
+    dsimp only
+    rw [cast_u64_u32, u64_shr32 _ h64, cast_u64_u32, lev_eight, u32_ofNat_low,
+      show (lev data q 4 + lev data (q + 4) 4 * 2 ^ 32) / 2 ^ 32 = lev data (q + 4) 4 by omega]
+    simp only [skip]
+    by_cases hc : (z.checksum != UInt32.ofNat (lev data q 4)) = true
+    · simp only [hc, ↓reduceIte]; rfl
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      by_cases hs : ((skip z 8).total != UInt32.ofNat (lev data (q + 4) 4)) = true
+      · simp only [skip] at hs; simp only [hs, ↓reduceIte]; rfl
+      · simp only [skip] at hs; simp only [hs, Bool.false_eq_true, ↓reduceIte]; rfl
+  · refine ⟨_, fun mem _ => ?_, fun h => absurd h h8, fun _ => rfl⟩
+    simp only [«core:deflate/core:deflate/InflateStream::check_trailer», hfz, Bool.false_eq_true, ↓reduceIte,
+      take_u64_short z hn he hq (by omega) hds, pure_bind]
+    rfl
+
+end
+
+/-! ## The spec's gzip member at `t` -/
+
+theorem u32le_ok (data : ByteArray) (t : Nat) (h : t + 4 ≤ data.size) :
+    u32le data t = .ok (UInt32.ofNat (lev data t 4)) := by
+  simp only [u32le, byteAt, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range',
+    List.forIn_cons, List.forIn_nil, Nat.zero_add, Nat.add_zero,
+    show t < data.size by omega, show t + 1 < data.size by omega, show t + (1 + 1) < data.size by omega,
+    show t + (1 + 1 + 1) < data.size by omega, dite_true]
+  simp only [bind, Except.bind, pure, Except.pure, lev, digits_succ, Nat.reducePow, Nat.reduceMul, Nat.reduceAdd,
+    Nat.add_zero, getElem!_pos data t (by omega), getElem!_pos data (t + 1) (by omega),
+    getElem!_pos data (t + 2) (by omega), getElem!_pos data (t + 3) (by omega),
+    show digits 8 (fun k => data[t + k]!.toNat) 0 = 0 from rfl, Nat.zero_add]
+
+theorem u32le_short (data : ByteArray) (t : Nat) (h : data.size < t + 4) (v) : u32le data t ≠ .ok v := by
+  have : ¬ t < data.size ∨ (t < data.size ∧ ¬ t + 1 < data.size) ∨ (t + 1 < data.size ∧ ¬ t + (1 + 1) < data.size) ∨
+      (t + (1 + 1) < data.size ∧ ¬ t + (1 + 1 + 1) < data.size) := by omega
+  simp only [u32le, byteAt, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range',
+    List.forIn_cons]
+  rcases this with h0 | ⟨h0, h1⟩ | ⟨h0, h1⟩ | ⟨h0, h1⟩
+  · simp [h0, bind, Except.bind]
+  · simp [h0, h1, bind, Except.bind, pure, Except.pure]
+  · simp [h0, h1, show t < data.size by omega, bind, Except.bind, pure, Except.pure]
+  · simp [h0, h1, show t < data.size by omega, show t + 1 < data.size by omega, bind, Except.bind, pure, Except.pure]
+
+/-- The spec's member past a header that ends within the input: the blocks
+from there, then the trailer. -/
+theorem gzipAt_run (data : ByteArray) (t : Nat) {h : GzipHeader} {i : Nat} (hh : gzipHeader data t = .ok (h, i))
+    (hi : i ≤ data.size) :
+    gzipAt data t = match inflateRun data i with
+      | .ok () st => do
+        if (← u32le data ((st.pos + 7) / 8)) != crc32 st.out then throw .checksumMismatch
+        if (← u32le data ((st.pos + 7) / 8 + 4)) != st.out.size.toUInt32 then throw .sizeMismatch
+        return (st.out, (st.pos + 7) / 8 + 8)
+      | .error e _ => .error e := by
+  simp only [gzipAt, gzipHeaderEnd_eq, hh, rawAt, inflateAt, bind, Except.bind, pure, Except.pure,
+    show ¬i > data.size by omega, ↓reduceIte]
+  rcases inflateRun data i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rfl
+
+/-- The spec fails a member whose header fails or ends past the input. -/
+theorem gzipAt_past (data : ByteArray) (t : Nat) (h : ∀ h i, gzipHeader data t = .ok (h, i) → data.size < i) (r) :
+    gzipAt data t ≠ .ok r := by
+  simp only [gzipAt, gzipHeaderEnd_eq, bind, Except.bind]
+  rcases hh : gzipHeader data t with e | ⟨hd, i⟩
+  · simp
+  · have := h _ _ hh
+    simp [this, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+
 end TranslatedInflateGzip
