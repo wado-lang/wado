@@ -511,9 +511,7 @@ impl HttpResponse {
         let mut all: ByteList = [];
         while let Some(chunk) = self.next_chunk()? {
             if chunk.len() > max_bytes - all.len() {
-                if let Some(reader) = self.reader.take() {
-                    builtin::drop(move reader);
-                }
+                builtin::drop(self.reader.take());
                 return Err(HttpError::BodyTooLarge(max_bytes));
             }
             all.extend(&chunk);

@@ -1,7 +1,6 @@
 # A Discarded `Result` Is Warned
 
-This is a proposal: nothing here is implemented, and the question at the end
-is open.
+This is a proposal awaiting adoption. Nothing here is implemented.
 
 ## Context
 
@@ -52,9 +51,12 @@ produce, so the lint reports the branch's expression rather than the whole
 statement. A block whose value something takes discards nothing, whether or not
 its last expression ends in `;`.
 
-`#[allow(unused_results)]` waives it on whatever encloses the statement, as it
-does for the other lints. A generic body is judged once, as it is written, so a
-value of type `T` is not reported where `T` turns out to be a `Result`.
+It is a warning rather than an error, since a program that discards a `Result`
+is still well defined. `#[allow(unused_results)]` waives it on whatever encloses
+the statement, as it does for the other lints.
+
+A generic body is judged once, as it is written, so a value of type `T` is not
+reported where `T` turns out to be a `Result`.
 
 ### Only `Result`
 
@@ -66,11 +68,6 @@ There is no attribute that puts another type or function under the lint. A type
 whose loss is a mistake for another reason, such as the `AsyncCall<T>` of
 [the concurrency surface](./wep-2026-12-07-concurrency-surface.md), has rules of
 its own about what counts as handling it.
-
-## Open question
-
-Whether the lint should be an error. A warning is proposed because a program
-that discards a `Result` is still well defined.
 
 ## Roadmap
 
