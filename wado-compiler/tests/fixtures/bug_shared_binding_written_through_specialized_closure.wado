@@ -10,13 +10,12 @@ fn drain(rows: &mut List<i32>) -> List<i32> {
     return leaving;
 }
 
-fn call(body: fn mut() -> List<i32>) -> List<i32> {
-    let mut body = body;
+fn call(body: &mut fn() -> List<i32>) -> List<i32> {
     return body();
 }
 
 fn drain_captured(rows: &mut List<i32>) -> List<i32> {
-    return call(|| drain(rows));
+    return call(&mut || drain(rows));
 }
 
 export fn run() with Stdout {
@@ -26,7 +25,7 @@ export fn run() with Stdout {
 
     // `&mut kept` makes the closure capture a proxy bound in a block around it.
     let mut kept: List<i32> = [3];
-    let left = call(|| drain(&mut kept));
+    let left = call(&mut || drain(&mut kept));
     println(`${left:?} ${kept:?}`);
 }
 

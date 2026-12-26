@@ -141,7 +141,7 @@ fn timed_writes(
     pooled.extend(&extents);
     let mut pool = g.pool(kind, pooled);
     let width = if kind matches { _::U8 } { 1 } else { 2 };
-    let bytes = extents.into_iter().fold(width, |n, e| n * e);
+    let bytes = extents.into_iter().fold(width, &|n, e| n * e);
     let mut rows: List<HostWeight> = [];
     for let _ of 0..<times {
         rows.push(HostWeight::stored(kind, extents, LinearArray::<u8>::filled(bytes, 0)));
@@ -191,7 +191,7 @@ fn report(times: &List<KernelTime>, total: i64) with Stdout {
     for let [kernel, [dispatches, nanoseconds]] of by_kind.entries() {
         kinds.push([*kernel, *dispatches, *nanoseconds]);
     }
-    kinds.sort_by(|a, b| b.2.cmp(&a.2));
+    kinds.sort_by(&|a, b| b.2.cmp(&a.2));
     for let [kernel, dispatches, nanoseconds] of kinds {
         println(`  ${kernel:<18} ${dispatches:>7} x ${ms(nanoseconds):>9.1} ms ${share(nanoseconds, total):>5.1}%`);
     }

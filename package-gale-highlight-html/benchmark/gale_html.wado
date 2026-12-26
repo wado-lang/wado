@@ -28,6 +28,6 @@ test "workload" {
 
 export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark { name: "gale-highlight-html", input_size: Option::Some(INPUT.len()) };
-    let last_len = b.run("", || highlight(INPUT).len());
+    let last_len = b.run("", &mut || highlight(INPUT).len());
     assert last_len > 0;
 }

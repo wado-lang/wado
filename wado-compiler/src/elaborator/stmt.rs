@@ -24,7 +24,7 @@ use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
 use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
-use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
+use super::types::{BindingSite, FunctionContext, LendTaken, MustBind, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{Elaborator, ForwardDefaults};
@@ -591,17 +591,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             } else {
                 // Use expected type for numeric literal coercion
-                let value_type = self.resolve_expr(ast_value, ctx, Some(target_type));
+                let value_type = self.resolve_bound_value(ast_value, ctx, Some(target_type));
                 (value_type, target_type)
             }
         } else {
-            let value_type = self.resolve_expr(ast_value, ctx, None);
+            let value_type = self.resolve_bound_value(ast_value, ctx, None);
             (value_type, value_type)
         };
 
         // A `let … else` checks its annotation as the type pattern it is.
         if let Some(else_block) = &let_stmt.else_block {
-            self.resolve_let_else(let_stmt, value_type, else_block, ctx);
+            self.resolve_let_else(let_stmt, ast_value, value_type, else_block, ctx);
             return;
         }
 
@@ -631,6 +631,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             BindingSite::Let,
             ctx,
         );
+        self.record_handed_out(ast_value, value_type, ctx);
+        if let ast::Expr::Closure(closure) = ast_value
+            && let ast::Pattern::Ident { name, .. } | ast::Pattern::MutIdent { name, .. } =
+                &let_stmt.pattern
+        {
+            let lent = self.closure_lend(closure);
+            ctx.bind_lend(name, lent);
+        }
+    }
+
+    /// Resolve the value a `let` binds, which may be a closure that is lent a
+    /// variable.
+    fn resolve_bound_value(
+        &mut self,
+        value: &ast::Expr,
+        ctx: &mut FunctionContext,
+        expected_type: Option<TypeId>,
+    ) -> TypeId {
+        if matches!(value, ast::Expr::Closure(_)) {
+            self.resolve_expr(
+                value,
+                &mut ctx.lending(value, LendTaken::Bound),
+                expected_type,
+            )
+        } else {
+            self.resolve_expr(value, ctx, expected_type)
+        }
     }
 
     /// Resolve a `let PAT = EXPR else { ... }` statement. The else block is
@@ -640,6 +667,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn resolve_let_else(
         &mut self,
         let_stmt: &LetStmt,
+        scrutinee: &Expr,
         scrutinee_type: TypeId,
         else_block: &Block,
         ctx: &mut FunctionContext,
@@ -652,7 +680,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let pattern = let_stmt.else_pattern();
         let first = ctx.local_count();
-        let bindings = self.resolve_if_pattern(&pattern, scrutinee_type, ctx, let_stmt.span);
+        let bindings =
+            self.resolve_if_pattern(&pattern, scrutinee, scrutinee_type, ctx, let_stmt.span);
         if let_stmt.is_mut {
             ctx.make_mutable(&bindings);
         }
@@ -1423,7 +1452,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 } => {
                     let scrutinee_type = self.resolve_expr(expr, ctx, None);
-                    self.resolve_if_pattern(pattern, scrutinee_type, ctx, *span);
+                    self.resolve_if_pattern(pattern, expr, scrutinee_type, ctx, *span);
                 }
                 ConditionElement::Expr(expr) => {
                     self.resolve_condition_expr(expr, ctx);
@@ -1597,11 +1626,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Bind a refutable pattern's variables into `ctx`, returning them in
-    /// declaration order; reify builds the `TirPattern` from the same AST.
+    /// Bind the variables a refutable pattern takes out of `scrutinee` into
+    /// `ctx`, returning them in declaration order; reify builds the
+    /// `TirPattern` from the same AST.
     pub(super) fn resolve_if_pattern(
         &mut self,
         pattern: &Pattern,
+        scrutinee: &Expr,
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
         span: Span,
@@ -1609,7 +1640,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (peeled_type, ref_binding) = self
             .tysys
             .peel_scrutinee_refs(scrutinee_type, RefBinding::None);
-        self.resolve_if_pattern_inner(pattern, peeled_type, ctx, span, span, ref_binding)
+        let bindings =
+            self.resolve_if_pattern_inner(pattern, peeled_type, ctx, span, span, ref_binding);
+        if !bindings.is_empty() {
+            self.record_handed_out(scrutinee, scrutinee_type, ctx);
+        }
+        bindings
     }
 
     /// `span` locates what this level reports; `site` is the whole pattern's
@@ -2566,6 +2602,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // Resolve the iterable to determine its type
         let iterable_type_id = self.resolve_expr(actual_iterable, ctx, None);
+        self.record_handed_out(actual_iterable, iterable_type_id, ctx);
 
         // A walk over a value already reported, or never reached, is judged no
         // further; its binding is the same.
@@ -3208,7 +3245,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             InPlaceWalk::EachTurn
         };
-        self.record_mut_ref(iterable, ctx);
+        self.record_write(iterable, ctx);
         let refusal = if self.place_roots_at_immutable_ref(iterable) {
             Some("cannot walk an iterator through an immutable reference: a loop advances the iterator it walks, so reach it through a `&mut`".to_string())
         } else {

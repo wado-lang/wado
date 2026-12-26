@@ -376,7 +376,7 @@ fn flattened(stmts: &List<JStmt>) -> List<JStmt> {
 /// initializer or a plain `=`.
 fn local_store(st: &JStmt) -> Option<[String, JExpr]> {
     return match st {
-        Local(l) => l.init.map(|init| [l.name, init]),
+        Local(l) => l.init.map(&|init| [l.name, init]),
         Assign(a) && a.op == "=" => match &a.target {
             Name(n) => Option::Some([*n, a.value]),
             _ => null,
@@ -630,7 +630,7 @@ fn attr_kind_type<S: AsStrSlice>(
 ) -> Result<Option<String>, String> {
     if !env.lexer {
         let resolved = resolve_attrs(text, rule, rules, bindings)?;
-        return Result::Ok(if resolved.iter_ref().any(|r| is_token_type(r)) { Some("TokenKind") } else { null });
+        return Result::Ok(if resolved.iter_ref().any(&|r| is_token_type(r)) { Some("TokenKind") } else { null });
     }
     let refs = find_attr_refs(text);
     return Result::Ok(match refs[0].name {
@@ -930,7 +930,7 @@ fn token_presence_test(
             if count > 1 {
                 return Option::Some(if negated { "true" } else { "false" });
             }
-            if !bindings.iter_ref().any(|bound| bound.binds(true, &binding_name(&name))) {
+            if !bindings.iter_ref().any(&|bound| bound.binds(true, &binding_name(&name))) {
                 return Option::Some(if negated { "false" } else { "true" });
             }
             `$${name}`;
@@ -950,7 +950,7 @@ fn token_presence_test(
 /// the `$`-scanner reads as one reference, or one on a cast.
 fn ctx_token_accessor(callee: &JExpr) -> Option<String> {
     return match callee {
-        Attr(t) => t.strip_prefix("$ctx.").map(|name| name.to_string()),
+        Attr(t) => t.strip_prefix("$ctx.").map(&|name| name.to_string()),
         Member(m) && is_ctx_expr(&m.recv) => Option::Some(m.name),
         _ => null,
     };

@@ -3,15 +3,12 @@
 //!
 //! See WEP 2026-09-26 (Eval).
 
-use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
-use std::thread::JoinHandle;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
-use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore, TryAcquireError, oneshot};
+use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore, TryAcquireError};
 
 use wado_compiler::hashmap::IndexMap;
 use wado_compiler::{
@@ -23,9 +20,9 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, absolute};
 use wado_lsp::host::{dependency_index_from, is_absent};
 use wado_manifest::DevDependencies;
 
-use crate::COMPILER_STACK_SIZE;
 use crate::cache::BuildOwner;
 use crate::compile::{EntryPackage, render_error_diagnostics};
+use crate::compile_threads::{CompileThread, CompileThreads};
 use crate::fingerprint::compiler_digest;
 use crate::knobs::{CompileKnobs, cores};
 use wado_host::eval_program::{
@@ -72,10 +69,8 @@ pub struct EvalHost {
     /// The threads of compiles past the limit, joined when the host drops so
     /// a panic on one still ends the run.
     stranded: Mutex<Vec<CompileThread>>,
-    /// Compile threads waiting for the next compile. A compile leaves the
-    /// stdlib and dependency snapshots on its thread, which the next one there
-    /// seeds from.
-    idle: Mutex<Vec<Worker>>,
+    /// What the compiles run on.
+    threads: CompileThreads,
 }
 
 impl Drop for EvalHost {
@@ -89,11 +84,6 @@ impl Drop for EvalHost {
         );
         for compile in stranded.into_iter().filter(CompileThread::has_ended) {
             join_in_drop(compile.thread);
-        }
-        let idle = std::mem::take(self.idle.get_mut().unwrap_or_else(PoisonError::into_inner));
-        for Worker { jobs, thread } in idle {
-            drop(jobs);
-            join_in_drop(thread.thread);
         }
     }
 }
@@ -130,7 +120,7 @@ impl EvalHost {
             cpu,
             strandable: Arc::new(Semaphore::new(parallelism - 1)),
             stranded: Mutex::default(),
-            idle: Mutex::default(),
+            threads: CompileThreads::default(),
         }
     }
 
@@ -303,23 +293,20 @@ impl EvalHost {
             ..CompilerOptions::default()
         };
         let held = Arc::new(Mutex::new(Vec::from_iter(self.permit_on(budget).await)));
-        let worker = lock(&self.idle).pop().unwrap_or_else(Worker::spawn);
-        let report = worker.compile(source, options, deps, Arc::clone(&held));
+        let worker = self.threads.take();
+        let held_by_compile = Arc::clone(&held);
+        let report = worker.start(move || {
+            let _held = held_by_compile;
+            compiled(&source, options, deps)
+        });
         match tokio::time::timeout(COMPILE_TIME_LIMIT, report).await {
             Ok(Ok(compiled)) => {
-                lock(&self.idle).push(worker);
+                self.threads.put_back(worker);
                 compiled
             }
-            Ok(Err(_unsent)) => resume_unwind(
-                worker
-                    .thread
-                    .thread
-                    .join()
-                    .expect_err("only a panic ends the compile thread unreported"),
-            ),
+            Ok(Err(_unsent)) => worker.resume_panic(),
             Err(_elapsed) => {
-                // Closing its queue ends the thread once the compile does.
-                self.abandon(&held, worker.thread);
+                self.abandon(&held, worker.abandoned());
                 (Compiled::TimedOut, None)
             }
         }
@@ -586,87 +573,24 @@ impl Record {
     }
 }
 
-/// A thread that compiles what its queue hands it, one compile at a time.
-struct Worker {
-    jobs: mpsc::Sender<Box<dyn FnOnce() + Send>>,
-    thread: CompileThread,
-}
-
-impl Worker {
-    fn spawn() -> Self {
-        let (jobs, queue) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
-        let panicked = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&panicked);
-        let thread = std::thread::Builder::new()
-            .name("eval-compile".to_string())
-            .stack_size(COMPILER_STACK_SIZE)
-            .spawn(move || {
-                let _flag = PanicFlag(flag);
-                for job in queue {
-                    job();
-                }
-            })
-            .expect("spawning the eval compile thread");
-        Self {
-            jobs,
-            thread: CompileThread { thread, panicked },
-        }
-    }
-
-    /// Compile `source`, holding `held` until the compile ends, and report the
-    /// outcome and the files it read on the returned channel. A panic drops
-    /// the sender unsent.
-    fn compile(
-        &self,
-        source: String,
-        options: CompilerOptions,
-        deps: Arc<Dependencies>,
-        held: Arc<Mutex<Vec<OwnedSemaphorePermit>>>,
-    ) -> oneshot::Receiver<(Compiled, Option<Vec<Input>>)> {
-        let (report, compiled) = oneshot::channel();
-        let job =
-            move || {
-                let _held = held;
-                let host = DependencyHost::new(deps);
-                let compiled = current_thread_runtime().block_on(
-                    wado_compiler::compile_with_options(&source, &host, Some(EVAL_FILE), options),
-                );
-                let compiled = match compiled {
-                    Ok(result) => Compiled::Wasm(result.wasm),
-                    Err(_) => Compiled::Failed(compile_failure(&lock(&host.diagnostics))),
-                };
-                // Past the limit nobody is listening, and the outcome is dropped.
-                let _ = report.send((compiled, host.read.reads()));
-            };
-        self.jobs
-            .send(Box::new(job))
-            .expect("an idle compile thread takes jobs");
-        compiled
-    }
-}
-
-/// A compile's thread, and whether a panic is unwinding out of it.
-struct CompileThread {
-    thread: JoinHandle<()>,
-    panicked: Arc<AtomicBool>,
-}
-
-impl CompileThread {
-    /// Whether joining it now waits at most for the end of an unwind.
-    fn has_ended(&self) -> bool {
-        self.thread.is_finished() || self.panicked.load(Ordering::Acquire)
-    }
-}
-
-/// Raised as a panic unwinds out of the thread that holds it.
-struct PanicFlag(Arc<AtomicBool>);
-
-impl Drop for PanicFlag {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            self.0.store(true, Ordering::Release);
-        }
-    }
+/// `source` compiled, and the files the compile read.
+fn compiled(
+    source: &str,
+    options: CompilerOptions,
+    deps: Arc<Dependencies>,
+) -> (Compiled, Option<Vec<Input>>) {
+    let host = DependencyHost::new(deps);
+    let compiled = current_thread_runtime().block_on(wado_compiler::compile_with_options(
+        source,
+        &host,
+        Some(EVAL_FILE),
+        options,
+    ));
+    let compiled = match compiled {
+        Ok(result) => Compiled::Wasm(result.wasm),
+        Err(_) => Compiled::Failed(compile_failure(&lock(&host.diagnostics))),
+    };
+    (compiled, host.read.reads())
 }
 
 fn compile_failure(diagnostics: &[Diagnostic]) -> CompileFailure {

@@ -128,7 +128,7 @@ fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
     let Some(output) = g.output else {
         return Result::Ok(source);
     };
-    fs::write(&output, &source).map_err(|e| `loam: ${e}`)?;
+    fs::write(&output, &source).map_err(&|e| `loam: ${e}`)?;
     return Result::Ok("");
 }
 
@@ -163,8 +163,8 @@ fn checked_model(
     };
     let options = match *options {
         Some(file) => {
-            let text = fs::read_to_string(&file).map_err(|e| `loam: ${e}`)?;
-            from_string::<Options>(&text).map_err(|e| `loam: '${file}': ${e}`)?;
+            let text = fs::read_to_string(&file).map_err(&|e| `loam: ${e}`)?;
+            from_string::<Options>(&text).map_err(&|e| `loam: '${file}': ${e}`)?;
         },
         null => Options {},
     };
@@ -175,7 +175,7 @@ fn checked_model(
 }
 
 fn read_file(path: &String) -> Result<ByteList, String> with Preopens {
-    return fs::read(path).map_err(|e| `loam: ${e}`);
+    return fs::read(path).map_err(&|e| `loam: ${e}`);
 }
 
 /// A checkpoint's header, read without its payloads, as the Kiln generator
@@ -187,7 +187,7 @@ fn read_file_header(path: &String) -> Result<ByteList, String> with Preopens {
 /// What `read` makes of the file at `path` as a stream, as the Kiln generator
 /// is handed one.
 fn read_stream<T>(path: &String, read: fn(Stream<u8>) -> T with Stream) -> Result<T, String> with Preopens {
-    let root = fs::root().map_err(|e| `loam: ${e}`)?;
+    let root = fs::root().map_err(&|e| `loam: ${e}`)?;
     let file = match root.open_at(PathFlags::none(), *path, OpenFlags::none(), DescriptorFlags::Read).wait() {
         Ok(file) => move file,
         Err(_::NoEntry) => {

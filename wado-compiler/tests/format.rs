@@ -756,18 +756,18 @@ fn test_format_struct_literal_turbofish_roundtrips() {
 /// A folded parameter list ends with a trailing comma, and the last parameter
 /// may carry a `with` clause. The effect list stopped at the enclosing list's
 /// terminator only for a following `ident:`, so the formatter's own output —
-/// `mut f: fn mut() with E,` before `)` — did not re-parse.
+/// `f: &mut fn() with E,` before `)` — did not re-parse.
 #[test]
 fn test_format_folded_params_keep_a_trailing_comma() {
     let source = concat!(
         "fn a_function_with_a_very_long_name_indeed<effect E>(",
         "first_parameter_name: i32, second_parameter_name: String, ",
-        "third_parameter_name: bool, mut the_callback_parameter: fn mut() with E",
+        "third_parameter_name: bool, the_callback_parameter: &mut fn() with E",
         ") -> i32 with E {\n    the_callback_parameter();\n    return first_parameter_name;\n}\n",
     );
     let formatted = wado_compiler::format(source).expect("format failed");
     assert!(
-        formatted.contains("mut the_callback_parameter: fn mut() with E,\n)"),
+        formatted.contains("the_callback_parameter: &mut fn() with E,\n)"),
         "expected a folded list with a trailing comma, got:\n{formatted}"
     );
     assert_format_preserves_ast(source);
@@ -1074,13 +1074,13 @@ fn test_format_test_attr_blank_line_idempotent() {
 /// function declarations. The arrow is kept for non-unit returns.
 #[test]
 fn test_format_fn_type_omits_unit_return() {
-    let source = "trait Each {\n    fn run(&self, f: fn mut(i32));\n    fn map(&self, g: fn(i32) -> i32);\n}\n";
+    let source = "trait Each {\n    fn run(&self, f: &mut fn(i32));\n    fn map(&self, g: fn(i32) -> i32);\n}\n";
     let formatted = wado_compiler::format(source).expect("format failed");
     assert!(
         !formatted.contains("-> ()"),
         "unit return should be omitted, got:\n{formatted}"
     );
-    assert!(formatted.contains("fn mut(i32)"), "got:\n{formatted}");
+    assert!(formatted.contains("&mut fn(i32)"), "got:\n{formatted}");
     assert!(formatted.contains("fn(i32) -> i32"), "got:\n{formatted}");
     let formatted2 = wado_compiler::format(&formatted).expect("format failed");
     assert_eq!(formatted, formatted2, "idempotent");

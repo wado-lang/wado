@@ -345,7 +345,7 @@ pub enum Impurity {
     /// create.
     Move(String),
     /// A `contract` clause calls the named function value, which may write
-    /// through a `&mut` it captured, `fn` and `fn mut` alike.
+    /// what it captured: a cell, or through a `&mut`.
     CallValue(String),
 }
 
@@ -4084,13 +4084,14 @@ impl<'a> PurityWalker<'a> {
     /// create.
     fn flag_clause_write(&mut self, site: WriteSite<'_>) {
         match site {
+            // A closure the clause writes is walked with it, so its writes are
+            // judged where they stand, wherever it is called.
+            WriteSite::Place(value) | WriteSite::Lent(value) | WriteSite::Opaque(value)
+                if self.is_clause_closure(value) => {}
             WriteSite::Place(place) | WriteSite::Unresolved(place) => self.flag_write(place),
             // A `&mut place` operand is that place's `Place` site. Any other
             // operand reaching a `&mut` passes on one the clause did not take.
             WriteSite::Lent(Expr::Unary(unary)) if unary.op == ast::UnaryOp::MutRef => {}
-            // A closure the clause writes is walked with it, so its writes are
-            // judged where they stand, wherever it is called.
-            WriteSite::Lent(value) | WriteSite::Opaque(value) if self.is_clause_closure(value) => {}
             WriteSite::Lent(operand) => self.flag_mutate(operand),
             WriteSite::Opaque(callee) => {
                 let name = unparse_expr_source(callee);
@@ -4135,13 +4136,18 @@ impl<'a> PurityWalker<'a> {
             .is_some_and(|span| clause.encloses(&span))
     }
 
-    /// Whether `expr` is a closure the clause being walked writes, or a
-    /// binding it initializes with one.
+    /// Whether `expr` is a closure the clause being walked writes, a binding it
+    /// initializes with one, or a lend of either.
     fn is_clause_closure(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::Closure(_))
-            || self
+        match expr {
+            Expr::Closure(_) => true,
+            Expr::Unary(unary) if matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef) => {
+                self.is_clause_closure(&unary.expr)
+            }
+            _ => self
                 .binding_span(expr)
-                .is_some_and(|span| self.clause_closures.contains(&span))
+                .is_some_and(|span| self.clause_closures.contains(&span)),
+        }
     }
 
     /// Where the binding `expr` names is declared.

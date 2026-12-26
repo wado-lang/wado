@@ -127,16 +127,16 @@ included).
 resource Target {
     #[cm("example:demo/target#listen")]
     #[cm_params("self", "listener")]
-    fn listen(&self, listener: fn mut(i32));
+    fn listen(&self, listener: fn(i32));
 }
 
 test {
     let target = mock_target();
-    let mut seen: List<i32> = [];
+    let seen = Shared::new(0);
     with Target => &mut EchoTarget {} do {
-        target.listen(|v| seen.push(v));
+        target.listen(|v| seen.value += v);
     }
-    assert seen == [7];                 // `EchoTarget` calls the listener with 7
+    assert seen.value == 7;             // `EchoTarget` calls the listener with 7
 }
 ```
 
@@ -614,7 +614,7 @@ let n: Option<Node> = r;                    // ERROR: Option is invariant
 
 ```wado
 let r: Option<HtmlInputElement> = Option::Some(input);
-let n: Option<Node> = r.map(|el| el as Node);  // OK: each element is upcast
+let n: Option<Node> = r.map(&|el| el as Node);  // OK: each element is upcast
 assert n matches { Some(_: HtmlInputElement) };
 ```
 

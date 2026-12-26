@@ -7,7 +7,7 @@ struct Point {
 }
 
 fn to_int(s: String) -> Result<i32, String> {
-    return i32::from_str(s).map_err(|e| `${e}`);
+    return i32::from_str(s).map_err(&|e| `${e}`);
 }
 
 test "an expression body" {
@@ -37,7 +37,7 @@ test "a declared return type" {
 test "parameter inference" {
     let arr: List<i32> = [1, 2, 3];
     assert arr.into_iter().map(|x| x * 2).collect() == [2, 4, 6];  // `x: i32`, from `Iterator::Item`
-    assert arr.into_iter().fold(0, |acc, x| acc + x) == 6;         // `acc: i32`, from the body
+    assert arr.into_iter().fold(0, &|acc, x| acc + x) == 6;        // `acc: i32`, from the body
     let add_one = |x: i32| x + 1;                                    // no expected type: annotate
     assert add_one(1) == 2;
 }

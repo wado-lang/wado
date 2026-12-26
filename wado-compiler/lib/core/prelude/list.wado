@@ -452,7 +452,7 @@ impl List<String> {
     /// Membership by text, so a view is looked up without a `to_string` copy.
     /// Walks by reference: an element yielded by value is copied out.
     pub fn contains_str<S: AsStrSlice>(&self, value: S) -> bool {
-        return self.as_slice().iter_ref().any(|s| value.eq_str(s));
+        return self.as_slice().iter_ref().any(&|s| value.eq_str(s));
     }
 }
 
@@ -487,7 +487,7 @@ impl<affine T> List<T> {
 }
 
 impl<T> List<T> {
-    pub fn sorted_by(&self, cmp: fn mut(&T, &T) -> Ordering with _) -> List<T> with _ {
+    pub fn sorted_by(&self, cmp: &fn(&T, &T) -> Ordering with _) -> List<T> with _ {
         let mut copy = List { repr: builtin::array_clone_prefix(&self.repr, self.used), used: self.used };
         copy.sort_by(cmp);
         return copy;
@@ -500,7 +500,7 @@ impl<affine T> List<T> {
     /// In-place sort with comparator. Stable, O(n log n) worst case. `cmp` is
     /// handed references as `iter_ref` hands them out: a `Ref` element in
     /// place, a scalar as a read-only snapshot.
-    pub fn sort_by(&mut self, mut cmp: fn mut(&T, &T) -> Ordering with _) with _ {
+    pub fn sort_by(&mut self, cmp: &fn(&T, &T) -> Ordering with _) with _ {
         let n = self.used;
         if n <= 1 {
             return;
@@ -635,7 +635,7 @@ impl<affine T: RefMut> ForOf for &mut List<T> {
 
 impl<affine T: Ord> List<T> {
     pub fn sort(&mut self) {
-        self.sort_by(|a: &T, b: &T| {
+        self.sort_by(&|a: &T, b: &T| {
             return a.cmp(b);
         });
     }

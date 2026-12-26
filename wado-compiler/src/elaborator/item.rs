@@ -1776,8 +1776,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// Whether `type_id` mentions a `fn(...)` / `fn mut(...)` closure type
-    /// anywhere within it, which no Component Model signature can carry.
+    /// Whether `type_id` mentions a `fn(...)` closure type anywhere
+    /// within it, which no Component Model signature can carry.
     pub(super) fn type_contains_closure(&self, type_id: TypeId) -> bool {
         self.first_type_within(type_id, true, &|scope: &Self, t| {
             let tt = scope.tysys.type_table.borrow();

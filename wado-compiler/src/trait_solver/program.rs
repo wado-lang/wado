@@ -862,22 +862,13 @@ pub struct ParamDef {
     /// declared `affine`. A kind, not a bound, so it ranks no impl above
     /// another.
     pub copyable: bool,
-    /// The closure type the parameter is bounded by (`F: fn mut(I::Item) ->
-    /// U`), which its argument's own function type fits under.
-    pub fn_bound: Option<FnBound>,
+    /// The closure type the parameter is bounded by (`F: fn(I::Item) -> U`),
+    /// in the impl's parameter space, which its argument's own function type
+    /// fits under.
+    pub fn_bound: Option<SolverType>,
     /// Stands for a part of the header already refused, which no source
     /// writes, so no rule about what a source writes judges it.
     pub refused: bool,
-}
-
-/// A closure-type bound on an impl parameter: an upper bound, met by a
-/// function type of one of the heads it admits whose signature is the bound's.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub struct FnBound {
-    /// The bound itself, in the impl's parameter space.
-    pub shape: SolverType,
-    /// The function heads fitting under it: `fn` alone, or `fn` and `fn mut`.
-    pub admits: Vec<TypeDeclId>,
 }
 
 impl ParamDef {
