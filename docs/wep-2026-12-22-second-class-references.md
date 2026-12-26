@@ -495,6 +495,9 @@ examples there quote fixtures that compile.
   where its body makes a call the optimizer does not see into, since that call
   may write `xs`. The roadmap's step that makes a reference no type refuses such
   a write, so the reads can leave the loop.
+- At `-O0`, a `for` over `&xs` copies each element of a type replaced on
+  assignment, such as a `variant`, as `let x = &xs[i]` does. The roadmap's step
+  that makes a reference no type closes this.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.

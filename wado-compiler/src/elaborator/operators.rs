@@ -2393,6 +2393,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected: None,
         };
         let resolved = self.index_method_in_bounds(&operand, container, item, key, span)?;
+        // A lone bound is selected whatever its key.
+        if resolved.param_types != [TypeTable::I32] {
+            return None;
+        }
         Some(OperatorDispatch {
             function_ref: self.operator_impl_function(&resolved, container),
             method_def: resolved.method_def,

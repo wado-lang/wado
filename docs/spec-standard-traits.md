@@ -285,8 +285,8 @@ assert result == [30, 40, 50];
 
 Three prelude traits carry the shared methods of the
 [sequence family](./spec-types.md#the-sequence-family). `Array`, `List` and
-`Slice` implement each: `Indexed` over any element, and the other two over a
-copyable one.
+`Slice` implement each. The elements are copyable, except that an `Array` or a
+`List` of affine elements is `Indexed` too.
 
 `Indexed` is what `for let x of &xs` and `for let x of &mut xs`
 [walk](./spec-control-flow.md#semantics):
