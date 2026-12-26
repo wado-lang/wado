@@ -189,10 +189,11 @@ any part its configuration turns off:
 Text an event carries may come from outside the program, so the format keeps it
 from forging a line or a field:
 
-- A control character or a Unicode line separator is written as its escape, in
-  the message as in a field, so an event is always one line.
-- A value is quoted where it is empty or holds whitespace, a `"` or an `=`, so
-  `user_agent="x status=200"` is one field. A key is too.
+- A control character or a Unicode line separator is written as its JSON escape,
+  in the message as in a field, so neither ends the line.
+- A string value is quoted where it is empty or holds whitespace, a `"` or an
+  `=`, so `user_agent="x status=200"` is one field. A key is too.
+- A list or an object is written as JSON, with no quotes around the whole.
 
 The message is prose and is not quoted, so it may still look like a field. Text
 from outside belongs in a field.
