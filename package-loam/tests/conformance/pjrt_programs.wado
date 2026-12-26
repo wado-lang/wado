@@ -57,7 +57,7 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
 
 /// Runs every program on `device`, and passes `note` each output's name and how
 /// far it sits from `CpuBackend`'s.
-pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) with (_, PjrtHost) {
+pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) with (_, PjrtHost) {
     let cpu = &mut CpuBackend {};
 
     let [x, ids] = cases::mixed_inputs();
@@ -81,7 +81,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
 
     // The same graph over a weight the device holds in bf16.
     let kept = device
-        .kept_weights(|r| r.finished([]), 0, 1, |_| Result::<HostWeight, ()>::Ok(HostWeight::of(&x)))
+        .kept_weights(&|r| r.finished([]), 0, 1, &|_| Result::<HostWeight, ()>::Ok(HostWeight::of(&x)))
         .unwrap();
     assert device.weight_bytes()[0] == 12, "every element of the weight fits bf16";
     let over_half = cases::compiled_from(device, |r| {
@@ -158,7 +158,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
 
     // The packed weights a model keeps, as it keeps them.
     let q = cases::quantized_case();
-    let packed = device.kept_weights(cases::quantized_pass, 2, 5, cases::quantized_weight).unwrap();
+    let packed = device.kept_weights(&cases::quantized_pass, 2, 5, &cases::quantized_weight).unwrap();
     let quantizing = cases::compiled_from(device, cases::quantized_pass, &packed, &[]);
     let dequantized = device.executed(&quantizing, &[
         Any::F32(untyped(device, &device.upload(&q.a))),
@@ -385,7 +385,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
 /// Attention over rows of different pasts in one buffer, passing `note` how far
 /// each output sits from `CpuBackend`'s. Its presents update its pasts in place, so it
 /// stays out of `programs`, whose one such step a topology's analysis bounds.
-pub fn ragged_attention(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) with (_, PjrtHost) {
+pub fn ragged_attention(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) with (_, PjrtHost) {
     let cpu = &mut CpuBackend {};
     let rows = cases::attention_rows([1, 2]);
     let want = cases::attending(

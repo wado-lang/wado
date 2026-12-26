@@ -708,7 +708,11 @@ fn explore_used(
         return [];
     }
     let mut explorer = SllExplorer::new(atn, eof, guarded, groups, anchoring);
-    return decisions.iter_ref().map(|d| [*d, forest.add(&explorer.explore(*d))]).collect();
+    let mut roots: List<[i32, i32]> = [];
+    for let d of &decisions {
+        roots.push([*d, forest.add(&explorer.explore(*d))]);
+    }
+    return roots;
 }
 
 /// Emit the decision functions the kept code calls, in decision order, and the
@@ -744,7 +748,7 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     }
     if ctx.settings.prediction.verifies() {
         let rules: List<i32> = atn.decision_state.iter_ref().map(|s| atn.states[*s].rule).collect();
-        assert rules.iter_ref().all(|r| *r >= 0), "every decision lies in a parser rule";
+        assert rules.iter_ref().all(&|r| *r >= 0), "every decision lies in a parser rule";
         gen_atn_verified_fn(w, &rules);
     }
 }

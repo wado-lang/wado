@@ -3,7 +3,7 @@
 //! [`crate::tir_place`] is over TIR. A cast is a value, as in Rust, so it is a
 //! root.
 
-use crate::ast::{AstId, Expr, IdentExpr, IndexExpr, UnaryOp};
+use crate::ast::{AstId, Expr, IndexExpr, UnaryOp};
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
@@ -67,15 +67,6 @@ pub fn root(mut expr: &Expr) -> &Expr {
         expr = base;
     }
     expr
-}
-
-/// The binding `expr` is a place of without crossing a dereference: `x` of
-/// `x.f[i]`, and `None` where it roots elsewhere.
-pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
-    match base_through(expr, |step| step != Step::Deref) {
-        Expr::Ident(ident) => Some(ident),
-        _ => None,
-    }
 }
 
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`

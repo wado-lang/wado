@@ -147,7 +147,7 @@ fn build_document(lines: &List<Line>, refs: &RefTable) -> Node {
 /// finds them all.
 fn collect_ref_defs(lines: &List<Line>) -> RefTable {
     let mut table = new_ref_table();
-    if lines.into_iter().any(|line| line.text.contains("]:")) {
+    if lines.into_iter().any(&|line| line.text.contains("]:")) {
         insert_ref_defs(&[build_document(lines, &table)], &mut table);
     }
     return table;
@@ -498,7 +498,7 @@ fn html_block_bounds(lines: &List<Line>, chars: &List<char>, start: i32, end: i3
 
 fn contains_any(line: &String, lowercase_markers: &List<String>) -> bool {
     let lower = line.to_ascii_lowercase();
-    return lowercase_markers.into_iter().any(|m| lower.contains(m));
+    return lowercase_markers.into_iter().any(&|m| lower.contains(m));
 }
 
 global RAW_TEXT_TAGS: List<String> = ["script", "pre", "style", "textarea"];

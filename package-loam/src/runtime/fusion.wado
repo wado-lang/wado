@@ -169,7 +169,7 @@ fn splat(values: &List<f32>) -> Option<f32> {
         return null;
     }
     let first = values[0];
-    return if values.into_iter().all(|v| v.to_bits() == first.to_bits()) { Option::Some(first) } else { null };
+    return if values.into_iter().all(&|v| v.to_bits() == first.to_bits()) { Option::Some(first) } else { null };
 }
 
 /// The launches of `recorded`'s body. No launch computes a node a run is
@@ -269,7 +269,7 @@ fn mapped_kernel(k: &Kernel, to: &HashMap<i32, i32>) -> Kernel {
         ..*k,
         operands: mapped_operands(&k.operands, to),
         extents: mapped_extents(&k.extents, to),
-        prologue: k.prologue.map(|p| mapped_kernel(&p, to)),
+        prologue: k.prologue.map(&|p| mapped_kernel(&p, to)),
     };
 }
 
@@ -428,7 +428,7 @@ fn paired_products(
                 && !taken.contains(at)
                 && joinable(recorded, first) == Option::Some(lhs)
                 && pairs_with(recorded, first, second)
-                && readers[o.node].into_iter().all(|r| group_of.get(r) == Option::Some(group)) {
+                && readers[o.node].into_iter().all(&|r| group_of.get(r) == Option::Some(group)) {
                 pairs[i] = pair_of(first, second);
                 taken.insert(at);
                 break;
@@ -530,8 +530,8 @@ fn staged(recorded: &Recorded, readers: &HashMap<i32, List<i32>>, launches: List
         let Some(at) = left_at.get(lhs) else {
             continue;
         };
-        let only = readers[lhs].into_iter().all(|r| products.contains(&r) && recorded.nodes[r].operands[1] != lhs);
-        if only && products.into_iter().all(|p| rows_by_matrix(recorded, p)) {
+        let only = readers[lhs].into_iter().all(&|r| products.contains(&r) && recorded.nodes[r].operands[1] != lhs);
+        if only && products.into_iter().all(&|p| rows_by_matrix(recorded, p)) {
             prologue_of[i] = at;
             taken.insert(at);
         }
@@ -647,7 +647,7 @@ fn by_weight(recorded: &Recorded, k: &Kernel) -> Option<i32> {
         QuantizedProduct(_) => true,
         _ => false,
     };
-    let parameters = weights_of(node).into_iter().all(|w| recorded.nodes[w].op matches { Parameter(_) });
+    let parameters = weights_of(node).into_iter().all(&|w| recorded.nodes[w].op matches { Parameter(_) });
     return if by_matrix && parameters && !k.reduced { Option::Some(node.operands[0]) } else { null };
 }
 
@@ -720,7 +720,7 @@ fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
     let held = |kind: ElementKind| kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
     // A quantized product reads its packed weight itself.
     let values = if node.op matches { QuantizedProduct(_) } { [node.operands[0]] as List<i32> } else { node.operands };
-    if !held(node.kind) || !values.into_iter().all(|o| held(recorded.nodes[o].kind)) {
+    if !held(node.kind) || !values.into_iter().all(&|o| held(recorded.nodes[o].kind)) {
         return false;
     }
     return match &node.op {
@@ -1025,7 +1025,7 @@ impl Built {
     }
 
     fn read(&mut self, id: i32) -> i32 {
-        let at = match self.operands.position(|o| o.node == id) {
+        let at = match self.operands.position(&|o| o.node == id) {
             Some(k) => k,
             null => {
                 let extents = read_at(&self.recorded.nodes[id].extents, &self.group.space);

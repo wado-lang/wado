@@ -92,8 +92,8 @@ The check follows control flow, and tracks each place: a binding, or a field
 path under it. Moving `h.f` out of an owned `h` leaves its other fields usable.
 Storing into a place makes it usable again.
 
-A closure body sees what it captures by reference, and a guard what its pattern
-binds, so neither moves it. A guard may move another local, which is then gone in
+A closure body is [lent](./spec-functions.md#capture) the affine values it
+captures, and a guard what its pattern binds, so neither moves one. A guard may move another local, which is then gone in
 the arms after it too, since they run where the guard fails. A global is never
 read by value, since no check follows it across functions.
 
@@ -106,8 +106,8 @@ given away whichever arm runs and whether the pattern matches or not. A
 
 `move x` gives the value of `x` away. It applies to a value of any type, so a
 copyable value given away is gone too: using `x` afterwards is an error until
-`x` is assigned again. A reference or a closure that reached a copyable `x`
-before the move still reads the value it had.
+`x` is assigned again. A reference that reached a copyable `x` before the move
+still reads the value it had.
 
 <!-- {"fixture":"move_prefix.wado"} -->
 
@@ -429,7 +429,7 @@ performs what its release needs without declaring it.
 ## References into Affine Values
 
 A value refers into a local when it is a reference to the local or to a place
-inside it, a closure capturing it, or a value built from one whose type may hold
+inside it, a closure lent it, or a value built from one whose type may hold
 a reference: a struct or tuple holding one, or what a call returns when it was
 handed one. A call may store what any of its operands refers into through each
 `&mut` it takes. A `let mut` tuple refers, in every element, into what any
@@ -479,8 +479,8 @@ after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
   element, `c[i] = v`, is a use of `c` where dropping the element acts on
   something, whichever element the reference names;
 - a `return` of it from the body declaring the local;
-- a `&mut` parameter, or a closure's capture, left holding it when the body
-  ends;
+- a `&mut` parameter, or a variable a closure is lent, left holding it when the
+  body ends;
 - a store of it into a global.
 
 <!-- {"fixture":"affine_reference_used_after_move.wado"} -->

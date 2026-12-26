@@ -125,7 +125,7 @@ pub fn rows_judged(
     checked: &Checked,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<Option<Rows>, EmitError> {
-    return Prepared::of(graph, checked, &cache)?.rows(graph, checked).map_err(|r| EmitError::Shared(r));
+    return Prepared::of(graph, checked, &cache)?.rows(graph, checked).map_err(&|r| EmitError::Shared(r));
 }
 
 /// The lengths `build` pads to a capacity: each one no node refuses and an
@@ -133,7 +133,7 @@ pub fn rows_judged(
 fn padded_symbols(graph: &Graph<CoreNode>, checked: &Checked, carriers: &List<Carrier>) -> List<String> {
     return padding(graph, checked)
         .into_iter()
-        .filter(|j| j.refused matches { null } && carriers.into_iter().any(|c| c.solved.symbol == j.symbol))
+        .filter(|j| j.refused matches { null } && carriers.into_iter().any(&|c| c.solved.symbol == j.symbol))
         .map(|j| j.symbol)
         .collect();
 }
@@ -258,7 +258,7 @@ impl Prepared {
         for let axis of &self.axes {
             StructSpec::new(*axis, Vis::Pub).emit(&mut w);
             if let Some(extent) = fixed.get(*axis) {
-                ImplSpec::new(*axis).emit(&mut w, |w| w.line(`pub const EXTENT: i32 = ${extent};`));
+                ImplSpec::new(*axis).emit(&mut w, &mut |w| w.line(`pub const EXTENT: i32 = ${extent};`));
             }
         }
         emit_weights(&mut w, graph, checked, names, &self.kept, placement, &self.experts);
@@ -292,7 +292,7 @@ impl Prepared {
             let grown = &self.grown;
             if per_row
                 && let Some(first) = grown.into_iter().next()
-                && grown.into_iter().all(|g| g.grown.symbol == first.grown.symbol) {
+                && grown.into_iter().all(&|g| g.grown.symbol == first.grown.symbol) {
                 let past = first.grown.symbol;
                 assert self.padded.contains(&past), "each row's past is a length a row of its own holds apart";
                 emit_decode(&mut w, &context, host_symbols, decoded, Option::Some(past))?;
@@ -342,7 +342,7 @@ fn cache_pairs(
     if let Some(pairs) = named {
         let mut paired = HashSet::<String>::new();
         for let [past, present] of pairs.entries() {
-            if !graph.inputs.into_iter().any(|vi| vi.name == *past) {
+            if !graph.inputs.into_iter().any(&|vi| vi.name == *past) {
                 return Result::Err(EmitError::Unpaired(`${*past} is no input`));
             }
             if !outputs.contains(present) {
@@ -360,7 +360,7 @@ fn cache_pairs(
         if !past.starts_with("past") {
             continue;
         }
-        let rest = past.strip_prefix("past_key_values.").map(|r| `.${r}`).unwrap_or(past.substr_bytes(4, past.len()));
+        let rest = past.strip_prefix("past_key_values.").map(&|r| `.${r}`).unwrap_or(past.substr_bytes(4, past.len()));
         let present = `present${rest}`;
         if outputs.contains(&present) {
             pairs.push([past, present]);
@@ -452,7 +452,7 @@ global MODEL_TYPE: String = `${MODEL}<${BACKEND_PARAM}, ${SOURCE_PARAM}>`;
 
 /// What a model's pass does at a host step: fetch the experts a layer picks
 /// into its pools.
-global HOST_STEP: String = "|step, read, weights| model.experts.fetched(backend, &model.source, step, read, weights)";
+global HOST_STEP: String = "&mut |step, read, weights| model.experts.fetched(backend, &model.source, step, read, weights)";
 
 /// The graph's initializers twice: `Weights` on the host as the graph holds
 /// them, and `Params`, which `build` reads, each a tensor of the graph.
@@ -506,7 +506,7 @@ fn emit_weights(
         hosts[vi.name] = `HostWeight::of(&self.${names.get(&vi.name)})`;
     }
     let resident = |w: &mut CodeWriter| {
-        w.begin("let pools = HeldExperts::resident(expert_layouts(|at| Result::Ok(ExpertBytes::Held(match at");
+        w.begin("let pools = HeldExperts::resident(expert_layouts(&|at| Result::Ok(ExpertBytes::Held(match at");
         for let [at, vi] of pooled_initializers(graph, experts) {
             w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
         }
@@ -514,7 +514,7 @@ fn emit_weights(
         w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
     };
     let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() { null } else { Option::Some(resident) };
-    ImplSpec::new("Weights").emit(w, |w| {
+    ImplSpec::new("Weights").emit(w, &mut |w| {
         FnSpec::new("params", Vis::Pub)
             .set_doc("These weights as tensors of the graph `backend` builds.")
             .add_generic(BACKEND_BOUND)
@@ -522,7 +522,7 @@ fn emit_weights(
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
             .set_return_type(PARAMS_TYPE)
             .add_effect("_")
-            .emit(w, |w| {
+            .emit(w, &mut |w| {
                 emit_held_call(w, graph, experts, &hosts, false, pools);
                 w.line("return weights;");
             });
@@ -545,7 +545,7 @@ fn pooled_initializers(graph: &Graph<CoreNode>, experts: &ExpertPlan) -> List<[i
 }
 
 /// The pools' layouts where the graph carries every pooled initializer.
-global CARRIED_LAYOUTS: String = "expert_layouts(|at| Result::Ok(ExpertBytes::Held(embedded_data(at)))).unwrap()";
+global CARRIED_LAYOUTS: String = "expert_layouts(&|at| Result::Ok(ExpertBytes::Held(embedded_data(at)))).unwrap()";
 
 /// `expert_layouts`: each pool layout, every layer's expert weights where its
 /// argument places the initializer at each position. The pools follow the
@@ -560,7 +560,7 @@ fn emit_expert_layouts(
     if experts.groups.is_empty() {
         return;
     }
-    let position = |name: &String| graph.initializers.into_iter().position(|vi| vi.name == *name).unwrap();
+    let position = |name: &String| graph.initializers.into_iter().position(&|vi| vi.name == *name).unwrap();
     let mut first = held_initializers(graph, experts).len() + kept.len();
     let mut layouts: List<String> = [];
     for let group of &experts.groups {
@@ -597,10 +597,10 @@ fn emit_expert_layouts(
         .set_doc(
             "Each layout of pools, every layer's expert weights where `placed` finds\nthe initializer at each position.",
         )
-        .add_param({ name: "placed", type: "fn(i32) -> Result<ExpertBytes, LoadError> with _" })
+        .add_param({ name: "placed", type: "&fn(i32) -> Result<ExpertBytes, LoadError> with _" })
         .set_return_type("Result<List<ExpertLayout>, LoadError>")
         .add_effect("_")
-        .emit(w, |w| w.line(`return Result::Ok([${layouts.join(", ")}]);`));
+        .emit(w, &mut |w| w.line(`return Result::Ok([${layouts.join(", ")}]);`));
 }
 
 /// A tensor as the backend holds it.
@@ -690,13 +690,13 @@ fn emit_constructor(
             .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
             .set_return_type(`Result<${PARAMS_TYPE}, LoadError>`)
             .add_effect("_");
-        let reads = |w: &mut CodeWriter| {
+        let mut reads = |w: &mut CodeWriter| {
             for let line of firsts {
                 w.line(line);
             }
             let pools: Option<fn(&mut CodeWriter)> = if pooled {
                 Option::Some(|w: &mut CodeWriter| {
-                    w.begin("let mut experts = HeldExperts::within(expert_layouts(|at| Result::Ok(match at");
+                    w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
                     for let [at, vi] of pooled_initializers(graph, experts) {
                         let bytes = match vi.data {
                             Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
@@ -719,14 +719,14 @@ fn emit_constructor(
         };
         block.emit(
             w,
-            |w| {
+            &mut |w| {
                 if !pooled {
-                    load.emit(w, reads);
+                    load.emit(w, &mut reads);
                     return;
                 }
                 load.emit(
                     w,
-                    |w| w.line("return Result::Ok(Params::loaded(backend, source, Budget::Bytes(i64::MAX))?.0);"),
+                    &mut |w| w.line("return Result::Ok(Params::loaded(backend, source, Budget::Bytes(i64::MAX))?.0);"),
                 );
                 w.blank();
                 FnSpec::new("loaded")
@@ -739,7 +739,7 @@ fn emit_constructor(
                     .add_param({ name: "budget", type: "Budget" })
                     .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
                     .add_effect("_")
-                    .emit(w, reads);
+                    .emit(w, &mut reads);
             },
         );
         if pooled {
@@ -760,16 +760,16 @@ fn emit_constructor(
     embedded.add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` }).set_return_type(PARAMS_TYPE).add_effect("_");
     let hosts = held_hosts(graph, checked, placement, experts);
     if experts.groups.is_empty() {
-        block.emit(w, |w| {
-            embedded.set_doc("The weights the graph carries.").emit(w, |w| {
+        block.emit(w, &mut |w| {
+            embedded.set_doc("The weights the graph carries.").emit(w, &mut |w| {
                 emit_held_call(w, graph, experts, &hosts, false, null);
                 w.line("return weights;");
             });
         });
         return;
     }
-    block.emit(w, |w| {
-        embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(w, |w| {
+    block.emit(w, &mut |w| {
+        embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(w, &mut |w| {
             w.line("return Params::embedded_within(backend, Budget::Bytes(i64::MAX)).unwrap().0;");
         });
         w.blank();
@@ -779,7 +779,7 @@ fn emit_constructor(
             .add_param({ name: "budget", type: "Budget" })
             .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
             .add_effect("_")
-            .emit(w, |w| {
+            .emit(w, &mut |w| {
                 emit_held_call(
                     w,
                     graph,
@@ -834,8 +834,8 @@ fn emit_model_constructor(
         spec.add_param({ name: ident, type: ty });
     }
     spec.add_param({ name: "budget", type: "Budget" }).set_return_type(`Result<${model}, LoadError>`).add_effect("_");
-    block.emit(w, |w| {
-        spec.emit(w, |w| {
+    block.emit(w, &mut |w| {
+        spec.emit(w, &mut |w| {
             for let line of lines {
                 w.line(line);
             }
@@ -882,7 +882,7 @@ fn emit_held_call(
 ) {
     let error = if fallible { "LoadError" } else { "!" };
     let mutable = if pools matches { Some(_) } { "mut " } else { "" };
-    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(backend, |at| Result::Ok(match at`);
+    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(backend, &|at| Result::Ok(match at`);
     for let [at, vi] of held_initializers(graph, experts).into_iter().enumerate() {
         w.line(`${at} => ${hosts[vi.name]},`);
     }
@@ -914,7 +914,7 @@ fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph<CoreNode>) {
         .set_doc("The bytes of the weight at each position among the initializers the graph carries.")
         .add_param({ name: "at", type: "i32" })
         .set_return_type("ByteList")
-        .emit(w, |w| {
+        .emit(w, &mut |w| {
             w.begin("return match at");
             for let arm of arms {
                 w.line(arm);
@@ -1047,14 +1047,14 @@ fn emit_compute(
     };
     let erased = arguments.erased();
     lines.push(
-        `let results = model.programs.run(backend, [${class.join(", ")}], ${record}, || [${erased.join(
+        `let results = model.programs.run(backend, [${class.join(", ")}], &${record}, &mut || [${erased.join(
             ", ",
-        )}], || ${ERASED_WEIGHTS}, ${HOST_STEP});`,
+        )}], &mut || ${ERASED_WEIGHTS}, ${HOST_STEP});`,
     );
     let mut read_back = |tensor: &String, place: String| -> Result<String, EmitError> {
         let downloaded = `backend.download(&${place})`;
         let shape = shapes[*tensor];
-        let cut = shape.axes.into_iter().any(|a| a.extent.poly().symbols().into_iter().any(|s| padded.contains(&s)));
+        let cut = shape.axes.into_iter().any(&|a| a.extent.poly().symbols().into_iter().any(&|s| padded.contains(&s)));
         return Result::Ok(if cut { `resized(&${downloaded}, ${symbols.spell_shape(&shape)?})` } else { downloaded });
     };
     let returned_type = if crossing.several() {
@@ -1091,7 +1091,7 @@ outputs read back cut to their lengths, run as the program the backend
 compiled for the capacities.${room_note}`,
     );
     w.blank();
-    compute.emit(w, |w| {
+    compute.emit(w, &mut |w| {
         if room {
             w.line(`refuse(unmet(room as i64, "room must not be negative"));`);
         }
@@ -1178,7 +1178,7 @@ fn prepared_entry(
             let Symbolic(length) = axis.extent else {
                 continue;
             };
-            let carries = carriers.into_iter().any(|c| c.input == vi.name && c.axis == i);
+            let carries = carriers.into_iter().any(&|c| c.input == vi.name && c.axis == i);
             if carries && axis.extent.lone_symbol() matches { Some(_) } {
                 continue;
             }
@@ -1355,7 +1355,7 @@ fn decoding_axes(
         return refused(`${vi.name} is an input no step knows how to advance`);
     }
     for let name of [decode.ids, decode.mask] {
-        if !graph.inputs.into_iter().any(|vi| vi.name == name) || crossing.cached.contains(name) {
+        if !graph.inputs.into_iter().any(&|vi| vi.name == name) || crossing.cached.contains(name) {
             return refused(`${name} is no input outside the cache`);
         }
         if checked.elements[name] != ElementKind::I64 || checked.shapes[name].rank() != 2 {
@@ -1366,7 +1366,7 @@ fn decoding_axes(
         return refused(`${decode.logits} is no float output a pass returns`);
     }
     let logits = checked.shapes[decode.logits].axes;
-    if logits.len() < 2 || logits.into_iter().skip(1).take(logits.len() - 2).any(|a| !a.extent matches { Static(1) }) {
+    if logits.len() < 2 || logits.into_iter().skip(1).take(logits.len() - 2).any(&|a| !a.extent matches { Static(1) }) {
         return refused(`${decode.logits} must hold one position a row: name it in \`last\``);
     }
     let [ids, mask] = [checked.shapes[decode.ids].axes, checked.shapes[decode.mask].axes];
@@ -1390,7 +1390,7 @@ fn decoding_axes(
     for let [past, present] of crossing.pairs {
         let held = checked.shapes[present].axes;
         for let [i, axis] of checked.shapes[past].axes.into_iter().enumerate() {
-            let grows = grown.into_iter().any(|g| g.grown.past == past && g.grown.axis == i);
+            let grows = grown.into_iter().any(&|g| g.grown.past == past && g.grown.axis == i);
             if !grows && !axis.extent.agrees(&held[i].extent) {
                 return refused(`${past} must keep its extents through a step, as ${present} does not`);
             }
@@ -1445,12 +1445,12 @@ fn emit_decode(
     lines.push(
         `let results = model.programs.run(backend, [${class.join(
             ", ",
-        )}], |recorder, extents| ${RECORDED_DECODED}(recorder, extents, &sampler${chosen_argument}), || {`,
+        )}], &|recorder, extents| ${RECORDED_DECODED}(recorder, extents, &sampler${chosen_argument}), &mut || {`,
     );
     lines.push(`    let mut all: List<Any<${BACKEND_PARAM}>> = [${erased.join(", ")}];`);
     lines.push("    all.extend(&decoding.erased(backend));");
     lines.push("    return all;");
-    lines.push(`}, || ${ERASED_WEIGHTS}, ${HOST_STEP});`);
+    lines.push(`}, &mut || ${ERASED_WEIGHTS}, ${HOST_STEP});`);
     lines.push(`let tokens = typed::<${BACKEND_PARAM}, i64, [Slots, Picks]>(backend, &results[0]);`);
     lines.push(
         `return ${DECODED_TYPE} { tokens: resized(&backend.download(&tokens), [rows, steps]), cache: ${cache_from_results(
@@ -1500,7 +1500,7 @@ token's among them, and the cache the ones before it.";
         body.push(`let pasts = held_pasts(pasts, rows, ${total}, steps, ended.len());`);
     }
     body.extend(&lines);
-    decode.emit(w, |w| {
+    decode.emit(w, &mut |w| {
         for let line of entry_lines(context, &symbols, &body) {
             w.line(&line);
         }
@@ -1532,7 +1532,7 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
     let mut grown_indices: List<String> = [];
     for let [past, _] of crossing.pairs {
         let shape = checked.shapes[past];
-        let Some({ grown: g, .. }) = grown.into_iter().find(|g| g.grown.past == past) else {
+        let Some({ grown: g, .. }) = grown.into_iter().find(&|g| g.grown.past == past) else {
             return;
         };
         let mut extents: List<String> = [];
@@ -1628,7 +1628,7 @@ returns.",
     decode.set_return_type("Tensor<i64, [Slots, Picks]>").add_effect("_");
     held.emit(
         w,
-        |w| {
+        &mut |w| {
             FnSpec::new("new", Vis::Pub)
                 .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
                 .add_param({ name: "backend", type: `&mut ${bk}` })
@@ -1638,7 +1638,7 @@ returns.",
                 .add_effect("_")
                 .emit(
                     w,
-                    |w| {
+                    &mut |w| {
                         w.line("let held = RequestSlots::new(slots, capacity);");
                         w.line(
                             `return ${REQUESTS} { cache: zeroed_fields(backend, &[${empties.join(", ")}]), slots: held };`,
@@ -1648,7 +1648,7 @@ returns.",
             w.blank();
             place.emit(
                 w,
-                |w| {
+                &mut |w| {
                     w.line("retain_fields(backend, &self.cache);");
                     w.line(
                         `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model);`,
@@ -1668,11 +1668,11 @@ returns.",
                 .set_doc("Empties `slot`. Its row goes on running, and no one reads it.")
                 .set_receiver("&mut self")
                 .add_param({ name: "slot", type: "i32" })
-                .emit(w, |w| w.line("self.slots.release(slot);"));
+                .emit(w, &mut |w| w.line("self.slots.release(slot);"));
             w.blank();
             decode.emit(
                 w,
-                |w| {
+                &mut |w| {
                     w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
                     w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>();`);
                     w.line(
@@ -1777,10 +1777,10 @@ fn emit_decoded(
     w.blank();
     decoded.emit(
         w,
-        |w| {
+        &mut |w| {
             w.line(`let mut start: List<Any<${bk}>> = [${start.join(", ")}];`);
             w.line("start.extend(&decoding.carried(backend));");
-            w.begin("let last = backend.repeated(&decoding.steps, &start, |step, state|");
+            w.begin("let last = backend.repeated(&decoding.steps, &start, &mut |step, state|");
             w.line(`let held: ${CACHE}<${bk}> = restored_fields(backend, state, ${first_cached});`);
             if !moved.is_empty() {
                 w.line(`let moved = ${LENGTHS}::<${bk}> { ${moved.join(", ")} };`);
@@ -1813,7 +1813,7 @@ fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLength>) -> R
     if symbol == total {
         return Result::Ok(true);
     }
-    let Some({ owed: Some(v), .. }) = grown.into_iter().find(|g| g.grown.symbol == *symbol) else {
+    let Some({ owed: Some(v), .. }) = grown.into_iter().find(&|g| g.grown.symbol == *symbol) else {
         return Result::Ok(false);
     };
     if !v.symbols().contains(total) {
@@ -1862,7 +1862,7 @@ fn emit_least_extents(
             "The extents `recorded` takes where each length an input carries is 1, as\n`compute` pads them to their capacities.",
         )
         .set_return_type("List<List<i32>>")
-        .emit(w, |w| {
+        .emit(w, &mut |w| {
             for let line of symbols.bindings().into_iter().chain(lines.into_iter()) {
                 w.line(&line);
             }
@@ -1889,7 +1889,7 @@ fn emit_held(
     block.add_generic(BACKEND_BOUND);
     let held = held_initializers(graph, experts).len();
     let count = held + kept.len();
-    block.emit(w, |w| {
+    block.emit(w, &mut |w| {
         FnSpec::new("held")
             .set_doc(
                 "The initializers `Params` holds as they are, `load(at)` the `at`th on the
@@ -1898,15 +1898,15 @@ literals: what the fields before the pools hold.",
             )
             .add_generic("Er")
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
-            .add_param({ name: "load", type: "fn(i32) -> Result<HostWeight, Er> with _" })
+            .add_param({ name: "load", type: "&fn(i32) -> Result<HostWeight, Er> with _" })
             .set_return_type(`Result<List<Any<${BACKEND_PARAM}>>, Er>`)
             .add_effect("_")
-            .emit(w, |w| {
+            .emit(w, &mut |w| {
                 if kept.is_empty() {
-                    w.line(`return backend.kept_weights(|recorder| ${least}, ${first}, ${count}, load);`);
+                    w.line(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, load);`);
                     return;
                 }
-                w.begin(`return backend.kept_weights(|recorder| ${least}, ${first}, ${count}, |at| match at`);
+                w.begin(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &|at| match at`);
                 for let [k, tensor] of kept.into_iter().enumerate() {
                     w.line(`${held + k} => Result::Ok(${kept_literal(checked, tensor)}),`);
                 }
@@ -1929,7 +1929,7 @@ fn at_capacities(
     lengths: &EntryLengths,
 ) -> Result<Symbols, EmitError> {
     let mut capacities = *symbols;
-    let grows = |symbol: &String| grown.into_iter().find(|g| g.grown.symbol == *symbol);
+    let grows = |symbol: &String| grown.into_iter().find(&|g| g.grown.symbol == *symbol);
     let more = if let Room(r) = lengths {
         ` + ${r.spelled}`;
     } else {
@@ -2129,14 +2129,14 @@ they do not read from `source` as a pass picks them.",
     held.add_generic(BACKEND_BOUND);
     held.emit(
         w,
-        |w| {
+        &mut |w| {
             FnSpec::new("new", Vis::Pub)
                 .set_doc("A model of `weights`, whose pools hold every expert.")
                 .add_param({ name: "weights", type: PARAMS_TYPE })
                 .set_return_type(`${MODEL}<${BACKEND_PARAM}>`)
                 .emit(
                     w,
-                    |w| {
+                    &mut |w| {
                         w.line(
                             `return ${MODEL} { weights, programs: Programs::new(), experts: HeldExperts::none(), source: Unread {} };`,
                         );
@@ -2148,17 +2148,17 @@ they do not read from `source` as a pass picks them.",
     let mut any = ImplSpec::new(`${MODEL}<${BACKEND_PARAM}, ${SOURCE_PARAM}>`);
     any.add_generic(BACKEND_BOUND);
     any.add_generic(SOURCE_BOUND);
-    any.emit(w, |w| {
+    any.emit(w, &mut |w| {
         FnSpec::new("experts", Vis::Pub)
             .set_doc("The experts the pools hold, and what the passes have picked of them.")
             .set_receiver("&self")
             .set_return_type("&HeldExperts")
-            .emit(w, |w| w.line("yield &self.experts;"));
+            .emit(w, &mut |w| w.line("yield &self.experts;"));
         w.blank();
         FnSpec::new("experts_mut", Vis::Pub)
             .set_receiver("&mut self")
             .set_return_type("&mut HeldExperts")
-            .emit(w, |w| w.line("yield &mut self.experts;"));
+            .emit(w, &mut |w| w.line("yield &mut self.experts;"));
     });
 }
 
@@ -2194,7 +2194,7 @@ fn emit_recorded(
         arguments.first(Crossed::Weight),
     ];
     let weights_at = arguments.weights_at(decoding);
-    recorded.set_return_type("Recorded").emit(w, |w| {
+    recorded.set_return_type("Recorded").emit(w, &mut |w| {
         let mut passing: List<String> = ["recorder"];
         for let [ident, parameter] of arguments.parameters(Crossed::Input) {
             w.line(`let ${ident} = ${parameter};`);
@@ -2275,7 +2275,7 @@ fn grown_lengths(
     let axes = grown_axes(checked, crossing);
     let mut lengths: List<GrownLength> = [];
     for let g of axes {
-        let carried = carriers.into_iter().any(|c| c.solved.symbol == g.symbol && !crossing.cached.contains(c.input));
+        let carried = carriers.into_iter().any(&|c| c.solved.symbol == g.symbol && !crossing.cached.contains(c.input));
         if carried {
             lengths.push(GrownLength { grown: g, owed: null });
             continue;
@@ -2323,7 +2323,7 @@ fn solved_in(owed: &List<Condition>, symbol: &String, grown: &List<Grown>) -> Op
         let Some([coefficient, rest]) = slack.linear_in(symbol) else {
             continue;
         };
-        if rest.symbols().into_iter().any(|s| grown.into_iter().any(|g| g.symbol == s)) {
+        if rest.symbols().into_iter().any(&|s| grown.into_iter().any(&|g| g.symbol == s)) {
             continue;
         }
         if coefficient == -1 {
@@ -2466,7 +2466,7 @@ fn emit_entry(
     owed.extend(&owed_checks(checked, &mut symbols)?);
     entry.emit(
         w,
-        |w| {
+        &mut |w| {
             for let [past, _] of crossing.pairs {
                 let ident = names.get(&past);
                 w.line(`let ${ident} = &cache.${ident};`);
@@ -2554,7 +2554,7 @@ fn emit_cache(w: &mut CodeWriter, pairs: &List<[String, String]>, checked: &Chec
     let mut held = ImplSpec::new(`${CACHE}<${BACKEND_PARAM}>`);
     held.add_generic(GRAPH_BOUND);
     empty.set_return_type(`${CACHE}<${BACKEND_PARAM}>`).add_effect("_");
-    held.emit(w, |w| empty.emit(w, |w| w.line(`return zeroed_fields(backend, &[${empties.join(", ")}]);`)));
+    held.emit(w, &mut |w| empty.emit(w, &mut |w| w.line(`return zeroed_fields(backend, &[${empties.join(", ")}]);`)));
 }
 
 /// The `i32` length `Cache::empty` gives an open axis of extent `p`, each
@@ -2666,7 +2666,7 @@ fn branch_checks(
             scope.extend(&branch_checks(&b.graph, &b.checked, names, conditions, symbols, at_end)?);
             owed.push(scope);
         }
-        if owed.into_iter().all(|o| o.is_empty()) {
+        if owed.into_iter().all(&|o| o.is_empty()) {
             continue;
         }
         if !conditions.contains(&condition) {
@@ -2993,13 +2993,13 @@ fn branch_block(
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
     let axes = axis_list(&checked.shapes[*held]);
     let opening = match symbols.chosen_branch(held) {
-        Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, || {`,
-        null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, || {`,
+        Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, &mut || {`,
+        null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut || {`,
     };
     let [then_rows, else_rows] = exprs.rows.branches_of(&results[0]);
     let mut lines: List<String> = [`let ${bound} = ${opening}`];
     lines.extend(&indented(branch_lines(results, &then_branch, then_rows, checked, names, exprs, symbols)?));
-    lines.push("}, || {");
+    lines.push("}, &mut || {");
     lines.extend(&indented(branch_lines(results, &else_branch, else_rows, checked, names, exprs, symbols)?));
     lines.push("});");
     for let [i, output] of (*results).into_iter().enumerate() {
@@ -3106,7 +3106,7 @@ fn graph_literals(graph: &Graph<CoreNode>, checked: &Checked) -> Literals {
     return literal_tensors(
         checked,
         |name| read.contains(*name),
-        |name| graph.outputs.into_iter().any(|vi| vi.name == *name),
+        |name| graph.outputs.into_iter().any(&|vi| vi.name == *name),
     );
 }
 
@@ -3141,7 +3141,7 @@ fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool, returned: fn(
         }
         let axes = axis_list(&checked.shapes[*name]);
         let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
-        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(|s| alike(&s)) {
+        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(&|s| alike(&s)) {
             literals.aliases[*name] = spelled;
             continue;
         }
@@ -3158,7 +3158,7 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
     let extents = symbols.spell_shape(&shape)?;
     let data = match checked.known.get(*tensor).unwrap().elements {
         Symbolic(v) => {
-            if v.into_iter().any(|p| symbols.reads_lengths(&p)) {
+            if v.into_iter().any(&|p| symbols.reads_lengths(&p)) {
                 let mut values: List<String> = [];
                 for let p of v {
                     values.push(symbols.scalar_value(&p)?);

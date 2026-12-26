@@ -86,11 +86,11 @@ pub fn judged_rows(
     padded: &List<String>,
     grown: &List<String>,
 ) -> Result<Option<Rows>, RowRefusal> {
-    let pads = |axis: &Axis| axis.extent.poly().symbols().into_iter().any(|s| padded.contains(&s));
+    let pads = |axis: &Axis| axis.extent.poly().symbols().into_iter().any(&|s| padded.contains(&s));
     let mut rows: Option<Axis> = null;
     for let vi of &graph.inputs {
         let axes = checked.shapes[vi.name].axes;
-        if !axes.into_iter().skip(1).any(|a| pads(&a)) {
+        if !axes.into_iter().skip(1).any(&|a| pads(&a)) {
             continue;
         }
         let first = axes[0];
@@ -275,12 +275,12 @@ impl Judge {
 
     /// Whether `p` reads a valid length.
     fn reads(&self, p: &Poly) -> bool {
-        return p.symbols().into_iter().any(|s| self.padded.contains(&s));
+        return p.symbols().into_iter().any(&|s| self.padded.contains(&s));
     }
 
     /// Why `p` cannot be each row's own: it reads how many rows there are.
     fn value(&self, p: &Poly) -> Option<String> {
-        if p.symbols().into_iter().any(|s| self.counting.contains(&s) && self.padded.contains(&s)) {
+        if p.symbols().into_iter().any(&|s| self.counting.contains(&s) && self.padded.contains(&s)) {
             return Option::Some(`it reads how many rows ${self.rows} holds, which no row holds apart`);
         }
         return null;
@@ -300,7 +300,7 @@ impl Judge {
         if !self.reads(p) {
             return Result::Ok(null);
         }
-        let Some(at) = shape.axes.position(|a| a.name == self.rows) else {
+        let Some(at) = shape.axes.position(&|a| a.name == self.rows) else {
             return Result::Err(`it reads a valid length over no axis of the rows, ${self.rows}`);
         };
         return Result::Ok(Option::Some(at));
@@ -343,7 +343,7 @@ impl Judge {
         for let checked of *scopes {
             if let Some(known) = checked.known.get(*tensor)
                 && checked.shapes.contains_key(*tensor)
-                && known.elements matches { Symbolic(v) && v.into_iter().any(|p| self.reads(&p)) } {
+                && known.elements matches { Symbolic(v) && v.into_iter().any(&|p| self.reads(&p)) } {
                 return Option::Some(`it reads ${*tensor}, folded from a valid length, which takes one for every row`);
             }
         }
@@ -404,7 +404,7 @@ impl Judge {
             if read.is_empty() {
                 return null;
             }
-            if !out.axes.into_iter().any(|a| a.name == self.rows) {
+            if !out.axes.into_iter().any(&|a| a.name == self.rows) {
                 plan.lowers(&output, RowLowering::Lifted(read), lifted);
                 return null;
             }
@@ -549,9 +549,9 @@ impl Judge {
     /// crosses the rows while another axis is each row's own length, so one
     /// row's padding meets another's valid elements.
     fn crossing(&self, shape: &Shape, axes: &List<i32>) -> Option<String> {
-        let crosses = shape.axes.position(|a| a.name == self.rows) matches { Some(at) && axes.contains(&at) };
+        let crosses = shape.axes.position(&|a| a.name == self.rows) matches { Some(at) && axes.contains(&at) };
         let mut kept = (0..<shape.rank()).into_iter().filter(|a| !axes.contains(&a));
-        if crosses && kept.any(|a| self.reads(&shape.axes[a].extent.poly())) {
+        if crosses && kept.any(&|a| self.reads(&shape.axes[a].extent.poly())) {
             return Option::Some(`it combines the rows of ${self.rows}, each valid to a length of its own`);
         }
         return null;
@@ -574,7 +574,7 @@ impl Judge {
         let out = shapes[operation.results[0]];
         let past = shapes[parts[0]];
         let mut length = past.axes[axis].extent.poly();
-        if self.grown.into_iter().any(|g| length == Poly::symbol(&g)) {
+        if self.grown.into_iter().any(&|g| length == Poly::symbol(&g)) {
             return self.along(&length, &past);
         }
         for let input of parts[1..<parts.len()].to_list() {

@@ -44,7 +44,7 @@ enum MoveError {
     /// A by-value `self` called on a `&mut` to a copyable value: the call
     /// would act on a copy, where `&mut` names the value itself.
     SelfCopiedOutOfMutReference { method: String, receiver: String },
-    /// A closure body moving a binding it captured, by reference.
+    /// A closure body moving a binding it captured.
     CapturedMove { name: String },
     /// A guard moving a binding of its arm, which it sees by reference.
     GuardMove { name: String },

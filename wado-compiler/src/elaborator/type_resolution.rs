@@ -108,12 +108,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let return_type = self.resolve_type(&func_ty.return_type);
                 // Resolve effect names in function type position
                 let effects = self.resolve_effects(&func_ty.effects);
-                self.tysys.type_table.borrow_mut().make_function_with_mut(
-                    func_ty.is_mut,
-                    params,
-                    return_type,
-                    effects,
-                )
+                (self.tysys.type_table.borrow_mut()).make_function(params, return_type, effects)
             }
             Type::Tuple(elements) => {
                 let mut elem_types = Vec::with_capacity(elements.len());
@@ -2104,7 +2099,7 @@ impl TypeLookup<'_> {
                     .iter()
                     .filter_map(|effect| self.resolutions.effect_at(effect.id, &effect.name))
                     .collect();
-                type_table.make_function_with_mut(func_type.is_mut, params, return_type, effects)
+                type_table.make_function(params, return_type, effects)
             }
             // A variadic type-pack spread `..T` resolves to a `TypePack`
             // keyed by the param's positional index, mirroring the instance

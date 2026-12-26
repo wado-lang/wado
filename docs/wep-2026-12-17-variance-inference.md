@@ -1,5 +1,9 @@
 # WEP: Variance Inferred from Where a Parameter Appears
 
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md)
+> leaves one closure type, `fn`. What follows on `fn <: fn mut` and `is_mut`
+> concerns no type of the language; the rest stands.
+
 ## Context
 
 Wado has three subtype relations: `fn <: fn mut`, a resource `Child <: Parent`
