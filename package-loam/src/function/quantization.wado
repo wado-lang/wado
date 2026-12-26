@@ -402,7 +402,7 @@ fn summable(decomposed: &mut Decomposed, count: &Poly) -> Result<i64, String> {
     let site = decomposed.node.site();
     let condition = `a sum of ${*count} products must be of at most ${LONGEST_SUM}`;
     let slack = Poly::constant(LONGEST_SUM).try_sub(count).ok_or(`${site}: ${LONGEST_SUM} - ${*count} leaves i64`)?;
-    owe(&mut decomposed.owed, &site, &slack, condition).map_err(|reason| `${site}: ${reason}`)?;
+    owe(&mut decomposed.owed, &site, &slack, condition).map_err(&|reason| `${site}: ${reason}`)?;
     return Result::Ok(count.as_constant().unwrap_or(LONGEST_SUM));
 }
 

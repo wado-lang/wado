@@ -27,7 +27,7 @@ impl Uses {
                 u.made[o] = at;
             }
             for let t of operation.reads() {
-                u.read_by.update(t, [], |by| by.push(at));
+                u.read_by.update(t, [], &|by| by.push(at));
             }
         }
         for let vi of &graph.outputs {
@@ -80,12 +80,12 @@ impl Splice {
     /// `node` placed before the node at `at`, after those placed there
     /// already. `at` may be the scope's length, which places it last.
     pub fn insert_before(&mut self, at: i32, node: CoreNode) {
-        self.before.update(at, [], |placed| placed.push(node));
+        self.before.update(at, [], &|placed| placed.push(node));
     }
 
     /// `node` placed after the node at `at`, after those placed there already.
     pub fn insert_after(&mut self, at: i32, node: CoreNode) {
-        self.after.update(at, [], |placed| placed.push(node));
+        self.after.update(at, [], &|placed| placed.push(node));
     }
 
     pub fn replace(&mut self, at: i32, node: CoreNode) {
@@ -105,7 +105,7 @@ impl Splice {
     /// `graph`'s nodes with every edit made.
     pub fn apply(&self, graph: &mut Graph<CoreNode>) {
         let count = graph.nodes.len();
-        assert self.before.keys().all(|at| 0 <= *at <= count) && self.after.keys().all(|at| 0 <= *at < count);
+        assert self.before.keys().all(&|at| 0 <= *at <= count) && self.after.keys().all(&|at| 0 <= *at < count);
         let mut nodes: List<CoreNode> = [];
         for let at of 0..=count {
             if let Some(placed) = self.before.get(at) {

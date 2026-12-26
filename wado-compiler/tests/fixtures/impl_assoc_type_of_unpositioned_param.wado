@@ -30,7 +30,7 @@ struct Mapped<I, F> {
     f: F,
 }
 
-impl<I: Pull, U, F: fn mut(I::Item) -> U> Pull for Mapped<I, F> {
+impl<I: Pull, U, F: fn(I::Item) -> U> Pull for Mapped<I, F> {
     type Item = U;
     fn pull(&mut self) -> Option<U> {
         let Some(x) = self.inner.pull() else {
@@ -40,7 +40,7 @@ impl<I: Pull, U, F: fn mut(I::Item) -> U> Pull for Mapped<I, F> {
     }
 }
 
-fn mapped<I: Pull, U>(inner: I, f: fn mut(I::Item) -> U) -> Mapped<I, fn mut(I::Item) -> U> {
+fn mapped<I: Pull, U>(inner: I, f: fn(I::Item) -> U) -> Mapped<I, fn(I::Item) -> U> {
     return Mapped { inner, f };
 }
 

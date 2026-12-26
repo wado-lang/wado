@@ -29,7 +29,7 @@ internal fn lr_alt_is_binary<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> 
 /// Whether any alternative is directly left-recursive. ANTLR4 rewrites only
 /// direct LR (`vendor/antlr4/doc/left-recursion.md`).
 internal fn rule_is_left_recursive(rule: &ParserRule) -> bool {
-    return rule.alternatives.iter_ref().any(|alt| alt_is_left_recursive(alt, &rule.name));
+    return rule.alternatives.iter_ref().any(&|alt| alt_is_left_recursive(alt, &rule.name));
 }
 
 /// True iff the alternative matches ANTLR4's `prefix` shape from

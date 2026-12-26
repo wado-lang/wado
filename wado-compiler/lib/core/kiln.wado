@@ -99,7 +99,7 @@ fn decode_to_end(content: &Stream<u8>) -> Result<String, Utf8Error> with Stream 
         let chunk = content.begin_read(STREAM_CHUNK_BYTES, ReadInto::fresh()).settle(content);
         pending.extend(&chunk.items);
         let pending_at = out.len();
-        let taken = out.push_utf8(&(pending as ByteList)).map_err(|e| e.rebased(pending_at))?;
+        let taken = out.push_utf8(&(pending as ByteList)).map_err(&|e| e.rebased(pending_at))?;
         pending = pending.as_slice().slice(taken, pending.len()).to_list();
         assert pending.len() <= 3;
         if chunk.result != CopyResult::Completed {
@@ -129,7 +129,7 @@ pub fn package_of(module: &String) -> Option<String> {
         return null;
     };
     let rest = view.slice(colon + 1, view.len());
-    let end = rest.find_char(|c| c == '@' || c == '/').map(|i| colon + 1 + i).unwrap_or(view.len());
+    let end = rest.find_char(&|c| c == '@' || c == '/').map(&|i| colon + 1 + i).unwrap_or(view.len());
     return Option::Some(view.slice(0, end).to_string());
 }
 

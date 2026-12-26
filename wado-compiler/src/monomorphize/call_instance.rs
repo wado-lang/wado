@@ -426,12 +426,8 @@ fn effect_args_at(
         type_table.call_effect_binding(&declared, &actual)
     } else {
         let params = template.params.iter().map(|param| param.type_id).collect();
-        let declared = type_table.make_function_with_mut(
-            false,
-            params,
-            template.return_type,
-            template.effects.clone(),
-        );
+        let declared =
+            type_table.make_function(params, template.return_type, template.effects.clone());
         type_table.call_effect_binding(&[declared], &[expr.type_id])
     };
     template

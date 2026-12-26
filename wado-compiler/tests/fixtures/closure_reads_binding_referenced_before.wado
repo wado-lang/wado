@@ -1,7 +1,6 @@
-// A binding whose address was taken before a closure captured it: reify read
-// the capture through a box, but the environment annotate recorded holds the
-// value, so the closure read a snapshot (`i32`), or loaded the `f64` out of the
-// box a `&f64` binding holds and passed it as the reference (invalid Wasm).
+// A closure copies a binding whose address was taken before: the copy is the
+// binding's value, never the box that holds it.
+#![allow(stale_reference)]
 
 fn set(r: &mut i32, v: i32) {
     *r = v;
@@ -9,31 +8,28 @@ fn set(r: &mut i32, v: i32) {
 
 test "a closure reads a write made through an earlier reference" {
     let mut n = builtin::black_box(1);
-    set(&mut n, 1);
-    let read = || n + 1;
     set(&mut n, 5);
+    let read = || n + 1;
     assert read() == 6;
-    n = 7;
-    assert read() == 8;
+    set(&mut n, 7);
+    assert read() == 6;
 }
 
 test "a nested closure reads a write made through an earlier reference" {
     let mut n = builtin::black_box(1);
-    set(&mut n, 1);
+    set(&mut n, 3);
     let outer = || {
         let inner = || n * 10;
         return inner();
     };
-    set(&mut n, 3);
     assert outer() == 30;
 }
 
 test "a closure built in a closure reads a write through that closure's reference" {
     let f = || {
         let mut m = builtin::black_box(2);
-        set(&mut m, 2);
-        let g = || m + 1;
         set(&mut m, 4);
+        let g = || m + 1;
         return g();
     };
     assert f() == 5;

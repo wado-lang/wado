@@ -20,7 +20,7 @@ test "a phase may perform effects, the caller handling them" {
     let mut counted = Counted { n: 0 };
     with Tally => &mut counted do {
         let mut b = Benchmark { name: "effects", iterations: 3, warmup: 0 };
-        b.run("tally", || Tally::add());
+        b.run("tally", &mut || Tally::add());
     };
     assert counted.n == 3;
 }
@@ -63,7 +63,7 @@ test "format_rate guards against zero elapsed" {
 test "run returns the closure's value" {
     let mut b = Benchmark { name: "returns-value" };
     b.target_ms = 0;  // one calibration iteration, keeps the test fast
-    let answer = b.run("", || 42);
+    let answer = b.run("", &mut || 42);
     assert answer == 42;
 }
 
@@ -71,7 +71,7 @@ test "auto mode runs a warmup plus at least one measured iteration" {
     let mut calls = 0;
     let mut b = Benchmark { name: "auto" };
     b.target_ms = 0;  // exactly one measured iteration after warmup
-    let last = b.run("", || {
+    let last = b.run("", &mut || {
         calls += 1;
         return calls;
     });
@@ -86,7 +86,7 @@ test "negative target_ms is clamped to a single iteration" {
     let mut calls = 0;
     let mut b = Benchmark { name: "neg-budget" };
     b.target_ms = -100;
-    let last = b.run("", || {
+    let last = b.run("", &mut || {
         calls += 1;
         return calls;
     });
@@ -97,15 +97,15 @@ test "negative target_ms is clamped to a single iteration" {
 test "iterations runs the closure N times and returns the last value" {
     let mut b = Benchmark { name: "iter-last" };
     b.iterations = 5;
-    let last = b.run("", || 7 * 3);
+    let last = b.run("", &mut || 7 * 3);
     assert last == 21;
 }
 
 test "phase labels are accepted and value flows through" {
     let mut b = Benchmark { name: "phases" };
     b.iterations = 2;
-    let a = b.run("first", || 1);
-    let c = b.run("second", || 2);
+    let a = b.run("first", &mut || 1);
+    let c = b.run("second", &mut || 2);
     assert a == 1;
     assert c == 2;
 }
@@ -115,7 +115,7 @@ test "input_size and explicit warmup do not affect the return value" {
     b.iterations = 3;
     b.warmup = 1;
     b.input_size = Option::Some(1024);
-    let v = b.run("", || -5);
+    let v = b.run("", &mut || -5);
     assert v == -5;
 }
 
@@ -123,7 +123,7 @@ test "println does not affect benchmark state" {
     let mut b = Benchmark { name: "with-note" };
     b.target_ms = 0;
     b.println("note before run");
-    let v = b.run("", || 99);
+    let v = b.run("", &mut || 99);
     b.println(`v = ${v}`);
     assert v == 99;
 }
@@ -133,7 +133,7 @@ test "warmup auto-derives to 0 for fixed single iteration" {
     b.iterations = 1;  // fixed mode, single iteration
     // warmup=-1 (auto) → effective warmup is 0 because iterations < 2.
     let mut calls = 0;
-    b.run("", || {
+    b.run("", &mut || {
         calls += 1;
         return calls;
     });
@@ -163,7 +163,7 @@ test "auto mode calibrates toward the budget and stops where it converges" {
     let mut b = Benchmark { name: "calibrated", target_ms: 1 };
     CALLS = 0;
     with MonotonicClock => &clock do {
-        b.run("", || {
+        b.run("", &mut || {
             CALLS += 1;
             return CALLS;
         });

@@ -10,7 +10,7 @@ fn call(f: fn() -> i32) -> i32 {
     return f();
 }
 
-fn call_mut<T>(mut f: fn mut() -> T) -> T {
+fn call_mut<T>(f: &mut fn() -> T) -> T {
     f();
     return f();
 }
@@ -37,10 +37,10 @@ test "same, over a list held in a binding" {
     assert total == 32;
 }
 
-test "same, through a generic `fn mut` parameter" {
+test "same, through a generic `&mut fn` parameter" {
     let mut total = 0;
     for let i of [4, 5] {
-        total += call_mut(|| {
+        total += call_mut(&mut || {
             let n = i;
             return n;
         });

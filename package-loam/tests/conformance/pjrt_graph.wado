@@ -11,8 +11,8 @@ use { programs, ragged_attention } from "./pjrt_programs.wado";
 
 export fn run() with (Stdout, PjrtHost) {
     let mut device = PjrtBackend::new();
-    programs(&mut device, |name, apart| println(`${name} ${apart}`));
-    ragged_attention(&mut device, |name, apart| println(`${name} ${apart}`));
+    programs(&mut device, &mut |name, apart| println(`${name} ${apart}`));
+    ragged_attention(&mut device, &mut |name, apart| println(`${name} ${apart}`));
     assert device.donations() > 0, "a step updates the cache in place";
 
     let weight = Tensor::<f32, Untyped> {
@@ -20,7 +20,7 @@ export fn run() with (Stdout, PjrtHost) {
         extents: [2],
     };
     let kept = device
-        .kept_weights(|r| r.finished([]), 0, 1, |_| Result::<HostWeight, ()>::Ok(HostWeight::of(&weight)))
+        .kept_weights(&|r| r.finished([]), 0, 1, &|_| Result::<HostWeight, ()>::Ok(HostWeight::of(&weight)))
         .unwrap();
     let F32(held) = &kept[0] else {
         unreachable();

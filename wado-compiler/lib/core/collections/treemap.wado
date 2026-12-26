@@ -307,7 +307,7 @@ impl<K: Ord, V> TreeMap<K, V> {
     /// there. One replaced on assignment is stored under `key` once `f`
     /// returns, over any write `f` made to that entry through the map, and
     /// nowhere where `f` removed it.
-    pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _ {
+    pub fn update(&mut self, key: K, init: V, f: &fn(&mut V) with _) with _ {
         let mut e = self.place(&key, self.log.count);
         if e < 0 {
             e = self.log.count;

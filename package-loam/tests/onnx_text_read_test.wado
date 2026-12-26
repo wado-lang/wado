@@ -396,7 +396,7 @@ test "a decomposition that leaves an attribute of its node unread is refused" {
 
 /// `body`, a graph's nodes, read at the default domain's `opset`.
 fn read_at(opset: i32, body: String) -> Result<Graph<Node>, String> {
-    return read(`<ir_version: 7, opset_import: ["" : ${opset}]> g ${body}`).map_err(|e| e.reason);
+    return read(`<ir_version: 7, opset_import: ["" : ${opset}]> g ${body}`).map_err(&|e| e.reason);
 }
 
 test "an attribute its operator's form at the model's opset does not declare stops the read" {

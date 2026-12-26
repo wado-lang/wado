@@ -174,7 +174,7 @@ test "nop sink drops everything and gates at tier 3" {
     let mut reached = 0;
     with Log => &mut sink do {
         assert !enabled(Level::Error);
-        in_span(&span(Level::Info, `s`), || {
+        in_span(&span(Level::Info, `s`), &mut || {
             reached += 1;
             info(`dropped`);
         });
