@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798257483068,
+  "lastUpdate": 1798259936210,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -101389,6 +101389,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/77dd58cf68d4a5524ba10b7745003498b715dc36"
         },
         "date": 1798257482358,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7579,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 26061,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343197,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7160fffb5065d86c421c5d389a8df29a7a82a88b",
+          "message": "Merge pull request #3267 from wado-lang/loam-signals\n\nfeat(loam): transform signals and weigh their windows",
+          "timestamp": "2026-12-26T13:20:36+09:00",
+          "tree_id": "0c786be016220395ef3a2f21494cc69f7d39867c",
+          "url": "https://github.com/wado-lang/wado/commit/7160fffb5065d86c421c5d389a8df29a7a82a88b"
+        },
+        "date": 1798259935409,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
