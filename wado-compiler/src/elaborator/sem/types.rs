@@ -1388,14 +1388,14 @@ pub(crate) struct ForOfIteratorInfo {
     pub(crate) iter_type: TypeId,
 }
 
-/// A `for let v of &mut xs` that walks `xs` by index, its element lent for one
-/// turn.
+/// A `for let v of &xs` or `of &mut xs` that walks `xs` by index, its element
+/// lent for one turn.
 #[derive(Clone)]
 pub(crate) struct ForOfIndexWalk {
     pub(crate) len: ForOfStart,
-    /// The `IndexMut` dispatch lending each element.
+    /// The `Index` or `IndexMut` dispatch lending each element.
     pub(crate) lend: OperatorDispatch,
-    /// What the loop variable binds: `&mut` of the element.
+    /// What the loop variable binds: `&` or `&mut` of the element.
     pub(crate) item_type: TypeId,
 }
 

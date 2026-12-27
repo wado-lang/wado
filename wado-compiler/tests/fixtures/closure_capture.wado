@@ -43,9 +43,9 @@ fn make_counter(count: Shared<i32>) -> Counter {
 }
 
 fn any_matching(rows: &List<i32>, probe: &List<i32>) -> bool {
-    return rows.into_iter().any(&|r: &i32| {
-        let want = *r;
-        return probe.into_iter().any(&|c: &i32| *c == want);
+    return rows.into_iter().any(&|r: i32| {
+        let want = r;
+        return probe.into_iter().any(&|c: i32| c == want);
     });
 }
 
@@ -53,7 +53,7 @@ fn count_matching(rows: &List<i32>, probe: &List<i32>) -> i32 {
     let mut total = 0;
     for let r of rows {
         let want = *r;
-        total += probe.into_iter().filter(|c: &i32| *c == want).count();
+        total += probe.into_iter().filter(|c: i32| c == want).count();
     }
     return total;
 }

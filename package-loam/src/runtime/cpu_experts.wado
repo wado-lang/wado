@@ -202,8 +202,8 @@ impl ExpertsOnHost {
         }
         let width = rows[0].len();
         let mut values = LinearArray::<u8>::filled(4 * width * rows.len(), 0);
-        for let [i, row] of rows.into_iter().enumerate() {
-            values.copy_from(4 * width * i, &LinearArray::from_slice(row).cast::<u8>(), 0, 4 * width);
+        for let i of 0..<rows.len() {
+            values.copy_from(4 * width * i, &LinearArray::from_slice(&rows[i]).cast::<u8>(), 0, 4 * width);
         }
         let first = self.sent(Stage::Gated, layer, up_at, up_shape, experts, move values, width, picks);
         let inner = self.gathered(move first, Stage::Gated, up_shape, picks.len());

@@ -331,8 +331,9 @@ pub enum CompilerItem {
     IndexAssign,
     /// What `[c[i], c[j]] = [c[j], c[i]]` dispatches to.
     IndexSwap,
-    /// What `for let v of &mut xs` walks by index, its `len` bounding the walk.
-    Sequence,
+    /// What `for let v of &xs` and `of &mut xs` walk by index, its `len`
+    /// bounding the walk.
+    Indexed,
     /// The traits an operator dispatches to. The compiler picks each by
     /// construction, so they are items and not spellings a user trait of
     /// the same name could answer for.
@@ -925,7 +926,7 @@ impl CompilerItem {
         Self::IndexMut,
         Self::IndexAssign,
         Self::IndexSwap,
-        Self::Sequence,
+        Self::Indexed,
         Self::Add,
         Self::Sub,
         Self::Mul,
@@ -1248,7 +1249,7 @@ impl CompilerItem {
             Self::IndexMut => "index_mut",
             Self::IndexAssign => "index_assign",
             Self::IndexSwap => "index_swap",
-            Self::Sequence => "sequence",
+            Self::Indexed => "indexed",
             Self::Add => "add",
             Self::Sub => "sub",
             Self::Mul => "mul",
@@ -1597,7 +1598,7 @@ impl CompilerItem {
             | Self::IndexMut
             | Self::IndexAssign
             | Self::IndexSwap
-            | Self::Sequence
+            | Self::Indexed
             | Self::LiteralSpread
             | Self::Eq
             | Self::Ord
@@ -1953,7 +1954,7 @@ impl CompilerItem {
             | Self::IndexMut
             | Self::IndexAssign
             | Self::IndexSwap
-            | Self::Sequence
+            | Self::Indexed
             | Self::LiteralSpread
             | Self::Eq
             | Self::Ord

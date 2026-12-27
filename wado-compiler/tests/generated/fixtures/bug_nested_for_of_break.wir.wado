@@ -216,9 +216,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::clo
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(81)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./bug_nested_for_of_break.wado/$tmpl$678e1f7d7bddb91f,core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(82)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(82)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(83)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./bug_nested_for_of_break.wado/$tmpl$678e1f7d7bddb91f,core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(83)
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(84)
 
@@ -308,41 +308,39 @@ fn "./bug_nested_for_of_break.wado/$template_segment$./bug_nested_for_of_break.w
 
 fn "./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_selects_the_precedence_loop_entry"() {
     let i_12: i32;
-    let $sroa_$iter_1_index_26_36: i32;
+    let $index_3_16: i32;
     let has_prec_14: bool;
-    let end_32: i32;
-    let $load_29_39: i32;
+    let $load_31_41: i32;
+    let $licm_used_32_42: i32;
     let st_13: ref "./bug_nested_for_of_break.wado//State";
-    let ref_val_34: ref "./bug_nested_for_of_break.wado//Transition";
-    let $sroa_$iter_1_repr_25_35: ref "Array<./bug_nested_for_of_break.wado/Transition>";
-    let $load_30_40: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
-    let $licm_repr_32_42: ref "Array<./bug_nested_for_of_break.wado/State>";
+    let $licm_repr_34_44: ref "Array<./bug_nested_for_of_break.wado/Transition>";
+    let $licm_repr_36_46: ref "Array<./bug_nested_for_of_break.wado/State>";
+    let $load_36_47: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     i_12 = 0;
     if @unlikely(local.tee i_12($inline_loop_entry_decision_specialized0_dae_rule__0: block -> i32 {
-        $licm_repr_32_42 = global:./bug_nested_for_of_break.wado::$const_obj_0.repr;
+        $licm_repr_36_46 = global:./bug_nested_for_of_break.wado::$const_obj_0.repr;
         b13: block {
             l14: loop {
                 break_if b13 i_12 >= 2;
-                if ((local.tee st_13(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">($licm_repr_32_42, i_12)).kind == 9) & (st_13.rule == 0)) & (local.tee $load_29_39(st_13.decision) >= 0) {
+                if ((local.tee st_13(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">($licm_repr_36_46, i_12)).kind == 9) & (st_13.rule == 0)) & (local.tee $load_31_41(st_13.decision) >= 0) {
                     has_prec_14 = 0;
-                    end_32 = local.tee $load_30_40(st_13.transitions).used;
-                    $sroa_$iter_1_repr_25_35 = $load_30_40.repr;
-                    $sroa_$iter_1_index_26_36 = 0;
+                    $index_3_16 = 0;
+                    $licm_used_32_42 = local.tee $load_36_47(st_13.transitions).used;
+                    $licm_repr_34_44 = $load_36_47.repr;
                     b16: block {
                         l17: loop {
-                            break_if b16 $sroa_$iter_1_index_26_36 >= end_32;
-                            ref_val_34 = builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($sroa_$iter_1_repr_25_35, $sroa_$iter_1_index_26_36);
-                            $sroa_$iter_1_index_26_36 = $sroa_$iter_1_index_26_36 + 1;
-                            if ref_val_34.kind == 5 {
+                            break_if b16 $index_3_16 >= $licm_used_32_42;
+                            if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34_44, $index_3_16).kind == 5 {
                                 has_prec_14 = 1;
                                 break b16;
                             }
+                            $index_3_16 = $index_3_16 + 1;
                             continue l17;
                         };
                     };
                     if has_prec_14 {
-                        break $inline_loop_entry_decision_specialized0_dae_rule__0: $load_29_39;
+                        break $inline_loop_entry_decision_specialized0_dae_rule__0: $load_31_41;
                     }
                 }
                 i_12 = i_12 + 1;
@@ -360,29 +358,28 @@ loop_entry_decision(&states, 0): "), used: 34 }), "core:prelude/string.wado/core
     }
     i_12 = 0;
     if @unlikely(local.tee i_12($inline_loop_entry_decision_specialized1_dae_rule__1: block -> i32 {
-        $licm_repr_32_42 = global:./bug_nested_for_of_break.wado::$const_obj_0.repr;
+        $licm_repr_36_46 = global:./bug_nested_for_of_break.wado::$const_obj_0.repr;
         b21: block {
             l22: loop {
                 break_if b21 i_12 >= 2;
-                if ((local.tee st_13(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">($licm_repr_32_42, i_12)).kind == 9) & (st_13.rule == 7)) & (local.tee $load_29_39(st_13.decision) >= 0) {
+                if ((local.tee st_13(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">($licm_repr_36_46, i_12)).kind == 9) & (st_13.rule == 7)) & (local.tee $load_31_41(st_13.decision) >= 0) {
                     has_prec_14 = 0;
-                    end_32 = local.tee $load_30_40(st_13.transitions).used;
-                    $sroa_$iter_1_repr_25_35 = $load_30_40.repr;
-                    $sroa_$iter_1_index_26_36 = 0;
+                    $index_3_16 = 0;
+                    $licm_used_32_42 = local.tee $load_36_47(st_13.transitions).used;
+                    $licm_repr_34_44 = $load_36_47.repr;
                     b24: block {
                         l25: loop {
-                            break_if b24 $sroa_$iter_1_index_26_36 >= end_32;
-                            ref_val_34 = builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($sroa_$iter_1_repr_25_35, $sroa_$iter_1_index_26_36);
-                            $sroa_$iter_1_index_26_36 = $sroa_$iter_1_index_26_36 + 1;
-                            if ref_val_34.kind == 5 {
+                            break_if b24 $index_3_16 >= $licm_used_32_42;
+                            if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34_44, $index_3_16).kind == 5 {
                                 has_prec_14 = 1;
                                 break b24;
                             }
+                            $index_3_16 = $index_3_16 + 1;
                             continue l25;
                         };
                     };
                     if has_prec_14 {
-                        break $inline_loop_entry_decision_specialized1_dae_rule__1: $load_29_39;
+                        break $inline_loop_entry_decision_specialized1_dae_rule__1: $load_31_41;
                     }
                 }
                 i_12 = i_12 + 1;
@@ -403,41 +400,39 @@ loop_entry_decision(&states, 7): "), used: 34 }), "core:prelude/string.wado/core
 
 fn "./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_first_precedence_edge"() {
     let i: i32;
-    let $sroa_$iter_1_index_26: i32;
+    let $index_3: i32;
     let has_prec: bool;
-    let end: i32;
-    let $load_29: i32;
+    let $load_31: i32;
+    let $licm_used_32: i32;
     let st: ref "./bug_nested_for_of_break.wado//State";
-    let ref_val: ref "./bug_nested_for_of_break.wado//Transition";
-    let $sroa_$iter_1_repr_25: ref "Array<./bug_nested_for_of_break.wado/Transition>";
-    let $load_30: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
-    let $licm_repr_32: ref "Array<./bug_nested_for_of_break.wado/State>";
+    let $licm_repr_34: ref "Array<./bug_nested_for_of_break.wado/Transition>";
+    let $licm_repr_36: ref "Array<./bug_nested_for_of_break.wado/State>";
+    let $load_36: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     i = 0;
     if @unlikely(local.tee i($inline_loop_entry_decision_specialized2_dae_rule__0: block -> i32 {
-        $licm_repr_32 = global:./bug_nested_for_of_break.wado::$const_obj_1.repr;
+        $licm_repr_36 = global:./bug_nested_for_of_break.wado::$const_obj_1.repr;
         b29: block {
             l30: loop {
                 break_if b29 i >= 1;
-                if ((local.tee st(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">($licm_repr_32, i)).kind == 9) & (st.rule == 3)) & (local.tee $load_29(st.decision) >= 0) {
+                if ((local.tee st(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">($licm_repr_36, i)).kind == 9) & (st.rule == 3)) & (local.tee $load_31(st.decision) >= 0) {
                     has_prec = 0;
-                    end = local.tee $load_30(st.transitions).used;
-                    $sroa_$iter_1_repr_25 = $load_30.repr;
-                    $sroa_$iter_1_index_26 = 0;
+                    $index_3 = 0;
+                    $licm_used_32 = local.tee $load_36(st.transitions).used;
+                    $licm_repr_34 = $load_36.repr;
                     b32: block {
                         l33: loop {
-                            break_if b32 $sroa_$iter_1_index_26 >= end;
-                            ref_val = builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($sroa_$iter_1_repr_25, $sroa_$iter_1_index_26);
-                            $sroa_$iter_1_index_26 = $sroa_$iter_1_index_26 + 1;
-                            if ref_val.kind == 5 {
+                            break_if b32 $index_3 >= $licm_used_32;
+                            if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34, $index_3).kind == 5 {
                                 has_prec = 1;
                                 break b32;
                             }
+                            $index_3 = $index_3 + 1;
                             continue l33;
                         };
                     };
                     if has_prec {
-                        break $inline_loop_entry_decision_specialized2_dae_rule__0: $load_29;
+                        break $inline_loop_entry_decision_specialized2_dae_rule__0: $load_31;
                     }
                 }
                 i = i + 1;
@@ -1254,10 +1249,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core
     self.indent = self.indent + 1;
 }
 
-fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./bug_nested_for_of_break.wado/$tmpl$678e1f7d7bddb91f,core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
-    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("./bug_nested_for_of_break.wado/$template_segment$./bug_nested_for_of_break.wado/$tmpl$678e1f7d7bddb91f"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
-}
-
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
@@ -1279,6 +1270,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
             continue l133;
         };
     };
+}
+
+fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./bug_nested_for_of_break.wado/$tmpl$678e1f7d7bddb91f,core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
+    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("./bug_nested_for_of_break.wado/$template_segment$./bug_nested_for_of_break.wado/$tmpl$678e1f7d7bddb91f"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {

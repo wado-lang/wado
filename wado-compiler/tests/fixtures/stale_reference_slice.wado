@@ -1,0 +1,129 @@
+// `stale_reference` warns at a read of a slice after a write to what it was
+// taken from: a slice shares that storage, and what it reads then is
+// unspecified.
+fn list() {
+    let mut xs: List<i32> = [1, 2, 3];
+    let head = xs.slice(0, 2);
+    xs[0] = 9;
+    assert head.len() == 2;
+}
+
+fn by_range() -> i32 {
+    let mut xs: List<i32> = [1, 2, 3];
+    let head = xs[0..<2];
+    xs.push(4);
+    return head.len();
+}
+
+fn text() -> i32 {
+    let mut s = "abc";
+    let rest = s.as_str_slice().slice(1, 3).trim();
+    s.truncate(1);
+    return rest.len();
+}
+
+fn of_a_slice() -> i32 {
+    let mut xs: List<i32> = [1, 2, 3];
+    let all = xs.as_slice();
+    let tail = all.slice(1, 3);
+    xs.truncate(2);
+    return tail.len();
+}
+
+fn iterator() -> bool {
+    let mut xs: List<i32> = [1, 2, 3];
+    let mut it = xs.into_iter().map(|x| x + 1);
+    xs[0] = 9;
+    return it.next() matches { Some(_) };
+}
+
+struct Lexer { source: String, at: i32 }
+
+fn field(lexer: &mut Lexer) -> i32 {
+    let word = lexer.source.as_str_slice().slice(0, 1);
+    lexer.at += 1;
+    let _before = word.len();
+    lexer.source.push_str("x");
+    return word.len();
+}
+
+fn through_a_reference(xs: &mut List<i32>) -> i32 {
+    let head = xs.slice(0, 1);
+    xs.push(1);
+    return head.len();
+}
+
+fn only_read(xs: &mut List<i32>) -> i32 {
+    let first = xs.slice(0, 1);
+    let len = xs.len();
+    return first.len() * len;
+}
+
+fn narrowed() -> i32 {
+    let mut xs: List<i32> = [1, 2, 3];
+    let mut narrow = xs.as_slice();
+    narrow = narrow.slice(1, 3);
+    xs.push(4);
+    return narrow.len();
+}
+
+fn label(_of: &String) -> StrSlice {
+    return "none".as_str_slice();
+}
+
+fn rebound(a: &List<i32>, b: &List<i32>) -> i32 {
+    let mut r = a;
+    let head = r.slice(0, 1);
+    r = b;
+    return head.len() + r.len();
+}
+
+fn silent() -> i32 {
+    let mut xs: List<i32> = [1, 2, 3];
+    let mut s = "abc";
+    let copied = xs.slice(0, 2).to_list();
+    let owned = s.as_str_slice().to_string();
+    let unrelated = label(&s);
+    let read = xs.slice(0, 2);
+    let mut total = read.len();
+    xs[0] = 9;
+    s.push_str("d");
+    let mut views: List<StrSlice> = ["a".as_str_slice()];
+    let view = views[0];
+    views.push(view);
+    total += view.len() + copied.len() + owned.len() + unrelated.len() + waived();
+    return total;
+}
+
+#[allow(stale_reference)]
+fn waived() -> i32 {
+    let mut xs: List<i32> = [1, 2, 3];
+    let old = xs.slice(0, 1);
+    xs.push(1);
+    return old.len();
+}
+
+test {
+    list();
+    assert by_range() == 2 && text() == 2 && of_a_slice() == 2 && iterator();
+    assert field(&mut Lexer { source: "ab", at: 0 }) == 1;
+    let mut xs: List<i32> = [1, 2];
+    assert through_a_reference(&mut xs) == 1 && only_read(&mut xs) == 3 && rebound(&xs, &xs) == 4;
+    assert silent() == 13 && narrowed() == 2;
+}
+
+__DATA__
+{
+    "test": {},
+    "warnings_contains": [
+        "`head` shares the storage of `xs`, written at 7:5",
+        "`head` shares the storage of `xs`, written at 14:5",
+        "`rest` shares the storage of `s`, written at 21:5",
+        "`tail` shares the storage of `xs`, written at 29:5",
+        "`it` shares the storage of `xs`, written at 36:5",
+        "`word` shares the storage of `lexer.source`, written at 46:5",
+        "`head` shares the storage of `xs`, written at 52:5",
+        "`narrow` shares the storage of `xs`"
+    ],
+    "warnings_not_contains": ["`r`", "`unrelated`", "`first`", "`copied`", "`owned`", "`read`", "`view`", "`old`"]
+}

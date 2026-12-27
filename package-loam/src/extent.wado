@@ -114,7 +114,7 @@ pub fn solved(extents: &List<Extent>, read: &HashSet<String>) -> List<Solved> {
         while more {
             more = false;
             for let [at, e] of extents.into_iter().enumerate() {
-                let Symbolic(p) = *e else {
+                let Symbolic(p) = e else {
                     continue;
                 };
                 let open: List<String> = p.symbols().into_iter().filter(|s| !known.contains(s)).collect();

@@ -792,7 +792,7 @@ Returns None if the iterator is empty.
 
 #### `fn by_ref(&mut self)`
 
-``#[unavailable("write `&mut iter`: an iterator of any type takes it, and only a `RefMut` one could be returned")]``
+`#[unavailable("an adapter takes the iterator by value; to advance it where it is, loop over it")]`
 
 #### `fn filter<effect E, F: fn(Self::Item) -> bool with E>(self, pred: F) -> IterFilter<Self, F> with ()`
 
@@ -1055,18 +1055,26 @@ that `Formatter` depends on — mirroring `impl Display for String` above.
 
 #### `fn push_display<T: Display>(&mut self, value: &T)`
 
-### `pub trait Sequence with ()`
+### `pub affine trait Indexed: Index<i32> with ()`
+
+What holds an element at each `i32` from 0 up to `len()`, affine ones
+included. `for let x of &xs` lends each in turn through `Index`, and
+`for let x of &mut xs` through `IndexMut`.
+
+#### `fn len(&self) -> i32`
+
+#### `fn is_empty(&self) -> bool`
+
+### `pub trait Sequence: Indexed with ()`
 
 Read-only random-access sequence: `Array<T>`, `List<T>`, and `Slice<T>`.
 
-Implementors supply `len` and `at`; everything else is a default body over
-those two, so no default constructs a `Slice`. Methods needing an `Elem`
+Implementors supply `at`; everything else is a default body over that and
+`len`, so no default constructs a `Slice`. Methods needing an `Elem`
 bound (`contains`, `binary_search`, …) cannot live here — an associated
 type carries no bound — and stay bounded inherent impls.
 
 #### `type Elem`
-
-#### `fn len(&self) -> i32`
 
 #### `fn at(&self, index: i32) -> Self::Elem`
 
@@ -1078,8 +1086,6 @@ range.
 #### `fn get_unchecked(&self)`
 
 ``#[unavailable("write `vouched xs.at(i)`")]``
-
-#### `fn is_empty(&self) -> bool`
 
 #### `fn get(&self, index: i32) -> Option<Self::Elem>`
 
@@ -1424,11 +1430,6 @@ Returns the number of elements (`array.len`).
 Sets the element at `index` to `value` (`array.set`).
 Traps if `index` is out of bounds.
 
-#### `pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T>`
-
-Yields `&mut T` only where `T: RefMut`: a scalar element has no
-addressable cell, so a write through the reference would be lost.
-
 #### `pub fn filled(len: i32, value: T) -> Array<T>`
 
 Creates a new array of `len` elements, each set to a copy of `value`.
@@ -1448,9 +1449,11 @@ starting at `dst`, as if through a buffer, so `src` may be `self`.
 
 ##### `pub fn default() -> Array<T>`
 
-#### `impl Sequence for Array<T>`
+#### `impl Indexed for Array<T>`
 
 ##### `fn len(&self) -> i32`
+
+#### `impl Sequence for Array<T>`
 
 ##### `fn at(&self, index: i32) -> T`
 
@@ -5588,9 +5591,11 @@ shorter.
 
 #### `pub fn contains(&self, value: &T) -> bool`
 
-#### `impl Sequence for Slice<T>`
+#### `impl Indexed for Slice<T>`
 
 ##### `fn len(&self) -> i32`
+
+#### `impl Sequence for Slice<T>`
 
 ##### `fn at(&self, index: i32) -> T`
 
@@ -5655,7 +5660,7 @@ One bulk copy of the remaining range, not an element-at-a-time loop.
 
 A by-reference forward iterator over a backing `Array<T>` range. Each `&T`
 points to a fresh copy of the element — Wasm GC has no interior references —
-so it reads but never writes the backing array. Backs `for x of &list`.
+so it reads but never writes the backing array.
 
 _Fields are private._
 
@@ -5667,19 +5672,6 @@ than Rust's `copied()`: every element read in Wado is a copy already.
 #### `impl Iterator for SliceRefIter<T>`
 
 ##### `fn next(&mut self) -> Option<Self::Item>`
-
-### `pub affine struct SliceRefMutIter<affine T>`
-
-What a loop walks to reach each element through a `&mut`. It is no
-`Iterator`: an iterator's items are copyable, and a `&mut` is not.
-
-_Fields are private._
-
-#### `pub fn next(&mut self) -> Option<&mut T>`
-
-#### `impl ForOf for SliceRefMutIter<T>`
-
-##### `fn start(self) -> SliceRefMutIter<T>`
 
 ### `pub struct SliceWindows<T>`
 
@@ -5855,12 +5847,6 @@ argument folds to a constant, with no decode loop.
 #### `pub fn contains_str<S: AsStrSlice>(&self, value: S) -> bool`
 
 Membership by text, so a view is looked up without a `to_string` copy.
-Walks by reference: an element yielded by value is copied out.
-
-#### `pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T>`
-
-Yields `&mut T` only where `T: RefMut`: a scalar element has no
-addressable cell, so a write through the reference would be lost.
 
 #### `pub fn sorted_by(&self, cmp: &fn(&T, &T) -> Ordering with _) -> List<T> with _`
 
@@ -5898,11 +5884,13 @@ Joins elements into a string with the given separator.
 
 ##### `fn index_swap(&mut self, a: i32, b: i32)`
 
-#### `impl Sequence for List<T>`
+#### `impl Indexed for List<T>`
 
 ##### `fn len(&self) -> i32`
 
 `#[optimizer_callee]`
+
+#### `impl Sequence for List<T>`
 
 ##### `fn at(&self, index: i32) -> T`
 

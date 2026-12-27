@@ -60,6 +60,12 @@ memory-safe under GC, and element access through a view is always a value copy.
   source `List` that grows and reallocates is not observed.
 - Aliasing — a write to the source that does not reallocate is visible.
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#iterators-and-slices-are-values):
+> what a slice reads after a write to its source is unspecified. The prelude has
+> no `iter_ref_mut()`, and `len()` and `is_empty()` are in `Indexed`, which
+> `Sequence` extends.
+
 ### `Sequence` and `AsSlice`
 
 Two traits, split by whether the implementor has a contiguous backing. The

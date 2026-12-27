@@ -3967,20 +3967,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// [`Self::find_index_trait_impl`] over `IndexMut`, for a `&mut` subscript.
-    pub(super) fn find_index_mut_trait_impl(
-        &mut self,
-        base_type_id: TypeId,
-        expected_index_type: Option<TypeId>,
-    ) -> Option<IndexingTraitInfo> {
-        self.find_indexing_trait_impl(
-            base_type_id,
-            CompilerItem::IndexMut,
-            "index_mut",
-            expected_index_type,
-        )
-    }
-
     /// The `From<Array<E>>` impls a literal in a position of type
     /// `base_type_id` could coerce through (WEP 2026-08-24).
     ///
