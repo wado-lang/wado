@@ -25,12 +25,12 @@ pub struct Stage {
 
 /// The conditions of `checked` that the pass checks between its programs: what
 /// no program owes, and what an operation of the host relies on.
-pub fn owed_between(checked: &Checked, stages: &List<Stage>) -> List<Condition> {
+pub fn owed_between(checked: &Checked, cut: &List<Stage>) -> List<Condition> {
     return checked.owed
         .into_iter()
         .filter(
-            |c| stages.into_iter().any(&|s| s.host.into_iter().any(&|o| o.owed.contains(&c)))
-                || !stages.into_iter().any(&|s| s.program matches { Some(p) && p.checked.owed.contains(&c) }),
+            |c| cut.into_iter().any(&|s| s.host.into_iter().any(&|o| o.owed.contains(&c)))
+                || !cut.into_iter().any(&|s| s.program matches { Some(p) && p.checked.owed.contains(&c) }),
         )
         .collect();
 }
@@ -41,12 +41,15 @@ pub struct Program {
     pub checked: Checked,
 }
 
-/// Whether the host computes some operation of `graph`, so that `stages` cuts
-/// it.
+/// Whether the host computes some operation of `graph`, or takes or returns what
+/// is no tensor, so that `stages` cuts it.
 fn is_staged(graph: &Graph<CoreNode>) -> bool {
-    return graph.nodes
-        .into_iter()
-        .any(&|o| is_host(&o) || o.regions.into_iter().any(&|r| is_staged(&r)));
+    let is_holder = |vi: ValueInfo| !vi.form matches { _::Tensor };
+    return graph.inputs.into_iter().any(&is_holder)
+        || graph.outputs.into_iter().any(&is_holder)
+        || graph.nodes
+            .into_iter()
+            .any(&|o| is_host(&o) || o.regions.into_iter().any(&|r| is_staged(&r)));
 }
 
 /// The shape of each tensor of `graph`, each length the host counts its own
@@ -54,20 +57,20 @@ fn is_staged(graph: &Graph<CoreNode>) -> bool {
 pub fn open_shapes(graph: &Graph<CoreNode>, checked: &Checked) -> HashMap<String, Shape> {
     let mut shapes = checked.shapes;
     for let operation of &graph.nodes {
-        if let Some([axis, symbol]) = counted(operation) {
+        for let [axis, symbol] of counted(operation) {
             shapes[operation.results[0]].axes[axis].extent = Extent::symbol(&symbol);
         }
     }
     return shapes;
 }
 
-/// The axis of `operation`'s result whose length the host counts, and the
+/// Each axis of `operation`'s result whose length the host counts, and the
 /// length's symbol.
-fn counted(operation: &CoreNode) -> Option<[i32, String]> {
+fn counted(operation: &CoreNode) -> List<[i32, String]> {
     let Host(op) = operation.op else {
-        return null;
+        return [];
     };
-    return op.counted_axis().map(&|axis| [axis, counted_length(&operation.results[0])]);
+    return op.counted_axes().into_iter().map(|axis| [axis, counted_length(&operation.results[0], axis)]).collect();
 }
 
 /// Drops the operations of `graph` that no output reads, by an element or by a
@@ -96,7 +99,7 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
         let mut operation = graph.nodes[i];
         let node = operation.origin.name;
         let mut gives = operation.results;
-        if let Some([_, symbol]) = counted(&operation) {
+        for let [_, symbol] of counted(&operation) {
             gives.push(symbol);
         }
         if !gives.into_iter().any(&|g| needed.contains(g)) {
@@ -142,6 +145,29 @@ pub fn stages(graph: &Graph<CoreNode>, checked: &Checked) -> Result<List<Stage>,
     return Result::Ok(found);
 }
 
+/// Whether `tensor` is a constant of `graph` that no symbol enters, which the
+/// entry spells.
+fn is_literal(graph: &Graph<CoreNode>, tensor: &String) -> bool {
+    return graph.constants.get(*tensor) matches { Some(k) && symbols_in(&k).is_empty() };
+}
+
+/// The constants the entry spells: those the host reads, in the stages `cut`,
+/// or `graph` returns, that no symbol enters.
+pub fn literals_on_host(graph: &Graph<CoreNode>, cut: &List<Stage>) -> List<String> {
+    let mut read = HashSet::<String>::new();
+    for let vi of &graph.outputs {
+        read.insert(vi.name);
+    }
+    for let stage of cut {
+        for let operation of stage.host {
+            for let operand of operation.operands {
+                read.insert(operand);
+            }
+        }
+    }
+    return read.into_iter().filter(|t| is_literal(graph, &t)).collect();
+}
+
 fn is_host(operation: &CoreNode) -> bool {
     return operation.op matches { Host(_) };
 }
@@ -183,7 +209,7 @@ impl Placed {
             }
             placed.nodes.push(at);
             placed.count = i32::max(placed.count, at + 1);
-            if let Some([_, symbol]) = counted(operation) {
+            for let [_, symbol] of counted(operation) {
                 placed.symbols[symbol] = at;
             }
             for let result of operation.results {
@@ -207,7 +233,7 @@ impl Placed {
 
     /// Where a tensor no node makes is at hand.
     fn given(&self, tensor: &String) -> AtHand {
-        if !self.is_held(tensor) {
+        if !self.is_held(tensor) || is_literal(self.graph, tensor) {
             return AtHand {};
         }
         let device = match self.graph.constants.get(*tensor) {
@@ -294,7 +320,8 @@ impl Placed {
             }
         }
         for let tensor of held {
-            if self.is_held(&tensor) && self.given(&tensor).device == at && seen.insert(tensor) {
+            let is_returned = self.is_held(&tensor) && !is_literal(self.graph, &tensor);
+            if is_returned && self.given(&tensor).device == at && seen.insert(tensor) {
                 returned.push(self.crossing(&tensor));
             }
         }
@@ -305,9 +332,12 @@ impl Placed {
     /// host made by then, that carries a symbol of `needed` which `inputs` leave
     /// open, or one that solving such a symbol takes.
     fn bind(&self, at: i32, needed: List<String>, inputs: &mut List<ValueInfo>) {
-        let mut carriers: List<String> = self.graph.inputs.into_iter().map(|vi| vi.name).collect();
+        let mut carriers: List<String> = self.graph.tensor_inputs().into_iter().map(|vi| vi.name).collect();
         for let operation of self.those(&|stage, o| stage <= at && is_host(o)) {
-            carriers.push(operation.results[0]);
+            // Only a tensor has a length to read.
+            if self.shapes.contains_key(operation.results[0]) {
+                carriers.push(operation.results[0]);
+            }
         }
         let extents_of = |tensor: &String| self.shapes[*tensor].extents();
         let mut wanted = needed;

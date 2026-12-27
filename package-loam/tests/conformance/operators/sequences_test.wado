@@ -1,0 +1,177 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/sequences.wado";
+
+test "SplitToSequence into pieces of one length" {
+    agrees_on_cpu::<cases::SplitToSequenceCase>();
+}
+
+test "SplitToSequence leaves a shorter last piece" {
+    agrees_on_cpu::<cases::SplitToSequenceRestCase>();
+}
+
+test "SplitToSequence into pieces that divide the axis" {
+    agrees_on_cpu::<cases::SplitToSequenceEvenCase>();
+}
+
+test "SplitToSequence into one piece longer than the axis" {
+    agrees_on_cpu::<cases::SplitToSequencePastCase>();
+}
+
+test "SplitToSequence into pieces of listed lengths" {
+    agrees_on_cpu::<cases::SplitToSequenceSizesCase>();
+}
+
+test "SplitToSequence into lengths of int32" {
+    agrees_on_cpu::<cases::SplitToSequenceInt32Case>();
+}
+
+test "SplitToSequence into an empty piece" {
+    agrees_on_cpu::<cases::SplitToSequenceNoneCase>();
+}
+
+test "SplitToSequence into slices of one" {
+    agrees_on_cpu::<cases::SplitToSequenceUnsizedCase>();
+}
+
+test "SplitToSequence into lengths the run feeds" {
+    agrees_on_cpu::<cases::SplitToSequenceRunCase>();
+}
+
+test "SplitToSequence drops the axis it slices" {
+    agrees_on_cpu::<cases::SplitToSequenceDroppedCase>();
+}
+
+test "SplitToSequence keeps the axis where lengths are given" {
+    agrees_on_cpu::<cases::SplitToSequenceSizedDroppedCase>();
+}
+
+test "SequenceAt counts back from the end" {
+    agrees_on_cpu::<cases::SequenceAtBackCase>();
+}
+
+test "SequenceAt an int32 position" {
+    agrees_on_cpu::<cases::SequenceAtInt32Case>();
+}
+
+test "SequenceAt a position the run feeds" {
+    agrees_on_cpu::<cases::SequenceAtRunCase>();
+}
+
+test "SequenceLength" {
+    agrees_on_cpu::<cases::SequenceLengthCase>();
+}
+
+test "SequenceInsert at the end by default" {
+    agrees_on_cpu::<cases::SequenceInsertCase>();
+}
+
+test "SequenceInsert at the front" {
+    agrees_on_cpu::<cases::SequenceInsertFrontCase>();
+}
+
+test "SequenceInsert before the last" {
+    agrees_on_cpu::<cases::SequenceInsertBackCase>();
+}
+
+test "SequenceInsert at a position past the last" {
+    agrees_on_cpu::<cases::SequenceInsertEndCase>();
+}
+
+test "SequenceErase the last by default" {
+    agrees_on_cpu::<cases::SequenceEraseCase>();
+}
+
+test "SequenceErase the first" {
+    agrees_on_cpu::<cases::SequenceEraseFrontCase>();
+}
+
+test "SequenceErase counts back from the end" {
+    agrees_on_cpu::<cases::SequenceEraseBackCase>();
+}
+
+test "SequenceEmpty holds float32 by default" {
+    agrees_on_cpu::<cases::SequenceEmptyCase>();
+}
+
+test "SequenceEmpty of int64" {
+    agrees_on_cpu::<cases::SequenceEmptyInt64Case>();
+}
+
+test "SequenceEmpty has no tensors" {
+    agrees_on_cpu::<cases::SequenceEmptyLengthCase>();
+}
+
+test "SequenceConstruct of int32" {
+    agrees_on_cpu::<cases::SequenceConstructInt32Case>();
+}
+
+test "Identity of a sequence" {
+    agrees_on_cpu::<cases::IdentitySequenceCase>();
+}
+
+test "ConcatFromSequence" {
+    agrees_on_cpu::<cases::ConcatFromSequenceCase>();
+}
+
+test "ConcatFromSequence along the last axis" {
+    agrees_on_cpu::<cases::ConcatFromSequenceLastCase>();
+}
+
+test "ConcatFromSequence of tensors of two lengths" {
+    agrees_on_cpu::<cases::ConcatFromSequenceRaggedCase>();
+}
+
+test "ConcatFromSequence along a new axis" {
+    agrees_on_cpu::<cases::ConcatFromSequenceStackedCase>();
+}
+
+test "ConcatFromSequence along a new last axis" {
+    agrees_on_cpu::<cases::ConcatFromSequenceStackedLastCase>();
+}
+
+test "ConcatFromSequence along a new middle axis" {
+    agrees_on_cpu::<cases::ConcatFromSequenceStackedMiddleCase>();
+}
+
+test "OptionalHasElement of an optional that holds one" {
+    agrees_on_cpu::<cases::OptionalHasElementCase>();
+}
+
+test "OptionalHasElement of an empty optional of a tensor" {
+    agrees_on_cpu::<cases::OptionalHasElementNoneCase>();
+}
+
+test "OptionalHasElement of an empty optional of a sequence" {
+    agrees_on_cpu::<cases::OptionalHasElementNoSequenceCase>();
+}
+
+test "OptionalHasElement of a tensor" {
+    agrees_on_cpu::<cases::OptionalHasElementTensorCase>();
+}
+
+test "OptionalHasElement of nothing" {
+    agrees_on_cpu::<cases::OptionalHasElementAbsentCase>();
+}
+
+test "OptionalHasElement of a sequence" {
+    agrees_on_cpu::<cases::OptionalHasElementSequenceCase>();
+}
+
+test "OptionalGetElement of a tensor held" {
+    agrees_on_cpu::<cases::OptionalGetElementCase>();
+}
+
+test "OptionalGetElement of a tensor itself" {
+    agrees_on_cpu::<cases::OptionalGetElementTensorCase>();
+}
+
+test "OptionalGetElement of a sequence held" {
+    agrees_on_cpu::<cases::OptionalGetElementSequenceCase>();
+}
+
+test "OptionalGetElement of a sequence itself" {
+    agrees_on_cpu::<cases::OptionalGetElementPlainSequenceCase>();
+}

@@ -27,6 +27,14 @@ test "a graph carrying every form the reader takes prints as itself" {
     assert round_trip(&g) == g;
 }
 
+test "a sequence and an optional print as themselves" {
+    let g = read(
+        `<ir_version: 8, opset_import: ["" : 18]>
+        g (seq(float[?, 2]) S, optional(int64[N]) O) => (optional(seq(string[?])) T) { T = Optional(S) }`,
+    ).unwrap();
+    assert round_trip(&g) == g;
+}
+
 test "a string attribute that reads as a number prints quoted" {
     let g = read(
         `g (float[1] X) => (float[1] Y) {

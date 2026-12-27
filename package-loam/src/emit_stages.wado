@@ -5,25 +5,26 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
-use { CoreNode } from "./core.wado";
+use { CoreNode, Holder, HolderOp, TextOp } from "./core.wado";
 use {
     EmitError,
     SpelledAxis,
     check_of,
+    constant_literal,
     emit_outputs,
     emit_stage,
+    host_type,
     import_runtime,
     input_checks,
     push_markers,
     refuse_unmapped_dtype,
-    tensor_type,
 } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
 use { Graph } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS, module_names } from "./idents.wado";
 use { Checked } from "./infer.wado";
 use { Condition } from "./poly.wado";
-use { Stage, open_shapes, owed_between } from "./stages.wado";
+use { Stage, literals_on_host, open_shapes, owed_between } from "./stages.wado";
 
 /// The source of a generated module: its entry's, and that of each other file,
 /// by the name the entry imports it under.
@@ -60,6 +61,7 @@ pub fn emit_stages(
     let returned: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
     let mut named: List<String> = graph.inputs.into_iter().map(|vi| vi.name).collect();
     named.extend(&returned);
+    named.extend(&literals_on_host(graph, stages));
     for let stage of stages {
         for let operation of stage.host {
             named.push(operation.results[0]);
@@ -67,8 +69,10 @@ pub fn emit_stages(
     }
     let mut axes: List<String> = [];
     let mut seen = HashSet::<String>::new();
-    for let tensor of &named {
-        push_markers(&mut axes, &mut seen, &checked.shapes[*tensor].axes);
+    for let value of &named {
+        if let Some(shape) = checked.shapes.get(*value) {
+            push_markers(&mut axes, &mut seen, &shape.axes);
+        }
     }
     for let c of length_carriers(graph, checked, stages) {
         named.push(symbol_key(&c.solved.symbol));
@@ -107,10 +111,12 @@ pub fn emit_stages(
 /// Where the entry reads each symbol: a length of an input, or else of the first
 /// tensor the host makes that carries it.
 fn length_carriers(graph: &Graph<CoreNode>, checked: &Checked, stages: &List<Stage>) -> List<Carrier> {
-    let mut held: List<List<String>> = [graph.inputs.into_iter().map(|vi| vi.name).collect()];
+    let mut held: List<List<String>> = [graph.tensor_inputs().into_iter().map(|vi| vi.name).collect()];
     for let stage of stages {
         for let operation of stage.host {
-            held.push(operation.results);
+            if checked.shapes.contains_key(operation.results[0]) {
+                held.push(operation.results);
+            }
         }
     }
     return symbol_carriers(&held, &open_shapes(graph, checked));
@@ -184,11 +190,11 @@ fn emit_run(
         .add_generic(`affine ${BACKEND_PARAM}: Backend`)
         .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
         .add_effect("_");
-    // A reference to each tensor the entry holds.
+    // A reference to each value the entry holds.
     let mut held = HashMap::<String, String>::new();
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
-        compute.add_param({ name: ident, type: `&${tensor_type(checked, &vi.name)}` });
+        compute.add_param({ name: ident, type: `&${host_type(checked, &vi.name)}` });
         held[vi.name] = ident;
     }
     compute.add_param({ name: "model", type: `&mut ${MODEL}<${BACKEND_PARAM}>` });
@@ -206,14 +212,22 @@ fn emit_run(
     };
     body.lines.extend(&checks.agreements);
     for let vi of &graph.inputs {
+        if let Some(h) = checked.holders.get(vi.name) {
+            body.lines.push(holder_check(&h, &vi.name, &held[vi.name]));
+        }
         body.holds(&vi.name)?;
+    }
+    for let tensor of literals_on_host(graph, stages) {
+        let ident = names.get(&tensor);
+        body.lines.push(`let ${ident} = ${constant_literal(checked, &tensor)};`);
+        held[tensor] = `&${ident}`;
     }
     for let [at, stage] of stages.into_iter().enumerate() {
         for let operation of stage.host {
             let result = operation.results[0];
             let ident = names.get(&result);
-            let call = host_call(&operation, &held);
-            body.lines.push(`let ${ident}: ${tensor_type(checked, &result)} = ${call};`);
+            let call = host_call(&operation, checked, &held);
+            body.lines.push(`let ${ident}: ${host_type(checked, &result)} = ${call};`);
             held[result] = `&${ident}`;
             body.holds(&result)?;
         }
@@ -233,8 +247,18 @@ fn emit_run(
         }
     }
     body.settled()?;
-    let output = |tensor: &String| `renamed(${held[*tensor]})`;
+    let output = |value: &String| if checked.holders.contains_key(*value) {
+        `*${held[*value]}`;
+    } else {
+        `renamed(${held[*value]})`;
+    };
     let returned = &graph.outputs;
+    for let vi of returned {
+        if let Some(h) = checked.holders.get(vi.name)
+            && h.extents.unwrap_or([]).into_iter().any(&|e| e matches { Some(Static(_)) }) {
+            body.lines.push(holder_check(&h, &vi.name, &held[vi.name]));
+        }
+    }
     if returned.len() > 1 {
         let fields: List<String> = returned
             .into_iter()
@@ -244,7 +268,7 @@ fn emit_run(
         compute.set_return_type(OUTPUTS);
     } else {
         body.lines.push(`return ${output(&returned[0].name)};`);
-        compute.set_return_type(tensor_type(checked, &returned[0].name));
+        compute.set_return_type(host_type(checked, &returned[0].name));
     }
     w.blank();
     compute.emit(w, &mut |w| {
@@ -325,15 +349,88 @@ impl Body {
     }
 }
 
+/// The check that each tensor of `h`, which `spelled` refers to and the graph
+/// names `value`, has the rank and the lengths the graph states.
+fn holder_check(h: &Holder, value: &String, spelled: &String) -> String {
+    let mut axes: List<String> = [];
+    let mut stated: List<i32> = [];
+    for let [i, e] of h.extents.unwrap().into_iter().enumerate() {
+        axes.push(`"${i}"`);
+        stated.push(if let Some(Static(n)) = e {
+            n;
+        } else {
+            -1;
+        });
+    }
+    let check = `refuse(input_mismatch(held, ${wado`"${*value}"`}, [${axes.join(", ")}], ${stated}));`;
+    return match h.form {
+        _::Tensor => unreachable(),
+        _::Sequence => `for let held of ${*spelled} { ${check} }`,
+        _::Optional => `if let Some(held) = ${*spelled} { ${check} }`,
+        _::OptionalSequence => `if let Some(all) = ${*spelled} { for let held of all { ${check} } }`,
+    };
+}
+
 /// The call that computes `operation`, its operands as `held` spells them.
-fn host_call(operation: &CoreNode, held: &HashMap<String, String>) -> String {
+fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, String>) -> String {
     let Host(op) = operation.op else {
         unreachable();
     };
     let operand = |index: i32| held[operation.operands[index]];
+    return match op {
+        Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})`,
+        Texts(text) => text_call(&text, operand),
+        Holders(on) => holder_call(operation, &on, checked, held),
+    };
+}
+
+/// The call that computes `op`, `operation`'s.
+fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &HashMap<String, String>) -> String {
+    let operand = |index: i32| held[operation.operands[index]];
+    let is_holder = |index: i32| checked.holders.contains_key(operation.operands[index]);
+    // A position the operation leaves out is `other`.
+    let position = |index: i32, other: String| if operation.has_operand(index) {
+        `position_of(${operand(index)})`;
+    } else {
+        other;
+    };
+    let value = |index: i32| if is_holder(index) { `*${operand(index)}` } else { `renamed(${operand(index)})` };
+    return match op {
+        _::Listed => {
+            let listed: List<String> = (0..<operation.operands.len()).into_iter().map(|i| value(i)).collect();
+            `[${listed.join(", ")}]`;
+        },
+        Empty(h) => if h.form matches { _::Sequence } { "[]" } else { "null" },
+        Pieces(axis) => if operation.has_operand(1) && checked.shapes[operation.operands[1]].rank() == 1 {
+            `tensors_split(${operand(0)}, ${axis}, ${operand(1)})`;
+        } else {
+            `tensors_chunked(${operand(0)}, ${axis}, ${position(1, "1")})`;
+        },
+        Slices(axis) => `tensors_unstacked(${operand(0)}, ${axis})`,
+        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `(${operand(0)}).len() as i64`)})`,
+        _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})`,
+        At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))`,
+        _::Count => `tensor_count(${operand(0)})`,
+        Joined({ axis, is_new, .. }) => `${if *is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})`,
+        _::Present => `Option::Some(${value(0)})`,
+        _::IsPresent => `optional_is_held(${operand(0)})`,
+        Value(_) => {
+            let taken = `optional_value(${operand(0)})`;
+            let is_tensor = checked.holders[operation.operands[0]].form matches { _::Optional };
+            if is_tensor {
+                `renamed(&${taken})`;
+            } else {
+                taken;
+            }
+        },
+        _::Same => value(0),
+    };
+}
+
+/// The call that computes `op` over the operands `operand` spells.
+fn text_call(op: &TextOp, operand: fn(i32) -> String) -> String {
     let x = operand(0);
     return match op {
-        Kept(axis) => `first_kept(${x}, ${axis}, ${operand(1)})`,
         _::Join => `texts_joined(${x}, ${operand(1)})`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
@@ -342,7 +439,7 @@ fn host_call(operation: &CoreNode, held: &HashMap<String, String>) -> String {
         )})`,
         Split(s) => `texts_split(${x}, ${quoted(&s.delimiter)}, ${s.most})`,
         SplitCount(s) => `split_counts(${x}, ${quoted(&s.delimiter)}, ${s.most})`,
-        Match(pattern) => `texts_matched(${x}, ${quoted(&pattern)})`,
+        Match(pattern) => `texts_matched(${x}, ${quoted(pattern)})`,
         Tokenize(t) => {
             let tokens = match &t.tokens {
                 _::Characters => "Characters",

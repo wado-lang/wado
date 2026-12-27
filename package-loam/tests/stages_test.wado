@@ -115,6 +115,17 @@ test "what an operation of the host relies on is checked before it" {
     assert entry.find("refuse(unmet(").unwrap() < entry.find("texts_joined(").unwrap(), entry;
 }
 
+test "a constant the host reads is spelled in the entry, not made by a program" {
+    let model = checked(
+        `g (seq(float[2]) S) => (float[2] Y) <int64 At = {-1}> { Y = SequenceAt(S, At) }`,
+    ).unwrap();
+    assert layout(&model.stages) == [
+        [1, false],
+    ] as List<[i32, bool]>, `${layout(&model.stages):?}`;
+    let entry = generated(&model).unwrap();
+    assert entry.contains("tensor_at("), entry;
+}
+
 test "a branch or a loop that counts is refused" {
     let branch = checked(`g (bool B, float[4] X, bool[4] C) => (float[?] Y) {
         Y = If(B) <

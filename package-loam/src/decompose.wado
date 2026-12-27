@@ -68,6 +68,7 @@ use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
+use { holder_op } from "./holder_ops.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { text_ops } from "./text_ops.wado";
 use { Geometry, pool_kernel, window_over } from "./window.wado";
@@ -129,7 +130,7 @@ internal fn decomposed(
             ops
                 .into_iter()
                 .map(|t| CoreNode {
-                    op: CoreOp::Host(t.op),
+                    op: CoreOp::Host(HostOp::Texts(t.op)),
                     operands: node.inputs,
                     results: [t.result],
                     origin: *origin,
@@ -137,6 +138,9 @@ internal fn decomposed(
                 })
                 .collect(),
         );
+    }
+    if let Some([op, operands]) = holder_op(node, scope)? {
+        return Result::Ok([written(op, operands)]);
     }
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
@@ -382,7 +386,7 @@ internal fn decomposed(
             to;
         },
         _::CastLike => known_element(node, 1, scope)?,
-        _::Identity => known_element(node, 0, scope)?,
+        _::Identity | _::OptionalGetElement => known_element(node, 0, scope)?,
         _::Where => {
             return Result::Ok([typed(ComputedOp::Select, node.inputs)]);
         },
@@ -524,7 +528,7 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
 }
 
 /// The `axis` attribute, naming one of `rank` axes.
-fn axis_within(node: &Node, rank: i32) -> Result<i32, InferError> {
+internal fn axis_within(node: &Node, rank: i32) -> Result<i32, InferError> {
     return axis_attr(node, rank, rank - 1);
 }
 
@@ -999,7 +1003,11 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
             2,
         ),
         _::If | _::Scan => Option::Some(1),
-        _::StringConcat => Option::Some(2),
+        _::SequenceEmpty | _::Optional | _::OptionalHasElement => Option::Some(0),
+        _::SequenceConstruct | _::SplitToSequence | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::OptionalGetElement => Option::Some(
+            1,
+        ),
+        _::SequenceAt | _::SequenceInsert | _::StringConcat => Option::Some(2),
         _::StringNormalizer | _::StringSplit | _::RegexFullMatch | _::AiOnnxMlCategoryMapper | _::ComMicrosoftTokenizer => Option::Some(
             1,
         ),

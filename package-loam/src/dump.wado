@@ -262,6 +262,20 @@ fn boundary(declared: &List<ValueInfo>, checked: &Checked) -> List<TensorReport>
 }
 
 fn tensor(checked: &Checked, name: &String) -> TensorReport {
+    if let Some(h) = checked.holders.get(*name) {
+        let shared: List<[String, String]> = h.extents
+            .unwrap_or([])
+            .into_iter()
+            .map(|e| [
+                "Each", if let Some(own) = e {
+                    `${own}`;
+                } else {
+                    "?";
+                },
+            ])
+            .collect();
+        return TensorReport { name: *name, element: h.form.typed(h.dtype), axes: shared };
+    }
     let known = checked.known.get(*name);
     let mut t = TensorReport { name: *name, element: checked.element_type(name), axes: [] };
     match checked.shapes.get(*name) {

@@ -152,13 +152,27 @@ fn read_value_info(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32) -> Res
         return Result::Err("a value without a name");
     };
     let name = quotable_text(s, toks, name_node);
-    // `seq(...)` / `map(...)` parse as an `ID (` that no `tensorType` follows.
-    let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) else {
-        return Result::Err(`${name}: only a tensor type is read, not a sequence or a map`);
-    };
-    let [dtype, rank] = read_tensor_type(s, toks, tensor, &name)?;
-    let data = read_constant_data(s, toks, vi, &name, &dtype, &rank)?;
-    return Result::Ok(ValueInfo { name, dtype, rank, data });
+    let typed = read_type(s, toks, type_node, name)?;
+    let data = read_constant_data(s, toks, vi, &name, &typed.dtype, &typed.rank)?;
+    if data matches { Some(_) } && !typed.form matches { _::Tensor } {
+        return Result::Err(`${name}: only a tensor is given elements`);
+    }
+    return Result::Ok(ValueInfo { ..typed, data });
+}
+
+/// A value of the type at `type_node`: a tensor, or a sequence or an optional,
+/// which `ID (` starts.
+fn read_type(s: &onnx::CstStore, toks: &onnx::TokenStream, type_node: i32, name: String) -> Result<ValueInfo, String> {
+    if let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) {
+        let [dtype, rank] = read_tensor_type(s, toks, tensor, &name)?;
+        return Result::Ok(ValueInfo { name, dtype, rank });
+    }
+    let holder = first_token_text(s, toks, type_node);
+    // The last is what `map(K, V)` holds.
+    let held = children_of_kind(s, type_node, onnx::NodeKind::type);
+    let inner = read_type(s, toks, held[held.len() - 1], name)?;
+    let form = inner.form.held_in(&holder).map_err(&|reason| `${name}: ${reason}`)?;
+    return Result::Ok(ValueInfo { ..inner, form });
 }
 
 /// A weight's inline elements as the little-endian bytes the protobuf form
@@ -277,7 +291,7 @@ fn known_of(
 fn read_tensor_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, tensor: i32, name: String) -> Result<Attr, String> {
     let type_node = first_child_of_kind(s, tensor, onnx::NodeKind::type).unwrap();
     let Some(tensor_type) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) else {
-        return Result::Err(`${name}: only a tensor type is read, not a sequence or a map`);
+        return Result::Err(`${name}: only a tensor is given elements`);
     };
     let [dtype, rank] = read_tensor_type(s, toks, tensor_type, &name)?;
     let values = first_child_of_kind(s, tensor, onnx::NodeKind::tensorValues).unwrap();

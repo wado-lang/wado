@@ -71,9 +71,49 @@ pub fn static_extents(rank: &Rank) -> Option<List<i32>> {
     return Option::Some(extents);
 }
 
-/// A named tensor the graph declares: an input, an output, or an initializer.
+/// What a value of a graph is: a tensor, or what holds tensors.
+pub enum Form {
+    Tensor,
+    Sequence,
+    Optional,
+    OptionalSequence,
+}
+
+impl Form {
+    /// The form of what ONNX's type `holder` makes of a value of this one, or
+    /// why Loam reads none.
+    pub fn held_in(&self, holder: &String) -> Result<Form, String> {
+        return match [*holder, *self] {
+            ["seq", _::Tensor] => Result::Ok(Form::Sequence),
+            ["optional", _::Tensor] => Result::Ok(Form::Optional),
+            ["optional", _::Sequence] => Result::Ok(Form::OptionalSequence),
+            ["seq" | "optional", _] => Result::Err(
+                `${*holder} of ${self.typed("tensor")} is not read, only of a tensor or a sequence of them`,
+            ),
+            _ => Result::Err(`type ${*holder} is not read, only a tensor, a sequence or an optional`),
+        };
+    }
+
+    pub fn is_optional(&self) -> bool {
+        return self matches { _::Optional | _::OptionalSequence };
+    }
+
+    /// The type of this form that holds `held`, as ONNX writes it.
+    pub fn typed(&self, held: String) -> String {
+        return match self {
+            _::Tensor => held,
+            _::Sequence => `seq(${held})`,
+            _::Optional => `optional(${held})`,
+            _::OptionalSequence => `optional(seq(${held}))`,
+        };
+    }
+}
+
+/// A named value the graph declares: an input, an output, or an initializer.
 pub struct ValueInfo {
     pub name: String,
+    pub form: Form = Form::Tensor,
+    /// The element of the tensor, or of those it holds, as the rank is.
     pub dtype: String,
     pub rank: Rank,
     /// The elements as little-endian bytes, where the graph carries them.
@@ -291,6 +331,8 @@ pub struct Attr {
     pub tensor: Option<Known> = null,
     /// A subgraph, as `If` carries its branches.
     pub graph: Option<Graph<Node>> = null,
+    /// The type of a value, under the attribute's name.
+    pub type: Option<ValueInfo> = null,
 }
 
 /// An attribute its operator cannot read as written, and why.
@@ -745,6 +787,11 @@ impl Applied for Node {
 }
 
 impl<N> Graph<N> {
+    /// The inputs that are tensors, which have extents to read.
+    pub fn tensor_inputs(&self) -> List<ValueInfo> {
+        return self.inputs.into_iter().filter(|vi| vi.form matches { _::Tensor }).collect();
+    }
+
     /// The graph with `nodes` in place of its own.
     pub fn with_nodes<M>(&self, nodes: List<M>) -> Graph<M> {
         return Graph {

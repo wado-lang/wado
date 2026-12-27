@@ -1,0 +1,1419 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use SplitToSequenceGraph from "../SplitToSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceCase {
+}
+
+impl OperatorCase for SplitToSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceGraph::Model::new(SplitToSequenceGraph::Params::embedded(backend));
+        return Computed::floats(
+            SplitToSequenceGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceRestGraph from "../SplitToSequenceRest.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceRestCase {
+}
+
+impl OperatorCase for SplitToSequenceRestCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceRest.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceRestGraph::Model::new(SplitToSequenceRestGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceRestGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceRestCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceEvenGraph from "../SplitToSequenceEven.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceEvenCase {
+}
+
+impl OperatorCase for SplitToSequenceEvenCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceEven.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceEvenGraph::Model::new(SplitToSequenceEvenGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceEvenGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceEvenCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequencePastGraph from "../SplitToSequencePast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequencePastCase {
+}
+
+impl OperatorCase for SplitToSequencePastCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequencePast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequencePastGraph::Model::new(SplitToSequencePastGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequencePastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequencePastCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceSizesGraph from "../SplitToSequenceSizes.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceSizesCase {
+}
+
+impl OperatorCase for SplitToSequenceSizesCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceSizes.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceSizesGraph::Model::new(SplitToSequenceSizesGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceSizesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceSizesCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceInt32Graph from "../SplitToSequenceInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceInt32Case {
+}
+
+impl OperatorCase for SplitToSequenceInt32Case {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceInt32Graph::Model::new(SplitToSequenceInt32Graph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceInt32Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceInt32Case::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceNoneGraph from "../SplitToSequenceNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceNoneCase {
+}
+
+impl OperatorCase for SplitToSequenceNoneCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceNone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceNoneGraph::Model::new(SplitToSequenceNoneGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceNoneCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceUnsizedGraph from "../SplitToSequenceUnsized.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceUnsizedCase {
+}
+
+impl OperatorCase for SplitToSequenceUnsizedCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceUnsized.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceUnsizedGraph::Model::new(SplitToSequenceUnsizedGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceUnsizedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceUnsizedCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceRunGraph from "../SplitToSequenceRun.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceRunCase {
+}
+
+impl OperatorCase for SplitToSequenceRunCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceRun.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceRunGraph::Model::new(SplitToSequenceRunGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceRunGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceRunCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceDroppedGraph from "../SplitToSequenceDropped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceDroppedCase {
+}
+
+impl OperatorCase for SplitToSequenceDroppedCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceDropped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceDroppedGraph::Model::new(SplitToSequenceDroppedGraph::Params::embedded(backend));
+        return Computed::floats(SplitToSequenceDroppedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceDroppedCase::computed(cpu, inputs);
+    }
+}
+
+use SplitToSequenceSizedDroppedGraph from "../SplitToSequenceSizedDropped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitToSequenceSizedDroppedCase {
+}
+
+impl OperatorCase for SplitToSequenceSizedDroppedCase {
+    fn oracle() -> String {
+        return #include_str("../SplitToSequenceSizedDropped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitToSequenceSizedDroppedGraph::Model::new(SplitToSequenceSizedDroppedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(SplitToSequenceSizedDroppedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitToSequenceSizedDroppedCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceAtBackGraph from "../SequenceAtBack.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceAtBackCase {
+}
+
+impl OperatorCase for SequenceAtBackCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceAtBack.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceAtBackGraph::Model::new(SequenceAtBackGraph::Params::embedded(backend));
+        return Computed::floats(SequenceAtBackGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceAtBackCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceAtInt32Graph from "../SequenceAtInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceAtInt32Case {
+}
+
+impl OperatorCase for SequenceAtInt32Case {
+    fn oracle() -> String {
+        return #include_str("../SequenceAtInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceAtInt32Graph::Model::new(SequenceAtInt32Graph::Params::embedded(backend));
+        return Computed::floats(
+            SequenceAtInt32Graph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceAtInt32Case::computed(cpu, inputs);
+    }
+}
+
+use SequenceAtRunGraph from "../SequenceAtRun.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceAtRunCase {
+}
+
+impl OperatorCase for SequenceAtRunCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceAtRun.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceAtRunGraph::Model::new(SequenceAtRunGraph::Params::embedded(backend));
+        return Computed::floats(SequenceAtRunGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceAtRunCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceLengthGraph from "../SequenceLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceLengthCase {
+}
+
+impl OperatorCase for SequenceLengthCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceLength.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceLengthGraph::Model::new(SequenceLengthGraph::Params::embedded(backend));
+        return Computed::ints(SequenceLengthGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceLengthCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceInsertGraph from "../SequenceInsert.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceInsertCase {
+}
+
+impl OperatorCase for SequenceInsertCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceInsert.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceInsertGraph::Model::new(SequenceInsertGraph::Params::embedded(backend));
+        return Computed::floats(SequenceInsertGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceInsertCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceInsertFrontGraph from "../SequenceInsertFront.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceInsertFrontCase {
+}
+
+impl OperatorCase for SequenceInsertFrontCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceInsertFront.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceInsertFrontGraph::Model::new(SequenceInsertFrontGraph::Params::embedded(backend));
+        return Computed::floats(SequenceInsertFrontGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceInsertFrontCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceInsertBackGraph from "../SequenceInsertBack.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceInsertBackCase {
+}
+
+impl OperatorCase for SequenceInsertBackCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceInsertBack.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceInsertBackGraph::Model::new(SequenceInsertBackGraph::Params::embedded(backend));
+        return Computed::floats(SequenceInsertBackGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceInsertBackCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceInsertEndGraph from "../SequenceInsertEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceInsertEndCase {
+}
+
+impl OperatorCase for SequenceInsertEndCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceInsertEnd.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceInsertEndGraph::Model::new(SequenceInsertEndGraph::Params::embedded(backend));
+        return Computed::floats(SequenceInsertEndGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceInsertEndCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceEraseGraph from "../SequenceErase.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceEraseCase {
+}
+
+impl OperatorCase for SequenceEraseCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceErase.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceEraseGraph::Model::new(SequenceEraseGraph::Params::embedded(backend));
+        return Computed::floats(SequenceEraseGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceEraseCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceEraseFrontGraph from "../SequenceEraseFront.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceEraseFrontCase {
+}
+
+impl OperatorCase for SequenceEraseFrontCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceEraseFront.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceEraseFrontGraph::Model::new(SequenceEraseFrontGraph::Params::embedded(backend));
+        return Computed::floats(SequenceEraseFrontGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceEraseFrontCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceEraseBackGraph from "../SequenceEraseBack.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceEraseBackCase {
+}
+
+impl OperatorCase for SequenceEraseBackCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceEraseBack.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceEraseBackGraph::Model::new(SequenceEraseBackGraph::Params::embedded(backend));
+        return Computed::floats(SequenceEraseBackGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceEraseBackCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceEmptyGraph from "../SequenceEmpty.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceEmptyCase {
+}
+
+impl OperatorCase for SequenceEmptyCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceEmpty.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceEmptyGraph::Model::new(SequenceEmptyGraph::Params::embedded(backend));
+        return Computed::floats(SequenceEmptyGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceEmptyCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceEmptyInt64Graph from "../SequenceEmptyInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceEmptyInt64Case {
+}
+
+impl OperatorCase for SequenceEmptyInt64Case {
+    fn oracle() -> String {
+        return #include_str("../SequenceEmptyInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceEmptyInt64Graph::Model::new(SequenceEmptyInt64Graph::Params::embedded(backend));
+        return Computed::ints(SequenceEmptyInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceEmptyInt64Case::computed(cpu, inputs);
+    }
+}
+
+use SequenceEmptyLengthGraph from "../SequenceEmptyLength.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceEmptyLengthCase {
+}
+
+impl OperatorCase for SequenceEmptyLengthCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceEmptyLength.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceEmptyLengthGraph::Model::new(SequenceEmptyLengthGraph::Params::embedded(backend));
+        return Computed::ints(SequenceEmptyLengthGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceEmptyLengthCase::computed(cpu, inputs);
+    }
+}
+
+use IdentitySequenceGraph from "../IdentitySequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IdentitySequenceCase {
+}
+
+impl OperatorCase for IdentitySequenceCase {
+    fn oracle() -> String {
+        return #include_str("../IdentitySequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IdentitySequenceGraph::Model::new(IdentitySequenceGraph::Params::embedded(backend));
+        return Computed::floats(IdentitySequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return IdentitySequenceCase::computed(cpu, inputs);
+    }
+}
+
+use ConcatFromSequenceGraph from "../ConcatFromSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConcatFromSequenceCase {
+}
+
+impl OperatorCase for ConcatFromSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../ConcatFromSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConcatFromSequenceGraph::Model::new(ConcatFromSequenceGraph::Params::embedded(backend));
+        return Computed::floats(ConcatFromSequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConcatFromSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use ConcatFromSequenceLastGraph from "../ConcatFromSequenceLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConcatFromSequenceLastCase {
+}
+
+impl OperatorCase for ConcatFromSequenceLastCase {
+    fn oracle() -> String {
+        return #include_str("../ConcatFromSequenceLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConcatFromSequenceLastGraph::Model::new(ConcatFromSequenceLastGraph::Params::embedded(backend));
+        return Computed::floats(ConcatFromSequenceLastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConcatFromSequenceLastCase::computed(cpu, inputs);
+    }
+}
+
+use ConcatFromSequenceStackedGraph from "../ConcatFromSequenceStacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConcatFromSequenceStackedCase {
+}
+
+impl OperatorCase for ConcatFromSequenceStackedCase {
+    fn oracle() -> String {
+        return #include_str("../ConcatFromSequenceStacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConcatFromSequenceStackedGraph::Model::new(ConcatFromSequenceStackedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ConcatFromSequenceStackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConcatFromSequenceStackedCase::computed(cpu, inputs);
+    }
+}
+
+use ConcatFromSequenceStackedMiddleGraph from "../ConcatFromSequenceStackedMiddle.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConcatFromSequenceStackedMiddleCase {
+}
+
+impl OperatorCase for ConcatFromSequenceStackedMiddleCase {
+    fn oracle() -> String {
+        return #include_str("../ConcatFromSequenceStackedMiddle.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConcatFromSequenceStackedMiddleGraph::Model::new(
+            ConcatFromSequenceStackedMiddleGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ConcatFromSequenceStackedMiddleGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConcatFromSequenceStackedMiddleCase::computed(cpu, inputs);
+    }
+}
+
+use ConcatFromSequenceStackedLastGraph from "../ConcatFromSequenceStackedLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConcatFromSequenceStackedLastCase {
+}
+
+impl OperatorCase for ConcatFromSequenceStackedLastCase {
+    fn oracle() -> String {
+        return #include_str("../ConcatFromSequenceStackedLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConcatFromSequenceStackedLastGraph::Model::new(
+            ConcatFromSequenceStackedLastGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ConcatFromSequenceStackedLastGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConcatFromSequenceStackedLastCase::computed(cpu, inputs);
+    }
+}
+
+use ConcatFromSequenceRaggedGraph from "../ConcatFromSequenceRagged.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConcatFromSequenceRaggedCase {
+}
+
+impl OperatorCase for ConcatFromSequenceRaggedCase {
+    fn oracle() -> String {
+        return #include_str("../ConcatFromSequenceRagged.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConcatFromSequenceRaggedGraph::Model::new(ConcatFromSequenceRaggedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ConcatFromSequenceRaggedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConcatFromSequenceRaggedCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalHasElementGraph from "../OptionalHasElement.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalHasElementCase {
+}
+
+impl OperatorCase for OptionalHasElementCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalHasElement.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalHasElementGraph::Model::new(OptionalHasElementGraph::Params::embedded(backend));
+        return Computed::ints(OptionalHasElementGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalHasElementCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalHasElementNoneGraph from "../OptionalHasElementNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalHasElementNoneCase {
+}
+
+impl OperatorCase for OptionalHasElementNoneCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalHasElementNone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalHasElementNoneGraph::Model::new(OptionalHasElementNoneGraph::Params::embedded(backend));
+        return Computed::ints(OptionalHasElementNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalHasElementNoneCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalHasElementNoSequenceGraph from "../OptionalHasElementNoSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalHasElementNoSequenceCase {
+}
+
+impl OperatorCase for OptionalHasElementNoSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalHasElementNoSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalHasElementNoSequenceGraph::Model::new(
+            OptionalHasElementNoSequenceGraph::Params::embedded(backend),
+        );
+        return Computed::ints(OptionalHasElementNoSequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalHasElementNoSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalHasElementTensorGraph from "../OptionalHasElementTensor.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalHasElementTensorCase {
+}
+
+impl OperatorCase for OptionalHasElementTensorCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalHasElementTensor.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalHasElementTensorGraph::Model::new(OptionalHasElementTensorGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(OptionalHasElementTensorGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = OptionalHasElementTensorGraph::Params::embedded(cpu);
+        let output = OptionalHasElementTensorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use OptionalHasElementAbsentGraph from "../OptionalHasElementAbsent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalHasElementAbsentCase {
+}
+
+impl OperatorCase for OptionalHasElementAbsentCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalHasElementAbsent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalHasElementAbsentGraph::Model::new(OptionalHasElementAbsentGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(OptionalHasElementAbsentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = OptionalHasElementAbsentGraph::Params::embedded(cpu);
+        let output = OptionalHasElementAbsentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use OptionalHasElementSequenceGraph from "../OptionalHasElementSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalHasElementSequenceCase {
+}
+
+impl OperatorCase for OptionalHasElementSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalHasElementSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalHasElementSequenceGraph::Model::new(OptionalHasElementSequenceGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(OptionalHasElementSequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalHasElementSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalGetElementGraph from "../OptionalGetElement.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalGetElementCase {
+}
+
+impl OperatorCase for OptionalGetElementCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalGetElement.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalGetElementGraph::Model::new(OptionalGetElementGraph::Params::embedded(backend));
+        return Computed::floats(OptionalGetElementGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalGetElementCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalGetElementTensorGraph from "../OptionalGetElementTensor.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalGetElementTensorCase {
+}
+
+impl OperatorCase for OptionalGetElementTensorCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalGetElementTensor.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalGetElementTensorGraph::Model::new(OptionalGetElementTensorGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(OptionalGetElementTensorGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = OptionalGetElementTensorGraph::Params::embedded(cpu);
+        let output = OptionalGetElementTensorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use OptionalGetElementSequenceGraph from "../OptionalGetElementSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalGetElementSequenceCase {
+}
+
+impl OperatorCase for OptionalGetElementSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalGetElementSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalGetElementSequenceGraph::Model::new(OptionalGetElementSequenceGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(OptionalGetElementSequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalGetElementSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use OptionalGetElementPlainSequenceGraph from "../OptionalGetElementPlainSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OptionalGetElementPlainSequenceCase {
+}
+
+impl OperatorCase for OptionalGetElementPlainSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../OptionalGetElementPlainSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OptionalGetElementPlainSequenceGraph::Model::new(
+            OptionalGetElementPlainSequenceGraph::Params::embedded(backend),
+        );
+        return Computed::floats(OptionalGetElementPlainSequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OptionalGetElementPlainSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceConstructInt32Graph from "../SequenceConstructInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceConstructInt32Case {
+}
+
+impl OperatorCase for SequenceConstructInt32Case {
+    fn oracle() -> String {
+        return #include_str("../SequenceConstructInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceConstructInt32Graph::Model::new(SequenceConstructInt32Graph::Params::embedded(backend));
+        return Computed::ints(SequenceConstructInt32Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceConstructInt32Case::computed(cpu, inputs);
+    }
+}

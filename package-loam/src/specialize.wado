@@ -181,7 +181,13 @@ fn output_with_axis<N>(
     let Some(at) = graph.outputs.position(&|vi| vi.name == *output) else {
         return conflict(option, `the graph declares no output ${*output}`);
     };
-    let rank = checked.shapes.get(*output).unwrap().rank();
+    let Some(shape) = checked.shapes.get(*output) else {
+        return conflict(
+            option,
+            `${*output} is ${graph.outputs[at].form.typed(graph.outputs[at].dtype)}, and has no axes`,
+        );
+    };
+    let rank = shape.rank();
     if axis < 0 || axis >= rank {
         return conflict(option, `${*output} has ${rank} axes, and no axis ${axis}`);
     }

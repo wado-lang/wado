@@ -1,0 +1,183 @@
+//! What the host computes over sequences of tensors and over optionals, which no
+//! device holds.
+
+use { Element, Tensor, element_count } from "./tensor.wado";
+
+/// An axis of the tensors in a sequence, whose length is each tensor's own.
+pub struct Each {
+}
+
+/// The position a scalar holds.
+pub fn position_of<I: Element>(t: &Tensor<I, []>) -> i64 {
+    return t.data[0].cast_to::<i64>();
+}
+
+/// `at`, counted from the end of `count` places where negative.
+fn placed(at: i64, count: i32) -> i32 {
+    let place = if at < 0 { at + count as i64 } else { at };
+    if !(0 <= place < count as i64) {
+        panic(`position ${at} is past the ends of ${count}`);
+    }
+    return place as i32;
+}
+
+/// `x` in runs: how many there are ahead of `axis`, and how many elements one
+/// step along it holds.
+fn runs(extents: &List<i32>, axis: i32) -> [i32, i32] {
+    return [
+        element_count(&extents[0..<axis].to_list()),
+        element_count(&extents[axis + 1..<extents.len()].to_list()),
+    ];
+}
+
+/// `x` cut along `axis` into parts of `lengths`, which fill it.
+fn cut<E, In, Out>(x: &Tensor<E, In>, axis: i32, lengths: &List<i32>) -> List<Tensor<E, Out>> {
+    let [outer, inner] = runs(&x.extents, axis);
+    let step = x.extents[axis] * inner;
+    let mut parts: List<Tensor<E, Out>> = [];
+    let mut start = 0;
+    for let length of *lengths {
+        let mut extents = x.extents;
+        extents[axis] = length;
+        let mut data = List::<E>::with_capacity(outer * length * inner);
+        for let o of 0..<outer {
+            let from = o * step + start * inner;
+            data.extend_from_slice(x.data[from..<from + length * inner]);
+        }
+        parts.push(Tensor { data, extents });
+        start += length;
+    }
+    return parts;
+}
+
+/// `x` along `axis` in chunks of `size`, the last taking what remains.
+pub fn tensors_chunked<E, In, Out>(x: &Tensor<E, In>, axis: i32, size: i64) -> List<Tensor<E, Out>> {
+    if size <= 0 {
+        panic(`a tensor is split into chunks of ${size}`);
+    }
+    let mut lengths: List<i32> = [];
+    let mut left = x.extents[axis] as i64;
+    while left > 0 {
+        lengths.push(i64::min(left, size) as i32);
+        left -= size;
+    }
+    return cut(x, axis, &lengths);
+}
+
+/// `x` along `axis` in parts of `sizes`, which must fill it.
+pub fn tensors_split<E, I: Element, In, S, Out>(
+    x: &Tensor<E, In>,
+    axis: i32,
+    sizes: &Tensor<I, S>,
+) -> List<Tensor<E, Out>> {
+    let mut lengths: List<i32> = [];
+    let mut left = x.extents[axis] as i64;
+    for let size of sizes.data {
+        let size = size.cast_to::<i64>();
+        if !(0 <= size <= left) {
+            panic(`a part of ${size} is split off the ${left} that remain`);
+        }
+        lengths.push(size as i32);
+        left -= size;
+    }
+    if left != 0 {
+        panic(`the parts leave ${left} of the axis they split`);
+    }
+    return cut(x, axis, &lengths);
+}
+
+/// The slices of `x` along `axis`, which each drops.
+pub fn tensors_unstacked<E, In, Out>(x: &Tensor<E, In>, axis: i32) -> List<Tensor<E, Out>> {
+    let mut slices: List<Tensor<E, Out>> = tensors_chunked(x, axis, 1);
+    for let slice of &mut slices {
+        slice.extents.remove(axis);
+    }
+    return slices;
+}
+
+/// The tensors of `all`, under the axes `Out`.
+fn each_renamed<E, In, Out>(all: &List<Tensor<E, In>>) -> List<Tensor<E, Out>> {
+    return all.into_iter().map(|t| Tensor::<E, Out> { data: t.data, extents: t.extents }).collect();
+}
+
+/// `all` with `x` at position `at`, which is their count for the end.
+pub fn with_tensor<E, In, X, Out>(all: &List<Tensor<E, In>>, x: &Tensor<E, X>, at: i64) -> List<Tensor<E, Out>> {
+    let mut held: List<Tensor<E, Out>> = each_renamed(all);
+    // "Accepted range for 'position' is in `[-n, n]`".
+    let place = if at == all.len() as i64 { all.len() } else { placed(at, all.len()) };
+    held.insert(place, Tensor { data: x.data, extents: x.extents });
+    return held;
+}
+
+/// `all` without the tensor at position `at`.
+pub fn without_tensor<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> List<Tensor<E, Out>> {
+    let mut held: List<Tensor<E, Out>> = each_renamed(all);
+    held.remove(placed(at, all.len()));
+    return held;
+}
+
+/// The tensor of `all` at position `at`.
+pub fn tensor_at<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> Tensor<E, Out> {
+    let t = &all[placed(at, all.len())];
+    return Tensor { data: t.data, extents: t.extents };
+}
+
+/// How many tensors `all` holds.
+pub fn tensor_count<E, In>(all: &List<Tensor<E, In>>) -> Tensor<i64, []> {
+    return Tensor {
+        data: [all.len() as i64],
+        extents: [],
+    };
+}
+
+/// The tensors of `all` joined along `axis`, every other axis theirs alike.
+pub fn tensors_joined<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Tensor<E, Out> {
+    if all.is_empty() {
+        panic("a sequence of no tensor is joined");
+    }
+    let mut extents = all[0].extents;
+    extents[axis] = 0;
+    for let t of all {
+        let mut other = t.extents;
+        other[axis] = extents[axis];
+        if other != extents {
+            panic(`tensors of extents ${all[0].extents} and ${t.extents} are joined along axis ${axis}`);
+        }
+        extents[axis] += t.extents[axis];
+    }
+    let [outer, inner] = runs(&extents, axis);
+    let mut data = List::<E>::with_capacity(element_count(&extents));
+    for let o of 0..<outer {
+        for let t of all {
+            let run = t.extents[axis] * inner;
+            data.extend_from_slice(t.data[o * run..<(o + 1) * run]);
+        }
+    }
+    return Tensor { data, extents };
+}
+
+/// The tensors of `all`, which are alike, side by side along a new axis at
+/// `axis`.
+pub fn tensors_stacked<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Tensor<E, Out> {
+    let mut raised: List<Tensor<E, Out>> = each_renamed(all);
+    for let t of &mut raised {
+        t.extents.insert(axis, 1);
+    }
+    return tensors_joined(&raised, axis);
+}
+
+/// Whether `held` holds a value.
+pub fn optional_is_held<T>(held: &Option<T>) -> Tensor<bool, []> {
+    return Tensor {
+        data: [held matches { Some(_) }],
+        extents: [],
+    };
+}
+
+/// The value `held` holds, which it must.
+pub fn optional_value<T>(held: &Option<T>) -> T {
+    let Some(value) = held else {
+        panic("an optional without a value is read");
+    };
+    return *value;
+}

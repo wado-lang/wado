@@ -3,7 +3,7 @@
 use prost::Message;
 
 use crate::onnx::tensor_shape_proto::{Dimension, dimension};
-use crate::onnx::type_proto::{self, Tensor};
+use crate::onnx::type_proto::{self, Sequence, Tensor};
 use crate::onnx::{
     AttributeProto, GraphProto, ModelProto, NodeProto, OperatorSetIdProto, TensorProto,
     TensorShapeProto, TypeProto, ValueInfoProto,
@@ -31,6 +31,7 @@ pub enum Attr {
     Strs(Vec<String>),
     Tensor(Box<TensorProto>),
     Graph(Box<GraphProto>),
+    Type(Box<TypeProto>),
 }
 
 /// A node: an operator outside the default domain is named with its domain, as
@@ -97,9 +98,9 @@ pub enum Dim {
     Param(&'static str),
 }
 
-/// A tensor's name and element type, and its shape where `dims` states one.
+/// The type of a tensor of `elem_type`, and its shape where `dims` states one.
 #[must_use]
-pub fn value_info(name: &str, elem_type: i32, dims: Option<&[Dim]>) -> ValueInfoProto {
+pub fn tensor_type(elem_type: i32, dims: Option<&[Dim]>) -> TypeProto {
     let shape = dims.map(|dims| TensorShapeProto {
         dim: dims
             .iter()
@@ -112,15 +113,32 @@ pub fn value_info(name: &str, elem_type: i32, dims: Option<&[Dim]>) -> ValueInfo
             })
             .collect(),
     });
+    TypeProto {
+        value: Some(type_proto::Value::TensorType(Tensor {
+            elem_type: Some(elem_type),
+            shape,
+        })),
+        ..TypeProto::default()
+    }
+}
+
+/// The type of a sequence of values of type `held`.
+#[must_use]
+pub fn sequence_type(held: TypeProto) -> TypeProto {
+    TypeProto {
+        value: Some(type_proto::Value::SequenceType(Box::new(Sequence {
+            elem_type: Some(Box::new(held)),
+        }))),
+        ..TypeProto::default()
+    }
+}
+
+/// A tensor's name and type, as `tensor_type` gives it.
+#[must_use]
+pub fn value_info(name: &str, elem_type: i32, dims: Option<&[Dim]>) -> ValueInfoProto {
     ValueInfoProto {
         name: Some(name.to_string()),
-        r#type: Some(TypeProto {
-            value: Some(type_proto::Value::TensorType(Tensor {
-                elem_type: Some(elem_type),
-                shape,
-            })),
-            ..TypeProto::default()
-        }),
+        r#type: Some(tensor_type(elem_type, dims)),
         ..ValueInfoProto::default()
     }
 }
@@ -167,6 +185,10 @@ fn attribute(name: &str, value: &Attr) -> AttributeProto {
         Attr::Strs(s) => {
             a.strings.extend(s.iter().map(|s| s.as_bytes().to_vec()));
             8
+        }
+        Attr::Type(t) => {
+            a.tp = Some(t.as_ref().clone());
+            13
         }
     };
     a.r#type = Some(kind);

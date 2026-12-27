@@ -3947,6 +3947,68 @@ test "an operator refuses the strings it does not read, and numbers for the ones
     assert keys.contains("default_int64 is given, and A holds no string"), keys;
 }
 
+/// Why the graph of the nodes `body`, which gives `Y`, is refused over the
+/// sequence `S` of float (?, 2), the optional `O` of float (2), the tensors `A`
+/// of float (3, 2), `B` of float (2) and `I` of int64 (3, 2), and the positions
+/// `P`, a scalar, and `L`, a list.
+fn holder_refusal(body: String) -> String {
+    let source = `<ir_version: 8, opset_import: ["" : 18]>
+        g (seq(float[?, 2]) S, optional(float[2]) O, float[3, 2] A, float[2] B, int64[3, 2] I, int64 P, int64[1] L) => (float[] Y) { ${body} }`;
+    return y_axes(source).unwrap_err();
+}
+
+test "an operator on tensors refuses a sequence, and one on sequences a tensor" {
+    let read = holder_refusal("Y = Relu(S)");
+    assert read == "Y = Relu: S is seq(float), and the operator reads a tensor", read;
+    let split = holder_refusal("T = SplitToSequence(S) Y = SequenceAt(T, P)");
+    assert split.contains("S is seq(float), and the operator reads a tensor"), split;
+    let at = holder_refusal("Y = SequenceAt(A, P)");
+    assert at == "Y = SequenceAt: A is no sequence", at;
+    let optional = holder_refusal("Y = SequenceAt(O, P)");
+    assert optional == "Y = SequenceAt: O is no sequence", optional;
+}
+
+test "a sequence refuses a tensor of another element type or rank" {
+    let kind = holder_refusal("T = SequenceInsert(S, I) Y = SequenceAt(T, P)");
+    assert kind == "T = SequenceInsert: a tensor of int64 is put in a sequence of float", kind;
+    let rank = holder_refusal("T = SequenceConstruct(A, B) Y = SequenceAt(T, P)");
+    assert rank.contains("a tensor of rank 1 is put in a sequence of rank 2, which is not supported"), rank;
+    let unknown = holder_refusal("T = SequenceEmpty() Y = SequenceAt(T, P)");
+    assert unknown == "Y = SequenceAt: T is seq(float), whose tensors have no rank the build knows", unknown;
+    let input = y_axes(`<ir_version: 8, opset_import: ["" : 18]>
+        g (seq(float[]) S) => (int64 Y) { Y = SequenceLength(S) }`).unwrap_err();
+    assert input == "S: the graph states no rank", input;
+}
+
+test "a position in a sequence is an integer scalar" {
+    let list = holder_refusal("Y = SequenceAt(S, L)");
+    assert list == "Y = SequenceAt: position L has rank 1, and must be a scalar", list;
+    let float = holder_refusal("T = SequenceErase(S, B) Y = SequenceAt(T, P)");
+    assert float == "T = SequenceErase: B must be of int64 or int32", float;
+    let sizes = holder_refusal("T = SplitToSequence(A, I) Y = SequenceAt(T, P)");
+    assert sizes == "T = SplitToSequence: I has rank 2, and is read as a scalar or a list", sizes;
+}
+
+test "a ConcatFromSequence takes an axis of what it joins" {
+    let along = holder_refusal("Y = ConcatFromSequence <axis = 2> (S)");
+    assert along.contains("axis"), along;
+    let stacked = holder_refusal("Y = ConcatFromSequence <axis = 3, new_axis = 1> (S)");
+    assert stacked.contains("axis"), stacked;
+}
+
+test "a sequence of an element type no tensor is held in is refused" {
+    let double = holder_refusal("T = SequenceEmpty <dtype = 11> () Y = ConcatFromSequence <axis = 0> (T)");
+    assert double.contains("dtype is 11, an element type that is not supported"), double;
+    let input = y_axes(`<ir_version: 8, opset_import: ["" : 18]>
+        g (seq(double[2]) S) => (int64 Y) { Y = SequenceLength(S) }`).unwrap_err();
+    assert input.contains("S holds tensors of double, an element type that is not supported"), input;
+}
+
+test "an Optional is given a value or the type of one" {
+    let neither = holder_refusal("T = Optional() Y = OptionalGetElement(T)");
+    assert neither == "T = Optional: is given neither a value nor the type of one", neither;
+}
+
 test "a CategoryMapper refuses the default of the other direction" {
     let cats = `cats_strings = ["a"], cats_int64s = [1]`;
     let way = text_refusal(`ai.onnx.ml.CategoryMapper <${cats}, default_int64 = 3> (I)`);

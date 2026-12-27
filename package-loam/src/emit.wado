@@ -48,7 +48,7 @@ use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
-use { TEXT_DTYPE, kind_of_dtype } from "./element.wado";
+use { is_held, kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
@@ -404,21 +404,26 @@ internal fn cache_pairs(
     return Result::Ok(pairs);
 }
 
-/// Stops the build at a boundary tensor of an element type no kernel reaches.
-/// `takes_texts` says whether a pass may take and return strings: one the host
-/// computes part of may.
-internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, takes_texts: bool) -> Result<(), EmitError> {
-    for let [declared, may_be_texts] of [
-        [&graph.inputs, takes_texts],
+/// Stops the build at a boundary value of a type no kernel reaches. `on_host`
+/// says whether a pass may take and return what the host alone holds: strings,
+/// sequences and optionals. One the host computes part of may.
+internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, on_host: bool) -> Result<(), EmitError> {
+    for let [declared, may_be_on_host] of [
+        [&graph.inputs, on_host],
         [&graph.initializers, false],
-        [&graph.outputs, takes_texts],
+        [&graph.outputs, on_host],
     ] {
         for let vi of *declared {
-            if kind_of_dtype(&vi.dtype) matches { null } && !(may_be_texts && vi.dtype == TEXT_DTYPE) {
+            let is_mapped = if may_be_on_host {
+                is_held(&vi.dtype);
+            } else {
+                vi.form matches { _::Tensor } && kind_of_dtype(&vi.dtype) matches { Some(_) };
+            };
+            if !is_mapped {
                 builtin::cold_path();
                 return Result::Err(EmitError::Dtype(UnmappedDtype {
                     tensor: vi.name,
-                    dtype: vi.dtype,
+                    dtype: vi.form.typed(vi.dtype),
                 }));
             }
         }
@@ -3207,7 +3212,7 @@ internal fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache:
     for let output of *returned {
         outputs.add_field({
             name: names.get(&output),
-            type: tensor_type(checked, &output),
+            type: host_type(checked, &output),
             vis: Vis::Pub,
         });
     }
@@ -3315,9 +3320,14 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
 /// among the weights for every pass: one `build` would otherwise rebuild and
 /// upload on each call, as large as the context where it is a mask.
 fn kept_literal(checked: &Checked, tensor: &String) -> String {
-    let extents = static_extents(&checked.shapes[*tensor]).expect("a kept literal's shape is static");
+    return `HostWeight::of(&${constant_literal(checked, tensor)})`;
+}
+
+/// The host `Tensor` of a folded tensor that no symbol enters.
+internal fn constant_literal(checked: &Checked, tensor: &String) -> String {
+    let extents = static_extents(&checked.shapes[*tensor]).expect("a constant's shape is static");
     let data = constant_elements(&checked.known[*tensor].elements, &checked.elements[*tensor]);
-    return `HostWeight::of(&${host_literal(checked, tensor, data, `${extents}`)})`;
+    return host_literal(checked, tensor, data, `${extents}`);
 }
 
 /// The folded tensors in `literals` that no symbol enters, which `Params`
@@ -3422,7 +3432,7 @@ internal fn input_checks(
 ) -> InputChecks {
     let mut checks = InputChecks { held: [], host: [], agreements: [], spelled: [] };
     let mut first_seen = HashMap::<String, String>::new();
-    for let vi of &graph.inputs {
+    for let vi of graph.tensor_inputs() {
         let ident = names.get(&vi.name);
         let shape = shapes.get(vi.name).unwrap();
         let mut axes: List<String> = [];
@@ -3457,9 +3467,29 @@ internal fn input_checks(
 }
 
 /// A tensor's type, as the axis marker types name it.
-internal fn tensor_type(checked: &Checked, tensor: &String) -> String {
+fn tensor_type(checked: &Checked, tensor: &String) -> String {
     let shape = checked.shapes.get(*tensor).unwrap();
     return `Tensor<${checked.element_type(tensor)}, [${axis_list(&shape)}]>`;
+}
+
+/// The type of a value on the host: a tensor's or a holder's. The tensors of a
+/// holder may differ in their lengths, so each axis of theirs is an `Each`.
+internal fn host_type(checked: &Checked, value: &String) -> String {
+    let Some(h) = checked.holders.get(*value) else {
+        return tensor_type(checked, value);
+    };
+    let element = match kind_of_dtype(&h.dtype) {
+        Some(kind) => `${kind}`,
+        null => "String",
+    };
+    let rank = h.extents.unwrap_or([]).len();
+    let tensor = `Tensor<${element}, [${List::<String>::filled(rank, "Each").join(", ")}]>`;
+    return match h.form {
+        _::Tensor => unreachable(),
+        _::Sequence => `List<${tensor}>`,
+        _::Optional => `Option<${tensor}>`,
+        _::OptionalSequence => `Option<List<${tensor}>>`,
+    };
 }
 
 /// Every axis name the checked graph uses, in the order stage 0 gave each

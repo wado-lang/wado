@@ -1,6 +1,19 @@
 //! What the reader takes out of a graph, on the forms a real model carries.
 
-use { Attr, AttrError, Dim, Elements, Graph, Known, Node, Rank, ReadError, Stored } from "../src/graph.wado";
+use {
+    Attr,
+    AttrError,
+    Dim,
+    Elements,
+    Form,
+    Graph,
+    Known,
+    Node,
+    Rank,
+    ReadError,
+    Stored,
+    ValueInfo,
+} from "../src/graph.wado";
 use { Decomposed } from "../src/function/body.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
@@ -703,11 +716,39 @@ test "an int32 initializer past int32 names itself rather than being read wide" 
     assert e == "A: 4294967298 is not an int32";
 }
 
-test "a sequence type names itself rather than being read as a tensor" {
+/// The value `X`, declared of type `type`.
+fn declared(type: String) -> Result<ValueInfo, String> {
+    return read(&`agraph (${type} X) => (float[2] Y) { Y = Relu(X) }`)
+        .map(&|g| g.inputs[0])
+        .map_err(&|e| e.reason);
+}
+
+test "a sequence or an optional is read as its form and the tensors it holds" {
+    let of = |type: String| {
+        let vi = declared(type).unwrap();
+        assert vi.dtype == "float";
+        assert dims(&vi.rank) == [Dim::Static(2)] as List<Dim>;
+        return vi.form;
+    };
+    assert of("float[2]") == Form::Tensor;
+    assert of("seq(float[2])") == Form::Sequence;
+    assert of("optional(float[2])") == Form::Optional;
+    assert of("optional(seq(float[2]))") == Form::OptionalSequence;
+}
+
+test "a type that is no tensor, sequence or optional names itself" {
+    let of = |type: String| declared(type).unwrap_err();
+    let map = of("map(int64, float[2])");
+    assert map == "X: type map is not read, only a tensor, a sequence or an optional", map;
+    let nested = of("seq(seq(float[2]))");
+    assert nested == "X: seq of seq(tensor) is not read, only of a tensor or a sequence of them", nested;
+}
+
+test "a sequence is given no elements" {
     let e = read(
-        `agraph (seq(float[2]) X) => (float[2] Y) {
+        `agraph (float[2] X) => (float[2] Y) <seq(float[2]) S = {1.0, 2.0}> {
             Y = Relu(X)
         }`,
     ).unwrap_err().reason;
-    assert e == "X: only a tensor type is read, not a sequence or a map";
+    assert e == "S: only a tensor is given elements", e;
 }

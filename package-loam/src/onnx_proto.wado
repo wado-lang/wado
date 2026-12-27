@@ -127,12 +127,35 @@ fn read_dim(d: &onnx::TensorShapeProtoDimension, tensor: &String) -> Result<Dim,
 }
 
 fn read_value_info(vi: &onnx::ValueInfoProto) -> Result<ValueInfo, String> {
-    let name = vi.name.unwrap_or("");
-    let Some(ty) = &vi.type else {
+    return read_type(&vi.type, vi.name.unwrap_or(""));
+}
+
+/// The value `name` of ONNX's type `holder` over `held`.
+fn read_holder(holder: String, held: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
+    let inner = read_type(held, name)?;
+    let form = inner.form.held_in(&holder).map_err(&|reason| `${name}: ${reason}`)?;
+    return Result::Ok(ValueInfo { ..inner, form });
+}
+
+/// The value `name` of type `ty`: a tensor, a sequence or an optional.
+fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
+    let Some(ty) = ty else {
         return Result::Err(`${name}: a value with no type`);
     };
-    let Some(TensorType(tensor)) = &ty.value else {
-        return Result::Err(`${name}: a value that is not a tensor`);
+    let tensor = match &ty.value {
+        Some(TensorType(tensor)) => tensor,
+        Some(SequenceType(sequence)) => {
+            return read_holder("seq", &sequence.elem_type, name);
+        },
+        Some(OptionalType(optional)) => {
+            return read_holder("optional", &optional.elem_type, name);
+        },
+        Some(MapType(map)) => {
+            return read_holder("map", &map.value_type, name);
+        },
+        Some(SparseTensorType(_) | OpaqueType(_)) | null => {
+            return Result::Err(`${name}: a value that is not a tensor, a sequence or an optional`);
+        },
     };
     let elem_type = tensor.elem_type.unwrap_or(0);
     let Some(dtype) = dtype_name(elem_type) else {
@@ -326,8 +349,11 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
         Some(onnx::AttributeProtoAttributeType::Graphs) => {
             return Result::Err(`${name}: a list of subgraphs is not read`);
         },
-        // A type has no text form, so the attribute is carried with no value;
-        // the operator that reads one is refused by name anyway.
+        Some(onnx::AttributeProtoAttributeType::TypeProto) => {
+            let type = read_type(&a.tp, name)?;
+            return Result::Ok(Attr { name, values, is_list, type: Option::Some(type) });
+        },
+        // Carried with no value, for its operator to refuse by name.
         _ => {
         },
     }
