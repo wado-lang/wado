@@ -687,6 +687,15 @@ impl LocalSet {
         self.words.get(word).is_some_and(|w| w & mask != 0)
     }
 
+    /// The members `other` does not hold.
+    #[must_use]
+    pub fn without(mut self, other: &Self) -> Self {
+        for (word, gone) in self.words.iter_mut().zip(&other.words) {
+            *word &= !gone;
+        }
+        self
+    }
+
     /// Iterate members in ascending index order.
     pub fn iter(&self) -> impl Iterator<Item = u32> + '_ {
         self.words.iter().enumerate().flat_map(|(wi, &word)| {

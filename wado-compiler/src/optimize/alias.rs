@@ -22,7 +22,7 @@ use crate::nir_arena::{
 };
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::builder::AliasSets;
-use crate::niri::AliasClasses;
+use crate::niri::{AliasClasses, ObjectSharers, Objects};
 use crate::parallel::{Executor, lock};
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
@@ -142,6 +142,13 @@ pub(super) fn build_alias_info(
             &mut syntactic_mut,
         );
     });
+    // A holder of a local's object writes that local's own fields.
+    let shared_writes = ObjectSharers::of(body, Objects::WithFields, type_table)
+        .sharing_with(syntactic_mut.iter().copied());
+    for local in shared_writes.iter() {
+        aliased.insert(local);
+        syntactic_mut.insert(local);
+    }
     let alias_groups = alias_groups_from_edges(edges);
     AliasWalkResult {
         info: AliasInfo {
@@ -1318,7 +1325,7 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
             // A local holding a reference, stored as a field of a fresh
             // aggregate, shares its pointee with that aggregate, through which
             // later code (a captured closure, a stored reference) may modify
-            // it. One holding none is copied in.
+            // it. A scalar is copied in.
             ExprKind::StructLiteral { fields, .. } => {
                 for field in fields {
                     if let Some(index) = field.value.as_expr().and_then(shared_local) {

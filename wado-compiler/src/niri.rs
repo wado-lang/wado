@@ -208,6 +208,7 @@ mod place;
 mod region;
 mod rewrite;
 mod shapes;
+mod sharers;
 mod trackability;
 
 pub use callee::{Callee, CalleeKey, CalleeMap};
@@ -215,6 +216,7 @@ use pattern::PatternMatch;
 pub use region::RegionRefusal;
 pub(crate) use rewrite::guard_declares_locals;
 pub use shapes::AggregateShapes;
+pub(crate) use sharers::{ObjectSharers, Objects};
 use trackability::{ArenaReads, ArenaReadsKey, Trackability};
 
 /// Commit sink for niri's body rewrites, so one set of rewrites serves two
@@ -610,6 +612,8 @@ struct FrameState {
     /// The body's [`Trackability::unwritten`]: storage nothing writes after its
     /// one binding.
     unwritten: LocalSet,
+    /// See [`Interpreter::shared_by`].
+    shared_writes: IndexMap<NodeRef, Vec<u32>>,
     alias_classes: AliasClasses,
     /// What this frame folded a node to, read back by
     /// [`Interpreter::expr_to_lattice`]. Load-bearing on both backends: the
@@ -894,6 +898,7 @@ impl<'a> Interpreter<'a> {
             else {
                 return;
             };
+            self.enter_store(NodeRef::Stmt(*stmt));
             let lattice = match *value {
                 Some(value) => self.operand_to_lattice(body, value),
                 None => Lattice::Unevaluated,
@@ -934,12 +939,42 @@ impl<'a> Interpreter<'a> {
     /// ones nothing beyond their single read reaches. The driving visitor calls
     /// this once per function, next to [`Self::record_ref_global_aliases`].
     pub fn record_aggregate_locals(&mut self, body: &Body) {
+        self.record_aggregate_locals_where(body, &|_| true);
+    }
+
+    /// [`Self::record_aggregate_locals`], where `calls_write` says whether some
+    /// call of `body` may write an object that a value of a type reaches.
+    pub fn record_aggregate_locals_where(
+        &mut self,
+        body: &Body,
+        calls_write: &dyn Fn(TypeId) -> bool,
+    ) {
         let arena = self.arena_reads(body);
-        let track = Trackability::outside_frame(body, self.facts, &arena, self.type_table);
+        let track =
+            Trackability::outside_frame(body, self.facts, &arena, self.type_table, calls_write);
         self.frame.aggregate_locals = track.aggregate_locals;
         self.frame.unshared_locals = track.unshared;
         self.frame.const_views = track.const_views;
         self.frame.unwritten = track.unwritten;
+        self.frame.shared_writes = track.shared_writes.by_store;
+    }
+
+    /// The locals `store` leaves sharing an object that something writes under
+    /// another of their names. What is known of one ends as the store starts:
+    /// spelled out in the stored value, it would be an object of its own.
+    pub fn shared_by(&self, store: NodeRef) -> &[u32] {
+        self.frame
+            .shared_writes
+            .get(&store)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Drop what is known of [`Self::shared_by`]. The walk calls this as it
+    /// enters each `let` and assignment.
+    pub fn enter_store(&mut self, store: NodeRef) {
+        for local in self.shared_by(store).to_vec() {
+            self.invalidate_local(local);
+        }
     }
 
     /// Record which locals a `let` bound to `&GLOBAL`.

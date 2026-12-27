@@ -1,0 +1,116 @@
+// A callee on a cold path writes through a `&mut` into an object the caller
+// built from a literal: every later read sees the write, whether the object is
+// a list, a field, a tuple element or a payload.
+
+fn negate(xs: &mut List<i32>, n: i32) {
+    if n > 0 {
+        xs[n - 1] = -xs[n - 1];
+        negate(xs, n - 1);
+    }
+}
+
+test "a list" {
+    let mut xs: List<i32> = [5, 3, 8];
+    if xs.len() > 0 {
+        builtin::cold_path();
+        negate(&mut xs, 3);
+    }
+    assert xs[0] == -5;
+}
+
+struct Inner {
+    a: i32,
+    b: i32,
+}
+
+struct Outer {
+    inner: Inner,
+    n: i32,
+}
+
+fn bump(o: &mut Outer, n: i32) {
+    if n > 0 {
+        o.inner.a += 1;
+        bump(o, n - 1);
+    }
+}
+
+test "a struct field" {
+    let inner = Inner { a: 1, b: 2 };
+    let mut o = Outer { inner, n: 3 };
+    if o.n > 0 {
+        builtin::cold_path();
+        bump(&mut o, 3);
+    }
+    assert o.inner.a == 4;
+    assert o.inner.b == 2;
+}
+
+fn bump_tuple(t: &mut [Inner, i32], n: i32) {
+    if n > 0 {
+        t.0.a += 1;
+        bump_tuple(t, n - 1);
+    }
+}
+
+test "a tuple element" {
+    let mut t = [Inner { a: 1, b: 2 }, 3];
+    if t.1 > 0 {
+        builtin::cold_path();
+        bump_tuple(&mut t, 3);
+    }
+    assert t.0.a == 4;
+}
+
+struct Slot {
+    held: Option<Inner>,
+    n: i32,
+}
+
+fn bump_payload(s: &mut Slot, n: i32) {
+    if n > 0 {
+        if let Some(i) = &mut s.held {
+            i.a += 1;
+        }
+        bump_payload(s, n - 1);
+    }
+}
+
+test "a payload" {
+    let mut s = Slot { held: Some(Inner { a: 1, b: 2 }), n: 3 };
+    if s.n > 0 {
+        builtin::cold_path();
+        bump_payload(&mut s, 3);
+    }
+    let a = if let Some(i) = &s.held { i.a } else { 0 };
+    assert a == 4;
+}
+
+fn bump_once(o: &mut Outer) {
+    o.inner.a += 1;
+}
+
+test "a struct field written by an inlined callee" {
+    let mut o = Outer { inner: Inner { a: 1, b: 2 }, n: 3 };
+    if o.n > 0 {
+        builtin::cold_path();
+        bump_once(&mut o);
+        bump(&mut o, 1);
+        o.inner.a += 1;
+    }
+    assert o.inner.a == 4;
+}
+
+test "a list written in a loop" {
+    let mut seen = 0;
+    let mut xs: List<i32> = [5, 3, 8];
+    for let mut i = 0; i < 2; i += 1 {
+        seen += xs[0];
+        if xs.len() > 0 {
+            builtin::cold_path();
+            negate(&mut xs, 3);
+        }
+    }
+    assert seen == 0;
+    assert xs[0] == 5;
+}

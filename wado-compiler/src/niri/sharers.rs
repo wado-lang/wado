@@ -1,0 +1,282 @@
+//! Which locals hold one heap object between them, and which writes reach it.
+//!
+//! A binding or a store copies only where a `$value_copy` call says so: after
+//! `let mut l = List { repr: xs, .. }`, `l.repr` and `xs` hold one array, and a
+//! write through `&mut l` changes what `xs` reads.
+
+use crate::hashmap::IndexMap;
+use crate::nir::NirUnaryOp;
+use crate::nir_arena::{Body, ExprKind, LocalSet, NodeRef, Operand, StmtKind};
+use crate::tir::{ResolvedType, TypeId};
+use crate::type_table::TypeTable;
+
+use super::place::{place_of, places_overlap};
+
+/// A local and the fields leading into it. A path the walk cannot spell, one
+/// through an element or a payload, stops at the last field it can: the place
+/// then stands for all it encloses.
+#[derive(Clone, PartialEq, Eq)]
+struct HeldAt {
+    root: u32,
+    path: Vec<u32>,
+}
+
+impl HeldAt {
+    fn of(body: &Body, op: Operand) -> Option<Self> {
+        if let Some((root, path)) = place_of(body, op) {
+            return Some(Self { root, path });
+        }
+        match &body.exprs[op.as_expr()?].kind {
+            ExprKind::Cast { expr, .. }
+            | ExprKind::Unary {
+                op: NirUnaryOp::Ref | NirUnaryOp::MutRef | NirUnaryOp::Deref,
+                expr,
+            }
+            | ExprKind::FieldAccess { expr, .. }
+            | ExprKind::Index { expr, .. }
+            | ExprKind::VariantPayload { expr, .. } => Self::of(body, *expr),
+            _ => None,
+        }
+    }
+
+    fn whole(root: u32) -> Self {
+        Self {
+            root,
+            path: Vec::new(),
+        }
+    }
+
+    fn overlaps(&self, other: &Self) -> bool {
+        places_overlap((self.root, &self.path), (other.root, &other.path))
+    }
+}
+
+/// The writes a body makes, as [`ObjectSharers::written_through`] asks.
+#[derive(Default)]
+pub(super) struct ObjectWrites(Vec<ObjectWrite>);
+
+enum ObjectWrite {
+    /// The value at the place is replaced, which writes what encloses it.
+    Replaced(HeldAt),
+    /// The object at the place is handed to a writer, with all it encloses.
+    Reached(HeldAt),
+    /// The same, where the writer is a call: it writes what it writes and no
+    /// more.
+    Lent(HeldAt),
+}
+
+impl ObjectWrites {
+    pub(super) fn replace(&mut self, body: &Body, target: Operand) {
+        // A target no path spells may be anywhere in the place it stops at.
+        self.0.extend(match place_of(body, target) {
+            Some((root, path)) => Some(ObjectWrite::Replaced(HeldAt { root, path })),
+            None => HeldAt::of(body, target).map(ObjectWrite::Reached),
+        });
+    }
+
+    pub(super) fn reach(&mut self, body: &Body, place: Operand) {
+        self.0
+            .extend(HeldAt::of(body, place).map(ObjectWrite::Reached));
+    }
+
+    pub(super) fn lend(&mut self, body: &Body, place: Operand) {
+        self.0
+            .extend(HeldAt::of(body, place).map(ObjectWrite::Lent));
+    }
+}
+
+/// One store that leaves two places holding one object.
+struct Sharing {
+    /// The `let` or the assignment storing it.
+    store: NodeRef,
+    /// The object's type.
+    object: TypeId,
+    from: HeldAt,
+    /// `None` where no local holds the object afterwards, so what writes it is
+    /// out of sight.
+    to: Option<HeldAt>,
+}
+
+/// The stores of a body that leave two places holding one object.
+pub(crate) struct ObjectSharers {
+    objects: Objects,
+    sharings: Vec<Sharing>,
+}
+
+/// The objects a caller holds facts about.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Objects {
+    /// Every one, an array's elements among what is known of it.
+    All,
+    /// The ones with fields. A write to an array's elements changes none.
+    WithFields,
+}
+
+/// The locals whose object something writes under another holder's name.
+#[derive(Default)]
+pub(crate) struct SharedWrites {
+    pub(crate) locals: LocalSet,
+    /// The ones each store involves.
+    pub(super) by_store: IndexMap<NodeRef, Vec<u32>>,
+}
+
+impl ObjectSharers {
+    pub(crate) fn of(body: &Body, objects: Objects, type_table: &TypeTable) -> Self {
+        let mut sharers = Self {
+            objects,
+            sharings: Vec::new(),
+        };
+        body.for_each_reachable_node(|node| match node {
+            NodeRef::Stmt(s) => {
+                if let StmtKind::Let {
+                    local_index,
+                    value: Some(value),
+                    ..
+                } = &body.stmts[s].kind
+                {
+                    let to = Some(HeldAt::whole(*local_index));
+                    sharers.store(body, node, *value, to, type_table);
+                }
+            }
+            NodeRef::Expr(e) => match &body.exprs[e].kind {
+                ExprKind::Assign { target, value } => {
+                    let to = HeldAt::of(body, (*target).into());
+                    sharers.store(body, node, *value, to, type_table);
+                }
+                ExprKind::GlobalVarSet { value, .. } => {
+                    sharers.store(body, node, *value, None, type_table);
+                }
+                _ => {}
+            },
+            NodeRef::Block(_) | NodeRef::Pat(_) => {}
+        });
+        sharers
+    }
+
+    /// Record each object `value` hands to `to` uncopied: `value` itself, or a
+    /// part of the literal it spells, at any depth. A reference is no such
+    /// object, its own type saying that it shares.
+    fn store(
+        &mut self,
+        body: &Body,
+        store: NodeRef,
+        value: Operand,
+        to: Option<HeldAt>,
+        type_table: &TypeTable,
+    ) {
+        let Some(e) = value.as_expr() else {
+            return;
+        };
+        let field = |index: u32| {
+            to.clone().map(|mut to| {
+                to.path.push(index);
+                to
+            })
+        };
+        match &body.exprs[e].kind {
+            ExprKind::StructLiteral { fields, .. } => {
+                for f in fields {
+                    self.store(body, store, f.value, field(f.field_index), type_table);
+                }
+            }
+            ExprKind::TupleLiteral { elements } => {
+                for (index, element) in (0..).zip(elements) {
+                    self.store(body, store, *element, field(index), type_table);
+                }
+            }
+            ExprKind::ArrayLiteral { elements } => {
+                for element in elements {
+                    self.store(body, store, *element, to.clone(), type_table);
+                }
+            }
+            ExprKind::VariantConstruct { payload, .. } => {
+                self.store(body, store, *payload, to, type_table);
+            }
+            ExprKind::Cast { expr, .. } => self.store(body, store, *expr, to, type_table),
+            _ => {
+                let ty = body.exprs[e].type_id;
+                let Some(object) = type_table.heap_object_key(ty) else {
+                    return;
+                };
+                let is_array = matches!(type_table.get(object), ResolvedType::BuiltinArray(_));
+                if type_table.is_spelled_reference(ty)
+                    || (is_array && self.objects == Objects::WithFields)
+                {
+                    return;
+                }
+                if let Some(from) = HeldAt::of(body, value) {
+                    self.sharings.push(Sharing {
+                        store,
+                        object,
+                        from,
+                        to,
+                    });
+                }
+            }
+        }
+    }
+
+    /// What `writes` changes under another holder's name, through any chain of
+    /// stores. `calls_write` says whether a call may write an object that a
+    /// value of a type reaches.
+    pub(super) fn written_through(
+        &self,
+        writes: &ObjectWrites,
+        calls_write: &dyn Fn(TypeId) -> bool,
+    ) -> SharedWrites {
+        let mut reached: Vec<HeldAt> = Vec::new();
+        for Sharing {
+            object, from, to, ..
+        } in &self.sharings
+        {
+            for place in std::iter::once(from).chain(to) {
+                let written = to.is_none()
+                    || writes.0.iter().any(|write| match write {
+                        ObjectWrite::Replaced(at) => {
+                            at.overlaps(place) && at.path.len() > place.path.len()
+                        }
+                        ObjectWrite::Reached(at) => at.overlaps(place),
+                        ObjectWrite::Lent(at) => at.overlaps(place) && calls_write(*object),
+                    });
+                if written && !reached.contains(place) {
+                    reached.push(place.clone());
+                }
+            }
+        }
+        let mut next = 0;
+        while let Some(at) = reached.get(next).cloned() {
+            next += 1;
+            for Sharing { from, to, .. } in &self.sharings {
+                let Some(to) = to else { continue };
+                for (held, other) in [(from, to), (to, from)] {
+                    if held.overlaps(&at) && !reached.contains(other) {
+                        reached.push(other.clone());
+                    }
+                }
+            }
+        }
+        let mut found = SharedWrites::default();
+        for Sharing {
+            store, from, to, ..
+        } in &self.sharings
+        {
+            if !reached.contains(from) {
+                continue;
+            }
+            let involved = found.by_store.entry(*store).or_default();
+            for place in std::iter::once(from).chain(to) {
+                found.locals.insert(place.root);
+                involved.push(place.root);
+            }
+        }
+        found
+    }
+
+    /// [`Self::written_through`], where a writer is handed each of `locals`
+    /// whole.
+    pub(crate) fn sharing_with(&self, locals: impl Iterator<Item = u32>) -> LocalSet {
+        let handed = locals.map(HeldAt::whole).map(ObjectWrite::Reached);
+        self.written_through(&ObjectWrites(handed.collect()), &|_| true)
+            .locals
+    }
+}

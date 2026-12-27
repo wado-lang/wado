@@ -12,6 +12,7 @@ use std::sync::Arc;
 use cranelift_entity::EntityRef;
 
 use super::gate::{FunctionGate, GatedPass};
+use super::heap_effect::{HeapEffects, HeapEffectsCache};
 use crate::compiler_item::SeqField;
 use crate::compiler_trace;
 use crate::const_eval::{Value, prim_of};
@@ -36,7 +37,7 @@ use crate::optimize::arena_query::{
 use crate::optimize::value_copy::mutation::{MutationOracle, build_param_mut};
 use crate::parallel::Executor;
 use crate::primitive::PrimitiveType;
-use crate::tir::TypeId;
+use crate::tir::{ObjectTypes, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -82,6 +83,7 @@ fn build_fold_maps(
 fn fold_pass(
     project: &NirPackage,
     exec: &Executor,
+    heap: &mut HeapEffectsCache,
     frozen: impl Fn(FuncId) -> bool + Sync + Send,
     drive: impl FnOnce(&(dyn Fn(&mut EngineBuffers, FuncId) -> bool + Sync)) -> bool,
 ) -> bool {
@@ -96,6 +98,7 @@ fn fold_pass(
         maps: &maps,
         globals: &globals,
         param_mut: &param_mut,
+        effects: heap.effects(project, type_table, exec),
     };
     let functions = &project.functions;
     let changed = drive(&|buffers, fid| {
@@ -112,7 +115,11 @@ fn fold_pass(
 
 /// Flow-sensitive constant folding, gated: skips functions unchanged since this
 /// pass last ran.
-pub fn fold_constants(project: &mut NirPackage, gate: &mut FunctionGate) -> bool {
+pub fn fold_constants(
+    project: &mut NirPackage,
+    gate: &mut FunctionGate,
+    heap: &mut HeapEffectsCache,
+) -> bool {
     let len = project.functions.len();
     let pending: IndexSet<FuncId> = gate
         .pending(GatedPass::ConstFold, len)
@@ -122,6 +129,7 @@ pub fn fold_constants(project: &mut NirPackage, gate: &mut FunctionGate) -> bool
     fold_pass(
         project,
         &exec,
+        heap,
         |id| pending.contains(&id),
         |fold| gate.run_gated_par(GatedPass::ConstFold, len, fold),
     )
@@ -130,12 +138,17 @@ pub fn fold_constants(project: &mut NirPackage, gate: &mut FunctionGate) -> bool
 /// Ungated variant: folds every function, each reading the others as the
 /// pass found them. Its global facts reach readers the call graph never
 /// links, so the gate's dirty set would skip real work.
-pub fn fold_constants_all(project: &mut NirPackage, gate: &mut FunctionGate) -> bool {
+pub fn fold_constants_all(
+    project: &mut NirPackage,
+    gate: &mut FunctionGate,
+    heap: &mut HeapEffectsCache,
+) -> bool {
     let all: Vec<FuncId> = (0..project.functions.len()).map(FuncId::new).collect();
     let exec = Arc::clone(gate.exec());
     fold_pass(
         project,
         &exec,
+        heap,
         |_| true,
         |fold| {
             let changed = exec.map_init(&all, EngineBuffers::default, |buffers, &fid| {
@@ -157,6 +170,7 @@ struct FoldInputs<'a> {
     maps: &'a FoldMaps,
     globals: &'a GlobalView,
     param_mut: &'a IndexMap<FuncId, Vec<bool>>,
+    effects: HeapEffects<'a>,
 }
 
 fn fold_function(func_rc: &FuncCell, inputs: &FoldInputs<'_>, buffers: &mut EngineBuffers) -> bool {
@@ -165,6 +179,7 @@ fn fold_function(func_rc: &FuncCell, inputs: &FoldInputs<'_>, buffers: &mut Engi
         maps,
         globals,
         param_mut,
+        effects,
     } = *inputs;
     let mut func = func_rc.borrow_mut();
     compiler_trace!("region_seed", "folding {}", func.name);
@@ -192,7 +207,13 @@ fn fold_function(func_rc: &FuncCell, inputs: &FoldInputs<'_>, buffers: &mut Engi
         .with_global_fields(&globals.fields)
         .with_materializing_globals(&globals.materializing);
     visitor.interpreter.record_ref_global_aliases(body);
-    visitor.interpreter.record_aggregate_locals(body);
+    let mut written = ObjectTypes::default();
+    for types in effects.body_call_writes(body).values() {
+        written.union(types);
+    }
+    visitor
+        .interpreter
+        .record_aggregate_locals_where(body, &|ty| written.meets(&effects.reach(ty)));
     visitor
         .interpreter
         .record_alias_classes(alias_classes(body, type_table).to_classes());
@@ -733,6 +754,7 @@ impl ConstFoldVisitor<'_> {
         if !is_control {
             // Bottom-up: walk children first so the RHS of `let x = …`
             // is already folded by the time we record `x` in env.
+            self.interpreter.enter_store(NodeRef::Stmt(s));
             let changed = self.walk_children(engine, NodeRef::Stmt(s));
             self.update_env_from_stmt(engine.body, s);
             return changed;
@@ -885,6 +907,8 @@ impl ConstFoldVisitor<'_> {
                 if let Some(writes) = &writes {
                     self.apply_loop_invalidations(writes);
                 }
+                // A store into a global.
+                self.interpreter.enter_store(NodeRef::Expr(e));
                 let mut changed = self.walk_children(engine, NodeRef::Expr(e));
                 if let Some(writes) = &writes {
                     self.apply_loop_invalidations(writes);
@@ -953,6 +977,7 @@ impl ConstFoldVisitor<'_> {
             ExprKind::Assign { target, value } => (*target, *value),
             _ => unreachable!("visit_assign called on non-Assign"),
         };
+        self.interpreter.enter_store(NodeRef::Expr(e));
         let mut changed = self.visit_operand(engine, value);
         let inner_to_walk = match &engine.body.exprs[target].kind {
             ExprKind::FieldAccess { expr: inner, .. } | ExprKind::Index { expr: inner, .. } => {
@@ -1143,7 +1168,8 @@ impl ConstFoldVisitor<'_> {
     }
 
     /// Every mutation the subtree at `node` may make, in any way
-    /// [`for_each_mutation_under`] counts.
+    /// [`for_each_mutation_under`] counts, and every local a store there leaves
+    /// open to a write through another holder.
     fn written_under(&self, body: &Body, node: NodeRef) -> IndexSet<RootMutation> {
         let mut written = IndexSet::default();
         for_each_mutation_under(
@@ -1156,6 +1182,10 @@ impl ConstFoldVisitor<'_> {
                 written.insert(m);
             },
         );
+        body.for_each_node_under(node, |n| {
+            let shared = self.interpreter.shared_by(n).iter();
+            written.extend(shared.map(|&local| RootMutation::Rebind(local)));
+        });
         written
     }
 

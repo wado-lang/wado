@@ -21,8 +21,10 @@ use super::place::{
     referenced_place_operand, write_root_local,
 };
 use crate::nir_visitor::reachable_exprs;
+use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
+use super::sharers::{ObjectSharers, ObjectWrites, Objects, SharedWrites};
 use super::{CalleeMap, CtfeBuiltinMap, ProgramFacts};
 use crate::compiler_trace;
 
@@ -732,28 +734,11 @@ fn unwritten_locals(
                 unsettled.insert(*local_index);
             }
         }
-        NodeRef::Expr(e) => {
-            let mut written = |op: Operand| {
-                if let Some(index) = write_root_local(body, op) {
-                    unsettled.insert(index);
-                }
-            };
-            match &body.exprs[e].kind {
-                ExprKind::Assign { target, .. } => written((*target).into()),
-                ExprKind::Unary {
-                    op: NirUnaryOp::MutRef,
-                    expr,
-                } => written(*expr),
-                ExprKind::Call { func_id, args, .. } => {
-                    for (arg, writes) in arg_writes(facts, *func_id, args) {
-                        if writes {
-                            written(arg.expr);
-                        }
-                    }
-                }
-                _ => {}
+        NodeRef::Expr(e) => for_each_written_place(body, facts, e, |op| {
+            if let Some(index) = write_root_local(body, op) {
+                unsettled.insert(index);
             }
-        }
+        }),
         NodeRef::Block(_) => {}
     });
     let mut out = LocalSet::default();
@@ -765,10 +750,71 @@ fn unwritten_locals(
     out
 }
 
+/// Each place the expression `e` itself may write: an `Assign`'s target, what a
+/// `&mut` borrows, a call argument that reaches the caller's storage.
+fn for_each_written_place(
+    body: &Body,
+    facts: ProgramFacts<'_>,
+    e: ExprId,
+    mut written: impl FnMut(Operand),
+) {
+    match &body.exprs[e].kind {
+        ExprKind::Assign { target, .. } => written((*target).into()),
+        ExprKind::Unary {
+            op: NirUnaryOp::MutRef,
+            expr,
+        } => written(*expr),
+        ExprKind::Call { func_id, args, .. } => {
+            for (arg, writes) in arg_writes(facts, *func_id, args) {
+                if writes {
+                    written(arg.expr);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The writes `body` makes to an object through another local that holds it. A
+/// frame pairs such holders itself, as `FrameState::handle_twins`.
+///
+/// `calls_write` says whether some call of `body` may write an object that a
+/// value of a type reaches.
+fn shared_writes(
+    body: &Body,
+    facts: ProgramFacts<'_>,
+    type_table: &TypeTable,
+    calls_write: &dyn Fn(TypeId) -> bool,
+) -> SharedWrites {
+    let mut arguments = EntitySet::with_capacity(body.exprs.len());
+    for e in reachable_exprs(body) {
+        match &body.exprs[e].kind {
+            ExprKind::Call { args, .. } => {
+                arguments.extend(args.iter().filter_map(|arg| arg.expr.as_expr()));
+            }
+            ExprKind::IndirectCall { args, .. } => {
+                arguments.extend(args.iter().filter_map(|arg| arg.as_expr()));
+            }
+            _ => {}
+        }
+    }
+    let mut writes = ObjectWrites::default();
+    for e in reachable_exprs(body) {
+        for_each_written_place(body, facts, e, |place| match &body.exprs[e].kind {
+            ExprKind::Assign { .. } => writes.replace(body, place),
+            ExprKind::Call { .. } => writes.lend(body, place),
+            _ if arguments.contains(e) => writes.lend(body, place),
+            _ => writes.reach(body, place),
+        });
+    }
+    ObjectSharers::of(body, Objects::All, type_table).written_through(&writes, calls_write)
+}
+
 /// The local a stored reference names. An aggregate holding one is a second
 /// holder of its object — a closure environment over a boxed local is the shape
-/// this reaches. A value element copies, so only a reference shape answers, and
-/// a [`const_view_locals`] one answers nothing: nothing writes what it names.
+/// this reaches. Only a reference shape answers: an object stored bare is
+/// [`shared_writes`]'s. A [`const_view_locals`] one answers nothing: nothing
+/// writes what it names.
 fn shared_reference_root(
     body: &Body,
     op: Operand,
@@ -838,6 +884,8 @@ pub(super) struct Trackability {
     pub(super) const_views: LocalSet,
     /// See [`unwritten_locals`].
     pub(super) unwritten: LocalSet,
+    /// See [`shared_writes`]. Empty in a frame.
+    pub(super) shared_writes: SharedWrites,
 }
 
 impl Trackability {
@@ -887,6 +935,7 @@ impl Trackability {
             reassigned,
             const_views,
             unwritten,
+            shared_writes: SharedWrites::default(),
         }
     }
 
@@ -897,11 +946,14 @@ impl Trackability {
         facts: ProgramFacts<'_>,
         arena: &ArenaReads,
         type_table: &TypeTable,
+        calls_write: &dyn Fn(TypeId) -> bool,
     ) -> Self {
         let reached = Reached::outside_frame(body, facts, arena);
         let reassigned = reassigned_locals(body);
         let none = LocalSet::default();
-        let unwritten = unwritten_locals(body, facts, &reassigned, &none);
+        let shared_writes = shared_writes(body, facts, type_table, calls_write);
+        let unwritten =
+            unwritten_locals(body, facts, &reassigned, &none).without(&shared_writes.locals);
         let const_views = const_view_locals(body, facts, &reassigned, &unwritten, &none);
         Self {
             aggregate_locals: aggregate_safe_locals(
@@ -916,6 +968,7 @@ impl Trackability {
             reassigned,
             const_views,
             unwritten,
+            shared_writes,
         }
     }
 }

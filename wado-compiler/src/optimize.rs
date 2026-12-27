@@ -1148,7 +1148,9 @@ fn run_optimization_passes(
             // collapse — where the env-free half runs in `nir/peephole`. It absorbs
             // `field_forward`, which used to alternate one statement per round and
             // left `-O3` non-convergent. No `cse` pass: hash-consing already shares.
-            gated!("nir/const_fold", GatedPass::ConstFold, fold_constants);
+            gated!("nir/const_fold", GatedPass::ConstFold, |p, g| {
+                fold_constants(p, g, &mut heap_effects)
+            });
             // After `const_fold`, which forwards the stored constants, so what
             // is left to reuse is a value only a local can carry.
             gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
@@ -1267,7 +1269,9 @@ fn settle_after_loop(
         profiler,
         exec,
         |p, g| {
-            forward_stores_to_loads(p, g) | fold_constants_all(p, g) | prune_constant_branches(p, g)
+            forward_stores_to_loads(p, g)
+                | fold_constants_all(p, g, heap_effects)
+                | prune_constant_branches(p, g)
         },
     );
     // Body globalization: hoist constant, read-only aggregate `let` bindings
@@ -1296,7 +1300,7 @@ fn settle_after_loop(
         project,
         profiler,
         exec,
-        |p, g| fold_constants_all(p, g) | prune_constant_branches(p, g),
+        |p, g| fold_constants_all(p, g, heap_effects) | prune_constant_branches(p, g),
     );
     // Forward the inliner's leftover single-use pure-scalar value-parameter
     // temps into their uses. Runs last, after every scalarization / globalization
