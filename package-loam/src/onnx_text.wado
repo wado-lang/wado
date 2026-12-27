@@ -34,7 +34,8 @@ use {
     static_extents,
     unread_element,
 } from "./graph.wado";
-use { default_opset, upgraded } from "./opset.wado";
+use { upgraded } from "./opset.wado";
+use { Opsets } from "./schema.wado";
 
 /// Read a graph out of the ONNX textual format. A syntax error comes back as
 /// the first diagnostic; anything the reader does not cover names itself.
@@ -53,9 +54,9 @@ fn read_model<S: AsStrSlice>(source: S) -> Result<Graph<Node>, String> {
     let Some(graph) = first_child_of_kind(s, 0, onnx::NodeKind::graph) else {
         return Result::Err("a model without a graph");
     };
-    let opset = default_opset(&read_opset_imports(s, toks)?);
+    let opsets = Opsets::new(read_opset_imports(s, toks)?);
     let written = read_graph(s, toks, graph)?;
-    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, opset)?, opset });
+    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, &opsets)?, opsets });
 }
 
 /// The `(domain, version)` pairs the model's metadata lists under `opset_import`.
@@ -130,7 +131,7 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
         initializers,
         constants,
         nodes,
-        opset: null,
+        opsets: Opsets::new([]),
         in_place: null,
     });
 }
