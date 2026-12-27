@@ -192,15 +192,14 @@ internal struct Dfa {
 }
 
 impl Dfa {
-    /// The DFA of `program`, whose pattern holds `lookarounds`. Under
-    /// `trailing`, which asks for what `trails` answers, it reads no oracle but
-    /// `ahead`, the pattern's `Markers::ahead`.
+    /// The DFA of `program`, whose pattern holds `lookarounds`. Given
+    /// `trailing`, the pattern's `Markers::ahead`, it reads no oracle, which
+    /// asks for what `trails` answers.
     internal fn new(
         program: Program,
         scan: DfaScan,
         lookarounds: &List<LookaroundPrograms>,
-        trailing: bool = false,
-        ahead: List<i32> = [],
+        trailing: Option<List<i32>> = null,
     ) -> Dfa
         contract runs(&program, lookarounds.len())
     {
@@ -208,7 +207,11 @@ impl Dfa {
         let main = program.insts.len();
         let mut bodies: List<Body> = [];
         let mut trail = 0;
-        if trailing {
+        let mut ahead: List<i32> = [];
+        let mut reads_bits = true;
+        if let Some(bits) = trailing {
+            reads_bits = !bits.is_empty();
+            ahead = bits;
             for let index of 0..<lookarounds.len() {
                 let l = &lookarounds[index];
                 if l.is_ahead() {
@@ -231,9 +234,14 @@ impl Dfa {
                 starts_class[lo as i32] = true;
                 starts_class[hi as i32 + 1] = true;
             }
-            if (!trailing || !ahead.is_empty()) && *inst matches { Lookaround(_) } {
+            if reads_bits && *inst matches { Lookaround(_) } {
                 looks = lookarounds.len();
             }
+        }
+        // A lookaround repeated no times leaves no instruction, and so no bits
+        // to read.
+        if looks == 0 {
+            ahead = [];
         }
         let mut negated = 0;
         for let index of 0..<lookarounds.len() {

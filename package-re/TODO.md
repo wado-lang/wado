@@ -34,7 +34,8 @@ the design.
   lookahead that may match other than one byte, such as `(?=ab)`, `(?=a+)` or
   `(?!é)`, answers only after that, even where the match lies near the start.
   So does one with a lookbehind that may match more than 64 bytes, may match the
-  empty text, or holds an assertion. Only an iterator keeps what it read, so a
+  empty text, or holds an assertion, and one with a negated lookaround that can
+  match the empty text, such as `(?!a)\w*`. Only an iterator keeps what it read, so a
   caller's own loop over `find_from` or `find_at`, or their `captures_` forms,
   reads the text once for each call.
 - **Reading a match's start or groups past a lookaround allocates a table as long

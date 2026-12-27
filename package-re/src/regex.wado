@@ -263,8 +263,8 @@ impl Regex {
         earliest: bool,
     ) -> [Option<i32>, bool] {
         if *dfa matches { null } {
-            let ahead: List<i32> = if trailing { self.lazy.value.markers.ahead() } else { [] };
-            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds, trailing, ahead));
+            let ahead: Option<List<i32>> = if trailing { Some(self.lazy.value.markers.ahead()) } else { null };
+            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds, ahead));
         }
         let Some(dfa) = dfa else {
             unreachable();

@@ -73,6 +73,16 @@ test "a lookahead of one byte read early agrees with one read from a table" {
     }
 }
 
+test "a lookaround repeated no times asks nothing" {
+    let texts = texts_of(&["a", "b", "ab", "é", " "]);
+    for let pattern of [
+        #"(?:(?=a)){0}b"#, #"(?:(?!a)){0}b"#, #"(?:(?<=a)){0}b"#, #"(?:(?<!a)){0}b"#, #"(?:a(?=b)){0}\w+"#,
+        #"(?:(?=a)){0}(?<=a)b"#, #"(?:(?<=a)){0}a(?=b)"#,
+    ] as List<String> {
+        assert agrees(&pattern, &texts) > 0, pattern;
+    }
+}
+
 test "a lookbehind longer than a search follows beside it" {
     let mut texts: List<String> = [];
     for let n of [62, 63, 64, 65, 66, 130] as List<i32> {
