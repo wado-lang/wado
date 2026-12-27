@@ -1,0 +1,129 @@
+// An impl for one instantiation, or for other arguments of the trait, leaves a
+// call to the impl that is selected, and to what that one performs.
+use { println, Stdout } from "core:cli";
+
+trait Mark with () {
+    fn mark(&self) -> i32;
+}
+
+struct Box<T> { v: T }
+
+impl<T> Mark for Box<T> {
+    fn mark(&self) -> i32 {
+        return 1;
+    }
+}
+
+trait Go with _ {
+    fn go(&self);
+}
+
+impl Go for Box<i32> {
+    fn go(&self) {}
+}
+
+impl<T: Mark> Go for T {
+    fn go(&self) with Stdout {
+        println("any");
+    }
+}
+
+fn go<G: Go>(g: &G) with _ {
+    g.go();
+}
+
+trait Walk with _ {
+    fn walk(&self);
+}
+
+impl Walk for Box<i32> {
+    fn walk(&self) {}
+}
+
+impl<T> Walk for Box<T> {
+    fn walk(&self) with Stdout {
+        println("head");
+    }
+}
+
+fn walk<W: Walk>(w: &W) with _ {
+    w.walk();
+}
+
+trait Send<M> with _ {
+    fn send(&self, message: M);
+}
+
+impl Send<i32> for Box<i32> {
+    fn send(&self, _message: i32) {}
+}
+
+impl<T: Mark> Send<String> for T {
+    fn send(&self, message: String) with Stdout {
+        println(message);
+    }
+}
+
+fn send<S: Send<String>>(s: &S) with _ {
+    s.send("sent");
+}
+
+// `String` is no `Mark`, so both impls bounded by it leave the call.
+trait Run with _ {
+    fn run(&self);
+}
+
+impl<T: Mark> Run for Box<T> {
+    fn run(&self) {}
+}
+
+impl<T: Mark> Run for T {
+    fn run(&self) with Stdout {
+        println("run");
+    }
+}
+
+impl<T: Mark> Run for fn(T) {
+    fn run(&self) {}
+}
+
+impl<F: fn(String)> Run for F {
+    fn run(&self) with Stdout {
+        println("function");
+    }
+}
+
+fn start<R: Run>(r: &R) with _ {
+    r.run();
+}
+
+fn undeclared() {
+    go(&Box { v: "x" });
+    walk(&Box { v: "x" });
+    send(&Box { v: 1 });
+    start(&Box { v: "x" });
+    start(&|_x: String| {});
+}
+
+fn quiet() {
+    go(&Box { v: 1 });
+    walk(&Box { v: 1 });
+}
+
+export fn run() with Stdout {
+    undeclared();
+    quiet();
+}
+
+__DATA__
+{
+    "compile_error": ":101:5: analysis error: missing effect 'Stdout' required by 'go'",
+    "compile_errors_contains": [
+        ":102:5: analysis error: missing effect 'Stdout' required by 'walk'",
+        ":103:5: analysis error: missing effect 'Stdout' required by 'send'",
+        ":104:5: analysis error: missing effect 'Stdout' required by 'start'",
+        ":105:5: analysis error: missing effect 'Stdout' required by 'start'"
+    ],
+    "compile_errors_not_contains": [":109:5: ", ":110:5: "],
+    "compile_error_codes": ["MISSING_EFFECT"]
+}
