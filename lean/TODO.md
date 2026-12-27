@@ -24,5 +24,5 @@
 - [ ] Translate a `Shared` cell of an aggregate
 - [ ] Revisit how the translation handles `&`, `&mut` and `Shared` once
   [WEP: Second-Class References](../docs/wep-2026-12-22-second-class-references.md)
-  is complete. Until then the translation keeps refusing what it refuses.
+  is complete. Until then the translation's refusals stand.
 - [ ] Translate recursion
