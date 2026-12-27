@@ -17,8 +17,13 @@ use super::definition::scale_of;
 use super::definition::text;
 use super::definition::with;
 use super::{
+<<<<<<< HEAD
     Elements, Named, Oracle, Reals, Spec, T, Values, count, f, floats, held_in, i, int64, integers,
     named, narrowed, operand, s,
+=======
+    Elements, Named, Oracle, Reals, Spec, T, Values, count, f, floats, halves, held_in, i, int64,
+    integers, named, narrowed, one, operand, s, to,
+>>>>>>> loam-linear-attention
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -161,8 +166,8 @@ fn attention(add: &mut impl FnMut(&str, Spec)) {
                 &[],
                 &[
                     run,
-                    node("Cast", &["Z"], &["ZH"], &[super::to(kind)]),
-                    node("Cast", &["ZH"], &["Y"], &[super::to(FLOAT)]),
+                    node("Cast", &["Z"], &["ZH"], &[to(kind)]),
+                    node("Cast", &["ZH"], &["Y"], &[to(FLOAT)]),
                 ],
             );
             judged_by_contrib(&mut held);
@@ -955,7 +960,7 @@ fn replays(add: &mut impl FnMut(&str, Spec)) {
             &format!("GatedDeltaNetStateReplay{name}"),
             Spec::new(
                 &inputs,
-                super::one(
+                one(
                     "com.microsoft.GatedDeltaNetStateReplay",
                     &["S", "C", "D", "AT"],
                     &[],
