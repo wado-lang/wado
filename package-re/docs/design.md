@@ -36,6 +36,14 @@ version. So Re may accept a name ECMA-262's tables do not list, and a character
 may have a property here that it lacks in a JavaScript engine. `Any`, `ASCII`
 and `Assigned` are no Unicode property, so Re defines them as ECMA-262 does.
 
+### No Flag for a Whole Pattern
+
+Re offers nothing for the flags of `/…/i`. The modifiers `(?ims-ims:…)` of
+ES2025 set them, and `(?i:…)` around a whole pattern says what `/…/i` says.
+Neither a flag argument to `Regex::new` nor Perl's `(?i)` at the start of a
+pattern is offered: each would be a second way to say it, and `(?i)` is not
+ECMA-262's syntax.
+
 ### What Is Refused
 
 Backreferences are refused because matching them takes more than linear time.

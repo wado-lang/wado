@@ -40,8 +40,6 @@ is a gap.
 
 - **A malformed literal pattern panics when the program runs**, not when it
   compiles.
-- **No whole-pattern flag.** ECMA-262 has only the scoped form `(?i:…)`, so a
-  pattern cannot start with `(?i)`.
 - **No match anchored at a given offset**, as ECMA-262's `y` flag gives:
   `find_at` finds the leftmost match at or after `start`.
 - **Only UTF-8 text is searched**, not a `ByteList` that may hold other bytes.
