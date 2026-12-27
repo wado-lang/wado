@@ -123,13 +123,7 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(35)
 
-<<<<<<< HEAD
-type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(37)
-||||||| 551e39bf79d
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(37)
-=======
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(36)
->>>>>>> origin/main
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(36)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(37)
 
@@ -636,15 +630,7 @@ fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
     cold_path;
-<<<<<<< HEAD
-    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
-    cold_path;
-||||||| 551e39bf79d
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
-    cold_path;
-=======
     "core:rt/panic$cold0"($mv$message$repr, $mv$message$used);
->>>>>>> origin/main
     unreachable;
 }
 
@@ -961,7 +947,7 @@ self.len(): "), used: 13 }), "core:prelude/string.wado/core:prelude/string.wado/
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 
