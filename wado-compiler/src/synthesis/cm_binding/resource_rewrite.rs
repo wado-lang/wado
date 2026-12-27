@@ -136,7 +136,7 @@ impl<K, F: Fn(&TypeTable, &TirExpr) -> Option<(String, K)>> TirRefVisitor
 /// The bodies a binding pass walks and the state it synthesizes against. A
 /// `Package` and a `FlatPackage` both present it, so the passes run over either.
 pub(super) struct BindingSites<'a> {
-    /// Every function whose body may hold an unrewritten `#[cm]` call.
+    /// Every function whose body holds a `#[cm]` call.
     pub functions: Vec<Rc<RefCell<TirFunction>>>,
     /// The package-wide type table every module shares.
     pub type_table: Rc<RefCell<TypeTable>>,
@@ -160,11 +160,9 @@ impl<'a> BindingSites<'a> {
                 .iter()
                 .map(|f| f.borrow().name.clone())
                 .collect(),
-            functions: project
-                .tir_modules
-                .values()
-                .flat_map(|m| m.functions.iter().cloned())
-                .collect(),
+            functions: holding_cm_calls(
+                (project.tir_modules.values()).flat_map(|m| m.functions.iter()),
+            ),
             type_table: entry.type_table.clone(),
             cm_interface_registry: &project.cm_interface_registry,
             interner: &project.interner,
@@ -176,7 +174,7 @@ impl<'a> BindingSites<'a> {
     /// already.
     fn from_flat(flat: &'a FlatPackage, from: usize) -> Self {
         Self {
-            functions: flat.functions[from..].to_vec(),
+            functions: holding_cm_calls(&flat.functions[from..]),
             existing: flat
                 .functions
                 .iter()
@@ -193,8 +191,34 @@ impl<'a> BindingSites<'a> {
     }
 }
 
-/// Shared driver for the `synthesize_*` binding passes: walk every TIR
-/// function body with `find` (an exhaustive [`TirRefVisitor`] traversal whose
+/// Those of `functions` whose body holds a `#[cm]` call, the one thing every
+/// binding pass looks for.
+fn holding_cm_calls<'a>(
+    functions: impl IntoIterator<Item = &'a Rc<RefCell<TirFunction>>>,
+) -> Vec<Rc<RefCell<TirFunction>>> {
+    struct Finder(bool);
+    impl TirRefVisitor for Finder {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            self.0 |= cm_name_of(expr).is_some();
+            if !self.0 {
+                self.walk_expr(expr);
+            }
+        }
+    }
+    (functions.into_iter())
+        .filter(|func| {
+            let mut finder = Finder(false);
+            if let Some(body) = &func.borrow().body {
+                finder.visit_block(body);
+            }
+            finder.0
+        })
+        .cloned()
+        .collect()
+}
+
+/// Shared driver for the `synthesize_*` binding passes: walk every one of the
+/// `sites`' function bodies with `find` (an exhaustive [`TirRefVisitor`] traversal whose
 /// coverage matches the rewriter's, so a call nested in an `if`-expression
 /// branch still gets its helper generated), dedupe matches by helper name, and
 /// synthesize one function per key. The helpers belong to the entry module,

@@ -1007,8 +1007,9 @@ impl NirPackage {
     /// program uses and the registry can lower. Declaring a supported but unused
     /// one would drag in resource types the world never imports.
     pub fn emits_cm_function(&self, func: &CmFunctionInfo) -> bool {
-        self.cm_interface_registry.is_component_import(func)
-            && self.used_wasi_functions.contains(&func.cm_identifier())
+        // The set first: it leaves few functions to ask the registry about.
+        self.used_wasi_functions.contains(&func.cm_identifier())
+            && self.cm_interface_registry.is_component_import(func)
     }
 
     /// The functions the import of the resource-defining `interface` declares,

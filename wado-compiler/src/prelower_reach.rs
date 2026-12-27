@@ -120,6 +120,7 @@ impl Roots {
             return Entry::on_type(receiver());
         }
         let root = self.entry_point(func)
+            || self.judged_whole.contains(&func.module_source)
             || (is_type_bridge(&func.name) && !is_marker_bridge(&func.name))
             || (trait_.is_some_and(|def| self.comparisons.contains(&def))
                 && receiver().is_some_and(|head| self.compared.contains(&head)));
@@ -268,11 +269,12 @@ pub(crate) struct Reached {
 }
 
 /// Every function the program reaches from its roots. Walks only the bodies it
-/// reaches, which is the work [`prune`] saves.
-fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
+/// reaches, which is the work [`prune`] saves. Each function of `judged_whole`
+/// is a root.
+fn reach(flat: &FlatPackage, judged_whole: IndexSet<ModuleSource>) -> IndexSet<FunctionId> {
     // A function rooted by name is translated before this prune, and nothing
     // after it calls one that only its name rooted.
-    let roots = Roots::new(flat, &[], IndexSet::default());
+    let roots = Roots::new(flat, &[], judged_whole);
     let type_table = flat.type_table.borrow();
     let mut bodies: IndexMap<FunctionId, &Rc<RefCell<TirFunction>>> = IndexMap::default();
     let mut work: Vec<FunctionId> = Vec::new();
@@ -321,7 +323,7 @@ fn reachable(flat: &FlatPackage) -> Reached {
         }
     }
     Reached {
-        reached: reach(flat),
+        reached: reach(flat, IndexSet::default()),
         present,
         named,
         bodied,
@@ -375,14 +377,21 @@ pub(crate) fn audit(found: Option<&Reached>, package: &NirPackage) {
 /// point, because `compile` and `dump` lower separately.
 pub(crate) fn before_lower(flat: &mut FlatPackage) -> Option<Reached> {
     let found = enabled().then(|| reachable(flat));
-    prune(flat);
+    prune(flat, IndexSet::default());
     found
+}
+
+/// Drop what [`before_lower`] would, but for the functions of `judged_whole`,
+/// which `lower::check` judges though nothing reaches them. What that check
+/// adds to a body calls only what the body reached already.
+pub(crate) fn before_check(flat: &mut FlatPackage, judged_whole: IndexSet<ModuleSource>) {
+    prune(flat, judged_whole);
 }
 
 /// Drop what no root reaches, and record the drop for the assert in `lower`'s
 /// `Interner::resolve`.
-fn prune(flat: &mut FlatPackage) {
-    let reached = reach(flat);
+fn prune(flat: &mut FlatPackage, judged_whole: IndexSet<ModuleSource>) {
+    let reached = reach(flat, judged_whole);
     let before = flat.functions.len();
     let pruned = &mut flat.pruned;
     flat.functions.retain(|func_rc| {

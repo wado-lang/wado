@@ -417,7 +417,41 @@ struct Shared {
     /// The answers already given. A type nested in itself asks one question
     /// from several places at each level, so answering it anew at each would
     /// take time exponential in the nesting.
-    answers: RefCell<IndexMap<Question, Verdict>>,
+    answers: Rc<RefCell<IndexMap<Question, Verdict>>>,
+}
+
+/// What `program` answers to many questions, each answer given once under the
+/// bounds it was asked in.
+pub(super) struct Answers<'a> {
+    program: &'a Program,
+    by_env: IndexMap<Env, Rc<RefCell<IndexMap<Question, Verdict>>>>,
+}
+
+impl<'a> Answers<'a> {
+    pub(super) fn of(program: &'a Program) -> Self {
+        Self {
+            program,
+            by_env: IndexMap::default(),
+        }
+    }
+
+    /// [`holds`] of the program.
+    pub(super) fn holds(&mut self, env: &Env, ty: &SolverType, trait_: TraitDeclId) -> Verdict {
+        let answers = match self.by_env.get(env) {
+            Some(answers) => Rc::clone(answers),
+            None => Rc::clone(self.by_env.entry(env.clone()).or_default()),
+        };
+        let shared = Shared {
+            ran_deep: Cell::default(),
+            answers,
+        };
+        let asking = Asking {
+            env,
+            open: 0,
+            shared: Rc::new(shared),
+        };
+        Query::within(self.program, asking).holds(ty, trait_, &WrittenArgs::default())
+    }
 }
 
 /// The frame a question is asked in: the bounds in force, how many questions

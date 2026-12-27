@@ -561,6 +561,10 @@ struct Carried {
     edges: Edges,
 }
 
+/// The fewest nodes [`Graph::substitute`] pays for itself over: a smaller graph,
+/// as one function's is, solves in less than finding what to merge takes.
+const SUBSTITUTED_NODES: usize = 512;
+
 #[derive(Default)]
 pub(super) struct Graph {
     /// Each set holds locations by their index in `locations`: about one node
@@ -1083,7 +1087,9 @@ impl Graph {
 
     pub(super) fn solve(&mut self) {
         self.number_locations_in_node_order();
-        self.substitute();
+        if self.pts.len() >= SUBSTITUTED_NODES {
+            self.substitute();
+        }
         while let Some(node) = self.work.pop() {
             if self.find(node) != node {
                 continue;

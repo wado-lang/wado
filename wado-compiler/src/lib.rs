@@ -2615,14 +2615,14 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
+    let judged_whole: IndexSet<ModuleSource> = (flat.functions.iter())
+        .map(|func| func.borrow().module_source.clone())
+        .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
+        .collect();
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
-        let judged_whole = (flat.functions.iter())
-            .map(|func| func.borrow().module_source.clone())
-            .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
-            .collect();
-        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
+        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole.clone());
         refuse_instances(mono.refused_templates(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
@@ -2692,6 +2692,7 @@ fn build_after_load<H: CompilerHost>(
         return Err(Bail);
     }
 
+    prelower_reach::before_check(&mut flat, judged_whole);
     lower::check(&mut flat, logger, logger)?;
     let prelower_reached = prelower_reach::before_lower(&mut flat);
     let marked_calls = std::mem::take(&mut flat.marked_calls);

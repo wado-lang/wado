@@ -135,7 +135,7 @@ pub(crate) fn compute(
     trait_method_impls: &IndexMap<AstId, IndexSet<AstId>>,
     scope: &LivenessScope,
 ) -> Liveness {
-    let mut graph = Graph::default();
+    let mut graph = Graph::new(references);
 
     // Which impl a call through a generic bound reaches is settled by
     // monomorphization, which this graph does not run, so a trait method
@@ -190,7 +190,7 @@ pub(crate) fn compute(
             match item {
                 Item::Function(func) => {
                     let key = func.id;
-                    graph.add_function_edges(func, references, &key);
+                    graph.hold_function(func, candidates);
                     // Any module may be compiled as an entry of its own (a
                     // script `wado run` runs), so an `export` is a root
                     // wherever it is written. The last two catch roots with no
@@ -227,7 +227,7 @@ pub(crate) fn compute(
                     // private global still reports dead without masking its
                     // callees.
                     let key = global.id;
-                    graph.add_expr_edges(&global.initializer, references, &key);
+                    graph.hold(key, candidates, [Body::Expr(&global.initializer)]);
                     if roots.offers(global.visibility) {
                         graph.seed_world(key);
                     } else {
@@ -252,15 +252,11 @@ pub(crate) fn compute(
                     // root and edge it to its field defaults — sound against
                     // dropping a reachable callee. Structs are not report
                     // candidates, so the extra live entry is harmless.
-                    let mut has_default = false;
                     let key = struct_decl.id;
-                    for field in &struct_decl.fields {
-                        if let Some(default) = &field.default {
-                            graph.add_expr_edges(default, references, &key);
-                            has_default = true;
-                        }
-                    }
-                    if has_default {
+                    let defaults =
+                        || (struct_decl.fields.iter()).filter_map(|f| f.default.as_ref());
+                    graph.hold(key, candidates, defaults().map(Body::Expr));
+                    if defaults().next().is_some() {
                         graph.seed_world(key);
                     }
                 }
@@ -275,7 +271,7 @@ pub(crate) fn compute(
                     let self_name = type_head_name(&impl_block.ty);
                     for method in &impl_block.methods {
                         let key = method.id;
-                        graph.add_function_edges(method, references, &key);
+                        graph.hold_function(method, candidates);
                         if synthesis_dispatched
                             || compiler_named.names_method(self_name, &method.name)
                         {
@@ -292,12 +288,12 @@ pub(crate) fn compute(
                     // reason: no module here knows whether it is read.
                     for constant in &impl_block.constants {
                         let key = constant.id;
-                        graph.add_expr_edges(&constant.value, references, &key);
+                        graph.hold(key, candidates, [Body::Expr(&constant.value)]);
                         graph.seed_world(key);
                     }
                 }
                 Item::Trait(trait_decl) => {
-                    seed_operations(&mut graph, &trait_decl.methods, references, Dispatch::Fact);
+                    seed_operations(&mut graph, &trait_decl.methods, candidates, Dispatch::Fact);
                     let visibility = trait_decl.visibility;
                     if roots.offers(visibility) || roots.undecided(visibility) {
                         graph.seed_offered(trait_decl.id, &default_bodies);
@@ -307,7 +303,7 @@ pub(crate) fn compute(
                     seed_operations(
                         &mut graph,
                         &interface_decl.methods,
-                        references,
+                        candidates,
                         Dispatch::MintedLater,
                     );
                 }
@@ -315,7 +311,7 @@ pub(crate) fn compute(
                     seed_operations(
                         &mut graph,
                         &resource_decl.methods,
-                        references,
+                        candidates,
                         Dispatch::MintedLater,
                     );
                 }
@@ -326,7 +322,7 @@ pub(crate) fn compute(
                     // rather than live, so genuinely dead production code is not
                     // masked by a lingering test reference.
                     let key = test.id;
-                    graph.add_block_edges(&test.body, references, &key);
+                    graph.hold(key, candidates, [Body::Block(&test.body)]);
                     graph.seed_test(key);
                 }
                 // What an offering module re-exports is offered too. Elsewhere
@@ -366,10 +362,10 @@ enum Dispatch {
 /// Add the edges of every declared method carrying a body or a parameter
 /// default, and root the two kinds no dispatch fact names: an operation, and
 /// one with a parameter default that reify materializes at the call.
-fn seed_operations(
-    graph: &mut Graph,
-    methods: &[Function],
-    references: &References<'_>,
+fn seed_operations<'a>(
+    graph: &mut Graph<'a>,
+    methods: &'a [Function],
+    reportable: bool,
     dispatch: Dispatch,
 ) {
     for method in methods {
@@ -378,7 +374,7 @@ fn seed_operations(
             continue;
         }
         let key = method.id;
-        graph.add_function_edges(method, references, &key);
+        graph.hold_function(method, reportable);
         if dispatch == Dispatch::MintedLater || has_param_default {
             graph.seed_world(key);
         }
@@ -399,10 +395,38 @@ pub(crate) struct References<'a> {
     pub(crate) dispatch: &'a IndexMap<AstId, IndexSet<AstId>>,
 }
 
+/// Source an item's node holds, whose names are its edges.
+#[derive(Clone, Copy)]
+enum Body<'a> {
+    Block(&'a Block),
+    Expr(&'a Expr),
+}
+
+/// What one item holds.
+struct Held<'a> {
+    bodies: Vec<Body<'a>>,
+    /// Whether the entry's package declares the item, and so may name a
+    /// candidate.
+    reportable: bool,
+}
+
+/// Which bodies a closure reads.
+#[derive(Clone, Copy, PartialEq)]
+enum Reads {
+    /// Every body reached.
+    All,
+    /// Those of the entry's package. Another package names nothing of this one,
+    /// and reaches it only by dispatch to a method, which is a root anyway, so
+    /// its bodies lead to no candidate.
+    Reportable,
+}
+
 /// Call graph plus the two root sets and report candidates, assembled in one
-/// walk.
-#[derive(Default)]
-struct Graph {
+/// walk. A body's edges are read off it when a closure first reaches it.
+struct Graph<'a> {
+    references: &'a References<'a>,
+    /// The bodies no closure has read yet, by the item holding them.
+    held: IndexMap<AstId, Held<'a>>,
     /// `owner -> called items`.
     edges: IndexMap<AstId, Vec<AstId>>,
     /// Production roots (world exports, `pub` / `export` / `internal` items,
@@ -422,7 +446,20 @@ struct Graph {
     test_code: IndexSet<AstId>,
 }
 
-impl Graph {
+impl<'a> Graph<'a> {
+    fn new(references: &'a References<'a>) -> Self {
+        Self {
+            references,
+            held: IndexMap::default(),
+            edges: IndexMap::default(),
+            export_seeds: Vec::new(),
+            test_seeds: Vec::new(),
+            emit_seeds: Vec::new(),
+            report_candidates: Vec::new(),
+            test_code: IndexSet::default(),
+        }
+    }
+
     fn add_candidate(&mut self, key: AstId, test_code: bool) {
         self.report_candidates.push(key);
         if test_code {
@@ -458,50 +495,52 @@ impl Graph {
         self.seed_emit(key);
     }
 
-    fn add_function_edges(&mut self, func: &Function, references: &References<'_>, owner: &AstId) {
-        if let Some(body) = &func.body {
-            self.add_block_edges(body, references, owner);
-        }
+    fn hold_function(&mut self, func: &'a Function, reportable: bool) {
         // A parameter default is materialized by reify at every call site that
         // omits the argument, so anything it references is reachable whenever
-        // the function itself is. Edge from the function (not a seed) keeps that
-        // precise: a dead function's defaults stay dead too.
-        for param in &func.params {
-            if let Some(default) = &param.default {
-                self.add_expr_edges(default, references, owner);
-            }
+        // the function itself is. Holding it in the function (not a seed) keeps
+        // that precise: a dead function's defaults stay dead too.
+        let defaults = (func.params.iter()).filter_map(|p| p.default.as_ref().map(Body::Expr));
+        let bodies = (func.body.as_ref().map(Body::Block).into_iter()).chain(defaults);
+        self.hold(func.id, reportable, bodies);
+    }
+
+    fn hold(&mut self, owner: AstId, reportable: bool, bodies: impl IntoIterator<Item = Body<'a>>) {
+        let bodies: Vec<_> = bodies.into_iter().collect();
+        if !bodies.is_empty() {
+            self.held.insert(owner, Held { bodies, reportable });
         }
     }
 
-    fn add_block_edges(&mut self, block: &Block, references: &References<'_>, owner: &AstId) {
+    /// Add an `owner -> def` edge for each node of the bodies `owner` holds
+    /// that resolves to a definition, once `reads` takes them.
+    fn read_bodies(&mut self, owner: AstId, reads: Reads) {
+        let taken = (self.held.get(&owner)).is_some_and(|h| reads == Reads::All || h.reportable);
+        if !taken {
+            return;
+        }
+        let held = self.held.swap_remove(&owner).expect("just found");
         let mut collector = IdCollector::default();
-        ast::walk_block(&mut collector, block);
-        self.link(&collector.ids, references, owner);
-    }
-
-    fn add_expr_edges(&mut self, expr: &Expr, references: &References<'_>, owner: &AstId) {
-        let mut collector = IdCollector::default();
-        ast::walk_expr(&mut collector, expr);
-        self.link(&collector.ids, references, owner);
-    }
-
-    /// For each id in the owner's body that resolves to a definition, add an
-    /// `owner -> def` edge.
-    fn link(&mut self, ids: &[AstId], references: &References<'_>, owner: &AstId) {
-        let edges = self.edges.entry(*owner).or_default();
-        for &id in ids {
-            edges.extend(references.direct.get(&id));
-            edges.extend(references.inherited.get(&id).into_iter().flatten());
-            edges.extend(references.dispatch.get(&id).into_iter().flatten());
+        for body in held.bodies {
+            match body {
+                Body::Block(block) => ast::walk_block(&mut collector, block),
+                Body::Expr(expr) => ast::walk_expr(&mut collector, expr),
+            }
+        }
+        let edges = self.edges.entry(owner).or_default();
+        for id in &collector.ids {
+            edges.extend(self.references.direct.get(id));
+            edges.extend(self.references.inherited.get(id).into_iter().flatten());
+            edges.extend(self.references.dispatch.get(id).into_iter().flatten());
         }
     }
 
     /// Run both reachability closures and classify each report candidate.
-    fn finish(self) -> Liveness {
-        let production = self.closure(&self.export_seeds);
-        let tests = self.closure(&self.test_seeds);
+    fn finish(mut self) -> Liveness {
+        let production = self.closure(self.export_seeds.clone(), Reads::Reportable);
+        let tests = self.closure(self.test_seeds.clone(), Reads::All);
 
-        let mut emit_live = self.closure(&self.emit_seeds);
+        let mut emit_live = self.closure(self.emit_seeds.clone(), Reads::All);
         for key in &tests {
             emit_live.insert(*key);
         }
@@ -528,14 +567,15 @@ impl Graph {
         }
     }
 
-    /// BFS reachability from `seeds` over the call-graph edges.
-    fn closure(&self, seeds: &[AstId]) -> IndexSet<AstId> {
+    /// What `work` reaches over the call-graph edges of the bodies `reads`
+    /// takes.
+    fn closure(&mut self, mut work: Vec<AstId>, reads: Reads) -> IndexSet<AstId> {
         let mut reached: IndexSet<AstId> = IndexSet::default();
-        let mut work: Vec<AstId> = seeds.to_vec();
         while let Some(key) = work.pop() {
             if !reached.insert(key) {
                 continue;
             }
+            self.read_bodies(key, reads);
             if let Some(targets) = self.edges.get(&key) {
                 for target in targets {
                     if !reached.contains(target) {

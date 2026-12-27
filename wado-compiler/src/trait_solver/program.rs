@@ -1534,7 +1534,7 @@ fn target_head(ty: &SolverType) -> Option<TypeDeclId> {
 /// The bounds in force where a question was asked: a generic body's `T: Tr`
 /// holds by its signature, not by any impl. Indexed by [`SolverType::Param`]
 /// and [`SolverType::Pack`], a pack's bound holding of each element.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Env {
     /// Each parameter's bounds, whole: a bound carries the arguments it writes,
     /// which decide whether it answers a question at those arguments, and what
