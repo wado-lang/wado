@@ -33,7 +33,7 @@ internal fn scaled_silu_of(body: &mut FunctionBody, x: &String, scale: &String) 
 
 /// `GatedAdd`: "output = X + round_to_T(Y * gate)", where a `gate_weight`
 /// projects `gate` to a row's own, "sigmoid(p)" of "p = sum_k(gate[..., k] *
-/// gate_weight[k])", each step rounded to `T`.
+/// gate_weight[k])", the sum rounded to `T` once.
 internal fn gated_add(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let mut gate = node.inputs[2];

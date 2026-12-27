@@ -158,13 +158,6 @@ internal fn reverse_sequence(decomposed: &mut Decomposed, body: &mut FunctionBod
     }
     decomposed.ranked(1, 1)?;
     decomposed.fitted([1, 0], [0, batch as i32], _::Equal)?;
-    let [row, step] = [
-        body.positions_along(&x, batch as i32, 2),
-        body.positions_along(&x, time as i32, 2),
-    ];
-    let length = body.followed(&lengths, &body.ints([2 - batch]));
-    let mirrored = body.binary(_::Sub, &body.binary(_::Sub, &length, &body.whole(1)), &step);
-    let read = body.node(_::Where, [body.binary(_::Less, &step, &length), mirrored, step], []);
-    body.output(body.gathered_at(&x, if batch == 0 { [row, read] } else { [read, row] }, []), &node);
+    body.output(body.reversed_within(&x, &lengths, [batch as i32, time as i32]), &node);
     return Result::Ok(());
 }

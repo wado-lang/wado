@@ -1088,6 +1088,86 @@ impl OperatorCase for FusedMatMulHardSigmoidCase {
     }
 }
 
+use GemmFloat8Graph from "../GemmFloat8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmFloat8Case {
+}
+
+impl OperatorCase for GemmFloat8Case {
+    fn oracle() -> String {
+        return #include_str("../GemmFloat8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmFloat8Graph::Model::new(GemmFloat8Graph::Params::embedded(backend));
+        return Computed::floats(GemmFloat8Graph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmFloat8Graph::Params::embedded(cpu);
+        let output = GemmFloat8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GemmFloat8HalfGraph from "../GemmFloat8Half.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmFloat8HalfCase {
+}
+
+impl OperatorCase for GemmFloat8HalfCase {
+    fn oracle() -> String {
+        return #include_str("../GemmFloat8Half.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmFloat8HalfGraph::Model::new(GemmFloat8HalfGraph::Params::embedded(backend));
+        return Computed::floats(GemmFloat8HalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmFloat8HalfGraph::Params::embedded(cpu);
+        let output = GemmFloat8HalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use FusedConvGraph from "../FusedConv.onnx"
     with {
         type: "onnx",

@@ -156,6 +156,7 @@ pub variant Operation {
     Constant(Data),
     Iota(i32),
     Convert,
+    BitCast,
     Unary(Unary),
     Binary(Binary),
     Compare(Comparison),
@@ -387,6 +388,10 @@ impl Graph for Recorder {
 
     fn convert<A: Element, B: Element, Axes>(&mut self, x: &Value<A, Axes>) -> Value<B, Axes> {
         return self.value(Operation::Convert, [x.id], B::kind(), self.extents(x.id));
+    }
+
+    fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &Value<A, Axes>) -> Value<B, Axes> {
+        return self.value(Operation::BitCast, [x.id], B::kind(), self.extents(x.id));
     }
 
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &Value<E, Axes>) -> Value<E, Axes> {
@@ -1916,7 +1921,7 @@ impl<affine G: Graph> Run<G> {
             };
         }
         let over = match &node.op {
-            _::Convert | Compare(_) | ArgMax(_) => kind_of(&self.operand(node, 0)),
+            _::Convert | _::BitCast | Compare(_) | ArgMax(_) => kind_of(&self.operand(node, 0)),
             // The first projection's scales, in the element its pools hold.
             ExpertMixture(_) => kind_of(&self.operand(node, MIXTURE_PROJECTIONS + 1)),
             _ => node.kind,
@@ -1954,6 +1959,13 @@ impl<affine G: Graph> Run<G> {
                 _::I64 => Any::I64(g.convert::<E, i64, Untyped>(&self.of::<E>(node, 0))),
                 _::I32 => Any::I32(g.convert::<E, i32, Untyped>(&self.of::<E>(node, 0))),
                 _::Bool => Any::Bool(g.convert::<E, bool, Untyped>(&self.of::<E>(node, 0))),
+            },
+            _::BitCast => match node.kind {
+                _::F32 => Any::F32(g.bit_cast::<E, f32, Untyped>(&self.of::<E>(node, 0))),
+                _::F16 => Any::F16(g.bit_cast::<E, f16, Untyped>(&self.of::<E>(node, 0))),
+                _::BF16 => Any::BF16(g.bit_cast::<E, bf16, Untyped>(&self.of::<E>(node, 0))),
+                _::I32 => Any::I32(g.bit_cast::<E, i32, Untyped>(&self.of::<E>(node, 0))),
+                _::U8 | _::I8 | _::I64 | _::Bool => unreachable(),
             },
             Reduce([fold, dims]) => E::any::<G>(g.reduce::<E, Untyped, Untyped>(&self.of::<E>(node, 0), *fold, *dims)),
             Binary(op) => E::any::<G>(g.binary::<E, Untyped>(*op, &self.of::<E>(node, 0), &self.of::<E>(node, 1))),

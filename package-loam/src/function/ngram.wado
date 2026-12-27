@@ -5,6 +5,7 @@ use { Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
+use { History, Requests } from "./packed.wado";
 use { single } from "./quantization.wado";
 
 /// `NGramRepeatBlock`: "Scores are set to `-inf` for tokens that form a repeated
@@ -207,89 +208,31 @@ internal fn ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionB
     return Result::Ok(());
 }
 
-/// What the requests of a packed tensor hold before their first tokens.
-variant History {
-    /// A row of each request's `before` elements.
-    Given(String),
-    /// One element at every place.
-    Alike(String),
-    /// The request's own first element.
-    First,
-}
-
-/// Tokens of several requests, one request after another.
-struct Packed {
-    /// Which request each is of.
-    request: String,
-    /// Where that request starts.
-    start: String,
-}
-
-impl Packed {
-    /// What `x` holds at `positions` of the packed tokens, or `history`, at most
-    /// `before` elements back, where a position is before the request's start.
-    fn read(&self, body: &mut FunctionBody, x: &String, history: &History, before: i64, positions: &String) -> String {
-        let extent = body.extent(x, 0);
-        let own = body.binary(_::Gather, x, &body.held_within(positions, &extent));
-        let earlier = match history {
-            Given(table) => {
-                let length = body.whole(before);
-                let past = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
-                body.gathered_at(table, [self.request, body.held_within(&past, &length)], []);
-            },
-            Alike(element) => *element,
-            // A request without tokens may start past the last one.
-            _::First => body.binary(_::Gather, x, &body.held_within(&self.start, &extent)),
-        };
-        return body.node(_::Where, [body.binary(_::Less, positions, &self.start), earlier, own], []);
-    }
-}
-
 /// `VarlenNGramHashMapping`, `ngram_hash_mapping` of sequences packed along one
-/// axis: "request i occupies [cumulative_sequence_length[i],
-/// cumulative_sequence_length[i + 1])". `past_segment_ids` keeps the "segment
-/// boundaries across calls".
+/// axis. `past_segment_ids` keeps the "segment boundaries across calls".
 internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
     decomposed.ranked(0, 1)?;
-    decomposed.ranked(3, 1)?;
     if decomposed.int_attr("state_update_capacity")? != 0 || node.has_operand(9) || node.has_output(3) {
         return Result::Err(`${site}: captures the states after a prefix, which is not compiled`);
     }
     if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
         return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
     }
-    // "shape of (batch_size + 1)".
-    let bounded = decomposed.extents_of(3)?[0].poly();
-    let requests = bounded.try_sub(&Poly::constant(1)).ok_or(`${site}: ${bounded} - 1 leaves i64`)?;
+    let requests = Requests::of(decomposed, body, 3)?;
     for let index of [4, 8] as List<i32> {
         if node.has_operand(index) {
             decomposed.ranked(index, 2)?;
-            decomposed.extent_is([index, 0], &requests)?;
+            decomposed.extent_is([index, 0], &requests.count)?;
         }
     }
     let hashing = Hashing::of(decomposed, body, 4)?;
     let before = hashing.before;
-    let bounds = body.cast(node.inputs[3]);
-    let [starts, ends] = [
-        body.sliced(&bounds, 0, 0, -1),
-        body.sliced(&bounds, 0, 1, i64::MAX),
-    ];
-    let column = body.ints([1]);
     let positions = body.counted_to(0, &body.unary(_::Shape, &node.inputs[0]));
-    let passed = body.binary(_::GreaterOrEqual, &body.binary(_::Unsqueeze, &positions, &column), &ends);
-    let request = body.reduced_away(_::ReduceSum, &body.cast(passed), [1]);
-    let of_tokens = Packed { request, start: body.binary(_::Gather, &starts, &request) };
-    let of_requests = Packed {
-        request: body.binary(_::Unsqueeze, &body.counted_to(0, &body.unary(_::Shape, &ends)), &column),
-        start: body.binary(_::Unsqueeze, &starts, &column),
-    };
-    let last = body.binary(
-        _::Add,
-        &body.binary(_::Unsqueeze, &ends, &column),
-        &body.counted_to(-before, &body.ints([0])),
-    );
+    let of_tokens = requests.of_tokens(body, &positions);
+    let of_requests = requests.of_requests(body);
+    let last = requests.trailing(body, before);
     let shifted = |body: &mut FunctionBody, x: &String, history: &History| {
         let mut back: List<String> = [];
         for let by of 0..=before {

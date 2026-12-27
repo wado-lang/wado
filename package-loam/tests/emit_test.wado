@@ -141,12 +141,13 @@ test "the rows share their lengths where a node combines them while another axis
     assert combining("CumSum(E, Last)") == "";
 }
 
-/// How `build` writes each node `scope` and its branches plan.
+/// How `build` writes each node `scope` and its regions plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
     let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
-    for let [then_plan, else_plan] of scope.branches.values() {
-        lowered.extend(&every_lowering(then_plan));
-        lowered.extend(&every_lowering(else_plan));
+    for let plans of scope.regions.values() {
+        for let plan of plans {
+            lowered.extend(&every_lowering(plan));
+        }
     }
     return lowered;
 }
@@ -346,4 +347,16 @@ test "decode refuses a graph with no cache" {
         emit(&graph, &checked, &RUNTIME, CHECKPOINT, Option::Some(decode)),
         "no cache",
     );
+}
+
+test "a GroupQueryAttention that names only a present builds" {
+    let built = generate(
+        `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV)
+        => (float[1, 1, 4, 8] Y) {
+        L = Constant<value_ints = [3]>()
+        T = Constant<value_ints = [4]>()
+        "", Y = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
+    }`,
+    );
+    assert built matches { Ok(_) };
 }

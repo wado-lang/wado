@@ -28,7 +28,9 @@ pub enum Attr {
     Str(String),
     Ints(Vec<i64>),
     Floats(Vec<f64>),
+    Strs(Vec<String>),
     Tensor(Box<TensorProto>),
+    Graph(Box<GraphProto>),
 }
 
 /// A node: an operator outside the default domain is named with its domain, as
@@ -128,7 +130,8 @@ fn attribute(name: &str, value: &Attr) -> AttributeProto {
         name: Some(name.to_string()),
         ..AttributeProto::default()
     };
-    // AttributeType's FLOAT = 1, INT = 2, STRING = 3, TENSOR = 4, FLOATS = 6, INTS = 7.
+    // AttributeType's FLOAT = 1, INT = 2, STRING = 3, TENSOR = 4, GRAPH = 5, FLOATS = 6,
+    // INTS = 7, STRINGS = 8.
     let kind = match value {
         Attr::Float(f) => {
             #[allow(clippy::cast_possible_truncation)]
@@ -148,6 +151,10 @@ fn attribute(name: &str, value: &Attr) -> AttributeProto {
             a.t = Some(t.as_ref().clone());
             4
         }
+        Attr::Graph(g) => {
+            a.g = Some(g.as_ref().clone());
+            5
+        }
         Attr::Floats(f) => {
             #[allow(clippy::cast_possible_truncation)]
             a.floats.extend(f.iter().map(|&v| v as f32));
@@ -156,6 +163,10 @@ fn attribute(name: &str, value: &Attr) -> AttributeProto {
         Attr::Ints(i) => {
             a.ints.clone_from(i);
             7
+        }
+        Attr::Strs(s) => {
+            a.strings.extend(s.iter().map(|s| s.as_bytes().to_vec()));
+            8
         }
     };
     a.r#type = Some(kind);
@@ -191,8 +202,21 @@ pub struct Graph<'a> {
     pub outputs: Vec<ValueInfoProto>,
 }
 
+#[must_use]
+pub fn graph_proto(graph: Graph) -> GraphProto {
+    GraphProto {
+        node: graph.nodes.iter().map(node_proto).collect(),
+        name: Some(graph.name.to_string()),
+        initializer: graph.initializers,
+        input: graph.inputs,
+        output: graph.outputs,
+        ..GraphProto::default()
+    }
+}
+
 /// The model of IR version 8 over `graph`, importing `opset` of the default
 /// domain and each of `domains` at its version.
+#[must_use]
 pub fn model_proto(graph: Graph, opset: i64, domains: &[(&str, i64)]) -> Vec<u8> {
     let mut opset_import = vec![OperatorSetIdProto {
         domain: None,
@@ -205,14 +229,7 @@ pub fn model_proto(graph: Graph, opset: i64, domains: &[(&str, i64)]) -> Vec<u8>
     ModelProto {
         ir_version: Some(8),
         opset_import,
-        graph: Some(GraphProto {
-            node: graph.nodes.iter().map(node_proto).collect(),
-            name: Some(graph.name.to_string()),
-            initializer: graph.initializers,
-            input: graph.inputs,
-            output: graph.outputs,
-            ..GraphProto::default()
-        }),
+        graph: Some(graph_proto(graph)),
         ..ModelProto::default()
     }
     .encode_to_vec()

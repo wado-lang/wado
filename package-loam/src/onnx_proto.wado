@@ -317,7 +317,7 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
         },
         Some(onnx::AttributeProtoAttributeType::Graph) => {
             if let Some(g) = &a.g {
-                // A branch's own initializers stop the build, so none is external.
+                // An external weight of its own stays in its file.
                 let graph = read_graph(g, &HashMap::<String, ByteList>::new())?;
                 return Result::Ok(Attr { name, values, is_list, graph: Option::Some(graph) });
             }

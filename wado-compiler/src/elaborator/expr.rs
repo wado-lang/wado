@@ -2341,23 +2341,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.read_through(through_shared, read);
         }
 
-        // For newtypes, the base type also answers the trait impl lookup
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-
         if self.tysys.has_struct_head(base_type_id) {
-            // Only a key synthesis cannot type (a compound literal, whose type
-            // the impl supplies) falls back to pre-selecting an impl for its
-            // expected type.
             let key_class = key_class.get_or_init(|| self.synthesize_arg_class(&index.index, ctx));
-            let expected_key = self
-                .index_key_type_at(expr_type, key_class, KeyedAccess::Read, index.index.span())
-                .or_else(|| {
-                    self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                        s.find_index_trait_impl(t, None)
-                    })
-                    .and_then(|(i, _)| i.index_type)
-                });
-            let index_type = self.resolve_expr(&index.index, ctx, expected_key);
+            let index_type =
+                self.resolve_index_key(expr_type, &index.index, key_class, KeyedAccess::Read, ctx);
             if index_type == TypeTable::ERROR {
                 return TypeTable::ERROR;
             }
@@ -2479,26 +2466,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         info.output_type
     }
 
-    /// The key type of the `Index` impl dispatching `index_expr`'s receiver, or
-    /// `None` when there is none. Lets a compound assign resolve a hoisted
-    /// subscript against its key type before the target is walked.
-    pub(super) fn compound_index_key_type(
+    /// Resolve the subscript a compound assign hoists out of `index_expr`,
+    /// before the target is walked.
+    pub(super) fn resolve_hoisted_index_key(
         &mut self,
         index_expr: &ast::IndexExpr,
         ctx: &mut FunctionContext,
-    ) -> Option<TypeId> {
+    ) -> TypeId {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
         let read = self
             .tysys
             .index_subject(recv_type, IndexAccess::Read.routes());
         if !self.tysys.has_struct_head(read) {
-            return None;
+            return self.resolve_expr(&index_expr.index, ctx, None);
         }
-        let read_lookup = self.tysys.newtype_base_lookup(read);
-        self.index_lookup_or_newtype_base(read, read_lookup, |s, t| {
-            s.find_index_trait_impl(t, None)
-        })
-        .and_then(|(i, _)| i.index_type)
+        let key_class = self.synthesize_arg_class(&index_expr.index, ctx);
+        self.resolve_index_key(read, &index_expr.index, &key_class, KeyedAccess::Read, ctx)
     }
 
     /// Resolve an if expression
