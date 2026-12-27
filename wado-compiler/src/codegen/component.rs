@@ -295,7 +295,7 @@ pub fn build_component(
     // Collect available WASI functions
     let mut available_wasi_funcs: IndexSet<String> = IndexSet::default();
     for interface in project.cm_interface_registry.interfaces() {
-        for func in &interface.functions {
+        for func in interface.functions {
             let local_name = func.local_alias_name();
             if ctx.has_core_func(&local_name) {
                 available_wasi_funcs.insert(local_name);
@@ -1881,10 +1881,10 @@ fn generate_cm_imports(
     project: &NirPackage,
     import_plan: &[ImportEntry],
 ) {
-    let interfaces: IndexMap<String, CmInterfaceInfo> = project
+    let interfaces: IndexMap<&str, CmInterfaceInfo> = project
         .cm_interface_registry
         .interfaces()
-        .map(|interface| (interface.path.clone(), interface))
+        .map(|interface| (interface.path, interface))
         .collect();
     let interface = |fq: &str| {
         interfaces
@@ -2026,8 +2026,8 @@ fn import_function_interface(
     let mut needed_resources = registry.resources_in_signatures(&cm_functions);
     needed_resources.extend(
         registry
-            .resources_for_interface(&interface_info.path)
-            .map(|(wado_name, _)| (interface_info.path.clone(), wado_name.to_string())),
+            .resources_for_interface(interface_info.path)
+            .map(|(wado_name, _)| (interface_info.path.to_string(), wado_name.to_string())),
     );
 
     let mut type_gen = import_type_gen(&interface_info.path, project, ctx);
@@ -2284,7 +2284,7 @@ fn import_resource_defining_interface(
     interface: &CmInterfaceInfo,
     provides: &IndexSet<String>,
 ) {
-    let types_fq = interface.path.as_str();
+    let types_fq = interface.path;
     let pkg = fq_name_package(types_fq).to_string();
 
     let http_resources: Vec<(String, String)> = project
@@ -2870,7 +2870,7 @@ fn lower_wasi_functions(
     }
 
     for interface_info in project.cm_interface_registry.interfaces() {
-        for func in &interface_info.functions {
+        for func in interface_info.functions {
             let local_name = func.local_alias_name();
 
             if !ctx.has_comp_func(&local_name) {

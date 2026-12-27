@@ -140,10 +140,8 @@ fn dispatched_traits(
     let defs = resolutions.defs();
     let mut implemented: IndexMap<DefId, Option<DefId>> = IndexMap::default();
     let mut out: IndexMap<ModuleSource, IndexSet<DefId>> = IndexMap::default();
-    for (site, target) in sem.iter_references() {
-        let Some(module) = sem.module_of_id(site).filter(|m| reported.contains(*m)) else {
-            continue;
-        };
+    for (site, target) in sem.iter_references_in(reported) {
+        let module = (sem.module_of_id(site)).expect("a reported module wrote the site");
         let Some(method) = defs.of_ast_id(target) else {
             continue;
         };

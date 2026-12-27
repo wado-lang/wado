@@ -542,7 +542,7 @@ impl NirPackage {
     pub fn nested_dependencies(&self) -> Vec<NestedDependency<'_>> {
         let answered = self.component_plan.answered_interfaces();
         let registry = &self.cm_interface_registry;
-        let used_interfaces: IndexSet<String> = registry
+        let used_interfaces: IndexSet<&str> = registry
             .interfaces()
             .filter(|interface| {
                 interface
@@ -558,7 +558,7 @@ impl NirPackage {
                 let used = asset
                     .component_interfaces
                     .iter()
-                    .find(|exported| used_interfaces.contains(&exported.import))?;
+                    .find(|exported| used_interfaces.contains(exported.import.as_str()))?;
                 let provides: Vec<(&str, &str)> = asset
                     .component_interfaces
                     .iter()

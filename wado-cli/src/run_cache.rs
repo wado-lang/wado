@@ -14,6 +14,8 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+#[cfg(not(feature = "dist"))]
+use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 use std::{fs, io};
 
@@ -305,15 +307,17 @@ struct Stamp {
     diverged: bool,
 }
 
+/// By path and the prefix read of it, `None` being the whole file: a file read
+/// both ways is two reads, neither of which says what the other saw.
+type Stamps = IndexMap<(PathBuf, Option<u64>), Stamp>;
+
 /// The source files a run read, with what they contained at first read.
 /// [`Self::changed`] answers "did anything move under us" by content, not
 /// timestamp: a save rewriting identical bytes, and the run rewriting its own
 /// deterministic output, are not changes.
 #[derive(Default)]
 pub struct SourceWatch {
-    /// By path and the prefix read of it, `None` being the whole file: a file
-    /// read both ways is two reads, neither of which says what the other saw.
-    seen: Mutex<IndexMap<(PathBuf, Option<u64>), Stamp>>,
+    seen: Mutex<Stamps>,
     /// Kiln output directories, whose files this run produces rather than
     /// reads. Applied at [`Self::changed`], not at [`Self::observe`]: the file
     /// declaring a directory may compile after one that read its output.
@@ -350,18 +354,25 @@ impl SourceWatch {
     /// Record the stdlib this process compiles against. A dev build takes it
     /// from disk once and pins it, so an edit afterwards leaves the run
     /// describing a tree that is no longer there — the same report every other
-    /// source gets.
+    /// source gets. The pinned text is hashed once per process, since every
+    /// host makes a run of its own.
     #[cfg(not(feature = "dist"))]
     fn observe_dev_stdlib(&self) {
         use wado_compiler::stdlib::{DEV_STDLIB_ROOT, installed_dev_stdlib};
 
-        // A run may be built before any host is, and there is nothing to
-        // observe until the stdlib is installed.
-        wado_lsp::host::install_dev_stdlib();
-        let root = Path::new(DEV_STDLIB_ROOT);
-        for (file, source) in installed_dev_stdlib() {
-            self.observe(&root.join(file), None, source.as_bytes());
-        }
+        static STAMPS: OnceLock<Stamps> = OnceLock::new();
+        let stamps = STAMPS.get_or_init(|| {
+            // A run may be built before any host is, and there is nothing to
+            // observe until the stdlib is installed.
+            wado_lsp::host::install_dev_stdlib();
+            let root = Path::new(DEV_STDLIB_ROOT);
+            let watch = Self::default();
+            for (file, source) in installed_dev_stdlib() {
+                watch.observe(&root.join(file), None, source.as_bytes());
+            }
+            std::mem::take(&mut *lock(&watch.seen))
+        });
+        lock(&self.seen).extend(stamps.clone());
     }
 
     /// A `dist` build embeds the stdlib, so no file backs it.

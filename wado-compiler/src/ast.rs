@@ -191,6 +191,23 @@ impl DerefMut for Items {
     }
 }
 
+impl Items {
+    /// Write out each bare pack an `impl` header holds. Items with none stay
+    /// the shared parse.
+    pub(crate) fn spell_out_bare_packs(&mut self) {
+        let bare: Vec<usize> = (self.iter().enumerate())
+            .filter(|(_, item)| matches!(item, Item::Impl(block) if block.has_bare_pack()))
+            .map(|(at, _)| at)
+            .collect();
+        for at in bare {
+            let Item::Impl(block) = &mut self[at] else {
+                unreachable!("collected above")
+            };
+            block.spell_out_bare_packs();
+        }
+    }
+}
+
 impl From<Vec<Item>> for Items {
     fn from(items: Vec<Item>) -> Self {
         Self(Arc::new(items))
@@ -5865,17 +5882,23 @@ pub struct ImplBlock {
 }
 
 impl ImplBlock {
+    fn names_pack(&self, named: &NamedType) -> bool {
+        (self.type_params.iter()).any(|param| param.is_pack && param.name == named.name)
+    }
+
+    /// Whether [`Self::spell_out_bare_packs`] has anything to write.
+    fn has_bare_pack(&self) -> bool {
+        self.type_params.iter().any(|param| param.is_pack)
+            && (std::iter::once(&self.ty).chain(&self.trait_type))
+                .any(|ty| ty.any(&mut |ty| matches!(ty, Type::Named(n) if self.names_pack(n))))
+    }
+
     /// Write each bare pack of the header as the tuple it names, `Box<T>`
     /// under `impl<..T>` as `Box<[..T]>`, so no reader of the header takes the
     /// name for a scalar parameter's.
-    pub(crate) fn spell_out_bare_packs(&mut self) {
-        if !self.type_params.iter().any(|param| param.is_pack) {
-            return;
-        }
+    fn spell_out_bare_packs(&mut self) {
         let whole_list = |named: &NamedType| {
-            (self.type_params.iter())
-                .any(|param| param.is_pack && param.name == named.name)
-                .then(|| Type::Tuple(vec![Type::TypePackSpread(named.clone())]))
+            (self.names_pack(named)).then(|| Type::Tuple(vec![Type::TypePackSpread(named.clone())]))
         };
         let target = self.ty.substituted(&whole_list);
         let trait_type = (self.trait_type.as_ref()).map(|ty| ty.substituted(&whole_list));

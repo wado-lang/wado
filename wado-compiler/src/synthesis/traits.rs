@@ -988,7 +988,8 @@ fn generate_struct_default_slot_fn(
         span,
     }];
     let frame = LocalFrame::from(locals_from_params(&params));
-    let items = type_table.borrow().compiler_items().clone();
+    let tt = type_table.borrow();
+    let items = tt.compiler_items();
     let elements = fields
         .iter()
         .zip(slot_types)
@@ -1008,16 +1009,16 @@ fn generate_struct_default_slot_fn(
                         arms: vec![
                             arm(
                                 TirPattern::Literal(TirLiteralPattern::I128(i128::from(f.index))),
-                                option_some(value, slot_type, &items),
+                                option_some(value, slot_type, items),
                             ),
-                            arm(TirPattern::Wildcard, common::option_none(slot_type, &items)),
+                            arm(TirPattern::Wildcard, common::option_none(slot_type, items)),
                         ],
                     },
                     slot_type,
                     span,
                 )
             }
-            None => common::option_none(slot_type, &items),
+            None => common::option_none(slot_type, items),
         })
         .collect();
 
@@ -1057,10 +1058,11 @@ fn generate_struct_empty_slots_fn(
 ) -> TirFunction {
     let method_info = trait_method_info(receiver, reflect_trait_name, &env.empty_slots_method);
     let qualified_name = method_info.to_mangled_name();
-    let items = type_table.borrow().compiler_items().clone();
+    let tt = type_table.borrow();
+    let items = tt.compiler_items();
     let elements = slot_types
         .iter()
-        .map(|&slot_type| common::option_none(slot_type, &items))
+        .map(|&slot_type| common::option_none(slot_type, items))
         .collect();
 
     let body = TirBlock::new(

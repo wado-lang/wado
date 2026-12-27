@@ -112,12 +112,10 @@ pub fn resolve_import_plan(
                 .functions
                 .iter()
                 .any(|func| project.emits_cm_function(func));
-            if has_used_function
-                || export_referenced_interfaces.contains(interface_info.path.as_str())
-            {
+            if has_used_function || export_referenced_interfaces.contains(interface_info.path) {
                 push(
                     &mut entries,
-                    interface_info.path,
+                    interface_info.path.to_string(),
                     ImportKind::ResourceDefiningInterface,
                 );
             }
@@ -143,7 +141,7 @@ pub fn resolve_import_plan(
         } else {
             ImportKind::FunctionInterface
         };
-        push(&mut entries, interface_info.path.clone(), kind);
+        push(&mut entries, interface_info.path.to_string(), kind);
         needed_resources.extend(here);
     }
 
@@ -198,7 +196,7 @@ pub fn resolve_import_plan(
         // by FQ); only a pure getter is newly pushed here.
         push(
             &mut entries,
-            interface_info.path.clone(),
+            interface_info.path.to_string(),
             ImportKind::ResourceGetter,
         );
         if resource.source != interface_info.path {
