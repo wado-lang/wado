@@ -690,22 +690,26 @@ fn needs_value_copy(type_id: TypeId, type_table: &TypeTable) -> bool {
 /// leaves open whether two places are one. An inlined `fn f(xs: Array<T>)`
 /// reading `&xs` leaves that shape (`core:simd`'s `lane(&lanes, k)`).
 ///
-/// Both must be declared immutable as well. A `&mut xs[i]` on a list of
-/// variants lowers to a shared read whose payload the caller then writes
-/// (`mut_ref_variant_element`), so a `mut` binding is written where no write
-/// to it shows.
+/// Both must be declared immutable as well, unless they hold a struct, a tuple
+/// or an array. A `&mut xs[i]` on a list of variants lowers to a shared read
+/// whose payload the caller then writes (`mut_ref_variant_element`), so a `mut`
+/// binding of one is written where no write to it shows.
 fn names_one_value(
     binding: &CopyBinding,
     target_usage: &LocalUsage,
     usage: &IndexMap<u32, LocalUsage>,
+    type_table: &TypeTable,
     locals: &[NirLocal],
 ) -> bool {
     let CopySource::Local { index, .. } = &binding.source else {
         return false;
     };
+    let writes_show = matches!(
+        type_table.get(binding.type_id),
+        ResolvedType::Struct { .. } | ResolvedType::Tuple(_) | ResolvedType::BuiltinArray(_)
+    );
     let declared_immutable = |local: u32| !locals[local as usize].is_mut;
-    declared_immutable(binding.target_local)
-        && declared_immutable(*index)
+    (writes_show || declared_immutable(binding.target_local) && declared_immutable(*index))
         && target_usage.never_written()
         && usage.get(index).is_none_or(LocalUsage::never_written)
 }
@@ -734,7 +738,9 @@ fn can_propagate_copy(
     if target_usage.has_field_mutation && needs_value_copy(binding.type_id, type_table) {
         return false;
     }
-    if target_usage.address_taken && !names_one_value(binding, target_usage, usage, locals) {
+    if target_usage.address_taken
+        && !names_one_value(binding, target_usage, usage, type_table, locals)
+    {
         return false;
     }
 

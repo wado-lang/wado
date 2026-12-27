@@ -76,9 +76,9 @@ test "lower simple rule with single TokenRef" {
 
     let [lowered, an] = lower_keeping_kinds(&g);
     assert lowered.parser_rules.len() == 1;
-    let rule = &lowered.parser_rules[0];
+    let rule = lowered.parser_rules[0];
 
-    if let Simple(s) = rule {
+    if let Simple(s) = &rule {
         assert s.header.name == "value";
         assert s.header.type_name == "ValueNode";
         assert s.body.alt_index == 0;
@@ -302,7 +302,7 @@ test "lower multi-alt rule with disjoint first sets decides token-led" {
         assert m.alts[2].case_name == "Alt2";
         assert m.alts[2].struct_name == "ExprAlt2";
 
-        let d = &m.decision;
+        let d = m.decision;
         assert !d.has_overlaps();
         assert d.non_lr_indices == [0, 1, 2] as List<i32>;
         assert first_names(&an, &d.classes[0])[0] == "TokenKind::INT";
@@ -621,7 +621,7 @@ test "lower token-only Group produces TokenOnly shape with single field" {
             assert go.alts[0].ops.len() == 1;
             assert go.alts[1].ops.len() == 1;
             // Each alt is selected by its single token kind.
-            let classes = &go.scan_group.alt_classes;
+            let classes = go.scan_group.alt_classes;
             assert classes.len() == 2;
             assert first_names(&an, &classes[0]) == ["TokenKind::K_INSERT"];
             assert first_names(&an, &classes[1]) == ["TokenKind::K_REPLACE"];
@@ -774,7 +774,7 @@ test "lower SimpleCst Group with single-RuleRef alts produces SimpleCst shape" {
                 panic("expected RuleCall for first alt");
             }
             // Each alt is selected by its rule's first set.
-            let classes = &go.scan_group.alt_classes;
+            let classes = go.scan_group.alt_classes;
             assert classes.len() == 2;
             assert first_names(&an, &classes[0])[0] == "TokenKind::ID";
             assert first_names(&an, &classes[1])[0] == "TokenKind::INT";
@@ -891,7 +891,7 @@ test "lower General Group with disjoint multi-shape alts produces General shape"
             assert go.alts[1].case_name == "Alt1";
             assert go.alts[1].ops.len() == 2;
             // Each alt is selected by its own first set.
-            let classes = &go.scan_group.alt_classes;
+            let classes = go.scan_group.alt_classes;
             assert classes.len() == 2;
             assert first_names(&an, &classes[0])[0] == "TokenKind::ID";
             assert first_names(&an, &classes[1])[0] == "TokenKind::INT";
@@ -1667,7 +1667,7 @@ test "lower SingleAlt Group body enumerates list-label inner as List field" {
         if let Repeat(rep) = &s.body.ops[1] {
             if let Group(go) = &rep.body {
                 if let SingleAlt(_) = &go.shape {
-                    let inner_ops = &go.alts[0].ops;
+                    let inner_ops = go.alts[0].ops;
                     assert inner_ops.len() == 2, "expected 2 inner ops";
                     // ops[1] must be Op::ListLabel for `b+=ID`.
                     if let ListLabel(ll) = &inner_ops[1] {
@@ -1681,7 +1681,7 @@ test "lower SingleAlt Group body enumerates list-label inner as List field" {
                     } else {
                         panic(`ops[1] is some other variant; ListLabel expected`);
                     }
-                    let inner_fields = &go.alts[0].fields;
+                    let inner_fields = go.alts[0].fields;
                     assert inner_fields.len() == 2, "expected 2 inner fields";
                     assert inner_fields[0].type_str == "i32";
                     assert inner_fields[1].name == "b";
@@ -1728,7 +1728,7 @@ test "lower SingleAlt Group body enumerates inner FieldDecls without span" {
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Group(go) = &s.body.ops[0] {
             if let SingleAlt(_) = &go.shape {
-                let inner_fields = &go.alts[0].fields;
+                let inner_fields = go.alts[0].fields;
                 assert inner_fields.len() == 3, "expected 3 inner fields";
                 assert inner_fields[0].name == "id";
                 assert inner_fields[0].type_str == "i32";
@@ -1738,7 +1738,7 @@ test "lower SingleAlt Group body enumerates inner FieldDecls without span" {
                 assert inner_fields[2].type_str == "i32";
                 // None of them is the Span sentinel — the outer rule
                 // struct already carries the span.
-                for let f of inner_fields {
+                for let f of &inner_fields {
                     if let _::Span = &f.kind {
                         panic(`SingleAlt inner field '${f.name}' must not be Span`);
                     }
@@ -1797,12 +1797,12 @@ test "lower General Group inner alts enumerate per-alt FieldDecls without span" 
             if let General(_) = &go.shape {
                 assert go.alts.len() == 2;
                 // Alt 0: single RuleRef `stmt` → `stmt` field.
-                let alt0_fields = &go.alts[0].fields;
+                let alt0_fields = go.alts[0].fields;
                 assert alt0_fields.len() == 1, "alt 0 expected 1 field";
                 assert alt0_fields[0].name == "stmt";
                 assert alt0_fields[0].type_str == "StmtNode";
                 // Alt 1: literal `'go'` + `expr` → two fields.
-                let alt1_fields = &go.alts[1].fields;
+                let alt1_fields = go.alts[1].fields;
                 assert alt1_fields.len() == 2, "alt 1 expected 2 fields";
                 assert alt1_fields[0].name == "lit_go";
                 assert alt1_fields[0].type_str == "i32";
@@ -2263,7 +2263,7 @@ fn first_tournament(node: &RulePrediction) -> List<i32> {
         Dispatch(d) => if !d.fallback.is_empty() {
             d.fallback;
         } else {
-            d.branches.iter_ref().map(|b| first_tournament(&b.child)).find(&|t| !t.is_empty()).unwrap_or([]);
+            d.branches.into_iter().map(|b| first_tournament(&b.child)).find(&|t| !t.is_empty()).unwrap_or([]);
         },
     };
 }
@@ -2329,7 +2329,7 @@ test "lower warns once where a scan tournament decides" {
     // duplicate it.
     let lowered = lowered_under("grammar T; r : ID INT STRING | ID INT ;", PredictionMode::Longest);
     assert lowered.diagnostics.len() == 1;
-    let d = &lowered.diagnostics[0];
+    let d = lowered.diagnostics[0];
     // The owner names the rule structurally, so tooling matches by equality.
     assert d.owner == DiagnosticOwner::rule_dispatch("r");
     if let _::OverlapTournament = &d.kind {
@@ -2982,15 +2982,15 @@ test "a prefix alt's scan operand climbs from the parse operand's precedence" {
     let mut g = parse("grammar S;\ne : e '*' e | '-' e | e '+' e | INT ;\nINT : [0-9]+ ;\n").unwrap();
     assign_atn_call_sites(&mut g);
     let lowered = lower(&g);
-    let LeftRecursive(l) = &lowered.parser_rules[0] else {
+    let LeftRecursive(l) = lowered.parser_rules[0] else {
         panic("rule e should lower to LeftRecursive");
     };
-    let prefix = &l.atom.alts[0];
+    let prefix = l.atom.alts[0];
     assert prefix.prefix_self_ref_min_prec == 2;
-    let RuleCall(parse_rc) = &prefix.ops[1] else {
+    let RuleCall(parse_rc) = prefix.ops[1] else {
         panic("parse operand should be a RuleCall");
     };
-    let RuleCall(scan_rc) = &l.atom.scan_alts[0].elements[1] else {
+    let RuleCall(scan_rc) = l.atom.scan_alts[0].elements[1] else {
         panic("scan operand should be a RuleCall");
     };
     assert parse_rc.min_prec_arg == Option::Some(2);
@@ -3174,7 +3174,7 @@ test "gen_lexer: an ASCII class reads one byte, any other class decodes a char" 
     let out = lexer_source("lexer grammar L; A : [a-z] ; B : [é] ; C : ~[a] ;");
     assert out.contains("if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }\n    pos += 1;");
     assert out.contains(
-        "if !(char_at(src, pos) matches { 'é' }) { return -1; }\n    pos = src.ceil_char_boundary(pos + 1);",
+        "if !(char_at(&src, pos) matches { 'é' }) { return -1; }\n    pos = src.ceil_char_boundary(pos + 1);",
     );
     assert out.contains(
         "if (vouched src.byte_at(pos) matches { b'a' }) { return -1; }\n    pos = src.ceil_char_boundary(pos + 1);",
@@ -3185,7 +3185,7 @@ test "gen_lexer: a large class is one shared function, however many sites test i
     let set = "[a\\u00e0b\\u00e1c\\u00e2d\\u00e3e\\u00e4f\\u00e5g\\u00e6h\\u00e7i\\u00e8]";
     let out = lexer_source(`lexer grammar L; A : ${set} '1' ; B : ${set} '2' ; C : ${set}+ ;`);
     assert count_occurrences(&out, "fn in_char_set_0(c: char) -> bool {") == 1;
-    assert count_occurrences(&out, "in_char_set_0(char_at(src, pos))") == 4;
+    assert count_occurrences(&out, "in_char_set_0(char_at(&src, pos))") == 4;
     assert !out.contains("in_char_set_1");
 }
 
@@ -4350,7 +4350,7 @@ fn adaptive_predict(sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, star
 /// Decision number of parser rule `rule`'s top-level alternation block.
 fn rule_block_decision(atn: &Atn, rule: i32) -> i32 {
     for let mut d = 0; d < atn.decision_state.len(); d += 1 {
-        let s = &atn.states[atn.decision_state[d]];
+        let s = atn.states[atn.decision_state[d]];
         if s.kind == ATN_BLOCK_START && s.rule == rule {
             return d;
         }
@@ -4362,7 +4362,7 @@ fn rule_block_decision(atn: &Atn, rule: i32) -> i32 {
 /// straight to a BlockEnd (i.e. an EBNF repeat, not an N-way rule body).
 fn optional_decision(atn: &Atn) -> i32 {
     for let mut d = 0; d < atn.decision_state.len(); d += 1 {
-        let s = &atn.states[atn.decision_state[d]];
+        let s = atn.states[atn.decision_state[d]];
         if s.kind != ATN_BLOCK_START {
             continue;
         }
@@ -4377,14 +4377,14 @@ fn optional_decision(atn: &Atn) -> i32 {
 
 /// Kind of the state reached by `chosen`'s edge out of decision `d`.
 fn alt_target_kind(atn: &Atn, d: i32, chosen: i32) -> i32 {
-    let s = &atn.states[atn.decision_state[d]];
+    let s = atn.states[atn.decision_state[d]];
     return atn.states[s.transitions[chosen].target].kind;
 }
 
 /// Decision number of rule `rule`'s `STAR_LOOP_ENTRY` (the LR loop entry).
 fn loop_entry_decision(atn: &Atn, rule: i32) -> i32 {
     for let mut d = 0; d < atn.decision_state.len(); d += 1 {
-        let s = &atn.states[atn.decision_state[d]];
+        let s = atn.states[atn.decision_state[d]];
         if s.kind == ATN_STAR_LOOP_ENTRY && s.rule == rule {
             return d;
         }
@@ -4418,7 +4418,7 @@ fn kinds_named(g: &Grammar, names: List<String>) -> Array<TokenKind> {
 /// The kind `TOKEN_NAMES` shows as `name`, as `kinds_named` reads it.
 fn named_kind<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
     for let mut i = 0; i < tk.table.kinds.len(); i += 1 {
-        let kind = &tk.table.kinds[i];
+        let kind = tk.table.kinds[i];
         if name.eq_str(&kind.name) || name.eq_str(&kind.display) {
             return i as TokenKind;
         }
@@ -4553,6 +4553,37 @@ test "predict drops an alternative whose predicate fails from the viable ones" {
     assert pick([]) == 0;
     assert pick([bracket]) == 0;
     assert pick([left_edge_pred_id(&g, 0, 0)]) == -1;
+}
+
+global NESTED_PARSE_G4: String = "
+grammar T;
+s : {p0}? x C | x C | x D ;
+x : '(' x ')' | I ;
+C : 'c' ;
+D : 'd' ;
+I : 'i' ;
+";
+
+// The prediction reads its input again once a predicate has answered false.
+
+test "a predicate that parses another input leaves the prediction its own" {
+    let mut g = parse(NESTED_PARSE_G4).unwrap();
+    assign_action_ids(&mut g);
+    let atn = build_atn(&g);
+    let sim = decode(&atn);
+    let d = rule_block_decision(&atn, 0);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    let outer = kinds_named(&g, ["'('", "'('", "I", "')'", "')'", "C"]);
+    let inner = kinds_named(&g, ["'('", "'('", "'('", "I", "')'", "')'", "')'", "D"]);
+    let mut asked = 0;
+    let met = [left_edge_pred_id(&g, 0, 0)] as List<i32>;
+    let chosen = AtnPredictor::new().predict(-1, &sim, d, &outer, 0, eof, 0, &met, &[], &mut |_| {
+        asked += 1;
+        assert atn_predict_once(&sim, d, &mut AtnPredictor::new(), &inner, 0, eof) == 2;
+        return false;
+    });
+    assert asked == 1;
+    assert chosen == 1;
 }
 
 global COVER_G4: String = "grammar C;
@@ -4720,7 +4751,7 @@ test "full-context: inner ifStatement ?? skips the else (binds to outer)" {
     let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     // Inner ifStatement reached via
     // start >(cs0) statement >(cs1) ifStatement >(cs2) statement >(cs1) ifStatement.
     let stack: List<i32> = [-1, csr[0], csr[1], csr[2], csr[1]];
@@ -4735,7 +4766,7 @@ test "full-context: outer ifStatement ?? consumes the else" {
     let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     // Outermost ifStatement: start >(cs0) statement >(cs1) ifStatement.
     let stack: List<i32> = [-1, csr[0], csr[1]];
     let chosen = atn_predict_with_stack(&sim, d, &stack, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
@@ -4752,7 +4783,7 @@ test "a recorded verdict is keyed by the caller stack" {
     let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     let kinds = kinds_named(&g, ["'else'", "'x'"]);
     let mut state = AtnPredictor::new();
     state.stack = [-1, csr[0], csr[1], csr[2], csr[1]];
@@ -4783,7 +4814,7 @@ test "caller stacks that differ below the frames read share their states" {
     let atn = build_atn(&g);
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 1);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     // `a` on `ID ( )` settles inside `a`, reading no caller.
     let kinds = kinds_named(&g, ["ID", "'('", "')'"]);
     let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
@@ -4814,7 +4845,7 @@ test "a prediction that needs a hidden caller reads the whole stack and says so"
     let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     let kinds = kinds_named(&g, ["'else'", "'x'"]);
     let mut state = AtnPredictor::new();
     state.stack = [-1, csr[0], csr[1], csr[2], csr[1]];
@@ -4864,7 +4895,7 @@ test "a cached prediction answers only its own caller stack" {
     let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 2);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     let kinds = ([
         kind_of(&tk, "TokenKind::A"),
         kind_of(&tk, "TokenKind::B"),
@@ -5687,7 +5718,7 @@ A : 'a' { System.out.println(${*body}); } ;
         let msgs = stage_lexer_bodies(&mut g, &lang, &NO_MEMBERS);
         assert msgs.is_empty();
         let staged = g.lexer_rules[0].body[0].actions[0].source.text;
-        assert staged.contains("span_text(src, start, pos)");
+        assert staged.contains("span_text(&src, start, pos)");
     }
 
     // And in a parser body both are the rule's own consumed span.
@@ -5835,7 +5866,7 @@ test "java attribute types map to Wado; one outside the subset passes through" {
 r[int a] returns [boolean ok, List<String> xs] locals [long n] : ID ;
 ").unwrap();
     translate_attr_types(&mut g);
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.args[0].type_text == "i32" && r.returns_decls[0].type_text == "bool";
     assert r.returns_decls[1].type_text == "List<String>" && r.locals_decls[0].type_text == "i64";
 }
@@ -5948,7 +5979,7 @@ test "java action: an increment of anything but a variable or field is refused" 
 test "java members: a field without an initializer takes its type's default" {
     let lang = ActionLanguage::Java;
     let m = translate_members(&lang, "int n; boolean b; long l;", "T").unwrap();
-    let inits: List<String> = m.fields.iter_ref().map(|f: &MemberField| f.init).collect();
+    let inits: List<String> = m.fields.into_iter().map(|f: MemberField| f.init).collect();
     assert inits == ["0", "false", "0"];
 }
 
@@ -5973,7 +6004,7 @@ test "java members: a deque field is reached only as a stack" {
         assert translate_members(&lang, &body, "T") matches { Err(_) }, body;
     }
     let m = translate_members(&lang, `${decl} void add(int v) { xs.push(v); } int top() { return xs.peek(); }`, "T").unwrap();
-    let mutates: List<bool> = m.methods.iter_ref().map(|f: &MemberMethod| f.mutates).collect();
+    let mutates: List<bool> = m.methods.into_iter().map(|f: MemberMethod| f.mutates).collect();
     assert mutates == [true, false];
 }
 
@@ -6237,7 +6268,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored
                     return -1;
                 }
                 let t = tokens[at];
-                if let Some(g) = edges.iter_ref().find(&|e| e.group && e.tokens.contains(&t)) {
+                if let Some(g) = edges.into_iter().find(&|e| e.group && e.tokens.contains(&t)) {
                     let mut open = 0;
                     let mut i = at;
                     while i < tokens.len() {
@@ -6258,7 +6289,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored
                     at = i + 1;
                     continue;
                 }
-                let Some(e) = edges.iter_ref().find(&|e| !e.group && e.tokens.contains(&t)) else {
+                let Some(e) = edges.into_iter().find(&|e| !e.group && e.tokens.contains(&t)) else {
                     return -1;
                 };
                 node = e.to;

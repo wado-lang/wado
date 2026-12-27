@@ -117,7 +117,7 @@ test "stage_a_parse: ParserErrors/ContextListGetters" {
     let input = "abab";
     let result = t_ContextListGetters::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -155,7 +155,7 @@ test "stage_a_parse: ParserErrors/DuplicatedLeftRecursiveCall_1" {
     let input = "x";
     let result = t_DuplicatedLeftRecursiveCall_1::parse_start(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -169,7 +169,7 @@ test "stage_a_parse: ParserErrors/DuplicatedLeftRecursiveCall_2" {
     let input = "xx";
     let result = t_DuplicatedLeftRecursiveCall_1::parse_start(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -183,7 +183,7 @@ test "stage_a_parse: ParserErrors/DuplicatedLeftRecursiveCall_3" {
     let input = "xxx";
     let result = t_DuplicatedLeftRecursiveCall_1::parse_start(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -197,7 +197,7 @@ test "stage_a_parse: ParserErrors/DuplicatedLeftRecursiveCall_4" {
     let input = "xxxx";
     let result = t_DuplicatedLeftRecursiveCall_1::parse_start(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -223,7 +223,7 @@ test "stage_a_parse: ParserErrors/InvalidATNStateRemoval" {
     let input = "x:x";
     let result = t_InvalidATNStateRemoval::parse_start(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -237,7 +237,7 @@ test "stage_a_parse: ParserErrors/LL1ErrorInfo" {
     let input = "dog and software";
     let result = t_LL1ErrorInfo::parse_start(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }

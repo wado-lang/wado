@@ -21,8 +21,8 @@ test "translate rewrites value-channel refs to vals fields" {
     let g = parse("grammar T;
 r returns [i32 v] : ID { $v = 1; } ;
 ").unwrap();
-    let rule = &rule_attrs_table(&g.parser_rules)[0];
-    let out = translate_wado_action(rule, &rule_attrs_table(&g.parser_rules), " $v = 1; ", true, &NO_BINDINGS).unwrap();
+    let rule = rule_attrs_table(&g.parser_rules)[0];
+    let out = translate_wado_action(&rule, &rule_attrs_table(&g.parser_rules), " $v = 1; ", true, &NO_BINDINGS).unwrap();
     assert out == " vals.v = 1; ";
 }
 
@@ -213,10 +213,10 @@ test "translate maps $ctx.toStringTree to the render call and absorbs the call s
 s @after { p.emit($ctx.toStringTree()); } : e EOF ;
 e : ID ;
 ").unwrap();
-    let rule = &rule_attrs_table(&g.parser_rules)[0];
+    let rule = rule_attrs_table(&g.parser_rules)[0];
     // Empty parens.
     let a = translate_wado_action(
-        rule,
+        &rule,
         &rule_attrs_table(&g.parser_rules),
         " p.emit($ctx.toStringTree()); ",
         false,
@@ -225,7 +225,7 @@ e : ID ;
     assert a == " p.emit(p.rule_string_tree()); ";
     // ANTLR / java2wado idiom `toStringTree(this)` — the `(this)` argument is absorbed.
     let b = translate_wado_action(
-        rule,
+        &rule,
         &rule_attrs_table(&g.parser_rules),
         " p.emit($ctx.toStringTree(this)); ",
         false,
@@ -234,7 +234,7 @@ e : ID ;
     assert b == " p.emit(p.rule_string_tree()); ";
     // Bare reference (no parens) still emits a complete call.
     let c = translate_wado_action(
-        rule,
+        &rule,
         &rule_attrs_table(&g.parser_rules),
         " let t = $ctx.toStringTree; print(t); ",
         false,
@@ -243,7 +243,7 @@ e : ID ;
     assert c == " let t = p.rule_string_tree(); print(t); ";
     // Any ASCII whitespace (incl. a newline) before the call is absorbed.
     let d = translate_wado_action(
-        rule,
+        &rule,
         &rule_attrs_table(&g.parser_rules),
         " p.emit($ctx.toStringTree\n  (this)); ",
         false,
@@ -298,7 +298,7 @@ e @after { p.emit($ctx.toStringTree()); } : e '+' e | INT ;
 
 test "a lexer body maps $text to the matched slice" {
     let out = translate_lexer_body(" $text == \"enum\" ", &PRED_ATTRS).unwrap();
-    assert out == " span_text(src, start, pos) == \"enum\" ";
+    assert out == " span_text(&src, start, pos) == \"enum\" ";
 }
 
 test "a lexer body with no $-reference passes through verbatim" {
@@ -327,7 +327,7 @@ test "wado_type_default covers the corpus surface" {
 test "a lexer body reads $index and $pos off the match window" {
     // `wado_lex_attrs.g4`: `$index` is the cursor, `$pos` its column in the line.
     let out = translate_lexer_body(" if $index - start == 2 && $pos >= 1 { $type = TokenKind::B } ", &LexerAttrEnv {}).unwrap();
-    assert out == " if pos - start == 2 && char_pos_in_line(src, pos) >= 1 { lx.act_type = TokenKind::B } ";
+    assert out == " if pos - start == 2 && char_pos_in_line(&src, pos) >= 1 { lx.act_type = TokenKind::B } ";
 }
 
 test "translate reads an unlabeled rule reference's value channel" {
@@ -387,11 +387,11 @@ a : ID ;
 b[String s] : ID ;
 ID : [a-z]+ ;
 ").unwrap();
-    let r = &rule_attrs_table(&g.parser_rules)[0];
+    let r = rule_attrs_table(&g.parser_rules)[0];
     let want: List<String> = [" init(); ", " after(); ", " print($text); ", "$x.text"];
     assert r.action_bodies == want;
-    assert rule_uses_rule_span(r, &rule_attrs_table(&g.parser_rules)), "`$text` needs the rule's start token";
-    assert rule_binding_reads(r, &rule_attrs_table(&g.parser_rules)) matches { Some(reads) && reads.contains(&"x") }, "reads x";
+    assert rule_uses_rule_span(&r, &rule_attrs_table(&g.parser_rules)), "`$text` needs the rule's start token";
+    assert rule_binding_reads(&r, &rule_attrs_table(&g.parser_rules)) matches { Some(reads) && reads.contains(&"x") }, "reads x";
 }
 
 test "binding reads are unknown once a body reaches through $ctx or does not resolve" {

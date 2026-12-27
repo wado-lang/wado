@@ -95,7 +95,7 @@ test "stage_a_parse: LeftRecursion/AmbigLR_1" {
     let input = "1\n";
     let result = t_AmbigLR_1::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -109,7 +109,7 @@ test "stage_a_parse: LeftRecursion/AmbigLR_2" {
     let input = "a = 5\n";
     let result = t_AmbigLR_1::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -123,7 +123,7 @@ test "stage_a_parse: LeftRecursion/AmbigLR_3" {
     let input = "b = 6\n";
     let result = t_AmbigLR_1::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -137,7 +137,7 @@ test "stage_a_parse: LeftRecursion/AmbigLR_4" {
     let input = "a+b*2\n";
     let result = t_AmbigLR_1::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -151,7 +151,7 @@ test "stage_a_parse: LeftRecursion/AmbigLR_5" {
     let input = "(1+2)*3\n";
     let result = t_AmbigLR_1::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -165,7 +165,7 @@ test "stage_a_parse: LeftRecursion/Declarations_1" {
     let input = "a";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -190,7 +190,7 @@ test "stage_a_parse: LeftRecursion/Declarations_10" {
     let input = "(*a)[]";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -215,7 +215,7 @@ test "stage_a_parse: LeftRecursion/Declarations_2" {
     let input = "*a";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -240,7 +240,7 @@ test "stage_a_parse: LeftRecursion/Declarations_3" {
     let input = "**a";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -265,7 +265,7 @@ test "stage_a_parse: LeftRecursion/Declarations_4" {
     let input = "a[3]";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -290,7 +290,7 @@ test "stage_a_parse: LeftRecursion/Declarations_5" {
     let input = "b[]";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -315,7 +315,7 @@ test "stage_a_parse: LeftRecursion/Declarations_6" {
     let input = "(a)";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -340,7 +340,7 @@ test "stage_a_parse: LeftRecursion/Declarations_7" {
     let input = "a[]()";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -365,7 +365,7 @@ test "stage_a_parse: LeftRecursion/Declarations_8" {
     let input = "a[][]";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -390,7 +390,7 @@ test "stage_a_parse: LeftRecursion/Declarations_9" {
     let input = "*a[]";
     let result = t_Declarations_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -415,7 +415,7 @@ test "stage_a_parse: LeftRecursion/DirectCallToLeftRecursiveRule_1" {
     let input = "x";
     let result = t_DirectCallToLeftRecursiveRule_1::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -440,7 +440,7 @@ test "stage_a_parse: LeftRecursion/DirectCallToLeftRecursiveRule_2" {
     let input = "x y";
     let result = t_DirectCallToLeftRecursiveRule_1::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -465,7 +465,7 @@ test "stage_a_parse: LeftRecursion/DirectCallToLeftRecursiveRule_3" {
     let input = "x y z";
     let result = t_DirectCallToLeftRecursiveRule_1::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -490,7 +490,7 @@ test "stage_a_parse: LeftRecursion/Expressions_1" {
     let input = "a";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -515,7 +515,7 @@ test "stage_a_parse: LeftRecursion/Expressions_2" {
     let input = "1";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -540,7 +540,7 @@ test "stage_a_parse: LeftRecursion/Expressions_3" {
     let input = "a-1";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -565,7 +565,7 @@ test "stage_a_parse: LeftRecursion/Expressions_4" {
     let input = "a.b";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -590,7 +590,7 @@ test "stage_a_parse: LeftRecursion/Expressions_5" {
     let input = "a.this";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -615,7 +615,7 @@ test "stage_a_parse: LeftRecursion/Expressions_6" {
     let input = "-a";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -640,7 +640,7 @@ test "stage_a_parse: LeftRecursion/Expressions_7" {
     let input = "-a+b";
     let result = t_Expressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -665,7 +665,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_1" {
     let input = "a|b&c";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -690,7 +690,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_10" {
     let input = "a.f(x)==T.c";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -715,7 +715,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_11" {
     let input = "a.f().g(x,1)";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -740,7 +740,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_12" {
     let input = "new T[((n-1) * x) + 1]";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -765,7 +765,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_2" {
     let input = "(a|b)&c";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -790,7 +790,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_3" {
     let input = "a > b";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -817,7 +817,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_4" {
     let input = "a >> b";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -844,7 +844,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_5" {
     let input = "a=b=c";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -869,7 +869,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_6" {
     let input = "a^b^c";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -894,7 +894,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_7" {
     let input = "(T)x";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -919,7 +919,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_8" {
     let input = "new A().b";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -944,7 +944,7 @@ test "stage_a_parse: LeftRecursion/JavaExpressions_9" {
     let input = "(T)t.f()";
     let result = t_JavaExpressions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -991,7 +991,7 @@ test "stage_a_parse: LeftRecursion/LabelsOnOpSubrule_1" {
     let input = "4";
     let result = t_LabelsOnOpSubrule_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1016,7 +1016,7 @@ test "stage_a_parse: LeftRecursion/LabelsOnOpSubrule_2" {
     let input = "1*2/3";
     let result = t_LabelsOnOpSubrule_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1041,7 +1041,7 @@ test "stage_a_parse: LeftRecursion/LabelsOnOpSubrule_3" {
     let input = "(1/2)*3";
     let result = t_LabelsOnOpSubrule_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1066,7 +1066,7 @@ test "stage_a_parse: LeftRecursion/MultipleActionsPredicatesOptions_1" {
     let input = "4";
     let result = t_MultipleActionsPredicatesOptions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1091,7 +1091,7 @@ test "stage_a_parse: LeftRecursion/MultipleActionsPredicatesOptions_2" {
     let input = "1*2/3";
     let result = t_MultipleActionsPredicatesOptions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1116,7 +1116,7 @@ test "stage_a_parse: LeftRecursion/MultipleActionsPredicatesOptions_3" {
     let input = "(1/2)*3";
     let result = t_MultipleActionsPredicatesOptions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1141,7 +1141,7 @@ test "stage_a_parse: LeftRecursion/MultipleActions_1" {
     let input = "4";
     let result = t_MultipleActions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1166,7 +1166,7 @@ test "stage_a_parse: LeftRecursion/MultipleActions_2" {
     let input = "1*2/3";
     let result = t_MultipleActions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1191,7 +1191,7 @@ test "stage_a_parse: LeftRecursion/MultipleActions_3" {
     let input = "(1/2)*3";
     let result = t_MultipleActions_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1216,7 +1216,7 @@ test "stage_a_parse: LeftRecursion/MultipleAlternativesWithCommonLabel_1" {
     let input = "4";
     let result = t_MultipleAlternativesWithCommonLabel_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1243,7 +1243,7 @@ test "stage_a_parse: LeftRecursion/MultipleAlternativesWithCommonLabel_2" {
     let input = "1+2";
     let result = t_MultipleAlternativesWithCommonLabel_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1270,7 +1270,7 @@ test "stage_a_parse: LeftRecursion/MultipleAlternativesWithCommonLabel_3" {
     let input = "1+2*3";
     let result = t_MultipleAlternativesWithCommonLabel_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1297,7 +1297,7 @@ test "stage_a_parse: LeftRecursion/MultipleAlternativesWithCommonLabel_4" {
     let input = "i++*3";
     let result = t_MultipleAlternativesWithCommonLabel_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1324,7 +1324,7 @@ test "stage_a_parse: LeftRecursion/MultipleAlternativesWithCommonLabel_5" {
     let input = "(99)+3";
     let result = t_MultipleAlternativesWithCommonLabel_1::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -1406,7 +1406,7 @@ test "stage_a_parse: LeftRecursion/PrecedenceFilterConsidersContext" {
     let input = "aa";
     let result = t_PrecedenceFilterConsidersContext::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }

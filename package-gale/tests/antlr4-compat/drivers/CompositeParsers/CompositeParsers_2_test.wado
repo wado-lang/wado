@@ -58,7 +58,7 @@ test "stage_a_parse: CompositeParsers/DelegatorRuleOverridesLookaheadInDelegate"
     let input = "float x = 3;";
     let result = t_DelegatorRuleOverridesLookaheadInDelegate::parse_prog(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -85,7 +85,7 @@ test "stage_a_parse: CompositeParsers/ImportLexerWithOnlyFragmentRules" {
     let input = "test test";
     let result = t_ImportLexerWithOnlyFragmentRules::parse_program(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -99,7 +99,7 @@ test "stage_a_parse: CompositeParsers/ImportedGrammarWithEmptyOptions" {
     let input = "b";
     let result = t_ImportedGrammarWithEmptyOptions::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -113,7 +113,7 @@ test "stage_a_parse: CompositeParsers/ImportedRuleWithAction" {
     let input = "b";
     let result = t_ImportedRuleWithAction::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -127,7 +127,7 @@ test "stage_a_parse: CompositeParsers/KeywordVSIDOrder" {
     let input = "abc";
     let result = t_KeywordVSIDOrder::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }

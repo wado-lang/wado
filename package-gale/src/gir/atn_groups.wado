@@ -86,7 +86,7 @@ impl RuleIndex {
         let mut openers = List::<List<i32>>::filled(atn.num_tokens, []);
         let mut loose: List<i32> = [];
         for let s of 0..<atn.states.len() {
-            let st = &atn.states[s];
+            let st = atn.states[s];
             for let t of &st.transitions {
                 if t.kind == ATN_TR_ATOM {
                     openers[t.label].push(s);
@@ -180,7 +180,7 @@ fn body_atoms(atn: &Atn, from: i32) -> HashSet<i32> {
         if !seen.insert(s) {
             continue;
         }
-        let st = &atn.states[s];
+        let st = atn.states[s];
         if st.kind == ATN_RULE_STOP {
             continue;
         }
@@ -200,7 +200,7 @@ fn body_ends_without(atn: &Atn, from: i32, token: i32) -> bool {
         if !seen.insert(s) {
             continue;
         }
-        let st = &atn.states[s];
+        let st = atn.states[s];
         if st.kind == ATN_RULE_STOP {
             return true;
         }
@@ -349,7 +349,7 @@ impl PairWalk {
     /// pair.
     fn takes_pair(&self, atn: &Atn, kind: i32, label: i32) -> bool {
         if kind == ATN_TR_SET {
-            let set = &atn.sets[label];
+            let set = atn.sets[label];
             return set.contains(&self.open) || set.contains(&self.close);
         }
         return true;
