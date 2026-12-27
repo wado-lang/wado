@@ -181,8 +181,9 @@ struct Spec {
     domains: Vec<(&'static str, i64)>,
     oracle: Option<Oracle>,
     exact: Option<Definition>,
-    /// How far a device may sit from the output, where the order it sums in
-    /// moves it past the conformance tests' `TOLERANCE`.
+    /// How far a device may sit from the output, where the order it sums in, or
+    /// whether it rounds a product before summing it, moves it past the
+    /// conformance tests' `TOLERANCE`.
     summed_within: Option<f32>,
     /// Whether how a device rounds decides what the case computes past any
     /// tolerance, such as a NaN or a truncated element, so no device is held to
