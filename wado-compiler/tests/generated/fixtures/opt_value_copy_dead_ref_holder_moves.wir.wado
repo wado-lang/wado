@@ -155,52 +155,47 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 fn "./opt_value_copy_dead_ref_holder_moves.wado/swap_rebuilt$dae[n]"() {
-    let used_34: i32;
-    let $sroa_$iter_0_next_58: i32;
+    let used_39: i32;
+    let $sroa_$iter_0_next_63: i32;
+    let $index_3: i32;
     let current: i32;
-    let $sroa_$iter_1_index_66: i32;
-    let end: i32;
     let next_1: ref "core:prelude/list.wado//List<./opt_value_copy_dead_ref_holder_moves.wado/P>";
     let cur: ref "core:prelude/list.wado//List<./opt_value_copy_dead_ref_holder_moves.wado/P>";
     let spent: ref "core:prelude/list.wado//List<./opt_value_copy_dead_ref_holder_moves.wado/P>";
-    let $licm_repr_64: ref "Array<./opt_value_copy_dead_ref_holder_moves.wado/P>";
-    let $sroa_$iter_1_repr_65: ref "Array<./opt_value_copy_dead_ref_holder_moves.wado/P>";
-    let ref_val: ref "./opt_value_copy_dead_ref_holder_moves.wado//P";
-    let value_33: ref "./opt_value_copy_dead_ref_holder_moves.wado//P";
+    let $licm_repr_66: ref "Array<./opt_value_copy_dead_ref_holder_moves.wado/P>";
+    let p: ref "./opt_value_copy_dead_ref_holder_moves.wado//P";
+    let value_38: ref "./opt_value_copy_dead_ref_holder_moves.wado//P";
     cur = struct.new "core:prelude/list.wado//List<./opt_value_copy_dead_ref_holder_moves.wado/P>" { repr: array.new_fixed<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">(struct.new "./opt_value_copy_dead_ref_holder_moves.wado//P" { a: 1 }), used: 1 };
     next_1 = struct.new "core:prelude/list.wado//List<./opt_value_copy_dead_ref_holder_moves.wado/P>" { repr: array.new_fixed<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">(), used: 0 };
-    $sroa_$iter_0_next_58 = 0;
+    $sroa_$iter_0_next_63 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_next_58 >= 3;
-            $sroa_$iter_0_next_58 = local.tee current($sroa_$iter_0_next_58) + 1;
+            break_if b0 $sroa_$iter_0_next_63 >= 3;
+            $sroa_$iter_0_next_63 = local.tee current($sroa_$iter_0_next_63) + 1;
             builtin::array_fill<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">(next_1.repr, 0, ref.null none, next_1.used);
             next_1.used = 0;
-            end = cur.used;
-            $sroa_$iter_1_repr_65 = cur.repr;
-            $sroa_$iter_1_index_66 = 0;
-            $licm_repr_64 = next_1.repr;
+            $index_3 = 0;
+            $licm_repr_66 = next_1.repr;
             b2: block {
                 l3: loop {
-                    break_if b2 $sroa_$iter_1_index_66 >= end;
-                    ref_val = builtin::array_get_value<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">($sroa_$iter_1_repr_65, $sroa_$iter_1_index_66);
-                    $sroa_$iter_1_index_66 = $sroa_$iter_1_index_66 + 1;
-                    value_33 = struct.new "./opt_value_copy_dead_ref_holder_moves.wado//P" { a: ref_val.a + current };
-                    if @unlikely(local.tee used_34(next_1.used) >= builtin::array_len($licm_repr_64)) {
+                    break_if b2 $index_3 >= cur.used;
+                    value_38 = struct.new "./opt_value_copy_dead_ref_holder_moves.wado//P" { a: local.tee p(builtin::array_get_value<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">(cur.repr, $index_3)).a + current };
+                    if @unlikely(local.tee used_39(next_1.used) >= builtin::array_len($licm_repr_66)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<./opt_value_copy_dead_ref_holder_moves.wado/P>::grow"(next_1);
-                        $licm_repr_64 = next_1.repr;
+                        $licm_repr_66 = next_1.repr;
                     }
-                    builtin::array_set<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">($licm_repr_64, used_34, value_33);
-                    next_1.used = local.tee used_34(used_34 + 1);
-                    ref_val = struct.new "./opt_value_copy_dead_ref_holder_moves.wado//P" { a: ref_val.a };
-                    if @unlikely(used_34 >= builtin::array_len($licm_repr_64)) {
+                    builtin::array_set<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">($licm_repr_66, used_39, value_38);
+                    next_1.used = local.tee used_39(used_39 + 1);
+                    p = struct.new "./opt_value_copy_dead_ref_holder_moves.wado//P" { a: p.a };
+                    if @unlikely(used_39 >= builtin::array_len($licm_repr_66)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<./opt_value_copy_dead_ref_holder_moves.wado/P>::grow"(next_1);
-                        $licm_repr_64 = next_1.repr;
+                        $licm_repr_66 = next_1.repr;
                     }
-                    builtin::array_set<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">($licm_repr_64, used_34, ref_val);
-                    next_1.used = used_34 + 1;
+                    builtin::array_set<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">($licm_repr_66, used_39, p);
+                    next_1.used = used_39 + 1;
+                    $index_3 = $index_3 + 1;
                     continue l3;
                 };
             };
@@ -210,9 +205,9 @@ fn "./opt_value_copy_dead_ref_holder_moves.wado/swap_rebuilt$dae[n]"() {
             continue l1;
         };
     };
-    return (local.tee $sroa_$iter_0_next_58(cur.used) * 10) + if @unlikely(0 > local.tee current($sroa_$iter_0_next_58 - 1)) {
+    return (local.tee $sroa_$iter_0_next_63(cur.used) * 10) + if @unlikely(0 > local.tee current($sroa_$iter_0_next_63 - 1)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./opt_value_copy_dead_ref_holder_moves.wado/P>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(current, $sroa_$iter_0_next_58, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_value_copy_dead_ref_holder_moves.wado:94"), used: 46 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./opt_value_copy_dead_ref_holder_moves.wado/P>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(current, $sroa_$iter_0_next_63, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_value_copy_dead_ref_holder_moves.wado:94"), used: 46 });
         unreachable;
     }; builtin::array_get_value<ref "./opt_value_copy_dead_ref_holder_moves.wado//P">(cur.repr, current).a;
 }
