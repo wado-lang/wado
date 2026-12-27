@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798334881759,
+  "lastUpdate": 1798339888580,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102597,6 +102597,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 342690,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93d49e8657568d5a1624b83a4d3a649da3c8b4e8",
+          "message": "Merge pull request #3289 from wado-lang/gfx/kind-ride-243e4a\n\nfeat(compiler)!: a loop over `&xs` lends each element without copying it",
+          "timestamp": "2026-12-27T11:30:56+09:00",
+          "tree_id": "7161e8ef1f012551a000521ae46996e8a9cafcd1",
+          "url": "https://github.com/wado-lang/wado/commit/93d49e8657568d5a1624b83a4d3a649da3c8b4e8"
+        },
+        "date": 1798339887586,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
             "unit": "bytes"
           }
         ]
