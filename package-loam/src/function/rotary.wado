@@ -154,7 +154,7 @@ fn contrib_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     if extents.len() == 3 && count == 0 {
         let [hidden, half] = [
             extents[2].poly().as_constant(),
-            decomposed.extents_of(2)?[1].poly().as_constant(),
+            decomposed.extent_of(2, 1)?.poly().as_constant(),
         ];
         let [Some(hidden), Some(half)] = [hidden, half] else {
             return Result::Err(

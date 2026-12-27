@@ -371,6 +371,20 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         note(`repeated ${times} tally`, apart(device, &ran[1], &want_repeated.1));
     }
 
+    for let steps of [0, 1, 3] as List<i32> {
+        let [x, xs, ids] = cases::scanning_inputs(steps);
+        let scanning = cases::compiled_from(device, |r| cases::scanning_pass(r, steps), &[], &[]);
+        let ran = device.executed(&scanning, &[
+            Any::F32(untyped(device, &device.upload(&x))),
+            Any::F32(untyped(device, &device.upload(&xs))),
+            Any::I64(untyped(device, &device.upload(&ids))),
+        ], &[]);
+        let want_scanned = cases::scanning(cpu, &cpu.upload(&x), &cpu.upload(&xs), &cpu.upload(&ids));
+        note(`scanned ${steps} state`, apart(device, &ran[0], &want_scanned.0));
+        note(`scanned ${steps} sums`, apart(device, &ran[1], &want_scanned.1));
+        note(`scanned ${steps} ids`, apart(device, &ran[2], &want_scanned.2));
+    }
+
     for let [k, sampling] of samplers().into_iter().enumerate() {
         let want_tokens = stepped_tokens(cpu, [2, 6, 1], 8, &sampling);
         let read_before = device.read_backs();

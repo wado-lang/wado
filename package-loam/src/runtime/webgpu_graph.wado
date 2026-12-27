@@ -433,6 +433,13 @@ impl Graph for WebGpuBackend {
         return hosted(self.cpu.convert(&self.on_cpu(x)));
     }
 
+    fn bit_cast<A: Element, B: Element, Axes>(
+        &mut self,
+        x: &Placed<A, Axes>,
+    ) -> Placed<B, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        return hosted(self.cpu.bit_cast(&self.on_cpu(x)));
+    }
+
     fn unary<E: Float, Axes>(
         &mut self,
         op: Unary,

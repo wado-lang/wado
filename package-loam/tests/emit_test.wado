@@ -141,12 +141,13 @@ test "the rows share their lengths where a node combines them while another axis
     assert combining("CumSum(E, Last)") == "";
 }
 
-/// How `build` writes each node `scope` and its branches plan.
+/// How `build` writes each node `scope` and its regions plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
     let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
-    for let [then_plan, else_plan] of scope.branches.values() {
-        lowered.extend(&every_lowering(then_plan));
-        lowered.extend(&every_lowering(else_plan));
+    for let plans of scope.regions.values() {
+        for let plan of plans {
+            lowered.extend(&every_lowering(plan));
+        }
     }
     return lowered;
 }

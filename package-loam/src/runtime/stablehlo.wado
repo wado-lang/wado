@@ -372,6 +372,7 @@ impl Writer {
             Constant(data) => self.constant(id, node, data),
             Iota(dimension) => self.line(id, node, "stablehlo.iota", "", ` {iota_dimension = ${*dimension} : i64}`),
             _::Convert => self.line(id, node, "stablehlo.convert", "", ""),
+            _::BitCast => self.line(id, node, "stablehlo.bitcast_convert", "", ""),
             Unary(op) => self.computed(id, node, unary_name(*op)),
             Binary(op) => self.computed(id, node, binary_name(*op)),
             Compare(direction) => {

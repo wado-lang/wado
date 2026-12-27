@@ -461,3 +461,18 @@ test "a cut slices a constant the graph holds where it reads one at the cut posi
     ).unwrap();
     assert cut(graph, { Y: 0 }).unwrap() == "A/last-1=Slice(A) B/last-1=Slice(B) D/last-1=Slice(D) S=Where(C/last-1,A/last-1) Y=Add(S,D/last-1) | Y A0";
 }
+
+test "an output kept beside a Scan keeps the weights its body holds" {
+    let mut graph = read(
+        `<ir_version: 8, opset_import: ["" : 18]> g (float[4] S, float[3, 4] X, float[2] U) => (float[4] L, float[3, 4] Y, float[2] Z) {
+            L, Y = Scan <num_scan_inputs = 1, body = b (float[4] s, float[4] x) => (float[4] n, float[4] y) <float[4] W = {1, 2, 3, 4}> {
+                n = Mul(s, W)
+                y = Add(n, x)
+            }> (S, X)
+            Z = Relu(U)
+        }`,
+    ).unwrap();
+    keep_outputs(&mut graph, &["Y"]).unwrap();
+    assert joined(&graph.inputs) == "S,X";
+    assert joined(&infer(graph).unwrap().graph.initializers) == "W";
+}

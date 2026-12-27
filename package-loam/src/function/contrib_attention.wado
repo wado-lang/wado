@@ -104,7 +104,7 @@ fn merged_attention(
         k,
         v,
         past: null,
-        total: decomposed.extents_of(0)?[1].poly(),
+        total: decomposed.extent_of(0, 1)?.poly(),
         at,
     };
     if node.has_operand(at.past) {
@@ -139,7 +139,7 @@ fn merged_attention(
 /// How many of the `merged` columns of an `Attention`'s weights project each of
 /// Q, K and V: "When qkv_hidden_sizes is omitted, the weights' second dimension
 /// must be divisible by three."
-fn hidden_sizes(decomposed: &mut Decomposed, merged: i64) -> Result<[i64, i64, i64], String> {
+internal fn hidden_sizes(decomposed: &mut Decomposed, merged: i64) -> Result<[i64, i64, i64], String> {
     let site = decomposed.node.site();
     if decomposed.attr("qkv_hidden_sizes") matches { null } {
         if merged % 3 != 0 {
@@ -156,9 +156,31 @@ fn hidden_sizes(decomposed: &mut Decomposed, merged: i64) -> Result<[i64, i64, i
     return Result::Ok([sizes[0], sizes[1], sizes[2]]);
 }
 
+/// Owes that operand `index` has the "shape (batch_size or 1, num_heads or 1,
+/// sequence_length, total_sequence_length)", for `count` heads and `total`. The
+/// batch is axis `batch.1` of operand `batch.0`, and the sequence the next.
+internal fn added_to_scores(
+    decomposed: &mut Decomposed,
+    index: i32,
+    batch: [i32, i32],
+    count: i64,
+    total: &Poly,
+) -> Result<(), String> {
+    decomposed.ranked(index, 4)?;
+    let shape = decomposed.extents_of(index)?;
+    if !shape[0].is_one() {
+        decomposed.fitted([index, 0], batch, _::Equal)?;
+    }
+    if !shape[1].is_one() {
+        decomposed.extent_is([index, 1], &Poly::constant(count))?;
+    }
+    decomposed.fitted([index, 2], [batch.0, batch.1 + 1], _::Equal)?;
+    return decomposed.extent_is([index, 3], total);
+}
+
 /// The queries, the keys and the values that each of `rows` holds beside each
 /// other, `sizes` elements of each, as heads.
-fn beside(
+internal fn beside(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
     rows: &String,
@@ -457,7 +479,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
             unpacked(decomposed, body, 0, count, [2, 3])?,
         ];
         unbiased(decomposed, &at)?;
-        return Result::Ok(made(q, k, v, decomposed.extents_of(0)?[1].poly()));
+        return Result::Ok(made(q, k, v, decomposed.extent_of(0, 1)?.poly()));
     }
     decomposed.ranked(0, 3)?;
     if !node.has_operand(1) {
@@ -496,7 +518,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
             heads.push(split(decomposed, body, &rows, size, count)?);
             start += size;
         }
-        return Result::Ok(made(heads[0], heads[1], heads[2], decomposed.extents_of(1)?[1].poly()));
+        return Result::Ok(made(heads[0], heads[1], heads[2], decomposed.extent_of(1, 1)?.poly()));
     }
     let q = split(decomposed, body, &node.inputs[0], hidden, count)?;
     unbiased(decomposed, &at)?;
@@ -511,7 +533,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
             unpacked(decomposed, body, 1, count, [0, 2])?,
             unpacked(decomposed, body, 1, count, [1, 2])?,
         ];
-        return Result::Ok(made(q, k, v, decomposed.extents_of(1)?[1].poly()));
+        return Result::Ok(made(q, k, v, decomposed.extent_of(1, 1)?.poly()));
     }
     // "past_key with shape (batch_size, num_heads, kv_sequence_length,
     // head_size)", and past_value of the same.
@@ -523,7 +545,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
     decomposed.extent_is([1, 3], &Poly::constant(q.width))?;
     decomposed.shaped_as(2, 1)?;
     let mut cached = |index: i32| Heads { tensor: node.inputs[index], count, width: q.width };
-    return Result::Ok(made(q, cached(1), cached(2), decomposed.extents_of(1)?[2].poly()));
+    return Result::Ok(made(q, cached(1), cached(2), decomposed.extent_of(1, 2)?.poly()));
 }
 
 /// Refuses a bias beside heads that are split already, for which the
@@ -561,7 +583,7 @@ impl Projected {
         past: [String, String],
         place: [i32, i32],
     ) -> Result<(), String> {
-        let length = decomposed.extents_of(place.0)?[place.1].poly();
+        let length = decomposed.extent_of(place.0, place.1)?.poly();
         self.total = self.total
             .try_add(&length)
             .ok_or(
@@ -589,7 +611,7 @@ impl Projected {
             scores = body.binary(_::Add, &scores, &barred);
         }
         if let Some(added) = self.at.added && node.has_operand(added) {
-            self.adds(decomposed, added)?;
+            added_to_scores(decomposed, added, [0, 0], self.q.count, &self.total)?;
             scores = body.binary(_::Add, &scores, &body.cast(node.inputs[added]));
         }
         if node.declares("unidirectional") && decomposed.int_attr("unidirectional")? != 0 {
@@ -602,21 +624,6 @@ impl Projected {
         return Result::Ok(scores);
     }
 
-    /// Owes that operand `index` has the "shape (batch_size or 1, num_heads or
-    /// 1, sequence_length, total_sequence_length)".
-    fn adds(&self, decomposed: &mut Decomposed, index: i32) -> Result<(), String> {
-        decomposed.ranked(index, 4)?;
-        let shape = decomposed.extents_of(index)?;
-        if !shape[0].is_one() {
-            decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-        }
-        if !shape[1].is_one() {
-            decomposed.extent_is([index, 1], &Poly::constant(self.q.count))?;
-        }
-        decomposed.fitted([index, 2], [0, 1], _::Equal)?;
-        return decomposed.extent_is([index, 3], &self.total);
-    }
-
     /// Whether the mask lets each query attend each key, broadcast against the
     /// scores, in each of its shapes.
     fn unmasked(&self, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
@@ -624,7 +631,7 @@ impl Projected {
         let index = self.at.mask;
         let mask = decomposed.node.inputs[index];
         let shape = decomposed.extents_of(index)?;
-        let batch = decomposed.extents_of(0)?[0].poly();
+        let batch = decomposed.extent_of(0, 0)?.poly();
         if shape.len() == 1 {
             let positions = body.positions_along(&self.k.tensor, 2, 3);
             let given = shape[0].poly();

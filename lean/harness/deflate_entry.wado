@@ -2,10 +2,19 @@
 //! only functions with no type parameters.
 //!
 //! What these reach is all of `core:deflate` that is translated, and so all that
-//! `checks/` and `proofs/` can speak of. `DeflateStream` and `InflateStream` are
-//! outside it.
+//! `checks/` and `proofs/` can speak of. `DeflateStream` is outside it.
 
-use { adler32_combine, compress, crc32_combine, decode, decompress, Decoded, DeflateError, Format } from "core:deflate";
+use {
+    adler32_combine,
+    compress,
+    crc32_combine,
+    decode,
+    decompress,
+    Decoded,
+    DeflateError,
+    Format,
+    InflateStream,
+} from "core:deflate";
 
 /// `input` as a zlib stream at `level`.
 pub fn deflate(input: &ByteList, level: i32) -> ByteList {
@@ -23,6 +32,32 @@ pub fn inflate(input: &ByteList) -> Option<ByteList> {
 /// `decode`, so the translation holds the one the proofs are about.
 pub fn decode_list(input: &ByteList, format: Format, max_output: i32) -> Result<Decoded, DeflateError> {
     return decode(input, format, max_output);
+}
+
+/// What an `InflateStream` decodes of `input` handed to `update` in pieces of
+/// the lengths `cuts` lists, then the rest in one: the output and how much of
+/// `input` it left, or `None` where it refused the input or did not finish.
+pub fn inflate_pieces(input: &ByteList, format: Format, cuts: &List<i32>) -> Option<[ByteList, i32]> {
+    let mut stream = InflateStream::new(format);
+    let mut output: ByteList = [];
+    let mut at = 0;
+    let mut k = 0;
+    while at < input.len() && !stream.is_finished() {
+        let mut len = input.len() - at;
+        if k < cuts.len() && cuts[k] > 0 && cuts[k] < len {
+            len = cuts[k];
+        }
+        k += 1;
+        let Ok(piece) = stream.update(input.slice(at, at + len) as ByteSlice) else {
+            return null;
+        };
+        output.extend(&piece.output);
+        at += piece.consumed;
+    }
+    if !stream.is_finished() {
+        return null;
+    }
+    return Some([output, input.len() - at]);
 }
 
 /// `adler32_combine`, so the translation holds the one the proofs are about.

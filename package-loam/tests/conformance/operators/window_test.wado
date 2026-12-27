@@ -222,3 +222,10 @@ test "onnxruntime's CausalConvWithState hands on a window of its states" {
     agrees_on_cpu::<cases::ContribCausalConvWindowOneCase>();
     agrees_on_cpu::<cases::ContribCausalConvWindowLastCase>();
 }
+
+test "ConvStateReplay writes a history into a view of an allocation" {
+    agrees_on_cpu::<cases::ConvStateReplayCase>();
+    agrees_on_cpu::<cases::ConvStateReplayPastCase>();
+    agrees_on_cpu::<cases::ConvStateReplayNoneCase>();
+    agrees_on_cpu::<cases::ConvStateReplayHalfCase>();
+}

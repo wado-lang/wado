@@ -44,6 +44,7 @@ use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
 use crate::tir::EffectRows;
+use crate::tir::MonomorphInfo;
 use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
 use crate::token;
@@ -1262,6 +1263,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .unwrap_or_else(|| receiver_args.to_vec());
         *return_type = self.answer_frame_projections(*return_type);
         instance_args
+    }
+
+    /// The instance a static call reaches in `block`, keyed by `impl_type_args`
+    /// ([`Self::static_instance_args`]) and `method_type_args`; `None` where
+    /// the callee is no template. A block on a tuple is keyed by the elements,
+    /// and an empty tuple has none.
+    pub(super) fn static_monomorph_info(
+        &self,
+        block: Option<DefId>,
+        generic_name: String,
+        impl_type_args: Vec<TypeId>,
+        method_type_args: &[TypeId],
+    ) -> Option<MonomorphInfo> {
+        let keyed = !impl_type_args.is_empty()
+            || !method_type_args.is_empty()
+            || block.is_some_and(|block| self.tysys.type_table.borrow().impl_targets_tuple(block));
+        keyed.then(|| MonomorphInfo {
+            generic_name,
+            impl_type_args,
+            method_type_args: method_type_args.to_vec(),
+            is_blanket: false,
+        })
     }
 
     /// [`Self::fill_defaulted_method_type_args`] for the own slots of the
