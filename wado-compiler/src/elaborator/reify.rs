@@ -3416,7 +3416,6 @@ impl<'a> Reify<'a> {
         value: TirExpr,
         string_type: TypeId,
         span: Span,
-        ctx: &mut FunctionContext,
     ) -> TirExpr {
         let can_be_moved = self.tysys.carries_affine(value.type_id) && {
             let tt = self.tysys.type_table.borrow();
@@ -3425,11 +3424,11 @@ impl<'a> Reify<'a> {
                 .is_none_or(|def| tt.variant_template_cases(def).is_none())
         };
         if !can_be_moved {
-            return self.inspect_slot(value, string_type, span, ctx);
+            return self.inspect_slot(value, string_type, span);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
         let moved = builtin_call("is_moved", vec![value.clone()], TypeTable::BOOL);
-        let inspected = self.inspect_slot(value, string_type, span, ctx);
+        let inspected = self.inspect_slot(value, string_type, span);
         string(TirExprKind::If {
             condition: Box::new(moved),
             then_branch: TirBlock::new(
@@ -3446,21 +3445,14 @@ impl<'a> Reify<'a> {
         })
     }
 
-    /// The `Inspect` text of `value`, which is read where it lies.
-    fn inspect_slot(
-        &self,
-        value: TirExpr,
-        string_type: TypeId,
-        span: Span,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
+    /// The `Inspect` text of `value`, which is read where it lies. The `&` is
+    /// not recorded in `address_taken_locals`: the report only reads, so a slot
+    /// needs no cell to be written through.
+    fn inspect_slot(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
         let ty = value.type_id;
         let by_ref =
             self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
         let (item, arg) = if by_ref {
-            if let TirExprKind::Local { index, .. } = &value.kind {
-                ctx.address_taken_locals.insert(*index);
-            }
             let ref_type = self.tysys.type_table.borrow_mut().make_ref(ty);
             (CompilerItem::InspectSlot, ref_expr(value, ref_type, span))
         } else {
@@ -3655,7 +3647,7 @@ impl<'a> Reify<'a> {
                 (None, None) => continue,
             };
             local_ref.mark(|marks| marks.reported = true);
-            let rendered = self.assert_slot_rendering(local_ref, string_type, span, ctx);
+            let rendered = self.assert_slot_rendering(local_ref, string_type, span);
             report.slot(match slot.seen_local_index {
                 Some(seen_index) => {
                     let render_index = render_local_of[&slot_idx];
