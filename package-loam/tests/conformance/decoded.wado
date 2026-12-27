@@ -31,7 +31,7 @@ fn mask(length: i32) -> Tensor<i64, [B, T]> {
 /// What a row returns for `picked` after `tokens`: the first of the ends, once
 /// one of them is among `tokens`.
 fn returned(sampling: &Sampling, tokens: &List<i64>, picked: i64) -> i64 {
-    return if tokens.into_iter().any(&|t| sampling.ends.contains(t)) { sampling.ends[0] } else { picked };
+    return if tokens.into_iter().any(&|t| sampling.ends.contains(&t)) { sampling.ends[0] } else { picked };
 }
 
 /// `count` tokens after `prompt`, one pass and one host pick each.

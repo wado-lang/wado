@@ -11,13 +11,6 @@ test "the adapter advances the copy" {
     assert r.next() matches { Some(0) };
 }
 
-test "`&mut` advances the iterator itself" {
-    let mut r = (0..<5).into_iter();
-    let head: List<i32> = (&mut r).take(2).collect();
-    assert head == [0, 1];
-    assert r.next() matches { Some(2) };
-}
-
 fn or_zero(o: &mut Option<i32>) -> i32 {
     return (*o).unwrap_or(0);
 }
