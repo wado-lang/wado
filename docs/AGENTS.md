@@ -55,6 +55,9 @@ Once a design settles, its rules move to the specification, and the WEP stops
 being where a reader looks a rule up. Where a WEP and the specification
 disagree, the specification holds.
 
+A WEP names no `mise` task: tasks are renamed with the tooling, and a WEP is
+not where that rename looks. Say what the check or step does.
+
 Adding or changing a language feature is the human's call, to adopt and to
 refuse alike. Propose it and wait. Recording a feature that already exists is
 not that call, whoever wrote it.

@@ -19,7 +19,7 @@
 - [ ] Prove that a Wasm build does what its translation does, on the Lean model
   of Wasm that SpecTec generates from the specification. This waits for
   SpecTec's Lean backend to land in `Wasm-DSL/spectec`. Until then,
-  `lean-deflate-check` compares the Wasm build of `core:deflate` with the spec
+  `lean-oracle-deflate` compares the Wasm build of `core:deflate` with the spec
   on random streams, and a miscompilation no stream reaches goes unseen.
 - [ ] Translate a `Shared` cell of an aggregate
 - [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
