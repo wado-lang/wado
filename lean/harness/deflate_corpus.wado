@@ -8,10 +8,11 @@
 //!
 //! - `1 format level strategy u32:len plain u32:len stream`: core:deflate
 //!   compressed `plain` into `stream`.
-//! - `2 format u32:len stream answer answer`: what core:deflate's `decompress`,
-//!   then its `decode`, made of `stream`. An answer is `0 u32:len out`, which
-//!   for `decode` is followed by `u32:rest`, the length of what it left, and
-//!   the header it read; or `1 u32:len error`. A header is `0` where there is
+//! - `2 format u32:len stream answer answer answer`: what core:deflate's
+//!   `decompress`, then its `decode`, then an `InflateStream` handed `stream` in
+//!   pieces cut at random, made of `stream`. An answer is `0 u32:len out`,
+//!   which but for `decompress` is followed by `u32:rest`, the length of what
+//!   it left, and the header it read; or `1 u32:len error`. A header is `0` where there is
 //!   none, or `1 text hcrc u32:mtime u32:os u32:len extra u32:len name u32:len
 //!   comment`, the name and comment in UTF-8.
 //! - `3 u32:len data u32:adler32 u32:crc32`: core:deflate's checksums of `data`.
@@ -37,6 +38,7 @@ use {
     DeflateError,
     Strategy,
 } from "core:deflate";
+use { inflate_pieces } from "./deflate_entry.wado";
 
 fn push_u32(out: &mut ByteList, n: i32) {
     out.push_le(n as u32);
@@ -155,6 +157,28 @@ fn plain_input(rng: &mut Xoshiro256pp) -> ByteList {
     return out;
 }
 
+/// What an `InflateStream` makes of `stream` handed to `update` in pieces cut
+/// at random, as `decode`'s answer is written but with no header.
+fn push_split_answer(out: &mut ByteList, rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) {
+    let mut cuts: List<i32> = [];
+    let mut cut = 0;
+    while cut < stream.len() {
+        let len = rng.random_range(1..=([1, 4, 64, 4096, stream.len()] as List<i32>)[rng.random_range(0..<5)]);
+        cuts.push(len);
+        cut += len;
+    }
+    let Some([output, rest]) = inflate_pieces(stream, format, &cuts) else {
+        out.push(1);
+        push_bytes(out, &b"refused, or unfinished where the input ran out");
+        return;
+    };
+    out.push(0);
+    push_bytes(out, &output);
+    push_u32(out, rest);
+    let no_header: Option<GzipHeader> = null;
+    push_header(out, &no_header);
+}
+
 /// `stream` damaged in one of the ways a decoder must survive.
 fn mutate(rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) -> ByteList {
     let mut out = *stream;
@@ -247,6 +271,7 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
                 },
                 Err(e) => push_error(&mut corpus, e),
             }
+            push_split_answer(&mut corpus, &mut rng, format, &damaged);
         }
 
         corpus.push(3);
