@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798353120461,
+  "lastUpdate": 1798354533868,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102841,6 +102841,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d77a1ae8d6f572ff8e5dadf8f3457a8016170c58"
         },
         "date": 1798353119693,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e245acd8e5195c9631dfd6e4d10da19a62ebf8d",
+          "message": "Merge pull request #3303 from wado-lang/loam-block-products\n\nfeat(loam): compile the operators a quantized decoder layer fuses into",
+          "timestamp": "2026-12-27T15:16:41+09:00",
+          "tree_id": "1023d70814a3b5304c08e44852bc47b5ade6d76f",
+          "url": "https://github.com/wado-lang/wado/commit/2e245acd8e5195c9631dfd6e4d10da19a62ebf8d"
+        },
+        "date": 1798354533280,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
