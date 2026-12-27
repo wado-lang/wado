@@ -1,0 +1,20 @@
+//! `[..X]` has the length its own parameter took, and a pack the length the call
+//! gives it, so a tuple as long as one is no tuple as long as the other.
+//! See docs/spec-functions.md § Homogeneous Packs.
+
+fn shown<..F: Inspect>(t: [..F]) -> [..String] {
+    return [for let v of t { `${v:?}` }];
+}
+
+fn swapped<..F, ..G>(a: [..F], b: [..G]) -> i32 {
+    let mut ones = [for let v of a { 1 }];
+    ones = [for let v of b { 2 }];
+    return 0;
+}
+
+fn held<..F>(t: [..F], ones: [..i32]) -> Option<[..i32]> {
+    return Some([for let v of t { 1 }]);
+}
+
+__DATA__
+{"compile_error": ":6:5: analysis error: type mismatch: expected '[..String] (as long as ..String)', found '[..String] (as long as F)'; 11:12: type mismatch: expected '[..i32] (as long as F)', found '[..i32] (as long as G)'; 16:17: type mismatch: expected '[..i32] (as long as ..i32)', found '[..i32] (as long as F)'"}

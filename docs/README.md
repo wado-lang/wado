@@ -245,8 +245,10 @@
 - [DEFLATE Streams — Compressing and Decompressing a Piece at a Time](./wep-2026-12-24-deflate-streams.md)
 - [Cooperative Threads](./wep-2026-12-25-cooperative-threads.md)
 - [Termination Requests](./wep-2026-12-25-termination.md)
+- [Arguments Select One Argument List, or None](./wep-2026-12-26-argument-selection.md)
 - [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md)
 - [`#[must_use]` Types](./wep-2026-12-26-must-use-types.md)
+- [A Type's Methods — `pub impl` Gives Them, Imports Do Not](./wep-2026-12-26-type-methods.md)
 
 ## Standard Library
 
@@ -300,6 +302,7 @@
 - [Research: Language Survey — vibe](./research-language-survey-vibe.md)
 - [Research: Language Survey Rubric](./research-language-survey.md)
 - [Research: Splitting Large Libraries into Components](./research-library-splitting.md)
+- [Research: Who May Add a Method to a Type](./research-method-lookup.md)
 - [ML Inference and WebGPU — Research Reference](./research-ml-inference-webgpu.md)
 - [Operator Precedence Research](./research-operator-precedence.md)
 - [Research: Rattle, and What Wado Can Take From It](./research-rattle.md)

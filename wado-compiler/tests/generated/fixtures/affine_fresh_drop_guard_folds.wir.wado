@@ -29,7 +29,7 @@ type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(11)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(12)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(12)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(13)
 
@@ -75,9 +75,9 @@ fn "./affine_fresh_drop_guard_folds.wado/show"() {
     let $mv_used_2: i32;
     let $mv_repr_1: ref Array<u8>;
     multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_fresh_drop_guard_folds.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(local.tee $sroa_t_n_3(black_box(1)));
-    "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+    "core:rt/debug_println"($mv_repr_1, $mv_used_2);
     multivalue_bind [$mv_repr_1, $sroa_t_n_3] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_fresh_drop_guard_folds.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($sroa_t_n_3);
-    "core:rt/log_stdout"($mv_repr_1, $sroa_t_n_3);
+    "core:rt/debug_println"($mv_repr_1, $sroa_t_n_3);
 }
 
 fn "./affine_fresh_drop_guard_folds.wado/$cm_export__run"() {
@@ -86,9 +86,8 @@ fn "./affine_fresh_drop_guard_folds.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee low(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
+    let a_4: i64;
+    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
@@ -129,7 +128,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;

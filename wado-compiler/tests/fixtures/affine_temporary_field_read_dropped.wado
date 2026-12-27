@@ -2,7 +2,7 @@
 // statement ends (WEP: Affine Types), whether the read is bound or passed on.
 // The optimizer removed a read it saw unused, and the drop with it.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 

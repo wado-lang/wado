@@ -7,7 +7,7 @@ use crate::ast::AstId;
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::ModuleSource;
 use crate::primitive::PrimitiveType;
-use crate::tir;
+use crate::tir::{self, PackStep};
 use std::fmt;
 
 /// Information about a type for name formatting.
@@ -233,16 +233,6 @@ impl PartialEq<String> for DeclName {
     }
 }
 
-/// Build a monomorphized method name from struct name, type args, and method name.
-///
-/// Examples:
-/// - `mangle_method_generic("Box", &["i32"], "get")` → `"Box<i32>::get"`
-/// - `mangle_method_generic("List", &["String"], "len")` → `"List<String>::len"`
-pub fn mangle_method_generic(struct_name: &str, type_args: &[String], method_name: &str) -> String {
-    let mangled_struct = mangle_generic_name(struct_name, type_args);
-    format!("{mangled_struct}::{method_name}")
-}
-
 /// Spell a function type the way source does, minus the optional whitespace.
 ///
 /// A function type names no declaration, so the rendering *is* the identity
@@ -325,13 +315,6 @@ fn mangle_effect_ref(effect: &tir::EffectRef) -> String {
     }
 }
 
-/// Whether `name` is a `fn(..)` type's spelling, as [`mangle_fn_type`] writes
-/// it — the receiver a closure value dispatches through.
-#[must_use]
-pub fn is_fn_type_name(name: &str) -> bool {
-    name.starts_with("fn(")
-}
-
 /// Build an Option type name from inner type name.
 ///
 /// Examples:
@@ -379,14 +362,25 @@ pub fn type_pack_name(name: &str) -> String {
     format!("..{name}")
 }
 
-/// What an element of pack `pack` names itself, bound by a walk inside `walk`
-/// others: the pack's name, marked past the outermost walk so a nested walk's
-/// element reads apart from the one enclosing it.
-pub fn pack_element_name(pack: &str, walk: u32) -> String {
-    if walk == 0 {
-        pack.to_string()
-    } else {
-        format!("{pack}@{walk}")
+/// What an element of pack `pack` names itself in a message: the pack's name,
+/// marked past the first binder so nested walks' elements read apart.
+pub fn pack_element_name(pack: &str, step: PackStep) -> String {
+    match step {
+        PackStep::Walk(0) | PackStep::Mapped(0) | PackStep::Open(0) | PackStep::Any => {
+            pack.to_string()
+        }
+        PackStep::Walk(at) | PackStep::Mapped(at) | PackStep::Open(at) => format!("{pack}@{at}"),
+    }
+}
+
+/// [`pack_element_name`] as a key spells it, where a walk's element and a
+/// mapped pack's are two types.
+pub fn pack_element_key(pack: &str, step: PackStep) -> String {
+    match step {
+        PackStep::Walk(_) => pack_element_name(pack, step),
+        PackStep::Mapped(at) => format!("{pack}@mapped{at}"),
+        PackStep::Open(at) => format!("{pack}@open{at}"),
+        PackStep::Any => format!("{pack}@any"),
     }
 }
 

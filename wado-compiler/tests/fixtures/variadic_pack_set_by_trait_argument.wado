@@ -1,0 +1,52 @@
+//! A pack only the trait reference sets is what the call settles it to,
+//! whatever the receiver and however the method is reached.
+
+trait Count<A> with () {
+    fn count(&self, a: A) -> i32;
+}
+
+struct Host {}
+
+impl<..T> Count<[..T]> for Host {
+    fn count(&self, a: [..T]) -> i32 {
+        let mut n = 0;
+        for let _v of a {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+impl<..T> Count<[..T]> for bool {
+    fn count(&self, a: [..T]) -> i32 {
+        let mut n = 10;
+        for let _v of a {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+fn through<A, C: Count<A>>(c: &C, a: A) -> i32 {
+    return c.count(a);
+}
+
+test "a method call" {
+    assert Host {}.count([1, "x"]) == 2;
+    assert Host {}.count([]) == 0;
+    assert true.count([1, "x"]) == 12;
+    assert true.count([]) == 10;
+}
+
+test "a trait-qualified call" {
+    assert Count::<[i32, String]>::count(&Host {}, [1, "x"]) == 2;
+    assert Count::<[i32, String]>::count(&true, [1, "x"]) == 12;
+    assert Count::<[]>::count(&true, []) == 10;
+}
+
+test "a bound" {
+    assert through(&Host {}, [1, "x"]) == 2;
+    assert through(&true, [1, "x"]) == 12;
+    assert through(&true, [[1, 2]]) == 11;
+    assert through(&true, []) == 10;
+}

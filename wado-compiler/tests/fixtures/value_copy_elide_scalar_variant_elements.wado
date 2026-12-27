@@ -1,0 +1,42 @@
+// A `List<Op>` copy hands its elements on as they are, `Op` holding scalars
+// only. Nothing writes them in place, so a walk that only reads a `Rule`
+// copies none of the rules it passes.
+
+variant Op { Push(i32), Pop }
+variant Setting { Name(String), Path(List<String>) }
+
+struct Rule {
+    name: String,
+    alias: Option<String>,
+    ops: List<Op>,
+    settings: List<Setting>,
+}
+
+global mut RULES: List<Rule> = [];
+
+#[inline(never)]
+fn named_len(rules: &List<Rule>, name: &String) -> i32 {
+    return if let Some(r) = rules.into_iter().find(&|r| r.name == *name) {
+        r.ops.len()
+    } else {
+        -1
+    };
+}
+
+export fn run() {
+    RULES.push(Rule { name: "a", alias: null, ops: [Op::Pop], settings: [] });
+    RULES.push(Rule {
+        name: "b",
+        alias: Option::Some("c"),
+        ops: [Op::Push(1), Op::Pop],
+        settings: [Setting::Name("x"), Setting::Path(["y"])],
+    });
+    assert named_len(&RULES, &"b") == 2;
+    assert named_len(&RULES, &"z") == -1;
+}
+
+__DATA__
+{
+    "wir_pass": {"O2": ["nir/copy_elision"]},
+    "wir_not_expect:O2": ["elements.wado/Rule\"("]
+}

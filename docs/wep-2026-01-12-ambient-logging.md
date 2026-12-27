@@ -141,7 +141,7 @@ the body is checked.
 ### `#[benign]` merges into `#[ambient]`, and the import always lands
 
 Ambient effects were optional: where the target world lacked stdout or stderr,
-`log_stdout` or `log_stderr` dropped its message, and the component imported no
+the two logging functions dropped their messages, and the component imported no
 stream. Extending that to every listed effect would have meant skipping any
 ambient body, and returning a value its type supplies in its place. `#[benign]`
 ([WEP: Effect System and Randomness in Collections](./wep-2026-01-20-effect-system-randomness.md))
@@ -167,6 +167,24 @@ asks for none.
 Hiding an effect from every caller is the standard library's business, for now:
 a program writing `#[ambient]` is warned under `undeclared_effects`. The rule is
 provisional, to be revisited as use cases appear.
+
+### The two functions are for debugging, and are named for it
+
+They are `debug_println` and `debug_eprintln`. A panic must be reported whatever
+a program mocks, so no handler intercepts what either writes. That makes them
+wrong for a program's own output: its caller cannot redirect it, and a test
+cannot read it. The names say so, and leave the word "log" to
+[`core:log`](./wep-2026-06-25-core-log.md), whose events a handler receives.
+
+| What a program writes | What it calls                       | A handler sees it |
+| --------------------- | ----------------------------------- | ----------------- |
+| its output            | `println`, `eprintln`               | yes               |
+| its logs              | `core:log`                          | yes               |
+| debugging output      | `debug_println` or `debug_eprintln` | no                |
+
+`core:cli` declares the names `log_stdout` and `log_stderr`
+[unavailable](./spec-attributes.md#unavailablereason), so a call to one says what
+to write instead.
 
 ## Consequences
 

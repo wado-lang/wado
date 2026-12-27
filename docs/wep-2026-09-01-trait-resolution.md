@@ -25,7 +25,7 @@ across four WEPs, with one recorded in none of them:
 | Rule                                        | Recorded in    |
 | ------------------------------------------- | -------------- |
 | Non-variadic beats variadic                 | WEP 2026-03-14 |
-| Variadic overlap is a definition-time error | WEP 2026-03-14 |
+| Bounds separate two variadic impls          | WEP 2026-03-14 |
 | A newtype's own impls select for it first   | WEP 2026-06-25 |
 | Two traits, one method name, is ambiguous   | WEP 2026-07-31 |
 | Locality — a local impl beats a foreign one | nowhere        |

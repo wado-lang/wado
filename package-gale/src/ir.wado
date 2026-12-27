@@ -396,8 +396,8 @@ internal fn check_rule_shapes(grammar: &Grammar) -> Result<(), ParseError> {
 /// nothing ends the recursion. ANTLR4 rejects it too (error 147).
 fn check_left_recursion_ends(grammar: &Grammar) -> Result<(), ParseError> {
     for let rule of &grammar.parser_rules {
-        let leads = |a: &Alternative| alt_leads_with_self_ref(&a.elements, &rule.name);
-        if rule.alternatives.iter_ref().any(&leads) && rule.alternatives.iter_ref().all(&leads) {
+        let leads = |a: Alternative| alt_leads_with_self_ref(&a.elements, &rule.name);
+        if rule.alternatives.into_iter().any(&leads) && rule.alternatives.into_iter().all(&leads) {
             return Result::Err(
                 ParseError::new(
                     `left-recursive rule "${rule.name}" must have an alternative that does not start with "${rule.name}"`,
@@ -476,7 +476,7 @@ fn epsilon_closure_error<S: AsStrSlice>(rule_name: S) -> ParseError {
 }
 
 fn elements_hold_epsilon_closure(elements: &List<Element>, ctx: &LeftCornerCtx) -> bool {
-    return elements.iter_ref().any(&|e: &Element| element_holds_epsilon_closure(e, ctx));
+    return elements.into_iter().any(&|e: Element| element_holds_epsilon_closure(&e, ctx));
 }
 
 fn element_holds_epsilon_closure(elem: &Element, ctx: &LeftCornerCtx) -> bool {
@@ -484,7 +484,7 @@ fn element_holds_epsilon_closure(elem: &Element, ctx: &LeftCornerCtx) -> bool {
         TokenRef(_) | Literal(_) | Wildcard(_) | RuleRef(_) => false,
         Not(n) => element_holds_epsilon_closure(&n.element, ctx),
         Label(l) => element_holds_epsilon_closure(&l.element, ctx),
-        Group(g) => g.alternatives.iter_ref().any(&|a: &Alternative| elements_hold_epsilon_closure(&a.elements, ctx)),
+        Group(g) => g.alternatives.into_iter().any(&|a: Alternative| elements_hold_epsilon_closure(&a.elements, ctx)),
         Repeat(rep) => {
             if rep.kind matches { _::Star | _::Plus }
                 && element_nullable(&rep.element, &ctx.index, &ctx.nullable, false) {
@@ -512,7 +512,7 @@ fn alt_holds_eof_closure<S: AsStrSlice>(
 }
 
 fn elements_hold_eof_closure(elements: &List<Element>, rules: &List<ParserRule>, ctx: &LeftCornerCtx) -> bool {
-    return elements.iter_ref().any(&|e| element_holds_eof_closure(e, rules, ctx));
+    return elements.into_iter().any(&|e| element_holds_eof_closure(&e, rules, ctx));
 }
 
 fn element_holds_eof_closure(elem: &Element, rules: &List<ParserRule>, ctx: &LeftCornerCtx) -> bool {
@@ -520,7 +520,7 @@ fn element_holds_eof_closure(elem: &Element, rules: &List<ParserRule>, ctx: &Lef
         TokenRef(_) | Literal(_) | Wildcard(_) | RuleRef(_) => false,
         Not(n) => element_holds_eof_closure(&n.element, rules, ctx),
         Label(l) => element_holds_eof_closure(&l.element, rules, ctx),
-        Group(g) => g.alternatives.iter_ref().any(&|a| elements_hold_eof_closure(&a.elements, rules, ctx)),
+        Group(g) => g.alternatives.into_iter().any(&|a| elements_hold_eof_closure(&a.elements, rules, ctx)),
         Repeat(rep) => rep.kind matches { _::Star | _::Plus }
             && element_starts_with_eof(&rep.element, rules, ctx, &mut List::filled(rules.len(), false))
             || element_holds_eof_closure(&rep.element, rules, ctx),
@@ -578,11 +578,11 @@ fn sequence_starts_with_eof(
     entered: &mut List<bool>,
 ) -> bool {
     for let mut i = from; i < elements.len(); i += 1 {
-        let e = &elements[i];
-        if element_starts_with_eof(e, rules, ctx, entered) {
+        let e = elements[i];
+        if element_starts_with_eof(&e, rules, ctx, entered) {
             return true;
         }
-        if !element_nullable(e, &ctx.index, &ctx.nullable, false) {
+        if !element_nullable(&e, &ctx.index, &ctx.nullable, false) {
             return false;
         }
     }
@@ -622,7 +622,7 @@ fn lexer_rule_nullable<S: AsStrSlice>(name: S, nullable: &HashMap<String, bool>)
 }
 
 fn lexer_elements_all_nullable(elements: &List<LexerElement>, nullable: &HashMap<String, bool>) -> bool {
-    return elements.iter_ref().all(&|e: &LexerElement| lexer_element_nullable(e, nullable));
+    return elements.into_iter().all(&|e: LexerElement| lexer_element_nullable(&e, nullable));
 }
 
 fn lexer_element_nullable(elem: &LexerElement, nullable: &HashMap<String, bool>) -> bool {
@@ -630,7 +630,7 @@ fn lexer_element_nullable(elem: &LexerElement, nullable: &HashMap<String, bool>)
         Literal(text) => text.is_empty(),
         CharRange(_) | CharClass(_) | _::AnyChar | Not(_) => false,
         RuleRef(name) => lexer_rule_nullable(name, nullable),
-        Group(alts) => alts.iter_ref().any(&|a: &LexerAlternative| lexer_elements_all_nullable(&a.elements, nullable)),
+        Group(alts) => alts.into_iter().any(&|a: LexerAlternative| lexer_elements_all_nullable(&a.elements, nullable)),
         Repeat(rep) => match rep.kind {
             _::Star | _::Optional => true,
             _::Plus => lexer_element_nullable(&rep.element, nullable),
@@ -639,7 +639,7 @@ fn lexer_element_nullable(elem: &LexerElement, nullable: &HashMap<String, bool>)
 }
 
 fn lexer_elements_hold_epsilon_closure(elements: &List<LexerElement>, nullable: &HashMap<String, bool>) -> bool {
-    return elements.iter_ref().any(&|e: &LexerElement| lexer_element_holds_epsilon_closure(e, nullable));
+    return elements.into_iter().any(&|e: LexerElement| lexer_element_holds_epsilon_closure(&e, nullable));
 }
 
 fn lexer_element_holds_epsilon_closure(elem: &LexerElement, nullable: &HashMap<String, bool>) -> bool {
@@ -647,8 +647,8 @@ fn lexer_element_holds_epsilon_closure(elem: &LexerElement, nullable: &HashMap<S
         Literal(_) | CharRange(_) | CharClass(_) | _::AnyChar | RuleRef(_) => false,
         Not(n) => lexer_element_holds_epsilon_closure(&n.element, nullable),
         Group(alts) => alts
-            .iter_ref()
-            .any(&|a: &LexerAlternative| lexer_elements_hold_epsilon_closure(
+            .into_iter()
+            .any(&|a: LexerAlternative| lexer_elements_hold_epsilon_closure(
                 &a.elements,
                 nullable,
             )),
@@ -685,7 +685,7 @@ fn build_left_corner_ctx(parser_rules: &List<ParserRule>, scan: bool) -> LeftCor
     let nullable = compute_nullable_table(parser_rules, &index, scan);
     let mut corners: List<List<i32>> = [];
     for let mut i = 0; i < parser_rules.len(); i += 1 {
-        let rule = &parser_rules[i];
+        let rule = parser_rules[i];
         let mut out: List<i32> = [];
         for let alt of &rule.alternatives {
             // Past a leading self-reference that can match empty, what follows it
@@ -714,12 +714,11 @@ fn left_corners_reach_self(ctx: &LeftCornerCtx, i: i32) -> bool {
 /// the Repeat supplies the `List<>` typing itself, so both label forms lose
 /// their wrapper on the op side. Every reader that pairs the body op with its
 /// surface element peels through this, or the two disagree about the shape.
-internal fn peel_labels(elem: &Element) -> &Element {
-    let mut cur = elem;
-    while let Label(lab) = cur {
-        cur = &lab.element;
-    }
-    yield cur;
+internal fn peel_labels(elem: &Element) -> Element {
+    return match elem {
+        Label(lab) => peel_labels(&lab.element),
+        _ => *elem,
+    };
 }
 
 /// Whether node `i` reaches itself in one or more steps of `edges`.
@@ -944,27 +943,27 @@ impl ParserRule {
     }
 }
 
-/// Push every action and predicate written in `alt`: its own, then those in
-/// the blocks nested in its elements.
-internal fn push_alt_actions(alt: &Alternative, out: &mut List<&AltAction>) {
+/// Call `f` on every action and predicate written in `alt`: its own, then those
+/// in the blocks nested in its elements.
+internal fn each_alt_action(alt: &Alternative, f: &mut fn(&AltAction)) {
     for let a of &alt.actions {
-        out.push(a);
+        f(a);
     }
     for let e of &alt.elements {
-        push_element_actions(e, out);
+        each_element_action(e, f);
     }
 }
 
-fn push_element_actions(elem: &Element, out: &mut List<&AltAction>) {
+fn each_element_action(elem: &Element, f: &mut fn(&AltAction)) {
     match elem {
         Group(g) => {
             for let alt of &g.alternatives {
-                push_alt_actions(alt, out);
+                each_alt_action(alt, f);
             }
         },
-        Repeat(rep) => push_element_actions(&rep.element, out),
-        Label(lab) => push_element_actions(&lab.element, out),
-        Not(n) => push_element_actions(&n.element, out),
+        Repeat(rep) => each_element_action(&rep.element, f),
+        Label(lab) => each_element_action(&lab.element, f),
+        Not(n) => each_element_action(&n.element, f),
         TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) => {
         },
     }
@@ -1579,7 +1578,7 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
     }
 
     // The jar numbers a delegate's `tokens { }` after the composite's.
-    let tokens_base = acc.lexer_rules.iter_ref().fold(0, &|next, lr| match lr.tokens_at {
+    let tokens_base = acc.lexer_rules.into_iter().fold(0, &|next, lr| match lr.tokens_at {
         Some(t) => i32::max(next, t + 1),
         null => next,
     });
@@ -1587,11 +1586,10 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
         if let Some(t) = r.tokens_at {
             r.tokens_at = Some(tokens_base + t);
         }
-        let at = find_lexer_rule_index(&acc.lexer_rules, &r.name);
-        if at < 0 {
+        let Some(at) = lexer_rule_index(&acc.lexer_rules, &r.name) else {
             acc.lexer_rules.push(r);
             continue;
-        }
+        };
         // One token space: a `tokens { }` placeholder yields its slot to a real
         // rule wherever that rule comes from, so `DelegatesSeeSameTokenType`
         // composes three declarations of `A` into one token. Whichever
@@ -1653,24 +1651,24 @@ fn drop_empty_modes(g: &mut Grammar) {
         return;
     }
     g.mode_names = names;
-    for let mut i = 0; i < g.lexer_rules.len(); i += 1 {
-        let r = &mut g.lexer_rules[i];
+    for let r of &mut g.lexer_rules {
         r.mode = remap[r.mode];
         assert r.mode >= 0, "a mode holding a rule cannot be discarded";
-        r.mode_ops = r.mode_ops.iter_ref().map(|op| op.remapped(&remap)).collect();
+        r.mode_ops = r.mode_ops.into_iter().map(|op| op.remapped(&remap)).collect();
     }
 }
 
-fn find_parser_rule<S: AsStrSlice>(all_rules: &List<ParserRule>, name: S) -> Option<&ParserRule> {
-    return all_rules.iter_ref().find(&|r: &ParserRule| name.eq_str(&r.name));
+fn find_parser_rule<S: AsStrSlice>(all_rules: &List<ParserRule>, name: S) -> Option<ParserRule> {
+    return all_rules.into_iter().find(&|r: ParserRule| name.eq_str(&r.name));
 }
 
-fn find_lexer_rule_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> i32 {
-    return all_rules.iter_ref().position(&|r| name.eq_str(&r.name)).unwrap_or(-1);
+/// Where `all_rules` holds the rule `name`, for a caller that reads it in place.
+internal fn lexer_rule_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<i32> {
+    return all_rules.into_iter().position(&|r| name.eq_str(&r.name));
 }
 
-internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
-    return all_rules.iter_ref().find(&|r: &LexerRule| name.eq_str(&r.name));
+internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<LexerRule> {
+    return lexer_rule_index(all_rules, name).map(&|i| all_rules[i]);
 }
 
 /// `g`'s lexer rules with their mode indices and channel ids rebased onto the
@@ -1687,7 +1685,7 @@ fn rebase_lexer_rules(g: &Grammar, modes: &mut List<String>, channels: &mut List
     let mut out: List<LexerRule> = [];
     for let mut r of g.lexer_rules {
         r.mode = mode_remap[r.mode];
-        r.mode_ops = r.mode_ops.iter_ref().map(|op| op.remapped(&mode_remap)).collect();
+        r.mode_ops = r.mode_ops.into_iter().map(|op| op.remapped(&mode_remap)).collect();
         // A `channels { }` block is the grammar's own numbering, so inside its
         // range an id and the name declared at that index are one channel and
         // rebasing carries both. Past the range a numeric `channel(N)` has no
@@ -1713,22 +1711,23 @@ fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i
 /// caches that were left empty (e.g. by struct-literal construction in tests).
 /// IR nodes built via the smart constructors already have these populated, so
 /// the production path only pays one `is_empty()` check per node — no array
-/// rebuilds, no element re-wrapping. Mutates in place via `&mut` ref-bind
-/// patterns, available since the boxing-pass param-shadow fix.
+/// rebuilds, no element re-wrapping.
 internal fn normalize_caches(grammar: &mut Grammar) {
-    for let mut ri = 0; ri < grammar.parser_rules.len(); ri += 1 {
-        let rule = &mut grammar.parser_rules[ri];
+    for let rule of &mut grammar.parser_rules {
         if rule.field_name.is_empty() {
             rule.field_name = escape_ident(&to_snake_case(&rule.name));
         }
         if rule.type_name.is_empty() {
             rule.type_name = rule_type_name(&rule.name);
         }
-        for let mut ai = 0; ai < rule.alternatives.len(); ai += 1 {
-            let alt = &mut rule.alternatives[ai];
-            for let mut ei = 0; ei < alt.elements.len(); ei += 1 {
-                normalize_element(&mut alt.elements[ei]);
-            }
+        normalize_alternatives(&mut rule.alternatives);
+    }
+}
+
+fn normalize_alternatives(alternatives: &mut List<Alternative>) {
+    for let alt of &mut *alternatives {
+        for let e of &mut alt.elements {
+            normalize_element(e);
         }
     }
 }
@@ -1767,8 +1766,8 @@ internal fn lexer_alias_text(rule: &LexerRule) -> Option<String> {
     if rule.is_fragment || rule.is_virtual() || rule.body.len() != 1 {
         return null;
     }
-    let alt = &rule.body[0];
-    if alt.elements.len() != 1 || alt.actions.iter_ref().any(&|a| a.before_index == 0) {
+    let alt = rule.body[0];
+    if alt.elements.len() != 1 || alt.actions.into_iter().any(&|a| a.before_index == 0) {
         return null;
     }
     if let Literal(text) = &alt.elements[0] {
@@ -1862,7 +1861,7 @@ fn is_bare_wrapper(g: &GroupElement) -> bool {
     if !g.options.is_empty() || g.alternatives.len() != 1 {
         return false;
     }
-    let alt = &g.alternatives[0];
+    let alt = g.alternatives[0];
     return alt.elements.len() == 1 && alt.options.is_empty() && alt.actions.is_empty() && alt.label matches { null };
 }
 
@@ -2250,13 +2249,13 @@ fn empty_alt_group_as_optional(g: &GroupElement) -> Option<Element> {
     // `warn_unhandled_actions` safety net. Keep the group as a real decision so
     // the action is retained and surfaces loudly. Executing such a predicate as
     // a real skip gate is deferred (action.md, the empty-alt retention gap).
-    let empty_alt = if a0_empty { &g.alternatives[0] } else { &g.alternatives[1] };
+    let empty_alt = if a0_empty { g.alternatives[0] } else { g.alternatives[1] };
     if !empty_alt.actions.is_empty() {
         return null;
     }
     // Empty alt first ⇒ prefer to skip ⇒ non-greedy.
     let non_greedy = a0_empty;
-    let body_alt = if a0_empty { &g.alternatives[1] } else { &g.alternatives[0] };
+    let body_alt = if a0_empty { g.alternatives[1] } else { g.alternatives[0] };
     if body_alt.label matches { Some(_) } {
         return null;
     }
@@ -2299,14 +2298,7 @@ fn normalize_element(elem: &mut Element) {
             normalize_element(&mut lab.element);
         },
         Repeat(rep) => normalize_element(&mut rep.element),
-        Group(g) => {
-            for let mut ai = 0; ai < g.alternatives.len(); ai += 1 {
-                let alt = &mut g.alternatives[ai];
-                for let mut ei = 0; ei < alt.elements.len(); ei += 1 {
-                    normalize_element(&mut alt.elements[ei]);
-                }
-            }
-        },
+        Group(g) => normalize_alternatives(&mut g.alternatives),
         Not(n) => normalize_element(&mut n.element),
         Literal(_) | Wildcard(_) => (),
     }

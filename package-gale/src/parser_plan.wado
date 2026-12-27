@@ -126,11 +126,11 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     let rule_count = lowered.parser_rules.len();
     let needs_atn = marks.needs_atn();
     let rescanned = analysis.rule_rescans();
-    let any_lr = lowered.parser_rules.iter_ref().any(&|r| r matches { LeftRecursive(_) });
+    let any_lr = lowered.parser_rules.into_iter().any(&|r| r matches { LeftRecursive(_) });
     let lr_names: List<String> = lowered.parser_rules
-        .iter_ref()
+        .into_iter()
         .filter(|r| r matches { LeftRecursive(_) })
-        .map(|r| rule_header(r).name)
+        .map(|r| rule_header(&r).name)
         .collect();
     let mut lr_decs: List<i32> = [];
     let mut body_decs: List<i32> = [];
@@ -158,8 +158,8 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     }
     let mut binding_reads: List<Option<List<String>>> = [];
     if settings.emit_actions {
-        let attrs = &analysis.actions().rule_attrs();
-        binding_reads = attrs.iter_ref().map(|r| rule_binding_reads(r, attrs)).collect();
+        let attrs = analysis.actions().rule_attrs();
+        binding_reads = attrs.into_iter().map(|r| rule_binding_reads(&r, &attrs)).collect();
     }
     return ParserPlan {
         emit_follow: marks.caller_follow_gate,
@@ -175,10 +175,10 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
             .collect(),
         rule_reaches_simulator: close_over_callers(&analysis.scannable_callees(), marks.rule_asks_simulator),
         scan_memo: rescanned.contains(&true) || any_lr,
-        lr_frames: lowered.parser_rules.iter_ref().any(&|r| r matches { LeftRecursive(l) && l.mid_operand_gated() }),
+        lr_frames: lowered.parser_rules.into_iter().any(&|r| &r matches { LeftRecursive(l) && l.mid_operand_gated() }),
         rescanned,
         speculates: !settings.emit_actions
-            || analysis.actions().rule_attrs().iter_ref().all(&|r| r.action_bodies.is_empty()),
+            || analysis.actions().rule_attrs().into_iter().all(&|r| r.action_bodies.is_empty()),
         lr_loop_entry_decisions: lr_decs,
         atn_rule_body_decisions: body_decs,
         atn_call_site_returns: if needs_atn { atn.call_site_returns } else { [] },
@@ -301,7 +301,7 @@ impl ParserPlan {
     /// What may follow terminal `leaf_site` inside its rule, as kind ids,
     /// and whether the rule may end after it.
     pub fn leaf_follow(&self, leaf_site: i32) -> [List<i32>, bool] {
-        let r = &self.recovery;
+        let r = self.recovery;
         assert leaf_site >= 0 && leaf_site < r.leaf_follow.len();
         return [r.leaf_follow[leaf_site], r.leaf_follow_ends[leaf_site]];
     }
@@ -326,8 +326,8 @@ impl ParserPlan {
 
     /// The labeled calls of `rule_name` an action reads the capture of.
     pub fn rule_captures<S: AsStrSlice>(&self, rule_name: S) -> &RuleCaptures {
-        if let Some(captures) = self.rule_captures.get_ref_str(rule_name) {
-            yield captures;
+        if let Some(captures) = self.rule_captures.get_str(rule_name) {
+            yield &captures;
         } else {
             yield &NO_CAPTURES;
         }
@@ -378,7 +378,7 @@ fn name_set(names: &List<String>) -> HashSet<String> {
 fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMap<String, RuleCaptures> {
     let mut captures: HashMap<String, RuleCaptures> = HashMap::new();
     for let mut i = 0; i < lowered.parser_rules.len(); i += 1 {
-        let header = &rule_header(&lowered.parser_rules[i]);
+        let header = rule_header(&lowered.parser_rules[i]);
         let bodies = attrs[i].action_bodies;
         if bodies.is_empty() {
             continue;
@@ -394,12 +394,12 @@ fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMa
         }
         if let LeftRecursive(l) = &lowered.parser_rules[i] {
             for let lr of &l.lr_alts {
-                let left_operand = &lr.prefix_self_ref.name;
-                if body_reads_any(&bodies, left_operand, false) {
-                    push_unique(&mut c.spans, *left_operand);
+                let left_operand = lr.prefix_self_ref.name;
+                if body_reads_any(&bodies, &left_operand, false) {
+                    push_unique(&mut c.spans, left_operand);
                 }
-                if body_reads_any(&bodies, left_operand, true) {
-                    push_unique(&mut c.nodes, *left_operand);
+                if body_reads_any(&bodies, &left_operand, true) {
+                    push_unique(&mut c.nodes, left_operand);
                 }
             }
         }
@@ -413,7 +413,7 @@ fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMa
 
 fn body_reads_any<S: AsStrSlice>(bodies: &List<String>, base: S, want_node: bool) -> bool {
     let member = if want_node { "ctx" } else { "text" };
-    return bodies.iter_ref().any(&|b: &String| action_reads_rule_member(b, base, member));
+    return bodies.into_iter().any(&|b: String| action_reads_rule_member(&b, base, member));
 }
 
 /// Every rule call in the rule's bodies, as `[dedup_base, field]`.

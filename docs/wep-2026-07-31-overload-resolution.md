@@ -267,10 +267,11 @@ yields `Head` when its head is known and `Opaque(Inference)` when it is not.
 | `e?`, tuple comprehension                    | `Opaque(Inference)`                                                                      |
 | parse-error placeholder                      | `Opaque(Unresolved)`                                                                     |
 
-A subscript is the one position read differently from an argument: its key is
-resolved with no expected type before the indexing impl is selected, so a
-literal key takes its default type there and synthesis must read it the same
-way.
+A subscript is the one position read further than an argument. Where the class
+of its key selects no indexing impl, the key is resolved and its own type
+selects, so `m[[q, q]]` with `q: i32` finds `Index<[i32, i32]>` beside
+`Index<i32>`. A numeric literal in the key waits for that selection, and its
+default type never makes it.
 
 Two rules are about reading a name in the right scope. An identifier is looked
 up in the _call site's_ scope, so a binding the argument introduces for itself —
@@ -687,9 +688,9 @@ Trade-offs:
   argument's body, so a pair differing only in the closure's row is reported
   ambiguous.
 - A method call in argument position whose own arguments do not select among
-  its trait's argument lists is synthesized as the first of them, and reported
-  ambiguous there. With `Source<String>` and `Source<bool>` on the receiver,
-  `sink.accept(two.first())` is refused though `Accept<bool>` is the one
+  its trait's argument lists tells the outer call nothing. With `Source<String>`
+  and `Source<bool>` on the receiver, `sink.accept(two.first())` beside
+  `Accept<bool>` and `Accept<i32>` is ambiguous, though `Accept<bool>` is the one
   argument list of `accept` either result fits.
 
 ## See Also

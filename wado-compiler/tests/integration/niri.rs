@@ -7194,9 +7194,8 @@ fn aggregate_binding_needs_a_read_only_local() {
 }
 
 /// A reachable mention of local 0 whose only live parent is a position the
-/// mention scan does not list (`Unary::Neg`), so any read-position witness
-/// must come from elsewhere in the arena. The rule these tests pin lives on
-/// `aggregate_safe_locals`.
+/// mention scan does not list (`Unary::Neg`), so only a node elsewhere in the
+/// arena could say that the mention reads.
 fn body_with_unlisted_mention(point: TypeId) -> (Body, ExprId) {
     let mut body = Body::empty();
     let mention = pe(
@@ -7224,22 +7223,22 @@ fn body_with_unlisted_mention(point: TypeId) -> (Body, ExprId) {
 }
 
 #[test]
-fn a_displaced_parent_still_vouches_for_its_mention() {
+fn an_orphaned_statement_does_not_vouch_for_its_operand() {
     let mut table = TypeTable::new();
     let point = point_type(&mut table);
     let (mut body, mention) = body_with_unlisted_mention(point);
-    // The witness: a statement no block lists, holding the same mention id.
+    // A statement no block lists, holding the same mention id.
     ps(&mut body, StmtKind::Expr(Operand::Expr(mention)));
 
     let mut interp = Interpreter::new(&table);
     interp.record_aggregate_locals(&body);
     interp.bind_local(0, Lattice::Const(point_value(point)));
     let read = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
-    assert_eq!(reduce_lat(&mut interp, &read), Lattice::Const(int(10)));
+    assert_eq!(reduce_lat(&mut interp, &read), Lattice::NonConst);
 }
 
 #[test]
-fn a_displaced_call_still_vouches_for_its_argument() {
+fn an_orphaned_call_does_not_vouch_for_its_argument() {
     let mut table = TypeTable::new();
     let point = point_type(&mut table);
     let reader = make_pure_fn(
@@ -7251,8 +7250,8 @@ fn a_displaced_call_still_vouches_for_its_argument() {
     let callees = build_callee_map_test(std::slice::from_ref(&reader));
 
     let (mut body, mention) = body_with_unlisted_mention(point);
-    // The witness: a call expression no live node refers to, passing the same
-    // mention id by value.
+    // A call expression no live node refers to, passing the same mention id by
+    // value.
     pe(
         &mut body,
         ExprKind::call(
@@ -7271,7 +7270,7 @@ fn a_displaced_call_still_vouches_for_its_argument() {
     interp.record_aggregate_locals(&body);
     interp.bind_local(0, Lattice::Const(point_value(point)));
     let read = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
-    assert_eq!(reduce_lat(&mut interp, &read), Lattice::Const(int(10)));
+    assert_eq!(reduce_lat(&mut interp, &read), Lattice::NonConst);
 }
 
 #[test]

@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,16 +600,15 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
-        for let mut i = 0; i < cst.row_count(); i += 1 {
-            match cst.tag[i] {
+        for let mut i = 0; i < self.cst.row_count(); i += 1 {
+            match self.cst.tag[i] {
                 _::Open => {
-                    let span = cst.span(i);
-                    open(cst.kind(i), span.start, span.end);
+                    let span = self.cst.span(i);
+                    open(self.cst.kind(i), span.start, span.end);
                 },
                 _::Close => close(),
                 _::Tok => {
-                    let t = cst.token_index(i);
+                    let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
                     token(t, self.tokens.kind_at(t), span.start, span.end);
                 },
@@ -1035,17 +1034,17 @@ impl Lexer {
     }
 }
 
-fn try_lit_breakSEMI(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_breakSEMI(src: StrSlice, start: i32) -> i32 {
     if start + 6 > src.len() || vouched src.byte_at(start) != b'b' || vouched src.byte_at(start + 1) != b'r' || vouched src.byte_at(start + 2) != b'e' || vouched src.byte_at(start + 3) != b'a' || vouched src.byte_at(start + 4) != b'k' || vouched src.byte_at(start + 5) != b';' { return -1; }
     return start + 6;
 }
 
-fn try_lit_continueSEMI(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_continueSEMI(src: StrSlice, start: i32) -> i32 {
     if start + 9 > src.len() || vouched src.byte_at(start) != b'c' || vouched src.byte_at(start + 1) != b'o' || vouched src.byte_at(start + 2) != b'n' || vouched src.byte_at(start + 3) != b't' || vouched src.byte_at(start + 4) != b'i' || vouched src.byte_at(start + 5) != b'n' || vouched src.byte_at(start + 6) != b'u' || vouched src.byte_at(start + 7) != b'e' || vouched src.byte_at(start + 8) != b';' { return -1; }
     return start + 9;
 }
 
-fn try_lit_returnSEMI(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_returnSEMI(src: StrSlice, start: i32) -> i32 {
     if start + 7 > src.len() || vouched src.byte_at(start) != b'r' || vouched src.byte_at(start + 1) != b'e' || vouched src.byte_at(start + 2) != b't' || vouched src.byte_at(start + 3) != b'u' || vouched src.byte_at(start + 4) != b'r' || vouched src.byte_at(start + 5) != b'n' || vouched src.byte_at(start + 6) != b';' { return -1; }
     return start + 7;
 }
@@ -1065,7 +1064,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'r' => {
-                        end = try_lit_breakSEMI(&lexer.src, start);
+                        end = try_lit_breakSEMI(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::LIT_breakSEMI; }
                     },
                     _ => {
@@ -1076,7 +1075,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'o' => {
-                        end = try_lit_continueSEMI(&lexer.src, start);
+                        end = try_lit_continueSEMI(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::LIT_continueSEMI; }
                     },
                     _ => {
@@ -1087,7 +1086,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'e' => {
-                        end = try_lit_returnSEMI(&lexer.src, start);
+                        end = try_lit_returnSEMI(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::LIT_returnSEMI; }
                     },
                     _ => {

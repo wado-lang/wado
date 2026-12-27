@@ -1,7 +1,7 @@
 // A comparison chain's temporaries drop as its statement ends, in the reverse
 // of the order they were made, as a single comparison's do.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -31,9 +31,9 @@ fn make(n: i32) -> Tok {
 
 export fn run() {
     let chained = make(1) < make(2) < make(3);
-    log_stdout(`chain ${chained}`);
+    debug_println(`chain ${chained}`);
     let single = make(4) < make(5);
-    log_stdout(`single ${single}`);
+    debug_println(`single ${single}`);
 }
 
 __DATA__

@@ -67,8 +67,8 @@ fn readings_add_joined(
     if at < out.len() && reading_key(out[at].positions.len(), out[at].ends) == key {
         let mut grew = false;
         for let i of 0..<len {
-            let from = if i < head.len() { &head[i] } else { &tail[i - head.len()] };
-            grew = bits_union_into(&mut out[at].positions[i], from) || grew;
+            let from = if i < head.len() { head[i] } else { tail[i - head.len()] };
+            grew = bits_union_into(&mut out[at].positions[i], &from) || grew;
         }
         return grew;
     }
@@ -105,7 +105,7 @@ internal fn reading_then(out: &mut List<Reading>, head: &Reading, tail: &List<Re
 
 /// Whether some reading continues into what follows the sequence.
 internal fn readings_end(readings: &List<Reading>) -> bool {
-    return readings.iter_ref().any(&|r| r.ends);
+    return readings.into_iter().any(&|r| r.ends);
 }
 
 /// Whether the sequence is nothing but the empty one.

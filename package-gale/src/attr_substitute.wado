@@ -26,7 +26,7 @@ internal fn splice_attrs<S: AsStrSlice>(body: S, refs: &List<ResolvedAttr>, repl
     let mut out = String::with_capacity(n);
     let mut cursor = 0;
     for let mut i = 0; i < refs.len(); i += 1 {
-        let r = &refs[i];
+        let r = refs[i];
         assert r.start >= cursor, "splice_attrs: refs must be ascending and non-overlapping";
         assert r.end <= n, "splice_attrs: ref span exceeds body";
         out.push_str(src.slice(cursor, r.start));
