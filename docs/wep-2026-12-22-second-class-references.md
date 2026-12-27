@@ -225,6 +225,9 @@ holds. A slice `xs[a..<b]` is one.
 A projection is called by name. It is not a value, so no `fn` type returns a
 lend. Nor does a lend sit inside a result, so an `Option<&T>` is not returned.
 
+Projections lent to one call finish in the reverse of the order they started in,
+as values drop.
+
 ### Indexing
 
 `c[i]` is a projection, through one of two traits. The use decides which:
@@ -272,6 +275,13 @@ receiver does, and means what a receiver means:
   sequence indexed by `i32`, through its projections, and copy nothing. The
   prelude trait `Indexed` names such a sequence. It is apart from `Sequence`,
   whose `at` hands out a copy, so that a list of affine elements is one.
+
+`for let v of xs` binds a copy of each element, as `let v = xs[i]` does. Lending
+the element instead would be cheaper, but an unmarked name would then mean a copy
+in one place and a lend in another. The cost is the optimizer's to remove: where
+the body neither writes nor keeps `v`, and does not write `xs`, the loop can
+compile as `for let v of &xs` does. That elision waits until the rules of this
+proposal are in place.
 
 No iterator adapter takes a lend, so an affine collection is walked by `for`, or
 by a function that is lent a closure.

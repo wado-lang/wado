@@ -548,6 +548,22 @@ test "after the call that borrows it, before the rest of the expression" {
 }
 ```
 
+Projections whose uses end together finish in the reverse of the order they
+started in, as values drop:
+
+<!-- {"fixture":"projection_finishes_after_the_use.wado"} -->
+
+```wado
+test "the last one started finishes first" {
+    let log = Shared::new([] as List<String>);
+    let mut a = Named { name: "a", n: 1, log };
+    let mut b = Named { name: "b", n: 2, log };
+    swap(&mut a.lent(), &mut b.lent());
+    assert a.n == 2 && b.n == 1;
+    assert log.value.join(", ") == "start a, start b, end b, end a";
+}
+```
+
 What is written through the place is in it by the time the projection resumes,
 whatever the type. A projection may lend a value it computed, and take it back:
 
