@@ -233,16 +233,6 @@ impl PartialEq<String> for DeclName {
     }
 }
 
-/// Build a monomorphized method name from struct name, type args, and method name.
-///
-/// Examples:
-/// - `mangle_method_generic("Box", &["i32"], "get")` → `"Box<i32>::get"`
-/// - `mangle_method_generic("List", &["String"], "len")` → `"List<String>::len"`
-pub fn mangle_method_generic(struct_name: &str, type_args: &[String], method_name: &str) -> String {
-    let mangled_struct = mangle_generic_name(struct_name, type_args);
-    format!("{mangled_struct}::{method_name}")
-}
-
 /// Spell a function type the way source does, minus the optional whitespace.
 ///
 /// A function type names no declaration, so the rendering *is* the identity
@@ -323,13 +313,6 @@ fn mangle_effect_ref(effect: &tir::EffectRef) -> String {
         }
         tir::EffectRef::Param(_) | tir::EffectRef::Var { .. } => effect.name().to_string(),
     }
-}
-
-/// Whether `name` is a `fn(..)` type's spelling, as [`mangle_fn_type`] writes
-/// it — the receiver a closure value dispatches through.
-#[must_use]
-pub fn is_fn_type_name(name: &str) -> bool {
-    name.starts_with("fn(")
 }
 
 /// Build an Option type name from inner type name.

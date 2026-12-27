@@ -17,7 +17,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
+    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
     dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
     dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
     minted_name,
@@ -1108,7 +1108,7 @@ fn build_resource_fallback_call(
     // names the infrastructure, not the type.
     let type_name = instance_name(resource.name(), type_args, type_table);
     let receiver = FqTypeName::shape(resource.module(), &type_name);
-    let mangled_method_name = MethodName::format_local(&receiver, None, &op.name);
+    let mangled_method_name = LocalMethodName::format_local(&receiver, None, &op.name);
 
     // `struct_name()` derives this exact spelling from the receiver.
     let mut method_info = LocalMethodName::new(receiver, None, op.name.clone());

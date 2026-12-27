@@ -1374,7 +1374,7 @@ impl FunctionRef {
     /// points a call at an instance by its `name` alone, so the template's
     /// `method_info` stays on the call.
     pub fn function_id(&self) -> FunctionId {
-        FunctionId::free(&self.module_source, &self.name)
+        FunctionId::from_module_source(&self.module_source, &self.name)
     }
 
     pub fn intrinsic(&self) -> Option<&str> {

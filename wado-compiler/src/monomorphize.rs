@@ -25,7 +25,7 @@ use crate::elaborator::TypeError;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::{FreeFunctionName, FunctionId, LocalMethodName, TypeHead, display_fn_type};
+use crate::name::{FunctionId, LocalMethodName, TypeHead, display_fn_type};
 use crate::prelower_reach::{
     Callee, Entry, Roots, callees, expr_callees, expr_types, function_key, init_types, type_head,
 };
@@ -51,7 +51,7 @@ pub(crate) fn generic_function_name(
     if is_method {
         name.to_string()
     } else {
-        FreeFunctionName::from_module_source(module_source, name).to_string()
+        FunctionId::from_module_source(module_source, name).to_string()
     }
 }
 
@@ -127,13 +127,13 @@ impl Unrewritten {
 /// takes it out, to be scanned like any reached function.
 #[derive(Default)]
 pub(crate) struct Pool {
-    by_key: IndexMap<FreeFunctionName, Rc<RefCell<TirFunction>>>,
-    by_template: IndexMap<TemplateId, FreeFunctionName>,
+    by_key: IndexMap<FunctionId, Rc<RefCell<TirFunction>>>,
+    by_template: IndexMap<TemplateId, FunctionId>,
     /// The templates no reached body has named or instantiated yet, by the
     /// identity a call records: two blocks' templates may share a name.
     templates: IndexMap<TemplateId, Rc<RefCell<TirFunction>>>,
     /// What waits on a type no scanned body has held a value of yet.
-    waiting: IndexMap<TypeHead, Vec<FreeFunctionName>>,
+    waiting: IndexMap<TypeHead, Vec<FunctionId>>,
     held: IndexSet<TypeId>,
     /// The types a declaration's members are built over, as [`Self::lay_out`]
     /// has walked them.
@@ -165,7 +165,7 @@ impl Pool {
         }
     }
 
-    fn insert_named(&mut self, func_rc: Rc<RefCell<TirFunction>>) -> FreeFunctionName {
+    fn insert_named(&mut self, func_rc: Rc<RefCell<TirFunction>>) -> FunctionId {
         let func = func_rc.borrow();
         let key = function_key(&func);
         if let Some(template) = func.template_id() {
@@ -370,9 +370,9 @@ impl Instantiated {
     pub(crate) fn closed_selections(
         &self,
         template: &TemplateId,
-    ) -> impl Iterator<Item = FreeFunctionName> + '_ {
+    ) -> impl Iterator<Item = FunctionId> + '_ {
         (self.closed_selections.get(template).into_iter().flatten())
-            .map(|(module, name)| FreeFunctionName::from_module_source(module, name))
+            .map(|(module, name)| FunctionId::from_module_source(module, name))
     }
 
     /// Each template, under the identity a call selecting it records.
@@ -426,7 +426,7 @@ impl Monomorphization {
             "monomorphize left {} functions unreached",
             pool.len()
         );
-        flat.pruned.extend(pool.into_keys().map(FunctionId::from));
+        flat.pruned.extend(pool.into_keys());
         // The last run's templates, which hold those later runs found as well
         // as the first's.
         let functions = self.monomorphizer.functions;
@@ -810,7 +810,7 @@ impl Monomorphizer {
 
         // Phase 7.25: leave in the pool what no root is, for a reached body
         // naming it to take out.
-        let mut declared_order: IndexMap<FreeFunctionName, usize> = IndexMap::default();
+        let mut declared_order: IndexMap<FunctionId, usize> = IndexMap::default();
         if let Some(roots) = roots {
             for func_rc in std::mem::take(&mut module.functions) {
                 declared_order.insert(function_key(&func_rc.borrow()), declared_order.len());

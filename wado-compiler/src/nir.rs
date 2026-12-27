@@ -113,12 +113,10 @@ impl FunctionRef {
     /// The canonical [`crate::name::FunctionId`] this reference denotes, keyed on
     /// `(module_source, mangled name)`. The mangled `name` already encodes a
     /// method's `struct^trait::method` and any monomorphization type args, so it
-    /// is the one injective identity for a function — independent of whether a
-    /// *call site* happens to carry `monomorph_info` (which flipped the older
-    /// `Method`/`Free` split and made the same callee key two different ways).
-    /// Used to mint and stamp `FuncId`s in `lower`.
+    /// is the one injective identity for a function, whatever a call
+    /// site carries beside it. Used to mint and stamp `FuncId`s in `lower`.
     pub fn function_id(&self) -> FunctionId {
-        FunctionId::free(&self.module_source, &self.name)
+        FunctionId::from_module_source(&self.module_source, &self.name)
     }
 }
 

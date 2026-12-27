@@ -13,7 +13,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FreeFunctionName, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
+    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
     is_type_bridge,
 };
 use crate::nir_package::NirPackage;
@@ -34,8 +34,8 @@ fn enabled() -> bool {
 /// Every TIR function is keyed so, and a [`crate::name::FunctionId`] is over
 /// four times the size: a map of thousands of them spends its time copying keys
 /// as it grows.
-pub(crate) fn function_key(func: &TirFunction) -> FreeFunctionName {
-    FreeFunctionName::from_module_source(&func.module_source, &func.name)
+pub(crate) fn function_key(func: &TirFunction) -> FunctionId {
+    FunctionId::from_module_source(&func.module_source, &func.name)
 }
 
 /// The traits `lower` dispatches to from a node that names no callee — a match
@@ -55,7 +55,7 @@ pub(crate) struct Roots {
     /// `Drop`, whose impls the drop glue an instance's elaboration adds calls.
     drop: Option<DefId>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
-    named: IndexSet<FreeFunctionName>,
+    named: IndexSet<FunctionId>,
     /// The modules `LivenessScope::judges_whole` answers for.
     judged_whole: IndexSet<ModuleSource>,
 }
@@ -72,7 +72,7 @@ impl Roots {
             judged_whole,
             named: named
                 .iter()
-                .map(|name| FreeFunctionName::from_module_source(&flat.entry_module_source, name))
+                .map(|name| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
             wasm_modules: flat.wasm_module_sources.keys().cloned().collect(),
             mintable: MINTABLE
@@ -238,22 +238,22 @@ impl TirRefVisitor for Types {
 /// What [`reachable`] found, against the population it walked.
 pub(crate) struct Reached {
     /// Every function present at TIR, and how many of them `lower` translates.
-    present: IndexSet<FreeFunctionName>,
+    present: IndexSet<FunctionId>,
     bodied: usize,
-    reached: IndexSet<FreeFunctionName>,
+    reached: IndexSet<FunctionId>,
     /// Every callee any TIR body names, reached or not.
-    named: IndexSet<FreeFunctionName>,
+    named: IndexSet<FunctionId>,
 }
 
 /// Every function the program reaches from its roots. Walks only the bodies it
 /// reaches, which is the work [`prune`] saves.
-fn reach(flat: &FlatPackage) -> IndexSet<FreeFunctionName> {
+fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
     // A function rooted by name is translated before this prune, and nothing
     // after it calls one that only its name rooted.
     let roots = Roots::new(flat, &[], IndexSet::default());
     let type_table = flat.type_table.borrow();
-    let mut bodies: IndexMap<FreeFunctionName, &Rc<RefCell<TirFunction>>> = IndexMap::default();
-    let mut work: Vec<FreeFunctionName> = Vec::new();
+    let mut bodies: IndexMap<FunctionId, &Rc<RefCell<TirFunction>>> = IndexMap::default();
+    let mut work: Vec<FunctionId> = Vec::new();
     for func_rc in &flat.functions {
         let func = func_rc.borrow();
         let key = function_key(&func);
@@ -262,7 +262,7 @@ fn reach(flat: &FlatPackage) -> IndexSet<FreeFunctionName> {
         }
         bodies.insert(key, func_rc);
     }
-    let mut reached: IndexSet<FreeFunctionName> = IndexSet::default();
+    let mut reached: IndexSet<FunctionId> = IndexSet::default();
     while let Some(key) = work.pop() {
         if !reached.insert(key.clone()) {
             continue;
@@ -279,8 +279,8 @@ fn reach(flat: &FlatPackage) -> IndexSet<FreeFunctionName> {
 
 /// [`reach`], against the population it walked, for [`audit`] to report.
 fn reachable(flat: &FlatPackage) -> Reached {
-    let mut present: IndexSet<FreeFunctionName> = IndexSet::default();
-    let mut named: IndexSet<FreeFunctionName> = IndexSet::default();
+    let mut present: IndexSet<FunctionId> = IndexSet::default();
+    let mut named: IndexSet<FunctionId> = IndexSet::default();
     let mut bodied = 0;
     let type_table = flat.type_table.borrow();
     for func_rc in &flat.functions {
@@ -306,22 +306,21 @@ pub(crate) fn audit(found: Option<&Reached>, package: &NirPackage) {
         return;
     };
     // `dce` marks rather than removes, so the live set is what it left bodied.
-    let live: Vec<FreeFunctionName> = package
+    let live: Vec<FunctionId> = package
         .functions
         .iter()
         .filter_map(|func_rc| {
             let func = func_rc.borrow();
-            (!func.is_dead)
-                .then(|| FreeFunctionName::from_module_source(&func.module_source, &func.name))
+            (!func.is_dead).then(|| FunctionId::from_module_source(&func.module_source, &func.name))
         })
         .collect();
-    let mut unreached: Vec<FreeFunctionName> = live
+    let mut unreached: Vec<FunctionId> = live
         .iter()
         .filter(|name| found.present.contains(*name) && !found.reached.contains(*name))
         .cloned()
         .collect();
     unreached.sort_by_cached_key(ToString::to_string);
-    let (chained, minted): (Vec<&FreeFunctionName>, Vec<&FreeFunctionName>) = unreached
+    let (chained, minted): (Vec<&FunctionId>, Vec<&FunctionId>) = unreached
         .iter()
         .partition(|name| found.named.contains(*name));
     compiler_trace!(
@@ -374,7 +373,7 @@ fn prune(flat: &mut FlatPackage) {
 
 /// A function a body names, and the declaration it selected.
 pub(crate) struct Callee {
-    pub key: FreeFunctionName,
+    pub key: FunctionId,
     pub template: Option<TemplateId>,
 }
 
@@ -405,7 +404,7 @@ impl<'a> Callees<'a> {
 
     fn push(&mut self, module_source: &ModuleSource, name: &str, template: Option<&TemplateId>) {
         self.callees.push(Callee {
-            key: FreeFunctionName::from_module_source(module_source, name),
+            key: FunctionId::from_module_source(module_source, name),
             template: template.cloned(),
         });
     }

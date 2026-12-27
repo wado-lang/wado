@@ -38,7 +38,6 @@ use crate::module_source::ModuleSource;
 use crate::name::FqTraitName;
 use crate::name::FqTypeName;
 use crate::name::LocalMethodName;
-use crate::name::MethodName;
 use crate::synthesis::template::blanket_impl_args;
 use crate::synthesis::template::blanket_settled_slots;
 use crate::tir::FunctionRef;
@@ -232,7 +231,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             def: blanket_def,
         } = self.picked_blanket_static(blanket);
 
-        let template_name = MethodName::format_local(&binder, Some(&trait_name), method);
+        let template_name = LocalMethodName::format_local(&binder, Some(&trait_name), method);
         let sig = self.picked_blanket_sig(blanket_def, method);
         let method_def = sig.def;
         if let Some(use_id) = method_id {

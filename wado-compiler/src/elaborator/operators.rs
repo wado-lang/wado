@@ -5,7 +5,7 @@ use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
 use crate::hashmap::IndexMap;
-use crate::name::{FqTypeName, LocalMethodName, MethodName, Receiver, RefKind, minted_name};
+use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name};
 use crate::primitive::PrimitiveType;
 use crate::tir::{FunctionRef, MonomorphInfo, ResolvedType, TemplateId, TypeId};
 use crate::token::Span;
@@ -2694,7 +2694,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
     ) -> FunctionRef {
         let receiver_fq = resolved.receiver.clone();
-        let mangled_method_name = MethodName::format_local(
+        let mangled_method_name = LocalMethodName::format_local(
             &receiver_fq,
             Some(&resolved.trait_name),
             &resolved.method_name,

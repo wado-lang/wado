@@ -15,8 +15,7 @@ use crate::ast::{NamePolicy, Visibility};
 use crate::compiler_item::CompilerItems;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FqTraitName, FqTypeName, LocalMethodName, MethodName, TypeHead, mangle_local_trait_method,
-    minted_name,
+    FqTraitName, FqTypeName, LocalMethodName, TypeHead, mangle_local_trait_method, minted_name,
 };
 use crate::package::Package;
 use crate::tir;
@@ -103,7 +102,11 @@ pub fn synthesize_serde(project: &mut Package) {
                         .borrow()
                         .fq_base_type_name(req.target_type_id);
                     let written = |trait_: &FqTraitName, method| {
-                        existing.contains(&MethodName::format_local(&target, Some(trait_), method))
+                        existing.contains(&LocalMethodName::format_local(
+                            &target,
+                            Some(trait_),
+                            method,
+                        ))
                     };
                     if written(&names.deserialize, "deserialize")
                         || written(&names.field_schema, "lookup")
@@ -439,7 +442,7 @@ fn field_schema_method_fn(
 ) -> TirFunction {
     TirFunction {
         module_source: ModuleSource::default(),
-        name: MethodName::format_local(type_name, Some(field_schema_trait), method),
+        name: LocalMethodName::format_local(type_name, Some(field_schema_trait), method),
         def_id: None,
         visibility: Visibility::Public,
         is_export: false,

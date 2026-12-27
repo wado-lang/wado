@@ -83,11 +83,11 @@ use crate::format_spec::FormatKind;
 use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
-    DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
-    assert_text_name, capture_copy_name, capture_ref_name, constant_pattern_local_name,
-    deref_capture_name, display_function_name, effect_default_impl_name, for_body_label,
-    mangle_local_item_name, minted_name, minted_what, range_local_name, template_block_label,
-    template_hole_local, test_function_name,
+    DeclaredHead, LocalMethodName, assert_capture_name, assert_seen_name, assert_text_name,
+    capture_copy_name, capture_ref_name, constant_pattern_local_name, deref_capture_name,
+    display_function_name, effect_default_impl_name, for_body_label, mangle_local_item_name,
+    minted_name, minted_what, range_local_name, template_block_label, template_hole_local,
+    test_function_name,
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
@@ -340,7 +340,11 @@ fn literal_callee_ref(callee: &LiteralCallee) -> tir::FunctionRef {
             block: callee.impl_def,
         }),
         monomorph_info: (!callee.type_arg_ids.is_empty()).then(|| MonomorphInfo {
-            generic_name: MethodName::format_local(&callee.target_base_name, None, callee.method),
+            generic_name: LocalMethodName::format_local(
+                &callee.target_base_name,
+                None,
+                callee.method,
+            ),
             impl_type_args: callee.type_arg_ids.clone(),
             method_type_args: vec![],
         }),
@@ -1525,7 +1529,7 @@ impl<'a> Reify<'a> {
             if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
-            let display_name = MethodName::format_local(&owner, None, &method.name);
+            let display_name = LocalMethodName::format_local(&owner, None, &method.name);
             let (mut tir_func, _) = util::replaced(
                 self,
                 |this| &mut this.in_trait_frame,
@@ -1843,7 +1847,7 @@ impl<'a> Reify<'a> {
             );
 
             // No declaring walk recorded `method_names` for a synthesized default.
-            tir_func.name = MethodName::format_local(
+            tir_func.name = LocalMethodName::format_local(
                 concrete_owner.as_ref().unwrap_or(&struct_name),
                 Some(&trait_name_mangled),
                 &default_method.name,
@@ -1902,7 +1906,8 @@ impl<'a> Reify<'a> {
         // monomorphized instance, so DCE / WIR / cross-module inclusion all
         // handle it, and `impl List<u8>` vs `impl List<i32>` stay distinct.
         if let Some(owner) = concrete_owner {
-            mangled_name = MethodName::format_local(owner, facts.trait_name.as_ref(), &func.name);
+            mangled_name =
+                LocalMethodName::format_local(owner, facts.trait_name.as_ref(), &func.name);
             method_info = method_info.at_owner(owner);
             impl_type_params = Vec::new();
         }

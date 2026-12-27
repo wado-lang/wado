@@ -22,7 +22,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::{self, PlaceRef};
 use crate::lower::plan::value_copy::points_to::PointsTo;
 use crate::lower::plan::{LowerPlan, closure, value_copy};
-use crate::name::{MethodName, minted_name};
+use crate::name::{LocalMethodName, minted_name};
 use crate::synthesis::common::builtin_call;
 use crate::tir::reinterpret;
 use crate::tir_place::strip_casts;
@@ -345,11 +345,7 @@ impl Interner {
         #[cfg(debug_assertions)]
         if !func_ref.module_source.is_builtin() && !func_ref.module_source.is_binding() {
             let name = &func_ref.name;
-            let same_name = |k: &FunctionId| match k {
-                FunctionId::Free(f) => f.name == *name,
-                FunctionId::Method(_) => false,
-            };
-            if let Some(defined) = self.ids.keys().find(|k| same_name(k)) {
+            if let Some(defined) = self.ids.keys().find(|k| k.name == *name) {
                 self.shadowed
                     .push(format!("{key:?} vs defined {defined:?}"));
             }
@@ -2881,7 +2877,7 @@ impl FunctionTranslator<'_, '_> {
                     tir::ResolvedType::Variant { type_args, .. } if !type_args.is_empty() => {
                         variant_tag_helper_name(&tt.mangle_type_arg_solved(variant_ty))
                     }
-                    _ => MethodName::format_local(
+                    _ => LocalMethodName::format_local(
                         &tt.fq_type_name(variant_ty),
                         Some(&items.trait_fq(CompilerItem::ReflectVariant)),
                         items.method_name(CompilerItem::ReflectVariantDiscriminant),

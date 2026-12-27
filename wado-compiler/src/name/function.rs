@@ -1,5 +1,5 @@
-//! Function and struct names: a free function, a method, the receiver it
-//! mangles, and the identity a call graph keys on.
+//! Function and struct names: a function's identity, a method's name and the
+//! receiver it mangles.
 
 use super::type_name::{DeclName, DeclaredHead, FqTraitName, FqTypeName, MangledName, TypeHead};
 use super::{
@@ -12,22 +12,17 @@ use crate::tir::ResolvedType;
 use crate::{ast, tir};
 use std::fmt;
 
-/// A free function name (not a method on a struct).
-///
-/// Format: `{module_source}/{name}`
-///
-/// Examples:
-/// - `geometry.wado/helper`
-/// - `core:rt/log_stdout`
+/// A function's identity until `lower` interns it as a `FuncId`: the module that
+/// defines it and its mangled name, which spells a method's receiver, its trait
+/// and every type argument. Written `{module_source}/{name}`, as in
+/// `core:rt/log_stdout`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct FreeFunctionName {
-    /// The module where the function is defined
+pub struct FunctionId {
     pub module_source: ModuleSource,
-    /// The function name (e.g., `helper`)
     pub name: String,
 }
 
-impl FreeFunctionName {
+impl FunctionId {
     pub fn new(module_source: ModuleSource, name: String) -> Self {
         Self {
             module_source,
@@ -35,7 +30,7 @@ impl FreeFunctionName {
         }
     }
 
-    /// Create a `FreeFunctionName` from `ModuleSource` and name.
+    /// [`Self::new`] over borrowed parts.
     pub fn from_module_source(module_source: &ModuleSource, name: &str) -> Self {
         Self {
             module_source: module_source.clone(),
@@ -44,103 +39,9 @@ impl FreeFunctionName {
     }
 }
 
-impl fmt::Display for FreeFunctionName {
+impl fmt::Display for FunctionId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}/{}", self.module_source, self.name)
-    }
-}
-
-/// A method name on a struct.
-///
-/// Format:
-/// - Without trait: `{struct_name}::{method_name}`
-/// - With trait: `{struct_name}^{trait_name}::{method_name}`
-///
-/// Examples:
-/// - `geometry.wado/Point::sum`
-/// - `geometry.wado/Point^Display::fmt`
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct MethodName {
-    /// The module source where the method is defined
-    pub module_source: ModuleSource,
-    /// The receiver this method hangs off (e.g., `./geom.wado/Point`).
-    pub struct_name: FqTypeName,
-    /// The trait this is an implementation of, named by the module that
-    /// declares it (e.g. `core:prelude/fmt.wado/Display`).
-    pub trait_name: Option<FqTraitName>,
-    /// The method name (e.g., `sum`)
-    pub method_name: String,
-}
-
-impl MethodName {
-    pub fn new(
-        module_source: ModuleSource,
-        struct_name: FqTypeName,
-        trait_name: Option<FqTraitName>,
-        method_name: String,
-    ) -> Self {
-        Self {
-            module_source,
-            struct_name,
-            trait_name,
-            method_name,
-        }
-    }
-
-    /// Returns the local part of the method name without the module path.
-    /// Format: `Struct^Trait::method` or `Struct::method`
-    pub fn local_name(&self) -> String {
-        Self::format_local(
-            &self.struct_name,
-            self.trait_name.as_ref(),
-            &self.method_name,
-        )
-    }
-
-    /// Format a local method name (without module path).
-    /// This is the canonical way to build method names like `Struct^Trait::method`.
-    pub fn format_local(
-        struct_name: &FqTypeName,
-        trait_name: Option<&FqTraitName>,
-        method_name: &str,
-    ) -> String {
-        match trait_name {
-            Some(trait_n) => format!("{struct_name}^{trait_n}::{method_name}"),
-            None => format!("{struct_name}::{method_name}"),
-        }
-    }
-
-    /// A mangled receiver with its optional trait: `Struct<TypeArgs>^Trait`.
-    pub fn format_struct_with_trait(struct_part: &str, trait_name: Option<&FqTraitName>) -> String {
-        match trait_name {
-            Some(trait_n) => format!("{struct_part}^{trait_n}"),
-            None => struct_part.to_string(),
-        }
-    }
-
-    /// Join a struct part (which may include ^Trait) with a method part.
-    /// This is the final step of method name construction.
-    pub fn join_struct_method(struct_part: &str, method_part: &str) -> String {
-        format!("{struct_part}::{method_part}")
-    }
-
-    /// Format a method name with type arguments.
-    /// Format: `method<TypeArgs>` or `method`
-    pub fn format_method_with_args(method_name: &str, type_args: &[String]) -> String {
-        if type_args.is_empty() {
-            method_name.to_string()
-        } else {
-            format!("{}<{}>", method_name, type_args.join(","))
-        }
-    }
-}
-
-impl fmt::Display for MethodName {
-    /// The receiver already names the module that declares it, so nothing is
-    /// prefixed here. [`Self::module_source`] — where the *impl* lives, which
-    /// need not be the receiver's module — is printed by whoever needs it.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.local_name())
     }
 }
 
@@ -404,6 +305,19 @@ pub(super) fn push_ref_prefix(out: &mut String, kind: RefKind) {
 }
 
 impl LocalMethodName {
+    /// The mangled name of a method that carries no type arguments:
+    /// `Struct^Trait::method`, or `Struct::method` for an inherent one.
+    pub fn format_local(
+        struct_name: &FqTypeName,
+        trait_name: Option<&FqTraitName>,
+        method_name: &str,
+    ) -> String {
+        match trait_name {
+            Some(trait_name) => format!("{struct_name}^{trait_name}::{method_name}"),
+            None => format!("{struct_name}::{method_name}"),
+        }
+    }
+
     /// The declaration of the trait this method implements; `None` for an
     /// inherent method.
     #[must_use]
@@ -712,7 +626,7 @@ impl LocalMethodName {
 
     fn method_with_args(&self, spell: fn(&FqTypeName) -> String) -> String {
         let args: Vec<String> = self.method_type_args.iter().map(spell).collect();
-        MethodName::format_method_with_args(&self.method_name, &args)
+        mangle_generic_name(&self.method_name, &args)
     }
 
     /// Generate the mangled name from the components.
@@ -794,46 +708,6 @@ impl LocalMethodName {
     }
 }
 
-/// A unified function identifier that can be either a free function or a method.
-///
-/// Not boxed despite the size gap: `optimize/dce.rs` builds these per call-graph
-/// edge, where an allocation costs more than the stack bytes it saves.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum FunctionId {
-    Free(FreeFunctionName),
-    Method(MethodName),
-}
-
-impl FunctionId {
-    /// The identity a call to a free function resolves by.
-    #[must_use]
-    pub fn free(module_source: &ModuleSource, name: &str) -> Self {
-        Self::Free(FreeFunctionName::from_module_source(module_source, name))
-    }
-}
-
-impl fmt::Display for FunctionId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            FunctionId::Free(free) => write!(f, "{free}"),
-            FunctionId::Method(method) => write!(f, "{method}"),
-        }
-    }
-}
-
-impl From<FreeFunctionName> for FunctionId {
-    fn from(free: FreeFunctionName) -> Self {
-        FunctionId::Free(free)
-    }
-}
-
-impl From<MethodName> for FunctionId {
-    fn from(method: MethodName) -> Self {
-        FunctionId::Method(method)
-    }
-}
-
 /// A qualified struct type name, `{module}/{name}` — e.g.
 /// `geometry.wado/Point`, `core:rt/SomeType`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -869,13 +743,11 @@ mod tests {
     #[test]
     fn a_function_is_qualified_by_its_module_name() {
         let mut interner = ModuleSourceInterner::new();
-        let func = FreeFunctionName::new(interner.core("cli"), "println".to_string());
+        let func = FunctionId::new(interner.core("cli"), "println".to_string());
         assert_eq!(func.to_string(), "core:cli/println");
 
-        let entry = FreeFunctionName::from_module_source(
-            &interner.entry_point("/abs/pkg/src/main.wado"),
-            "main",
-        );
+        let entry =
+            FunctionId::from_module_source(&interner.entry_point("/abs/pkg/src/main.wado"), "main");
         assert_eq!(entry.to_string(), "./main.wado/main");
     }
 
