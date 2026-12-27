@@ -29,6 +29,7 @@ mod block_product;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod experts;
 mod fused_activation;
 mod gate;
 mod image;
@@ -36,6 +37,7 @@ mod indexing;
 mod layout;
 mod low_rank;
 mod normalization;
+mod packed;
 mod quantization;
 mod reduction;
 mod region;
@@ -1538,6 +1540,7 @@ fn families() -> Vec<Family> {
         }),
         Family::new("block_product", |mut add| {
             block_product::cases(&mut add);
+            experts::cases(&mut add);
         }),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
@@ -1562,6 +1565,7 @@ fn families() -> Vec<Family> {
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
+        Family::new("packed", |mut add| packed::cases(&mut add)),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);

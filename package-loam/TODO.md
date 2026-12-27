@@ -113,6 +113,15 @@ beside the roadmap and holds no item up.
      total.
    - `MoEGroupRouter`, only with every attribute of its routing given, whose
      defaults the documentation does not state.
+   - `MoE`, without a sparse mixer. It runs every expert on every token, so a
+     token pays for the experts it does not pick, which `QMoE` skips.
+   - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
+     find a repeat, and with `append_indices` every one of a query with every
+     one of its base, so its memory grows with the product of the two widths.
+   - `PackedMultiHeadAttention`, without a bias beside a packed query.
+   - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
+     its `dtype` given, and without its `GELU`: the documentation says neither
+     what an absent `dtype` means nor which of the two forms that is.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
@@ -146,7 +155,9 @@ beside the roadmap and holds no item up.
      counts on.
    - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
      uint32.
-   - `VarlenNGramHashMapping`, without the states `capture_count` asks for.
+   - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
+     states `capture_count` asks for, and the convolution without a kernel that
+     changes by token or a state several convolutions share.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the
@@ -159,8 +170,19 @@ beside the roadmap and holds no item up.
 
    The documentation leaves open which bucket of `RelativePositionBias` a
    distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex
-   number. onnxruntime computes the three on CUDA alone, where the oracle does
-   not run.
+   number. Nor does it say whether `Irfft`, "the inverse" of a transform whose
+   normalization is "not supported", divides by the length. onnxruntime computes
+   the four on CUDA alone, where the oracle does not run.
+
+   It leaves open too what the local tokens of `LongformerAttention` read of the
+   global ones, by which weights, and what `DecoderAttention` keeps of its cache
+   under each of its four flags. onnxruntime computes both on CUDA alone.
+   `SpeculativePrefixCommit` writes its result through an address of the host's
+   memory, which a graph of Loam has not.
+
+   `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
+   read weights in the formats of onnxruntime's `docs/PackedWeightFormats.md`,
+   which leaves the bits of most of them to another project's source.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents.

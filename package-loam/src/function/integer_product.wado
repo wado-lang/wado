@@ -109,6 +109,8 @@ fn real_product(
     if !decomposed.node.has_operand(bias) {
         return Result::Ok(y);
     }
+    // "1D input tensor, whose dimension is same as B's last dimension".
+    decomposed.spans(bias, 1, [decomposed.last_axis(1)?])?;
     return Result::Ok(body.binary(_::Add, &y, &body.cast(decomposed.node.inputs[bias])));
 }
 
@@ -138,6 +140,21 @@ internal fn q_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let count = summable(decomposed, &summed)?;
     let mut sums = exact_sums(body, &a, &b, count, |body, x, y| body.binary(_::MatMul, x, y));
     if node.has_operand(6) {
+        // "The shape of C should be unidirectional broadcastable to (M, N)."
+        let shape = decomposed.extents_of(6)?;
+        let missing = 2 - shape.len();
+        if missing < 0 {
+            return Result::Err(`${node.site()}: ${node.inputs[6]} has rank ${shape.len()}, and the product 2`);
+        }
+        let product: List<[i32, i32]> = [
+            [0, if flips_a { 1 } else { 0 }],
+            [3, columns],
+        ];
+        for let [axis, extent] of shape.into_iter().enumerate() {
+            if !extent.is_one() {
+                decomposed.fitted([6, axis], product[axis + missing], _::Equal)?;
+            }
+        }
         sums = body.binary(_::Add, &body.cast_to(sums, ElementKind::I32), &node.inputs[6]);
     }
     let alpha = body.constant(decomposed.float_attr("alpha")?);

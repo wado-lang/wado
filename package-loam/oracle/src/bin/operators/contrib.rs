@@ -1,7 +1,7 @@
 //! The cases of the operators onnxruntime defines beyond ONNX that are functions
 //! of the core ones.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT, INT32, INT64};
+use loam_oracle::model::{Attr, BOOL, FLOAT, FLOAT16, INT32, INT64};
 
 use super::algebra::PIVOTED;
 use super::image::SAMPLED;
@@ -337,6 +337,25 @@ fn fused_products(add: &mut impl FnMut(&str, Spec)) {
             ..Oracle::default()
         });
         add(&format!("FusedMatMul{activation}"), activated);
+    }
+
+    // Nor does it run `GemmFloat8`, whose output takes the element it names.
+    for (name, half, element) in [("", false, FLOAT), ("Half", true, FLOAT16)] {
+        let own = [("transA", i(1)), ("alpha", f(0.5)), ("beta", f(-1.5))];
+        let named = [("activation", s("RELU")), ("dtype", i(element.into()))];
+        let gemm = over(
+            "GemmFloat8",
+            vec![float(&[4, 3]), float(&[4, 2]), float(&[2])],
+            &[&own[..], &named].concat(),
+        );
+        let nodes = [
+            node("Gemm", &["WA", "WB", "WC"], &["P"], &own),
+            node("Relu", &["P"], &["M"], &[]),
+        ];
+        add(
+            &format!("GemmFloat8{name}"),
+            defined(gemm, half, &[], &nodes),
+        );
     }
 }
 

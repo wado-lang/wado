@@ -177,6 +177,35 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     return Result::Ok(());
 }
 
+/// onnxruntime's `Rfft`: "the n-point one dimensional Fourier transform for a
+/// real-valued input", "(n//2 + 1) in the signal dim and 2 in the last dimension
+/// for the real and complex parts".
+internal fn rfft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    // "must be 0", "must be 1", and "1 = last dimension is the signal".
+    for let [name, only] of [
+        ["normalized", 0],
+        ["onesided", 1],
+        ["signal_ndim", 1],
+    ] as List<[String, i64]> {
+        let given = decomposed.int_attr(name)?;
+        if given != only {
+            return Result::Err(`${node.site()}: ${name} is ${given}, and only ${only} is defined`);
+        }
+    }
+    let rank = decomposed.last_axis(0)? + 1;
+    body.computes_in(ElementKind::F32);
+    let n = Length {
+        list: body.extents(&node.inputs[0], -1, null),
+        known: decomposed.extents_of(0)?[rank - 1].poly().as_constant(),
+    };
+    let signal = Complex { re: body.cast(node.inputs[0]), im: null };
+    let kept = half_of(body, &n);
+    let y = transformed(body, &signal, rank, &n, Option::Some(kept), false, false);
+    joined_output(body, &y, &node);
+    return Result::Ok(());
+}
+
 /// `STFT`: the transform of each frame of `signal`, one every `frame_step`
 /// elements, weighed by `window`: "`frames = floor((signal_length -
 /// frame_length) / frame_step) + 1`".

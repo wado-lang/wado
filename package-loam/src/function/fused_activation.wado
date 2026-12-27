@@ -189,18 +189,22 @@ internal fn router_gate_up_proj(decomposed: &mut Decomposed, body: &mut Function
     return Result::Ok(());
 }
 
-/// The attributes of a `SwiGLU`: "limit", "activation_alpha" and
-/// "activation_beta".
-struct Gating {
-    limit: f32,
-    alpha: f32,
-    beta: f32,
+/// What a `SwiGLU` asks of its gate and its up half.
+internal struct Gating {
+    /// The bound on both, where they have one.
+    internal limit: Option<f32>,
+    /// Whether the bound is on the activated gate instead of the gate.
+    internal limits_activated: bool = false,
+    internal alpha: f32,
+    internal beta: f32,
 }
 
 impl Gating {
     fn asked(decomposed: &mut Decomposed) -> Result<Gating, String> {
+        // "A `limit` of zero or less disables both clamps."
+        let limit = decomposed.float_attr("limit")?;
         return Result::Ok(Gating {
-            limit: decomposed.float_attr("limit")?,
+            limit: if limit > 0.0 { Option::Some(limit) } else { null },
             alpha: decomposed.float_attr("activation_alpha")?,
             beta: decomposed.float_attr("activation_beta")?,
         });
@@ -208,18 +212,23 @@ impl Gating {
 
     /// "G * Sigmoid(activation_alpha * G) * (L + activation_beta)" of the gate
     /// and the up half, "G = clamp(gate, max=limit)" and "L = clamp(up,
-    /// min=-limit, max=limit)" where the limit is positive. The activation of
-    /// `G` is rounded to the element of `rounded` first, where the node asks for
-    /// that. The definition widens a gate far below 0 to a double, for a tail
-    /// smaller than 1e-35.
-    fn applied(&self, body: &mut FunctionBody, halves: [String, String], rounded: Option<String>) -> String {
+    /// min=-limit, max=limit)" where there is a limit. The activation of `G` is
+    /// rounded to the element of `rounded` first, where the node asks for that.
+    /// The definition widens a gate far below 0 to a double, for a tail smaller
+    /// than 1e-35.
+    internal fn applied(&self, body: &mut FunctionBody, halves: [String, String], rounded: Option<String>) -> String {
         let [mut gate, mut up] = halves;
-        if self.limit > 0.0 {
-            let most = body.constant(self.limit);
-            gate = body.binary(_::Min, &gate, &most);
-            up = body.binary(_::Max, &body.binary(_::Min, &up, &most), &body.constant(-self.limit));
+        if let Some(limit) = self.limit {
+            let most = body.constant(limit);
+            if !self.limits_activated {
+                gate = body.binary(_::Min, &gate, &most);
+            }
+            up = body.binary(_::Max, &body.binary(_::Min, &up, &most), &body.constant(-limit));
         }
         let mut activated = body.swish(&gate, self.alpha);
+        if self.limits_activated && let Some(limit) = self.limit {
+            activated = body.binary(_::Min, &activated, &body.constant(limit));
+        }
         if let Some(like) = rounded {
             activated = body.cast(body.binary(_::CastLike, &activated, &like));
         }
