@@ -1,0 +1,128 @@
+use { Regex } from "../src/lib.wado";
+use { texts_of } from "./texts.wado";
+
+/// Every group of every match, asked for in each way a search starts.
+fn answers(r: &Regex, text: &String) -> String {
+    let mut out = `${r.is_match(text)}`;
+    for let m of r.find_iter(text) {
+        out.push_str(` ${m.start()}..${m.end()}`);
+    }
+    for let caps of r.captures_iter(text) {
+        out.push_str(" |");
+        for let i of 0..<caps.len() {
+            if let Some(g) = caps.get(i) {
+                out.push_str(` ${g.start()}..${g.end()}`);
+            } else {
+                out.push_str(" -");
+            }
+        }
+    }
+    for let at of 0..=text.len() {
+        if text.is_char_boundary(at) {
+            if let Some(m) = r.find_from(text, at) {
+                out.push_str(` from ${at}: ${m.start()}..${m.end()}`);
+            }
+            if let Some(m) = r.find_at(text, at) {
+                out.push_str(` at ${at}: ${m.start()}..${m.end()}`);
+            }
+        }
+    }
+    return out;
+}
+
+/// Holds `pattern` to itself followed by `(?=)`. That changes no match, and
+/// a search of a pattern with a lookahead reads its lookbehinds from a table
+/// of the whole text.
+fn agrees(pattern: &String, texts: &List<String>) -> i32 {
+    let r = Regex::new(pattern).unwrap();
+    let by_table = Regex::new(`(?:${*pattern})(?=)`).unwrap();
+    let mut found = 0;
+    for let text of texts {
+        let got = answers(&r, text);
+        assert got == answers(&by_table, text), `${*pattern} in ${*text:?}`;
+        found += r.find_iter(text).count();
+    }
+    return found;
+}
+
+test "a lookbehind followed beside the search agrees with one read from a table" {
+    let texts = texts_of(&["a", "b", "ab", "c", "1", "12", ":", "://", "é", "€", " ", "x=", "aab"]);
+    for let pattern of [
+        #"(?<=a)b"#, #"(?<!a)b"#, #"(?<=://)[^\s/?#]+"#, #"(?<=(a))b"#, #"(?<=(a|(b))(c?))[a-c]"#, #"(?<!ab|c)[a-c]+"#,
+        #"(?<=é)."#, #"(?<!é)."#, #"(?<=[é€])\w*"#, #"(?<=€é?)[^a]"#, #"(?<=x=)(\d+)|(b)(?<!ab)"#, #"\w+(?<=b)"#,
+        #"\w+?(?<!a)"#, #"[a-c]*(?<=b)c"#, #"(?:(?<=(a))b)+"#, #"(?:a(?<=ba)|b)+?"#, #"(?<=a)(?<!aa)b"#,
+        #"(?<=ab)(?<=b)(?<!bab)\S"#, #"(?<=a)b$"#, #"b$(?<=ab)"#, #"^(?<!a)\w"#, #"^\w(?<=a)"#, #"(?<=a)"#,
+        #"(?<=a{1,3}b{2})."#, #"(?<=(?:ab){1,2})(?:a|(b))"#, #"(?i:(?<=A)b)"#, #"(?<=[])b"#, #"(?<![])b"#, #"b|(?<=:)"#,
+        #"(?<=\d)\d(?<=\d\d)"#, #".{3}(?<=b.)"#,
+    ] as List<String> {
+        let found = agrees(&pattern, &texts);
+        assert found > 0 || pattern == #"(?<=[])b"#, pattern;
+    }
+}
+
+test "a lookbehind longer than a search follows beside it" {
+    let mut texts: List<String> = [];
+    for let n of [62, 63, 64, 65, 66, 130] as List<i32> {
+        texts.push(`${"a".repeat(n)}b${"a".repeat(n)}bb`);
+    }
+    for let n of [63, 64, 65] as List<i32> {
+        assert agrees(&`(?<=a{${n}})b`, &texts) > 0;
+        assert agrees(&`(?<!a{${n}})b+`, &texts) > 0;
+    }
+}
+
+test "the start of a match is found through a lookbehind far from its end" {
+    // Reading back from the end asks about positions a long way back.
+    let texts: List<String> = [`xa${"b".repeat(500)}c`, `a${"b".repeat(33)}c ab ${"b".repeat(90)}c`, "b".repeat(300)];
+    assert agrees(&#"(?<=a)b+c?"#, &texts) > 0;
+    assert agrees(&#"(?<=(a))(b)+(c)?"#, &texts) > 0;
+    assert agrees(&#"(?:b(?<!ab))+c"#, &texts) > 0;
+}
+
+test "an iterator over close matches goes on from a table" {
+    // Few matches, then more than it pays to follow the lookbehind for.
+    let close = texts_of(&["ab", "b", "a", "é", " "]);
+    let mut text = " ".repeat(500);
+    for let _i of 0..<30 {
+        for let piece of &close {
+            text.push_str(piece);
+        }
+    }
+    for let pattern of [#"(?<=a)b"#, #"(?<!a)b+"#, #"(?<=(a))(b)"#, #"(?<=[ab]{1,9} )\S+"#] as List<String> {
+        let r = Regex::new(pattern).unwrap();
+        let mut by_table = Regex::new(`(?:${pattern})(?=)`).unwrap().captures_iter(&text);
+        let mut found = 0;
+        for let caps of r.captures_iter(&text) {
+            let want = by_table.next().unwrap();
+            for let i of 0..<want.len() {
+                assert `${caps.get(i):?}` == `${want.get(i):?}`, `${pattern}, match ${found}`;
+            }
+            found += 1;
+        }
+        assert by_table.next() matches { null };
+        assert found > 500, pattern;
+    }
+}
+
+test "a lookbehind of too many states is read from a table" {
+    let mut text = "";
+    let mut state: u32 = 7;
+    for let _i of 0..<20_000 {
+        state = state * 1664525 + 1013904223;
+        text.push(if state >> 16 & 1 == 0 { 'a' } else { 'b' });
+    }
+    text.push_str("ac");
+    let r = Regex::new(#"(?<=a[ab]{18})c|(?<=b[ab]{17})c"#).unwrap();
+    let by_table = Regex::new(#"(?:(?<=a[ab]{18})c|(?<=b[ab]{17})c)(?=)"#).unwrap();
+    // One iterator runs across the change, and one starts after it.
+    assert r.find_iter(&text).count() == by_table.find_iter(&text).count();
+    assert r.is_match(&text) == by_table.is_match(&text);
+    assert r.find_iter("bbbbbbbbbbbbbbbbbbbbc").count() == 1;
+}
+
+test "a lookbehind keeps a search linear" {
+    let text = "a".repeat(200_000);
+    assert Regex::new(#"(?<=a{60})a"#).unwrap().find_iter(&text).count() == 199_940;
+    assert Regex::new(#"(?<=a)a+"#).unwrap().find_iter(&text).count() == 1;
+    assert !Regex::new(#"(?<=a{60})a+b"#).unwrap().is_match(&text);
+}

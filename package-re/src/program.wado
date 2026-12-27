@@ -78,8 +78,10 @@ internal struct Program {
     /// around it it entered at the current position: past a `Progress`,
     /// threads that differ in that differ in what they can match.
     internal state_base: List<i32>,
-    /// How many bytes every match spans, where they all span as many.
-    internal match_len: Option<i32>,
+    /// How many bytes the shortest and the longest match may span, `i32::MAX`
+    /// for the longest where no count bounds it.
+    internal shortest: i32,
+    internal longest: i32,
     internal direction: Direction,
     /// The lookarounds whose instruction leaves a position in a slot.
     internal marked: List<i32>,
@@ -89,6 +91,21 @@ impl Program {
     /// How many states a thread may be in.
     internal fn states(&self) -> i32 {
         return self.state_base[self.insts.len()];
+    }
+
+    /// How many bytes every match spans, where they all span as many.
+    internal fn match_len(&self) -> Option<i32> {
+        return if self.shortest == self.longest { Some(self.shortest) } else { null };
+    }
+
+    /// Whether an instruction asks about the text around it.
+    internal fn asserts(&self) -> bool {
+        for let inst of &self.insts {
+            if *inst matches { Assert(_) | Lookaround(_) } {
+                return true;
+            }
+        }
+        return false;
     }
 }
 
@@ -150,7 +167,7 @@ internal fn compile(
     };
     c.group(0, |c| c.node(node))?;
     c.push(Inst::Match)?;
-    let match_len = match_len(&c.insts);
+    let [shortest, longest] = match_lens(&c.insts);
     let mut marked: List<i32> = [];
     collect_marked(node, &mut marked);
     return Ok(Program {
@@ -158,7 +175,8 @@ internal fn compile(
         slots: c.slots,
         captures,
         state_base: c.state_base,
-        match_len,
+        shortest,
+        longest,
         direction,
         marked,
     });
@@ -235,45 +253,42 @@ fn slots_read(l: &Lookaround) -> Option<[i32, i32]> {
     return null;
 }
 
-/// How many bytes every match of `insts` spans, if they all span as many.
-fn match_len(insts: &List<Inst>) -> Option<i32> {
-    // From each instruction to `Match`: a length, or one of these.
-    let varies = -1;
-    let no_match = -2;
-    let merge = |a: i32, b: i32| {
-        return if a == no_match || a == b {
-            b;
-        } else if b == no_match {
-            a;
-        } else {
-            varies;
-        };
-    };
-    let mut to_match: List<i32> = List::filled(insts.len(), varies);
-    // A target that lies back is a loop, whose matches vary in length, so
-    // one pass from the end settles every instruction after those it needs.
-    let at = |target: i32, from: i32, known: &List<i32>| {
-        return if target > from { known[target] } else { varies };
+/// How many bytes the shortest and the longest match of `insts` span. The
+/// longest is `i32::MAX` where a loop leaves it unbounded, and below the
+/// shortest where nothing matches.
+fn match_lens(insts: &List<Inst>) -> [i32, i32] {
+    let no_match = [i32::MAX, -1];
+    // From each instruction to `Match`.
+    let mut to_match: List<[i32, i32]> = List::filled(insts.len(), no_match);
+    // A target that lies back is a loop: going round it again makes no match
+    // shorter, and leaves none the longest. So one pass from the end settles
+    // every instruction after those it needs.
+    let at = |target: i32, from: i32, known: &List<[i32, i32]>| {
+        return if target > from { known[target] } else { [i32::MAX, i32::MAX] };
     };
     for let back of 0..<insts.len() {
         let pc = insts.len() - 1 - back;
         to_match[pc] = match insts[pc] {
-            _::Match => 0,
+            _::Match => [0, 0],
             _::Fail => no_match,
             Byte(_) => {
-                let rest = to_match[pc + 1];
-                if rest >= 0 {
-                    rest + 1;
-                } else {
-                    rest;
-                }
+                let [shortest, longest] = to_match[pc + 1];
+                let counted = 0 <= longest < i32::MAX;
+                [i32::min(shortest, i32::MAX - 1) + 1, longest + counted as i32];
             },
             Jump(target) => at(target, pc, &to_match),
-            Split([first, second]) => merge(at(first, pc, &to_match), at(second, pc, &to_match)),
+            Split([first, second]) => {
+                let a = at(first, pc, &to_match);
+                let b = at(second, pc, &to_match);
+                [
+                    i32::min(a.0, b.0),
+                    i32::max(a.1, b.1),
+                ];
+            },
             Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => to_match[pc + 1],
         };
     }
-    return if to_match[0] >= 0 { Some(to_match[0]) } else { null };
+    return to_match[0];
 }
 
 struct Compiler {
@@ -318,7 +333,7 @@ fn can_match_empty(node: &Node) -> bool {
 }
 
 /// `inst` moved `delta` instructions on, its targets with it.
-fn relocate(inst: Inst, delta: i32) -> Inst {
+internal fn relocate(inst: Inst, delta: i32) -> Inst {
     return match inst {
         Split([a, b]) => Inst::Split([a + delta, b + delta]),
         Jump(target) => Inst::Jump(target + delta),

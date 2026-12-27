@@ -30,11 +30,15 @@ the design.
   `find_iter` with `.*a|b` over a run of `b` reads the rest of the text for each
   match, which is quadratic in all. So is `captures_iter` with `(?=(a*))a` over
   a run of `a`, where each match reads its lookahead's group to the text's end.
-- **A lookaround reads the whole text first.** A search for a pattern with one
-  answers only after that, even where a lookbehind is the only one and the match
-  lies near the start. Only an iterator keeps what it read, so a caller's own
-  loop over `find_from` or `find_at`, or their `captures_` forms, reads the text
-  once for each call.
+- **Most lookarounds read the whole text first.** A search for a pattern with a
+  lookahead answers only after that, even where the match lies near the start.
+  So does one with a lookbehind that may match more than 64 bytes, may match the
+  empty text, or holds an assertion. Only an iterator keeps what it read, so a
+  caller's own loop over `find_from` or `find_at`, or their `captures_` forms,
+  reads the text once for each call.
+- **Reading a match's start or groups past a lookbehind allocates a table as long
+  as the text.** Little of it is filled, but a caller's own loop over
+  `find_from` allocates it for each call.
 - **Some patterns are matched by the Pike VM alone**: one with `\b` or `\B`, one
   with `^` or `$` under `m`, and one of more than three lookarounds. A
   lookaround whose body holds such an assertion is marked by a scan as slow as

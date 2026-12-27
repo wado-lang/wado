@@ -130,10 +130,13 @@ The DFAs of an expression belong to it and to every copy of it, so a search
 finds the states an earlier one built. They are no part of what the expression
 is: two that compile alike are equal and print alike, whichever has searched.
 
-## A Lookaround Is Read from a Table
+## Lookarounds
+
+### A Lookaround Is Read from a Table
 
 Running a lookaround's body wherever a thread meets it would cost a whole match
-each time. So Re answers for every position before the search starts. A lookahead
+each time. So Re answers for every position before the search starts, except as
+the next section says. A lookahead
 holds where a match of its body starts, which one pass from the text's end back
 tells for every position. A lookbehind holds where a match of its body ends,
 which one pass from the start tells. A lookaround inside another is answered
@@ -150,6 +153,26 @@ first. The search then reads a lookaround as it reads `\b`.
 - To a DFA a lookaround is part of what it reads beside each byte. Each one
   doubles the width of a row of its table, so the DFAs run a pattern of at most
   three.
+
+### A Short Lookbehind Is Followed beside the Search
+
+A lookbehind asks about text the search has read already. So where each
+lookaround of a pattern is a lookbehind of at most 64 bytes, the forward DFA
+answers them itself, and the search reads the text once and builds no table. A
+state of that DFA holds the threads of each body beside the program's, and a body
+that matches at a position lets the program's threads pass there.
+
+- A search that starts inside the text first reads as many bytes before its start
+  as the longest body may match.
+- The scan back for a match's start, and the backtracker, still ask a table. It
+  is filled only as far as they read.
+- Both cost something for each match. Where matches lie close together that is
+  more than a table of the whole text costs, so an iterator goes on from such a
+  table once its searches have fallen behind.
+- A body that holds an assertion or matches the empty text is read from a table.
+  So is every body once a DFA that follows them grows too large.
+
+### Groups Are Read after the Match
 
 A positive lookaround keeps the groups of the first match its body finds
 (CompileAssertion, §22.2.2.4). That match depends on the position alone, since a

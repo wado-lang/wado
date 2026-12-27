@@ -41,9 +41,9 @@ which is the bar a literal pattern is held to.
 | `lookbehind-captures` | `(?<=T(\d{2}):\d{2}:\d{2}Z )[A-Z]+`                            | summing group 1 of every match    |
 | `pathological`        | `(?:x+x+)+y`                                                   | one failing search of the 24 `x`s |
 
-The four lookaround rows each take a different path: a lookahead and a
-lookbehind whose tables a DFA fills, two lookarounds that each ask about one
-byte, and a lookbehind whose group is read after the match.
+The four lookaround rows each take a different path: a lookahead whose table a
+DFA fills, a lookbehind the search follows itself, two lookarounds that each ask
+about one byte, and a lookbehind whose group is read after the match.
 
 ## Results
 
