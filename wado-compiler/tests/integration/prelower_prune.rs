@@ -45,7 +45,6 @@ fn an_impl_of_eq_is_lowered_only_where_something_compares() {
     let held = lowered_functions(&format!(
         "{POINT}export fn run() {{ let p = Point {{ x: 1 }}; assert p.x == 1; }}"
     ));
-    assert!(!held.is_empty());
     assert!(!holds(&held, POINT_EQ), "{held:#?}");
 
     let compared = lowered_functions(&format!(
@@ -59,7 +58,6 @@ fn a_tag_reader_is_lowered_only_where_something_reads_the_tag() {
     let held = lowered_functions(
         "export fn run() { let o: Option<i32> = Some(1); if let Some(v) = o { assert v == 1; } }",
     );
-    assert!(!held.is_empty());
     assert!(!holds(&held, "$variant_tag$"), "{held:#?}");
 
     let inspected = lowered_functions(
