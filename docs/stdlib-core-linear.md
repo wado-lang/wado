@@ -178,7 +178,15 @@ Writes `value` little-endian at `offset`, at any alignment.
 - `contract 0 <= at <= self.len() - count`
 - `contract 0 <= from <= source.len() - count`
 
-Copies `source[from..<from + count]` to `self[at..<at + count]`. The two
+Copies `source[from..<from + count]` to `self[at..<at + count]`.
+
+#### `pub fn copy_within(&mut self, at: i32, from: i32, count: i32)`
+
+- `contract 0 <= count`
+- `contract 0 <= at <= self.len() - count`
+- `contract 0 <= from <= self.len() - count`
+
+Copies `self[from..<from + count]` to `self[at..<at + count]`. The two
 ranges may overlap, which reads as if through a buffer.
 
 #### `pub fn lengthen(&mut self, len: i32)`

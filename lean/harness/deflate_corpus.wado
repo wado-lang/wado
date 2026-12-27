@@ -36,9 +36,9 @@ use {
     decompress,
     GzipHeader,
     DeflateError,
-    InflateStream,
     Strategy,
 } from "core:deflate";
+use { inflate_pieces } from "./deflate_entry.wado";
 
 fn push_u32(out: &mut ByteList, n: i32) {
     out.push_le(n as u32);
@@ -158,33 +158,23 @@ fn plain_input(rng: &mut Xoshiro256pp) -> ByteList {
 }
 
 /// What an `InflateStream` makes of `stream` handed to `update` in pieces cut
-/// at random, as `decode`'s answer is written but with no header. A stream
-/// still unfinished once the input runs out answers as a truncated one.
+/// at random, as `decode`'s answer is written but with no header.
 fn push_split_answer(out: &mut ByteList, rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) {
-    let mut inflater = InflateStream::new(format);
-    let mut output: ByteList = [];
-    let mut at = 0;
-    while at < stream.len() && !inflater.is_finished() {
-        let cap = ([1, 4, 64, 4096, stream.len()] as List<i32>)[rng.random_range(0..<5)];
-        let len = rng.random_range(1..=i32::min(cap, stream.len() - at));
-        match inflater.update(stream.slice(at, at + len) as ByteSlice) {
-            Ok(piece) => {
-                output.extend(&piece.output);
-                at += piece.consumed;
-            },
-            Err(e) => {
-                push_error(out, e);
-                return;
-            },
-        }
+    let mut cuts: List<i32> = [];
+    let mut cut = 0;
+    while cut < stream.len() {
+        let len = rng.random_range(1..=([1, 4, 64, 4096, stream.len()] as List<i32>)[rng.random_range(0..<5)]);
+        cuts.push(len);
+        cut += len;
     }
-    if !inflater.is_finished() {
-        push_error(out, DeflateError::TruncatedDeflateData);
+    let Some([output, rest]) = inflate_pieces(stream, format, &cuts) else {
+        out.push(1);
+        push_bytes(out, &b"refused, or unfinished where the input ran out");
         return;
-    }
+    };
     out.push(0);
     push_bytes(out, &output);
-    push_u32(out, stream.len() - at);
+    push_u32(out, rest);
     let no_header: Option<GzipHeader> = null;
     push_header(out, &no_header);
 }
