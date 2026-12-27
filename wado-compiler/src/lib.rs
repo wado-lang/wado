@@ -66,6 +66,7 @@ pub mod nir_package;
 pub mod nir_unparse;
 pub mod nir_value_graph;
 pub mod nir_visitor;
+mod node_map;
 pub mod optimize;
 pub mod package;
 pub mod parallel;
