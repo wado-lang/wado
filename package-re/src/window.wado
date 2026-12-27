@@ -9,10 +9,6 @@ use { Direction, Program } from "./program.wado";
 /// How many bytes a window spans at most.
 global MAX_WINDOW: i32 = 32;
 
-/// The largest program a window is looked for in, so that a first search does
-/// not walk a large one once for each byte of the window.
-global MAX_INSTS: i32 = 10_000;
-
 /// How many slots pairs of bytes hash to.
 global SLOTS: i32 = 1024;
 
@@ -43,9 +39,6 @@ impl Window {
     internal fn of(program: &Program) -> Window
         contract program.direction == Direction::Forward
     {
-        if program.insts.len() > MAX_INSTS {
-            return Window::none();
-        }
         let sets = first_bytes(program);
         // `skips` is the window's that ends at place `i`, and `total` its sum.
         // A place where many bytes may be brings the sum down, so the best

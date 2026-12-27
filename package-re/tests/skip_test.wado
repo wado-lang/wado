@@ -30,7 +30,7 @@ fn texts() -> List<String> {
     let pieces: List<String> = [
         "Sherlock Holmes", "sherlock holmes", "SHERLOCK HOLME", "herlock", "Sherlock ", "Holmes",
         "\u{17f}herloc\u{212a} Holmes", "2026-08-22T04:52:31Z", "2026-08-", "22T04", ":31Z", "abcdefgh", "abcdefgi", "h",
-        "xyzzyxyzzy", "日本語の文", "本語", " ", "a",
+        "xyzzyxyzzy", "日本語の文", "本語", " ", "a", "@", "://", ":/", ".", "a@b.c",
     ];
     let mut state: u32 = 12345;
     let mut made: List<String> = [""];
@@ -51,6 +51,8 @@ test "a search that skips finds what one that reads each offset does" {
         #"Sherlock Holmes"#, #"(?i:sherlock holmes)"#, #"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z"#,
         #"abcdefgh|xyzzyxyzz"#, #"abcdefg[hi]+"#, #"日本語の文"#, #"^Sherlock Holmes"#, #"Sherlock Holmes$"#,
         #"(?:xyzzy){2}|abcdefghabc"#, #"Holmes(?: |a|h)*2026-08"#, #"(?=Sherlock)Sherlock Holmes"#, #"aaaaaaaab"#,
+        #"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"#, #"[a-z][a-z0-9+.-]*://[^\s/?#]+"#, #"\w+@"#, #"\w*@\w*"#, #"[^ ]+@a"#,
+        #"[^:]@|\w+@a"#, #"(?:\w+@)+\w"#, #"\w(?:@a)?://"#, #"^\w+@"#, #"\w+:/$"#, #"[^\d]\d[^@]*@"#, #"\w+語@"#,
     ] as List<String> {
         let r = Regex::new(pattern).unwrap();
         for let text of &texts() {
@@ -74,4 +76,15 @@ test "a text full of near misses takes linear time" {
     let text = "a".repeat(200_000);
     assert !Regex::new("aaaaaaaaaaaaaaab").unwrap().is_match(&text);
     assert !Regex::new("baaaaaaaaaaaaaaa").unwrap().is_match(&text);
+}
+
+test "a long run ahead of a landmark takes linear time" {
+    // The scan comes back to where no match has started at each `1`, all of
+    // which may stand ahead of the `@`.
+    let r = Regex::new("[^1]1[^@]*@x").unwrap();
+    let ones = "1".repeat(200_000);
+    assert !r.is_match(`${ones}@x`);
+    assert r.is_match(`${ones}01@x`);
+    assert !r.is_match("1@".repeat(100_000));
+    assert Regex::new(#"\w+@"#).unwrap().find_iter("a@".repeat(100_000)).count() == 100_000;
 }

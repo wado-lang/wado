@@ -1,0 +1,149 @@
+//! The text every match of a program holds, as `://` in a URI's pattern, and
+//! the bytes that may stand ahead of it in a match. A search finds that text
+//! first. A match starts no further back from it than those bytes reach.
+
+use { Direction, Inst, Program } from "./program.wado";
+
+/// How many places of a program are tried as the landmark, each a walk of it.
+global MAX_TRIES: i32 = 16;
+
+internal struct Landmark {
+    /// The text, or empty for no landmark.
+    internal bytes: List<u8>,
+    /// Which of `bytes` a search looks for, as the rarest.
+    probe: i32,
+    /// For each byte, whether a match may have it ahead of the landmark.
+    ahead: List<bool>,
+}
+
+impl Landmark {
+    internal fn none() -> Landmark {
+        return Landmark { bytes: [], probe: 0, ahead: [] };
+    }
+
+    /// The landmark of `program` with the rarest byte, if one holds a byte that
+    /// is not common in most text.
+    internal fn of(program: &Program) -> Landmark
+        contract program.direction == Direction::Forward
+    {
+        let insts = &program.insts;
+        let mut best = Landmark::none();
+        let mut best_rarity = 0;
+        let mut tries = 0;
+        let mut pc = 0;
+        while pc < insts.len() && tries < MAX_TRIES {
+            let bytes = literal_at(insts, pc);
+            if bytes.is_empty() {
+                pc += 1;
+                continue;
+            }
+            let mut probe = 0;
+            for let i of 1..<bytes.len() {
+                if rarity(bytes[i]) > rarity(bytes[probe]) {
+                    probe = i;
+                }
+            }
+            if rarity(bytes[probe]) > best_rarity {
+                tries += 1;
+                if let Some(ahead) = bytes_ahead(insts, pc) {
+                    best_rarity = rarity(bytes[probe]);
+                    best = Landmark { bytes, probe, ahead };
+                }
+            }
+            pc += bytes.len();
+        }
+        return best;
+    }
+
+    /// Where the landmark first lies in `text` at or after `pos`.
+    internal fn find(&self, text: StrSlice, pos: i32) -> Option<i32> {
+        let byte = self.bytes[self.probe];
+        let end = text.len() - self.bytes.len() + self.probe;
+        let mut at = pos + self.probe;
+        loop {
+            while at <= end && vouched text.byte_at(at) != byte {
+                at += 1;
+            }
+            if at > end {
+                return null;
+            }
+            if self.lies_at(text, at - self.probe) {
+                return Some(at - self.probe);
+            }
+            at += 1;
+        }
+    }
+
+    fn lies_at(&self, text: StrSlice, at: i32) -> bool {
+        for let i of 0..<self.bytes.len() {
+            if text.byte_at(at + i) != self.bytes[i] {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The first place at or after `floor` where a match may start, given that
+    /// the first landmark from there on lies at `at`.
+    internal fn reach(&self, text: StrSlice, floor: i32, at: i32) -> i32 {
+        let mut from = at;
+        while from > floor && vouched self.ahead[vouched text.byte_at(from - 1) as i32] {
+            from -= 1;
+        }
+        return from;
+    }
+}
+
+/// How rare a byte is in most text: 0 for one that is common.
+fn rarity(byte: u8) -> i32 {
+    return match byte {
+        b'a'..=b'z' | b' ' | b'\n' | 0x80..=0xFF => 0,
+        b'0'..=b'9' | b'A'..=b'Z' | b'.' | b',' | b'"' | b'-' => 1,
+        _ => 2,
+    };
+}
+
+/// The bytes a thread at `pc` reads one after another, each the only one it
+/// may.
+fn literal_at(insts: &List<Inst>, pc: i32) -> List<u8> {
+    let mut bytes: List<u8> = [];
+    while let Byte([lo, hi]) = insts[pc + bytes.len()] && lo == hi {
+        bytes.push(lo);
+    }
+    return bytes;
+}
+
+/// For each byte, whether a thread may read it before it comes to `landmark`,
+/// or null where one may match without coming there.
+fn bytes_ahead(insts: &List<Inst>, landmark: i32) -> Option<List<bool>> {
+    let mut ahead: List<bool> = List::filled(256, false);
+    let mut seen: List<bool> = List::filled(insts.len(), false);
+    seen[landmark] = true;
+    let mut from: List<i32> = [0];
+    while let Some(pc) = from.pop() {
+        if seen[pc] {
+            continue;
+        }
+        seen[pc] = true;
+        match insts[pc] {
+            Byte([lo, hi]) => {
+                for let b of lo as i32..=hi as i32 {
+                    ahead[b] = true;
+                }
+                from.push(pc + 1);
+            },
+            Split([first, second]) => {
+                from.push(first);
+                from.push(second);
+            },
+            Jump(target) => from.push(target),
+            _::Match => {
+                return null;
+            },
+            _::Fail => {
+            },
+            Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => from.push(pc + 1),
+        }
+    }
+    return Some(ahead);
+}

@@ -16,10 +16,11 @@ the design.
 
 ## Speed
 
-- **A search skips only by what starts a match.** `[a-z][a-z0-9+.-]*://\S+` and
-  `[\w.+-]+@[\w-]+` need a `://` or an `@` further on, and a search reads each
-  byte of a text that holds none. So does a pattern whose matches may be short,
-  and one with a lookaround.
+- **Some searches run the DFA over every byte.** One for `[a-z]+ [a-z]+` does:
+  most bytes may start a match, matches may be short, and all that every match
+  holds is a common byte. One for `\w+(?:@|#)\w+` does because no single text is
+  in every match. A search for a pattern with a lookaround never uses a window
+  or a landmark.
 - **Iterating every match is not linear.** Each search takes linear time, but
   `find_iter` with `.*a|b` over a run of `b` reads the rest of the text for each
   match, which is quadratic in all. So is `captures_iter` with `(?=(a*))a` over

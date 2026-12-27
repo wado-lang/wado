@@ -11,6 +11,7 @@
 //! row of the table by a factor of two apiece.
 
 use { HashIndex } from "core:collections";
+use { Landmark } from "./landmark.wado";
 use { Oracle } from "./oracle.wado";
 use { Direction, Look, LookaroundPrograms, Program } from "./program.wado";
 use { Window } from "./window.wado";
@@ -40,6 +41,10 @@ global NO_IDLE: i32 = -2;
 /// How many bytes may leave the idle state for a scan to skip through the
 /// others. The skip pays where it runs long, so where few bytes end it.
 global MAX_IDLE_EXITS: i32 = 16;
+
+/// The largest program a window or a landmark is looked for in: either walks
+/// the program many times over, before the first search.
+global MAX_ANALYZED_INSTS: i32 = 10_000;
 
 /// Whether the DFA can run `program`, whose pattern holds `lookarounds`
 /// lookarounds: it resolves `^` and `$` outside `m` at the ends of the text,
@@ -116,9 +121,9 @@ internal struct Dfa {
     /// The state a scan starts in, by the bits where it starts and whether
     /// that is where the text does; `UNKNOWN` until one did.
     starts: List<i32>,
-    /// The state a forward scan waits in for a match to start, where few
-    /// bytes start one; `UNKNOWN` until the first scan, and `NO_IDLE` where
-    /// too many do.
+    /// The state a forward scan waits in for a match to start, where it can
+    /// skip bytes there; `UNKNOWN` until the first scan, and `NO_IDLE` where
+    /// it cannot.
     idle: i32,
     /// For each byte, 1 where `idle` stays in itself on it.
     idles_on: List<u8>,
@@ -128,6 +133,9 @@ internal struct Dfa {
     /// scan that reads no lookaround; otherwise, and where the program has
     /// none, `Window::none`.
     window: Window,
+    /// What the idle state looks for where there is no window and too many
+    /// bytes leave it, under the same conditions; otherwise `Landmark::none`.
+    landmark: Landmark,
     internal gave_up: bool,
 }
 
@@ -178,6 +186,7 @@ impl Dfa {
             idles_on: [],
             exit: -1,
             window: Window::none(),
+            landmark: Landmark::none(),
             gave_up: false,
         };
     }
@@ -415,10 +424,18 @@ impl Dfa {
             self.exit = -1;
         }
         let reports = state & (ACCEPT | DEAD) != 0;
-        if self.scan == DfaScan::End && !reports && self.looks == 0 {
+        let analyzes = self.scan == DfaScan::End
+            && !reports
+            && self.looks == 0
+            && self.program.insts.len() <= MAX_ANALYZED_INSTS;
+        if analyzes {
             self.window = Window::of(&self.program);
         }
-        let skips = exits <= MAX_IDLE_EXITS || self.window.len > 0;
+        let mut skips = exits <= MAX_IDLE_EXITS || self.window.len > 0;
+        if analyzes && !skips {
+            self.landmark = Landmark::of(&self.program);
+            skips = !self.landmark.bytes.is_empty();
+        }
         self.idle = if reports || !skips { NO_IDLE } else { state };
     }
 
@@ -474,6 +491,9 @@ impl Dfa {
         // The first position past `pos` where a lookaround's body may match,
         // as of the last time the scan idled.
         let mut marked = pos;
+        // Where the landmark the scan last found lies. The scan walks back from
+        // each one once, so it stays linear.
+        let mut landmark_at = -1;
         loop {
             if state & ACCEPT != 0 {
                 end = Some(pos);
@@ -495,6 +515,15 @@ impl Dfa {
                 // on it and does not hand back at once.
                 if self.window.len > 0 {
                     pos = self.window.next(text, pos);
+                } else if !self.landmark.bytes.is_empty() {
+                    if landmark_at < pos {
+                        if let Some(at) = self.landmark.find(text, pos) {
+                            landmark_at = at;
+                            pos = self.landmark.reach(text, pos, at);
+                        } else {
+                            pos = len;
+                        }
+                    }
                 } else if self.exit >= 0 {
                     let exit = self.exit as u8;
                     while pos < unmarked && vouched text.byte_at(pos) != exit {

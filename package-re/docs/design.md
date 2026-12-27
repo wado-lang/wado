@@ -109,6 +109,14 @@ table over sets of bytes, not a literal, so it serves a class or a folded case
 as well. A pattern whose window would move under six bytes on average has none,
 and the scan reads each byte until one may start a match.
 
+Where most bytes may start a match, the search first finds a landmark: text that
+every match holds, such as the `@` of `[\w.+-]+@[\w-]+` or the `://` of
+`[a-z]+://\S+`. From there it walks back over the bytes a match may have ahead
+of its landmark, and the DFA runs from where that walk stops. It walks back from
+each landmark once, and never past where the search already stands, so the
+search stays linear. A text without the landmark costs one search for a byte.
+Letters, spaces and line breaks are too common to be landmarks by themselves.
+
 SIMD does not search the text. Text is a GC array, which no Wasm SIMD
 instruction reads, so it would first be copied to linear memory. The copy costs
 as much as the byte-at-a-time search it would replace.
