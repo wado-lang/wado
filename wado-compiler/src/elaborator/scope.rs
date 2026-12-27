@@ -435,6 +435,9 @@ pub(super) struct TraitContext {
     /// The binders a method's parameter of the same name shadowed. No name
     /// reaches one, but the body still holds values of it, through `self`.
     pub(super) shadowed: Vec<(String, BinderInScope)>,
+    /// What the bare name of each pack walked around the code means: the
+    /// element its innermost walk binds. See [`Elaborator::in_pack_walk`].
+    pub(super) walked_elements: IndexMap<TypeId, TypeId>,
     /// Trait bounds in force, by the type they hold of, each with the binder
     /// that brought it and the `Self` its written types mean. Used for
     /// resolving trait methods on type params (e.g., `T.cmp()` when T: Ord).
@@ -751,6 +754,20 @@ impl TraitContext {
     pub(super) fn clear_binders(&mut self) {
         self.type_params.clear();
         self.shadowed.clear();
+        self.walked_elements.clear();
+    }
+
+    /// What the name of a binder standing for `ty` means written alone: for a
+    /// pack, the element its innermost walk binds, else its whole list.
+    pub(super) fn named_alone(&self, table: &mut TypeTable, ty: TypeId) -> TypeId {
+        if let Some(&element) = self.walked_elements.get(&ty) {
+            return element;
+        }
+        if table.is_type_pack(ty) {
+            table.make_tuple(vec![ty])
+        } else {
+            ty
+        }
     }
 }
 

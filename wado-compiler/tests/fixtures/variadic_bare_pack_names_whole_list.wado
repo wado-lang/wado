@@ -1,0 +1,61 @@
+//! Outside every walk, a bare pack names its whole list as one type, so its
+//! bound is asked of the tuple and not of the elements.
+
+trait Make with () {
+    fn make() -> Self;
+    fn size(&self) -> i32;
+}
+
+impl Make for i32 {
+    fn make() -> i32 {
+        return 7;
+    }
+
+    fn size(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl<..T: Make> Make for [..T] {
+    fn make() -> [..T] {
+        return [..T::make()];
+    }
+
+    fn size(&self) -> i32 {
+        let mut n = 10;
+        for let v of *self { n += v.size(); }
+        return n;
+    }
+}
+
+fn whole<..F: Make>() -> [..F] {
+    return F::make();
+}
+
+fn sized<..F: Make>(t: [..F]) -> i32 {
+    return F::size(&t);
+}
+
+fn one<T: Make>() -> T {
+    return T::make();
+}
+
+fn through<..F: Make>() -> [..F] {
+    return one::<F>();
+}
+
+fn held<..F: Make>(t: [..F]) -> i32 {
+    let kept: Option<F> = Option::Some(t);
+    return kept.unwrap().size();
+}
+
+test "a static call reaches the tuple's impl" {
+    assert whole::<[i32, i32]>() == [7, 7];
+    assert whole::<[]>() == [];
+    assert sized([1, 2]) == 12;
+}
+
+test "a type argument is the tuple" {
+    assert through::<[i32, i32]>() == [7, 7];
+    assert held([1, 2, 3]) == 13;
+}

@@ -1639,7 +1639,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if !self.is_settled(actual) || !self.is_settled(expected) {
                     return Some(Obligation::Check(check));
                 }
-                if let Err(payload) = self.tysys.typecheck(actual, expected) {
+                if let Err(payload) = self.check_fits(actual, expected) {
                     let _ = self.emit((check.mismatch)(payload));
                 }
                 None

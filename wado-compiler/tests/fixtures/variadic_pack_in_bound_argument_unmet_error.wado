@@ -1,0 +1,24 @@
+// `i32` converts from one tuple alone, so not from the tuple a pack spells.
+trait Conv<A> with () {
+    fn conv(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Conv<[i32]> for i32 {}
+impl<..T> Conv<[..T]> for bool {}
+
+fn takes<A, T: Conv<A>>() {}
+
+fn met<..F>() {
+    takes::<[..F], bool>();
+}
+
+fn unmet<..F>() {
+    takes::<[..F], i32>();
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":18:5: analysis error: type 'i32' does not implement trait 'Conv<[..F]>' required by bound on 'T'"}
