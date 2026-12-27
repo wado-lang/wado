@@ -23,6 +23,18 @@ test {
     assert defaults::<i32, String>() == [0, ""];
 }
 
+fn beside_defaults<..T: Default + Inspect>(t: [..T]) -> String {
+    let mut out = "";
+    for let v of t {
+        out.push_str(`${v:?} ${T::default():?} ${[..T::default()]:?};`);
+    }
+    return out;
+}
+
+test {
+    assert beside_defaults([1, true]) == "1 0 [0, false];true false [0, false];";
+}
+
 fn concat<..A, ..B>(a: [..A], b: [..B]) -> [..A, ..B] {
     return [..a, ..b];
 }

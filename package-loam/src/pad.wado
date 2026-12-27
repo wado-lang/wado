@@ -7,7 +7,7 @@ use { HashMap } from "core:collections";
 use { CoreNode } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Checked, owed_presumed } from "./infer.wado";
-use { branches } from "./lowering.wado";
+use { regions } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
 
@@ -23,6 +23,9 @@ pub enum Why {
     SplitAlong,
     /// A window reads padding beside the valid elements.
     Window,
+    /// A scan runs its body once for each element along the length, the
+    /// padding's among them.
+    ScansAlong,
     /// A scatter writes at every index, the padding's among them.
     Scatters,
     /// An extent may fall as the length rises, so a capacity past the length
@@ -45,6 +48,7 @@ impl Display for Why {
             _::Unaligned => "the regrouping lines up with it at no axis",
             _::SplitAlong => "it splits along it",
             _::Window => "a window reads across it",
+            _::ScansAlong => "it scans along it",
             _::Scatters => "a scatter writes at each of its indices",
             _::Shrinks => "an extent may fall as it rises",
             _::Acausal => "a non-causal attention reads every key",
@@ -160,13 +164,11 @@ fn judge_scope(
         }
         // A folded output is spelled at the capacity too.
         refuse(shrinking(&operation.results, checked), Why::Shrinks);
-        if !folded && let Some(pair) = branches(operation, checked) {
-            // Sibling branches may reuse a name, so each reads only what
-            // merged around it.
-            for let b of pair {
-                let mut around = *merged;
-                judge_scope(&b.graph, &b.checked, refusals, ties, &mut around);
-            }
+        // Sibling regions may reuse a name, so each reads only what merged
+        // around it.
+        for let region of regions(operation, checked) {
+            let mut around = *merged;
+            judge_scope(&region.graph, &region.checked, refusals, ties, &mut around);
         }
     }
     // Read back cut to their lengths, the outputs keep their valid elements a
@@ -294,7 +296,7 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if operation.op matches { Computed(Unary(_) | Convert(_)) } {
+    if operation.op matches { Computed(Unary(_) | Convert(_) | BitCast(_)) } {
         return Result::Ok(Option::Some(operands[0].1));
     }
     if let Computed(Transpose(perm)) = &operation.op {
@@ -366,6 +368,9 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
     if let Computed(Part(run)) = &operation.op {
         let x = shapes[operation.operands[0]];
         return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
+    }
+    if let Scan(states) = operation.op {
+        return refusing(shapes[operation.operands[states]].axes[0].extent.poly().symbols(), Why::ScansAlong);
     }
     if operation.op matches { Computed(Scatter(_)) } {
         let mut read: List<String> = [];

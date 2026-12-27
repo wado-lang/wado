@@ -656,6 +656,10 @@ impl Graph for PjrtBackend {
         return hosted(self.cpu.convert(&self.on_cpu(x)));
     }
 
+    fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &Located<A, Axes>) -> Located<B, Axes> with PjrtHost {
+        return hosted(self.cpu.bit_cast(&self.on_cpu(x)));
+    }
+
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &Located<E, Axes>) -> Located<E, Axes> with PjrtHost {
         return hosted(self.cpu.unary(op, &self.on_cpu(x)));
     }

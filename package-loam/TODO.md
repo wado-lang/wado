@@ -35,12 +35,11 @@ beside the roadmap and holds no item up.
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-2. Several outputs per node. Of the core operations only `Split`, `If` and
-   `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. `TopK`,
-   `MaxPool`'s indices and the recurrent operators name several and give none
-   yet. Finished when a node of any operator produces each output its
-   definition gives.
+2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
+   and `GroupQueryAttention` produce more than one; an operator written as a
+   function of them gives each output its definition names. `TopK` and
+   `MaxPool`'s indices are not given yet. Finished when a node of any operator
+   produces each output its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
@@ -57,22 +56,27 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
-     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides
-     whether it crops or pads, which it refuses.
+   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `Pack` and
+     `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
+     whose length only the run knows, and `CenterCropPad` where a symbolic length
+     decides whether it crops or pads. Loam refuses the last three.
    - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
      `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last three.
-   - Attention: `LinearAttention` with each of its update rules, with and
-     without a past state.
-   - Quantization: `DequantizePacked`. A `DequantizeLinear` with a `block_size`
+   - Quantization: `DequantizePacked` of the formats that read a codebook,
+     `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
+     into a double, which it refuses. A `DequantizeLinear` with a `block_size`
      before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
      a product.
-   - Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
+   - Control flow and recurrence: `Loop`, `Scan` as opset 8 defines it, over a
+     batch whose rows have lengths of their own, a `Scan` that stacks an output
+     along another axis than the first where its body declares no rank for it,
+     and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
+     which ONNX states no default. Loam refuses the last three.
    - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
      `OptionalGetElement`, over the value types they need.
@@ -96,9 +100,32 @@ beside the roadmap and holds no item up.
      query and key norm weights, or query lengths. A `seqlens_k` computed at
      run time, as from a mask's values, bounds each row's keys, which matches
      onnxruntime for a mask padded on the right; a mask with a zero before a
-     one is held to nothing.
+     one is held to nothing. The new rows go after the whole past in every
+     entry, so a batch of unequal lengths that goes on from a cache computes
+     wrong values.
    - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
      input's float.
+   - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
+     through `silu`, and without a flattened list of scales. The
+     documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
+     `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a node of theirs that
+     normalizes gives it. Nor does it for the `block_size` and the
+     `lora_block_size` of the forms with adapters, `MatMulNBitsQLoRA` among
+     them, which a node gives too.
+   - `MultiHeadLatentAttention`, without a buffer the past and the present
+     share, a `scale` of 0, or lengths the build knows that part from the
+     total.
+   - `MoEGroupRouter`, only with every attribute of its routing given, whose
+     defaults the documentation does not state.
+   - `MoE`, without a sparse mixer. It runs every expert on every token, so a
+     token pays for the experts it does not pick, which `QMoE` skips.
+   - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
+     find a repeat, and with `append_indices` every one of a query with every
+     one of its base, so its memory grows with the product of the two widths.
+   - `PackedMultiHeadAttention`, without a bias beside a packed query.
+   - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
+     its `dtype` given, and without its `GELU`: the documentation says neither
+     what an absent `dtype` means nor which of the two forms that is.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
@@ -132,7 +159,12 @@ beside the roadmap and holds no item up.
      counts on.
    - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
      uint32.
-   - `VarlenNGramHashMapping`, without the states `capture_count` asks for.
+   - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
+     states `capture_count` asks for, and the convolution without a kernel that
+     changes by token or a state several convolutions share.
+   - `GatedDeltaNet`, without a `dt_bias` for each key element beside a decay
+     for each head, whose sum the documentation does not say how to lay out, or
+     tokens on one axis of a length the build cannot divide by the batch.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the
@@ -145,8 +177,36 @@ beside the roadmap and holds no item up.
 
    The documentation leaves open which bucket of `RelativePositionBias` a
    distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex
-   number. onnxruntime computes the three on CUDA alone, where the oracle does
-   not run.
+   number. Nor does it say whether `Irfft`, "the inverse" of a transform whose
+   normalization is "not supported", divides by the length. onnxruntime computes
+   the four on CUDA alone, where the oracle does not run.
+
+   It leaves open too what the local tokens of `LongformerAttention` read of the
+   global ones, by which weights, and what `DecoderAttention` keeps of its cache
+   under each of its four flags. onnxruntime computes both on CUDA alone.
+   `SpeculativePrefixCommit` writes its result through an address of the host's
+   memory, which a graph of Loam has not.
+
+   The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
+   `GatedDeltaNetMixer` or `GatedDeltaNetStateReplay`, so the cases judge them
+   by a definition written from the documentation. It does not say what
+   `qk_l2_norm` makes of a head of zeros, which Loam leaves zeros.
+
+   `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
+   read the formats of `docs/PackedWeightFormats.md`, without `IQ1_S`,
+   `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, which read a codebook,
+   and without the `EXL3` and `CPTC` ones, whose order in a tile the
+   documentation leaves to the hardware's fragments. `MatMulPacked` and
+   `PackedAttentionProjection` decode a weight anew in every run, and
+   `MoEPacked` every expert's, picked or not. onnxruntime computes the last
+   three on CUDA alone. The documentation leaves these open, which Loam refuses:
+   - `MoEPacked` through `situ`, whose formula it does not give, with a gate and
+     an up weight fused, whose order it does not say, with a `router_bias`, which
+     it does not say is added to the logits or to their sigmoid, or without its
+     `k`, its `routing_type` or its `activation_type`, whose defaults it does not
+     state.
+   - `PackedAttentionProjection` with its dynamic convolution, of which it says
+     the shapes alone.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents.
@@ -168,8 +228,9 @@ beside the roadmap and holds no item up.
      carry, so a model holding one does not parse. A local function is an
      operator set the model brings with it rather than one Loam knows, which
      the shape algebra has no account of.
-   - A branch that declares inputs or initializers of its own, and an
-     attribute holding a list of graphs.
+   - A branch that declares inputs of its own, a weight whose name two of the
+     model's graphs give a tensor each, and an attribute holding a list of
+     graphs.
    - An `If` output whose branches give it two lengths, read by a node after
      the `If`. Its length is one nothing binds, so the build stops.
    - An initializer the textual format gives a `["location": ...]` list, which
@@ -254,9 +315,8 @@ Work no roadmap item holds yet. It is unordered.
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
-  `LinearAttention` and a `GroupQueryAttention` that
-  rotates part of each head, from the roadmap. Finished when
+- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs a
+  `GroupQueryAttention` that rotates part of each head, from the roadmap. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the

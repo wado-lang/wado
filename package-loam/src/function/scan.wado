@@ -1,0 +1,117 @@
+//! `Scan`, written over the core one, which runs forward along first axes.
+
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { axis_indices } from "../fold.wado";
+use { Node, dims_of } from "../graph.wado";
+
+/// `Scan` from opset 9 on: "The scan_input_axes and scan_output_axes specify
+/// the axis to be scanned", each 0 where not given, and a direction of 1 reads
+/// a sequence from its last slice back, or puts each new slice of an output
+/// before those it follows.
+internal fn scan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    if decomposed.since < 9 {
+        return Result::Err(`${site}: opset 8 scans each row of a batch for a length of its own, which Loam does not`);
+    }
+    let graph = decomposed.noted("body", node.graph_attr("body"))?;
+    let [given, returned] = [
+        node.inputs.len(),
+        node.outputs.len(),
+    ];
+    let sequences = decomposed.count_attr("num_scan_inputs")?;
+    if node.leading_operands() < given || sequences > given as i64 {
+        return Result::Err(`${site}: is given ${node.leading_operands()} operands, and scans ${sequences}`);
+    }
+    let states = given - sequences as i32;
+    if graph.inputs.len() != given || graph.outputs.len() != returned || returned < states {
+        return Result::Err(
+            `${site}: is given ${given} operands, ${states} of them states, and names ${returned} outputs, and its body takes ${graph.inputs.len()} and returns ${graph.outputs.len()}`,
+        );
+    }
+    let input_axes = each_of(decomposed, "scan_input_axes", given - states)?;
+    let input_directions = directions(decomposed, "scan_input_directions", given - states)?;
+    let output_axes = each_of(decomposed, "scan_output_axes", returned - states)?;
+    let output_directions = directions(decomposed, "scan_output_directions", returned - states)?;
+
+    let at = |axis: i64, rank: i32| -> Result<i32, String> {
+        let axes = axis_indices(&[axis], rank).map_err(&|reason| `${site}: ${reason}`)?;
+        return Result::Ok(axes[0]);
+    };
+    let mut inputs = node.inputs;
+    for let k of 0..<given - states {
+        let rank = decomposed.extents_of(states + k)?.len();
+        let axis = at(input_axes[k], rank)?;
+        let mut x = inputs[states + k];
+        if axis != 0 {
+            x = body.moved(&x, rank, axis, 0);
+        }
+        if input_directions[k] {
+            x = body.reversed(&x, 0);
+        }
+        inputs[states + k] = x;
+    }
+    let mut outputs: List<String> = [];
+    // The outputs whose slices lie otherwise than the core scan stacks them.
+    let mut laid: List<i32> = [];
+    for let [i, name] of node.outputs.into_iter().enumerate() {
+        let otherwise = i >= states && (output_axes[i - states] != 0 || output_directions[i - states]);
+        if otherwise {
+            laid.push(i);
+        }
+        outputs.push(if otherwise || name == "" { `${body.prefix}/stacked_${i}` } else { name });
+    }
+    body.nodes.push(Node {
+        op: _::Scan,
+        inputs,
+        outputs,
+        attrs: [
+            node.attr("body").unwrap(),
+            int_holder("num_scan_inputs", sequences),
+        ],
+    });
+    for let i of laid {
+        let mut y = outputs[i];
+        if output_directions[i - states] {
+            y = body.reversed(&y, 0);
+        }
+        if output_axes[i - states] != 0 {
+            let Some(slice) = dims_of(&graph.outputs[i].rank) else {
+                return Result::Err(
+                    `${site}: stacks ${graph.outputs[i].name} along axis ${output_axes[i - states]}, and the body declares no rank for it`,
+                );
+            };
+            let rank = slice.len() + 1;
+            y = body.moved(&y, rank, 0, at(output_axes[i - states], rank)?);
+        }
+        if node.has_output(i) {
+            body.output_to(_::Identity, [y], node.outputs[i]);
+        }
+    }
+    return Result::Ok(());
+}
+
+/// The attribute `name`, one for each of `count` sequences, 0 where the node
+/// carries none.
+fn each_of(decomposed: &mut Decomposed, name: String, count: i32) -> Result<List<i64>, String> {
+    if decomposed.attr(name) matches { null } {
+        return Result::Ok(List::filled(count, 0));
+    }
+    let values = decomposed.ints_attr(name)?;
+    if values.len() != count {
+        return Result::Err(`${decomposed.node.site()}: ${name} names ${values.len()}, and there are ${count} to name`);
+    }
+    return Result::Ok(values);
+}
+
+/// Whether each of `count` sequences runs backward, as attribute `name` says.
+fn directions(decomposed: &mut Decomposed, name: String, count: i32) -> Result<List<bool>, String> {
+    let mut backward: List<bool> = [];
+    for let d of each_of(decomposed, name, count)? {
+        if d != 0 && d != 1 {
+            return Result::Err(`${decomposed.node.site()}: ${name} holds ${d}, which is not 0 or 1`);
+        }
+        backward.push(d == 1);
+    }
+    return Result::Ok(backward);
+}

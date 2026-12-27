@@ -1,0 +1,114 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/linear_attention.wado";
+
+test "LinearAttention keeps the terms its rule names" {
+    agrees_on_cpu::<cases::LinearAttentionLinearCase>();
+    agrees_on_cpu::<cases::LinearAttentionGatedCase>();
+    agrees_on_cpu::<cases::LinearAttentionDeltaCase>();
+    agrees_on_cpu::<cases::LinearAttentionGatedDeltaCase>();
+}
+
+test "LinearAttention gives the last state and every token's" {
+    agrees_on_cpu::<cases::LinearAttentionStateCase>();
+    agrees_on_cpu::<cases::LinearAttentionStatesCase>();
+}
+
+test "LinearAttention shares its states among the queries, or its queries among the states" {
+    agrees_on_cpu::<cases::LinearAttentionGroupedScaledCase>();
+    agrees_on_cpu::<cases::LinearAttentionValueHeadsCase>();
+    agrees_on_cpu::<cases::LinearAttentionValueHeadsStateCase>();
+}
+
+test "LinearAttention over halves keeps a state of floats" {
+    agrees_on_cpu::<cases::LinearAttentionHalfCase>();
+    agrees_on_cpu::<cases::LinearAttentionBFloat16Case>();
+}
+
+test "onnxruntime's LinearAttention keeps the terms its rule names" {
+    agrees_on_cpu::<cases::ContribLinearAttentionLinearCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionGatedCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionDeltaCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionGatedDeltaCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionStateCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionHalfCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionBFloat16Case>();
+}
+
+test "onnxruntime's LinearAttention shares either side's heads" {
+    agrees_on_cpu::<cases::ContribLinearAttentionGroupedScaledCase>();
+    agrees_on_cpu::<cases::ContribLinearAttentionInverseGroupedCase>();
+}
+
+test "onnxruntime's LinearAttention holds a window of states" {
+    agrees_on_cpu::<cases::ContribLinearAttentionWindow1Case>();
+    agrees_on_cpu::<cases::ContribLinearAttentionWindow2Case>();
+    agrees_on_cpu::<cases::ContribLinearAttentionWindow5Case>();
+}
+
+test "GatedDeltaNet keeps the terms its rule names" {
+    agrees_on_cpu::<cases::GatedDeltaNetLinearCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetGatedCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetDeltaCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetGatedDeltaCase>();
+}
+
+test "GatedDeltaNet decays each element of a key, and scales" {
+    agrees_on_cpu::<cases::GatedDeltaNetStateCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetScaledCase>();
+}
+
+test "GatedDeltaNet over halves keeps a state of floats" {
+    agrees_on_cpu::<cases::GatedDeltaNetHalfCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetHalfStateCase>();
+}
+
+test "GatedDeltaNet runs requests of their own lengths, one of none" {
+    agrees_on_cpu::<cases::GatedDeltaNetRaggedCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetRaggedStateCase>();
+}
+
+test "GatedDeltaNet captures the updates of the leading tokens" {
+    agrees_on_cpu::<cases::GatedDeltaNetUpdateCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetUpdateKeyDecayCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetUpdateRaggedCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetUpdateInactiveCase>();
+}
+
+test "GatedDeltaNet reads a query, a key and a value packed in a row" {
+    agrees_on_cpu::<cases::GatedDeltaNetPackedCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetPackedBatchedCase>();
+}
+
+test "GatedDeltaNet computes its gates and its norm" {
+    agrees_on_cpu::<cases::GatedDeltaNetBatchedCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetKeyDecayCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetKeyBiasCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetKeyBiasFlatCase>();
+}
+
+test "GatedDeltaNetMixer convolves, runs the recurrence and gates its norm" {
+    agrees_on_cpu::<cases::GatedDeltaNetMixerCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerApartCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerLongCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerHalfCase>();
+}
+
+test "GatedDeltaNetMixer gives its states" {
+    agrees_on_cpu::<cases::GatedDeltaNetMixerConvStateCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerLongStateCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerStateCase>();
+}
+
+test "GatedDeltaNetMixer captures the updates of both states" {
+    agrees_on_cpu::<cases::GatedDeltaNetMixerConvUpdate2Case>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerConvUpdate4Case>();
+    agrees_on_cpu::<cases::GatedDeltaNetMixerUpdateCase>();
+}
+
+test "GatedDeltaNetStateReplay replays what a capsule holds into its place" {
+    agrees_on_cpu::<cases::GatedDeltaNetStateReplayCase>();
+    agrees_on_cpu::<cases::GatedDeltaNetStateReplayKeyDecayCase>();
+}

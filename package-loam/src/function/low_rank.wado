@@ -19,7 +19,7 @@ internal fn gated_low_rank_update(decomposed: &mut Decomposed, body: &mut Functi
     let last = decomposed.last_axis(0)?;
     decomposed.shaped_as(1, 0)?;
     // The projections are "(2 * D, rank)" and "(rank, 2 * D)".
-    let width = decomposed.extents_of(0)?[last].poly();
+    let width = decomposed.extent_of(0, last)?.poly();
     let both = width.try_mul(&Poly::constant(2)).ok_or(`${site}: 2 * ${width} leaves i64`)?;
     decomposed.ranked(2, 2)?;
     decomposed.ranked(3, 2)?;

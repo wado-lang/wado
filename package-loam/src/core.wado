@@ -26,7 +26,16 @@ pub variant CoreOp {
     /// parts, which `spell_attentions` finds. `AttentionOperands` reads its
     /// operands.
     Attention(AttentionOptions),
-    If(Branches<CoreOp>),
+    /// What the first of its two regions returns where the operand is true, and
+    /// what the second does where it is false.
+    If,
+    /// Its one region run once for each slice of its sequences along their
+    /// first axis, in order. The operands are this many states, each as the
+    /// first run takes it, then the sequences. The region takes the states and
+    /// a slice of each sequence, and returns the next run's states, then a
+    /// slice of each output, which the results stack along a new first axis
+    /// after the last states.
+    Scan(i32),
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -34,7 +43,8 @@ pub variant CoreOp {
 pub variant RunOp {
     Computed(ComputedOp),
     Attention(AttentionOptions),
-    If(Branches<RunOp>),
+    If,
+    Scan(i32),
 }
 
 /// A core operation the build computes as one call, each carrying its
@@ -51,6 +61,9 @@ pub variant ComputedOp {
     /// Each element converted to the element type. To the operand's own, it is
     /// the operand.
     Convert(ElementKind),
+    /// Each element's bits read as the element type, where a conversion would
+    /// change them.
+    BitCast(ElementKind),
     Reduce(Reduction),
     /// The index along `axis` of each lane's first greatest element, an i64.
     ArgMax(Ranking),
@@ -213,6 +226,15 @@ global ATTENTION_SLOTS: i32 = 11;
 pub struct Quantization {
     pub bits: i32,
     pub block: i32,
+}
+
+/// The largest block Loam reads, whose bits a row's length in bits holds.
+internal global MAX_BLOCK: i64 = 1 << 24;
+
+/// Whether a run of `block` values may share a scale: onnxruntime defines a
+/// block of a power of 2 from 16.
+internal fn is_block(block: i64) -> bool {
+    return 16 <= block <= MAX_BLOCK && block & block - 1 == 0;
 }
 
 /// A `MatMulNBits`'s packing, and its weight's `k` columns and `n` rows.
@@ -449,45 +471,6 @@ impl SoftmaxLane {
     }
 }
 
-/// An `If`'s two graphs, checked, in operations of `Op`.
-pub struct Branches<Op> {
-    pub then_branch: Graph<CoreNode<Op>>,
-    pub else_branch: Graph<CoreNode<Op>>,
-}
-
-/// What a `CoreNode` holds: stage 0's `CoreOp`, or the `RunOp` the run computes.
-pub trait NodeOp with () {
-    /// The tensors the operation's branches read from the graph around it.
-    fn branch_reads(&self) -> List<String>;
-}
-
-impl NodeOp for CoreOp {
-    fn branch_reads(&self) -> List<String> {
-        return match self {
-            If(b) => b.outer_reads(),
-            Computed(_) | Constant(_) | ShapeOf(_) | Attention(_) => [],
-        };
-    }
-}
-
-impl NodeOp for RunOp {
-    fn branch_reads(&self) -> List<String> {
-        return match self {
-            If(b) => b.outer_reads(),
-            Computed(_) | Attention(_) => [],
-        };
-    }
-}
-
-impl<Op: NodeOp> Branches<Op> {
-    /// What either branch reads from the graph around it.
-    fn outer_reads(&self) -> List<String> {
-        let mut read = self.then_branch.outer_reads();
-        read.extend(&self.else_branch.outer_reads());
-        return read;
-    }
-}
-
 impl Display for CoreOp {
     fn fmt(&self, f: &mut Formatter) {
         match self {
@@ -495,7 +478,8 @@ impl Display for CoreOp {
             Constant(_) => f.write_str("Constant"),
             ShapeOf(_) => f.write_str("ShapeOf"),
             Attention(_) => f.write_str("Attention"),
-            If(_) => f.write_str("If"),
+            _::If => f.write_str("If"),
+            Scan(_) => f.write_str("Scan"),
         }
     }
 }
@@ -505,7 +489,8 @@ impl Display for RunOp {
         match self {
             Computed(c) => c.fmt(f),
             Attention(_) => f.write_str("Attention"),
-            If(_) => f.write_str("If"),
+            _::If => f.write_str("If"),
+            Scan(_) => f.write_str("Scan"),
         }
     }
 }
@@ -518,6 +503,7 @@ impl Display for ComputedOp {
             Compare(d) => f.write_str(`Compare${d}`),
             _::Select => f.write_str("Select"),
             Convert(e) => f.write_str(`Convert<${e}>`),
+            BitCast(e) => f.write_str(`BitCast<${e}>`),
             Reduce(r) => f.write_str(`Reduce${r.reducer}`),
             ArgMax(_) => f.write_str("ArgMax"),
             Softmax(_) => f.write_str("Softmax"),
@@ -557,6 +543,9 @@ pub struct CoreNode<Op = RunOp> {
     /// found. Every check of the graph owes it again, and an operation that
     /// replaces it owes it in its place.
     pub owed: List<Condition> = [],
+    /// The graphs the operation runs within the graph around it, whose tensors
+    /// each may read.
+    pub regions: List<Graph<CoreNode<Op>>> = [],
 }
 
 impl<Op> Located for CoreNode<Op> {
@@ -566,9 +555,16 @@ impl<Op> Located for CoreNode<Op> {
 }
 
 impl<Op> CoreNode<Op> {
-    /// The operation computing `op` in place of its own.
-    pub fn with_op<To>(&self, op: To) -> CoreNode<To> {
-        return CoreNode { op, operands: self.operands, results: self.results, origin: self.origin, owed: self.owed };
+    /// The operation computing `op` over `regions` in place of its own.
+    pub fn with_op<To>(&self, op: To, regions: List<Graph<CoreNode<To>>>) -> CoreNode<To> {
+        return CoreNode {
+            op,
+            operands: self.operands,
+            results: self.results,
+            origin: self.origin,
+            owed: self.owed,
+            regions,
+        };
     }
 
     /// Whether the operation was given operand `index`, as `Node::has_operand`
@@ -582,16 +578,6 @@ impl<Op> CoreNode<Op> {
     /// another of the same node.
     pub fn site(&self) -> String {
         return `${self.results[0]} = ${self.origin.op}`;
-    }
-}
-
-impl<Op: NodeOp> CoreNode<Op> {
-    /// Every tensor the operation reads: its operands, and what each branch
-    /// reads from the graph around it.
-    pub fn reads(&self) -> List<String> {
-        let mut read = self.operands;
-        read.extend(&self.op.branch_reads());
-        return read;
     }
 }
 
@@ -631,7 +617,16 @@ impl RunOp {
         return match self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            If(_) => OpFacts {},
+            _::If | Scan(_) => OpFacts {},
+        };
+    }
+
+    /// The attribute of the ONNX node that holds each region.
+    pub fn region_attrs(&self) -> List<String> {
+        return match self {
+            _::If => ["then_branch", "else_branch"],
+            Scan(_) => ["body"],
+            Computed(_) | Attention(_) => [],
         };
     }
 }
@@ -693,7 +688,7 @@ impl ComputedOp {
     /// One row per operation, so a new one states every fact in one place.
     pub fn facts(&self) -> OpFacts {
         return match self {
-            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
+            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | BitCast(_) => OpFacts { elementwise: true },
             _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
             _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
             Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
@@ -703,9 +698,15 @@ impl ComputedOp {
     }
 }
 
-impl<Op: NodeOp> Applied for CoreNode<Op> {
+impl<Op> Applied for CoreNode<Op> {
+    /// The operation's operands, and what each region reads from the graph
+    /// around it.
     fn reads(&self) -> List<String> {
-        return CoreNode::<Op>::reads(self);
+        let mut read = self.operands;
+        for let region of &self.regions {
+            read.extend(&region.outer_reads());
+        }
+        return read;
     }
 
     fn writes(&self) -> List<String> {

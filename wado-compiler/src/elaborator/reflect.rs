@@ -44,6 +44,33 @@ enum ScalarReflectKind {
     Flags,
 }
 
+/// A kind whose member handle carries the member's type.
+#[derive(Clone, Copy)]
+struct PayloadReflectSpec {
+    trait_item: CompilerItem,
+    /// The associated type listing the members' types.
+    payloads_assoc: &'static str,
+    member_struct_item: CompilerItem,
+}
+
+impl PayloadReflectSpec {
+    const STRUCT: Self = Self {
+        trait_item: CompilerItem::ReflectStruct,
+        payloads_assoc: REFLECT_FIELD_TYPES_ASSOC,
+        member_struct_item: CompilerItem::ReflectStructField,
+    };
+    const VARIANT: Self = Self {
+        trait_item: CompilerItem::ReflectVariant,
+        payloads_assoc: REFLECT_CASE_PAYLOADS_ASSOC,
+        member_struct_item: CompilerItem::ReflectVariantCase,
+    };
+    const TEMPLATE: Self = Self {
+        trait_item: CompilerItem::ReflectTemplate,
+        payloads_assoc: REFLECT_HOLES_ASSOC,
+        member_struct_item: CompilerItem::ReflectTemplateHole,
+    };
+}
+
 /// A resolved reflection subject: the declared type name, the instantiation's
 /// type args (empty for a plain type), and its members' types with those args
 /// substituted.
@@ -479,12 +506,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             slots_ty
         } else if method == methods.members {
-            let Some(members_ty) = self.payload_member_pack_bound_ty(
-                self_ty,
-                CompilerItem::ReflectStruct,
-                REFLECT_FIELD_TYPES_ASSOC,
-                CompilerItem::ReflectStructField,
-            ) else {
+            let Some(members_ty) =
+                self.payload_members_bound_ty(PayloadReflectSpec::STRUCT, self_ty)
+            else {
                 self.emit_missing_pack_bound(
                     reflect_trait_name.base_name(),
                     type_param_name,
@@ -1001,12 +1025,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if let Some(name) = self.generic_reflect_subject(self_ty) {
             let return_type = if method == methods.members {
-                let Some(members_ty) = self.payload_member_pack_bound_ty(
-                    self_ty,
-                    CompilerItem::ReflectTemplate,
-                    REFLECT_HOLES_ASSOC,
-                    CompilerItem::ReflectTemplateHole,
-                ) else {
+                let Some(members_ty) =
+                    self.payload_members_bound_ty(PayloadReflectSpec::TEMPLATE, self_ty)
+                else {
                     self.emit_missing_pack_bound(
                         trait_name.base_name(),
                         &name,
@@ -1200,12 +1221,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let return_type = if is_discriminant {
             TypeTable::I32
         } else if method == methods.cases {
-            let Some(members_ty) = self.payload_member_pack_bound_ty(
-                self_ty,
-                CompilerItem::ReflectVariant,
-                REFLECT_CASE_PAYLOADS_ASSOC,
-                CompilerItem::ReflectVariantCase,
-            ) else {
+            let Some(members_ty) =
+                self.payload_members_bound_ty(PayloadReflectSpec::VARIANT, self_ty)
+            else {
                 self.emit_missing_pack_bound(
                     trait_name.base_name(),
                     type_param_name,
@@ -1242,64 +1260,97 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         return_type
     }
 
-    /// Map the `[..P]` pack `T`'s bound projects through `elem`, rewrapped in
-    /// the `[..X]` tuple shape a member type carries. `None` when `T` carries
-    /// no such pack bound.
+    /// The tuple `subject`'s bound pins `assoc_name` to, each element mapped
+    /// through `elem`. `None` where no bound pins it to one spreading a pack.
     fn map_bound_pack(
         &mut self,
         subject: TypeId,
         trait_: CompilerItem,
         assoc_name: &str,
-        elem: impl FnOnce(&mut TypeTable, TypeId) -> TypeId,
+        elem: impl Fn(&mut TypeTable, TypeId) -> TypeId,
     ) -> Option<TypeId> {
-        let pack_tuple = self.reflect_pack_bound_ty(subject, trait_, assoc_name)?;
+        let pinned = self.reflect_pack_bound_ty(subject, trait_, assoc_name)?;
         let mut tt = self.tysys.type_table.borrow_mut();
-        let elems = tt.as_tuple(pack_tuple)?;
-        let pack = elems.iter().copied().find(|&e| {
-            matches!(
-                tt.get(e),
+        let elems = tt.as_tuple(pinned)?;
+        let mapped = elems
+            .into_iter()
+            .map(|e| match tt.get(e) {
                 ResolvedType::TypePack {
-                    mapped_elem: None,
+                    mapped_elem: None, ..
+                } => Some(tt.map_pack_with(e, &elem)),
+                ResolvedType::TypePack {
+                    mapped_elem: Some(_),
                     ..
-                }
-            )
-        })?;
-        let mapped = elem(&mut tt, pack);
-        let member_pack = tt.map_pack(pack, mapped);
-        Some(tt.make_tuple(vec![member_pack]))
+                } => None,
+                _ => Some(elem(&mut tt, e)),
+            })
+            .collect::<Option<_>>()?;
+        Some(tt.make_tuple(mapped))
+    }
+
+    /// What a bound on the reflection kind `trait_` says its associated type
+    /// `assoc_name` is, beside what it pins: `T: ReflectStruct<FieldTypes =
+    /// [..F]>` makes `T::Members` `[..StructField<T, F>]`. The type of
+    /// `members()` and of the slots under that bound.
+    pub(super) fn bound_reflect_assoc_type(
+        &mut self,
+        subject: TypeId,
+        trait_: DefId,
+        assoc_name: &str,
+    ) -> Option<TypeId> {
+        let kind = self.tysys.on_bound_of(trait_)?;
+        match (kind, assoc_name) {
+            (OnBoundTrait::ReflectStruct, REFLECT_FIELD_SLOTS_ASSOC) => {
+                self.struct_slots_bound_ty(subject)
+            }
+            (OnBoundTrait::ReflectStruct, REFLECT_MEMBERS_ASSOC) => {
+                self.payload_members_bound_ty(PayloadReflectSpec::STRUCT, subject)
+            }
+            (OnBoundTrait::ReflectVariant, REFLECT_MEMBERS_ASSOC) => {
+                self.payload_members_bound_ty(PayloadReflectSpec::VARIANT, subject)
+            }
+            (OnBoundTrait::ReflectTemplate, REFLECT_MEMBERS_ASSOC) => {
+                self.payload_members_bound_ty(PayloadReflectSpec::TEMPLATE, subject)
+            }
+            (OnBoundTrait::ReflectEnum, REFLECT_MEMBERS_ASSOC) => {
+                self.scalar_members_bound_ty(ScalarReflectSpec::ENUM, subject)
+            }
+            (OnBoundTrait::ReflectFlags, REFLECT_MEMBERS_ASSOC) => {
+                self.scalar_members_bound_ty(ScalarReflectSpec::FLAGS, subject)
+            }
+            _ => None,
+        }
     }
 
     /// The constructor-mapped member pack `[..M<T, P>]` — the type of
     /// `members()` under a `T: Trait<Assoc = [..P]>` bound whose member handle
     /// carries the element as its payload parameter (`StructField<T, F>` /
-    /// `VariantCase<T, P>`). The pack param recurs inside the mapped element as
-    /// a scalar placeholder, so per-element substitution binds it to `P_k`.
-    fn payload_member_pack_bound_ty(
+    /// `VariantCase<T, P>`).
+    fn payload_members_bound_ty(
         &mut self,
+        spec: PayloadReflectSpec,
         self_ty: TypeId,
-        trait_: CompilerItem,
-        assoc_name: &str,
-        member_struct_item: CompilerItem,
     ) -> Option<TypeId> {
-        self.map_bound_pack(self_ty, trait_, assoc_name, |tt, pack| {
-            let def = tt.require_compiler_item_def(member_struct_item);
-            let elem_param = tt.pack_placeholder(pack);
-            tt.make_generic_instance(def, vec![self_ty, elem_param])
-        })
+        self.map_bound_pack(
+            self_ty,
+            spec.trait_item,
+            spec.payloads_assoc,
+            |tt, element| {
+                let def = tt.require_compiler_item_def(spec.member_struct_item);
+                tt.make_generic_instance(def, vec![self_ty, element])
+            },
+        )
     }
 
     /// The slot pack `[..Option<F>]` — the type of `default_slot()` under a
     /// `T: ReflectStruct<FieldTypes = [..F]>` bound. Maps the field-type pack
-    /// through `Option`, as [`Self::payload_member_pack_bound_ty`] maps it
+    /// through `Option`, as [`Self::payload_members_bound_ty`] maps it
     /// through the member constructor.
     fn struct_slots_bound_ty(&mut self, subject: TypeId) -> Option<TypeId> {
         self.map_bound_pack(
             subject,
             CompilerItem::ReflectStruct,
             REFLECT_FIELD_TYPES_ASSOC,
-            // The slot names the pack itself, not a `TypeParam` placeholder: a
-            // derivation infers `Option<F>`'s payload from it, and inference
-            // binds through the pack.
             TypeTable::make_option,
         )
     }
@@ -1558,7 +1609,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow_mut()
-                            .make_tuple_of_steps(&holes),
+                            .make_tuple_of_each(&holes),
                     ),
                     REFLECT_MEMBERS_ASSOC => Some(self.payload_members_ty(
                         CompilerItem::ReflectTemplateHole,

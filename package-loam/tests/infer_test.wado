@@ -1,7 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
 use { ElementKind, UnaryOp } from "../src/runtime/tensor.wado";
-use { AttentionOperands, ComputedOp, CoreNode } from "../src/core.wado";
+use { AttentionOperands, ComputedOp, CoreNode, RunOp } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -367,6 +367,26 @@ test "a GroupQueryAttention that names no present stops the build" {
         Y = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
     }`;
     assert y_axes(source).unwrap_err() == "Y = com.microsoft.GroupQueryAttention: neither present output is named, and the kernel's call spells their positions";
+}
+
+test "a GroupQueryAttention hands on no scores" {
+    let scored = refused(
+        `g (float[1, 1, 8] Q, float[1, 1, 3, 8] P, int32[1] L, int32 T) => (float[1, 1, 8] Y) {
+        Y, PK, PV, S = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, Q, Q, P, P, L, T)
+    }`,
+    );
+    assert scored == "Y = com.microsoft.GroupQueryAttention: the scores it attends by, its fourth output, are not supported", scored;
+}
+
+test "a GroupQueryAttention may stop at its first present" {
+    let source = `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV)
+        => (float[1, 1, 4, 8] Y) {
+        L = Constant<value_ints = [3]>()
+        T = Constant<value_ints = [4]>()
+        "", Y = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
+    }`;
+    let axes = y_axes(source);
+    assert axes matches { Ok(_) }, `${axes:?}`;
 }
 
 test "two packed GroupQueryAttentions that name only their presents keep their tensors apart" {
@@ -2209,10 +2229,17 @@ test "an If's output axis is new where its branches give it two axes" {
     assert y_axes(source).unwrap() == "N=N,Y1=4";
 }
 
+/// The scopes of the two branches of the `If` computing `output`.
+fn both_branches(checked: &Checked, output: String) -> [Checked, Checked] {
+    let scopes = checked.regions[output];
+    assert scopes.len() == 2;
+    return [scopes[0], scopes[1]];
+}
+
 test "each branch keeps the tensors it computes, apart from the other's" {
     let graph = read(&branching("float[N, 4]", "bool[1]", "H = Relu(X) A = Neg(H)", "H = Neg(Z) B = Relu(H)")).unwrap();
     let checked = infer(graph).unwrap().checked;
-    let [then_branch, else_branch] = checked.branches["Y"];
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.shapes.contains_key("H") && then_branch.shapes.contains_key("A");
     assert else_branch.shapes.contains_key("B") && !else_branch.shapes.contains_key("A");
     assert !checked.shapes.contains_key("H");
@@ -2255,7 +2282,7 @@ test "what a branch owes is owed only where it runs" {
     let graph = read(&source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
-    let [then_branch, else_branch] = checked.branches["Y"];
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.owed.len() == 2;
     assert else_branch.owed.is_empty();
 }
@@ -2290,6 +2317,114 @@ test "a branch that takes inputs is refused" {
         Y = If <then_branch = t (float[N, 4] I) => (float[N, 4] A) { A = Relu(I) }, else_branch = e () => (float[N, 4] B) { B = Relu(X) }> (C)
     }`;
     assert y_axes(source).unwrap_err() == "Y = If: then_branch declares inputs, and a branch reads only the scope around it";
+}
+
+/// A scan whose state `S` of `state` adds each row of `X`, and which stacks each
+/// sum, its body `body` and its attributes `attrs` besides.
+fn scanning(state: String, body: String, attrs: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 17]> g (${state} S, float[N, 4] X) => (float[?] L, float[?, ?] Y) {
+        L, Y = Scan <num_scan_inputs = 1${attrs}, body = ${body}> (S, X)
+    }`;
+}
+
+global SUMMING: String = "b (float[4] s, float[4] x) => (float[4] n, float[4] y) { n = Add(s, x) y = Neg(n) }";
+
+test "a Scan's states keep their axes and its outputs stack their slices along the scanned axis" {
+    assert y_axes(scanning("float[4]", SUMMING, "")).unwrap() == "N=N,S0=4";
+    let turned = `, scan_output_axes = [-1], scan_output_directions = [1], scan_input_directions = [1]`;
+    assert y_axes(scanning("float[4]", SUMMING, turned)).unwrap() == "S0=4,Y1=N";
+}
+
+test "a Scan's state returned otherwise than it was taken is refused" {
+    let wider = "b (float[4] s, float[4] x) => (float[?] n, float[4] y) { n = Concat<axis = 0>(s, x) y = Neg(x) }";
+    assert y_axes(scanning("float[4]", wider, "")) matches { Err(_) };
+    let flat = "b (float[] s, float[] x) => (float[] n, float[] y) { n = ReduceSum<keepdims = 0>(s) y = Neg(x) }";
+    assert refused(scanning("float[4]", flat, "")) == "L = Scan: state S has rank 1, and the body returns it at rank 0";
+    let integer = "b (float[] s, float[] x) => (int64[] n, float[] y) { n = Cast<to = 7>(s) y = Neg(x) }";
+    assert refused(scanning("float[4]", integer, "")) == "L = Scan: state S is f32, and the body returns it as i64";
+}
+
+test "a Scan owes what its body owes" {
+    let adding = "b (float[] s, float[] x) => (float[] n, float[] y) { n = Add(s, x) y = Neg(n) }";
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[M] S, float[N, K] X) => (float[?] L, float[?, ?] Y) {
+        L, Y = Scan <num_scan_inputs = 1, body = ${adding}> (S, X)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.owed.len() == 2;
+    assert checked.regions["L"][0].owed.is_empty();
+}
+
+test "a Scan whose attributes, operands and body name different counts is refused" {
+    assert refused(scanning("float[4]", SUMMING, ", scan_input_axes = [0, 1]")) == "L = Scan: scan_input_axes names 2, and there are 1 to name";
+    assert refused(scanning("float[4]", SUMMING, ", scan_output_directions = [2]")) == "L = Scan: scan_output_directions holds 2, which is not 0 or 1";
+    assert refused(scanning("float[4]", "b (float[4] s) => (float[4] n) { n = Neg(s) }", "")) == "L = Scan: is given 2 operands, 1 of them states, and names 2 outputs, and its body takes 1 and returns 1";
+    let unranked = "b (float[] s, float[] x) => (float[] n, float[] y) { n = Add(s, x) y = Neg(n) }";
+    assert refused(scanning("float[4]", unranked, ", scan_output_axes = [1]")) == "L = Scan: stacks y along axis 1, and the body declares no rank for it";
+}
+
+test "a weight an operator's graph holds is one of the model's" {
+    let weighing = "b (float[4] s, float[4] x) => (float[4] n, float[4] y) <float[4] W> { n = Add(s, x) y = Mul(n, W) }";
+    let graph = infer(read(&scanning("float[4]", weighing, "")).unwrap()).unwrap().graph;
+    assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W"];
+}
+
+test "a weight named as another graph's is refused" {
+    let source = `g (bool[1] C, float[4] X) => (float[4] Y) {
+        Y = If <then_branch = t () => (float[4] A) <float[4] W> { A = Mul(X, W) }, else_branch = e () => (float[4] B) <float[4] W> { B = Add(X, W) }> (C)
+    }`;
+    assert refused(source) == "Y = If: else_branch holds weight W, a name another graph gives a tensor";
+}
+
+test "opset 8's Scan is refused, since its rows have lengths of their own" {
+    let source = `<ir_version: 3, opset_import: ["" : 8]> g (float[1, 4] S, float[1, 3, 4] X) => (float[1, 4] L) {
+        L = Scan <num_scan_inputs = 1, body = b (float[4] s, float[4] x) => (float[4] n) { n = Add(s, x) }> ("", S, X)
+    }`;
+    assert refused(source) == "L = Scan: opset 8 scans each row of a batch for a length of its own, which Loam does not";
+}
+
+/// An `LSTM` over a sequence, a recurrence weight of `recurrence` and the
+/// attributes `attrs`.
+fn recurring(recurrence: String, attrs: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 14]> g (float[S, B, 3] X, float[1, 8, 3] W, ${recurrence} R) => (float[?, ?, ?, ?] Y) {
+        Y = LSTM${attrs}(X, W, R)
+    }`;
+}
+
+test "a recurrence keeps the axes of its sequence and its batch" {
+    assert y_axes(recurring("float[1, 8, 2]", "")).unwrap() == "S=S,Y1=1,B=B,R2=2";
+}
+
+test "a recurrence owes its weights' shapes" {
+    assert refused(recurring("float[1, 6, 2]", "")) == "Y = LSTM: axis 1 of R must be 8, and it is not";
+    assert refused(recurring("float[1, 8, 2]", "<direction = \"bidirectional\">")) == "Y = LSTM: axis 0 of W must be 2, and it is not";
+}
+
+test "a recurrence is refused the activations it cannot apply" {
+    let naming = |names: String| recurring("float[1, 8, 2]", `<activations = [${names}]>`);
+    assert refused(naming("\"Tanh\"")) == "Y = LSTM: activations names 1, and the node applies 3";
+    assert refused(naming("\"Tanh\", \"Cosh\", \"Tanh\"")) == "Y = LSTM: activation Cosh is not one a recurrence defines";
+    assert refused(naming("\"Affine\", \"Tanh\", \"Tanh\"")) == "Y = LSTM: Affine is given no alpha and beta, and has no default for them";
+}
+
+test "an AttnLSTM's memory is refused at another rank" {
+    let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, float[1, 8, 6] W, float[1, 8, 2] R, float[1, 2, 4] QW, float[1, 3, 4] MW, float[1, 4] V, float[B, 3] M) => (float[?, ?, ?, ?] Y) {
+        Y = com.microsoft.AttnLSTM(X, W, R, "", "", "", "", "", QW, MW, V, M)
+    }`;
+    assert refused(source) == "Y = com.microsoft.AttnLSTM: operand 11 has rank 2 and the operator reads rank 3";
+}
+
+test "a step of a DynamicQuantizeLSTM splits no weight into digits" {
+    let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, uint8[1, 3, 2048] W, uint8[1, 512, 2048] R, float[1] SW, uint8[1] ZW, float[1] SR, uint8[1] ZR) => (float[?, ?, ?, ?] Y) {
+        Y = com.microsoft.DynamicQuantizeLSTM(X, W, R, "", "", "", "", "", SW, ZW, SR, ZR)
+    }`;
+    let floors = |nodes: List<CoreNode<RunOp>>| nodes
+        .into_iter()
+        .filter(|n| n.op matches { Computed(c) && c matches { Unary(u) && u matches { _::Floor } } })
+        .count();
+    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    let step = graph.nodes.into_iter().find(&|n| n.op matches { Scan(_) }).unwrap().regions[0];
+    assert floors(graph.nodes) == 1;
+    assert floors(step.nodes) == 0;
 }
 
 test "a tensor defined twice in one scope is refused" {
@@ -3096,4 +3231,441 @@ test "a check for finite elements and a sum of bytes refuse what they do not com
         "g (uint8[2] X) => (uint32[?] Y) { Y = com.microsoft.ReduceSumInteger <axes = [0], keepdims = 1> (X) }",
     );
     assert sum == "Y = com.microsoft.ReduceSumInteger: sums uint8 as uint32, which is not compiled", sum;
+}
+
+test "MatMulBnb4 refuses a packing it does not hold" {
+    let packed = |attrs: String, codes: i32| refused(
+        `g (float[2, 4] X, uint8[${codes}] B, float[1] S) => (float[2, 3] Y) { Y = com.microsoft.MatMulBnb4 <K = 4, N = 3, ${attrs}> (X, B, S) }`,
+    );
+    let block = packed("block_size = 8, quant_type = 1", 6);
+    assert block == "Y = com.microsoft.MatMulBnb4: block_size 8 is not a power of 2 from 16", block;
+    let kind = packed("block_size = 16, quant_type = 2", 6);
+    assert kind == "Y = com.microsoft.MatMulBnb4: quant_type 2 is neither FP4, 0, nor NF4, 1", kind;
+    let short = packed("block_size = 16, quant_type = 1", 5);
+    assert short == "Y = com.microsoft.MatMulBnb4: axis 0 of B must be 6, and it is not", short;
+}
+
+test "a gated product in blocks refuses what it cannot normalize or gate" {
+    let gated = |attrs: String, given: String, results: String| refused(
+        `g (float[2, 32] X, float[2, 32] D, float[32] N, uint8[3, 1, 16] W, float[3] S) => (float[?, ?] Y) { ${results} = com.microsoft.MatMulNBitsMlp <K = 32, N = 3, block_size = 32, activation = "${attrs}"> (X, ${given}, W, S, "", W, S) }`,
+    );
+    let gelu = gated("gelu", `"", ""`, "Y");
+    assert gelu == "Y = com.microsoft.MatMulNBitsMlp: activation gelu is not silu, the only one documented", gelu;
+    let skip = gated("silu", `D, ""`, "Y");
+    assert skip == "Y = com.microsoft.MatMulNBitsMlp: is given a skip, and no norm_scale to normalize the sum by", skip;
+    let sum = gated("silu", `"", N`, "Y, R");
+    assert sum == "Y = com.microsoft.MatMulNBitsMlp: names the residual sum, and is given no skip", sum;
+}
+
+test "an operand a node needs after one it may leave out stops the build where it is absent" {
+    let gated = refused(
+        "g (float[2, 32] X, uint8[3, 1, 16] W, float[3] S) => (float[?, ?] Y) { Y = com.microsoft.MatMulNBitsMlp <K = 32, N = 3, block_size = 32, activation = \"silu\"> (X, \"\", \"\", W, S, \"\", W, \"\") }",
+    );
+    assert gated == "Y = com.microsoft.MatMulNBitsMlp: is given no operand 7, which it needs", gated;
+    let latent = refused(
+        "g (float[1, 2, 8] Q, float[1, 2, 4] K, int32 T) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadLatentAttention <num_heads = 2, v_head_size = 3, v_offset = 1, scale = 0.5> (Q, K, \"\", \"\", T) }",
+    );
+    assert latent == "Y = com.microsoft.MultiHeadLatentAttention: is given no operand 3, which it needs", latent;
+}
+
+test "a MoEGroupRouter refuses groups and outputs that do not go together" {
+    let routed = |attrs: String, results: String| refused(
+        `g (float[2, 8] X, float[8] B) => (float[?, ?] Y) { ${results} = com.microsoft.MoEGroupRouter <top_k = 2, group_topk = 1, router_sentinel = -1.0, ${attrs}> (X, B) }`,
+    );
+    let uneven = routed("n_group = 3, topk_group = 1", "Y");
+    assert uneven == "Y = com.microsoft.MoEGroupRouter: 8 experts are not 3 even groups", uneven;
+    let both = routed("n_group = 4, topk_group = 2", "Y, S, W");
+    assert both == "Y = com.microsoft.MoEGroupRouter: names router_probs beside the full scores, which exclude it", both;
+    let grouped = routed("n_group = 4, topk_group = 1", `"", Y, W`);
+    assert grouped == "Y = com.microsoft.MoEGroupRouter: n_group is not 1, which the full scores require", grouped;
+}
+
+/// A graph of an `MoE` of 4 experts over tokens of 3 elements in the shape
+/// `tokens`, its `router` rows given and its first weights of 10 rows.
+fn mixture(tokens: String, router: String, operands: String, attrs: String) -> String {
+    return `g (float[${tokens}, 3] X, float[${router}] R, float[4, 10, 3] U, float[4, 3, 5] D) => (float[${tokens}, 3] Y) {
+        F = Flatten <axis = -1> (R)
+        Y = com.microsoft.MoE <${attrs}> (X, F, ${operands})
+    }`;
+}
+
+test "a MoE takes tokens the run counts, and refuses a router of others" {
+    let gated = `activation_type = "swiglu", swiglu_fusion = 1`;
+    let y = y_axes(mixture("B, S", "B, S, 4", `U, "", D`, gated));
+    assert y matches { Ok(_) }, `${y:?}`;
+    let rows = refused(mixture("6", "5, 4", `U, "", D`, gated));
+    assert rows == "Y = com.microsoft.MoE: axis 0 of F must be 6, and it is not", rows;
+    let few = refused(mixture("6", "6, 4", `U, "", D`, `${gated}, k = 5`));
+    assert few == "Y = com.microsoft.MoE: 5 experts must be among those of F, and it is not", few;
+}
+
+test "a MoE refuses a form no expert has" {
+    let expert = |operands: String, attrs: String| refused(mixture("6", "6, 4", operands, attrs));
+    let apart = expert(`U, "", D`, `activation_type = "swiglu"`);
+    assert apart == "Y = com.microsoft.MoE: is given no operand 6, which it needs", apart;
+    let geglu = expert(`U, "", D`, `activation_type = "geglu"`);
+    assert geglu == "Y = com.microsoft.MoE: geglu requires its gate fused, by a swiglu_fusion of 1 or 2", geglu;
+    let third = expert(`U, "", D, "", U`, `activation_type = "relu"`);
+    assert third == "Y = com.microsoft.MoE: gives a third product, which only an unfused swiglu has", third;
+    let clipped = expert(`U, "", D`, `activation_type = "silu", swiglu_limit_after_activation = 1`);
+    assert clipped == "Y = com.microsoft.MoE: swiglu_limit_after_activation requires swiglu, not silu", clipped;
+    let unknown = expert(`U, "", D`, `activation_type = "tanh"`);
+    assert unknown == "Y = com.microsoft.MoE: activation_type tanh is not one it defines", unknown;
+}
+
+test "a PackedSparseAttentionIndexerMerge takes the operands of its policy" {
+    let merged = |policy: String, operands: String| y_axes(
+        `g (int32[R, C] X, int32[R] N, int32[Q] M, int32[Q] S, int32[Q, A] T) => (int32[?, ?] Y) {
+            Y, K, E = com.microsoft.PackedSparseAttentionIndexerMerge <max_output_entries = 6, policy_mode = "${policy}"> (X, N, M, ${operands})
+        }`,
+    );
+    let range = merged("append_range", "S, S");
+    assert range matches { Ok(_) }, `${range:?}`;
+    let indices = merged("append_indices", `"", "", T, S`);
+    assert indices matches { Ok(_) }, `${indices:?}`;
+    let both = merged("append_range", "S, S, T, S");
+    assert both matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: append_range is given operand 5, which it does not read") }, `${both:?}`;
+    let missing = merged("append_range", "S");
+    assert missing matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: is given no operand 4, which it needs") }, `${missing:?}`;
+    let policy = merged("append", "S, S");
+    assert policy matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: policy_mode append is neither append_range nor append_indices") }, `${policy:?}`;
+}
+
+test "a PackedSparseAttentionIndexerMerge holds no product of its widths for each query" {
+    let graph = read(
+        `g (int32[1, 2048] X, int32[1] N, int32[64] M, int32[64] S, int32[64] T) => (int32[64, 4096] Y) {
+            Y, K, E = com.microsoft.PackedSparseAttentionIndexerMerge <max_output_entries = 4096, policy_mode = "append_range"> (X, N, M, S, T)
+        }`,
+    ).unwrap();
+    let mut greatest: i64 = 0;
+    for let [_, shape] of infer(graph).unwrap().checked.shapes.entries() {
+        let elements = shape.axes
+            .into_iter()
+            .map(|a| a.extent.poly().as_constant().unwrap())
+            .fold(
+                1 as i64,
+                &|all, n| all * n,
+            );
+        greatest = i64::max(greatest, elements);
+    }
+    // Every two of the one cached row.
+    assert greatest == 2048 * 2048;
+}
+
+test "a VarlenCausalConvWithState ignores how deltas lie where it has none" {
+    let y = y_axes(
+        `g (float[7, 4] X, float[4, 1, 3] W, int32[3] C, float[2, 4, 2] P) => (float[?, ?] Y) {
+            Y, S = com.microsoft.VarlenCausalConvWithState <group_size = 2, delta_offset = 1> (X, W, C, "", P)
+        }`,
+    );
+    assert y matches { Ok(_) }, `${y:?}`;
+}
+
+test "an Rfft takes each attribute's one value where it is left out" {
+    let y = y_axes(`g (float[2, 6] X) => (float[2, 4, 2] Y) { Y = com.microsoft.Rfft (X) }`);
+    assert y matches { Ok(_) }, `${y:?}`;
+}
+
+test "a product of bytes refuses a bias that would widen it" {
+    let gemm = |shape: String| y_axes(
+        `g (uint8[1, 4] A, float S, uint8 Z, uint8[4, 3] B, int32[${shape}] C) => (float[?, ?] Y) {
+            Y = com.microsoft.QGemm (A, S, Z, B, S, Z, C)
+        }`,
+    );
+    for let shape of ["3", "1", "1, 3", "1, 1"] as List<String> {
+        assert gemm(shape) matches { Ok(_) }, `${shape}: ${gemm(shape):?}`;
+    }
+    let rows = gemm("2, 3");
+    assert rows matches { Err("Y = com.microsoft.QGemm: axis 0 of C must be axis 0 of A, and it is not") }, `${rows:?}`;
+    let real = refused(
+        `g (uint8[1, 4] A, uint8[4, 3] B, float S, float[2, 3] C) => (float[?, ?] Y) {
+            Y = com.microsoft.MatMulIntegerToFloat (A, B, S, S, "", "", C)
+        }`,
+    );
+    assert real == "Y = com.microsoft.MatMulIntegerToFloat: operand 6 has rank 2 and the operator reads rank 1", real;
+}
+
+test "a ConvStateReplay takes allocations and metadata the run holds" {
+    let y = y_axes(
+        `g (float[S] X, float[C] K, float[D] T, int64[8] M) => (float[?] Y) { Y = com.microsoft.ConvStateReplay (X, K, T, M) }`,
+    );
+    assert y == Result::Ok("Y0=D"), `${y:?}`;
+}
+
+test "a GemmFloat8 refuses a scale and an activation left open" {
+    let gemm = |operands: String, attrs: String| refused(
+        `g (float[2, 3] X, float[3, 4] W, float[1] S) => (float[?, ?] Y) { Y = com.microsoft.GemmFloat8 <${attrs}> (X, W${operands}) }`,
+    );
+    let scaled = gemm(`, "", S`, "dtype = 1");
+    assert scaled == "Y = com.microsoft.GemmFloat8: scales a float 8, which no tensor holds", scaled;
+    let gelu = gemm("", `dtype = 1, activation = "GELU"`);
+    assert gelu == "Y = com.microsoft.GemmFloat8: activation GELU is not one Loam computes", gelu;
+}
+
+test "a MultiHeadLatentAttention refuses channels past its rows" {
+    let latent = |attrs: String| refused(
+        `g (float[1, 2, 8] Q, float[1, 2, 4] K) => (float[?, ?, ?] Y) {
+            L = Constant<value_ints = [1]>()
+            T = Constant<value_int = 2>()
+            Y = com.microsoft.MultiHeadLatentAttention <num_heads = 2, ${attrs}> (Q, K, "", L, T)
+        }`,
+    );
+    let past = latent("v_head_size = 3, v_offset = 2, scale = 0.5");
+    assert past == "Y = com.microsoft.MultiHeadLatentAttention: channels 2 to 5 are not in a row of 4", past;
+    let zero = latent("v_head_size = 3, v_offset = 1, scale = 0.0");
+    assert zero == "Y = com.microsoft.MultiHeadLatentAttention: scale is 0, which a GroupQueryAttention reads as its default", zero;
+}
+
+test "a MultiHeadLatentAttention takes a batch and a cache only the run knows" {
+    let source = `g (float[B, S, 8] Q, float[B, S, 4] K, float[B, 1, P, 4] C, int32[B] L) => (float[?, ?, ?] Y, float[?, ?, ?, ?] N) {
+        Fed = Shape <start = 1, end = 2> (K)
+        Held = Shape <start = 2, end = 3> (C)
+        T = Add(Fed, Held)
+        Y, N = com.microsoft.MultiHeadLatentAttention <num_heads = 2, v_head_size = 3, v_offset = 1, scale = 0.5> (Q, K, C, L, T)
+    }`;
+    let axes = y_axes(source);
+    assert axes matches { Ok(a) && a.starts_with("B=B,S=S,") && a.ends_with("=6") }, `${axes:?}`;
+}
+
+test "a packed attention refuses tokens and layouts that do not fit" {
+    let packed = |places: String, bounds: i32| refused(
+        `g (float[7, 5] X, float[5, 12] W, float[12] B, int32[${places}] O, int32[${bounds}] C) => (float[?, ?] Y) { Y = com.microsoft.PackedAttention <num_heads = 2> (X, W, B, O, C) }`,
+    );
+    let few = packed("3, 2", 4);
+    assert few == "Y = com.microsoft.PackedAttention: 7 tokens must fit in 6 places, and it is not", few;
+    let bounds = packed("3, 4", 3);
+    assert bounds == "Y = com.microsoft.PackedAttention: axis 0 of O must be 2, and it is not", bounds;
+    let absent = refused(
+        "g (float[7, 6] Q, int32[3, 4] O, int32[4] C) => (float[?, ?] Y) { Y = com.microsoft.PackedMultiHeadAttention <num_heads = 2> (Q, Q, \"\", \"\", O, C) }",
+    );
+    assert absent == "Y = com.microsoft.PackedMultiHeadAttention: is given no operand 2, which it needs", absent;
+}
+
+test "a convolution of packed sequences refuses what it does not compute" {
+    let convolved = |attrs: String, state: String, results: String| refused(
+        `g (float[7, 2] X, float[2, 1, 3] W, int32[4] C, float[${state}] P) => (float[?, ?] Y) { ${results} = com.microsoft.VarlenCausalConvWithState <${attrs}> (X, W, C, "", P) }`,
+    );
+    let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
+    assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
+    let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
+    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
+    let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
+    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
+}
+
+test "packed operators take as many requests and tokens as the run gives" {
+    let attended = y_axes(
+        "g (float[T, 6] Q, int32[B, S] O, int32[C] L) => (float[?, ?] Y) { Y = com.microsoft.PackedMultiHeadAttention <num_heads = 2> (Q, Q, Q, \"\", O, L) }",
+    );
+    assert attended matches { Ok(_) }, `${attended:?}`;
+    let convolved = y_axes(
+        "g (float[T, 2] X, float[2, 1, 3] W, int32[C] L, float[B, 2, 2] P) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState (X, W, L, \"\", P) }",
+    );
+    assert convolved matches { Ok(_) }, `${convolved:?}`;
+    let point = y_axes(
+        "g (float[7, 2] X, float[2, 1, 1] W, int32[4] L, float[3, 2, 0] P) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState (X, W, L, \"\", P) }",
+    );
+    assert point matches { Ok(_) }, `${point:?}`;
+}
+
+test "an Rfft refuses what its documentation does not define" {
+    let transformed = |attrs: String| refused(
+        `g (float[2, 6] X) => (float[?, ?, ?] Y) { Y = com.microsoft.Rfft <${attrs}> (X) }`,
+    );
+    let normalized = transformed("normalized = 1, onesided = 1, signal_ndim = 1");
+    assert normalized == "Y = com.microsoft.Rfft: normalized is 1, and only 0 is defined", normalized;
+    let planes = transformed("normalized = 0, onesided = 1, signal_ndim = 2");
+    assert planes == "Y = com.microsoft.Rfft: signal_ndim is 2, and only 1 is defined", planes;
+}
+
+test "a BitCast keeps the width of an element" {
+    let cast = |from: String, to: i32| refused(`g (${from}[N] X) => (float[N] Y) { Y = BitCast <to = ${to}> (X) }`);
+    let wider = cast("float", 7);
+    assert wider == "Y = BitCast: reads the bits of f32 as i64, which is not as wide", wider;
+    let unheld = cast("float", 12);
+    assert unheld == "Y = BitCast: `to` is element type 12, which no kernel holds", unheld;
+}
+
+test "Pack and Unpack take one spelling of a code, over an axis the build knows" {
+    let packed = |attrs: String| refused(`g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <${attrs}> (X) }`);
+    let both = packed("bits = 2, radix = 3, group_size = 5");
+    assert both == "Y = Pack: is given either bits, or both radix and group_size", both;
+    let alone = packed("radix = 3");
+    assert alone == "Y = Pack: is given either bits, or both radix and group_size", alone;
+    let large = packed("radix = 2, group_size = 63");
+    assert large == "Y = Pack: 2 to the power of 63 is more than i64 holds", large;
+    let run = packed("bits = 2, axis = 0");
+    assert run == "Y = Pack: only the run knows axis 0 of X, and the build reads it", run;
+
+    let axes = y_axes("g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <radix = 3, group_size = 5> (X) }");
+    assert axes == Result::Ok("B=B,N=2"), `${axes:?}`;
+    let short = refused(
+        "g (uint8[2] X) => (uint8[N] Y) <int64 C = {9}> { Y = Unpack <bits = 2> (X, C) }",
+    );
+    assert short == "Y = Unpack: axis 0 of X must be 3, and it is not", short;
+}
+
+test "a packed weight is whole blocks of a format Loam reads" {
+    let decoded = |attrs: String| refused(
+        `g (uint8[36] X) => (float[?, ?] Y) { Y = DequantizePacked <${attrs}> (X) }`,
+    );
+    let codebook = decoded("format = \"gguf:iq2_s\", shape = [1, 256]");
+    assert codebook == "Y = DequantizePacked: format gguf:iq2_s is not compiled", codebook;
+    let split = decoded("format = \"gguf:q4_0\", shape = [2, 33]");
+    assert split == "Y = DequantizePacked: 33 elements are not whole blocks of 32", split;
+    let more = decoded("format = \"gguf:q4_0\", shape = [3, 32]");
+    assert more == "Y = DequantizePacked: axis 0 of X must be 54, and it is not", more;
+
+    let gathered = refused(
+        "g (int64[B, S] I) => (float[?, ?, ?] Y) <uint8[5, 36] W> { Y = com.microsoft.GatherPacked <packed_type = 40, K = 64> (W, I) }",
+    );
+    assert gathered == "Y = com.microsoft.GatherPacked: packed_type 40 is a packed format the operator rejects", gathered;
+}
+
+test "a MatMulPacked takes any leading axes, and a global scale with NVFP4 alone" {
+    let product = |attrs: String, more: String| `g (float16[B, S, 32] X, float G) => (float16[?, ?, ?] Y) <uint8[3, 34] W> { Y = com.microsoft.MatMulPacked <packed_type = 8, K = 32, N = 3${attrs}> (X, W${more}) }`;
+    let axes = y_axes(product("", ""));
+    assert axes matches { Ok(a) && a.ends_with("=3") }, `${axes:?}`;
+    let scaled = refused(product("", ", G"));
+    assert scaled == "Y = com.microsoft.MatMulPacked: gives a global_scale, which only NVFP4 takes", scaled;
+    let other = refused(product(", output_dtype = 16", ""));
+    assert other == "Y = com.microsoft.MatMulPacked: output_dtype bf16 is neither float nor X's f16", other;
+}
+
+test "a MoEPacked refuses what its documentation leaves open" {
+    let mixed = |attrs: String, operands: String| refused(
+        `g (float16[T, 32] X, float[T, 2] R, float[2] S) => (float16[?, ?] Y) <uint8[2, 32, 34] W> { Y = com.microsoft.MoEPacked <gate_type = 8, down_type = 8, k = 1, ${attrs}> (X, R, W, ${operands}) }`,
+    );
+    let relu = "activation_type = \"relu2\", routing_type = \"sigmoid\"";
+    let situ = mixed("activation_type = \"situ\", routing_type = \"softmax\"", "W, W");
+    assert situ == "Y = com.microsoft.MoEPacked: activation_type situ is not compiled: its documentation gives no formula", situ;
+    let fused = mixed("activation_type = \"swiglu\", routing_type = \"softmax\"", "\"\", W");
+    assert fused == "Y = com.microsoft.MoEPacked: up_experts_weights is compiled where activation_type is swiglu, and only there", fused;
+    let biased = mixed(relu, "\"\", W, \"\", \"\", \"\", S");
+    assert biased == "Y = com.microsoft.MoEPacked: router_bias is not compiled: its documentation leaves open what it is added to", biased;
+    let factor = mixed(`${relu}, routed_scaling_factor = 2.0`, "\"\", W");
+    assert factor == "Y = com.microsoft.MoEPacked: gives a routing_epsilon or a routed_scaling_factor, which require router_weights", factor;
+}
+
+test "a PackedAttentionProjection refuses the taps of a convolution" {
+    let taps = refused(
+        "g (bfloat16[T, 32] X, bfloat16[32, 32] C) => (bfloat16[?, ?] Y) <uint8[3, 34] W> { Y, KV, R, G, S = com.microsoft.PackedAttentionProjection (X, X, X, W, W, W, W, W, W, C, C) }",
+    );
+    assert taps == "Y = com.microsoft.PackedAttentionProjection: its projections of a dynamic convolution are not compiled", taps;
+}
+
+test "a packed operator takes the attributes its activation does not read" {
+    let product = y_axes(
+        `g (float[2, 32] X) => (float[?, ?] Y) <uint8[3, 34] W> { Y = com.microsoft.MatMulPacked <packed_type = 8, K = 32, N = 3, activation_type = "none", softcap = 30.0> (X, W) }`,
+    );
+    assert product matches { Ok(_) }, `${product:?}`;
+    let mixed = |activation: String, up: String| y_axes(
+        `g (float[T, 32] X, float[T, 2] R) => (float[?, ?] Y) <uint8[2, 32, 34] W> { Y = com.microsoft.MoEPacked <gate_type = 8, up_type = 8, down_type = 8, k = 1, routing_type = "sigmoid", situ_beta = 1.0, situ_linear_beta = 1.0, activation_type = "${activation}"> (X, R, W, ${up}, W) }`,
+    );
+    for let [activation, up] of [
+        ["swiglu", "W"],
+        ["relu2", "\"\""],
+    ] as List<[String, String]> {
+        let y = mixed(activation, up);
+        assert y matches { Ok(_) }, `${activation}: ${y:?}`;
+    }
+}
+
+/// Why `op`, one of the two `LinearAttention`s, is refused over 2 tokens of 8
+/// elements in the query, the key and the value.
+fn linear_attention(op: String, attrs: String, operands: String) -> String {
+    return refused(
+        `<ir_version: 11, opset_import: ["" : 29, "com.microsoft" : 1]> g (float[2, 2, 8] X, float[2, 2, 4] D, float[2, 2, 3] R, float[4, 2, 4, 2, 2] W) => (float[?, ?, ?] Y) { Y, S = ${op} <${attrs}> (X, X, X, ${operands}) }`,
+    );
+}
+
+test "a LinearAttention refuses heads that do not share, and what its rule lacks" {
+    let of = |attrs: String, operands: String| linear_attention("LinearAttention", attrs, operands);
+    let even = "q_num_heads = 4, kv_num_heads = 4";
+    let rule = of(`${even}, update_rule = "sum"`, "\"\", D, D");
+    assert rule == "Y = LinearAttention: update_rule sum is none of linear, gated, delta and gated_delta", rule;
+    let bare = of(`${even}, update_rule = "gated"`, "\"\", \"\", D");
+    assert bare == "Y = LinearAttention: is given no operand 4, which it needs", bare;
+    let rate = of(even, "\"\", D, R");
+    assert rate == "Y = LinearAttention: axis 2 of R must be 4, and it is not", rate;
+    let inverse = of("q_num_heads = 2, kv_num_heads = 4", "\"\", D, D");
+    assert inverse == "Y = LinearAttention: 2 query heads do not share 4 states", inverse;
+    let grouped = of("q_num_heads = 4, kv_num_heads = 2, v_num_heads = 4", "\"\", D, D");
+    assert grouped == "Y = LinearAttention: v_num_heads is given, and 4 query heads are not the 2 of the key", grouped;
+    let uneven = of(`${even}, v_num_heads = 6`, "\"\", D, D");
+    assert uneven == "Y = LinearAttention: 6 value heads do not share the 4 of the key", uneven;
+}
+
+test "onnxruntime's LinearAttention keeps at most 8 states, and reads as many" {
+    let of = |window: i32| linear_attention(
+        "com.microsoft.LinearAttention",
+        `q_num_heads = 4, kv_num_heads = 4, state_window = ${window}`,
+        "W, D, D",
+    );
+    let over = of(9);
+    assert over == "Y = com.microsoft.LinearAttention: state_window 9 is not in [0, 8]", over;
+    let short = of(3);
+    assert short == "Y = com.microsoft.LinearAttention: axis 0 of W must be 3, and it is not", short;
+}
+
+/// Why a `GatedDeltaNet` of 6 tokens is refused: two query heads of 2, which 4
+/// value heads of 3 share.
+fn gated_delta_net(outputs: String, attrs: String, operands: String) -> String {
+    return refused(
+        `g (float[6, 2, 2] Q, float[6, 4, 3] V, float[6, 4] D, float[2, 4, 3, 2] S, float[4] A, float[4, 2] T) => (float[?, ?, ?] Y) <int32[2] N = {1, 1}> { ${outputs} = com.microsoft.GatedDeltaNet <scale = 0.5, ${attrs}> (${operands}) }`,
+    );
+}
+
+test "a GatedDeltaNet refuses operands that do not go together" {
+    let of = |attrs: String, operands: String| gated_delta_net("Y", attrs, operands);
+    let unit = "qk_l2_norm = 1";
+    let one = of(unit, "Q, Q, \"\", \"\", D, D, S");
+    assert one == "Y = com.microsoft.GatedDeltaNet: is given one of the key and the value without the other", one;
+    let stateless = of(unit, "Q, Q, V, \"\", D, D");
+    assert stateless == "Y = com.microsoft.GatedDeltaNet: is given no operand 6, which it needs", stateless;
+    let shared = of(unit, "V, V, Q, \"\", D, D, S");
+    assert shared == "Y = com.microsoft.GatedDeltaNet: 2 value heads of 2 do not share 4 query heads of 3", shared;
+    let counted = of(unit, "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
+    assert counted == "Y = com.microsoft.GatedDeltaNet: capture_count is given exactly where state_update_capacity is positive", counted;
+    let gate = of("gate_activation = \"relu\"", "Q, Q, V, \"\", D, D, S");
+    assert gate == "Y = com.microsoft.GatedDeltaNet: gate_activation relu is none of none, softplus, qwen, sigmoid and kda", gate;
+    let rate = of("beta_activation = \"relu\"", "Q, Q, V, \"\", D, D, S");
+    assert rate == "Y = com.microsoft.GatedDeltaNet: beta_activation relu is neither none nor sigmoid", rate;
+    let bias = of("gate_activation = \"softplus\"", "Q, Q, V, \"\", D, D, S, A, T");
+    assert bias == "Y = com.microsoft.GatedDeltaNet: dt_bias holds a bias for each key element, and decay one a head", bias;
+}
+
+test "a GatedDeltaNet names an update only where it captures one" {
+    let update = gated_delta_net("Y, L, U", "qk_l2_norm = 1", "Q, Q, V, \"\", D, D, S");
+    assert update == "Y = com.microsoft.GatedDeltaNet: names state_update, which no capture fills", update;
+    let over = gated_delta_net("Y, L, U", "state_update_capacity = 9", "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
+    assert over == "Y = com.microsoft.GatedDeltaNet: state_update_capacity 9 is not in [0, 8]", over;
+}
+
+test "a GatedDeltaNetMixer refuses a gate given twice and a history too short" {
+    let of = |length: i32, x: String, history: i32| refused(
+        `g (float[2, 3, 20] X, float[2, 3, 32] J, float[2, 3, 12] Z, float[2, 3, 8] D, float[2, 20, ${history}] C, float[2, 4, 3, 2] S) => (float[?, ?, ?] Y) <float[20, 1, 3] W, float[4] A, float[3] R> { Y, C2, S2 = com.microsoft.GatedDeltaNetMixer <state_length = ${length}> (${x}, D, "", W, "", C, S, A, A, R) }`,
+    );
+    let twice = of(0, "J, Z", 2);
+    assert twice == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of J must be 20, and it is not", twice;
+    let none = of(0, "X, \"\"", 2);
+    assert none == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of X must be 32, and it is not", none;
+    let short = of(1, "X, Z", 1);
+    assert short == "Y = com.microsoft.GatedDeltaNetMixer: state_length 1 is under the 2 the convolution reads", short;
+    let history = of(0, "X, Z", 4);
+    assert history == "Y = com.microsoft.GatedDeltaNetMixer: axis 2 of C must be 2, and it is not", history;
+}
+
+test "a GatedDeltaNet refuses a packed query whose state is of another rank" {
+    let flat = refused(
+        "g (float[6, 20] Q, float[6, 4] D, float[2, 4, 6] S) => (float[?, ?, ?] Y) { Y = com.microsoft.GatedDeltaNet (Q, \"\", \"\", \"\", D, D, S) }",
+    );
+    assert flat == "Y = com.microsoft.GatedDeltaNet: S has 3 axes, and the operator reads axis 3", flat;
+}
+
+test "a GatedDeltaNet takes tokens its batch divides" {
+    let axes = y_axes(
+        "g (float[B, S, 20] X, float[B, S, 4] D, float[B, 4, 3, 2] P) => (float[?, ?, ?] Y) <int64[2] R = {-1, 20}, int64[2] G = {-1, 4}> { Q = Reshape (X, R) E = Reshape (D, G) Y = com.microsoft.GatedDeltaNet (Q, \"\", \"\", \"\", E, E, P) }",
+    );
+    assert axes matches { Ok(_) }, `${axes:?}`;
 }

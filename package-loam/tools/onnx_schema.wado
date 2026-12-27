@@ -341,6 +341,13 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.MatMulNBits", "weight_prepacked", "0"],
     // "One of: 'silu', 'swish', 'none'. Default is 'none'."
     ["com.microsoft.CausalConvWithState", "activation", "none"],
+    // "One of: 'silu', 'swish', 'none'. Default is 'none'."
+    ["com.microsoft.VarlenCausalConvWithState", "activation", "none"],
+    // "When non-zero, adds input directly", "capture_count is required exactly
+    // when this is positive", and "0 = same as input channels".
+    ["com.microsoft.VarlenCausalConvWithState", "skip_connection", "0"],
+    ["com.microsoft.VarlenCausalConvWithState", "state_update_capacity", "0"],
+    ["com.microsoft.VarlenCausalConvWithState", "total_state_channels", "0"],
     // "When 0 (default) the state tensors have no window axis"
     ["com.microsoft.CausalConvWithState", "state_window", "0"],
     // "0 (default) for Sectioned/Chunked layout"
@@ -357,6 +364,35 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QMoE", "swiglu_limit_after_activation", "0"],
     // "It is infinite when limit is not provided."
     ["com.microsoft.QMoE", "swiglu_limit", "inf"],
+    // The same of `MoE`: "Default is relu", "The default 0 preserves input
+    // clipping", "No clamp when limit is not provided" and "0: not fused". The
+    // others switch on what is off where they are absent.
+    ["com.microsoft.MoE", "activation_type", "relu"],
+    ["com.microsoft.MoE", "swiglu_limit_after_activation", "0"],
+    ["com.microsoft.MoE", "swiglu_limit", "inf"],
+    ["com.microsoft.MoE", "swiglu_fusion", "0"],
+    ["com.microsoft.MoE", "normalize_routing_weights", "0"],
+    ["com.microsoft.MoE", "use_sparse_mixer", "0"],
+    // Unstated: `MoE` and `MoESwigluDefaults` show these.
+    ["com.microsoft.MoE", "k", "1"],
+    ["com.microsoft.MoE", "activation_alpha", "1.0"],
+    ["com.microsoft.MoE", "activation_beta", "0.0"],
+    // "(default 16 = BFLOAT16)", "'none' (default)" and "(0 = same as A, ...)".
+    ["com.microsoft.GatherPacked", "output_dtype", "16"],
+    ["com.microsoft.MatMulPacked", "activation_type", "none"],
+    ["com.microsoft.MatMulPacked", "output_dtype", "0"],
+    // "Legacy softmax routing only accepts the default 1.0", "the default 0.0",
+    // and what `normalize_routing_weights` switches on is off where it is absent.
+    ["com.microsoft.MoEPacked", "routed_scaling_factor", "1.0"],
+    ["com.microsoft.MoEPacked", "routing_epsilon", "0.0"],
+    ["com.microsoft.MoEPacked", "normalize_routing_weights", "0"],
+    // Unstated, each the one value it may take: "must be 0", "must be 1", and
+    // the last dimension of a "one dimensional" transform.
+    ["com.microsoft.Rfft", "normalized", "0"],
+    ["com.microsoft.Rfft", "onesided", "1"],
+    ["com.microsoft.Rfft", "signal_ndim", "1"],
+    // "Activation function, RELU or GELU or NONE (default)."
+    ["com.microsoft.GemmFloat8", "activation", "NONE"],
     // "1 if the input and output are in the NHWC layout ... Defaults to 1."
     ["com.microsoft.GroupNorm", "channels_last", "1"],
     ["com.microsoft.SkipGroupNorm", "channels_last", "1"],
@@ -427,6 +463,28 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.QLinearSoftmax", "axis", "-1"],
     // Unstated: `QLinearGlobalAveragePool` shows it.
     ["com.microsoft.QLinearGlobalAveragePool", "channels_last", "0"],
+    // "Must be one of forward (default), reverse, or bidirectional", and "Couple
+    // the input and forget gates if 1, default 0".
+    ["com.microsoft.AttnLSTM", "direction", "forward"],
+    ["com.microsoft.AttnLSTM", "input_forget", "0"],
+    ["com.microsoft.DynamicQuantizeLSTM", "direction", "forward"],
+    ["com.microsoft.DynamicQuantizeLSTM", "input_forget", "0"],
+    // "Default is 'gated_delta'", "'none' (default) treats ..." and "One of:
+    // 'silu' (default), ...".
+    ["com.microsoft.LinearAttention", "update_rule", "gated_delta"],
+    ["com.microsoft.GatedDeltaNet", "update_rule", "gated_delta"],
+    ["com.microsoft.GatedDeltaNet", "gate_activation", "none"],
+    ["com.microsoft.GatedDeltaNet", "beta_activation", "none"],
+    ["com.microsoft.GatedDeltaNetMixer", "norm_activation", "silu"],
+    // "Default 0." and "Default -5.0."
+    ["com.microsoft.GatedDeltaNet", "qk_l2_norm", "0"],
+    ["com.microsoft.GatedDeltaNet", "gate_lower_bound", "-5.0"],
+    // "When 0 (default) the state tensors are 4D", "0 (default) disables" the
+    // updates, and "0 (default) uses kernel_size - 1".
+    ["com.microsoft.LinearAttention", "state_window", "0"],
+    ["com.microsoft.GatedDeltaNet", "state_update_capacity", "0"],
+    ["com.microsoft.GatedDeltaNetMixer", "state_update_capacity", "0"],
+    ["com.microsoft.GatedDeltaNetMixer", "state_length", "0"],
     // Unstated: `ScaledSiLUDefaultAlpha`, `BranchwiseRMSNormDefault` and
     // `GatedRMSNormDefaults` show these.
     ["com.microsoft.ScaledSiLU", "alpha", "1.0"],
@@ -473,6 +531,21 @@ global DEFAULTS: List<[String, String, String]> = [
     ["com.microsoft.TransposeMatMul", "transA", "0"],
     ["com.microsoft.TransposeMatMul", "transB", "0"],
     ["com.microsoft.MatMulNBits", "bits", "4"],
+    // "fuses two MatMulNBits projections", and "with three".
+    ["com.microsoft.MatMulNBitsMlp", "bits", "4"],
+    ["com.microsoft.MatMulNBitsQkv", "bits", "4"],
+    // "Base weight bit width, following MatMulNBits", and the adapter's alike.
+    ["com.microsoft.MatMulNBitsQLoRA", "bits", "4"],
+    ["com.microsoft.MatMulNBitsQLoRA", "lora_bits", "4"],
+    // "Fuses two MatMulNBitsQLoRA projections", and "three".
+    ["com.microsoft.MatMulNBitsQLoRAMlp", "bits", "4"],
+    ["com.microsoft.MatMulNBitsQLoRAMlp", "lora_bits", "4"],
+    ["com.microsoft.MatMulNBitsQLoRAQkv", "bits", "4"],
+    ["com.microsoft.MatMulNBitsQLoRAQkv", "lora_bits", "4"],
+    // "Defaults to 1e-5."
+    ["com.microsoft.MatMulNBitsMlp", "epsilon", "1e-5"],
+    // "Default to be 1."
+    ["com.microsoft.MatMulBnb4", "transB", "1"],
     ["com.microsoft.GatherBlockQuantized", "bits", "4"],
     ["com.microsoft.GatherBlockQuantized", "block_size", "128"],
     ["com.microsoft.GatherBlockQuantized", "gather_axis", "0"],

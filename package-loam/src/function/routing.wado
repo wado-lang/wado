@@ -1,0 +1,524 @@
+//! onnxruntime's mixtures of experts, and how they pick the experts of a token.
+
+use { Node } from "../graph.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Gating } from "./fused_activation.wado";
+use { BlockWeight } from "./packed_weight.wado";
+
+/// `MoE`: each row of the input through the `k` experts whose logits in its row
+/// of `router_probs` are greatest, each expert two products with an activation
+/// between them, weighed by the softmax of the logits. Every expert runs on
+/// every row, and one a row does not pick adds nothing to it.
+internal fn moe(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let form = ExpertForm::of(decomposed)?;
+    let picked = decomposed.count_attr("k")?;
+    let normalized = decomposed.int_attr("normalize_routing_weights")? != 0;
+    if decomposed.int_attr("use_sparse_mixer")? != 0 {
+        return Result::Err(`${site}: use_sparse_mixer is not compiled`);
+    }
+
+    let tokens = Tokens::of(decomposed, picked)?;
+
+    body.computes_in(ElementKind::F32);
+    let rows = tokens.rows(body);
+    let up = projected(decomposed, body, &rows, 2)?;
+    let activated = form.applied(decomposed, body, &rows, up)?;
+    let results = projected(decomposed, body, &activated, 4)?;
+    decomposed.fitted([4, 1], [0, tokens.last], _::Equal)?;
+
+    let logits = body.cast(node.inputs[1]);
+    let kept = leading(body, &logits, picked);
+    let mut chances = |scores: String| body.softmax_from(&scores, 1, 2);
+    let weights = if normalized {
+        chances(body.node(_::Where, [kept, logits, body.constant(-f32::INFINITY)], []));
+    } else {
+        body.node(_::Where, [
+            kept,
+            chances(logits),
+            body.constant(0.0),
+        ], []);
+    };
+    body.output(tokens.mixed(body, &results, &weights), &node);
+    return Result::Ok(());
+}
+
+/// The input of a mixture of experts, operand 0, a token a row along its last
+/// axis. Operand 1 holds a row a token, an element an expert.
+struct Tokens {
+    given: String,
+    last: i32,
+}
+
+impl Tokens {
+    /// The tokens of the node, each of which picks `picked` experts.
+    fn of(decomposed: &mut Decomposed, picked: i64) -> Result<Tokens, String> {
+        let [given, scores] = [decomposed.node.inputs[0], decomposed.node.inputs[1]];
+        let last = decomposed.last_axis(0)?;
+        decomposed.ranked(1, 2)?;
+        decomposed.extent_is([1, 0], &decomposed.elements_along(0, 0..<last)?)?;
+        decomposed.at_most(
+            &Poly::constant(picked),
+            &decomposed.extent_of(1, 1)?.poly(),
+            `${picked} experts must be among those of ${scores}`,
+        )?;
+        return Result::Ok(Tokens { given, last });
+    }
+
+    /// The tokens under two axes, in the element the body computes in.
+    fn rows(&self, body: &mut FunctionBody) -> String {
+        let wide = body.cast(self.given);
+        return if self.last == 1 { wide } else { body.node(_::Flatten, [wide], [int_holder("axis", self.last as i64)]) };
+    }
+
+    /// `results`, a row a token for each expert, weighed by `weights`, a weight
+    /// an expert for each token, in the shape and the element of the input.
+    fn mixed(&self, body: &mut FunctionBody, results: &String, weights: &String) -> String {
+        let shares = body.binary(_::Unsqueeze, &body.permuted(weights, [1, 0]), &body.ints([2]));
+        let mut y = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, results, &shares), [0]);
+        if self.last != 1 {
+            y = body.shaped(&y, [body.unary(_::Shape, &self.given)]);
+        }
+        return body.binary(_::CastLike, &y, &self.given);
+    }
+}
+
+/// `MoEPacked`: a mixture whose experts' weights are packed in blocks. Every
+/// expert runs on every token, and one a token does not pick adds nothing to it.
+internal fn moe_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    // Each is read by some activations, and any other may be given it.
+    for let name of ["situ_beta", "situ_linear_beta", "up_type"] as List<String> {
+        decomposed.attr(name);
+    }
+    let is_gated = match decomposed.string_attr("activation_type")? {
+        "swiglu" => true,
+        "relu2" | "relu_squared" => false,
+        "situ" => {
+            return Result::Err(`${site}: activation_type situ is not compiled: its documentation gives no formula`);
+        },
+        other => {
+            return Result::Err(`${site}: activation_type ${other} is not one it defines`);
+        },
+    };
+    if is_gated != node.has_operand(3) {
+        return Result::Err(`${site}: up_experts_weights is compiled where activation_type is swiglu, and only there`);
+    }
+    decomposed.required(4)?;
+    let picked = decomposed.count_attr("k")?;
+    let routing = PackedRouting::of(decomposed)?;
+    let tokens = Tokens::of(decomposed, picked)?;
+    let hidden = decomposed.known_extent(0, tokens.last)?;
+    decomposed.ranked(2, 3)?;
+    let inner = decomposed.known_extent(2, 1)?;
+    let gate = PackedExperts::of(decomposed, 2, "gate_type", [inner, hidden], 6)?;
+    let down = PackedExperts::of(decomposed, 4, "down_type", [hidden, inner], 7)?;
+
+    body.computes_in(ElementKind::F32);
+    let element = decomposed.element_of(0)?;
+    let rows = tokens.rows(body);
+    let first = gate.product(body, &rows, element);
+    let activated = if is_gated {
+        let up = PackedExperts::of(decomposed, 3, "up_type", [inner, hidden], 6)?.product(body, &rows, element);
+        body.binary(_::Mul, &body.silu(&first), &up);
+    } else {
+        body.relu_squared(&first);
+    };
+    let results = down.product(body, &activated, element);
+    let weights = routing.weights(body, &node, picked);
+    body.output(tokens.mixed(body, &results, &weights), &node);
+    return Result::Ok(());
+}
+
+/// The weights of every expert for one product of `MoEPacked`, and the "outer
+/// scales" of its results.
+struct PackedExperts {
+    weight: BlockWeight,
+    scales: Option<String>,
+}
+
+impl PackedExperts {
+    /// Operand `index`, "[num_experts, out, row_bytes]", in the format attribute
+    /// `name` numbers, for a product of `extents`, out and in. Operand `scales`,
+    /// where given, holds a scale an expert.
+    fn of(
+        decomposed: &mut Decomposed,
+        index: i32,
+        name: String,
+        extents: [i64, i64],
+        scales: i32,
+    ) -> Result<PackedExperts, String> {
+        let weight = BlockWeight::of(decomposed, index, name, 3, extents, [_::PTQ1_0])?;
+        decomposed.fitted([index, 0], [1, 1], _::Equal)?;
+        if !decomposed.node.has_operand(scales) {
+            return Result::Ok(PackedExperts { weight, scales: null });
+        }
+        decomposed.spans(scales, 1, [1])?;
+        return Result::Ok(PackedExperts { weight, scales: Option::Some(decomposed.node.inputs[scales]) });
+    }
+
+    /// The product of the rows `x`, or of each expert's own rows, by its weight
+    /// rounded to `element`.
+    fn product(&self, body: &mut FunctionBody, x: &String, element: ElementKind) -> String {
+        let product = body.binary(_::MatMul, x, &self.weight.transposed(body, element));
+        return match self.scales {
+            Some(scales) => body.binary(
+                _::Mul,
+                &product,
+                &body.binary(_::Unsqueeze, &body.cast(scales), &body.ints([1, 2])),
+            ),
+            null => product,
+        };
+    }
+}
+
+/// How `MoEPacked` weighs the experts a token picks.
+struct PackedRouting {
+    values: MixingValues,
+    normalized: bool,
+    /// "Epsilon added to the selected-weight sum denominator".
+    epsilon: f32,
+    /// "Post-normalization multiplier".
+    factor: f32,
+}
+
+/// What `MoEPacked` weighs an expert by, before it normalizes.
+variant MixingValues {
+    /// Of the scores it picks by.
+    Softmax,
+    Sigmoid,
+    /// `router_weights`, "full unbiased mixing values".
+    Given(String),
+}
+
+impl PackedRouting {
+    fn of(decomposed: &mut Decomposed) -> Result<PackedRouting, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        let form = decomposed.string_attr("routing_type")?;
+        let normalized = decomposed.int_attr("normalize_routing_weights")? != 0;
+        let epsilon = decomposed.float_attr("routing_epsilon")?;
+        let factor = decomposed.float_attr("routed_scaling_factor")?;
+        if node.has_operand(8) {
+            return Result::Err(
+                `${site}: router_bias is not compiled: its documentation leaves open what it is added to`,
+            );
+        }
+        let is_given = node.has_operand(5);
+        if !is_given && (epsilon != 0.0 || factor != 1.0) {
+            return Result::Err(
+                `${site}: gives a routing_epsilon or a routed_scaling_factor, which require router_weights`,
+            );
+        }
+        let values = match form {
+            "softmax" | "sigmoid" && is_given => {
+                decomposed.shaped_as(5, 1)?;
+                MixingValues::Given(node.inputs[5]);
+            },
+            "softmax" => MixingValues::Softmax,
+            "sigmoid" => MixingValues::Sigmoid,
+            other => {
+                return Result::Err(`${site}: routing_type ${other} is not one it defines`);
+            },
+        };
+        return Result::Ok(PackedRouting { values, normalized, epsilon, factor });
+    }
+
+    /// The weight of each expert for each token, 0 for one that is not among the
+    /// `picked` whose scores, operand 1 of `node`, are greatest.
+    fn weights(&self, body: &mut FunctionBody, node: &Node, picked: i64) -> String {
+        let scores = body.cast(node.inputs[1]);
+        let values = match self.values {
+            _::Softmax => body.softmax_from(&scores, 1, 2),
+            _::Sigmoid => body.unary(_::Sigmoid, &scores),
+            Given(weights) => body.cast(weights),
+        };
+        let zero = body.constant(0.0);
+        let mut weights = body.node(_::Where, [leading(body, &scores, picked), values, zero], []);
+        if self.normalized {
+            let sums = body.node(_::ReduceSum, [weights, body.ints([-1])], []);
+            let divisor = body.binary(_::Add, &sums, &body.constant(self.epsilon));
+            // "Zero coefficients when that denominator is zero."
+            let inverse = body.node(_::Where, [
+                body.binary(_::Equal, &divisor, &zero),
+                zero,
+                body.binary(_::Div, &body.constant(1.0), &divisor),
+            ], []);
+            weights = body.binary(_::Mul, &weights, &inverse);
+        }
+        return body.binary(_::Mul, &weights, &body.constant(self.factor));
+    }
+}
+
+/// The product of the rows `x`, or of each expert's own rows, by each expert's
+/// weight, operand `at`, "(num_experts, out, in)", plus the bias after it.
+fn projected(decomposed: &mut Decomposed, body: &mut FunctionBody, x: &String, at: i32) -> Result<String, String> {
+    let weight = decomposed.required(at)?;
+    decomposed.ranked(at, 3)?;
+    decomposed.fitted([at, 0], [1, 1], _::Equal)?;
+    let product = body.binary(_::MatMul, x, &body.permuted(&body.cast(weight), [0, 2, 1]));
+    if !decomposed.node.has_operand(at + 1) {
+        return Result::Ok(product);
+    }
+    decomposed.spans(at + 1, at, [0, 1])?;
+    let bias = body.cast(decomposed.node.inputs[at + 1]);
+    return Result::Ok(body.binary(_::Add, &product, &body.binary(_::Unsqueeze, &bias, &body.ints([1]))));
+}
+
+/// Where the gate of an expert and what it gates lie.
+enum Halves {
+    /// The gate in the first weight, and what it gates in the third.
+    Apart,
+    /// "g and l are interleaved on each row".
+    Interleaved,
+    /// "g and l are concatenated on each row".
+    Beside,
+}
+
+/// What an expert computes between its two products.
+variant ExpertForm {
+    /// An activation of one operand, by name.
+    Single(String),
+    Swiglu([Gating, Halves]),
+    /// "geglu = GELU(g, approximate='tanh') * l".
+    Geglu(Halves),
+}
+
+impl ExpertForm {
+    fn of(decomposed: &mut Decomposed) -> Result<ExpertForm, String> {
+        let site = decomposed.node.site();
+        let activation = decomposed.string_attr("activation_type")?;
+        let fusion = decomposed.int_attr("swiglu_fusion")?;
+        // "MoE/QMoE use infinity when `swiglu_limit` is omitted and clamp finite
+        // values, including an explicit zero."
+        let limit = decomposed.float_attr("swiglu_limit")?;
+        let gating = Gating {
+            limit: if limit.is_finite() { Option::Some(limit) } else { null },
+            limits_activated: decomposed.int_attr("swiglu_limit_after_activation")? != 0,
+            alpha: decomposed.float_attr("activation_alpha")?,
+            beta: decomposed.float_attr("activation_beta")?,
+        };
+        let is_gated = activation matches { "swiglu" | "geglu" };
+        if gating.limits_activated && activation != "swiglu" {
+            return Result::Err(`${site}: swiglu_limit_after_activation requires swiglu, not ${activation}`);
+        }
+        let halves = match fusion {
+            0 => Halves::Apart,
+            1 => Halves::Interleaved,
+            2 => Halves::Beside,
+            other => {
+                return Result::Err(`${site}: swiglu_fusion ${other} is none of 0, 1 and 2`);
+            },
+        };
+        let is_apart = is_gated && halves == Halves::Apart;
+        if is_apart && activation == "geglu" {
+            return Result::Err(`${site}: geglu requires its gate fused, by a swiglu_fusion of 1 or 2`);
+        }
+        if !is_apart && (decomposed.node.has_operand(6) || decomposed.node.has_operand(7)) {
+            return Result::Err(`${site}: gives a third product, which only an unfused swiglu has`);
+        }
+        return match activation {
+            "swiglu" => Result::Ok(ExpertForm::Swiglu([gating, halves])),
+            "geglu" => Result::Ok(ExpertForm::Geglu(halves)),
+            "relu" | "relu2" | "gelu" | "silu" | "identity" => Result::Ok(ExpertForm::Single(activation)),
+            other => Result::Err(`${site}: activation_type ${other} is not one it defines`),
+        };
+    }
+
+    /// `up`, each expert's first product of `rows`, activated.
+    fn applied(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        rows: &String,
+        up: String,
+    ) -> Result<String, String> {
+        return match *self {
+            Single(name) => Result::Ok(match name {
+                "relu" => body.unary(_::Relu, &up),
+                "relu2" => body.relu_squared(&up),
+                // The tanh form, as `MoEGelu` shows.
+                "gelu" => body.fast_gelu(&up),
+                "silu" => body.silu(&up),
+                _ => up,
+            }),
+            Swiglu([gating, halves]) => {
+                let [gate, gated] = halves.of(decomposed, body, rows, up)?;
+                Result::Ok(gating.applied(body, [gate, gated], null));
+            },
+            Geglu(halves) => {
+                let [gate, gated] = halves.of(decomposed, body, rows, up)?;
+                Result::Ok(body.binary(_::Mul, &body.fast_gelu(&gate), &gated));
+            },
+        };
+    }
+}
+
+impl Halves {
+    /// The gate and what it gates, of `up`, each expert's first product of
+    /// `rows`.
+    fn of(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        rows: &String,
+        up: String,
+    ) -> Result<[String, String], String> {
+        return match *self {
+            _::Apart => Result::Ok([up, projected(decomposed, body, rows, 6)?]),
+            _::Beside => Result::Ok(body.halved(&up)),
+            _::Interleaved => {
+                let two = body.ints([2]);
+                let pairs = body.row_split(&up, [body.share_of_row(&up, &two), two]);
+                let mut each = |at: i64| body.node(_::Gather, [pairs, body.whole(at)], [int_holder("axis", -1)]);
+                Result::Ok([
+                    each(0),
+                    each(1),
+                ]);
+            },
+        };
+    }
+}
+
+/// `MoEGroupRouter`: "Computes s = sigmoid(logits), selects topk_group groups by
+/// the sum of top group_topk values of (s + expert_bias) per group, selects top_k
+/// experts from those groups by (s + expert_bias), and writes log(max(s, 1e-20))
+/// at the selected experts and router_sentinel elsewhere". Or its "paired
+/// selection_scores and router_weights outputs expose full FP32 arrays", which
+/// select nothing.
+internal fn moe_group_router(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let logits = node.inputs[0];
+    let selects = node.has_output(0);
+    if selects && (node.has_output(1) || node.has_output(2)) {
+        return Result::Err(`${site}: names router_probs beside the full scores, which exclude it`);
+    }
+    if selects && node.has_operand(2) {
+        return Result::Err(`${site}: projects its logits, which only the full scores do`);
+    }
+    let picked = decomposed.count_attr("top_k")?;
+    let routing = if selects { Option::Some(Routing::of(decomposed, picked)?) } else { null };
+    if !selects {
+        for let name of ["n_group", "topk_group"] as List<String> {
+            if decomposed.attr(name) matches { Some(_) } && decomposed.int_attr(name)? != 1 {
+                return Result::Err(`${site}: ${name} is not 1, which the full scores require`);
+            }
+        }
+        // They pick no expert.
+        decomposed.attr("group_topk");
+        decomposed.attr("router_sentinel");
+    }
+    decomposed.ranked(1, 1)?;
+    body.computes_in(ElementKind::F32);
+    let last = decomposed.last_axis(0)?;
+    let mut rows = body.cast(logits);
+    if node.has_operand(2) {
+        decomposed.ranked(0, 2)?;
+        decomposed.ranked(2, 2)?;
+        decomposed.fitted([2, 1], [0, 1], _::Equal)?;
+        decomposed.fitted([2, 0], [1, 0], _::Equal)?;
+        rows = body.binary(_::MatMul, &rows, &body.permuted(&body.cast(node.inputs[2]), [1, 0]));
+    } else {
+        decomposed.fitted([1, 0], [0, last], _::Equal)?;
+        if last != 1 {
+            rows = body.node(_::Flatten, [rows], [int_holder("axis", last as i64)]);
+        }
+    }
+    let weights = body.unary(_::Sigmoid, &rows);
+    let scores = body.binary(_::Add, &weights, &body.cast(node.inputs[1]));
+    if let Some(r) = routing {
+        let kept = r.kept(body, &scores);
+        let tiny = body.constant(1e-20);
+        let held = body.node(_::Where, [body.binary(_::Less, &weights, &tiny), tiny, weights], []);
+        let y = body.node(_::Where, [
+            kept,
+            body.unary(_::Log, &held),
+            body.constant(r.sentinel),
+        ], []);
+        body.output(body.binary(_::CastLike, &y, &logits), &node);
+        return Result::Ok(());
+    }
+    body.outputs_after(&node, [scores, weights]);
+    return Result::Ok(());
+}
+
+/// How `MoEGroupRouter` picks among its experts.
+struct Routing {
+    groups: i64,
+    /// How many experts a group holds.
+    size: i64,
+    /// How many of a group's experts its sum is of.
+    summed: i64,
+    /// How many groups, and how many experts of them, a token takes.
+    active: i64,
+    picked: i64,
+    /// What stands for an expert not picked.
+    sentinel: f32,
+}
+
+impl Routing {
+    fn of(decomposed: &mut Decomposed, picked: i64) -> Result<Routing, String> {
+        let groups = decomposed.count_attr("n_group")?;
+        let active = decomposed.count_attr("topk_group")?;
+        let summed = decomposed.count_attr("group_topk")?;
+        let sentinel = decomposed.float_attr("router_sentinel")?;
+        let experts = decomposed.known_extent(1, 0)?;
+        if experts % groups != 0 {
+            return Result::Err(`${decomposed.node.site()}: ${experts} experts are not ${groups} even groups`);
+        }
+        return Result::Ok(Routing {
+            groups,
+            size: experts / groups,
+            summed,
+            active,
+            picked,
+            sentinel,
+        });
+    }
+
+    /// Whether each expert of `scores`, a row a token, is picked.
+    fn kept(&self, body: &mut FunctionBody, scores: &String) -> String {
+        let grouped = body.row_split(scores, [
+            body.ints([self.groups]),
+            body.ints([self.size]),
+        ]);
+        let counted = body.node(_::Where, [
+            leading(body, &grouped, self.summed),
+            grouped,
+            body.constant(0.0),
+        ], []);
+        let sums = body.reduced_away(_::ReduceSum, &counted, [-1]);
+        let active = body.binary(_::Unsqueeze, &leading(body, &sums, self.active), &body.ints([-1]));
+        let among = body.shaped(
+            &body.node(_::Where, [active, grouped, body.constant(-f32::INFINITY)], []),
+            [body.unary(_::Shape, scores)],
+        );
+        // A token picks no expert outside its groups, however few they hold.
+        return body.binary(
+            _::And,
+            &leading(body, &among, self.picked),
+            &body.binary(_::Less, &body.constant(-f32::INFINITY), &among),
+        );
+    }
+}
+
+/// Whether each element of `x` is among the `count` greatest of its last axis,
+/// the earlier of two that are equal counting as the greater.
+fn leading(body: &mut FunctionBody, x: &String, count: i64) -> String {
+    let own = body.binary(_::Unsqueeze, x, &body.ints([-1]));
+    let other = body.binary(_::Unsqueeze, x, &body.ints([-2]));
+    let places = body.counted_to(0, &body.extents(x, -1, null));
+    let earlier = body.binary(_::Less, &places, &body.binary(_::Unsqueeze, &places, &body.ints([1])));
+    let ahead = body.binary(
+        _::Or,
+        &body.binary(_::Less, &own, &other),
+        &body.binary(_::And, &body.binary(_::Equal, &own, &other), &earlier),
+    );
+    let before = body.reduced_away(_::ReduceSum, &body.cast_to(ahead, ElementKind::I64), [-1]);
+    return body.binary(_::Less, &before, &body.whole(count));
+}

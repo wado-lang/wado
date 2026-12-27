@@ -30,6 +30,7 @@ use { LinearArray } from "core:linear";
 use { Any, Recorded, Recorder, Run, Untyped, assert_carries, constants, kept_any } from "./recorded.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer } from "./cpu_experts.wado";
+use { scanned_by_repeating, scanned_on_host } from "./scan.wado";
 use {
     Experts,
     Held,
@@ -385,6 +386,9 @@ pub affine trait Graph: Holds with _ {
     /// StableHLO's `iota`: each element its index along `dimension`.
     fn iota<E: Element, Axes>(&mut self, extents: List<i32>, dimension: i32) -> Self::Tensor<E, Axes>;
     fn convert<A: Element, B: Element, Axes>(&mut self, x: &Self::Tensor<A, Axes>) -> Self::Tensor<B, Axes>;
+    /// StableHLO's `bitcast_convert`, between two unlike elements of one width,
+    /// more than a byte: each element's bits, read as `B`.
+    fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &Self::Tensor<A, Axes>) -> Self::Tensor<B, Axes>;
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &Self::Tensor<E, Axes>) -> Self::Tensor<E, Axes>;
     fn binary<E: Element, Axes>(
         &mut self,
@@ -520,6 +524,22 @@ pub affine trait Graph: Holds with _ {
             state = returned;
         }
         return state;
+    }
+
+    /// ONNX's `Scan` forward along first axes: `body` run once for each slice of
+    /// `sequences` along their first axis, in order, each given the states the
+    /// run before returned, the first `initial`, and the slices. It returns the
+    /// next states, then a slice of each of `outputs`, an element and extents.
+    /// Returns the last states, then each output's slices stacked along a new
+    /// first axis. `body` adds its operations as `repeated`'s does.
+    fn scanned(
+        &mut self,
+        initial: &List<Any<Self>>,
+        sequences: &List<Any<Self>>,
+        outputs: &List<[ElementKind, List<i32>]>,
+        body: &mut fn(&List<Any<Self>>, &List<Any<Self>>) -> List<Any<Self>> with _,
+    ) -> List<Any<Self>> with _ {
+        return scanned_by_repeating(self, initial, sequences, outputs, body);
     }
 
     /// What the host gives back at its step `step` of the pass, having read
@@ -1681,6 +1701,10 @@ impl Graph for CpuBackend {
         return CpuTensor::Value(self.held(x).converted::<B>());
     }
 
+    fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &CpuTensor<A, Axes>) -> CpuTensor<B, Axes> {
+        return CpuTensor::Value(self.held(x).bit_cast::<B>());
+    }
+
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &CpuTensor<E, Axes>) -> CpuTensor<E, Axes> {
         let x = &self.held(x);
         let mut data = List::<E>::with_capacity(x.data.len());
@@ -2136,6 +2160,16 @@ impl Graph for CpuBackend {
             strides[d] = -strides[d];
         }
         return CpuTensor::Value(Tensor { data: walked(&x.data, base, &strides, &x.extents), extents: x.extents });
+    }
+
+    fn scanned(
+        &mut self,
+        initial: &List<Any<CpuBackend>>,
+        sequences: &List<Any<CpuBackend>>,
+        outputs: &List<[ElementKind, List<i32>]>,
+        body: &mut fn(&List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
+    ) -> List<Any<CpuBackend>> with _ {
+        return scanned_on_host(self, initial, sequences, outputs, body);
     }
 
     fn conditional<Axes, T>(
