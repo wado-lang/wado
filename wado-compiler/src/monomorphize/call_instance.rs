@@ -385,7 +385,7 @@ pub(super) fn open_slots(
     template
         .impl_type_params
         .iter()
-        .any(|param| !param.is_pack && !filled.contains_key(&param.id))
+        .any(|param| !filled.contains_key(&param.id))
         .then_some(filled)
 }
 
