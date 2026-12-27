@@ -25,9 +25,7 @@ the design.
   DFA runs over every byte.
 - **A search looks for one landmark, however many every match holds.**
   `[\w.+-]+@[\w-]+(?:\.[\w-]+)+` needs an `@` and then a `.`, and the DFA still
-  runs around each `@` of a text that holds no `.` after it. Looking for the
-  second one reads ahead of the match, so an iterator that did so afresh for
-  each match would take quadratic time in all.
+  runs around each `@` of a text that holds no `.` after it.
 - **Iterating every match is not linear.** Each search takes linear time, but
   `find_iter` with `.*a|b` over a run of `b` reads the rest of the text for each
   match, which is quadratic in all. So is `captures_iter` with `(?=(a*))a` over
