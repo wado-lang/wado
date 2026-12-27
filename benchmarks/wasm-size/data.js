@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798371179002,
+  "lastUpdate": 1798372500895,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103149,6 +103149,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f1f51599f913916075e96336e213a8ddb2d3a1d2"
         },
         "date": 1798371178392,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "924a8034885d93ed7f4252b75af63b1213da6aa5",
+          "message": "Merge pull request #3308 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): the oracle checks InflateStream fed in random pieces, and update translates to Lean",
+          "timestamp": "2026-12-27T20:16:23+09:00",
+          "tree_id": "0b947329ebc20993783dc5a12263cb87bc8df0f1",
+          "url": "https://github.com/wado-lang/wado/commit/924a8034885d93ed7f4252b75af63b1213da6aa5"
+        },
+        "date": 1798372500266,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
