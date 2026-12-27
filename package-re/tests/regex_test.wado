@@ -208,6 +208,7 @@ test "a scan reads its lookarounds once" {
 test "scan stops at an empty match" {
     assert scanned(#"a*"#, "aab") == "<aa> 2:b";
     assert scanned(#"a*"#, "aa") == "<aa> 2:";
+    assert scanned(#"\d*|[a-z]+"#, "1ab") == "<1> 1:ab";
 }
 
 test "a scan goes on from where a loop left it" {

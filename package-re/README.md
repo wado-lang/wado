@@ -96,9 +96,9 @@ test {
 ### Scanning Tokens
 
 `scan` yields the `Captures` of each match, every one starting where the last
-ended. It skips no text: it stops where nothing matches, or where only an empty
-match does. After the loop, `pos()` says where that is, and `rest()` is the text
-from there.
+ended. It skips no text: it stops where nothing matches, or where the match is
+empty, as `\d*|[a-z]+` is before a letter. After the loop,
+`pos()` says where that is, and `rest()` is the text from there.
 
 <!-- {"source": "./tests/readme_scan_test.wado"} -->
 
