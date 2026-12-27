@@ -2039,7 +2039,7 @@ fn line_bytes(message: core:prelude/string.wado/String) -> Array<u8> {
     return line;
 }
 
-pub fn log_stderr(message: core:prelude/string.wado/String) {
+pub fn debug_eprintln(message: core:prelude/string.wado/String) {
     let $pattern_temp_0: [core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StreamWritable<u8>] = $block_0: {
         let $cm_pair_7: i64 = cm_raw_call stream-new();
         [$cm_pair_7 as i32 as core:prelude/async.wado/Stream<u8>, ($cm_pair_7 >> 32) as i32 as core:prelude/async.wado/StreamWritable<u8>];
@@ -2074,7 +2074,7 @@ pub fn log_stderr(message: core:prelude/string.wado/String) {
 }
 
 pub fn panic(message: core:prelude/string.wado/String) -> ! {
-    "core:rt::log_stderr"(message);
+    "core:rt::debug_eprintln"(message);
     "core:builtin::cold_path"();
     "core:builtin::unreachable"();
 }
