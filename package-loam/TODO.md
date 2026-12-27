@@ -96,9 +96,23 @@ beside the roadmap and holds no item up.
      query and key norm weights, or query lengths. A `seqlens_k` computed at
      run time, as from a mask's values, bounds each row's keys, which matches
      onnxruntime for a mask padded on the right; a mask with a zero before a
-     one is held to nothing.
+     one is held to nothing. The new rows go after the whole past in every
+     entry, so a batch of unequal lengths that goes on from a cache computes
+     wrong values.
    - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
      input's float.
+   - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
+     through `silu`, and without a flattened list of scales. The
+     documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
+     `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a node of theirs that
+     normalizes gives it. Nor does it for the `block_size` and the
+     `lora_block_size` of the forms with adapters, `MatMulNBitsQLoRA` among
+     them, which a node gives too.
+   - `MultiHeadLatentAttention`, without a buffer the past and the present
+     share, a `scale` of 0, or lengths the build knows that part from the
+     total.
+   - `MoEGroupRouter`, only with every attribute of its routing given, whose
+     defaults the documentation does not state.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
@@ -130,6 +144,15 @@ beside the roadmap and holds no item up.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
+   - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
+     uint32.
+   - `VarlenNGramHashMapping`, without the states `capture_count` asks for.
+   - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
+     the output keeps the input's layout, and `QOrderedLayerNormalization`, only
+     over rows and with its `axis` and `epsilon` given, whose defaults the
+     documentation does not state. `QOrderedMatMul` is not lowered: its
+     documentation does not say which shape a `B` in `ORDER_COL` has, and
+     onnxruntime computes it on CUDA alone.
 
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.

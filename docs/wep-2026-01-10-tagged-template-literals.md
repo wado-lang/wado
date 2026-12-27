@@ -524,7 +524,7 @@ introduces a mechanism; each item names the existing one it extends.
   `primaryNoStruct`: a path headed by an identifier or `Self` and ending in a
   member (`tagMember`), or a bare `tagName`, then the template. The grammar
   cannot see the gap, so the whitespace case is a `compile_error` fixture under
-  `check-grammar`'s second invariant. `Wado.highlights.scm` captures `tagName`
+  the grammar check's second invariant. `Wado.highlights.scm` captures `tagName`
   and `tagMember` as `@function`, and the LSP's call heuristic reads an adjacent template as a
   call, so both sides colour the tag alike.
 

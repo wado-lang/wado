@@ -4,7 +4,7 @@
 //! lookbehind where one ends, which a pass from the start tells. So a search
 //! reads a lookaround as it reads `\b`, and stays linear in the text.
 
-use { Dfa, Scan, runs } from "./dfa.wado";
+use { Dfa, DfaScan, runs } from "./dfa.wado";
 use { holds } from "./pike.wado";
 use { Direction, LookaroundPrograms, Program } from "./program.wado";
 
@@ -68,7 +68,7 @@ impl Markers {
             if marks
                 && body.match_len == Some(1)
                 && asserts_nothing(body)
-                && let Some(matched) = Dfa::new(*body, Scan::Every, &none).matches_byte() {
+                && let Some(matched) = Dfa::new(*body, DfaScan::Every, &none).matches_byte() {
                 let ahead = body.direction == Direction::Reverse;
                 let bit = 1 << if ahead { index } else { index + MAX_BYTE_MARKED };
                 for let b of 0..<256 {
@@ -216,7 +216,7 @@ impl Oracle {
             return false;
         }
         if marker.dfa matches { null } {
-            marker.dfa = Some(Dfa::new(lookarounds[index].holds, Scan::Every, lookarounds));
+            marker.dfa = Some(Dfa::new(lookarounds[index].holds, DfaScan::Every, lookarounds));
         }
         let Some(dfa) = &mut marker.dfa else {
             unreachable();

@@ -25,6 +25,7 @@
 
 mod algebra;
 mod attention;
+mod block_product;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
@@ -39,6 +40,7 @@ mod quantization;
 mod reduction;
 mod region;
 mod signal;
+mod tokens;
 mod window;
 
 use std::fmt::Write;
@@ -180,8 +182,9 @@ struct Spec {
     domains: Vec<(&'static str, i64)>,
     oracle: Option<Oracle>,
     exact: Option<Definition>,
-    /// How far a device may sit from the output, where the order it sums in
-    /// moves it past the conformance tests' `TOLERANCE`.
+    /// How far a device may sit from the output, where the order it sums in, or
+    /// whether it rounds a product before summing it, moves it past the
+    /// conformance tests' `TOLERANCE`.
     summed_within: Option<f32>,
     /// Whether how a device rounds decides what the case computes past any
     /// tolerance, such as a NaN or a truncated element, so no device is held to
@@ -205,6 +208,16 @@ impl Device {
         match self {
             Device::Pjrt => "pjrt",
             Device::WebGpu => "webgpu",
+        }
+    }
+
+    /// The attribute giving each of its tests longer than `wado test` does. A
+    /// software driver compiles each shader on the processors that compile the
+    /// other tests' modules.
+    fn time_limit(self) -> &'static str {
+        match self {
+            Device::Pjrt => "",
+            Device::WebGpu => "#[timeout(seconds = 60)]\n",
         }
     }
 
@@ -309,6 +322,15 @@ impl Spec {
     }
     fn decided_by_rounding(mut self) -> Spec {
         self.rounding_decides = true;
+        self
+    }
+    /// The case, which onnxruntime runs by `nodes`, over `inits` besides its own.
+    fn by(mut self, inits: &[(&str, T)], nodes: Vec<Node>) -> Spec {
+        self.oracle = Some(Oracle {
+            inits: Some([self.inits.clone(), named(inits)].concat()),
+            nodes: Some(nodes),
+            ..Oracle::default()
+        });
         self
     }
     fn holding(mut self, budget: &'static str) -> Spec {
@@ -1514,6 +1536,9 @@ fn families() -> Vec<Family> {
             attention::cases(&mut add);
             contrib_attention::cases(&mut add);
         }),
+        Family::new("block_product", |mut add| {
+            block_product::cases(&mut add);
+        }),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("gate", |mut add| {
@@ -1546,6 +1571,7 @@ fn families() -> Vec<Family> {
             reduction::cases(&mut add);
         }),
         Family::new("signal", |mut add| signal::cases(&mut add)),
+        Family::new("tokens", |mut add| tokens::cases(&mut add)),
         Family::new("window", |mut add| window::cases(&mut add)),
     ]
 }
@@ -4060,6 +4086,7 @@ fn held_as(ty: i32) -> &'static str {
 fn device_tests(device: Device, family: &Family) -> String {
     let device_name = device.name();
     let kind = family.name;
+    let limit = device.time_limit();
     let mut out = format!(
         "{GENERATED}//! Each case of the family the device's specification settles, against onnxruntime:
 //!
@@ -4078,7 +4105,7 @@ use cases from \"./cases/{kind}.wado\";
         };
         write!(
             out,
-            "\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
+            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
         )
         .expect("a String takes any write");
     }

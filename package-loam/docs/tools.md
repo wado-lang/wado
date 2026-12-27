@@ -93,8 +93,9 @@ specification settles:
 
 - On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL gives
   each operator's functions.
-- On either device, a case whose output moves with the order of its sums states
-  a tolerance of its own. The larger of the two holds.
+- On either device, a case whose output moves with the order of its sums, or with
+  whether a product is rounded before the sum that takes it, states a tolerance of
+  its own. The larger of the two holds.
 - WebGPU runs no case fed a NaN, every one of `IsNaN` and `IsInf` among them,
   and compares no element onnxruntime computes as a NaN.
 - Neither device runs a case whose rounding decides whether the output is a NaN.

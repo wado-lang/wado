@@ -2,7 +2,8 @@
 
 Re is linear-time regular expressions in ECMA-262's syntax. The
 `wado-package-standard` skill says where each kind of file goes.
-[WEP: Re](../docs/wep-2026-11-02-re.md) holds the design and why.
+[`docs/design.md`](./docs/design.md) holds the design and why, and
+[`TODO.md`](./TODO.md) the open work.
 
 ## Architecture
 

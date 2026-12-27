@@ -1,0 +1,143 @@
+//! How onnxruntime's mixtures of experts pick the experts of a token.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+/// `MoEGroupRouter`: "Computes s = sigmoid(logits), selects topk_group groups by
+/// the sum of top group_topk values of (s + expert_bias) per group, selects top_k
+/// experts from those groups by (s + expert_bias), and writes log(max(s, 1e-20))
+/// at the selected experts and router_sentinel elsewhere". Or its "paired
+/// selection_scores and router_weights outputs expose full FP32 arrays", which
+/// select nothing.
+internal fn moe_group_router(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let logits = node.inputs[0];
+    let selects = node.has_output(0);
+    if selects && (node.has_output(1) || node.has_output(2)) {
+        return Result::Err(`${site}: names router_probs beside the full scores, which exclude it`);
+    }
+    if selects && node.has_operand(2) {
+        return Result::Err(`${site}: projects its logits, which only the full scores do`);
+    }
+    let picked = decomposed.count_attr("top_k")?;
+    let routing = if selects { Option::Some(Routing::of(decomposed, picked)?) } else { null };
+    if !selects {
+        for let name of ["n_group", "topk_group"] as List<String> {
+            if decomposed.attr(name) matches { Some(_) } && decomposed.int_attr(name)? != 1 {
+                return Result::Err(`${site}: ${name} is not 1, which the full scores require`);
+            }
+        }
+        // They pick no expert.
+        decomposed.attr("group_topk");
+        decomposed.attr("router_sentinel");
+    }
+    decomposed.ranked(1, 1)?;
+    body.computes_in(ElementKind::F32);
+    let last = decomposed.last_axis(0)?;
+    let mut rows = body.cast(logits);
+    if node.has_operand(2) {
+        decomposed.ranked(0, 2)?;
+        decomposed.ranked(2, 2)?;
+        decomposed.fitted([2, 1], [0, 1], _::Equal)?;
+        decomposed.fitted([2, 0], [1, 0], _::Equal)?;
+        rows = body.binary(_::MatMul, &rows, &body.permuted(&body.cast(node.inputs[2]), [1, 0]));
+    } else {
+        decomposed.fitted([1, 0], [0, last], _::Equal)?;
+        if last != 1 {
+            rows = body.node(_::Flatten, [rows], [int_holder("axis", last as i64)]);
+        }
+    }
+    let weights = body.unary(_::Sigmoid, &rows);
+    let scores = body.binary(_::Add, &weights, &body.cast(node.inputs[1]));
+    if let Some(r) = routing {
+        let kept = r.kept(body, &scores);
+        let tiny = body.constant(1e-20);
+        let held = body.node(_::Where, [body.binary(_::Less, &weights, &tiny), tiny, weights], []);
+        let y = body.node(_::Where, [
+            kept,
+            body.unary(_::Log, &held),
+            body.constant(r.sentinel),
+        ], []);
+        body.output(body.binary(_::CastLike, &y, &logits), &node);
+        return Result::Ok(());
+    }
+    body.outputs_after(&node, [scores, weights]);
+    return Result::Ok(());
+}
+
+/// How `MoEGroupRouter` picks among its experts.
+struct Routing {
+    groups: i64,
+    /// How many experts a group holds.
+    size: i64,
+    /// How many of a group's experts its sum is of.
+    summed: i64,
+    /// How many groups, and how many experts of them, a token takes.
+    active: i64,
+    picked: i64,
+    /// What stands for an expert not picked.
+    sentinel: f32,
+}
+
+impl Routing {
+    fn of(decomposed: &mut Decomposed, picked: i64) -> Result<Routing, String> {
+        let groups = decomposed.count_attr("n_group")?;
+        let active = decomposed.count_attr("topk_group")?;
+        let summed = decomposed.count_attr("group_topk")?;
+        let sentinel = decomposed.float_attr("router_sentinel")?;
+        let experts = decomposed.known_extent(1, 0)?;
+        if experts % groups != 0 {
+            return Result::Err(`${decomposed.node.site()}: ${experts} experts are not ${groups} even groups`);
+        }
+        return Result::Ok(Routing {
+            groups,
+            size: experts / groups,
+            summed,
+            active,
+            picked,
+            sentinel,
+        });
+    }
+
+    /// Whether each expert of `scores`, a row a token, is picked.
+    fn kept(&self, body: &mut FunctionBody, scores: &String) -> String {
+        let grouped = body.row_split(scores, [
+            body.ints([self.groups]),
+            body.ints([self.size]),
+        ]);
+        let counted = body.node(_::Where, [
+            leading(body, &grouped, self.summed),
+            grouped,
+            body.constant(0.0),
+        ], []);
+        let sums = body.reduced_away(_::ReduceSum, &counted, [-1]);
+        let active = body.binary(_::Unsqueeze, &leading(body, &sums, self.active), &body.ints([-1]));
+        let among = body.shaped(
+            &body.node(_::Where, [active, grouped, body.constant(-f32::INFINITY)], []),
+            [body.unary(_::Shape, scores)],
+        );
+        // A token picks no expert outside its groups, however few they hold.
+        return body.binary(
+            _::And,
+            &leading(body, &among, self.picked),
+            &body.binary(_::Less, &body.constant(-f32::INFINITY), &among),
+        );
+    }
+}
+
+/// Whether each element of `x` is among the `count` greatest of its last axis,
+/// the earlier of two that are equal counting as the greater.
+fn leading(body: &mut FunctionBody, x: &String, count: i64) -> String {
+    let own = body.binary(_::Unsqueeze, x, &body.ints([-1]));
+    let other = body.binary(_::Unsqueeze, x, &body.ints([-2]));
+    let places = body.counted_to(0, &body.extents(x, -1, null));
+    let earlier = body.binary(_::Less, &places, &body.binary(_::Unsqueeze, &places, &body.ints([1])));
+    let ahead = body.binary(
+        _::Or,
+        &body.binary(_::Less, &own, &other),
+        &body.binary(_::And, &body.binary(_::Equal, &own, &other), &earlier),
+    );
+    let before = body.reduced_away(_::ReduceSum, &body.cast_to(ahead, ElementKind::I64), [-1]);
+    return body.binary(_::Less, &before, &body.whole(count));
+}
