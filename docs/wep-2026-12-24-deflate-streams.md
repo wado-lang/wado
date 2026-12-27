@@ -298,7 +298,7 @@ repairs it, since a pull request's CI runs no Lean.
 
 ## Roadmap
 
-1. The oracle judges streams. Done means: `lean-deflate-check`'s corpus holds
+1. The oracle judges streams. Done means: the oracle's corpus holds
    flushed streams with kept windows, and the Lean decoder reads them.
 2. The streams are proved. Done means: a theorem states that what
    `InflateStream` makes of what `DeflateStream` flushed is the input, for any

@@ -31,6 +31,7 @@ use crate::defs::DefId;
 use crate::name::{FqTypeName, repeat_pack_name};
 use crate::resolve::{Resolution, Resolutions};
 use crate::token::Span;
+use crate::unparse::{delimited_into, unparse_type_into};
 
 /// The parameters an enclosing generic scope owns, held by identity: a pack,
 /// its element and a pack mapped over it are three types of one parameter.
@@ -309,57 +310,50 @@ pub(super) struct FamilySite {
     pub(super) trait_args: Option<Vec<TypeId>>,
 }
 
-/// A bound together with what `Self` means where it was written, which is not
-/// the frame of whatever later reads it (#2112).
+/// A bound as the source writes it, together with what `Self` means there,
+/// which is not the frame of whatever later reads it (#2112). An `fn` bound is
+/// never one: it is realised in the parameter's own type, so nothing reaches it
+/// through a trait name.
 #[derive(Clone, Debug)]
-pub(super) struct ScopedBound {
+pub(super) struct WrittenBound {
     pub(super) bound: ast::TraitBound,
     /// What `Self` meant where the bound was written. `None` in a frame that
     /// binds none, where a `Self`-rooted spelling is rejected at the declaration.
-    pub(super) self_binding: Option<SelfBinding>,
-    /// The bound as types, which is how the solver reads it. `None` until the
-    /// frame carrying it is complete ([`Elaborator::resolve_frame_bounds`]),
-    /// and for one naming no trait, which is reported where it is written.
-    pub(super) resolved: Option<DeclaredBound>,
+    self_binding: Option<SelfBinding>,
+}
+
+/// A bound in force in a frame.
+#[derive(Clone, Debug)]
+pub(super) enum ScopedBound {
+    /// One the frame is yet to resolve ([`Elaborator::resolve_frame_bounds`]),
+    /// or one naming no declared trait, which is reported where it is written.
+    Written(WrittenBound),
+    Resolved(DeclaredBound),
 }
 
 impl ScopedBound {
-    pub(super) fn new(bound: ast::TraitBound, self_binding: Option<SelfBinding>) -> Self {
-        Self {
-            bound,
-            self_binding,
-            resolved: None,
+    /// Where the bound is written.
+    fn site(&self) -> ast::AstId {
+        match self {
+            Self::Written(written) => written.bound.id,
+            Self::Resolved(bound) => bound.site,
         }
     }
 
-    /// What `param` declares, pinned to one frame's `Self`. An `fn` bound is left
-    /// out: it is realised in the parameter's own type, so nothing reaches it
-    /// through a trait name, which is the only way a binder's bounds are read.
-    pub(super) fn pin_declared(
-        param: &ast::GenericParam,
-        self_binding: Option<SelfBinding>,
-    ) -> Vec<Self> {
-        Self::pin_all(&param.real_bounds(), self_binding)
+    /// The trait the bound names, `None` where it names no declared one.
+    pub(super) fn trait_decl(&self, resolutions: &Resolutions) -> Option<DefId> {
+        match self {
+            Self::Written(written) => resolutions.bound_decl(&written.bound),
+            Self::Resolved(bound) => Some(bound.trait_.decl),
+        }
     }
 
-    /// Pin every bound in `bounds` to one frame's `Self`.
-    pub(super) fn pin_all(
-        bounds: &[ast::TraitBound],
-        self_binding: Option<SelfBinding>,
-    ) -> Vec<Self> {
-        bounds
-            .iter()
-            .cloned()
-            .map(|bound| Self::new(bound, self_binding))
-            .collect()
-    }
-}
-
-impl Deref for ScopedBound {
-    type Target = ast::TraitBound;
-
-    fn deref(&self) -> &ast::TraitBound {
-        &self.bound
+    /// The trait as the bound spells it, its arguments left out.
+    pub(super) fn written_name(&self) -> String {
+        match self {
+            Self::Written(written) => written.bound.written_name(),
+            Self::Resolved(bound) => bound.written.clone(),
+        }
     }
 }
 
@@ -451,10 +445,6 @@ pub(super) struct TraitContext {
     /// Associated type bindings in scope (`Self::Name` → resolved type).
     /// Set when resolving trait implementations.
     pub(super) assoc_type_bindings: AssocBindings,
-    /// Bounds a binder in scope carries already resolved where the frame
-    /// stands, by its identity: a generic associated type's parameter's, and
-    /// a trait method's parameter's read at an impl.
-    pub(super) resolved_bounds: IndexMap<TypeId, Vec<DeclaredBound>>,
     /// Current `Self` type in scope (the type being implemented in an impl block).
     pub(super) self_type: Option<TypeId>,
     /// The trait `Self` is being elaborated against — the trait an `impl` block
@@ -530,7 +520,7 @@ impl TraitContext {
             .filter(|(i, (_, bound))| {
                 !held[..*i]
                     .iter()
-                    .any(|(_, earlier)| earlier.bound.id == bound.bound.id)
+                    .any(|(_, earlier)| earlier.site() == bound.site())
             })
             .map(|(_, (_, bound))| bound)
     }
@@ -595,16 +585,16 @@ impl TraitContext {
     /// Put `bounds` in force on `binder`'s type, brought by `binder`. A
     /// written bound it already brought is read again where this frame reads
     /// it, so it takes the new reading rather than holding twice.
-    pub(super) fn add_bounds_on(&mut self, binder: &BinderInScope, bounds: Vec<ScopedBound>) {
+    pub(super) fn add_bounds_on(&mut self, binder: &BinderInScope, bounds: Vec<WrittenBound>) {
         if bounds.is_empty() {
             return;
         }
         let key = binder.key();
         let held = self.bounds.entry(key.type_id).or_default();
-        for bound in bounds {
+        for bound in bounds.into_iter().map(ScopedBound::Written) {
             match held
                 .iter_mut()
-                .find(|(by, other)| *by == key && other.bound.id == bound.bound.id)
+                .find(|(by, other)| *by == key && other.site() == bound.site())
             {
                 Some((_, other)) => *other = bound,
                 None => held.push((key, bound)),
@@ -613,28 +603,48 @@ impl TraitContext {
     }
 
     /// Put `bounds` in force on the binder `name` reaches.
-    pub(super) fn add_bounds(&mut self, name: &str, bounds: Vec<ScopedBound>) {
+    pub(super) fn add_bounds(&mut self, name: &str, bounds: Vec<WrittenBound>) {
         let binder = self.type_params[name];
         self.add_bounds_on(&binder, bounds);
     }
 
-    /// Each bound in force that names a trait and is not resolved yet, with
-    /// the binder that brought it.
-    fn unresolved_bounds(&self) -> Vec<(BinderKey, ScopedBound)> {
-        self.bounds
-            .values()
-            .flatten()
-            .filter(|(_, scoped)| scoped.resolved.is_none() && scoped.bound.names_a_trait())
-            .cloned()
+    /// Have the binder standing for `param` carry `bounds` in place of those the
+    /// frame resolved. One naming no declared trait stays, so what it would
+    /// have answered is not reported missing.
+    pub(super) fn set_bounds(&mut self, param: TypeId, bounds: Vec<DeclaredBound>) {
+        let key = self
+            .binder(param)
+            .expect("a parameter given bounds is bound in the frame")
+            .key();
+        let mut held: Vec<(BinderKey, ScopedBound)> = (bounds.into_iter())
+            .map(|bound| (key, ScopedBound::Resolved(bound)))
+            .collect();
+        let earlier = self.bounds.shift_remove(&param).unwrap_or_default();
+        held.extend(
+            (earlier.into_iter()).filter(|(_, bound)| matches!(bound, ScopedBound::Written(_))),
+        );
+        if !held.is_empty() {
+            self.bounds.insert(param, held);
+        }
+    }
+
+    /// Each bound in force that is not resolved yet, with the binder that
+    /// brought it.
+    fn unresolved_bounds(&self) -> Vec<(BinderKey, WrittenBound)> {
+        (self.bounds.values().flatten())
+            .filter_map(|(by, scoped)| match scoped {
+                ScopedBound::Written(written) => Some((*by, written.clone())),
+                ScopedBound::Resolved(_) => None,
+            })
             .collect()
     }
 
-    /// Have the bound `by` brought, written at `site`, carry `resolved`.
+    /// Have the bound `by` brought, written where `resolved` is, be `resolved`.
     /// Another binder standing for the same type keeps its own reading.
-    fn give_resolved(&mut self, by: BinderKey, site: ast::AstId, resolved: &DeclaredBound) {
+    fn give_resolved(&mut self, by: BinderKey, resolved: &DeclaredBound) {
         for (key, scoped) in self.bounds.get_mut(&by.type_id).into_iter().flatten() {
-            if *key == by && scoped.bound.id == site {
-                scoped.resolved = Some(resolved.clone());
+            if *key == by && scoped.site() == resolved.site {
+                *scoped = ScopedBound::Resolved(resolved.clone());
             }
         }
     }
@@ -754,23 +764,11 @@ pub(super) struct SelfFrame {
     abstract_selections: Option<Rc<AbstractSelections>>,
 }
 
-/// One open `type_implements_trait` question.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(super) struct TraitCheckFrame {
-    pub(super) type_id: TypeId,
-    pub(super) trait_: DefId,
-    /// The arguments the asking bound wrote. Part of the key: the same trait
-    /// at two instantiations is two questions.
-    pub(super) wanted: Vec<FqTypeName>,
-}
-
 /// Per-function annotate-time scope, bundled so queries take one `&Scope`.
 /// Every field is walk-local, so none of it belongs on the shared `TypeSystem`.
 #[derive(Default)]
 pub(super) struct Scope {
     pub(super) trait_ctx: TraitContext,
-    /// The `(type, trait)` questions open above the current one.
-    pub(super) trait_check_stack: RefCell<Vec<TraitCheckFrame>>,
     /// The module that wrote the AST being resolved, while that is not this
     /// one — a default expression taken at a site in another module. Names in
     /// it resolve in their author's module, so this replaces the walk's own
@@ -1182,15 +1180,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// may name is bound. Whatever puts a bound in force calls this before
     /// anything asks the solver in the frame.
     pub(super) fn resolve_frame_bounds(&mut self) {
-        for (by, scoped) in self.annotate_ctx.trait_ctx.unresolved_bounds() {
-            let site = scoped.bound.id;
+        for (by, written) in self.annotate_ctx.trait_ctx.unresolved_bounds() {
             // A bound naming its own family enters that family's frame again,
             // whose reading of the bound leaves out what is still being read.
-            if self.is_reading_bound(site) {
+            if self.is_reading_bound(written.bound.id) {
                 continue;
             }
-            if let Some(resolved) = self.bound_where_written(&scoped) {
-                (self.annotate_ctx.trait_ctx).give_resolved(by, site, &resolved);
+            if let Some(resolved) = self.bound_where_written(&written) {
+                self.annotate_ctx.trait_ctx.give_resolved(by, &resolved);
             }
         }
     }
@@ -1199,15 +1196,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// the frame is yet to resolve it, a reading of its own. Resolving one
     /// bound asks for another in `T: Uses<T::Item> + Iterator<Item = i32>`.
     pub(super) fn resolved_bound(&mut self, scoped: ScopedBound) -> Option<DeclaredBound> {
-        match scoped.resolved {
-            Some(resolved) => Some(resolved),
-            None => self.rereading_bound(|e| e.bound_where_written(&scoped)),
+        match scoped {
+            ScopedBound::Resolved(resolved) => Some(resolved),
+            ScopedBound::Written(written) => self.reread_bound(&written),
         }
     }
 
-    /// `scoped` resolved in this frame, under the `Self` it was written with.
-    fn bound_where_written(&mut self, scoped: &ScopedBound) -> Option<DeclaredBound> {
-        self.under_self_binding(scoped.self_binding, |e| e.declared_bound(&scoped.bound))
+    /// `written` as types again, what it owes having been asked where its frame
+    /// resolved it.
+    pub(super) fn reread_bound(&mut self, written: &WrittenBound) -> Option<DeclaredBound> {
+        self.rereading_bound(|e| e.bound_where_written(written))
+    }
+
+    /// `written` resolved in this frame, under the `Self` it was written with.
+    fn bound_where_written(&mut self, written: &WrittenBound) -> Option<DeclaredBound> {
+        self.under_self_binding(written.self_binding, |e| e.declared_bound(&written.bound))
     }
 
     /// Record what each of `params` is declared to be bounded by, which
@@ -1219,7 +1222,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let affine = self.annotate_ctx.trait_ctx.type_params[&param.name].is_affine;
             let bounds = (self.annotate_ctx.trait_ctx.bounds_named(&param.name))
                 .into_iter()
-                .filter_map(|scoped| scoped.resolved)
+                .filter_map(|scoped| match scoped {
+                    ScopedBound::Resolved(bound) => Some(bound),
+                    ScopedBound::Written(_) => None,
+                })
                 .collect();
             let declared = DeclaredParam { bounds, affine };
             self.tysys
@@ -1262,10 +1268,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 |e| Some(e.declared_members(decl, bound)),
             )
             .unwrap_or_default();
+        let unread = {
+            let table = self.tysys.type_table.borrow();
+            args.iter().any(|&arg| table.names_no_type(arg))
+        };
         Some(DeclaredBound {
             trait_: TraitRef::new(decl, args),
             site: bound.id,
             written: bound.written_name(),
+            unread: unread.then(|| {
+                let mut spelled = bound.written_name();
+                delimited_into("<", ">", &bound.type_args, &mut spelled, unparse_type_into);
+                spelled
+            }),
             members,
         })
     }
@@ -1333,7 +1348,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         &mut self,
         name: &str,
         binder: BinderInScope,
-        bounds: Vec<ScopedBound>,
+        bounds: Vec<WrittenBound>,
     ) {
         let ctx = &mut self.annotate_ctx.trait_ctx;
         ctx.bind(name, binder);
@@ -1342,14 +1357,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// What `param` declares, pinned to the `Self` this frame binds — what the
     /// bounds' written types mean, whatever frame later reads them.
-    pub(super) fn scoped_bounds(&self, param: &ast::GenericParam) -> Vec<ScopedBound> {
+    pub(super) fn scoped_bounds(&self, param: &ast::GenericParam) -> Vec<WrittenBound> {
         let self_binding = self.self_binding();
         if self_binding.is_none() {
             // Every bound the parameter declares, not the trait-named ones
             // below: an `fn` bound writes types rooted at `Self` too.
             self.reject_self_in_bounds(&param.name, &param.bounds);
         }
-        ScopedBound::pin_declared(param, self_binding)
+        (param.real_bounds().into_iter())
+            .map(|bound| WrittenBound {
+                bound,
+                self_binding,
+            })
+            .collect()
     }
 
     /// The parameters of `owning_trait`'s associated type `assoc`, as the
@@ -1370,8 +1390,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Run `body` with the parameters of `owning_trait`'s associated type
     /// `assoc` in scope over this frame, under the names `written` gives them.
     /// Each is the family's own parameter at its position, so a declaration
-    /// and an impl renaming it reach one type. At a `site`, each also carries
-    /// the bounds the declaration gives it there, by its identity.
+    /// and an impl renaming it reach one type. At a `site`, each carries the
+    /// bounds the declaration gives it there, whatever `written` restates.
     pub(super) fn with_assoc_params<R>(
         &mut self,
         owning_trait: DefId,
@@ -1400,19 +1420,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         scope.release_bounds_here(held);
         if let Some(site) = site {
             let declared = scope.param_bounds_at(owning_trait, assoc, site, &params);
-            for (&param, bounds) in params.iter().zip(declared) {
-                scope.give_resolved_bounds(param, bounds);
+            // An impl writing fewer parameters than the trait declares binds
+            // only those.
+            for (&param, bounds) in params.iter().zip(declared).take(written.len()) {
+                scope.annotate_ctx.trait_ctx.set_bounds(param, bounds);
             }
         }
         body(&mut scope)
-    }
-
-    /// Have `param` carry `bounds` in this frame, by its identity.
-    pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<DeclaredBound>) {
-        self.annotate_ctx
-            .trait_ctx
-            .resolved_bounds
-            .insert(param, bounds);
     }
 
     /// The bounds `owning_trait`'s associated type `assoc` declares on each of

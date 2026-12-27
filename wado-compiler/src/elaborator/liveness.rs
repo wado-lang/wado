@@ -39,6 +39,10 @@ pub(crate) enum LivenessScope {
     /// One compilation: the modules its entry reaches. Another module of the
     /// package may use an `internal` item unseen, so one counts as used.
     Compilation,
+    /// A compilation for the test world. A test run leaves a module with no test
+    /// to a compile that loads it, so this one answers for what it loads of the
+    /// package.
+    TestRun,
     /// A whole package, loaded together.
     Package(Box<PackageScope>),
 }
@@ -85,6 +89,17 @@ impl ModuleRoots {
 }
 
 impl LivenessScope {
+    /// Whether every body of `source`, called or not, reaches the checks that
+    /// follow monomorphization, in a compile entered at `entry`.
+    pub(crate) fn judges_whole(&self, source: &ModuleSource, entry: &ModuleSource) -> bool {
+        source == entry
+            || match self {
+                Self::Compilation => false,
+                Self::TestRun => source.is_entry_package(),
+                Self::Package(package) => package.judged_here.contains_key(source),
+            }
+    }
+
     fn module_roots(&self, source: &ModuleSource) -> ModuleRoots {
         let compilation = ModuleRoots {
             offers_pub: true,
@@ -94,7 +109,7 @@ impl LivenessScope {
         match self {
             // Another package's modules keep the compilation rules: only their
             // own package decides their roots.
-            Self::Compilation => compilation,
+            Self::Compilation | Self::TestRun => compilation,
             Self::Package(_) if !source.is_entry_package() => compilation,
             Self::Package(package) => ModuleRoots {
                 offers_pub: package.entries.contains(source),
@@ -113,6 +128,7 @@ impl LivenessScope {
 /// the prune after reify and still reaches the world-conformance check.
 pub(crate) fn compute(
     modules: &IndexMap<ModuleSource, Module>,
+    entry: &ModuleSource,
     references: &References<'_>,
     world_export_names: &IndexSet<String>,
     compiler_named: &CompilerNamed,
@@ -162,9 +178,7 @@ pub(crate) fn compute(
 
     for (source, module) in modules {
         let roots = scope.module_roots(source);
-        // The entry module is judged whole, so its every body is emitted for
-        // the checks that follow, called or not.
-        let judged_whole = source.is_entry_point();
+        let judged_whole = scope.judges_whole(source, entry);
         // Which candidates a lint reports is the emitter's to decide.
         let candidates = source.is_entry_package();
         // A file-level `#![allow(dead_code)]` waives the lint for every item in

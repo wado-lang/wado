@@ -24,7 +24,7 @@ use crate::name::{
     TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
     display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
     mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
-    pack_element_name, ref_type_name, repeated_element, template_shape_name, type_pack_name,
+    pack_element_name, ref_type_name, template_shape_name, type_pack_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -2197,11 +2197,18 @@ impl TypeTable {
         self.compiler_items.trait_fq(item)
     }
 
+    /// The compiler trait `item` at `args`. A compiler item declares its own
+    /// parameter defaults, so a reference may write no argument.
+    #[must_use]
+    pub fn compiler_trait_ref(&self, item: CompilerItem, args: Vec<TypeId>) -> Option<TraitRef> {
+        Some(TraitRef::new(self.compiler_items.trait_def(item)?, args))
+    }
+
     /// `From<source>`, the trait a conversion from `source` asks for.
     #[must_use]
-    pub fn from_trait_fq(&self, source: TypeId) -> FqTraitName {
-        self.compiler_trait_fq(CompilerItem::From)
-            .with_args(vec![self.fq_type_name(source)])
+    pub fn from_trait_ref(&self, source: TypeId) -> TraitRef {
+        self.compiler_trait_ref(CompilerItem::From, vec![source])
+            .expect("core:prelude declares `From`")
     }
 
     pub fn compiler_variant_name(&self, item: CompilerItem) -> &str {
@@ -2943,6 +2950,22 @@ impl TypeTable {
         self.reaches_in(ty, Reach::Data(kind), None, &mut IndexSet::default())
     }
 
+    /// Whether a value of `ty` shares the storage of the sequence of type
+    /// `source` it was taken from, as a slice and an iterator do. A sequence
+    /// that is itself an element holds storage of another element type.
+    #[must_use]
+    pub fn shares_storage(&self, ty: TypeId, source: TypeId) -> bool {
+        let element = if self.is_string(source) {
+            Some(Self::U8)
+        } else {
+            self.seq_element(source)
+        };
+        element.is_some_and(|element| {
+            let storage = Reach::SharedStorage(element);
+            self.reaches_in(ty, storage, None, &mut IndexSet::default())
+        })
+    }
+
     /// Whether `ty`, as written inside the template `frame` instantiates,
     /// reaches `target`. `walked` holds what the walk is already inside, which
     /// adds nothing.
@@ -2999,6 +3022,15 @@ impl TypeTable {
                 return self.reaches_in(*inner, Reach::BeneathRef, frame, walked);
             }
             ResolvedType::Ref(inner)
+                if matches!(
+                    (target, self.get(self.representation_head(*inner))),
+                    (Reach::SharedStorage(elem), ResolvedType::BuiltinArray(held))
+                        if bind(*held) == Some(elem)
+                ) =>
+            {
+                return true;
+            }
+            ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner)
             | ResolvedType::BuiltinArray(inner) => {
                 return self.reaches_in(*inner, target, frame, walked);
@@ -3038,7 +3070,7 @@ impl TypeTable {
                 return self.reaches_in(*base_type, target, frame, walked);
             }
             ResolvedType::Function { .. } | ResolvedType::Resource { .. } => {
-                return !matches!(target, Reach::Data(_));
+                return !matches!(target, Reach::Data(_) | Reach::SharedStorage(_));
             }
             ResolvedType::TypeParam { .. }
             | ResolvedType::InferVar(_)
@@ -3914,23 +3946,26 @@ impl TypeTable {
         }
     }
 
-    /// The tuple whose elements are each one of `elements`: a template's
-    /// `Holes`, or a tuple the solver answers. An element typed by a pack is
+    /// The tuple whose elements are each one of `elements`, a template's
+    /// `Holes`. An element typed by a pack is
     /// one step of a walk over it, where a pack in a tuple would splice the
     /// whole of it. A pack names the element of the walk unrolling substitutes
     /// it in, which is the outermost one.
     pub fn make_tuple_of_steps(&mut self, elements: &[TypeId]) -> TypeId {
         let elems: Vec<TypeId> = elements
             .iter()
-            .map(|&element| {
-                if self.is_type_pack(element) {
-                    self.pack_step_type(element, 0)
-                } else {
-                    element
-                }
-            })
+            .map(|&element| self.one_step(element))
             .collect();
         self.make_tuple(elems)
+    }
+
+    /// `element`, or one step of the outermost walk over the pack it is.
+    pub fn one_step(&mut self, element: TypeId) -> TypeId {
+        if self.is_type_pack(element) {
+            self.pack_step_type(element, 0)
+        } else {
+            element
+        }
     }
 
     pub fn make_pack_element(&mut self, pack: TypeId, walk: u32) -> TypeId {
@@ -4049,6 +4084,25 @@ impl TypeTable {
     pub fn map_pack(&mut self, pack: TypeId, elem: TypeId) -> TypeId {
         let id = self.pack_id(pack);
         self.make_mapped_type_pack(id, elem)
+    }
+
+    /// `pack` mapped through what one step of walk `walk` over it computes: the
+    /// step's element is the pack's placeholder outside the walk.
+    pub fn map_pack_by_step(&mut self, pack: TypeId, walk: u32, step: TypeId) -> TypeId {
+        self.map_pack_filling(pack, self.pack_id(pack).walk_slot(walk), step)
+    }
+
+    /// `pack` mapped through `elem`, where `elem` writes the pack itself for
+    /// one element of it.
+    pub fn map_pack_by_element(&mut self, pack: TypeId, elem: TypeId) -> TypeId {
+        self.map_pack_filling(pack, self.pack_id(pack), elem)
+    }
+
+    /// `pack` mapped through `elem`, whose `slot` holds the pack's element.
+    fn map_pack_filling(&mut self, pack: TypeId, slot: TypeParamId, elem: TypeId) -> TypeId {
+        let placeholder = self.pack_placeholder(pack);
+        let elem = self.substitute_type_params(elem, &[(slot, placeholder)].into_iter().collect());
+        self.map_pack(pack, elem)
     }
 
     /// The scalar placeholder an identity pack's element stands as: a type
@@ -6350,14 +6404,14 @@ impl TypeTable {
                 display_generic_name(&self.head_name(*def, qualified), &args)
             }
             ResolvedType::Flags { def } => self.head_name(*def, qualified),
-            // A repeat reads as the source spells it, its length unnamed.
+            ResolvedType::TypePack {
+                mapped_elem: Some(element),
+                ..
+            } => type_pack_name(&render(*element)),
             ResolvedType::TypePack {
                 id,
-                mapped_elem: Some(element),
-            } if repeated_element(self.param_name(*id)).is_some() => {
-                type_pack_name(&render(*element))
-            }
-            ResolvedType::TypePack { id, .. } => type_pack_name(self.param_name(*id)),
+                mapped_elem: None,
+            } => type_pack_name(self.param_name(*id)),
             ResolvedType::PackVar { var, .. } => type_pack_name(&self.infer_var_name(*var)),
             ResolvedType::PackElement { pack, walk } => {
                 pack_element_name(self.param_name(self.pack_id(*pack)), *walk)
@@ -7926,33 +7980,37 @@ pub struct DeclaredBound {
     pub site: AstId,
     /// The trait as the bound spells it, for messages.
     pub written: String,
+    /// The trait and its arguments as the bound spells them, for messages,
+    /// where an argument names no type to print: one being read right now
+    /// (`T: Conv<T::Out>`), or refused itself.
+    pub unread: Option<String>,
     pub members: Vec<DeclaredMember<TypeId, Self>>,
 }
 
 impl DeclaredBound {
+    /// Every type the bound writes.
+    #[must_use]
+    pub fn written_types(&self) -> Vec<TypeId> {
+        let mut written = Vec::new();
+        let _ = self.map_types(&mut |ty| {
+            written.push(ty);
+            ty
+        });
+        written
+    }
+
     /// Whether a type the bound writes names a parameter `slots` fills.
     #[must_use]
     pub fn reads(&self, table: &TypeTable, slots: &TypeArgMap) -> bool {
-        let mut reads = false;
-        let _ = self.map_types(&mut |ty| {
-            reads |= table
-                .type_params_in(ty)
-                .iter()
-                .any(|id| slots.contains_key(id));
-            ty
-        });
-        reads
+        (self.written_types().into_iter())
+            .flat_map(|ty| table.type_params_in(ty))
+            .any(|id| slots.contains_key(&id))
     }
 
     /// Whether each type the bound writes names one.
     #[must_use]
     pub fn names_types(&self, table: &TypeTable) -> bool {
-        let mut named = true;
-        let _ = self.map_types(&mut |ty| {
-            named &= !table.names_no_type(ty);
-            ty
-        });
-        named
+        (self.written_types().into_iter()).all(|ty| !table.names_no_type(ty))
     }
 
     /// The same bound saying only what its members at `kept` say.
@@ -7966,6 +8024,7 @@ impl DeclaredBound {
             trait_: self.trait_.clone(),
             site: self.site,
             written: self.written.clone(),
+            unread: self.unread.clone(),
             members,
         }
     }
@@ -8050,6 +8109,7 @@ impl DeclaredBound {
             trait_: TraitRef::new(self.trait_.decl, args),
             site: self.site,
             written: self.written.clone(),
+            unread: self.unread.clone(),
             members,
         }
     }
@@ -8284,6 +8344,9 @@ enum Reach {
     /// without running code: a function's captures and a resource's state are
     /// reached only by the code behind them.
     Data(TypeId),
+    /// A `&` among the value's data to an array of this element type: the
+    /// storage of a sequence the value shares rather than owns.
+    SharedStorage(TypeId),
 }
 
 /// An answer about each type, computed once. Valid while the facts the answer

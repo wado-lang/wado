@@ -7,7 +7,7 @@ use crate::module_source::ModuleSource;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::scope::{BinderInScope, ScopedBound};
+use super::scope::BinderInScope;
 use super::trait_env;
 use super::type_resolution::slot_type_ids;
 use super::types::{
@@ -95,12 +95,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let module_source = scope.current_module_source.clone();
                     scope.sem.decls.local.variant_cases.insert(
                         def,
-                        VariantInfo::of_decl(
-                            module_source.clone(),
-                            variant_decl,
-                            cases,
-                            type_param_type_ids,
-                        ),
+                        VariantInfo::of_decl(variant_decl, cases, type_param_type_ids),
                     );
                     register_variant_compiler_items(
                         &scope.tysys.type_table,
@@ -113,7 +108,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Item::Enum(enum_decl) => {
                     self.sem.decls.local.enum_cases.insert(
                         self.tysys.def_at(enum_decl.id),
-                        EnumInfo::of_decl(self.current_module_source.clone(), enum_decl),
+                        EnumInfo::of_decl(enum_decl),
                     );
                     register_enum_compiler_items(
                         &self.tysys.type_table,
@@ -124,12 +119,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 Item::Flags(flags_decl) => {
                     let def = self.tysys.def_at(flags_decl.id);
-                    self.sem.decls.local.declare_flags(
-                        &self.tysys.type_table,
-                        def,
-                        self.current_module_source.clone(),
-                        flags_decl,
-                    );
+                    self.sem
+                        .decls
+                        .local
+                        .declare_flags(&self.tysys.type_table, def, flags_decl);
                 }
                 Item::Function(func) => {
                     register_function_compiler_item(
@@ -247,7 +240,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // Set up method-level type parameters so that `V::Output`-style
                     // associated type projections can be resolved in the return type.
                     let mut method_scope = scope.enter_inherited_type_param_scope();
-                    let self_binding = method_scope.self_binding();
                     let method_def = method_scope.tysys.def_at(method.id);
                     for (idx, param) in (0..).zip(RealTypeParams::borrowed(&method.type_params)) {
                         let type_id = method_scope
@@ -260,10 +252,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                                 idx,
                                 param.is_pack,
                             );
+                        let bounds = method_scope.scoped_bounds(param);
                         method_scope.bind_param(
                             &param.name,
                             BinderInScope::declared(idx, type_id, param),
-                            ScopedBound::pin_declared(param, self_binding),
+                            bounds,
                         );
                     }
                     let ((), held) = method_scope.holding_bounds(Elaborator::resolve_frame_bounds);

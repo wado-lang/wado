@@ -73,6 +73,33 @@ impl<K: Ord, V> TreeMap<K, V> {
         };
     }
 
+    /// An empty map that takes `capacity` entries without growing.
+    pub fn with_capacity(capacity: i32) -> TreeMap<K, V>
+        contract capacity >= 0
+    {
+        let mut map = TreeMap::<K, V>::new();
+        map.reserve(capacity);
+        return map;
+    }
+
+    /// Reserves capacity for at least `additional` more entries.
+    pub fn reserve(&mut self, additional: i32)
+        contract additional >= 0
+    {
+        if additional == 0 {
+            return;
+        }
+        // A new entry goes after the dead ones too.
+        let entries = self.log.count + additional;
+        self.log.reserve(entries);
+        // A split leaves each half `NODE_CAP / 2` entries, so only the root
+        // holds fewer.
+        let nodes = 1 + entries / (NODE_CAP / 2);
+        if nodes > self.lens.len() {
+            self.resize_nodes(i32::max(nodes, self.lens.len() * 2));
+        }
+    }
+
     /// Returns the number of key-value pairs in the map.
     pub fn len(&self) -> i32 {
         return self.log.size;
@@ -569,6 +596,20 @@ impl<T: Ord> TreeSet<T> {
     /// Creates a new empty TreeSet.
     pub fn new() -> TreeSet<T> {
         return TreeSet { inner: TreeMap::new() };
+    }
+
+    /// An empty set that takes `capacity` elements without growing.
+    pub fn with_capacity(capacity: i32) -> TreeSet<T>
+        contract capacity >= 0
+    {
+        return TreeSet { inner: TreeMap::with_capacity(capacity) };
+    }
+
+    /// Reserves capacity for at least `additional` more elements.
+    pub fn reserve(&mut self, additional: i32)
+        contract additional >= 0
+    {
+        self.inner.reserve(additional);
     }
 
     /// Returns the number of elements in the set.

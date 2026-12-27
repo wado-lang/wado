@@ -39,8 +39,8 @@ fn gateway(req: Request) -> [Response, FutureWritable<Result<Option<Trailers>, E
 
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [out_req, _req_future] = Request::new(Headers::new(), null, move trailers_rx, null);
-    out_req.set_authority(Option::<String>::Some("upstream.internal"));
-    out_req.set_path_with_query(Option::<String>::Some("/health"));
+    out_req.set_authority(Option::<String>::Some("upstream.internal")).unwrap();
+    out_req.set_path_with_query(Option::<String>::Some("/health")).unwrap();
 
     let sent = Client::send(move out_req).wait();
     end_trailers(move trailers_tx);
@@ -127,7 +127,7 @@ impl Client for DeadUpstream {
 fn get(path: String) -> [Request, FutureWritable<Result<Option<Trailers>, ErrorCode>>] with Request {
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [req, _req_future] = Request::new(Headers::new(), null, move trailers_rx, null);
-    req.set_path_with_query(Option::<String>::Some(path));
+    req.set_path_with_query(Option::<String>::Some(path)).unwrap();
     return [move req, move trailers_tx];
 }
 

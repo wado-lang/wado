@@ -331,8 +331,9 @@ pub enum CompilerItem {
     IndexAssign,
     /// What `[c[i], c[j]] = [c[j], c[i]]` dispatches to.
     IndexSwap,
-    /// What `for let v of &mut xs` walks by index, its `len` bounding the walk.
-    Sequence,
+    /// What `for let v of &xs` and `of &mut xs` walk by index, its `len`
+    /// bounding the walk.
+    Indexed,
     /// The traits an operator dispatches to. The compiler picks each by
     /// construction, so they are items and not spellings a user trait of
     /// the same name could answer for.
@@ -731,6 +732,10 @@ pub enum CompilerItem {
     AssertFailed,
     /// `core:rt::assert_slot`.
     AssertSlot,
+    /// `core:rt::log_stdout`.
+    LogStdout,
+    /// `core:rt::log_stderr`.
+    LogStderr,
     /// `core:worker::entry_index`, whose body `synthesis::worker_entries`
     /// writes.
     WorkerEntryIndex,
@@ -921,7 +926,7 @@ impl CompilerItem {
         Self::IndexMut,
         Self::IndexAssign,
         Self::IndexSwap,
-        Self::Sequence,
+        Self::Indexed,
         Self::Add,
         Self::Sub,
         Self::Mul,
@@ -1076,6 +1081,8 @@ impl CompilerItem {
         Self::FormatterWriteStr,
         Self::AssertFailed,
         Self::AssertSlot,
+        Self::LogStdout,
+        Self::LogStderr,
         Self::WorkerEntryIndex,
         Self::WorkerRespond,
         Self::MessageRespondTyped,
@@ -1242,7 +1249,7 @@ impl CompilerItem {
             Self::IndexMut => "index_mut",
             Self::IndexAssign => "index_assign",
             Self::IndexSwap => "index_swap",
-            Self::Sequence => "sequence",
+            Self::Indexed => "indexed",
             Self::Add => "add",
             Self::Sub => "sub",
             Self::Mul => "mul",
@@ -1338,6 +1345,8 @@ impl CompilerItem {
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
             Self::AssertSlot => "assert_slot",
+            Self::LogStdout => "log_stdout",
+            Self::LogStderr => "log_stderr",
             Self::WorkerEntryIndex => "worker_entry_index",
             Self::WorkerRespond => "worker_respond",
             Self::MessageRespondTyped => "message_respond_typed",
@@ -1467,6 +1476,8 @@ impl CompilerItem {
             // carries the CM ABI helpers the binding synthesis calls.
             | Self::AssertFailed
             | Self::AssertSlot
+            | Self::LogStdout
+            | Self::LogStderr
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
             | Self::I64MulWideUSoft
@@ -1587,7 +1598,7 @@ impl CompilerItem {
             | Self::IndexMut
             | Self::IndexAssign
             | Self::IndexSwap
-            | Self::Sequence
+            | Self::Indexed
             | Self::LiteralSpread
             | Self::Eq
             | Self::Ord
@@ -1782,6 +1793,13 @@ impl CompilerItem {
         )
     }
 
+    /// Whether what this item's function performs goes to the host past every
+    /// installed handler. Only what its own body writes does: a function it
+    /// calls may serve a caller whose handlers must answer.
+    pub fn bypasses_handlers(self) -> bool {
+        matches!(self, Self::LogStdout | Self::LogStderr)
+    }
+
     /// Whether a phase from `lower` on calls this item's function with no TIR
     /// body naming it, so `prelower_reach` must keep the function. Every other
     /// one is called from code the elaborator or synthesis wrote, which its walk
@@ -1823,6 +1841,8 @@ impl CompilerItem {
             }
             Self::AssertFailed
             | Self::AssertSlot
+            | Self::LogStdout
+            | Self::LogStderr
             | Self::WorkerEntryIndex
             | Self::WorkerRespond
             | Self::MessageRespondTyped
@@ -1934,7 +1954,7 @@ impl CompilerItem {
             | Self::IndexMut
             | Self::IndexAssign
             | Self::IndexSwap
-            | Self::Sequence
+            | Self::Indexed
             | Self::LiteralSpread
             | Self::Eq
             | Self::Ord
