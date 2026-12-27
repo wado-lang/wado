@@ -277,8 +277,8 @@ fn host_call(operation: &CoreNode, held: &HashMap<String, String>) -> String {
     return match op {
         Kept(axis) => `first_kept(${x}, ${axis}, ${operand(1)})`,
         _::Join => `texts_joined(${x}, ${operand(1)})`,
-        Number(t) => `texts_numbered(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
-        Spell(t) => `numbers_spelled(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
+        Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
+        Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
         Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(
             &n.locale,
         )})`,

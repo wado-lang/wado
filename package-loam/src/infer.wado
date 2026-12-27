@@ -898,7 +898,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                 [shape],
                 element,
             ], scope)?;
-            if op.gives_texts() {
+            if op.gives() matches { _::Text } {
                 scope.texts.insert(operation.results[0]);
             }
         },
@@ -916,6 +916,17 @@ fn no_texts<L: Located>(site: &L, tensors: &List<String>, scope: &Checked) -> Re
     return Result::Ok(());
 }
 
+/// Refused where one of `tensors` is not of the element `dtype` names.
+fn holding<L: Located>(site: &L, tensors: &List<String>, dtype: String, scope: &Checked) -> Result<(), InferError> {
+    for let tensor of *tensors {
+        let own = scope.dtype(&tensor).unwrap_or("of no element type the build knows");
+        if own != dtype {
+            return Result::Err(refusal(site, `operand ${tensor} is ${own}, and the operator reads ${dtype}`));
+        }
+    }
+    return Result::Ok(());
+}
+
 /// `typed_results` for an operation the host computes, of one result, `None`
 /// where its elements are strings.
 fn host_result(
@@ -924,24 +935,10 @@ fn host_result(
     scope: &mut Checked,
 ) -> Result<[Shape, Option<ElementKind>], InferError> {
     let site = &operation.origin;
-    if op.reads() matches { _::Numbers } {
-        no_texts(site, &operation.operands, scope)?;
-    }
-    for let operand of operation.operands {
-        let own = scope.dtype(&operand);
-        let wanted = (match op.reads() {
-            _::Numbers => null,
-            _::Integers => Option::Some(ElementKind::I64.dtype()),
-            _::Texts => Option::Some(TEXT_DTYPE),
-        }) as Option<String>;
-        if wanted matches { Some(_) } && own != wanted {
-            return Result::Err(
-                refusal(
-                    site,
-                    `operand ${operand} is ${own.unwrap_or("of no element type the build knows")}, and the operator reads ${wanted.unwrap()}`,
-                ),
-            );
-        }
+    match op.reads() {
+        _::AnyNumber => no_texts(site, &operation.operands, scope)?,
+        Of(element) => holding(site, &operation.operands, element.dtype(), scope)?,
+        _::Text => holding(site, &operation.operands, TEXT_DTYPE, scope)?,
     }
     let first = operation.operands[0];
     let output = operation.results[0];
@@ -958,11 +955,10 @@ fn host_result(
             shape.axes[axis] = own;
         }
     }
-    let element = (match op {
-        Kept(_) => scope.elements.get(first),
-        Number(_) | SplitCount(_) => Option::Some(ElementKind::I64),
-        Match(_) => Option::Some(ElementKind::Bool),
-        _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) => null,
+    let element = (match op.gives() {
+        _::AnyNumber => scope.elements.get(first),
+        Of(element) => Option::Some(element),
+        _::Text => null,
     }) as Option<ElementKind>;
     return Result::Ok([shape, element]);
 }

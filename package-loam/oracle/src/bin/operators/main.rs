@@ -445,10 +445,11 @@ impl Spec {
 /// subtracts exactly. An integer output is held exactly whatever this says.
 fn rounds_nothing(node: &Node) -> bool {
     match node.op.as_str() {
-        "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
-        | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "EyeLike" | "OneHot" | "Trilu"
-        | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
-        | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
+        "Abs" | "And" | "BitCast" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr"
+        | "BitwiseXor" | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "Compress"
+        | "EyeLike" | "OneHot" | "RemovePadding" | "TopK" | "Trilu" | "Unique" | "Clip"
+        | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout" | "Equal"
+        | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
         | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
         | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"

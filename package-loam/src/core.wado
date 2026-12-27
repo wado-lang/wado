@@ -113,26 +113,32 @@ impl HostOp {
         };
     }
 
-    /// Whether the result's elements are strings.
-    pub fn gives_texts(&self) -> bool {
-        return self matches { _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) };
+    /// What each operand holds.
+    pub fn reads(&self) -> HostElement {
+        return match self {
+            Kept(_) => HostElement::AnyNumber,
+            Spell(_) => HostElement::Of(ElementKind::I64),
+            _::Join | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) => HostElement::Text,
+        };
     }
 
-    /// What the operation reads its operands as.
-    pub fn reads(&self) -> HostReads {
+    /// What the result holds.
+    pub fn gives(&self) -> HostElement {
         return match self {
-            Kept(_) => HostReads::Numbers,
-            Spell(_) => HostReads::Integers,
-            _::Join | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) => HostReads::Texts,
+            Kept(_) => HostElement::AnyNumber,
+            Number(_) | SplitCount(_) => HostElement::Of(ElementKind::I64),
+            Match(_) => HostElement::Of(ElementKind::Bool),
+            _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) => HostElement::Text,
         };
     }
 }
 
-pub enum HostReads {
-    Numbers,
-    /// i64.
-    Integers,
-    Texts,
+/// The element of a tensor a host operation reads or gives.
+pub variant HostElement {
+    /// Any a kernel holds. A result's is its first operand's.
+    AnyNumber,
+    Of(ElementKind),
+    Text,
 }
 
 /// The symbol of the length a host operation counts, whose result is `tensor`.

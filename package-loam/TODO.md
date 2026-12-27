@@ -45,8 +45,8 @@ beside the roadmap and holds no item up.
    that the host alone computes over. Any other type stops the build naming it.
    Finished when each operator computes over every type onnxruntime computes it
    over but `double` (see Later): every integer width, the f8 and 4-bit types,
-   and strings. Quantization beyond int4 (see
-   Element types and precision) says how a block format's type is carried.
+   and strings. Quantization beyond int4 (see Element types and precision) says
+   how a block format's type is carried.
 4. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when the operator tests hold each of its operators to

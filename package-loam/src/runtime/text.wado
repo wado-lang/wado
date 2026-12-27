@@ -42,37 +42,21 @@ pub fn texts_joined<A, B, Out>(a: &Tensor<String, A>, b: &Tensor<String, B>) -> 
     return Tensor { data, extents };
 }
 
-/// The number of each text: the one of `numbers` beside it in `texts`, or
-/// `other` where `texts` does not hold it. The last of a repeated text counts.
-pub fn texts_numbered<In, Out>(
-    x: &Tensor<String, In>,
-    texts: List<String>,
-    numbers: List<i64>,
-    other: i64,
-) -> Tensor<i64, Out>
-    contract texts.len() == numbers.len()
+/// The one of `values` beside each element of `x` in `keys`, or `other` where
+/// `keys` does not hold it. The last of a repeated key counts.
+pub fn looked_up<K: Hash + Eq, V, In, Out>(
+    x: &Tensor<K, In>,
+    keys: List<K>,
+    values: List<V>,
+    other: V,
+) -> Tensor<V, Out>
+    contract keys.len() == values.len()
 {
-    let mut table = HashMap::<String, i64>::with_capacity(texts.len());
-    for let [i, text] of texts.into_iter().enumerate() {
-        table[text] = numbers[i];
+    let mut table = HashMap::<K, V>::with_capacity(keys.len());
+    for let [i, key] of keys.into_iter().enumerate() {
+        table[key] = values[i];
     }
-    return Tensor { data: x.data.into_iter().map(|t| table.get(t).unwrap_or(other)).collect(), extents: x.extents };
-}
-
-/// The text of each number, as `texts_numbered` finds the number of a text.
-pub fn numbers_spelled<In, Out>(
-    x: &Tensor<i64, In>,
-    numbers: List<i64>,
-    texts: List<String>,
-    other: String,
-) -> Tensor<String, Out>
-    contract texts.len() == numbers.len()
-{
-    let mut table = HashMap::<i64, String>::with_capacity(numbers.len());
-    for let [i, number] of numbers.into_iter().enumerate() {
-        table[number] = texts[i];
-    }
-    return Tensor { data: x.data.into_iter().map(|n| table.get(n).unwrap_or(other)).collect(), extents: x.extents };
+    return Tensor { data: x.data.into_iter().map(|e| table.get(e).unwrap_or(other)).collect(), extents: x.extents };
 }
 
 /// How `texts_normalized` changes the case of a text.
