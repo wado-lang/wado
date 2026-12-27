@@ -886,13 +886,14 @@ fn tail_call_callee(body: &Body, op: Operand) -> Option<FuncId> {
 /// tied to.
 fn tail_call_callees(body: &Body) -> Vec<FuncId> {
     let mut out = Vec::new();
-    for stmt in body.stmts.values() {
-        if let StmtKind::Return { value: Some(v) } = &stmt.kind
+    body.for_each_reachable_node(|node| {
+        if let NodeRef::Stmt(s) = node
+            && let StmtKind::Return { value: Some(v) } = &body.stmts[s].kind
             && let Some(f) = tail_call_callee(body, *v)
         {
             out.push(f);
         }
-    }
+    });
     out
 }
 
@@ -1238,11 +1239,11 @@ fn collect_and_validate(
     // arena holds every expression the body reaches, and some it no longer does.
     let functions = &project.functions;
     let callers = exec.indices_where(functions.len(), |i| {
-        functions[i].borrow().body.as_ref().is_some_and(|body| {
-            body.exprs.values().any(|node| {
-                matches!(&node.kind, ExprKind::Call { func_id, .. } if candidates.contains_key(func_id))
-            })
-        })
+        functions[i]
+            .borrow()
+            .body
+            .as_ref()
+            .is_some_and(|body| body.calls_any(|id| candidates.contains_key(id)))
     });
 
     // The tail-call rule couples caller and callee candidacy in both
@@ -2559,7 +2560,7 @@ fn retype_lets(body: &mut Body, tuple_types: &IndexMap<u32, TypeId>) {
     // Read before writing, as `retype_candidate_calls` does.
     let lets: Vec<(StmtId, TypeId)> = body
         .stmts
-        .iter()
+        .iter_with_orphans()
         .filter_map(|(s, stmt)| {
             let StmtKind::Let {
                 local_index,
@@ -2575,7 +2576,7 @@ fn retype_lets(body: &mut Body, tuple_types: &IndexMap<u32, TypeId>) {
         .collect();
     let reads: Vec<(ExprId, TypeId)> = body
         .exprs
-        .iter()
+        .iter_with_orphans()
         .filter_map(|(e, node)| {
             let ExprKind::Local { index, .. } = &node.kind else {
                 return None;

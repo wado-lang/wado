@@ -56,17 +56,17 @@ impl<K: EntityRef, V> NodeMap<K, V> {
         self.nodes.get(id.index())
     }
 
+    /// Every id, those of the nodes no longer in the tree included.
     #[must_use]
-    pub fn keys(&self) -> Keys<K> {
+    pub fn keys_with_orphans(&self) -> Keys<K> {
         Keys::with_len(self.nodes.len())
     }
 
-    pub fn values(&self) -> std::slice::Iter<'_, V> {
-        self.nodes.iter()
-    }
-
-    pub fn iter(&self) -> Iter<'_, K, V> {
-        self.into_iter()
+    /// Every node, those no longer in the tree included. Which of those are here
+    /// depends on when the arena was last compacted, so a pass may look for one
+    /// it orphaned itself, but decide nothing by the ones an earlier pass did.
+    pub fn iter_with_orphans(&self) -> impl Iterator<Item = (K, &V)> {
+        self.keys_with_orphans().zip(self.nodes.iter())
     }
 }
 
@@ -87,17 +87,6 @@ impl<K: EntityRef, V> Index<K> for NodeMap<K, V> {
 impl<K: EntityRef, V> IndexMut<K> for NodeMap<K, V> {
     fn index_mut(&mut self, id: K) -> &mut V {
         &mut self.nodes[id.index()]
-    }
-}
-
-pub type Iter<'a, K, V> = std::iter::Zip<Keys<K>, std::slice::Iter<'a, V>>;
-
-impl<'a, K: EntityRef, V> IntoIterator for &'a NodeMap<K, V> {
-    type Item = (K, &'a V);
-    type IntoIter = Iter<'a, K, V>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.keys().zip(self.nodes.iter())
     }
 }
 

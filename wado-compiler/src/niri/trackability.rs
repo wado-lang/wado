@@ -146,7 +146,7 @@ impl ArenaReads {
                 places.insert(e);
             }
         };
-        for (_, node) in &body.exprs {
+        for (_, node) in body.exprs.iter_with_orphans() {
             let ExprKind::Call { func_id, args, .. } = &node.kind else {
                 continue;
             };
@@ -168,7 +168,7 @@ impl ArenaReads {
             }
         }
         let mut stmt_operands = EntitySet::with_capacity(body.exprs.len());
-        for (_, stmt) in &body.stmts {
+        for (_, stmt) in body.stmts.iter_with_orphans() {
             let (StmtKind::Return { value: Some(op) }
             | StmtKind::Break {
                 value: Some(op), ..

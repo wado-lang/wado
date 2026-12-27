@@ -25,8 +25,8 @@ pub(crate) const MEMORY_OF_LARGE_FILE: u64 = 4 << 30;
 const RECHECK: Duration = Duration::from_millis(100);
 
 pub(crate) struct MemoryGate {
-    /// What the process may hold, or `None` where nothing limits it.
-    limit: Option<u64>,
+    /// Whether memory is short now.
+    is_short: Box<dyn Fn() -> bool + Send + Sync>,
     places: Mutex<Places>,
 }
 
@@ -37,16 +37,21 @@ struct Places {
 }
 
 impl MemoryGate {
+    /// A gate for a process that may hold `limit` bytes, or any number.
     pub(crate) fn new(limit: Option<u64>) -> Self {
+        Self::shut_while(move || limit.is_some_and(|limit| !has_room(MEMORY_OF_LARGE_FILE, limit)))
+    }
+
+    fn shut_while(is_short: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         Self {
-            limit,
+            is_short: Box::new(is_short),
             places: Mutex::default(),
         }
     }
 
     /// Wait until there is room for one more compile, or none is under way.
     pub(crate) async fn opened(&self) {
-        while self.is_short() && !lock(&self.places).taken.is_empty() {
+        while (self.is_short)() && !lock(&self.places).taken.is_empty() {
             tokio::time::sleep(RECHECK).await;
         }
     }
@@ -61,11 +66,6 @@ impl MemoryGate {
             number,
         }
     }
-
-    fn is_short(&self) -> bool {
-        self.limit
-            .is_some_and(|limit| !has_room(MEMORY_OF_LARGE_FILE, limit))
-    }
 }
 
 /// A compile's place among those under way, given up on drop.
@@ -77,7 +77,7 @@ pub(crate) struct Place {
 impl Place {
     /// Block this thread while memory is short and an older compile runs.
     pub(crate) fn wait_for_room(&self) {
-        while self.gate.is_short() && !self.is_oldest() {
+        while (self.gate.is_short)() && !self.is_oldest() {
             thread::sleep(RECHECK);
         }
     }
@@ -101,9 +101,8 @@ mod tests {
 
     use wado_host::sync::current_thread_runtime;
 
-    /// No room at all: the process holds more than nothing.
     fn full() -> Arc<MemoryGate> {
-        Arc::new(MemoryGate::new(Some(0)))
+        Arc::new(MemoryGate::shut_while(|| true))
     }
 
     #[test]

@@ -1148,10 +1148,10 @@ impl<'a> Engine<'a> {
                 }
             });
         }
-        let nodes = (body.exprs.keys().map(NodeRef::Expr))
-            .chain(body.stmts.keys().map(NodeRef::Stmt))
-            .chain(body.blocks.keys().map(NodeRef::Block))
-            .chain(body.pats.keys().map(NodeRef::Pat));
+        let nodes = (body.exprs.keys_with_orphans().map(NodeRef::Expr))
+            .chain(body.stmts.keys_with_orphans().map(NodeRef::Stmt))
+            .chain(body.blocks.keys_with_orphans().map(NodeRef::Block))
+            .chain(body.pats.keys_with_orphans().map(NodeRef::Pat));
         for node in nodes {
             let (arena, i) = slot(node);
             assert!(
@@ -2016,7 +2016,7 @@ mod tests {
         // The root block itself has no parent.
         assert_eq!(eng.parent_of(NodeRef::Block(root)), None);
         // Every expr's parent is set (none is orphaned except via the root).
-        for id in eng.body.exprs.keys() {
+        for id in eng.body.exprs.keys_with_orphans() {
             assert!(eng.parent_of(NodeRef::Expr(id)).is_some());
         }
     }

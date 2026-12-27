@@ -953,21 +953,21 @@ impl<'a> Interpreter<'a> {
         self.frame.ref_global_aliases.clear();
         let mut seen: IndexSet<u32> = IndexSet::default();
         let mut rebound: IndexSet<u32> = IndexSet::default();
-        for (_, st) in &body.stmts {
+        for (_, st) in body.stmts.iter_with_orphans() {
             if let StmtKind::Let { local_index, .. } = &st.kind
                 && !seen.insert(*local_index)
             {
                 rebound.insert(*local_index);
             }
         }
-        for (_, pat) in &body.pats {
+        for (_, pat) in body.pats.iter_with_orphans() {
             if let PatKind::Binding { local_index, .. } = &pat.kind
                 && !seen.insert(*local_index)
             {
                 rebound.insert(*local_index);
             }
         }
-        for (id, st) in &body.stmts {
+        for (id, st) in body.stmts.iter_with_orphans() {
             if let Some((local, key)) = let_ref_global(body, &st.kind)
                 && !rebound.contains(&local)
             {

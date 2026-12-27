@@ -664,7 +664,7 @@ fn audit_assign_types(project: &NirPackage, pass: &str) {
         let Some(body) = &func.body else {
             continue;
         };
-        for (e, node) in body.exprs.iter() {
+        for (e, node) in body.exprs.iter_with_orphans() {
             assert!(
                 !matches!(node.kind, ExprKind::Assign { .. }) || node.type_id == TypeTable::UNIT,
                 "[NIR] {pass}: assignment {e:?} of `{}` must be typed `()`",

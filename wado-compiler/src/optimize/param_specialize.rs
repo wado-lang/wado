@@ -1957,6 +1957,7 @@ fn plan_clones<'s>(
     // A clone minted here is not in the store yet; it presents its source's
     // signature, which a key reached through a callee of another arity lacks.
     let mut minted_from: IndexMap<FuncId, FuncId> = IndexMap::default();
+    let mut too_large: IndexMap<FuncId, bool> = IndexMap::default();
     let hot_then_cold = [false, true].into_iter().flat_map(|cold| {
         per_caller.iter().flat_map(move |(caller, sites)| {
             sites
@@ -1981,7 +1982,9 @@ fn plan_clones<'s>(
         let ordinal = state.per_callee.get(&site.callee).copied().unwrap_or(0);
         if site.diverges
             || (site.cold && !site.binds_hot_field)
-            || too_large_to_clone(project, site.callee)
+            || *too_large
+                .entry(site.callee)
+                .or_insert_with(|| too_large_to_clone(project, site.callee))
             || site.recursive && state.exceeds_recursive_values(&key)
         {
             continue;

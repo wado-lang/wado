@@ -907,7 +907,7 @@ impl Body {
             return;
         }
         let set: IndexSet<StmtId> = stmts.iter().copied().collect();
-        for bid in self.blocks.keys().collect::<Vec<_>>() {
+        for bid in self.blocks.keys_with_orphans().collect::<Vec<_>>() {
             self.blocks[bid].stmts.retain(|s| !set.contains(s));
         }
     }
@@ -1787,9 +1787,9 @@ impl Body {
     /// `callee` picks. A superset of the live calls, so `false` lets a rewrite
     /// of such calls skip the body without borrowing it mutably.
     pub fn calls_any(&self, callee: impl Fn(&FuncId) -> bool) -> bool {
-        self.exprs
-            .values()
-            .any(|node| matches!(&node.kind, ExprKind::Call { func_id, .. } if callee(func_id)))
+        self.exprs.iter_with_orphans().any(
+            |(_, node)| matches!(&node.kind, ExprKind::Call { func_id, .. } if callee(func_id)),
+        )
     }
 
     /// Invoke `f` on every node reachable from [`Body::root`], parents before
@@ -1800,13 +1800,13 @@ impl Body {
     /// slot counts as live, since nothing has been spliced into a tree yet.
     pub fn for_each_reachable_node(&self, mut f: impl FnMut(NodeRef)) {
         if self.blocks.is_empty() {
-            for (e, _) in &self.exprs {
+            for e in self.exprs.keys_with_orphans() {
                 f(NodeRef::Expr(e));
             }
-            for (s, _) in &self.stmts {
+            for s in self.stmts.keys_with_orphans() {
                 f(NodeRef::Stmt(s));
             }
-            for (p, _) in &self.pats {
+            for p in self.pats.keys_with_orphans() {
                 f(NodeRef::Pat(p));
             }
             return;

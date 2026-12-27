@@ -359,7 +359,7 @@ mod tests {
     /// clear-inner-first ordering guards against.
     fn assert_single_parent(body: &Body) {
         let mut seen = IndexSet::default();
-        for (_, blk) in &body.blocks {
+        for (_, blk) in body.blocks.iter_with_orphans() {
             for &s in &blk.stmts {
                 assert!(seen.insert(s), "statement {s:?} appears in two blocks");
             }
