@@ -1,0 +1,28 @@
+// Splitting a struct into locals reads each field at the type of the value the
+// literal gives it. Where that value always leaves instead, as `n?` does once
+// inlined on a `null`, there is no such type, and the struct is never built.
+
+use { println, Stdout } from "core:cli";
+
+struct Fixed { n: i32 }
+
+impl Fixed {
+    fn tenfold(&mut self) -> i32 {
+        self.n += 0;
+        return self.n * 10;
+    }
+}
+
+fn maybe(n: Option<i32>) -> Option<i32> {
+    let mut fixed = Fixed { n: n? };
+    return Option::Some(fixed.tenfold());
+}
+
+export fn run() with Stdout {
+    println(`${maybe(Option::Some(3)):?} ${maybe(null):?}`);
+}
+
+__DATA__
+{
+    "stdout": "Option::Some(30) Option::None\n"
+}

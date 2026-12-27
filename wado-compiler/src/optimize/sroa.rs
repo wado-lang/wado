@@ -644,6 +644,9 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
             );
             let field_info: Vec<(String, TypeId)> =
                 ordered.into_iter().map(|(_, n, t)| (n, t)).collect();
+            if never_built(&field_info) {
+                return;
+            }
             candidates.push(SroaCandidate {
                 local_index,
                 local_name: name,
@@ -667,6 +670,9 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
                 .enumerate()
                 .map(|(i, e)| (i.to_string(), body.operand_type(*e)))
                 .collect();
+            if never_built(&field_info) {
+                return;
+            }
             candidates.push(SroaCandidate {
                 local_index,
                 local_name: name,
@@ -682,6 +688,12 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
         }
         _ => {}
     }
+}
+
+/// Whether a value among a literal's `fields` always leaves instead: a local
+/// of its type `!` would hold nothing a read of the field could take.
+fn never_built(fields: &[(String, TypeId)]) -> bool {
+    fields.iter().any(|&(_, ty)| ty == TypeTable::NEVER)
 }
 
 /// `&Lit` / `&mut Lit` over a struct or tuple literal: the literal and whether
