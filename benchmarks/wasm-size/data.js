@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798352017229,
+  "lastUpdate": 1798353120461,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102797,6 +102797,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/abb9f74cbcbe5e55cb8542d9283d09db74ea7d8e"
         },
         "date": 1798352016523,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d77a1ae8d6f572ff8e5dadf8f3457a8016170c58",
+          "message": "Merge pull request #3280 from wado-lang/gfx/intelligent-albattani-trldge\n\nperf(compiler): check a snapshot's modules once, not in every compile",
+          "timestamp": "2026-12-27T15:01:45+09:00",
+          "tree_id": "5cc9e37f4e18bf3525a71b87f6b800b4292bc6ee",
+          "url": "https://github.com/wado-lang/wado/commit/d77a1ae8d6f572ff8e5dadf8f3457a8016170c58"
+        },
+        "date": 1798353119693,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
