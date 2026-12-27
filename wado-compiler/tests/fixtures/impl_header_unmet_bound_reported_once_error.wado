@@ -22,4 +22,12 @@ impl Holder<Undefined> {
 test {}
 
 __DATA__
-{"compile_error": ":16:13: analysis error: unknown type 'Undefined'; 10:11: type '[..T]' does not implement trait 'Tag' required by bound on 'T'"}
+{
+  "compile_error": "type '[..T]' does not implement trait 'Tag' required by bound on 'T'",
+  "compile_error_count": 1,
+  "compile_errors_contains": [
+    ":10:11: analysis error: type '[..T]' does not implement trait 'Tag'",
+    ":16:13: analysis error: unknown type 'Undefined'"
+  ],
+  "compile_errors_not_contains": ["type 'Undefined' does not implement"]
+}
