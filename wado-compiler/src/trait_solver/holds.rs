@@ -1797,8 +1797,8 @@ pub(super) fn at_self(
 ) -> bool {
     def.trait_ == Some(trait_)
         && origins.contains(&def.origin)
-        && at_defaults(program, def)
         && matches!(def.target, SolverType::Decl(..))
+        && at_defaults(program, def)
 }
 
 /// The trait `ty` has none of, whatever answers it: `Ord`, where a written `eq`
@@ -2518,6 +2518,9 @@ fn all_fit(asked: &[SolverType], offered: &[SolverType]) -> bool {
 /// impl does: `impl Add for D` and `impl<R> Add<R> for D`, whose `R` the
 /// default binds, but not `impl Add<String> for D`.
 pub(super) fn at_defaults(program: &Program, def: &ImplDef) -> bool {
+    if def.trait_args.is_empty() {
+        return true;
+    }
     // The target's own parameters stand for themselves; only one the trait
     // arguments alone name is free to take the default.
     let mut bindings: Vec<Option<Binding>> = (0..def.params.len())

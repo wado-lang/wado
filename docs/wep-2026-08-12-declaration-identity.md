@@ -96,8 +96,9 @@ The stdlib snapshot crosses that boundary: it caches whole declaration facts, an
 a compile restoring it never re-runs the decl pass for a snapshot module. So the
 table is seeded rather than rebuilt — `DefTable::build_seeded` continues the
 snapshot's table, keeping every declaration it already identified at its `DefId`
-and minting only what it never saw, and `TypeTable` is seeded the same way. What
-makes that sound is that the stdlib AST is parsed once per process and shared, so
+and minting only what it never saw, and `TypeTable` is seeded the same way.
+`Resolutions` holds the snapshot's walk of its modules' reference sites beside
+its own, and walks only the modules the snapshot does not serve. What makes that sound is that the stdlib AST is parsed once per process and shared, so
 an `AstId` means the same node in both tables, bundled wasm assets included. It
 is checked, not assumed: an entry naming itself `#![stdlib("core:…")]` re-parses
 a cached module, and drops the snapshot. A dependency snapshot continues the
