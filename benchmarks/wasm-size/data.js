@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798369549279,
+  "lastUpdate": 1798371179002,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103105,6 +103105,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fdaf3422d11f2d268246863eb46133b9180da245"
         },
         "date": 1798369548063,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f1f51599f913916075e96336e213a8ddb2d3a1d2",
+          "message": "Merge pull request #3294 from wado-lang/gfx/nested-pack-walks\n\nfix(compiler): keep the elements of nested walks over one tuple apart",
+          "timestamp": "2026-12-27T20:15:33+09:00",
+          "tree_id": "bcf1c38da1325855843c52ea6bd680846e84e90e",
+          "url": "https://github.com/wado-lang/wado/commit/f1f51599f913916075e96336e213a8ddb2d3a1d2"
+        },
+        "date": 1798371178392,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
