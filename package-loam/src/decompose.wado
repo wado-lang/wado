@@ -80,6 +80,7 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
     };
     let several = node.op == OnnxOp::Split
         || node.op == OnnxOp::If
+        || node.op == OnnxOp::Scan
         || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
     if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
         builtin::cold_path();
@@ -337,7 +338,7 @@ internal fn decomposed(
             return Result::Ok([typed(ComputedOp::Experts(experts), node.inputs)]);
         },
         // `admitted` refuses an operator outside the core set, and
-        // `checked_node` writes an `If` apart.
+        // `checked_node` writes an `If` and a `Scan` apart.
         _ => unreachable(),
     };
     return Result::Ok([of_first(ComputedOp::Convert(to))]);
@@ -916,7 +917,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd => Option::Some(
             2,
         ),
-        _::If => Option::Some(1),
+        _::If | _::Scan => Option::Some(1),
         _::Range | _::Where | _::ScatterND => Option::Some(3),
         _ => null,
     };

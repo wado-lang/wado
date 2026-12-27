@@ -135,6 +135,7 @@ use {
     q_linear_where,
 } from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
+use { attn_lstm, dynamic_quantize_lstm, gru, lstm, rnn } from "./function/recurrence.wado";
 use {
     arg_extreme,
     composite_reduction,
@@ -154,6 +155,7 @@ use {
     rms_norm_rotary,
     rotary_embedding,
 } from "./function/rotary.wado";
+use { scan } from "./function/scan.wado";
 use { merged_selections } from "./function/selection.wado";
 use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
 use {
@@ -539,6 +541,13 @@ global FUNCTIONS: List<Function> = [
         stretched: [],
         write: conv_transpose_with_dynamic_pads,
     },
+    Function { op: _::RNN, needed: 3, stretched: [], write: rnn },
+    Function { op: _::GRU, needed: 3, stretched: [], write: gru },
+    Function { op: _::LSTM, needed: 3, stretched: [], write: lstm },
+    Function { op: _::ComMicrosoftDynamicQuantizeLSTM, needed: 3, stretched: [], write: dynamic_quantize_lstm },
+    Function { op: _::ComMicrosoftAttnLSTM, needed: 3, stretched: [], write: attn_lstm },
+    // The body checks its operands, of which opset 8 may leave the first out.
+    Function { op: _::Scan, needed: 0, stretched: [], write: scan },
     Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },
     Function { op: _::ComMicrosoftMaxpoolWithMask, needed: 2, stretched: [], write: masked_max_pool },
     Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
@@ -610,9 +619,9 @@ internal fn function_body(
     known: &HashMap<String, Known>,
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
-    let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
+    let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
-    if !packed_attention && function matches { null } {
+    if !packed && function matches { null } {
         return Result::Ok(null);
     }
     // `upgraded`, which every reader calls, refused a node without a form.

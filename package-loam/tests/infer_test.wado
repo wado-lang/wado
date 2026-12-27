@@ -1,7 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
 use { ElementKind, UnaryOp } from "../src/runtime/tensor.wado";
-use { AttentionOperands, ComputedOp, CoreNode } from "../src/core.wado";
+use { AttentionOperands, ComputedOp, CoreNode, RunOp } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -2229,10 +2229,17 @@ test "an If's output axis is new where its branches give it two axes" {
     assert y_axes(source).unwrap() == "N=N,Y1=4";
 }
 
+/// The scopes of the two branches of the `If` computing `output`.
+fn both_branches(checked: &Checked, output: String) -> [Checked, Checked] {
+    let scopes = checked.regions[output];
+    assert scopes.len() == 2;
+    return [scopes[0], scopes[1]];
+}
+
 test "each branch keeps the tensors it computes, apart from the other's" {
     let graph = read(&branching("float[N, 4]", "bool[1]", "H = Relu(X) A = Neg(H)", "H = Neg(Z) B = Relu(H)")).unwrap();
     let checked = infer(graph).unwrap().checked;
-    let [then_branch, else_branch] = checked.branches["Y"];
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.shapes.contains_key("H") && then_branch.shapes.contains_key("A");
     assert else_branch.shapes.contains_key("B") && !else_branch.shapes.contains_key("A");
     assert !checked.shapes.contains_key("H");
@@ -2275,7 +2282,7 @@ test "what a branch owes is owed only where it runs" {
     let graph = read(&source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
-    let [then_branch, else_branch] = checked.branches["Y"];
+    let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.owed.len() == 2;
     assert else_branch.owed.is_empty();
 }
@@ -2310,6 +2317,114 @@ test "a branch that takes inputs is refused" {
         Y = If <then_branch = t (float[N, 4] I) => (float[N, 4] A) { A = Relu(I) }, else_branch = e () => (float[N, 4] B) { B = Relu(X) }> (C)
     }`;
     assert y_axes(source).unwrap_err() == "Y = If: then_branch declares inputs, and a branch reads only the scope around it";
+}
+
+/// A scan whose state `S` of `state` adds each row of `X`, and which stacks each
+/// sum, its body `body` and its attributes `attrs` besides.
+fn scanning(state: String, body: String, attrs: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 17]> g (${state} S, float[N, 4] X) => (float[?] L, float[?, ?] Y) {
+        L, Y = Scan <num_scan_inputs = 1${attrs}, body = ${body}> (S, X)
+    }`;
+}
+
+global SUMMING: String = "b (float[4] s, float[4] x) => (float[4] n, float[4] y) { n = Add(s, x) y = Neg(n) }";
+
+test "a Scan's states keep their axes and its outputs stack their slices along the scanned axis" {
+    assert y_axes(scanning("float[4]", SUMMING, "")).unwrap() == "N=N,S0=4";
+    let turned = `, scan_output_axes = [-1], scan_output_directions = [1], scan_input_directions = [1]`;
+    assert y_axes(scanning("float[4]", SUMMING, turned)).unwrap() == "S0=4,Y1=N";
+}
+
+test "a Scan's state returned otherwise than it was taken is refused" {
+    let wider = "b (float[4] s, float[4] x) => (float[?] n, float[4] y) { n = Concat<axis = 0>(s, x) y = Neg(x) }";
+    assert y_axes(scanning("float[4]", wider, "")) matches { Err(_) };
+    let flat = "b (float[] s, float[] x) => (float[] n, float[] y) { n = ReduceSum<keepdims = 0>(s) y = Neg(x) }";
+    assert refused(scanning("float[4]", flat, "")) == "L = Scan: state S has rank 1, and the body returns it at rank 0";
+    let integer = "b (float[] s, float[] x) => (int64[] n, float[] y) { n = Cast<to = 7>(s) y = Neg(x) }";
+    assert refused(scanning("float[4]", integer, "")) == "L = Scan: state S is f32, and the body returns it as i64";
+}
+
+test "a Scan owes what its body owes" {
+    let adding = "b (float[] s, float[] x) => (float[] n, float[] y) { n = Add(s, x) y = Neg(n) }";
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[M] S, float[N, K] X) => (float[?] L, float[?, ?] Y) {
+        L, Y = Scan <num_scan_inputs = 1, body = ${adding}> (S, X)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.owed.len() == 2;
+    assert checked.regions["L"][0].owed.is_empty();
+}
+
+test "a Scan whose attributes, operands and body name different counts is refused" {
+    assert refused(scanning("float[4]", SUMMING, ", scan_input_axes = [0, 1]")) == "L = Scan: scan_input_axes names 2, and there are 1 to name";
+    assert refused(scanning("float[4]", SUMMING, ", scan_output_directions = [2]")) == "L = Scan: scan_output_directions holds 2, which is not 0 or 1";
+    assert refused(scanning("float[4]", "b (float[4] s) => (float[4] n) { n = Neg(s) }", "")) == "L = Scan: is given 2 operands, 1 of them states, and names 2 outputs, and its body takes 1 and returns 1";
+    let unranked = "b (float[] s, float[] x) => (float[] n, float[] y) { n = Add(s, x) y = Neg(n) }";
+    assert refused(scanning("float[4]", unranked, ", scan_output_axes = [1]")) == "L = Scan: stacks y along axis 1, and the body declares no rank for it";
+}
+
+test "a weight an operator's graph holds is one of the model's" {
+    let weighing = "b (float[4] s, float[4] x) => (float[4] n, float[4] y) <float[4] W> { n = Add(s, x) y = Mul(n, W) }";
+    let graph = infer(read(&scanning("float[4]", weighing, "")).unwrap()).unwrap().graph;
+    assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W"];
+}
+
+test "a weight named as another graph's is refused" {
+    let source = `g (bool[1] C, float[4] X) => (float[4] Y) {
+        Y = If <then_branch = t () => (float[4] A) <float[4] W> { A = Mul(X, W) }, else_branch = e () => (float[4] B) <float[4] W> { B = Add(X, W) }> (C)
+    }`;
+    assert refused(source) == "Y = If: else_branch holds weight W, a name another graph gives a tensor";
+}
+
+test "opset 8's Scan is refused, since its rows have lengths of their own" {
+    let source = `<ir_version: 3, opset_import: ["" : 8]> g (float[1, 4] S, float[1, 3, 4] X) => (float[1, 4] L) {
+        L = Scan <num_scan_inputs = 1, body = b (float[4] s, float[4] x) => (float[4] n) { n = Add(s, x) }> ("", S, X)
+    }`;
+    assert refused(source) == "L = Scan: opset 8 scans each row of a batch for a length of its own, which Loam does not";
+}
+
+/// An `LSTM` over a sequence, a recurrence weight of `recurrence` and the
+/// attributes `attrs`.
+fn recurring(recurrence: String, attrs: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 14]> g (float[S, B, 3] X, float[1, 8, 3] W, ${recurrence} R) => (float[?, ?, ?, ?] Y) {
+        Y = LSTM${attrs}(X, W, R)
+    }`;
+}
+
+test "a recurrence keeps the axes of its sequence and its batch" {
+    assert y_axes(recurring("float[1, 8, 2]", "")).unwrap() == "S=S,Y1=1,B=B,R2=2";
+}
+
+test "a recurrence owes its weights' shapes" {
+    assert refused(recurring("float[1, 6, 2]", "")) == "Y = LSTM: axis 1 of R must be 8, and it is not";
+    assert refused(recurring("float[1, 8, 2]", "<direction = \"bidirectional\">")) == "Y = LSTM: axis 0 of W must be 2, and it is not";
+}
+
+test "a recurrence is refused the activations it cannot apply" {
+    let naming = |names: String| recurring("float[1, 8, 2]", `<activations = [${names}]>`);
+    assert refused(naming("\"Tanh\"")) == "Y = LSTM: activations names 1, and the node applies 3";
+    assert refused(naming("\"Tanh\", \"Cosh\", \"Tanh\"")) == "Y = LSTM: activation Cosh is not one a recurrence defines";
+    assert refused(naming("\"Affine\", \"Tanh\", \"Tanh\"")) == "Y = LSTM: Affine is given no alpha and beta, and has no default for them";
+}
+
+test "an AttnLSTM's memory is refused at another rank" {
+    let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, float[1, 8, 6] W, float[1, 8, 2] R, float[1, 2, 4] QW, float[1, 3, 4] MW, float[1, 4] V, float[B, 3] M) => (float[?, ?, ?, ?] Y) {
+        Y = com.microsoft.AttnLSTM(X, W, R, "", "", "", "", "", QW, MW, V, M)
+    }`;
+    assert refused(source) == "Y = com.microsoft.AttnLSTM: operand 11 has rank 2 and the operator reads rank 3";
+}
+
+test "a step of a DynamicQuantizeLSTM splits no weight into digits" {
+    let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, uint8[1, 3, 2048] W, uint8[1, 512, 2048] R, float[1] SW, uint8[1] ZW, float[1] SR, uint8[1] ZR) => (float[?, ?, ?, ?] Y) {
+        Y = com.microsoft.DynamicQuantizeLSTM(X, W, R, "", "", "", "", "", SW, ZW, SR, ZR)
+    }`;
+    let floors = |nodes: List<CoreNode<RunOp>>| nodes
+        .into_iter()
+        .filter(|n| n.op matches { Computed(c) && c matches { Unary(u) && u matches { _::Floor } } })
+        .count();
+    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    let step = graph.nodes.into_iter().find(&|n| n.op matches { Scan(_) }).unwrap().regions[0];
+    assert floors(graph.nodes) == 1;
+    assert floors(step.nodes) == 0;
 }
 
 test "a tensor defined twice in one scope is refused" {
@@ -3332,8 +3447,8 @@ test "a convolution of packed sequences refuses what it does not compute" {
     );
     let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
     assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
-    let sliced = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
-    assert sliced == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", sliced;
+    let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
+    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
     assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
 }

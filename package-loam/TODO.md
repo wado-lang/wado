@@ -35,12 +35,11 @@ beside the roadmap and holds no item up.
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-2. Several outputs per node. Of the core operations only `Split`, `If` and
-   `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. `TopK`,
-   `MaxPool`'s indices and the recurrent operators name several and give none
-   yet. Finished when a node of any operator produces each output its
-   definition gives.
+2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
+   and `GroupQueryAttention` produce more than one; an operator written as a
+   function of them gives each output its definition names. `TopK` and
+   `MaxPool`'s indices are not given yet. Finished when a node of any operator
+   produces each output its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
@@ -75,7 +74,11 @@ beside the roadmap and holds no item up.
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
      a product.
-   - Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
+   - Control flow and recurrence: `Loop`, `Scan` as opset 8 defines it, over a
+     batch whose rows have lengths of their own, a `Scan` that stacks an output
+     along another axis than the first where its body declares no rank for it,
+     and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
+     which ONNX states no default. Loam refuses the last three.
    - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
      `OptionalGetElement`, over the value types they need.
@@ -219,8 +222,9 @@ beside the roadmap and holds no item up.
      carry, so a model holding one does not parse. A local function is an
      operator set the model brings with it rather than one Loam knows, which
      the shape algebra has no account of.
-   - A branch that declares inputs or initializers of its own, and an
-     attribute holding a list of graphs.
+   - A branch that declares inputs of its own, a weight whose name two of the
+     model's graphs give a tensor each, and an attribute holding a list of
+     graphs.
    - An `If` output whose branches give it two lengths, read by a node after
      the `If`. Its length is one nothing binds, so the build stops.
    - An initializer the textual format gives a `["location": ...]` list, which
