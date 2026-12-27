@@ -22,7 +22,7 @@
   `lean-oracle-deflate` compares the Wasm build of `core:deflate` with the spec
   on random streams, and a miscompilation no stream reaches goes unseen.
 - [ ] Translate a `Shared` cell of an aggregate
-- [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
-  a read through it seeing what the place holds then, in place of refusing
-  one held across a write
+- [ ] Revisit how the translation handles `&`, `&mut` and `Shared` once
+  [WEP: Second-Class References](../docs/wep-2026-12-22-second-class-references.md)
+  is complete. Until then the translation keeps refusing what it refuses.
 - [ ] Translate recursion
