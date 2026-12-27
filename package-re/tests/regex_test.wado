@@ -1,4 +1,5 @@
-use { Captures, Regex, Split } from "../src/lib.wado";
+use { println } from "core:cli";
+use { Regex, Split } from "../src/lib.wado";
 
 fn re(pattern: String) -> Regex {
     return Regex::new(pattern).unwrap();
@@ -145,22 +146,41 @@ test "a count over a body that compiles to nothing costs nothing" {
     assert re(#"(?:){4000000000}a"#).is_match("a");
 }
 
-test "replace reads a template as GetSubstitution does" {
-    let r = re(#"(\d+)-(\d+)"#);
-    assert r.replace("a 1-22 b 333-4", "$2-$1") == "a 22-1 b 333-4";
-    assert r.replace_all("a 1-22 b 333-4", "$2-$1") == "a 22-1 b 4-333";
-    assert r.replace("a 1-22 b", "[$&|$`|$'|$$|$3|$01|$10|$]") == "a [1-22|a | b|$|$3|1|10|$] b";
-    assert re(#"(?<y>\d+)"#).replace("x 7", "<$<y>|$<z>|$<y>") == "x <7||7";
-    assert re(#"(\d)"#).replace("x 7", "<$<y>>") == "x <$<y>>";
-    assert re(#"a*"#).replace_all("baaac", "-") == "-b-c-";
-    assert re(#"x"#).replace("abc", "-") == "abc";
+test "replace writes what the function returns, as it is" {
+    let r = re(#"\d+"#);
+    assert r.replace("1 22", &|caps| `${caps[0].unwrap().as_str()}!`) == "1! 22";
+    assert r.replace_all("1 22", &|caps| `${caps[0].unwrap().as_str()}!`) == "1! 22!";
+    assert r.replace_all("1 22", &|_| "$&") == "$& $&";
+    assert re(#"a*"#).replace_all("baaac", &|_| "-") == "-b-c-";
+    assert re(#"x"#).replace("abc", &|_| "-") == "abc";
 }
 
-test "replace takes a view or a function" {
-    let template: String = "[$&]";
-    assert re(#"b"#).replace_all("abcb", template.as_str_slice()) == "a[b]c[b]";
-    let shout: fn(&Captures) -> String = |caps| `${caps.get(0).unwrap().as_str()}!`;
-    assert re(#"\d+"#).replace_all("1 22", shout) == "1! 22!";
+test "the function replace calls may perform effects" {
+    let calls = Shared::new(0);
+    let numbered = re(#"b"#).replace_all("abcb", &|_| {
+        calls.value += 1;
+        println(`match ${calls.value}`);
+        return `${calls.value}`;
+    });
+    assert numbered == "a1c2";
+}
+
+test "expand reads a template as GetSubstitution does" {
+    let caps = re(#"(\d+)-(\d+)"#).captures("a 1-22 b").unwrap();
+    assert caps.expand("$2-$1") == "22-1";
+    assert caps.expand("[$&|$`|$'|$$|$3|$01|$10|$]") == "[1-22|a | b|$|$3|1|10|$]";
+    assert caps.expand("<$<y>>") == "<$<y>>";
+    let named = re(#"(?<y>\d+)"#).captures("x 7").unwrap();
+    assert named.expand("<$<y>|$<z>|$<y>") == "<7||7";
+    let template: String = "é[$&]";
+    assert named.expand(template.as_str_slice()) == "é[7]";
+}
+
+test "a match tells the text around it" {
+    let m = re(#"b+"#).find("abbc").unwrap();
+    assert m.before() == "a" && m.after() == "c";
+    let whole = re(#"x"#).find("x").unwrap();
+    assert whole.before() == "" && whole.after() == "";
 }
 
 fn show(mut split: Split) -> String {
@@ -297,7 +317,7 @@ test "each match reads its own lookarounds" {
         seen.push(`${caps[1].unwrap().as_str()}${caps[2].unwrap().as_str()}`);
     }
     assert seen == ["ab", "cd"];
-    assert re(#"(?<=\d)(?=(?:\d{3})+$)"#).replace_all("1234567", ",") == "1,234,567";
+    assert re(#"(?<=\d)(?=(?:\d{3})+$)"#).replace_all("1234567", &|_| ",") == "1,234,567";
 }
 
 test "a lookaround's body counts toward the bound on the program" {

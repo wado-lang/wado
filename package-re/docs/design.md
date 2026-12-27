@@ -154,7 +154,7 @@ builds a new one each time it is evaluated.
 
 ## The API
 
-Only the pattern syntax and the replacement template are ECMA-262's. The API does
+Only the pattern syntax and the template `expand` reads are ECMA-262's. The API does
 not follow `RegExp` or `String.prototype`, so that a design mistake there is not
 inherited:
 
@@ -170,3 +170,20 @@ inherited:
   breaks that rule, and mixes captured groups in among the pieces.
 - `splitn` keeps the rest of the text in its last piece, where the `limit` of
   `String.prototype.split` drops it.
+
+### A Replacement Is a Function
+
+`replace` and `replace_all` take a function, never a string.
+`String.prototype.replace` takes either, and reads `$&` and `$1` in the string.
+So text from a user changes meaning there, which a text hole in a pattern rules
+out here. `String::replace` in Wado inserts its text as it is, and a string that
+Re read otherwise would break that expectation.
+
+A program that wants the `$` forms asks for them by name, with
+`Captures::expand`. It also works on a match that is not being replaced.
+
+A function that parses a template once and returns the replacing function, so
+that a call reads `replace_all(text, &template("$2-$1"))`, was weighed and
+refused. It says what `&|caps| caps.expand("$2-$1")` says, in a second way. Nor
+can it parse the template fully: whether `$12` is group 12, or group 1 and a
+`2`, depends on how many groups the expression has.

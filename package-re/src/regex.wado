@@ -339,23 +339,24 @@ impl Regex {
         return CaptureMatches { matches: self.each_match(text.as_str_slice(), true) };
     }
 
-    /// `text` with its leftmost match replaced by what `replacer` writes.
-    pub fn replace<S: AsStrSlice, R: Replacer>(&self, text: S, replacer: R) -> String {
-        return self.replace_matches(text.as_str_slice(), &replacer, false);
+    /// `text` with its leftmost match replaced by what `f` returns, as it is.
+    /// `Captures::expand` fills in a template such as `$2-$1`.
+    pub fn replace<S: AsStrSlice>(&self, text: S, f: &fn(&Captures) -> String with _) -> String with _ {
+        return self.replace_matches(text.as_str_slice(), f, false);
     }
 
-    /// `text` with each match, as `captures_iter` finds them, replaced by what
-    /// `replacer` writes.
-    pub fn replace_all<S: AsStrSlice, R: Replacer>(&self, text: S, replacer: R) -> String {
-        return self.replace_matches(text.as_str_slice(), &replacer, true);
+    /// `text` with each match, as `captures_iter` finds them, replaced as
+    /// `replace` does.
+    pub fn replace_all<S: AsStrSlice>(&self, text: S, f: &fn(&Captures) -> String with _) -> String with _ {
+        return self.replace_matches(text.as_str_slice(), f, true);
     }
 
-    fn replace_matches<R: Replacer>(&self, text: StrSlice, replacer: &R, all: bool) -> String {
+    fn replace_matches(&self, text: StrSlice, f: &fn(&Captures) -> String with _, all: bool) -> String with _ {
         let mut out = "";
         let mut copied = 0;
         for let caps of self.captures_iter(text) {
             out.push_str(text.slice(copied, caps.slots[0]));
-            replacer.append(&caps, &mut out);
+            out.push_str(&f(&caps));
             copied = caps.slots[1];
             if !all {
                 break;
@@ -398,31 +399,6 @@ fn step_past(text: StrSlice, start: i32, end: i32) -> i32 {
     return end + 1;
 }
 
-/// What `replace` writes in place of each match.
-pub trait Replacer with () {
-    fn append(&self, caps: &Captures, out: &mut String);
-}
-
-/// A replacement template, read as ECMA-262's `GetSubstitution` reads one.
-impl Replacer for String {
-    fn append(&self, caps: &Captures, out: &mut String) {
-        substitute(self.as_str_slice(), caps, out);
-    }
-}
-
-impl Replacer for StrSlice {
-    fn append(&self, caps: &Captures, out: &mut String) {
-        substitute(*self, caps, out);
-    }
-}
-
-/// Inserts what the function returns, as it is.
-impl Replacer for fn(&Captures) -> String {
-    fn append(&self, caps: &Captures, out: &mut String) {
-        out.push_str(&(*self)(caps));
-    }
-}
-
 fn push_group(caps: &Captures, index: i32, out: &mut String) {
     if let Some(m) = caps.get(index) {
         out.push_str(m.as_str());
@@ -433,7 +409,7 @@ fn push_group(caps: &Captures, index: i32, out: &mut String) {
 // `$<name>`; any other `$` is itself.
 
 fn substitute(template: StrSlice, caps: &Captures, out: &mut String) {
-    let text = caps.text;
+    let whole = caps.get(0).unwrap();
     let count = caps.len() - 1;
     let mut i = 0;
     while i < template.len() {
@@ -448,13 +424,13 @@ fn substitute(template: StrSlice, caps: &Captures, out: &mut String) {
             out.push('$');
             i += 2;
         } else if next == b'&' {
-            out.push_str(text.slice(caps.slots[0], caps.slots[1]));
+            out.push_str(whole.as_str());
             i += 2;
         } else if next == b'`' {
-            out.push_str(text.slice(0, caps.slots[0]));
+            out.push_str(whole.before());
             i += 2;
         } else if next == b'\'' {
-            out.push_str(text.slice(caps.slots[1], text.len()));
+            out.push_str(whole.after());
             i += 2;
         } else if next.is_ascii_digit() {
             let one = (next - b'0') as i32;
@@ -508,6 +484,16 @@ impl Match {
     pub fn as_str(&self) -> StrSlice {
         return self.text.slice(self.start, self.end);
     }
+
+    /// The text searched, up to the match.
+    pub fn before(&self) -> StrSlice {
+        return self.text.slice(0, self.start);
+    }
+
+    /// The text searched, from the end of the match on.
+    pub fn after(&self) -> StrSlice {
+        return self.text.slice(self.end, self.text.len());
+    }
 }
 
 /// The groups of one match. Group 0 is the whole match.
@@ -544,6 +530,15 @@ impl Captures {
             }
         }
         return null;
+    }
+
+    /// `template` with each `$` form filled in, as ECMA-262's
+    /// `GetSubstitution` does: `$1` and `$<name>` are groups, `$&` the match,
+    /// `` $` `` and `$'` the text before and after it, and `$$` a `$`.
+    pub fn expand<S: AsStrSlice>(&self, template: S) -> String {
+        let mut out = "";
+        substitute(template.as_str_slice(), self, &mut out);
+        return out;
     }
 }
 

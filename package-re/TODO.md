@@ -46,7 +46,6 @@ is a gap.
   `find_at` finds the leftmost match at or after `start`.
 - **Only UTF-8 text is searched**, not a `ByteList` that may hold other bytes.
 - **No offsets in UTF-16 code units**, for a host that speaks JavaScript.
-- **A `Replacer` closure cannot perform effects.**
 - **A `contract` clause cannot search with a `Regex` it is handed.** A search
   writes to the DFAs the `Regex` holds, so the compiler rejects a clause that
   calls a method of a value holding one, as reaching state it may mutate.

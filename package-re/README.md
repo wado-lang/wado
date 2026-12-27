@@ -69,13 +69,28 @@ copies. Offsets count bytes.
   context.
 - `find_iter` and `captures_iter` find each match left to right, and skip an
   empty match where the previous one ended.
-- `replace` and `replace_all` take a `Replacer`: a `String` or `StrSlice` that
-  reads `$1`, `$<name>`, `$&`, `` $` ``, `$'` and `$$` as ECMA-262's
-  `GetSubstitution` does, or a `fn(&Captures) -> String`, whose result is
-  inserted as it is.
+- `replace` and `replace_all` call a function with the `Captures` of each match,
+  and insert what it returns as it is.
 - `split` yields one more piece than there are matches, so the pieces and the
   matches between them spell the text again. `splitn` stops at `n` pieces, the
   last holding the rest.
+
+A `Match` answers `start()`, `end()` and `as_str()`, and the text around it as
+`before()` and `after()`. `Captures::expand` fills in a template as ECMA-262's
+`GetSubstitution` does: `$1` and `$<name>` are groups, `$&` the match, `` $` ``
+and `$'` the text before and after it, and `$$` a `$`.
+
+<!-- {"source": "./tests/readme_replace_test.wado"} -->
+
+```wado
+use { re } from "wado-lang:re";
+
+test {
+    let range = re#`(\d+)-(\d+)`#;
+    assert range.replace_all("1-2 3-4", &|_| "$1") == "$1 $1";
+    assert range.replace_all("1-2 3-4", &|caps| caps.expand("$2-$1")) == "2-1 4-3";
+}
+```
 
 `validate_ecma262_syntax` accepts every pattern the `u` flag reads, including
 those Re cannot match, as JSON Schema's `regex` format asks.
