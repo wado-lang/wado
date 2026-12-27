@@ -1486,7 +1486,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     generic_name,
                     impl_type_args: vec![],
                     method_type_args: method_type_args.clone(),
-                    is_blanket: false,
                 })
             }
         } else if keyed_by_slots {
@@ -1494,7 +1493,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 generic_name: MethodName::format_local(&base_struct_name, None, method_name),
                 impl_type_args: self.apply_infer_holes_each(&impl_slot_args),
                 method_type_args: method_type_args.clone(),
-                is_blanket: false,
             })
         } else if let Some(binder) = blanket_binder {
             Some(self.blanket_monomorph_info(
@@ -1510,7 +1508,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 generic_name,
                 impl_type_args: receiver_type_args.unwrap_or_default(),
                 method_type_args: method_type_args.clone(),
-                is_blanket: false,
             })
         } else {
             None
@@ -2461,7 +2458,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             generic_name,
             impl_type_args,
             method_type_args,
-            is_blanket: true,
         }
     }
 

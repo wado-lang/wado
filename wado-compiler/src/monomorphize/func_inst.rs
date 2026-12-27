@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
+use crate::elaborator::trait_env::{BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
@@ -23,17 +23,15 @@ use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
 use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
-use super::call_instance::{
-    keyed_by_elements, named_at_trait_args, open_slots, trait_at_substitution,
-};
+use super::call_instance::{keyed_by_elements, method_at_instance, open_slots};
 use super::state::{Monomorphizer, OutrankedCall};
-use super::{Templates, Unrewritten, module_source_for_trait_impl};
+use super::{Templates, Unrewritten};
 use crate::name::FqTraitName;
 use crate::synthesis::common::bare_cast;
 use crate::synthesis::template::{
-    answering_block_module, blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind,
-    method_template_at, ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance,
-    trait_call_template, written_impl_at, written_newtype_link,
+    blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind, method_template_at,
+    ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance, trait_call_template,
+    written_impl_at, written_newtype_link,
 };
 use crate::tir;
 use crate::token::Span;
@@ -107,25 +105,6 @@ pub(super) struct InstanceIdentity {
     method_info: Option<LocalMethodName>,
 }
 
-/// The post-substitution values `resolve_method_call_substitution` computes
-/// before it branches on the receiver kind, handed to the per-kind resolver.
-struct SubstitutedCall {
-    /// The post-substitution method info (concrete receiver name).
-    info: LocalMethodName,
-    /// Its mangled name.
-    mangled: String,
-    /// The pre-substitution mangled name, still the blanket-template key for a
-    /// bare-`T` blanket dispatch.
-    original_name: String,
-    /// Substituted impl type args, in param-index order.
-    type_args: Vec<TypeId>,
-    /// Substituted method-level type args, in declaration order. Non-empty for
-    /// a method carrying type params of its own (`serialize<S: Serializer>`).
-    method_type_args: Vec<TypeId>,
-    /// The call's current module source, used as the fallback home.
-    module_source: ModuleSource,
-}
-
 /// The method type arguments `func` recorded, already in the instance's frame
 /// (`substitute_types_in_expr` substitutes them before any arm reads them).
 fn recorded_method_type_args(func: &FunctionRef) -> Vec<TypeId> {
@@ -133,22 +112,6 @@ fn recorded_method_type_args(func: &FunctionRef) -> Vec<TypeId> {
         .iter()
         .flat_map(|m| m.method_type_args.iter().copied())
         .collect()
-}
-
-/// The mangled name of the template `blanket` provides for `method`: a
-/// blanket's body is keyed by its receiver *parameter*, never by the type that
-/// dispatches to it.
-fn blanket_template_name(
-    blanket: &BlanketImpl,
-    method: &LocalMethodName,
-    type_table: &TypeTable,
-) -> String {
-    LocalMethodName::new(
-        blanket.receiver_binder(type_table.defs()),
-        method.trait_name.clone(),
-        method.method_name.clone(),
-    )
-    .to_mangled_name()
 }
 
 /// The call `method` of `trait_name` names through the universal `&T`
@@ -684,37 +647,6 @@ impl Monomorphizer {
         .visit_block(body);
     }
 
-    /// The template a call of `info` on the concrete `receiver` instantiates: a
-    /// written block or blanket, else the derived body beside the receiver's head.
-    pub(super) fn dispatch_template(
-        &self,
-        info: &LocalMethodName,
-        receiver: TypeId,
-        home: &ModuleSource,
-        type_table: &TypeTable,
-    ) -> Option<TemplateId> {
-        method_template_at(&self.functions.trait_env, info, receiver, type_table).or_else(|| {
-            info.trait_decl()?;
-            let module = info.fq_base_struct_name().module().unwrap_or(home).clone();
-            Some(TemplateId::derived(module, info))
-        })
-    }
-
-    /// [`Self::dispatch_template`], or `blanket`'s method where one serves the call.
-    fn served_template(
-        &self,
-        blanket: Option<&BlanketImpl>,
-        info: &LocalMethodName,
-        receiver: TypeId,
-        home: &ModuleSource,
-        type_table: &TypeTable,
-    ) -> Option<TemplateId> {
-        match blanket {
-            Some(b) => self.functions.trait_env.call_template(b.def, info),
-            None => self.dispatch_template(info, receiver, home, type_table),
-        }
-    }
-
     /// The template a static call on a generic block's head reaches at
     /// `head_args`: a block written for that instantiation wins over `written`.
     fn static_template_at(
@@ -722,6 +654,7 @@ impl Monomorphizer {
         written: Option<TemplateId>,
         info: &LocalMethodName,
         head_args: &[TypeId],
+        using: &ModuleSource,
         type_table: &mut TypeTable,
     ) -> Option<TemplateId> {
         let Some(block) = written.as_ref().and_then(TemplateId::block) else {
@@ -730,7 +663,7 @@ impl Monomorphizer {
         type_table
             .impl_target_at(block, head_args)
             .and_then(|receiver| {
-                method_template_at(&self.functions.trait_env, info, receiver, type_table)
+                method_template_at(&self.functions.trait_env, info, receiver, using, type_table)
             })
             .or(written)
     }
@@ -783,8 +716,14 @@ impl Monomorphizer {
         method_type_args: Vec<TypeId>,
         type_table: &mut TypeTable,
     ) {
-        let template =
-            self.static_template_at(call.template.take(), &info, &impl_type_args, type_table);
+        let written = call.template.take();
+        let template = self.static_template_at(
+            written,
+            &info,
+            &impl_type_args,
+            &call.module_source,
+            type_table,
+        );
         let module_source = template
             .as_ref()
             .map_or(call.module_source.clone(), |t| t.home(type_table.defs()));
@@ -796,10 +735,62 @@ impl Monomorphizer {
                 generic_name: mem::take(&mut call.name),
                 impl_type_args,
                 method_type_args,
-                is_blanket: false,
             }),
             method_info: Some(info),
         };
+    }
+
+    /// Point `call`, a trait method call through a bound, at the body `template`
+    /// that answers `info` on the concrete `receiver`.
+    fn point_at_answer(
+        &self,
+        call: &mut FunctionRef,
+        info: LocalMethodName,
+        template: TemplateId,
+        receiver: TypeId,
+        method_type_args: Vec<TypeId>,
+        type_table: &mut TypeTable,
+    ) {
+        // A body that is no template is emitted as written, and called by name.
+        let monomorph_info = self.functions.templates.get(&template).map(|_| {
+            let impl_type_args =
+                self.block_args_at(&template, receiver, &info.trait_type_args, type_table);
+            MonomorphInfo {
+                generic_name: mem::take(&mut call.name),
+                impl_type_args,
+                method_type_args,
+            }
+        });
+        *call = FunctionRef {
+            module_source: template.home(type_table.defs()),
+            name: info.to_mangled_name(),
+            template: Some(template),
+            monomorph_info,
+            method_info: Some(info),
+        };
+    }
+
+    /// The arguments of `template`'s block, or of the head its body is derived
+    /// for, at `receiver`, whose bound names the trait at `trait_args`.
+    fn block_args_at(
+        &self,
+        template: &TemplateId,
+        receiver: TypeId,
+        trait_args: &[TypeId],
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeId> {
+        let trait_env = &self.functions.trait_env;
+        let blanket = template
+            .block()
+            .and_then(|block| trait_env.blanket_of_block(block))
+            .filter(|blanket| blanket.receiver == BlanketReceiver::Value);
+        if let Some(blanket) = blanket {
+            return blanket_impl_args(trait_env, blanket, receiver, trait_args, type_table)
+                .unwrap_or_else(|| vec![receiver]);
+        }
+        self.trait_bound_slots(template, receiver, trait_args, type_table)
+            .or_else(|| type_table.generic_type_args(receiver))
+            .unwrap_or_default()
     }
 
     /// The concrete type a `T^Trait::method` receiver dispatches on: what
@@ -898,24 +889,6 @@ impl Monomorphizer {
             return tid;
         }
         base
-    }
-
-    /// Where the impl serving `tid` lives. A newtype that wrote its own homes
-    /// it in its own module; only an inherited impl lives with the base, which
-    /// is the convention [`module_source_for_trait_impl`] peels to.
-    fn impl_module_of_receiver(
-        &self,
-        type_table: &TypeTable,
-        tid: TypeId,
-        info: &LocalMethodName,
-    ) -> Option<ModuleSource> {
-        let link = info.trait_name.as_ref().and_then(|trait_name| {
-            written_newtype_link(&self.functions.trait_env, trait_name, tid, type_table)
-        });
-        match link {
-            Some(link) => type_table.nominal_head(link).map(|(_, m)| m),
-            None => module_source_for_trait_impl(type_table, tid),
-        }
     }
 
     /// Whether an operator on `id` lowers to a scalar instruction rather than
@@ -1068,48 +1041,9 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<TirFunction> {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
-        let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
-            panic!(
-                "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
-                key.impl_type_args
-            )
-        });
-
-        // Mangle through `mangle_type_arg_for_generic` so the definition-side
-        // struct name matches what call-site rewrites produce. With
-        // `mangle_type_name` the definition said `Node<String>` and the call
-        // site `Node<core:prelude/string.wado/String>`; the inliner then lost
-        // the self-call link and `-O3` recursed into a stack overflow.
-        let method_info = generic.method_info.as_ref().map(|info| {
-            let impl_type_arg_names: Vec<FqTypeName> = key
-                .impl_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            let method_type_arg_names: Vec<FqTypeName> = key
-                .method_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            // A blanket impl's receiver IS one of its type params (e.g.
-            // "I"): substitute the concrete name instead of appending args.
-            let is_blanket = info
-                .receiver()
-                .is_declared_binder_of(generic.impl_type_params.iter().map(|p| p.name.as_str()));
-            if let Some(named) = named_at_trait_args(generic, &key.impl_type_args, type_table) {
-                LocalMethodName {
-                    method_type_args: method_type_arg_names,
-                    ..named
-                }
-            } else {
-                let info = trait_at_substitution(generic, info, &substitution, type_table);
-                if is_blanket && !impl_type_arg_names.is_empty() {
-                    info.at_owner(&impl_type_arg_names[0])
-                } else {
-                    info.with_type_args(&impl_type_arg_names, &method_type_arg_names)
-                }
-            }
-        });
+        let substitution = instance_substitution(generic, key, type_table)
+            .expect("an instance binds each of its impl's parameters");
+        let method_info = method_at_instance(generic, key, &substitution, type_table);
         let identity = InstanceIdentity {
             name: mangled_name,
             module_source: key.module_source.clone(),
@@ -1117,7 +1051,6 @@ impl Monomorphizer {
                 generic_name: generic.name.clone(),
                 impl_type_args: key.impl_type_args.clone(),
                 method_type_args: key.method_type_args.clone(),
-                is_blanket: false,
             }),
             method_info,
         };
@@ -1595,10 +1528,6 @@ impl Monomorphizer {
                         }
                     } else {
                         // Apply the callee's own substituted type args.
-                        // Type args feeding into MethodInfo names use the
-                        // qualified mangle so call sites match the
-                        // function-definition naming produced by the
-                        // `method_instantiation_name*` helpers.
                         let impl_names: Vec<FqTypeName> = sub_impl_type_args
                             .iter()
                             .map(|&tid| type_table.fq_type_name(tid))
@@ -1651,164 +1580,22 @@ impl Monomorphizer {
                         if receiver_is_concrete {
                             let concrete_type_id = receiver_tid
                                 .expect("receiver_is_concrete implies a resolved receiver");
-                            let receiver_module = self.impl_module_of_receiver(
-                                type_table,
-                                concrete_type_id,
-                                &new_info,
-                            );
-                            // Consult `concrete_impl_module_for` only: letting a
-                            // generic `impl<T> Trait for Foo<T>` in would route
-                            // `&List<i32>^Inspect` to List's impl instead of the
-                            // ref blanket's, dropping the leading `&` at codegen.
-                            // A generic impl lives in the receiver's own module.
-                            let generic_or_concrete =
-                                self.functions.generic_or_concrete_impl_module(
-                                    &new_info,
-                                    receiver_module.as_ref(),
-                                    concrete_type_id,
-                                    type_table,
-                                );
-                            let blanket = if generic_or_concrete.is_none() {
-                                new_info.trait_name.as_ref().and_then(|tn| {
-                                    ranked_value_blanket(
-                                        &self.functions.trait_env,
-                                        tn,
-                                        concrete_type_id,
-                                        type_table,
-                                    )
-                                    .cloned()
-                                })
-                            } else {
-                                None
-                            };
-                            let blanket_module = blanket.as_ref().map(|b| b.module.clone());
-                            let concrete_impl_module = self
-                                .functions
-                                .impl_module(&new_info, receiver_module.as_ref());
-                            // The block the order selects names its own
-                            // module, a block on a reference (`impl<T> Tr for
-                            // &Holder<T>`) included, which no receiver indexes.
-                            let concrete_module = new_info
-                                .trait_name
-                                .as_ref()
-                                .and_then(|tn| {
-                                    answering_block_module(
-                                        &self.functions.trait_env,
-                                        tn,
-                                        concrete_type_id,
-                                        type_table,
-                                    )
-                                })
-                                .or(concrete_impl_module)
-                                .or(blanket_module)
-                                .or(receiver_module);
-                            let method_type_arg_tids = sub_method_type_args;
-                            // Generics have a defined home module by construction:
-                            // either the trait-impl block's module, or — for
-                            // auto-derived impls — the receiver type's module
-                            // (`module_source_for_trait_impl`). Crash here rather
-                            // than fall back to the call-site module; a failure
-                            // means a missing prelude definition or an unhandled
-                            // `ResolvedType` arm in `module_source_for_trait_impl`.
-                            let resolved_module = concrete_module.unwrap_or_else(|| {
-                                panic!(
-                                    "no home module for generic dispatch `{}` \
-                                         (concrete type id {:?}); add the missing impl \
-                                         to the prelude, or extend \
-                                         `module_source_for_trait_impl` for the receiver's \
-                                         `ResolvedType` arm",
-                                    new_info.to_mangled_name(),
-                                    concrete_type_id,
-                                )
-                            });
-                            let template = self.served_template(
-                                blanket.as_ref(),
+                            let template = trait_call_template(
+                                &self.functions.trait_env,
                                 &new_info,
                                 concrete_type_id,
-                                &resolved_module,
+                                &call_func.module_source,
                                 type_table,
-                            );
-                            let impl_type_arg_tids = type_table.generic_type_args(concrete_type_id);
-                            // A generic-instance receiver
-                            // (`List<i32>^Default::default`) must queue its impl
-                            // instantiation even with no method type args of its
-                            // own — they are impl-level. So must an empty tuple,
-                            // whose list of them is empty. A non-generic receiver
-                            // (`i32^Default::default`) is a direct function,
-                            // unless it dispatches through a blanket impl (see
-                            // below).
-                            let blanket_generic_name = blanket
-                                .as_ref()
-                                .map(|b| blanket_template_name(b, &new_info, type_table));
-                            // The receiver, then whatever the blanket's bounds
-                            // project off it. Keying by the receiver alone left
-                            // a blanket reached from inside another instance's
-                            // body — every link past the first of a newtype
-                            // chain — with its other parameters unbound.
-                            let blanket_impl_args = blanket.as_ref().and_then(|b| {
-                                blanket_impl_args(
-                                    &self.functions.trait_env,
-                                    b,
-                                    concrete_type_id,
-                                    &new_info.trait_type_args,
-                                    type_table,
-                                )
-                            });
-                            let new_monomorph = if let Some(generic_name) = blanket_generic_name {
-                                Some(MonomorphInfo {
-                                    generic_name,
-                                    impl_type_args: blanket_impl_args
-                                        .unwrap_or_else(|| vec![concrete_type_id]),
-                                    method_type_args: method_type_arg_tids,
-                                    is_blanket: true,
-                                })
-                            } else if method_type_arg_tids.is_empty()
-                                && impl_type_arg_tids.is_none()
-                            {
-                                None
-                            } else {
-                                let base_info = LocalMethodName::new(
-                                    new_info.fq_base_struct_name(),
-                                    new_info.trait_name.clone(),
-                                    new_info.method_name.clone(),
-                                );
-                                let generic_name = base_info.to_mangled_name();
-                                Some(MonomorphInfo {
-                                    generic_name,
-                                    impl_type_args: impl_type_arg_tids.unwrap_or_default(),
-                                    method_type_args: method_type_arg_tids,
-                                    is_blanket: false,
-                                })
-                            };
-                            let resolved_module = template
-                                .as_ref()
-                                .map_or(resolved_module, |t| t.home(type_table.defs()));
-                            let trait_slots = template.as_ref().and_then(|template| {
-                                self.trait_bound_slots(
-                                    template,
-                                    concrete_type_id,
-                                    &new_info.trait_type_args,
-                                    type_table,
-                                )
-                            });
-                            let new_monomorph = match trait_slots {
-                                Some(impl_type_args) => Some(MonomorphInfo {
-                                    generic_name: old_func_name,
-                                    impl_type_args,
-                                    method_type_args: new_monomorph
-                                        .map(|m| m.method_type_args)
-                                        .unwrap_or_default(),
-                                    is_blanket: false,
-                                }),
-                                None => new_monomorph,
-                            };
-                            **call_func = FunctionRef {
-                                module_source: resolved_module,
-                                name: new_func_name,
+                            )
+                            .expect("a bound's method on a concrete receiver has a body");
+                            self.point_at_answer(
+                                call_func,
+                                new_info,
                                 template,
-                                monomorph_info: new_monomorph,
-                                method_info: Some(new_info),
-                            };
+                                concrete_type_id,
+                                sub_method_type_args,
+                                type_table,
+                            );
                         }
                     } else if new_func_name != old_func_name {
                         self.rename_to_instance(
@@ -2765,16 +2552,9 @@ impl Monomorphizer {
         let needs_struct_type_args =
             has_explicit_type_params || info.is_type_param_receiver || receiver_is_generic;
 
-        let old_func_name = method_func.name.clone();
-        let module_source = method_func.module_source.clone();
-
         // Build type args from substitution
         let mut sorted_entries: Vec<_> = substitution.iter().collect();
         sorted_entries.sort_by_key(|(idx, _)| **idx);
-        let type_names: Vec<String> = sorted_entries
-            .iter()
-            .map(|(_, tid)| type_table.mangle_type_name(**tid))
-            .collect();
         let type_args: Vec<TypeId> = sorted_entries.iter().map(|(_, tid)| **tid).collect();
 
         let sub_method_type_args = recorded_method_type_args(method_func);
@@ -2784,7 +2564,7 @@ impl Monomorphizer {
         // name directly instead of adding type args.
         let mut new_info = if let Some(ref_impl) = ref_impl {
             ref_impl
-        } else if info.is_type_param_receiver && !type_names.is_empty() {
+        } else if info.is_type_param_receiver && !type_args.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
             let inner = type_table.peel_spelled_refs(receiver_type_id);
             // The link of the receiver's chain the order selects names the
@@ -2832,9 +2612,33 @@ impl Monomorphizer {
                 .collect();
         }
         new_info.trait_type_args = self.trait_args_at_instance(&info, substitution, type_table);
-        let new_func_name = new_info.to_mangled_name();
 
-        if new_func_name == old_func_name {
+        if info.is_type_param_receiver {
+            let receiver = type_table.peel_spelled_refs(receiver_type_id);
+            let template = ref_impl_template.or_else(|| {
+                trait_call_template(
+                    &self.functions.trait_env,
+                    &new_info,
+                    receiver,
+                    &method_func.module_source,
+                    type_table,
+                )
+            });
+            if let Some(template) = template {
+                self.point_at_answer(
+                    method_func,
+                    new_info,
+                    template,
+                    receiver,
+                    sub_method_type_args,
+                    type_table,
+                );
+            }
+            return;
+        }
+
+        let new_func_name = new_info.to_mangled_name();
+        if new_func_name == method_func.name {
             // A slot the trait reference sets shows in no name, only in the
             // arguments the call recorded.
             if let Some(mi) = &mut method_func.monomorph_info {
@@ -2844,26 +2648,13 @@ impl Monomorphizer {
             }
             return;
         }
-
-        let call = SubstitutedCall {
-            info: new_info,
-            mangled: new_func_name,
-            original_name: old_func_name,
+        self.resolve_generic_dispatch(
+            method_func,
+            receiver_type_id,
+            new_info,
             type_args,
-            method_type_args: sub_method_type_args,
-            module_source,
-        };
-        if info.is_type_param_receiver {
-            self.resolve_type_param_dispatch(
-                method_func,
-                receiver_type_id,
-                ref_impl_template,
-                type_table,
-                call,
-            );
-        } else {
-            self.resolve_generic_dispatch(method_func, receiver_type_id, type_table, call);
-        }
+            type_table,
+        );
     }
 
     /// The trait arguments `info`'s call names, at this instance.
@@ -2948,226 +2739,50 @@ impl Monomorphizer {
             .is_some_and(|blanket| blanket_is_reflect_keyed(blanket, type_table))
     }
 
-    /// Route a type-param receiver (`T^Trait::method`, resolved to a concrete
-    /// type) to its impl: a concrete/generic per-type impl in the receiver's
-    /// module, or — when the type has none — a blanket impl in the blanket's
-    /// module. Only claims the blanket if the receiver satisfies its param
-    /// bound, and keys the `ReflectStruct` struct blanket by `[T, Fields]`.
-    /// `ref_impl` is the template of an impl written on the reference the
-    /// receiver binds, which answers ahead of any lookup on the receiver.
-    fn resolve_type_param_dispatch(
-        &self,
-        method_func: &mut FunctionRef,
-        receiver_type_id: TypeId,
-        ref_impl: Option<TemplateId>,
-        type_table: &mut TypeTable,
-        call: SubstitutedCall,
-    ) {
-        let SubstitutedCall {
-            info: new_info,
-            mangled: new_func_name,
-            original_name: old_func_name,
-            type_args,
-            method_type_args,
-            module_source,
-        } = call;
-        let receiver_module = {
-            let inner = type_table.peel_spelled_refs(receiver_type_id);
-            self.impl_module_of_receiver(type_table, inner, &new_info)
-        };
-        // Consult `concrete_impl_module_for` only: a broader `impl_module_for`
-        // would route `&List<i32>^Inspect` to List's generic impl instead of the
-        // ref blanket's, dropping the leading `&` at codegen. With no concrete
-        // impl, a generic one lives in the receiver type's own module — how
-        // newtype inheritance reuses it — and only a blanket in `blanket_impls`.
-        let generic_or_concrete = self.functions.generic_or_concrete_impl_module(
-            &new_info,
-            receiver_module.as_ref(),
-            receiver_type_id,
-            type_table,
-        );
-        // Module and receiver param must be read off this same blanket: the
-        // call-site type-param head matches only a direct `T::method` call.
-        let blanket = if ref_impl.is_none() && generic_or_concrete.is_none() {
-            let recv_inner = type_table.peel_spelled_refs(receiver_type_id);
-            new_info.trait_name.as_ref().and_then(|tn| {
-                ranked_value_blanket(&self.functions.trait_env, tn, recv_inner, type_table).cloned()
-            })
-        } else {
-            None
-        };
-        let blanket_module = blanket.as_ref().map(|b| b.module.clone());
-        let template = ref_impl.or_else(|| {
-            self.served_template(
-                blanket.as_ref(),
-                &new_info,
-                type_table.peel_spelled_refs(receiver_type_id),
-                receiver_module.as_ref().unwrap_or(&module_source),
-                type_table,
-            )
-        });
-        let concrete_module = template
-            .as_ref()
-            .map(|template| template.home(type_table.defs()))
-            .or(receiver_module);
-
-        let receiver_has_type_args = {
-            let inner = type_table.peel_spelled_refs(receiver_type_id);
-            // Peel newtypes: `type FieldValue = List<u8>` inherits
-            // List's generic-impl dispatch, so the call must not be
-            // marked blanket even though FieldValue itself has no impl.
-            let resolved = type_table.representation_head(inner);
-            matches!(
-                type_table.get(resolved),
-                ResolvedType::Struct {
-                    def: StructDef::Decl(_),
-                    type_args: elems,
-                } | ResolvedType::Variant { type_args: elems, .. }
-                    | ResolvedType::Tuple(elems) if !elems.is_empty()
-            ) || matches!(type_table.get(resolved), ResolvedType::BuiltinArray(_))
-        };
-        // A generic-instance receiver normally reaches a generic impl on its
-        // own type, which the receiver scan instantiates. Reaching a blanket
-        // instead means the type has no impl of its own, so nothing else queues
-        // that instance.
-        let served_by_receiver_scan = receiver_has_type_args && blanket_module.is_none();
-        let trait_slots = template.as_ref().and_then(|template| {
-            self.trait_bound_slots(
-                template,
-                type_table.peel_spelled_refs(receiver_type_id),
-                &new_info.trait_type_args,
-                type_table,
-            )
-        });
-        let monomorph_info = if let Some(impl_type_args) = trait_slots {
-            Some(MonomorphInfo {
-                generic_name: old_func_name,
-                impl_type_args,
-                method_type_args,
-                is_blanket: false,
-            })
-        } else if self.functions.has_impl(&new_info) || served_by_receiver_scan {
-            None
-        } else {
-            // Blanket impl: an associated-type projection (`S::SeqSerializer^…`)
-            // keeps `new_func_name`; every other blanket is keyed by its own
-            // receiver param.
-            let recv_inner = type_table.peel_spelled_refs(receiver_type_id);
-            // A blanket `impl<T: Bound<Assoc = P>, P> Trait for T` is keyed by
-            // `[T, T::Assoc, …]`, so its instance name matches the template's
-            // arity. A plain one-arg blanket (`impl<I: Iterator> IntoIterator
-            // for I`) projects nothing and stays keyed by the call-site args.
-            let projected = blanket.as_ref().and_then(|b| {
-                blanket_impl_args(
-                    &self.functions.trait_env,
-                    b,
-                    recv_inner,
-                    &new_info.trait_type_args,
-                    type_table,
-                )
-            });
-            let has_projected = projected.as_ref().is_some_and(|args| args.len() > 1);
-            let blanket_name = if let Some(b) = blanket.as_ref() {
-                blanket_template_name(b, &new_info, type_table)
-            } else {
-                old_func_name
-            };
-            let blanket_impl_args = match projected {
-                Some(args) if has_projected => args,
-                // A value blanket is keyed by the receiver it serves. The
-                // enclosing function's arguments name that only where the
-                // receiver is its first parameter, never for `X::Item`.
-                _ if blanket.is_some() => vec![recv_inner],
-                _ => type_args,
-            };
-            Some(MonomorphInfo {
-                generic_name: blanket_name,
-                impl_type_args: blanket_impl_args,
-                // A pack-bound blanket's template is shared across every
-                // (subject, method arg) pair, so its instance needs both. A
-                // per-type impl already carries its method args in the mangled
-                // name; keying on them too mints a second instance under it.
-                method_type_args: if has_projected {
-                    method_type_args
-                } else {
-                    Vec::new()
-                },
-                is_blanket: true,
-            })
-        };
-        let home = concrete_module.unwrap_or_else(|| module_source.clone());
-        *method_func = FunctionRef {
-            module_source: home,
-            name: new_func_name,
-            template,
-            monomorph_info,
-            method_info: Some(new_info),
-        };
-    }
-
     /// Normal monomorphization for a concrete/generic receiver (`List<T>::len` →
-    /// `List<i32>::len`): keep any existing blanket `monomorph_info`, and
-    /// re-resolve the body's home module through `TraitEnv` for the
-    /// post-substitution name.
+    /// `List<i32>::len`): the arguments the call records stand while the block
+    /// it was checked against still answers. `type_args` are the enclosing
+    /// substitution's.
     fn resolve_generic_dispatch(
         &self,
         method_func: &mut FunctionRef,
         receiver_type_id: TypeId,
-        type_table: &mut TypeTable,
-        call: SubstitutedCall,
+        info: LocalMethodName,
+        type_args: Vec<TypeId>,
+        type_table: &TypeTable,
     ) {
-        let SubstitutedCall {
-            info: new_info,
-            mangled: new_func_name,
-            original_name: old_func_name,
-            type_args,
-            method_type_args: _,
-            module_source,
-        } = call;
-        let (existing_generic_name, existing_impl_ta, existing_method_ta, existing_is_blanket) =
-            match method_func {
-                FunctionRef {
-                    monomorph_info: Some(mi),
-                    ..
-                } => (
-                    Some(mi.generic_name.clone()),
-                    Some(mi.impl_type_args.clone()),
-                    Some(mi.method_type_args.clone()),
-                    mi.is_blanket,
-                ),
-                _ => (None, None, None, false),
-            };
         // The body was checked against a block reaching every instance its
         // parameters stood for; at this one a block written for it alone wins.
         let written = method_func.template.take();
-        let template = self
-            .dispatch_template(&new_info, receiver_type_id, &module_source, type_table)
-            .or_else(|| written.clone());
-        let same_block = template == written;
-        let existing_is_blanket = existing_is_blanket && same_block;
+        let template = method_template_at(
+            &self.functions.trait_env,
+            &info,
+            receiver_type_id,
+            &method_func.module_source,
+            type_table,
+        )
+        .or_else(|| written.clone());
         // The call's own impl args name its block's parameters; the enclosing
         // substitution names them only where the call has none of its own.
-        let final_impl_ta = match existing_impl_ta {
-            Some(args) if same_block => args,
-            _ => type_args,
+        let monomorph_info = match method_func.monomorph_info.take() {
+            Some(recorded) if template == written => recorded,
+            Some(recorded) => MonomorphInfo {
+                impl_type_args: type_args,
+                ..recorded
+            },
+            None => MonomorphInfo {
+                generic_name: mem::take(&mut method_func.name),
+                impl_type_args: type_args,
+                method_type_args: Vec::new(),
+            },
         };
-        let final_method_ta = existing_method_ta.unwrap_or_default();
-        let monomorph_info = Some(MonomorphInfo {
-            generic_name: existing_generic_name.unwrap_or(old_func_name),
-            impl_type_args: final_impl_ta,
-            method_type_args: final_method_ta,
-            is_blanket: existing_is_blanket,
-        });
-        let resolved_module = template
-            .as_ref()
-            .map_or(module_source, |template| template.home(type_table.defs()));
-        *method_func = FunctionRef {
-            module_source: resolved_module,
-            name: new_func_name,
-            template,
-            monomorph_info,
-            method_info: Some(new_info),
-        };
+        if let Some(template) = &template {
+            method_func.module_source = template.home(type_table.defs());
+        }
+        method_func.name = info.to_mangled_name();
+        method_func.template = template;
+        method_func.monomorph_info = Some(monomorph_info);
+        method_func.method_info = Some(info);
     }
 
     /// Expand a `VariadicForOf` TIR node into concrete unrolled blocks.
@@ -3717,26 +3332,21 @@ fn try_lower_comparison(
     type_table: &mut TypeTable,
 ) -> Option<TirExprKind> {
     let operand_type = type_table.get(left.type_id);
-    let (impl_type_args, type_module_source): (Vec<FqTypeName>, Option<ModuleSource>) =
-        match operand_type {
-            ResolvedType::Struct { .. } => (
-                vec![],
-                type_table.nominal_head(left.type_id).map(|(_, m)| m),
-            ),
-            // Tuple Eq/Ord are provided by variadic impls in core:prelude/tuple.wado
-            // and already lowered to method calls by the elaborator.
-            ResolvedType::Tuple(_) => return None,
-            ResolvedType::Variant { def, type_args } => {
-                // Must match the struct-name form
-                // `method_instantiation_name_inner` writes into `MethodInfo`.
-                let args: Vec<FqTypeName> = type_args
-                    .iter()
-                    .map(|&t| type_table.fq_type_name(t))
-                    .collect();
-                (args, Some(type_table.def_module(*def).clone()))
-            }
-            _ => return None,
-        };
+    let impl_type_args: Vec<FqTypeName> = match operand_type {
+        ResolvedType::Struct { .. } => vec![],
+        // Tuple Eq/Ord are provided by variadic impls in core:prelude/tuple.wado
+        // and already lowered to method calls by the elaborator.
+        ResolvedType::Tuple(_) => return None,
+        // The form `method_at_instance` names the instance in.
+        ResolvedType::Variant { type_args, .. } => type_args
+            .iter()
+            .map(|&t| type_table.fq_type_name(t))
+            .collect(),
+        _ => return None,
+    };
+    let operand_module = type_table
+        .impl_home(left.type_id)
+        .expect("a struct or a variant is declared in a module");
     let base_struct_name = type_table.fq_base_type_name(left.type_id);
     let eq_trait = type_table.compiler_trait_fq(CompilerItem::Eq);
     let ord_trait = type_table.compiler_trait_fq(CompilerItem::Ord);
@@ -3753,38 +3363,21 @@ fn try_lower_comparison(
         )
     };
 
-    let resolve_module = |info: &LocalMethodName, type_mod: Option<ModuleSource>| -> ModuleSource {
-        // A generic impl's instance lives in the receiver's module, which
-        // `try_lower_comparison` has already required the operand to have.
-        trait_env
-            .concrete_impl_module_of(info, type_mod.as_ref())
-            .cloned()
-            .or(type_mod)
-            .unwrap_or_else(|| {
-                panic!(
-                    "comparison-lowering `resolve_module`: operand type \
-                     for `{}` has no defining module — `try_lower_comparison` \
-                     should have returned None before reaching this point",
-                    info.to_mangled_name()
-                )
-            })
-    };
-
     // `left.method(&right)` for the trait method `name` of `trait_fq`.
     let operator_call = |trait_fq, name: &str, tt: &mut TypeTable| -> TirExprKind {
         let receiver = make_ref(left, tt);
         let arg_ref = make_ref(right, tt);
         let method_info = LocalMethodName::new(base_struct_name, Some(trait_fq), name.to_string())
             .with_struct_type_args(&impl_type_args);
-        let method_module = resolve_module(&method_info, type_module_source);
         let template =
-            trait_call_template(trait_env, &method_info, left.type_id, &method_module, tt);
+            trait_call_template(trait_env, &method_info, left.type_id, &operand_module, tt)
+                .expect("an operand past monomorphization awaits no substitution");
         TirExprKind::method_call(
             receiver,
             FunctionRef {
-                module_source: method_module,
+                module_source: template.home(tt.defs()),
                 name: method_info.to_mangled_name(),
-                template,
+                template: Some(template),
                 monomorph_info: None,
                 method_info: Some(method_info),
             },

@@ -323,33 +323,6 @@ impl Receiver {
         )
     }
 
-    /// Whether this receiver is one of the binders `names` declares — how a
-    /// blanket's receiver is recognized. By spelling, since a declaration list
-    /// has no owning block to compare.
-    #[must_use]
-    pub fn is_declared_binder_of<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> bool {
-        self.binder_spelling()
-            .is_some_and(|spelling| names.into_iter().any(|n| n == spelling))
-    }
-
-    /// The binder's written spelling, `None` for every other receiver.
-    fn binder_spelling(&self) -> Option<&str> {
-        match self {
-            Receiver::Type(fq) => match fq.head() {
-                TypeHead::Binder { name, .. } => Some(name),
-                TypeHead::Declared(_)
-                | TypeHead::Shape { .. }
-                | TypeHead::Builtin(_)
-                | TypeHead::Unresolved(_)
-                | TypeHead::Infer { .. }
-                | TypeHead::Projection { .. }
-                | TypeHead::Tuple
-                | TypeHead::Function { .. } => None,
-            },
-            Receiver::Ref(_) | Receiver::RefTo(..) => None,
-        }
-    }
-
     /// Whether this receiver is a template's own type-parameter binder.
     ///
     /// A binder names no declaration, so it has no spelling in the declaration

@@ -343,7 +343,6 @@ fn literal_callee_ref(callee: &LiteralCallee) -> tir::FunctionRef {
             generic_name: MethodName::format_local(&callee.target_base_name, None, callee.method),
             impl_type_args: callee.type_arg_ids.clone(),
             method_type_args: vec![],
-            is_blanket: false,
         }),
         method_info: Some(method_info),
     }
@@ -7029,7 +7028,6 @@ impl<'a> Reify<'a> {
             generic_name: generic.to_mangled_name(),
             impl_type_args: facts.impl_type_args,
             method_type_args: vec![],
-            is_blanket: false,
         });
 
         TirExpr::new(

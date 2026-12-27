@@ -3490,7 +3490,6 @@ fn convert_monomorph_info(info: &MonomorphInfo) -> nir::MonomorphInfo {
         generic_name: info.generic_name.clone(),
         impl_type_args: info.impl_type_args.clone(),
         method_type_args: info.method_type_args.clone(),
-        is_blanket: info.is_blanket,
     }
 }
 

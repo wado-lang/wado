@@ -835,7 +835,6 @@ pub fn generic_static_call(
             generic_name: mangled_name.clone(),
             impl_type_args: type_args,
             method_type_args: vec![],
-            is_blanket: false,
         })
     };
     TirExpr::new(
@@ -911,7 +910,6 @@ pub fn generic_method_call_monomorphized(
                     generic_name: mangled_name,
                     impl_type_args,
                     method_type_args: vec![],
-                    is_blanket: false,
                 }),
                 method_info: Some(info),
             },

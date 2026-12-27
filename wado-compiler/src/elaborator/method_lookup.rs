@@ -4104,7 +4104,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     generic_name: name.clone(),
                     impl_type_args,
                     method_type_args: vec![],
-                    is_blanket: false,
                 }),
             name,
             method_info: Some(LocalMethodName::new(

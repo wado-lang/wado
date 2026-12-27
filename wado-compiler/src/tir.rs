@@ -2786,8 +2786,6 @@ pub struct MonomorphInfo {
     pub impl_type_args: Vec<TypeId>,
     /// Method-level type arguments (from the method's own generics, e.g. `[String]` for `.transform::<String>()`)
     pub method_type_args: Vec<TypeId>,
-    /// Whether this originates from a blanket impl (e.g., `impl<I: Iterator> IntoIterator for I`)
-    pub is_blanket: bool,
 }
 
 /// A generic function template's identity: what a call selected, and what the

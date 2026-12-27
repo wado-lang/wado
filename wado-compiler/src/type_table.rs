@@ -317,25 +317,15 @@ impl TypeTable {
     /// The primitive a `flags` type lowers to, whose methods it inherits.
     pub const FLAGS_BASE_NAME: &'static str = "u32";
 
-    /// The `(base name, struct type args)` a generic container (an instance of a
-    /// generic declaration or the raw GC array `Array<T>`, whose methods live in
-    /// `impl Array<T>`)
-    /// dispatches under. A trait-method call site
-    /// (`synthesis::template::method_name_for_type`) and the monomorphizer's
-    /// `struct_info_for_method` must agree on this, or a call mangles to a
-    /// name no impl was registered under. `None` for every other type (their
-    /// dispatch name is derived differently).
-    pub fn generic_dispatch_components(&self, type_id: TypeId) -> Option<(String, Vec<TypeId>)> {
-        if let Some((def, type_args)) = self.instance_parts(type_id) {
-            let name = if self.is_tuple(type_id) {
-                TUPLE_TYPE_NAME
-            } else {
-                self.decl_name(def)
-            };
-            return Some((name.to_string(), type_args.to_vec()));
+    /// The type arguments a generic container dispatches under: an instance of a
+    /// generic declaration, or the raw GC array `Array<T>`, whose methods live
+    /// in `impl Array<T>`. `None` for every other type.
+    pub fn generic_dispatch_args(&self, type_id: TypeId) -> Option<Vec<TypeId>> {
+        if let Some((_, type_args)) = self.instance_parts(type_id) {
+            return Some(type_args.to_vec());
         }
         match self.get(type_id) {
-            ResolvedType::BuiltinArray(elem) => Some((ARRAY_TYPE_NAME.to_string(), vec![*elem])),
+            ResolvedType::BuiltinArray(elem) => Some(vec![*elem]),
             _ => None,
         }
     }

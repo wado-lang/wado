@@ -1126,7 +1126,6 @@ fn build_resource_fallback_call(
             generic_name: resource.name().to_string(),
             impl_type_args: type_args.to_vec(),
             method_type_args: vec![],
-            is_blanket: false,
         })
     };
 
@@ -2463,7 +2462,6 @@ fn static_handler_method_ref(
             generic_name: target.mangled_name.clone(),
             impl_type_args: type_args,
             method_type_args: Vec::new(),
-            is_blanket,
         }),
         method_info: Some(method_info),
     }

@@ -385,7 +385,6 @@ fn byte_slice_method(
         generic_name: method_info.base_struct_name(),
         impl_type_args: vec![TypeTable::U8],
         method_type_args: vec![],
-        is_blanket: false,
     };
     FunctionRef {
         module_source: module_source.clone(),

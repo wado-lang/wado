@@ -619,7 +619,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     generic_name: mangled_name.clone(),
                     impl_type_args: vec![],
                     method_type_args,
-                    is_blanket: false,
                 })
             };
 
@@ -1464,10 +1463,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::ERROR;
         }
 
-        // A concrete block hosts its own function; a generic one's instance is
-        // materialised in the receiver's module (`FuncInstState::impl_module`).
-        // Naming the receiver's for both minted an extern stub beside a
-        // definition of that name, where the two modules differ.
+        // A concrete block hosts its own function, and naming the receiver's
+        // module for it would mint an extern stub beside the definition where
+        // the two differ. Any other call names the receiver's until
+        // monomorphization points it at the instance.
         let func_ref = FunctionRef {
             module_source: self
                 .tysys

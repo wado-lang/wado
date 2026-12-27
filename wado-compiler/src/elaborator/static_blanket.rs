@@ -470,7 +470,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 generic_name: template_name,
                 impl_type_args,
                 method_type_args: method_type_args.clone(),
-                is_blanket: true,
             }),
             method_info: Some(method_info),
         };
