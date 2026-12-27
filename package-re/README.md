@@ -4,7 +4,8 @@
 time linear in the input for every pattern. Lookahead and lookbehind match,
 with the groups inside them. Backreferences are refused, since no linear-time
 engine can run them.
-[WEP: Re](../docs/wep-2026-11-02-re.md) holds the design and the work ahead.
+[`docs/design.md`](./docs/design.md) holds the design, and
+[`TODO.md`](./TODO.md) what Re cannot do yet.
 
 ## Writing a Pattern
 
@@ -55,6 +56,9 @@ test {
 The modifiers `(?ims-ims:…)` set `i`, `m` and `s` for a group, since a tag
 takes no flag argument. `\p{…}` reads its properties from `core:icu`.
 
+A pattern compiles to at most 1,000,000 instructions, so that one read at run
+time cannot spend unbounded memory. `-D re.max_program=…` sets that bound.
+
 ## Searching
 
 The text is any `AsStrSlice`, and a match is a `StrSlice` over it, so neither
@@ -66,7 +70,9 @@ copies. Offsets count bytes.
 - `find_iter` and `captures_iter` find each match left to right, and skip an
   empty match where the previous one ended.
 - `replace` and `replace_all` take a `Replacer`: a `String` or `StrSlice` that
-  reads `$1`, `$<name>`, `$&` and `$$`, or a `fn(&Captures) -> String`.
+  reads `$1`, `$<name>`, `$&`, `` $` ``, `$'` and `$$` as ECMA-262's
+  `GetSubstitution` does, or a `fn(&Captures) -> String`, whose result is
+  inserted as it is.
 - `split` yields one more piece than there are matches, so the pieces and the
   matches between them spell the text again. `splitn` stops at `n` pieces, the
   last holding the rest.
