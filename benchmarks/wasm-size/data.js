@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798408742112,
+  "lastUpdate": 1798413349979,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103457,6 +103457,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/198b5d792da532abde4d738a2a99f94b4d7b4a57"
         },
         "date": 1798408740984,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e6745153a5dc9607ee3c0ec158e7f914abe9e47",
+          "message": "Merge pull request #3319 from wado-lang/loam-outline\n\nperf(loam): run the test suite in 20 minutes instead of 22, in 1 GiB less memory",
+          "timestamp": "2026-12-28T07:53:12+09:00",
+          "tree_id": "e31a5bc7ceafe5b05bb29a99fb5b3ff14106336c",
+          "url": "https://github.com/wado-lang/wado/commit/7e6745153a5dc9607ee3c0ec158e7f914abe9e47"
+        },
+        "date": 1798413349299,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
