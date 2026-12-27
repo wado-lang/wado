@@ -129,17 +129,10 @@ fn first_bytes(program: &Program) -> List<List<bool>> {
                     }
                     next.push(pc + 1);
                 },
-                Split([first, second]) => {
-                    from.push(first);
-                    from.push(second);
-                },
-                Jump(target) => from.push(target),
                 _::Match => {
                     return sets;
                 },
-                _::Fail => {
-                },
-                Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => from.push(pc + 1),
+                _ => insts[pc].push_next(pc, &mut from),
             }
         }
         if next.is_empty() {
