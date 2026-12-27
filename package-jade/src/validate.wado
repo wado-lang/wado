@@ -50,7 +50,11 @@ impl Error for ValidationError {
 /// was retrieved from. A reference reaches Draft 2020-12's meta-schemas without
 /// their being supplied.
 pub struct SchemaSet {
-    documents: List<[Uri, Schema]> = [],
+    /// Apart from `schemas`, whose documents hold cells, which no contract
+    /// clause may reach.
+    internal uris: List<Uri> = [],
+    /// The document under each of `uris`.
+    schemas: List<Schema> = [],
 }
 
 impl SchemaSet {
@@ -64,9 +68,10 @@ impl SchemaSet {
         contract uri.fragment() matches { null }, "a document's URI has no fragment"
     {
         if let Some(k) = self.find(&uri) {
-            self.documents[k].1 = schema;
+            self.schemas[k] = schema;
         } else {
-            self.documents.push([uri, schema]);
+            self.uris.push(uri);
+            self.schemas.push(schema);
         }
     }
 
@@ -77,7 +82,7 @@ impl SchemaSet {
         uri: &Uri,
         fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
     ) -> Result<(), LoadError<E>> with X
-        contract self.holds(uri), "`uri` must name a document the set holds"
+        contract self.uris.contains(uri), "`uri` must name a document the set holds"
     {
         let [mut c, _] = Compiler::rooted(self, uri, CompileOptions {})?;
         return self.load_into(&mut c, fetch);
@@ -112,20 +117,16 @@ impl SchemaSet {
         }
     }
 
-    internal fn holds(&self, uri: &Uri) -> bool {
-        return self.find(uri) matches { Some(_) };
-    }
-
     /// The document held under `uri`.
     internal fn get(&self, uri: &Uri) -> Option<Schema> {
-        return self.find(uri).map(&|k| self.documents[k].1);
+        return self.find(uri).map(&|k| self.schemas[k]);
     }
 
     /// Where each `$ref` that the document under `uri` reaches points, by the
     /// `uri#pointer` of the subschema holding it: the `uri#pointer` of the
     /// subschema it names. Resolved as `Validator::compile_in` resolves it.
     internal fn reference_targets(&self, uri: &Uri) -> Result<HashMap<String, String>, CompileError>
-        contract self.holds(uri), "`uri` must name a document the set holds"
+        contract self.uris.contains(uri), "`uri` must name a document the set holds"
     {
         let [mut c, _] = Compiler::rooted(self, uri, CompileOptions {})?;
         c.resolve_reached()?;
@@ -139,7 +140,7 @@ impl SchemaSet {
     }
 
     fn find(&self, uri: &Uri) -> Option<i32> {
-        return self.documents.iter_ref().position(&|d| d.0 == *uri);
+        return self.uris.into_iter().position(&|u| u == *uri);
     }
 }
 
@@ -266,7 +267,7 @@ impl Validator {
         uri: &Uri,
         options: CompileOptions = CompileOptions {},
     ) -> Result<Validator, CompileError>
-        contract set.holds(uri), "`uri` must name a document the set holds"
+        contract set.uris.contains(uri), "`uri` must name a document the set holds"
     {
         let [mut c, root] = Compiler::rooted(set, uri, options)?;
         c.resolve_reached()?;
@@ -282,7 +283,7 @@ impl Validator {
         fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
         options: CompileOptions = CompileOptions {},
     ) -> Result<Validator, LoadError<E>> with X
-        contract set.holds(uri), "`uri` must name a document the set holds"
+        contract set.uris.contains(uri), "`uri` must name a document the set holds"
     {
         let [mut c, root] = Compiler::rooted(set, uri, options)?;
         set.load_into(&mut c, fetch)?;
@@ -302,11 +303,11 @@ impl Validator {
     }
 
     fn eval(&self, i: i32, inst: &Node, ip: &String, run: &mut Run) -> Evaluated {
-        let n = &self.nodes[i];
+        let n = self.nodes[i];
         let mut out = Evaluated {};
         if let Some(admits) = n.always {
             if !admits {
-                run.fail(ip, n, "", "no value is valid against `false`");
+                run.fail(ip, &n, "", "no value is valid against `false`");
             }
             return out;
         }
@@ -315,16 +316,16 @@ impl Validator {
             run.scope.push(n.owner);
         }
         if let Some(t) = n.reference {
-            self.follow(n, "$ref", t, inst, ip, run, &mut out);
+            self.follow(&n, "$ref", t, inst, ip, run, &mut out);
         }
         if let Some(d) = &n.dynamic_ref {
-            self.follow(n, "$dynamicRef", self.dynamic_target(d, &run.scope), inst, ip, run, &mut out);
+            self.follow(&n, "$dynamicRef", self.dynamic_target(d, &run.scope), inst, ip, run, &mut out);
         }
-        self.assert_value(n, inst, ip, run);
-        self.apply_logic(n, inst, ip, run, &mut out);
+        self.assert_value(&n, inst, ip, run);
+        self.apply_logic(&n, inst, ip, run, &mut out);
         match inst.kind() {
-            _::Array => self.eval_array(n, inst, ip, run, &mut out),
-            _::Object => self.eval_object(n, inst, ip, run, &mut out),
+            _::Array => self.eval_array(&n, inst, ip, run, &mut out),
+            _::Object => self.eval_object(&n, inst, ip, run, &mut out),
             _::Null | _::Bool | _::Number | _::String => {
             },
         }
@@ -443,7 +444,7 @@ impl Validator {
         if let Some(c) = &n.const && *inst != c.root() {
             run.fail(ip, n, "const", "must equal the constant");
         }
-        if let Some(values) = &n.enum && !values.iter_ref().any(&|v| *inst == v.root()) {
+        if let Some(values) = &n.enum && !values.into_iter().any(&|v| *inst == v.root()) {
             run.fail(ip, n, "enum", "must equal one of the values");
         }
         if let Some(x) = inst.as_number() {
@@ -740,11 +741,11 @@ struct Evaluated {
 
 impl Evaluated {
     fn merge(&mut self, other: &Evaluated) {
-        for let p of other.props.iter_ref() {
-            self.props.insert(*p);
+        for let p of other.props.into_iter() {
+            self.props.insert(p);
         }
-        for let k of other.items.iter_ref() {
-            self.items.insert(*k);
+        for let k of other.items.into_iter() {
+            self.items.insert(k);
         }
         self.all_items = self.all_items || other.all_items;
     }
@@ -785,9 +786,8 @@ impl Run {
     }
 
     fn keep(&mut self, e: ValidationError) {
-        let top = &mut self.top();
-        if top.seen.insert(`${e}`) {
-            top.errors.push(e);
+        if self.top().seen.insert(`${e}`) {
+            self.top().errors.push(e);
         }
     }
 
@@ -803,15 +803,14 @@ impl Run {
 
     /// Reports outcome `k` here, as though its subschema were evaluated again.
     fn replay(&mut self, k: i32, out: &mut Evaluated) {
-        let outcome = &self.outcomes[k];
-        if outcome.errors.is_empty() {
-            out.merge(&outcome.evaluated);
+        if self.outcomes[k].errors.is_empty() {
+            out.merge(&self.outcomes[k].evaluated);
             return;
         }
-        self.failures += outcome.errors.len();
+        self.failures += self.outcomes[k].errors.len();
         if !self.top().quiet {
-            for let e of &outcome.errors {
-                self.keep(*e);
+            for let e of self.outcomes[k].errors {
+                self.keep(e);
             }
         }
     }
@@ -901,20 +900,21 @@ impl Compiler {
         let Some(k) = self.unloaded.find(uri) else {
             return Result::Ok(false);
         };
-        let [u, schema] = self.unloaded.documents.remove(k);
-        self.add_document(&u, &schema)?;
+        let held = self.unloaded.uris.remove(k);
+        let schema = self.unloaded.schemas.remove(k);
+        self.add_document(&held, &schema)?;
         return Result::Ok(true);
     }
 
     /// Adds every supplied document still waiting, answering whether there
     /// was one.
     fn load_all(&mut self) -> Result<bool, SchemaError> {
-        let waiting = self.unloaded.documents;
+        let waiting = self.unloaded;
         self.unloaded = SchemaSet::new();
-        for let [uri, schema] of &waiting {
-            self.add_document(uri, schema)?;
+        for let k of 0..<waiting.uris.len() {
+            self.add_document(&waiting.uris[k], &waiting.schemas[k])?;
         }
-        return Result::Ok(!waiting.is_empty());
+        return Result::Ok(!waiting.uris.is_empty());
     }
 
     /// Adds the meta-schema retrieved from `uri`, answering whether there is
@@ -966,7 +966,7 @@ impl Compiler {
         }
         let mut holder = Option::Some(r);
         while let Some(h) = holder {
-            let res = &self.resources[h];
+            let res = self.resources[h];
             self.claim(`${res.uri}#${at.substr_bytes(res.at.len(), at.len())}`, i, &identified_at)?;
             holder = res.parent;
         }
@@ -1180,7 +1180,7 @@ impl Compiler {
         if !held && (self.load(&document)? || self.load_meta_schema(&document)? || self.load_all()?) {
             return self.resolve(r);
         }
-        let n = &self.nodes[r.node];
+        let n = self.nodes[r.node];
         let pointer = `${n.at}/${if r.dynamic { "$dynamicRef" } else { "$ref" }}`;
         if held {
             return Result::Err(CompileError::Invalid(SchemaError {

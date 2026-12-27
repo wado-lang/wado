@@ -82,7 +82,7 @@ pub fn generate_in(
     module: &ModuleSpec,
     options: GenerateOptions = GenerateOptions {},
 ) -> Result<String, GenerateError>
-    contract set.holds(uri), "`uri` must name a document the set holds"
+    contract set.uris.contains(uri), "`uri` must name a document the set holds"
 {
     let targets = set.reference_targets(uri).map_err(&|e| GenerateError::Invalid(e))?;
     let mut gen = Gen { set: *set, targets };
@@ -395,8 +395,8 @@ impl Gen {
                 return fail(&`${*at}/prefixItems`, "has no `minItems` and `maxItems` both its length, as a tuple's");
             }
             let mut items: List<String> = [];
-            for let [i, item] of o.prefix_items.iter_ref().enumerate() {
-                items.push(self.type_of(item, &`${*at}/prefixItems/${i}`, &`${*hint}${i}`)?.text);
+            for let [i, item] of o.prefix_items.into_iter().enumerate() {
+                items.push(self.type_of(&item, &`${*at}/prefixItems/${i}`, &`${*hint}${i}`)?.text);
             }
             return Result::Ok(Ty { text: `[${items.join(", ")}]` });
         }
@@ -504,8 +504,8 @@ impl Gen {
         if let Some(extra) = &o.additional_properties && !extra matches { Bool(false) } {
             return fail(&`${*at}/additionalProperties`, "admits other properties, which a struct does not hold");
         }
-        for let [i, key] of o.required.iter_ref().enumerate() {
-            if !o.properties.contains_key(*key) {
+        for let [i, key] of o.required.into_iter().enumerate() {
+            if !o.properties.contains_key(key) {
                 return fail(&`${*at}/required/${i}`, "names no property, which no struct field states");
             }
         }
@@ -541,8 +541,8 @@ impl Gen {
         if let Some(attr) = policy {
             spec.add_attr(attr);
         }
-        for let [i, f] of fields.iter_ref().enumerate() {
-            let mut field = *f;
+        for let [i, f] of fields.into_iter().enumerate() {
+            let mut field = f;
             if let Some(a) = &names[i] {
                 field.attrs.push(*a);
             }
@@ -563,7 +563,7 @@ impl Gen {
         if let Some(attr) = policy {
             spec.add_attr(attr);
         }
-        for let [i, pair] of pairs.iter_ref().enumerate() {
+        for let [i, pair] of pairs.into_iter().enumerate() {
             let attrs: List<String> = match &names[i] {
                 Some(a) => [*a],
                 null => [],
@@ -593,7 +593,7 @@ impl Gen {
             return false;
         }
         let [policy, names] = wire_policy(&pairs);
-        if !names.iter_ref().all(&|n| n matches { null }) {
+        if !names.into_iter().all(&|n| n matches { null }) {
             return false;
         }
         let mut spec = FlagsSpec::new(name, Vis::Pub);
@@ -628,7 +628,7 @@ impl Gen {
         }
         let mut cases: List<CaseSpec> = [];
         let mut wires: List<String> = [];
-        for let [i, branch] of o.one_of.iter_ref().enumerate() {
+        for let [i, branch] of o.one_of.into_iter().enumerate() {
             let bat = `${*at}/oneOf/${i}`;
             let b = branch.into_object();
             let Some([wire, payload]) = case_of(&b, &tag) else {
@@ -647,7 +647,7 @@ impl Gen {
         }
         let mut pairs: List<[String, String]> = [];
         let mut seen = HashSet::<String>::new();
-        for let [i, c] of cases.iter_ref().enumerate() {
+        for let [i, c] of cases.into_iter().enumerate() {
             if !seen.insert(c.name) {
                 return fail(&`${*at}/oneOf/${i}`, `names the case \`${c.name}\`, which another case takes`);
             }
@@ -657,8 +657,8 @@ impl Gen {
         if let Some(attr) = policy {
             spec.add_attr(attr);
         }
-        for let [i, c] of cases.iter_ref().enumerate() {
-            let mut case = *c;
+        for let [i, c] of cases.into_iter().enumerate() {
+            let mut case = c;
             if let Some(a) = &names[i] {
                 case.attrs.push(*a);
             }
@@ -920,11 +920,11 @@ fn is_struct(o: &SchemaObject) -> bool {
 }
 
 fn is_enum(o: &SchemaObject) -> bool {
-    let Some(values) = &o.enum else {
+    let Some(values) = o.enum else {
         return false;
     };
     return (o.type == JsonTypes::String || o.type == JsonTypes::none())
-        && values.iter_ref().all(&|v| v.root().as_str() matches { Some(_) });
+        && values.into_iter().all(&|v| v.root().as_str() matches { Some(_) });
 }
 
 fn enum_names(o: &SchemaObject) -> List<String> {
@@ -1010,7 +1010,7 @@ fn case_of(b: &SchemaObject, tag: &Option<String>) -> Option<[String, Option<[Sc
 }
 
 fn constant_string(o: &SchemaObject) -> Option<String> {
-    let Some(c) = &o.const else {
+    let Some(c) = o.const else {
         return null;
     };
     return c.root().as_str().map(&|s| s.to_string());
@@ -1037,7 +1037,7 @@ fn wire_policy(pairs: &List<[String, String]>) -> [Option<String>, List<Option<S
     let mut fits = false;
     let mut policy: Option<String> = null;
     for let [style, name] of &POLICIES {
-        if !fits && pairs.iter_ref().all(&|p| apply_case(*style, p.0) == p.1) {
+        if !fits && pairs.into_iter().all(&|p| apply_case(*style, p.0) == p.1) {
             fits = true;
             if !name.is_empty() {
                 policy = Option::Some(wado`wire(name_policy = "${*name}")`);
@@ -1055,15 +1055,15 @@ fn wire_policy(pairs: &List<[String, String]>) -> [Option<String>, List<Option<S
 fn members(names: &List<String>, at: &String) -> Result<List<[String, String]>, SchemaError> {
     let mut pairs: List<[String, String]> = [];
     let mut seen = HashSet::<String>::new();
-    for let [i, wire] of names.iter_ref().enumerate() {
+    for let [i, wire] of names.into_iter().enumerate() {
         let mat = `${*at}/${i}`;
-        let Some(member) = member_name(wire) else {
-            return fail(&mat, `names a member \`${*wire}\` with no word to name it by`);
+        let Some(member) = member_name(&wire) else {
+            return fail(&mat, `names a member \`${wire}\` with no word to name it by`);
         };
         if !seen.insert(member) {
             return fail(&mat, `names the member \`${member}\`, which another member takes`);
         }
-        pairs.push([member, *wire]);
+        pairs.push([member, wire]);
     }
     return Result::Ok(pairs);
 }
@@ -1087,7 +1087,7 @@ fn field_name(text: &String, at: &String) -> Result<String, SchemaError> {
     let Some(parts) = name_words(text) else {
         return fail(at, `names \`${*text}\`, which has no word to name a field by`);
     };
-    let lower: List<String> = parts.iter_ref().map(|w| w.to_ascii_lowercase()).collect();
+    let lower: List<String> = parts.into_iter().map(|w| w.to_ascii_lowercase()).collect();
     let name = lower.join("_");
     return Result::Ok(if is_reserved(name) { `${name}_` } else { name });
 }

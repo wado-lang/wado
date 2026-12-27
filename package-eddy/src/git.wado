@@ -43,8 +43,8 @@ fn marked(fields: &List<String>) -> List<String> {
     assert fields.len() % 3 == 0, "check-attr -z prints a path, an attribute and a value";
     let mut paths: List<String> = [];
     for let i of (0..<fields.len()).into_iter().step_by(3) {
-        let value = &fields[i + 2];
-        if (*value == "set" || *value == "true") && !paths.contains_str(&fields[i]) {
+        let value = fields[i + 2];
+        if (value == "set" || value == "true") && !paths.contains_str(&fields[i]) {
             paths.push(fields[i]);
         }
     }
@@ -114,7 +114,7 @@ fn picked(paths: &List<String>, marks: &List<String>) -> Result<Reviewable, Stri
         return Err("the change touches no file");
     }
     return Ok(Reviewable {
-        paths: paths.iter_ref().filter(|p| !marks.contains_str(p) && !p.ends_with(".md")).map(|p| *p).collect(),
+        paths: paths.into_iter().filter(|p| !marks.contains_str(p) && !p.ends_with(".md")).collect(),
     });
 }
 

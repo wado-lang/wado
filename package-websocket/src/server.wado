@@ -143,6 +143,34 @@ affine struct Client {
     stage: Stage,
 }
 
+impl Client {
+    /// What to write next, at most `WRITE_CHUNK` bytes; empty once the outbox
+    /// is written.
+    fn next_chunk(&mut self) -> List<u8> {
+        // What was written goes once it is half the outbox, so each byte is
+        // moved a bounded number of times.
+        if self.sent * 2 >= self.outbox.len() {
+            self.outbox = self.outbox.slice(self.sent, self.outbox.len()).to_list() as ByteList;
+            self.sent = 0;
+        }
+        let end = i32::min(self.outbox.len(), self.sent + WRITE_CHUNK);
+        return self.outbox.slice(self.sent, end).to_list();
+    }
+
+    /// The client's Close, once the FIN has followed its echo or can no longer:
+    /// unclean where a failed write kept the echo from the client.
+    fn take_settled(&mut self) -> Option<Closure> {
+        if self.outlet matches { Idle(_) | Writing(_) } {
+            return null;
+        }
+        let clean = self.outlet matches { _::Shut };
+        if let Closing(closing) = &mut self.stage {
+            return Option::Some(Closure { ..closing.unreported.take()?, clean });
+        }
+        return null;
+    }
+}
+
 /// The listener's stream of accepted sockets.
 affine variant Acceptor {
     /// A read is in flight; the server's selector holds the stream.
@@ -340,17 +368,20 @@ impl<affine W: Waitable> Server<W> {
         contract id.server == self.serial, "the client is one of this server's"
     {
         let at = self.deciding(id);
-        let Deciding([request, rest]) = &self.clients[at].stage else {
-            unreachable();
+        let [connection, answer] = match &self.clients[at].stage {
+            Deciding([request, rest]) => {
+                let deflate = if let Some(bits) = self.limits.deflate_window_bits {
+                    request.negotiate_deflate(bits);
+                } else {
+                    null;
+                };
+                let mut connection = Connection::new(self.limits, deflate);
+                connection.push(rest);
+                [move connection, request.accept(protocol, deflate)];
+            },
+            _ => unreachable(),
         };
-        let deflate = if let Some(bits) = self.limits.deflate_window_bits {
-            request.negotiate_deflate(bits);
-        } else {
-            null;
-        };
-        let mut connection = Connection::new(self.limits, deflate);
-        connection.push(rest);
-        let _ = self.write(at, request.accept(protocol, deflate));
+        let _ = self.write(at, answer);
         self.clients[at].stage = Stage::Open(Open { connection: move connection, deadline: null });
     }
 
@@ -600,20 +631,19 @@ impl<affine W: Waitable> Server<W> {
     /// past its backlog: then it is cut off instead, which the false returned
     /// says. One message larger than the backlog is still queued whole.
     fn write(&mut self, at: i32, bytes: ByteList) -> bool with StreamWritable {
-        let client = &mut self.clients[at];
-        if bytes.is_empty() || client.outlet matches { _::Shut | _::Failed } {
+        if bytes.is_empty() || self.clients[at].outlet matches { _::Shut | _::Failed } {
             return true;
         }
-        if client.outbox.len() - client.sent <= self.limits.max_backlog {
-            client.outbox.extend(&bytes);
+        if self.clients[at].outbox.len() - self.clients[at].sent <= self.limits.max_backlog {
+            self.clients[at].outbox.extend(&bytes);
             self.send_queued(at);
             return true;
         }
-        client.outbox = [];
-        client.sent = 0;
+        self.clients[at].outbox = [];
+        self.clients[at].sent = 0;
         // Dropping the write in flight, or the idle stream, sends the FIN
         // behind what the host already took.
-        let id = client.id;
+        let id = self.clients[at].id;
         self.cancel(|member| member matches { Write([_, owner]) && *owner == id });
         builtin::drop(builtin::replace(&mut self.clients[at].outlet, Outlet::Shut));
         return false;
@@ -623,29 +653,21 @@ impl<affine W: Waitable> Server<W> {
     /// is in flight, whose finish writes the rest. Once the outbox is written
     /// and the client is closing, sends the FIN.
     fn send_queued(&mut self, at: i32) with StreamWritable {
-        let client = &mut self.clients[at];
-        if !client.outlet matches { Idle(_) } {
+        if !self.clients[at].outlet matches { Idle(_) } {
             return;
         }
-        let Idle(writer) = builtin::replace(&mut client.outlet, Outlet::Shut) else {
+        let Idle(writer) = builtin::replace(&mut self.clients[at].outlet, Outlet::Shut) else {
             unreachable();
         };
-        // What was written goes once it is half the outbox, so each byte is
-        // moved a bounded number of times.
-        if client.sent * 2 >= client.outbox.len() {
-            client.outbox = client.outbox.slice(client.sent, client.outbox.len()).to_list() as ByteList;
-            client.sent = 0;
-        }
-        if !client.outbox.is_empty() {
-            let end = i32::min(client.outbox.len(), client.sent + WRITE_CHUNK);
-            client.outlet = Outlet::Writing(end - client.sent);
-            let bytes = client.outbox.slice(client.sent, end).to_list();
-            self.pending.insert(Pending::Write([(move writer).start_write(bytes), client.id]));
-        } else if client.stage matches { Closing(_) } {
+        let bytes = self.clients[at].next_chunk();
+        if !bytes.is_empty() {
+            self.clients[at].outlet = Outlet::Writing(bytes.len());
+            self.pending.insert(Pending::Write([(move writer).start_write(bytes), self.clients[at].id]));
+        } else if self.clients[at].stage matches { Closing(_) } {
             (move writer).drop();
             self.settle(at);
         } else {
-            client.outlet = Outlet::Idle(move writer);
+            self.clients[at].outlet = Outlet::Idle(move writer);
         }
     }
 
@@ -663,21 +685,11 @@ impl<affine W: Waitable> Server<W> {
         }
     }
 
-    /// Reports the client's Close once the FIN has followed the echo, and as
-    /// unclean where a failed write kept the echo from the client.
+    /// Reports the client's Close once the FIN has followed the echo.
     fn settle(&mut self, at: i32) {
-        let client = &mut self.clients[at];
-        let Closing(closing) = &mut client.stage else {
-            return;
-        };
-        if client.outlet matches { Idle(_) | Writing(_) } {
-            return;
+        if let Some(closure) = self.clients[at].take_settled() {
+            self.report(at, closure);
         }
-        let Some(mut closure) = closing.unreported.take() else {
-            return;
-        };
-        closure.clean = client.outlet matches { _::Shut };
-        self.report(at, closure);
     }
 
     fn report(&mut self, at: i32, closure: Closure) {
@@ -751,10 +763,9 @@ impl<affine W: Waitable> Server<W> {
     /// closed. An open one is first read to its end, which reports it closed.
     fn retire(&mut self) with Stream {
         for let mut at = self.clients.len() - 1; at >= 0; at -= 1 {
-            let client = &self.clients[at];
-            if client.stage matches { Closing(_) }
-                && client.inlet matches { _::Ended }
-                && client.outlet matches { _::Shut | _::Failed } {
+            if self.clients[at].stage matches { Closing(_) }
+                && self.clients[at].inlet matches { _::Ended }
+                && self.clients[at].outlet matches { _::Shut | _::Failed } {
                 self.remove(at);
             }
         }

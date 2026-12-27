@@ -195,7 +195,7 @@ impl Workspace {
 }
 
 fn running_tools(runner: &Runner) -> List<Tool> {
-    let programs = &runner.programs;
+    let programs = runner.programs;
     let mise = if programs.contains_str("mise") {
         #"
 - mise is the project's task runner: ["tasks"] lists the tasks of mise.toml, and ["run", "<task>", "<argument>"] runs one. The other programs are the tools it installed for the project."#;
@@ -224,7 +224,7 @@ fn running_tools(runner: &Runner) -> List<Tool> {
             `{
   "type": "object",
   "properties": {
-    "program": {"type": "string", "enum": ${to_string(programs).unwrap()}, "description": "The program to run. Defaults to cargo."},
+    "program": {"type": "string", "enum": ${to_string(&programs).unwrap()}, "description": "The program to run. Defaults to cargo."},
     "args": {"type": "array", "items": {"type": "string"}, "description": "The arguments to the program"},
     "timeout": {"type": "integer", "minimum": 1, "maximum": ${RUN_TIMEOUT_LIMIT}, "description": "Seconds before the run is stopped"}
   },
@@ -346,7 +346,7 @@ impl Workspace {
     }
 
     fn find(&self, which: &String, input: &SymbolInput) -> Result<String, String> with Preopens {
-        let Some(symbols) = &self.symbols else {
+        let Some(symbols) = self.symbols else {
             return Err(`no tool named ${*which}`);
         };
         let full = self.resolve(&input.path)?;

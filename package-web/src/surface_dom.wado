@@ -231,17 +231,22 @@ fn root_of(node: Node) -> Node {
     return at;
 }
 
+fn place(node: &mut SurfaceNode, parent: Option<Node>, previous: Option<Node>, next: Option<Node>) {
+    node.parent = parent;
+    node.previous_sibling = previous;
+    node.next_sibling = next;
+}
+
 fn detach(child: Node) {
-    let node = &mut surface_node(child);
-    let Some(parent) = node.parent else {
+    let Some(parent) = surface_node(child).parent else {
         return;
     };
-    let document = node.document.expect("a node with a parent is not the document");
+    let document = surface_node(child).document.expect("a node with a parent is not the document");
     for let iterator of surface_node(document).iterators {
         pre_remove(&mut surface_iterator(iterator), child);
     }
-    let previous = node.previous_sibling;
-    let next = node.next_sibling;
+    let previous = surface_node(child).previous_sibling;
+    let next = surface_node(child).next_sibling;
     if let Some(before) = previous {
         surface_node(before).next_sibling = next;
     } else {
@@ -252,32 +257,26 @@ fn detach(child: Node) {
     } else {
         surface_node(parent).last_child = previous;
     }
-    node.parent = null;
-    node.previous_sibling = null;
-    node.next_sibling = null;
+    place(&mut surface_node(child), null, null, null);
 }
 
 fn insert(parent: Node, child: Node, next: Option<Node>) {
     detach(child);
-    let into = &mut surface_node(parent);
     let previous = match next {
         Some(after) => surface_node(after).previous_sibling,
-        null => into.last_child,
+        null => surface_node(parent).last_child,
     };
     if let Some(before) = previous {
         surface_node(before).next_sibling = Option::Some(child);
     } else {
-        into.first_child = Option::Some(child);
+        surface_node(parent).first_child = Option::Some(child);
     }
     if let Some(after) = next {
         surface_node(after).previous_sibling = Option::Some(child);
     } else {
-        into.last_child = Option::Some(child);
+        surface_node(parent).last_child = Option::Some(child);
     }
-    let node = &mut surface_node(child);
-    node.previous_sibling = previous;
-    node.next_sibling = next;
-    node.parent = Option::Some(parent);
+    place(&mut surface_node(child), Option::Some(parent), previous, next);
 }
 
 fn append(parent: Node, child: Node) {
@@ -310,10 +309,9 @@ fn node_type(node: &SurfaceNode) -> u16 {
 }
 
 fn sibling_toward(node: Node, direction: Direction) -> Option<Node> {
-    let here = &mut surface_node(node);
     return match direction {
-        _::Next => here.next_sibling,
-        _::Previous => here.previous_sibling,
+        _::Next => surface_node(node).next_sibling,
+        _::Previous => surface_node(node).previous_sibling,
     };
 }
 
@@ -321,10 +319,9 @@ fn sibling_toward(node: Node, direction: Direction) -> Option<Node> {
 // last going previous.
 
 fn child_toward(node: Node, direction: Direction) -> Option<Node> {
-    let here = &mut surface_node(node);
     return match direction {
-        _::Next => here.first_child,
-        _::Previous => here.last_child,
+        _::Next => surface_node(node).first_child,
+        _::Previous => surface_node(node).last_child,
     };
 }
 
@@ -343,14 +340,10 @@ fn following(node: Node, root: Node) -> Option<Node> {
 fn following_past(node: Node, root: Node) -> Option<Node> {
     let mut at = node;
     while at != root {
-        let here = &mut surface_node(at);
-        if here.next_sibling != null {
-            return here.next_sibling;
+        if let Some(sibling) = surface_node(at).next_sibling {
+            return Option::Some(sibling);
         }
-        let Some(parent) = here.parent else {
-            return null;
-        };
-        at = parent;
+        at = surface_node(at).parent?;
     }
     return null;
 }
@@ -361,9 +354,8 @@ fn preceding(node: Node, root: Node) -> Option<Node> {
     if node == root {
         return null;
     }
-    let here = &mut surface_node(node);
-    let Some(sibling) = here.previous_sibling else {
-        return here.parent;
+    let Some(sibling) = surface_node(node).previous_sibling else {
+        return surface_node(node).parent;
     };
     let mut at = sibling;
     while let Some(last) = surface_node(at).last_child {
@@ -407,11 +399,10 @@ fn is_doctype(node: &SurfaceNode) -> bool {
 fn any_sibling(start: Option<Node>, step: fn(&SurfaceNode) -> Option<Node>, accept: fn(&SurfaceNode) -> bool) -> bool {
     let mut at = start;
     while let Some(here) = at {
-        let node = &mut surface_node(here);
-        if accept(node) {
+        if accept(&surface_node(here)) {
             return true;
         }
-        at = step(node);
+        at = step(&surface_node(here));
     }
     return false;
 }
@@ -483,14 +474,12 @@ fn write_attribute(node: &mut SurfaceNode, name: String, value: Option<String>) 
 }
 
 fn serialize_children(parent: Node, out: &mut String) {
-    let holder = &mut surface_node(parent);
-    if holder.content matches { Element(name) && is_void(&name) } {
+    if surface_node(parent).content matches { Element(name) && is_void(&name) } {
         return;
     }
-    let raw_text = holder.content matches { Element(name) && is_raw_text(&name) };
+    let raw_text = surface_node(parent).content matches { Element(name) && is_raw_text(&name) };
     for let child of children(parent) {
-        let node = &mut surface_node(child);
-        match node.content {
+        match surface_node(child).content {
             _::Document | _::Window => unreachable(),
             _::Doctype => out.push_str("<!DOCTYPE html>"),
             Text(text) => {
@@ -502,7 +491,7 @@ fn serialize_children(parent: Node, out: &mut String) {
             },
             Element(name) => {
                 out.push_str(`<${name}`);
-                for let [key, value] of node.attributes.entries() {
+                for let [key, value] of surface_node(child).attributes.entries() {
                     out.push_str(` ${key}="`);
                     escape(value, true, out);
                     out.push('"');
@@ -653,9 +642,8 @@ impl SurfaceDom {
     }
 
     fn own(&self, target: EventTarget) -> &mut SurfaceNode {
-        let node = &mut surface_node(target);
-        assert target == self.document || node.document == Option::Some(self.document), "the handle is of this SurfaceDom";
-        yield node;
+        assert target == self.document || surface_node(target).document == Option::Some(self.document), "the handle is of this SurfaceDom";
+        yield &mut surface_node(target);
     }
 
     // The DOM standard's event path, which reaches the window from the document.
@@ -680,12 +668,11 @@ impl SurfaceDom {
     // added with `once` is gone before it runs, as the DOM standard removes it.
 
     fn invoke(&mut self, target: EventTarget, event: Event, capture: bool) {
-        let type = &surface_event(event).type;
-        let node = &mut surface_node(target);
+        let type = surface_event(event).type;
         let mut callbacks: List<EventListener> = [];
         let mut kept: List<Listener> = [];
-        for let listener of node.listeners {
-            let heard = listener.capture == capture && listener.type == *type;
+        for let listener of surface_node(target).listeners {
+            let heard = listener.capture == capture && listener.type == type;
             if heard {
                 callbacks.push(listener.callback);
             }
@@ -693,7 +680,7 @@ impl SurfaceDom {
                 kept.push(listener);
             }
         }
-        node.listeners = kept;
+        surface_node(target).listeners = kept;
         for let mut callback of callbacks {
             with &mut *self do {
                 callback(event);
@@ -712,10 +699,9 @@ impl SurfaceDom {
     // reference: the elements set, or else those its attribute names by id.
 
     fn referenced_elements(&self, element: Element, attribute: String) -> Option<List<Element>> {
-        let node = &mut self.own(element);
         let root = root_of(element);
         let mut found: List<Element> = [];
-        if let Some(targets) = node.referenced.get(attribute) {
+        if let Some(targets) = self.own(element).referenced.get(attribute) {
             // Only a descendant of one of the element's ancestors counts.
             for let target of targets {
                 if root != element && target != root && root_of(target) == root {
@@ -724,7 +710,7 @@ impl SurfaceDom {
             }
             return Option::Some(found);
         }
-        let Some(ids) = node.attributes.get(attribute) else {
+        let Some(ids) = self.own(element).attributes.get(attribute) else {
             return null;
         };
         for let id of split_on_ascii_whitespace(&ids) {
@@ -740,16 +726,15 @@ impl SurfaceDom {
     }
 
     fn set_referenced_elements(&self, element: Element, attribute: String, elements: Option<List<Element>>) {
-        let node = &mut self.own(element);
         let Some(elements) = elements else {
-            write_attribute(node, attribute, null);
+            write_attribute(&mut self.own(element), attribute, null);
             return;
         };
         for let target of elements {
             self.own(target);
         }
-        write_attribute(node, attribute, Option::Some(""));
-        node.referenced[attribute] = elements;
+        write_attribute(&mut self.own(element), attribute, Option::Some(""));
+        self.own(element).referenced[attribute] = elements;
     }
 
     fn title_element(&self) -> Option<Node> {
@@ -923,12 +908,11 @@ impl SurfaceDom {
                 if climbing == walker.traverser.root {
                     return null;
                 }
-                let here = &mut surface_node(climbing);
-                if let Some(sibling) = here.next_sibling {
+                if let Some(sibling) = surface_node(climbing).next_sibling {
                     node = sibling;
                     break;
                 }
-                let Some(parent) = here.parent else {
+                let Some(parent) = surface_node(climbing).parent else {
                     return null;
                 };
                 climbing = parent;
@@ -1027,19 +1011,18 @@ impl EventTarget for SurfaceDom {
         let target = *this;
         self.own(target);
         let path = self.event_path(target);
-        let dispatched = &mut surface_event(event);
-        dispatched.target = Option::Some(target);
-        dispatched.path = path;
+        surface_event(event).target = Option::Some(target);
+        surface_event(event).path = path;
         for let mut i = path.len() - 1; i >= 0; i -= 1 {
             self.invoke(path[i], event, true);
         }
         self.invoke(target, event, false);
-        if dispatched.bubbles {
+        if surface_event(event).bubbles {
             for let i of 1..<path.len() {
                 self.invoke(path[i], event, false);
             }
         }
-        dispatched.path = [];
+        surface_event(event).path = [];
         resume true;
     }
 
@@ -1348,12 +1331,11 @@ impl Node for SurfaceDom {
     }
 
     fn set_text_content(&mut self, this: &Node, value: Option<String>) {
-        let node = &mut self.own(*this);
         let text = value.unwrap_or("");
-        match node.content {
+        match self.own(*this).content {
             _::Document | _::Window | _::Doctype => {
             },
-            Text(_) => node.content = Content::Text(text),
+            Text(_) => self.own(*this).content = Content::Text(text),
             Element(_) => self.replace_all_text(*this, text),
         }
         resume ();

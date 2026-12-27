@@ -84,7 +84,7 @@ fn spend(model: &String, name: &String, r: &Reviewed) -> Option<Spend> {
                 dollars[k] += c.read * added[k] / earlier;
             }
         }
-        let u = &req.usage;
+        let u = req.usage;
         let written = (u.input_tokens + u.cache_creation_input_tokens) as f64;
         let prompt = written + u.cache_read_input_tokens as f64;
         let fresh = f64::max(0.0, prompt - earlier);

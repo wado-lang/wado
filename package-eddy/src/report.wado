@@ -44,8 +44,8 @@ pub fn report_all(
         return Err(`the reporter answered ${placed.len()} findings of ${reviewed.findings.len()}`);
     }
     for let [i, p] of placed.into_iter().enumerate() {
-        let finding = &mut reviewed.findings[i];
-        finding.line = if shows(&change.diff, &finding.file, p.line) { p.line } else { 0 };
+        let shown = shows(&change.diff, &reviewed.findings[i].file, p.line);
+        reviewed.findings[i].line = if shown { p.line } else { 0 };
     }
     return Ok(());
 }

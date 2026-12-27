@@ -56,9 +56,9 @@ fn try_match<S: AsStrSlice>(segments: &List<Segment>, path: S, params: &mut Tree
     let mut pos = if plen > 0 && vouched path.byte_at(0) == b'/' { 1 } else { 0 };
     let nseg = segments.len();
     for let mut idx = 0; idx < nseg; idx += 1 {
-        let seg = &segments[idx];
+        let seg = segments[idx];
         let is_last = idx == nseg - 1;
-        match seg {
+        match &seg {
             Wildcard(name) => {
                 // Wildcard requires the previous segment terminated on a
                 // '/'. `pos > plen` means the previous literal ate to

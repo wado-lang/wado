@@ -138,7 +138,7 @@ pub fn quotes<S: AsStrSlice>(text: S, code: &String) -> bool {
         return false;
     };
     for let mut j = 0; j + want.len() <= have.len(); j += 1 {
-        let line = &have[j + anchor];
+        let line = have[j + anchor];
         if !line.ends_with(&want[anchor]) {
             continue;
         }
@@ -162,7 +162,7 @@ pub fn quotes<S: AsStrSlice>(text: S, code: &String) -> bool {
 /// the body's trap to.
 pub fn states_a_claim(code: &String) -> bool {
     let result = wado::parse(code);
-    let tokens = &result.tokens;
+    let tokens = result.tokens;
     for let mut i = 0; i < tokens.len(); i += 1 {
         if tokens.kind_at(i) == wado::TokenKind::LIT_assert {
             return true;
@@ -187,7 +187,7 @@ fn named_files(path: &String, text: &String) -> List<String> {
         if !piece.ends_with(".wado") || piece.contains("\n") {
             continue;
         }
-        let base = if piece.starts_with("./") || piece.starts_with("../") { &dir } else { &fixtures };
+        let base = if piece.starts_with("./") || piece.starts_with("../") { dir } else { fixtures };
         if let Ok(named) = base.join(piece) {
             out.push(named.to_string());
         }
@@ -206,10 +206,10 @@ fn reached_helpers(files: &HashMap<String, String>) -> HashSet<String> {
     }
     let mut reached = HashSet::<String>::new();
     while let Some(path) = pending.pop() {
-        let Some(text) = files.get_ref_str(&path) else {
+        let Some(text) = files.get_str(&path) else {
             continue;
         };
-        for let named of named_files(&path, text) {
+        for let named of named_files(&path, &text) {
             if reached.insert(named) {
                 pending.push(named);
             }
@@ -255,13 +255,13 @@ fn check_block(
     files: &HashMap<String, String>,
     reached: &HashSet<String>,
 ) -> Option<String> {
-    let reference = &citation.reference;
+    let reference = citation.reference;
     let path = reference.path();
-    let Some(text) = files.get_ref_str(&path) else {
+    let Some(text) = files.get_str(&path) else {
         return Option::Some(`no file \`${path}\``);
     };
     let Fixture(name) = reference else {
-        if !quotes(text, &block.code) {
+        if !quotes(&text, &block.code) {
             return Option::Some(`\`${path}\` does not contain the block`);
         }
         if reference matches { Helper(_) } && !reached.contains(path) {
@@ -269,7 +269,7 @@ fn check_block(
         }
         return null;
     };
-    let [code, data] = split_data(text);
+    let [code, data] = split_data(&text);
     if !quotes(&code, &block.code) {
         return Option::Some(`\`${name}\` does not contain the block`);
     }

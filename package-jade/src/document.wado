@@ -28,10 +28,17 @@ pub enum NodeKind {
     Object,
 }
 
-/// A JSON document. A node is an index into its arrays, in document order: a
-/// container's members follow it, an object's as a key node and a value node
-/// in turn, and `ends` says where its subtree stops. Node 0 is the root.
+/// A JSON document. It never changes once read, so a copy of it, and each
+/// `Node` of it, shares the one it was read into.
 pub struct Document {
+    tree: Shared<Tree>,
+}
+
+/// A document's nodes. A node is an index into these arrays, in document
+/// order: a container's members follow it, an object's as a key node and a
+/// value node in turn, and `ends` says where its subtree stops. Node 0 is the
+/// root.
+struct Tree {
     kinds: List<NodeKind> = [],
     /// A bool's value as 0 or 1, the index of a number in `numbers` (or, as
     /// `-1 - i`, in `decimals`) or of a string in `strings`, or a container's
@@ -58,14 +65,14 @@ impl Document {
     /// an error. `max_depth` bounds nesting.
     pub fn parse<S: AsByteSlice>(text: S, max_depth: i32 = DEFAULT_MAX_DEPTH) -> Result<Document, DeserializeError> {
         let mut r = Reader {
-            doc: Document {},
+            tree: Shared::new(Tree {}),
             de: JsonDeserializer::new(text, max_depth),
         };
         r.value()?;
         if r.de.peek_after_whitespace() >= 0 {
             return Result::Err(DeserializeError::trailing(r.de.pos as i64));
         }
-        return Result::Ok(r.doc);
+        return Result::Ok(Document { tree: r.tree });
     }
 
     /// The document `core:json` writes for `value`, or an error for a value
@@ -89,20 +96,22 @@ impl Document {
 
     /// Whether `a` and `b` are one node, not merely equal ones.
     internal fn same_node(a: &Node, b: &Node) -> bool {
-        return ref_eq(a.doc, b.doc) && a.at == b.at;
+        return ref_eq(&a.tree, &b.tree) && a.at == b.at;
     }
 
     /// A string, without the trip through JSON text `of` takes.
     pub fn string<S: AsStrSlice>(value: S) -> Document {
-        let mut doc = Document {};
-        doc.push_string(value.to_string());
-        return doc;
+        let tree = Shared::new(Tree {});
+        tree.value.push_string(value.to_string());
+        return Document { tree };
     }
 
     pub fn root(&self) -> Node {
-        return Node { doc: self, at: 0 };
+        return Node { tree: self.tree, at: 0 };
     }
+}
 
+impl Tree {
     fn push(&mut self, kind: NodeKind, slot: i32) -> i32 {
         let at = self.kinds.len();
         self.kinds.push(kind);
@@ -126,11 +135,10 @@ impl Document {
         self.strings.push(value);
     }
 
-    /// Appends the subtree of `node`, from whatever document holds it.
-    fn push_tree(&mut self, node: &Node) {
-        let src = node.doc;
-        let shift = self.kinds.len() - node.at;
-        for let i of node.at..<src.ends[node.at] {
+    /// Appends the subtree at `from` of `src`.
+    fn push_tree(&mut self, src: &Tree, from: i32) {
+        let shift = self.kinds.len() - from;
+        for let i of from..<src.ends[from] {
             let kind = src.kinds[i];
             let slot = match kind {
                 _::Number => {
@@ -171,18 +179,18 @@ impl Serialize for Document {
 
 /// A value inside a `Document`.
 pub struct Node {
-    doc: &Document,
+    tree: Shared<Tree>,
     at: i32,
 }
 
 impl Node {
     pub fn kind(&self) -> NodeKind {
-        return self.doc.kinds[self.at];
+        return self.tree.value.kinds[self.at];
     }
 
     pub fn as_bool(&self) -> Option<bool> {
         if self.kind() matches { _::Bool } {
-            return Option::Some(self.doc.slots[self.at] == 1);
+            return Option::Some(self.tree.value.slots[self.at] == 1);
         }
         return null;
     }
@@ -191,16 +199,16 @@ impl Node {
         if !self.kind() matches { _::Number } {
             return null;
         }
-        let s = self.doc.slots[self.at];
+        let s = self.tree.value.slots[self.at];
         if s >= 0 {
-            return Option::Some(Number::from(self.doc.numbers[s]));
+            return Option::Some(Number::from(self.tree.value.numbers[s]));
         }
-        return Option::Some(self.doc.decimals[-1 - s]);
+        return Option::Some(self.tree.value.decimals[-1 - s]);
     }
 
     pub fn as_str(&self) -> Option<StrSlice> {
         if self.kind() matches { _::String } {
-            return Option::Some(self.doc.strings[self.doc.slots[self.at]].as_str_slice());
+            return Option::Some(self.tree.value.strings[self.tree.value.slots[self.at]].as_str_slice());
         }
         return null;
     }
@@ -209,7 +217,7 @@ impl Node {
     /// other value.
     pub fn len(&self) -> i32 {
         return match self.kind() {
-            _::Array | _::Object => self.doc.slots[self.at],
+            _::Array | _::Object => self.tree.value.slots[self.at],
             _::Null | _::Bool | _::Number | _::String => 0,
         };
     }
@@ -217,14 +225,14 @@ impl Node {
     /// An array's elements in order; nothing for any other value.
     pub fn items(&self) -> Elements {
         let n = if self.kind() matches { _::Array } { self.len() } else { 0 };
-        return Elements { doc: self.doc, next: self.at + 1, left: n };
+        return Elements { tree: self.tree, next: self.at + 1, left: n };
     }
 
     /// An object's members as key and value, in document order; nothing for any
     /// other value.
     pub fn entries(&self) -> Members {
         let n = if self.kind() matches { _::Object } { self.len() } else { 0 };
-        return Members { doc: self.doc, next: self.at + 1, left: n };
+        return Members { tree: self.tree, next: self.at + 1, left: n };
     }
 
     /// The value of an object's member `key`.
@@ -240,9 +248,9 @@ impl Node {
 
     /// This value as a document of its own.
     pub fn to_document(&self) -> Document {
-        let mut doc = Document {};
-        doc.push_tree(self);
-        return doc;
+        let tree = Shared::new(Tree {});
+        tree.value.push_tree(&self.tree.value, self.at);
+        return Document { tree };
     }
 }
 
@@ -325,7 +333,7 @@ impl Serialize for Node {
 }
 
 pub struct Elements {
-    doc: &Document,
+    tree: Shared<Tree>,
     next: i32,
     left: i32,
 }
@@ -338,14 +346,14 @@ impl Iterator for Elements {
             return null;
         }
         let at = self.next;
-        self.next = self.doc.ends[at];
+        self.next = self.tree.value.ends[at];
         self.left -= 1;
-        return Option::Some(Node { doc: self.doc, at });
+        return Option::Some(Node { tree: self.tree, at });
     }
 }
 
 pub struct Members {
-    doc: &Document,
+    tree: Shared<Tree>,
     next: i32,
     left: i32,
 }
@@ -357,20 +365,20 @@ impl Iterator for Members {
         if self.left == 0 {
             return null;
         }
-        let key = self.doc.strings[self.doc.slots[self.next]].as_str_slice();
+        let key = self.tree.value.strings[self.tree.value.slots[self.next]].as_str_slice();
         let at = self.next + 1;
-        self.next = self.doc.ends[at];
+        self.next = self.tree.value.ends[at];
         self.left -= 1;
         return Option::Some([
             key,
-            Node { doc: self.doc, at },
+            Node { tree: self.tree, at },
         ]);
     }
 }
 
-/// Reads JSON text into a `Document`, through `core:json`'s lexer.
+/// Reads JSON text into a `Tree`, through `core:json`'s lexer.
 struct Reader {
-    doc: Document,
+    tree: Shared<Tree>,
     de: JsonDeserializer,
 }
 
@@ -379,7 +387,7 @@ impl Reader {
         let b = self.de.peek_after_whitespace();
         if b == b'"' {
             let s = self.de.read_json_string()?;
-            self.doc.push_string(s);
+            self.tree.value.push_string(s);
             return Result::Ok(());
         }
         if b == b'[' {
@@ -390,19 +398,19 @@ impl Reader {
         }
         if b == b't' || b == b'f' {
             let v = self.de.deserialize_bool()?;
-            self.doc.push(NodeKind::Bool, v as i32);
+            self.tree.value.push(NodeKind::Bool, v as i32);
             return Result::Ok(());
         }
         if b == b'n' {
             self.de.is_null()?;
-            self.doc.push(NodeKind::Null, 0);
+            self.tree.value.push(NodeKind::Null, 0);
             return Result::Ok(());
         }
         if b < 0 {
             return Result::Err(DeserializeError::eof(self.de.pos as i64));
         }
         let n = Number::read(&mut self.de)?;
-        self.doc.push_number(n);
+        self.tree.value.push_number(n);
         return Result::Ok(());
     }
 
@@ -411,12 +419,12 @@ impl Reader {
     fn open(&mut self, kind: NodeKind) -> Result<i32, DeserializeError> {
         self.de.depth = deeper(self.de.depth, self.de.max_depth, self.de.pos as i64)?;
         self.de.advance();
-        return Result::Ok(self.doc.push(kind, 0));
+        return Result::Ok(self.tree.value.push(kind, 0));
     }
 
     fn close(&mut self, at: i32) {
         self.de.depth -= 1;
-        self.doc.ends[at] = self.doc.kinds.len();
+        self.tree.value.ends[at] = self.tree.value.kinds.len();
     }
 
     /// Consumes the `,` between two members, or `close` after the last; true at
@@ -443,7 +451,7 @@ impl Reader {
         } else {
             loop {
                 self.value()?;
-                self.doc.slots[at] += 1;
+                self.tree.value.slots[at] += 1;
                 if self.after_member(b']')? {
                     break;
                 }
@@ -473,10 +481,10 @@ impl Reader {
                     let e = DeserializeError::duplicate_field(&key);
                     return Result::Err(DeserializeError { ..e, offset: start as i64 });
                 }
-                self.doc.push_string(key);
+                self.tree.value.push_string(key);
                 self.de.expect_char(b':')?;
                 self.value()?;
-                self.doc.slots[at] += 1;
+                self.tree.value.slots[at] += 1;
                 if self.after_member(b'}')? {
                     break;
                 }
@@ -492,7 +500,7 @@ impl Reader {
         if let Some(set) = seen {
             return !set.insert(*key);
         }
-        let object = Node { doc: &self.doc, at };
+        let object = Node { tree: self.tree, at };
         if object.get(key) matches { Some(_) } {
             return true;
         }

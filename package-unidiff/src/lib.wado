@@ -175,10 +175,10 @@ impl AddedLines {
     /// Whether the diff adds a line of `path` from `first` to `last`, both
     /// 1-based and inclusive.
     pub fn touches(&self, path: &String, first: i32, last: i32) -> bool {
-        let Some(lines) = self.lines.get_ref_str(path) else {
+        let Some(lines) = self.lines.get_str(path) else {
             return false;
         };
-        return lines.iter_ref().any(&|l| first <= *l && *l <= last);
+        return lines.into_iter().any(&|l| first <= l && l <= last);
     }
 }
 

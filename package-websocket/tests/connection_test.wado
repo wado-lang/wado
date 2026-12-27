@@ -55,8 +55,8 @@ test "bytes split anywhere arrive as the same messages" {
     let input = from_client(true, Opcode::Binary, [1, 2, 3]);
     let mut connection = Connection::new(Limits {});
     let mut events: List<Event> = [];
-    for let byte of input.iter_ref() {
-        events.extend(&receive(&mut connection, &[*byte]));
+    for let byte of input.into_iter() {
+        events.extend(&receive(&mut connection, &[byte]));
     }
     assert events.len() == 1 && events[0] matches { Message(Binary(data)) && data == [1, 2, 3] as ByteList };
 }

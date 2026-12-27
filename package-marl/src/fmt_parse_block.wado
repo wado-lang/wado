@@ -252,7 +252,7 @@ fn parse_blocks(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &Re
     let mut para: List<String> = [];
     let mut i = start;
     while i < end {
-        let line = &lines[i];
+        let line = lines[i];
         if line.is_blank() {
             flush_paragraph(&mut out, &mut para, refs);
             i += 1;
@@ -305,7 +305,7 @@ fn parse_blocks(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &Re
             i = parse_blockquote(lines, i, end, origin, refs, &mut out);
             continue;
         }
-        if let Some(first) = parse_list_marker(line) {
+        if let Some(first) = parse_list_marker(&line) {
             flush_paragraph(&mut out, &mut para, refs);
             i = parse_list(lines, &first, i, end, origin, refs, &mut out);
             continue;

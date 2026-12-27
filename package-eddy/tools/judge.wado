@@ -42,7 +42,7 @@ Judge from the diffs alone. Answer with one JSON object and nothing else:
 /// The diffs the model reads: the fix, and the culprit restricted to the files
 /// the blamed lines were in.
 fn prompt(r: &FixResult) -> Result<String, String> with Process {
-    let culprit = &r.blamed[0];
+    let culprit = r.blamed[0];
     let fix_diff = source_diff(&r.sha, &changed_paths(&r.sha), "fix", LIMIT)?;
     let culprit_diff = source_diff(&culprit.sha, &culprit.paths, "culprit", LIMIT)?;
     return Ok(`FIX PR #${r.pr}: ${r.title}

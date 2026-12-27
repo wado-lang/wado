@@ -194,7 +194,7 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
                 owner_names,
                 head: head_of(nodes, source, head_start, nodes.end_tok[item]),
                 doc: doc_above(source, nodes.start(item)),
-                modules: modules.iter_ref().map(|m| m.1).collect(),
+                modules: modules.into_iter().map(|m| m.1).collect(),
                 test: !tested.is_empty(),
             });
             if kind == DeclKind::Fn {

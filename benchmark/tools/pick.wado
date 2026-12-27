@@ -15,7 +15,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens) {
     assert !files.is_empty(), "usage: pick.wado <results.jsonl>...";
     for let s of group(&files) {
         let at = s.best();
-        let best = &s.rows[at];
+        let best = s.rows[at];
         if s.rows.len() < files.len() {
             eprintln(`# warning: present in ${s.rows.len()}/${files.len()} runs: ${best.label()}`);
         }

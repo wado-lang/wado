@@ -327,7 +327,7 @@ pub fn code_tokens(text: &String) -> List<String> {
 /// punctuation.
 pub fn signature_pattern(query: &String) -> Option<List<String>> {
     let tokens = code_tokens(query);
-    let shaped = tokens.iter_ref().any(&|t| *t == "(" || *t == "->" || *t == "&" || *t == "<" || *t == ":");
+    let shaped = tokens.into_iter().any(&|t| t == "(" || t == "->" || t == "&" || t == "<" || t == ":");
     return if shaped { Some(tokens) } else { null };
 }
 

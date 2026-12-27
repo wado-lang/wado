@@ -901,7 +901,7 @@ impl<B: Input> Reader<B> {
     fn fixed32(&mut self) -> Result<u32, DecodeError> {
         let at = self.advance(4)?;
         // `advance` kept the four bytes inside `end`.
-        let b = &self.input;
+        let b = self.input;
         return Result::Ok(
             vouched b.byte(at) as u32 | vouched b.byte(at + 1) as u32 << 8 | vouched b.byte(at + 2) as u32 << 16 | vouched b.byte(
                 at + 3,

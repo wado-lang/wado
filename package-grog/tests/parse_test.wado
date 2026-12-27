@@ -18,7 +18,7 @@ message Outer {
     assert file.package == "demo.v1";
     assert file.imports == ["other.proto"];
     assert file.messages.len() == 2;
-    let outer = &file.messages[0];
+    let outer = file.messages[0];
     assert outer.path == ["Outer"];
     assert file.messages[1].path == ["Outer", "Inner"];
     assert outer.fields.len() == 6;
@@ -59,7 +59,7 @@ test "a group keeps its type name, lowercases its field name, and declares its b
 test "a keyword names a message, a field and its type" {
     let file = read("syntax = \"proto2\"; message message { optional message message = 1; }").unwrap();
     assert file.messages[0].path == ["message"];
-    let field = &file.messages[0].fields[0];
+    let field = file.messages[0].fields[0];
     assert field.name == "message";
     assert field.label matches { _::Optional };
     assert field.type_ matches { Named(t) && t == "message" };

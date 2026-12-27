@@ -300,8 +300,8 @@ fn is_anchor(a: &String) -> bool {
 /// `required` and `dependentRequired` hold distinct names.
 fn check_names(names: &List<String>, at: String) -> Result<(), SchemaError> {
     let mut seen = HashSet::<String>::new();
-    for let [i, name] of names.iter_ref().enumerate() {
-        if !seen.insert(*name) {
+    for let [i, name] of names.into_iter().enumerate() {
+        if !seen.insert(name) {
             return fail(&`${at}/${i}`, "repeats a name");
         }
     }
@@ -396,8 +396,8 @@ impl KeywordSink for DialectCheck {
     }
 
     fn schema_list(&mut self, key: String, value: &List<Schema>) -> Result<(), SerializeError> {
-        for let [i, s] of value.iter_ref().enumerate() {
-            self.visit(s, `${self.at}/${key}/${i}`);
+        for let [i, s] of value.into_iter().enumerate() {
+            self.visit(&s, `${self.at}/${key}/${i}`);
         }
         return Result::Ok(());
     }
@@ -592,65 +592,65 @@ fn read_object(node: &Node, at: &String) -> Result<SchemaObject, SchemaError> {
     let mut s = SchemaObject {};
     for let [key, value] of node.entries() {
         let here = `${*at}/${pointer_token(key)}`;
-        let v = &value;
+        let v = value;
         match key {
-            "$schema" => s.dialect = Option::Some(read_string(v, &here)?),
-            "$id" => s.id = Option::Some(read_string(v, &here)?),
-            "$vocabulary" => s.vocabulary = read_map(v, &here, "booleans", read_bool)?,
-            "$anchor" => s.anchor = Option::Some(read_string(v, &here)?),
-            "$dynamicAnchor" => s.dynamic_anchor = Option::Some(read_string(v, &here)?),
-            "$ref" => s.reference = Option::Some(read_string(v, &here)?),
-            "$dynamicRef" => s.dynamic_ref = Option::Some(read_string(v, &here)?),
-            "$comment" => s.comment = Option::Some(read_string(v, &here)?),
-            "$defs" => s.defs = read_map(v, &here, "schemas", read_schema)?,
-            "title" => s.title = Option::Some(read_string(v, &here)?),
-            "description" => s.description = Option::Some(read_string(v, &here)?),
-            "type" => s.type = read_types(v, &here)?,
-            "format" => s.format = Option::Some(read_string(v, &here)?),
-            "contentEncoding" => s.content_encoding = Option::Some(read_string(v, &here)?),
-            "contentMediaType" => s.content_media_type = Option::Some(read_string(v, &here)?),
-            "contentSchema" => s.content_schema = Option::Some(read_schema(v, &here)?),
+            "$schema" => s.dialect = Option::Some(read_string(&v, &here)?),
+            "$id" => s.id = Option::Some(read_string(&v, &here)?),
+            "$vocabulary" => s.vocabulary = read_map(&v, &here, "booleans", read_bool)?,
+            "$anchor" => s.anchor = Option::Some(read_string(&v, &here)?),
+            "$dynamicAnchor" => s.dynamic_anchor = Option::Some(read_string(&v, &here)?),
+            "$ref" => s.reference = Option::Some(read_string(&v, &here)?),
+            "$dynamicRef" => s.dynamic_ref = Option::Some(read_string(&v, &here)?),
+            "$comment" => s.comment = Option::Some(read_string(&v, &here)?),
+            "$defs" => s.defs = read_map(&v, &here, "schemas", read_schema)?,
+            "title" => s.title = Option::Some(read_string(&v, &here)?),
+            "description" => s.description = Option::Some(read_string(&v, &here)?),
+            "type" => s.type = read_types(&v, &here)?,
+            "format" => s.format = Option::Some(read_string(&v, &here)?),
+            "contentEncoding" => s.content_encoding = Option::Some(read_string(&v, &here)?),
+            "contentMediaType" => s.content_media_type = Option::Some(read_string(&v, &here)?),
+            "contentSchema" => s.content_schema = Option::Some(read_schema(&v, &here)?),
             "const" => s.const = Option::Some(value.to_document()),
-            "enum" => s.enum = Option::Some(read_values(v, &here)?),
-            "allOf" => s.all_of = read_schema_list(v, &here)?,
-            "anyOf" => s.any_of = read_schema_list(v, &here)?,
-            "oneOf" => s.one_of = read_schema_list(v, &here)?,
-            "not" => s.not = Option::Some(read_schema(v, &here)?),
-            "if" => s.if = Option::Some(read_schema(v, &here)?),
-            "then" => s.then = Option::Some(read_schema(v, &here)?),
-            "else" => s.else = Option::Some(read_schema(v, &here)?),
-            "multipleOf" => s.multiple_of = Option::Some(read_number(v, &here)?),
-            "minimum" => s.minimum = Option::Some(read_number(v, &here)?),
-            "exclusiveMinimum" => s.exclusive_minimum = Option::Some(read_number(v, &here)?),
-            "maximum" => s.maximum = Option::Some(read_number(v, &here)?),
-            "exclusiveMaximum" => s.exclusive_maximum = Option::Some(read_number(v, &here)?),
-            "minLength" => s.min_length = Option::Some(read_count(v, &here)?),
-            "maxLength" => s.max_length = Option::Some(read_count(v, &here)?),
-            "pattern" => s.pattern = Option::Some(read_string(v, &here)?),
-            "items" => s.items = Option::Some(read_schema(v, &here)?),
-            "prefixItems" => s.prefix_items = read_schema_list(v, &here)?,
-            "contains" => s.contains = Option::Some(read_schema(v, &here)?),
-            "minContains" => s.min_contains = Option::Some(read_count(v, &here)?),
-            "maxContains" => s.max_contains = Option::Some(read_count(v, &here)?),
-            "minItems" => s.min_items = Option::Some(read_count(v, &here)?),
-            "maxItems" => s.max_items = Option::Some(read_count(v, &here)?),
-            "uniqueItems" => s.unique_items = read_bool(v, &here)?,
-            "unevaluatedItems" => s.unevaluated_items = Option::Some(read_schema(v, &here)?),
-            "properties" => s.properties = read_map(v, &here, "schemas", read_schema)?,
-            "patternProperties" => s.pattern_properties = read_map(v, &here, "schemas", read_schema)?,
-            "required" => s.required = read_names(v, &here)?,
-            "dependentRequired" => s.dependent_required = read_map(v, &here, "string arrays", read_names)?,
-            "dependentSchemas" => s.dependent_schemas = read_map(v, &here, "schemas", read_schema)?,
-            "additionalProperties" => s.additional_properties = Option::Some(read_schema(v, &here)?),
-            "propertyNames" => s.property_names = Option::Some(read_schema(v, &here)?),
-            "minProperties" => s.min_properties = Option::Some(read_count(v, &here)?),
-            "maxProperties" => s.max_properties = Option::Some(read_count(v, &here)?),
-            "unevaluatedProperties" => s.unevaluated_properties = Option::Some(read_schema(v, &here)?),
+            "enum" => s.enum = Option::Some(read_values(&v, &here)?),
+            "allOf" => s.all_of = read_schema_list(&v, &here)?,
+            "anyOf" => s.any_of = read_schema_list(&v, &here)?,
+            "oneOf" => s.one_of = read_schema_list(&v, &here)?,
+            "not" => s.not = Option::Some(read_schema(&v, &here)?),
+            "if" => s.if = Option::Some(read_schema(&v, &here)?),
+            "then" => s.then = Option::Some(read_schema(&v, &here)?),
+            "else" => s.else = Option::Some(read_schema(&v, &here)?),
+            "multipleOf" => s.multiple_of = Option::Some(read_number(&v, &here)?),
+            "minimum" => s.minimum = Option::Some(read_number(&v, &here)?),
+            "exclusiveMinimum" => s.exclusive_minimum = Option::Some(read_number(&v, &here)?),
+            "maximum" => s.maximum = Option::Some(read_number(&v, &here)?),
+            "exclusiveMaximum" => s.exclusive_maximum = Option::Some(read_number(&v, &here)?),
+            "minLength" => s.min_length = Option::Some(read_count(&v, &here)?),
+            "maxLength" => s.max_length = Option::Some(read_count(&v, &here)?),
+            "pattern" => s.pattern = Option::Some(read_string(&v, &here)?),
+            "items" => s.items = Option::Some(read_schema(&v, &here)?),
+            "prefixItems" => s.prefix_items = read_schema_list(&v, &here)?,
+            "contains" => s.contains = Option::Some(read_schema(&v, &here)?),
+            "minContains" => s.min_contains = Option::Some(read_count(&v, &here)?),
+            "maxContains" => s.max_contains = Option::Some(read_count(&v, &here)?),
+            "minItems" => s.min_items = Option::Some(read_count(&v, &here)?),
+            "maxItems" => s.max_items = Option::Some(read_count(&v, &here)?),
+            "uniqueItems" => s.unique_items = read_bool(&v, &here)?,
+            "unevaluatedItems" => s.unevaluated_items = Option::Some(read_schema(&v, &here)?),
+            "properties" => s.properties = read_map(&v, &here, "schemas", read_schema)?,
+            "patternProperties" => s.pattern_properties = read_map(&v, &here, "schemas", read_schema)?,
+            "required" => s.required = read_names(&v, &here)?,
+            "dependentRequired" => s.dependent_required = read_map(&v, &here, "string arrays", read_names)?,
+            "dependentSchemas" => s.dependent_schemas = read_map(&v, &here, "schemas", read_schema)?,
+            "additionalProperties" => s.additional_properties = Option::Some(read_schema(&v, &here)?),
+            "propertyNames" => s.property_names = Option::Some(read_schema(&v, &here)?),
+            "minProperties" => s.min_properties = Option::Some(read_count(&v, &here)?),
+            "maxProperties" => s.max_properties = Option::Some(read_count(&v, &here)?),
+            "unevaluatedProperties" => s.unevaluated_properties = Option::Some(read_schema(&v, &here)?),
             "default" => s.default = Option::Some(value.to_document()),
-            "examples" => s.examples = read_values(v, &here)?,
-            "deprecated" => s.deprecated = read_bool(v, &here)?,
-            "readOnly" => s.read_only = read_bool(v, &here)?,
-            "writeOnly" => s.write_only = read_bool(v, &here)?,
+            "examples" => s.examples = read_values(&v, &here)?,
+            "deprecated" => s.deprecated = read_bool(&v, &here)?,
+            "readOnly" => s.read_only = read_bool(&v, &here)?,
+            "writeOnly" => s.write_only = read_bool(&v, &here)?,
             _ => s.extra[key.to_string()] = value.to_document(),
         }
     }

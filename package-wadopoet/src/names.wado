@@ -82,13 +82,13 @@ impl NameRegistry {
         }
         let mut names: List<String> = List::filled(wants.len(), "");
         let mut renamed: List<[String, String, i32]> = [];
-        for let [i, [name, owner]] of wants.iter_ref().enumerate() {
-            if self.is_bound(name) || self.owners.contains_key_str(name) {
-                renamed.push([*name, *owner, i]);
+        for let [i, [name, owner]] of wants.into_iter().enumerate() {
+            if self.is_bound(&name) || self.owners.contains_key_str(&name) {
+                renamed.push([name, owner, i]);
                 continue;
             }
-            self.owners[*name] = *owner;
-            names[i] = *name;
+            self.owners[name] = owner;
+            names[i] = name;
         }
         renamed.sort_by(&|a, b| a.0.cmp(&b.0));
         for let [name, owner, i] of renamed {

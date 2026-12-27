@@ -60,15 +60,15 @@ impl Markers {
         let marks = lookarounds.len() <= MAX_BYTE_MARKED;
         let none: List<LookaroundPrograms> = [];
         for let index of 0..<lookarounds.len() {
-            let body = &lookarounds[index].holds;
-            let mut marker = Marker { dfa: null, off: !runs(body, lookarounds.len()), by_byte: false };
+            let body = lookarounds[index].holds;
+            let mut marker = Marker { dfa: null, off: !runs(&body, lookarounds.len()), by_byte: false };
             // A body that matches one byte and nothing else asks about the
             // byte beside the position: a lookahead's matches where its byte
             // stands, and a lookbehind's at the position after.
             if marks
                 && body.match_len == Some(1)
-                && asserts_nothing(body)
-                && let Some(matched) = Dfa::new(*body, DfaScan::Every, &none).matches_byte() {
+                && asserts_nothing(&body)
+                && let Some(matched) = Dfa::new(body, DfaScan::Every, &none).matches_byte() {
                 let ahead = body.direction == Direction::Reverse;
                 let bit = 1 << if ahead { index } else { index + MAX_BYTE_MARKED };
                 for let b of 0..<256 {
@@ -242,7 +242,7 @@ impl Oracle {
     /// position at once, and only for whether it matches: no thread holds a
     /// slot, and one is dropped wherever another reached its instruction.
     fn scan(&mut self, index: i32, lookaround: &LookaroundPrograms, text: StrSlice) {
-        let program = &lookaround.holds;
+        let program = lookaround.holds;
         let forward = program.direction == Direction::Forward;
         let [mut pos, limit, step] = if forward { [0, text.len(), 1] } else { [text.len(), 0, -1] };
         let mut threads = Threads {
@@ -254,7 +254,7 @@ impl Oracle {
         };
         loop {
             if text.is_char_boundary(pos) {
-                threads.add(program, self, text, 0, pos);
+                threads.add(&program, self, text, 0, pos);
             }
             if threads.matched {
                 self.set(text, index, pos);
@@ -267,7 +267,7 @@ impl Oracle {
             threads.advance();
             for let pc of &threads.current {
                 if let Byte([lo, hi]) = program.insts[*pc] && byte >= lo && byte <= hi {
-                    threads.add(program, self, text, *pc + 1, pos);
+                    threads.add(&program, self, text, *pc + 1, pos);
                 }
             }
         }

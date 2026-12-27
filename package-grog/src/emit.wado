@@ -16,7 +16,7 @@ use {
     is_keyword,
 } from "wado-lang:wadopoet";
 use { FIELD_NUMBER_MAX } from "./lib.wado";
-use { EnumDecl, Features, Field, FieldType, MessageDecl, ProtoFile, ScalarType } from "./schema.wado";
+use { EnumDecl, Features, Field, FieldType, MessageDecl, ProtoFile, ScalarType, Syntax } from "./schema.wado";
 
 pub variant EmitError {
     /// The schema breaks a rule of its own, or names what the file does not declare.
@@ -43,7 +43,9 @@ global UNKNOWN_FIELDS: String = "unknown_fields";
 /// from `runtime`, the package `[dependencies]` names it under.
 pub fn emit(file: &ProtoFile, module: &ModuleSpec, runtime: String) -> Result<String, EmitError> {
     let mut e = Emitter {
-        file,
+        package: file.package,
+        syntax: file.syntax,
+        file_features: file.features,
         names: HashMap::new(),
         taken: NameRegistry::new(),
         features: HashMap::new(),
@@ -333,10 +335,10 @@ impl MessagePlan {
             w.blank();
             v.emit(w);
         }
-        let name = &self.spec.name;
+        let name = self.spec.name;
         self.write_each(w);
         w.blank();
-        ImplSpec::new_trait(`${RUNTIME}::Message`, name).emit(w, &mut |w| {
+        ImplSpec::new_trait(`${RUNTIME}::Message`, &name).emit(w, &mut |w| {
             FnSpec::new("size")
                 .set_receiver("&self")
                 .add_param({ name: "s", type: `&mut ${RUNTIME}::Sizer` })
@@ -406,7 +408,7 @@ fn write_stored_merge(w: &mut CodeWriter, number: i32, types: &String, field: &S
 /// A oneof member's arm: a scalar replaces the case, a message merges in place
 /// into the one the case holds, so reading it again copies nothing.
 fn write_member_merge(w: &mut CodeWriter, field: &String, sum: &String, m: &Member) {
-    let Some(fresh) = &m.fresh else {
+    let Some(fresh) = m.fresh else {
         write_stored_merge(w, m.number, &m.types, field, &`Option::Some(${sum}::${m.case}(v))`);
         return;
     };
@@ -453,7 +455,9 @@ struct OneofPlan {
 }
 
 struct Emitter {
-    file: &ProtoFile,
+    package: String,
+    syntax: Syntax,
+    file_features: Features,
     /// Keyed by the full protobuf name, package included.
     names: HashMap<String, Named>,
     /// Each Wado name handed out, held by the protobuf path it went to, past
@@ -469,10 +473,10 @@ struct Emitter {
 impl Emitter {
     fn full_name(&self, path: &List<String>) -> String {
         let joined = path.join(".");
-        if self.file.package.is_empty() {
+        if self.package.is_empty() {
             return joined;
         }
-        return `${self.file.package}.${joined}`;
+        return `${self.package}.${joined}`;
     }
 
     /// The top-level Wado name for a nested declaration, joined from its path.
@@ -540,7 +544,7 @@ impl Emitter {
     }
 
     fn enum_is_open(&self, decl: &EnumDecl) -> bool {
-        return match &self.file.syntax {
+        return match &self.syntax {
             _::Proto2 => false,
             _::Proto3 => true,
             Edition(_) => !self.inherited(&decl.features, &decl.path, |f| f.enum_type) matches { Some(t) && t == "CLOSED" },
@@ -752,8 +756,8 @@ impl Emitter {
             return self.names.get_str(rooted);
         }
         let mut scope: List<String> = [];
-        if !self.file.package.is_empty() {
-            scope = self.file.package.split(".").collect();
+        if !self.package.is_empty() {
+            scope = self.package.split(".").collect();
         }
         scope.extend(&decl.path);
         for let mut depth = scope.len(); depth >= 0; depth -= 1 {
@@ -769,7 +773,7 @@ impl Emitter {
     /// Whether an unset field is told apart from one set to its zero. A proto2
     /// `required` field has presence too.
     fn presence(&self, decl: &MessageDecl, field: &Field) -> Presence {
-        return match &self.file.syntax {
+        return match &self.syntax {
             _::Proto2 => Presence::Explicit,
             _::Proto3 => if field.label matches { _::Optional } { Presence::Explicit } else { Presence::Implicit },
             Edition(_) => match self.feature(decl, field, |f| f.field_presence) {
@@ -784,7 +788,7 @@ impl Emitter {
         if field.type_ matches { Scalar(_::Str) | Scalar(_::Bytes) } {
             return false;
         }
-        return match &self.file.syntax {
+        return match &self.syntax {
             _::Proto2 => field.packed matches { Some(true) },
             _::Proto3 => !field.packed matches { Some(false) },
             Edition(_) => !self.feature(decl, field, |f| f.repeated_field_encoding) matches { Some(e) && e == "EXPANDED" },
@@ -792,7 +796,7 @@ impl Emitter {
     }
 
     fn delimited(&self, decl: &MessageDecl, field: &Field) -> bool {
-        return self.file.syntax matches { Edition(_) }
+        return self.syntax matches { Edition(_) }
             && self.feature(decl, field, |f| f.message_encoding) matches { Some(e) && e == "DELIMITED" };
     }
 
@@ -817,7 +821,7 @@ impl Emitter {
                 }
             }
         }
-        return pick(&self.file.features);
+        return pick(&self.file_features);
     }
 }
 

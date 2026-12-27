@@ -155,26 +155,26 @@ fn open_tag(src: &StrSlice, start: i32, end: i32) -> [List<Highlight>, List<Attr
 /// The highlights of an HTML text and the attributes it carries, embedded
 /// languages included.
 fn markup(source: &String) -> [List<Highlight>, List<Attribute>] {
-    let src = &source.as_str_slice();
+    let src = source.as_str_slice();
     let result = html::parse_htmlDocument(source);
-    let tokens = &result.tokens;
+    let tokens = result.tokens;
     let mut visitor = html::HighlightVisitor::new(&html::HIGHLIGHT_MAPPING);
-    html::highlight_walk(&mut visitor, tokens, &result.cst);
-    visitor.hl_cover_unvisited(tokens);
+    html::highlight_walk(&mut visitor, &tokens, &result.cst);
+    visitor.hl_cover_unvisited(&tokens);
     let mut out: List<Highlight> = [];
-    let attrs = attributes(tokens, src);
+    let attrs = attributes(&tokens, &src);
     // A capture an embedded language replaces, by its start.
     let mut replaced: List<i32> = [];
     for let attr of &attrs {
         let Some(language) = attribute_language(attr) else {
             continue;
         };
-        let [start, end] = unquoted(src, attr);
+        let [start, end] = unquoted(&src, attr);
         replaced.push(attr.start);
         if start > attr.start {
             out.push(Highlight { start: attr.start, end: start, class: "string" });
         }
-        push_shifted(&mut out, &highlights_in(language, &text_of(src, start, end)), start);
+        push_shifted(&mut out, &highlights_in(language, &text_of(&src, start, end)), start);
         if end < attr.end {
             out.push(Highlight { start: end, end: attr.end, class: "string" });
         }
@@ -193,15 +193,15 @@ fn markup(source: &String) -> [List<Highlight>, List<Attribute>] {
         let span = tokens.span_at(i);
         let kind = tokens.kind_at(i);
         if kind == html::TokenKind::SCRIPT_OPEN || kind == html::TokenKind::STYLE_OPEN {
-            let [tag, tag_attrs] = open_tag(src, span.start, span.end);
+            let [tag, tag_attrs] = open_tag(&src, span.start, span.end);
             out.extend(&tag);
             body_language = if kind == html::TokenKind::STYLE_OPEN {
                 Language::Css;
             } else {
-                script_language(src, &tag_attrs);
+                script_language(&src, &tag_attrs);
             };
         } else if kind matches { html::TokenKind::SCRIPT_BODY | html::TokenKind::SCRIPT_SHORT_BODY | html::TokenKind::STYLE_BODY | html::TokenKind::STYLE_SHORT_BODY } {
-            out.extend(&embedded(src, span.start, span.end, body_language));
+            out.extend(&embedded(&src, span.start, span.end, body_language));
         }
     }
     out.sort_by(&|a: &Highlight, b: &Highlight| a.start.cmp(&b.start));

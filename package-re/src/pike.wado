@@ -123,7 +123,6 @@ internal fn search(
         Span(limit) => [limit, true],
     };
     assert forward || anchored;
-    let oracle = &cache.oracle;
     let mut matched: Option<List<i32>> = null;
     let mut pos = start;
     loop {
@@ -131,7 +130,7 @@ internal fn search(
         // is found, since any match it led to would lie further right.
         let found = matched matches { Some(_) };
         if !found && (pos == start || !anchored) && text.is_char_boundary(pos) {
-            add(program, oracle, text, &mut cache.current, 0, fresh, pos);
+            add(program, &cache.oracle, text, &mut cache.current, 0, fresh, pos);
         }
         if cache.current.list.is_empty() && (found || anchored || pos == limit) {
             return matched;
@@ -143,7 +142,7 @@ internal fn search(
                     if pos != limit {
                         let b = program.direction.byte_at(text, pos);
                         if b >= lo && b <= hi {
-                            add(program, oracle, text, &mut cache.next, t.pc + 1, t.slots, pos + step);
+                            add(program, &cache.oracle, text, &mut cache.next, t.pc + 1, t.slots, pos + step);
                         }
                     }
                 },

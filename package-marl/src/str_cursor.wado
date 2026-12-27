@@ -4,14 +4,14 @@
 //! Markdown parsing needs — look-behind for emphasis flanking, unbounded
 //! look-ahead with backtracking for code spans and links, slicing, and cheap
 //! sub-ranges that share the same buffer. The buffer is materialized once; a
-//! cursor only holds a reference to it plus its `[start, end)` window and
+//! cursor only holds a slice of it plus its `[start, end)` window and
 //! position, so copies and sub-cursors are cheap.
 //!
 //! Package-local for now; a candidate for promotion to a stdlib `StrCursor`
 //! once other parsers (`core:json`, `core:url`, Gale) validate the shape.
 
 pub struct StrCursor {
-    chars: &List<char>,
+    chars: Slice<char>,
     start: i32,
     pos: i32,
     end: i32,
@@ -19,6 +19,10 @@ pub struct StrCursor {
 
 /// The substring over the absolute range `[s, e)` of a char buffer.
 pub fn slice_chars(chars: &List<char>, s: i32, e: i32) -> String {
+    return text_of(chars.as_slice(), s, e);
+}
+
+fn text_of(chars: Slice<char>, s: i32, e: i32) -> String {
     let mut out = String::new();
     let mut k = s;
     while k < e {
@@ -30,7 +34,12 @@ pub fn slice_chars(chars: &List<char>, s: i32, e: i32) -> String {
 
 impl StrCursor {
     pub fn over(chars: &List<char>) -> StrCursor {
-        return StrCursor { chars, start: 0, pos: 0, end: chars.len() };
+        return StrCursor {
+            chars: chars.as_slice(),
+            start: 0,
+            pos: 0,
+            end: chars.len(),
+        };
     }
 
     /// The character at an absolute index, or `None` outside the `[start, end)`
@@ -71,7 +80,7 @@ impl StrCursor {
 
     /// The substring over the absolute range `[s, e)`.
     pub fn slice(&self, s: i32, e: i32) -> String {
-        return slice_chars(self.chars, s, e);
+        return text_of(self.chars, s, e);
     }
 
     /// A sub-cursor over `[s, e)` sharing the same buffer, positioned at `s`.

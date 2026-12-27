@@ -311,8 +311,7 @@ impl StateDict {
         flatten_into(&mut out, &mut self.wte);
         flatten_into(&mut out, &mut self.wpe);
         flatten_into(&mut out, &mut self.lm_head);
-        for let mut i = 0; i < self.layers.len(); i += 1 {
-            let layer = &mut self.layers[i];
+        for let layer of &mut self.layers {
             flatten_into(&mut out, &mut layer.attn_wq);
             flatten_into(&mut out, &mut layer.attn_wk);
             flatten_into(&mut out, &mut layer.attn_wv);
@@ -325,11 +324,8 @@ impl StateDict {
 }
 
 fn flatten_into(out: &mut List<Shared<Value>>, m: &mut List<List<Shared<Value>>>) {
-    for let mut r = 0; r < m.len(); r += 1 {
-        let row = &mut m[r];
-        for let mut c = 0; c < row.len(); c += 1 {
-            out.push(row[c]);
-        }
+    for let row of m {
+        out.extend(row);
     }
 }
 
@@ -339,8 +335,7 @@ fn flatten_into(out: &mut List<Shared<Value>>, m: &mut List<List<Shared<Value>>>
 
 fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<Value>>>) -> List<Shared<Value>> {
     let mut out: List<Shared<Value>> = [];
-    for let mut o = 0; o < w.len(); o += 1 {
-        let row = &mut w[o];
+    for let row of w {
         let mut terms: List<Shared<Value>> = [];
         for let i of 0..<row.len() {
             terms.push(g.mul(row[i], x[i]));
@@ -398,33 +393,26 @@ fn gpt(
     keys: &mut List<List<List<Shared<Value>>>>,
     values: &mut List<List<List<Shared<Value>>>>,
 ) -> List<Shared<Value>> {
-    let tok_emb = &mut state.wte[token_id];
-    let pos_emb = &mut state.wpe[pos_id];
-    let mut x = add_vec(g, tok_emb, pos_emb);
+    let mut x = add_vec(g, &mut state.wte[token_id], &mut state.wpe[pos_id]);
     // Not redundant: the backward pass reaches here via the residual connection.
     x = rmsnorm(g, &mut x);
 
     for let li of 0..<N_LAYER {
-        let layer = &mut state.layers[li];
-
         // 1) Multi-head Attention block
         let mut x_residual = x;
         x = rmsnorm(g, &mut x);
-        let q = linear(g, &mut x, &mut layer.attn_wq);
-        let k = linear(g, &mut x, &mut layer.attn_wk);
-        let v = linear(g, &mut x, &mut layer.attn_wv);
+        let q = linear(g, &mut x, &mut state.layers[li].attn_wq);
+        let k = linear(g, &mut x, &mut state.layers[li].attn_wk);
+        let v = linear(g, &mut x, &mut state.layers[li].attn_wv);
         keys[li].push(k);
         values[li].push(v);
 
         let mut x_attn: List<Shared<Value>> = [];
         for let h of 0..<N_HEAD {
             let hs = h * HEAD_DIM;
-            let layer_keys = &mut keys[li];
-            let layer_values = &mut values[li];
 
             let mut attn_logits: List<Shared<Value>> = [];
-            for let mut t = 0; t < layer_keys.len(); t += 1 {
-                let kt = &mut layer_keys[t];
+            for let kt of &keys[li] {
                 let mut terms: List<Shared<Value>> = [];
                 for let j of 0..<HEAD_DIM {
                     terms.push(g.mul(q[hs + j], kt[hs + j]));
@@ -436,25 +424,24 @@ fn gpt(
 
             for let mut j = 0; j < HEAD_DIM; j += 1 {
                 let mut terms: List<Shared<Value>> = [];
-                for let mut t = 0; t < layer_values.len(); t += 1 {
-                    let vt = &mut layer_values[t];
-                    terms.push(g.mul(attn_weights[t], vt[hs + j]));
+                for let t of 0..<values[li].len() {
+                    terms.push(g.mul(attn_weights[t], values[li][t][hs + j]));
                 }
                 x_attn.push(g.sum(&mut terms));
             }
         }
-        x = linear(g, &mut x_attn, &mut layer.attn_wo);
+        x = linear(g, &mut x_attn, &mut state.layers[li].attn_wo);
         x = add_vec(g, &mut x, &mut x_residual);
 
         // 2) MLP block
         let mut mlp_residual = x;
         x = rmsnorm(g, &mut x);
-        x = linear(g, &mut x, &mut layer.mlp_fc1);
+        x = linear(g, &mut x, &mut state.layers[li].mlp_fc1);
         let mut activated: List<Shared<Value>> = [];
         for let xi of x {
             activated.push(g.relu(xi));
         }
-        x = linear(g, &mut activated, &mut layer.mlp_fc2);
+        x = linear(g, &mut activated, &mut state.layers[li].mlp_fc2);
         x = add_vec(g, &mut x, &mut mlp_residual);
     }
 
