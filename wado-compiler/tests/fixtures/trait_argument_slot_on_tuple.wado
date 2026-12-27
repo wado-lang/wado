@@ -1,0 +1,56 @@
+//! An impl for a tuple whose trait reference sets a parameter has an instance
+//! per argument, however the method is reached.
+
+trait Width<A> with () {
+    fn width(&self, a: A) -> i32;
+    fn of(a: A) -> i32;
+}
+
+impl<..T> Width<[..T]> for [i32, bool] {
+    fn width(&self, a: [..T]) -> i32 {
+        let mut n = 0;
+        for let _v of a {
+            n += 1;
+        }
+        return n;
+    }
+
+    fn of(a: [..T]) -> i32 {
+        return [1, true].width(a);
+    }
+}
+
+impl<G: Inspect> Width<G> for [bool, i32] {
+    fn width(&self, a: G) -> i32 {
+        return `${a:?}`.len();
+    }
+
+    fn of(a: G) -> i32 {
+        return `${a:?}`.len();
+    }
+}
+
+fn width_of<A, S: Width<A>>(s: &S, a: A) -> i32 {
+    return s.width(a);
+}
+
+fn static_width<A, S: Width<A>>(_s: &S, a: A) -> i32 {
+    return S::of(a);
+}
+
+test "a pack" {
+    let p: [i32, bool] = [1, true];
+    assert p.width([1, 2, 3]) == 3;
+    assert p.width([]) == 0;
+    assert width_of(&p, [1, "x"]) == 2;
+    assert static_width(&p, [1]) == 1;
+    assert Width::<[i32], Self = [i32, bool]>::of([1]) == 1;
+}
+
+test "a scalar" {
+    let p: [bool, i32] = [true, 1];
+    assert p.width(123) == 3;
+    assert p.width(true) == 4;
+    assert width_of(&p, 12) == 2;
+    assert static_width(&p, 1) == 1;
+}

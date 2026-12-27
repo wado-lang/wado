@@ -23,7 +23,9 @@ use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
 use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
-use super::call_instance::{named_at_trait_args, open_slots, trait_at_substitution};
+use super::call_instance::{
+    keyed_by_elements, named_at_trait_args, open_slots, trait_at_substitution,
+};
 use super::state::{Monomorphizer, OutrankedCall};
 use super::{Templates, Unrewritten, module_source_for_trait_impl};
 use crate::name::FqTraitName;
@@ -2877,11 +2879,13 @@ impl Monomorphizer {
     /// Every slot of `template`'s block at `receiver`, where its trait reference
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
-    /// at this instance. `None` where `receiver`, as the caller reads its impl
-    /// arguments off it, shows every slot, and for a value blanket, whose key
-    /// [`blanket_impl_args`] reads. A block written on a reference is matched
-    /// at that reference to `receiver`'s referent, however many references the
-    /// dispatch went through.
+    /// at this instance. A block written on a reference is matched at that
+    /// reference to `receiver`'s referent, however many references the dispatch
+    /// went through.
+    ///
+    /// `None` where another reading keys the instance: `receiver`'s own
+    /// arguments where they show every slot, a tuple's elements where the block
+    /// is [`keyed_by_elements`], and [`blanket_impl_args`] for a value blanket.
     fn trait_bound_slots(
         &self,
         template: &TemplateId,
@@ -2895,6 +2899,9 @@ impl Monomorphizer {
             return None;
         }
         let template = self.functions.templates.get(template)?.borrow();
+        if keyed_by_elements(&template, type_table) {
+            return None;
+        }
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_spelled_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;

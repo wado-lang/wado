@@ -194,11 +194,7 @@ impl Monomorphizer {
         if let Some(blanket) = blanket {
             return self.blanket_args_at(&blanket, site, recorded, type_table);
         }
-        let receiver_is_tuple = template
-            .method_info
-            .as_ref()
-            .is_some_and(|info| info.receiver().is_tuple());
-        if receiver_is_tuple {
+        if keyed_by_elements(template, type_table) {
             return site
                 .receiver
                 .and_then(|receiver| {
@@ -366,6 +362,19 @@ pub(super) fn trait_at_substitution(
         .map(|arg| type_table.fq_type_name(arg))
         .collect();
     info.with_trait_type_args(&trait_args)
+}
+
+/// Whether an instance of `template` is keyed by the elements of the tuple its
+/// block is written for. A block whose trait reference sets a slot is keyed by
+/// every slot instead, as elements cannot tell its instances apart.
+pub(super) fn keyed_by_elements(template: &TirFunction, type_table: &TypeTable) -> bool {
+    template
+        .method_info
+        .as_ref()
+        .is_some_and(|info| info.receiver().is_tuple())
+        && !template
+            .impl_origin
+            .is_some_and(|block| type_table.impl_trait_sets_params(block))
 }
 
 /// The slots of `template`'s block `receiver_args` fill, where they leave one
