@@ -2,6 +2,8 @@
 //! The entries `TreeMap` and `HashMap` keep in insertion order, and the
 //! traversals over them.
 
+use { Serialize, SerializeError, SerializeMap, SerializeSeq, Serializer } from "core:serde";
+
 // A removal only marks an entry dead, so the map's index keeps pointing at it
 // and a later insert of the same key can take its slot over. `compact` drops
 // the dead once they outnumber the live.
@@ -149,7 +151,7 @@ impl<K, V> EntryLog<K, V> {
 
     /// The first live entry from `from` on, or `count` for none. A log nothing
     /// was removed from has no dead entry to skip.
-    fn next_live(&self, from: i32) -> i32 {
+    internal fn next_live(&self, from: i32) -> i32 {
         let mut i = from;
         if self.deleted_count > 0 {
             while i < self.count && !self.alive[i] {
@@ -159,16 +161,34 @@ impl<K, V> EntryLog<K, V> {
         return i;
     }
 
-    internal fn keys(&self) -> MapKeysRefIter<K, V> {
-        return MapKeysRefIter { log: self, index: 0 };
+    internal fn keys(&self) -> MapKeysIter<K> {
+        return MapKeysIter {
+            keys: self.keys.as_slice(),
+            live: self.live(),
+        };
     }
 
-    internal fn values(&self) -> MapValuesRefIter<K, V> {
-        return MapValuesRefIter { log: self, index: 0 };
+    internal fn values(&self) -> MapValuesIter<V> {
+        return MapValuesIter {
+            values: self.values.as_slice(),
+            live: self.live(),
+        };
     }
 
-    internal fn entries(&self) -> MapEntriesRefIter<K, V> {
-        return MapEntriesRefIter { log: self, index: 0 };
+    internal fn entries(&self) -> MapEntriesIter<K, V> {
+        return MapEntriesIter {
+            keys: self.keys.as_slice(),
+            values: self.values.as_slice(),
+            live: self.live(),
+        };
+    }
+
+    fn live(&self) -> LiveEntries {
+        return LiveEntries {
+            alive: self.alive.slice(0, self.count),
+            dense: self.deleted_count == 0,
+            index: 0,
+        };
     }
 }
 
@@ -194,18 +214,17 @@ impl<K: Inspect, V: Inspect> EntryLog<K, V> {
         } else {
             f.write_char('{');
         }
-        let mut first = true;
-        for let [key, value] of self.entries() {
+        let first = self.next_live(0);
+        for let mut i = first; i < self.count; i = self.next_live(i + 1) {
             if lines {
                 f.write_newline_indent();
-            } else if !first {
+            } else if i != first {
                 f.write_str(", ");
             }
-            first = false;
-            key.inspect(f);
+            self.keys[i].inspect(f);
             if !keys_only {
                 f.write_str(": ");
-                value.inspect(f);
+                self.values[i].inspect(f);
             }
             if lines {
                 f.write_char(',');
@@ -219,13 +238,26 @@ impl<K: Inspect, V: Inspect> EntryLog<K, V> {
     }
 }
 
-impl<K, V: Ref> EntryLog<K, V> {
-    /// `value_at`, returning a reference to the value instead of a copy.
-    internal fn value_ref_at(&self, e: i32) -> Option<&V> {
-        if e < 0 {
-            return null;
+impl<K: Serialize, V: Serialize> EntryLog<K, V> {
+    /// The live entries as a map.
+    internal fn serialize_map<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        let mut m = s.begin_map(self.size)?;
+        for let mut i = self.next_live(0); i < self.count; i = self.next_live(i + 1) {
+            m.key(s, &self.keys[i])?;
+            m.value(s, &self.values[i])?;
         }
-        return Option::Some(&self.values[e]);
+        return m.end(s);
+    }
+}
+
+impl<K: Serialize, V> EntryLog<K, V> {
+    /// The live keys as a sequence.
+    internal fn serialize_keys<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        let mut seq = s.begin_seq(self.size)?;
+        for let mut i = self.next_live(0); i < self.count; i = self.next_live(i + 1) {
+            seq.element(s, &self.keys[i])?;
+        }
+        return seq.end(s);
     }
 }
 
@@ -284,151 +316,85 @@ impl<K: Ord, V: Ord> Ord for EntryLog<K, V> {
     }
 }
 
-// Every traversal below yields in insertion order, views the map rather than
-// copying it, and skips the entries a removal left dead. Holding the map by
-// value would deep-copy every entry at construction.
-//
-// Viewing means a traversal sees later writes: inserting or removing while one
-// is live can skip or repeat an entry, since `compact` renumbers. Collect first
-// (`iter_value().collect()`) to traverse a snapshot.
+// Every traversal below yields copies in insertion order and skips the entries
+// a removal left dead. It shares the map's arrays, so starting one copies
+// nothing.
 
-/// A map's keys, or a set's elements, by reference.
-pub struct MapKeysRefIter<K, V> {
-    log: &EntryLog<K, V>,
+/// The indices of a log's live entries, in order.
+struct LiveEntries {
+    alive: Slice<bool>,
+    /// Whether no entry is dead, so that `alive` need not be read.
+    dense: bool,
     index: i32,
 }
 
-impl<K, V> Iterator for MapKeysRefIter<K, V> {
-    type Item = &K;
-
-    fn next(&mut self) -> Option<&K> {
-        let i = self.log.next_live(self.index);
-        if i >= self.log.count {
+impl LiveEntries {
+    fn next(&mut self) -> Option<i32> {
+        let mut i = self.index;
+        if !self.dense {
+            while i < self.alive.len() && !vouched self.alive[i] {
+                i += 1;
+            }
+        }
+        self.index = i + 1;
+        if i >= self.alive.len() {
             self.index = i;
             return null;
         }
-        self.index = i + 1;
-        return Option::Some(&self.log.keys[i]);
+        return Option::Some(i);
     }
 }
 
-impl<K, V> MapKeysRefIter<K, V> {
-    pub fn iter_value(&self) -> MapKeysValueIter<K, V> {
-        return MapKeysValueIter { log: self.log, index: self.index };
-    }
+/// A map's keys, or a set's elements.
+pub struct MapKeysIter<K> {
+    keys: Slice<K>,
+    live: LiveEntries,
 }
 
-/// A map's keys, or a set's elements, by value.
-pub struct MapKeysValueIter<K, V> {
-    log: &EntryLog<K, V>,
-    index: i32,
-}
-
-impl<K, V> Iterator for MapKeysValueIter<K, V> {
+impl<K> Iterator for MapKeysIter<K> {
     type Item = K;
 
     fn next(&mut self) -> Option<K> {
-        let i = self.log.next_live(self.index);
-        if i >= self.log.count {
-            self.index = i;
-            return null;
+        if let Some(i) = self.live.next() {
+            return Option::Some(vouched self.keys[i]);
         }
-        self.index = i + 1;
-        return Option::Some(self.log.keys[i]);
+        return null;
     }
 }
 
-/// A map's values, by reference.
-pub struct MapValuesRefIter<K, V> {
-    log: &EntryLog<K, V>,
-    index: i32,
+/// A map's values.
+pub struct MapValuesIter<V> {
+    values: Slice<V>,
+    live: LiveEntries,
 }
 
-impl<K, V> Iterator for MapValuesRefIter<K, V> {
-    type Item = &V;
-
-    fn next(&mut self) -> Option<&V> {
-        let i = self.log.next_live(self.index);
-        if i >= self.log.count {
-            self.index = i;
-            return null;
-        }
-        self.index = i + 1;
-        return Option::Some(&self.log.values[i]);
-    }
-}
-
-impl<K, V> MapValuesRefIter<K, V> {
-    pub fn iter_value(&self) -> MapValuesValueIter<K, V> {
-        return MapValuesValueIter { log: self.log, index: self.index };
-    }
-}
-
-/// A map's values, by value. The doubled word is the axis meeting a
-/// projection already named `values`.
-pub struct MapValuesValueIter<K, V> {
-    log: &EntryLog<K, V>,
-    index: i32,
-}
-
-impl<K, V> Iterator for MapValuesValueIter<K, V> {
+impl<V> Iterator for MapValuesIter<V> {
     type Item = V;
 
     fn next(&mut self) -> Option<V> {
-        let i = self.log.next_live(self.index);
-        if i >= self.log.count {
-            self.index = i;
-            return null;
+        if let Some(i) = self.live.next() {
+            return Option::Some(vouched self.values[i]);
         }
-        self.index = i + 1;
-        return Option::Some(self.log.values[i]);
+        return null;
     }
 }
 
-/// A map's key-value pairs, by reference.
+/// A map's key-value pairs.
 #[compiler_item("map_entries_iter")]
-pub struct MapEntriesRefIter<K, V> {
-    log: &EntryLog<K, V>,
-    index: i32,
+pub struct MapEntriesIter<K, V> {
+    keys: Slice<K>,
+    values: Slice<V>,
+    live: LiveEntries,
 }
 
-impl<K, V> Iterator for MapEntriesRefIter<K, V> {
-    type Item = [&K, &V];
-
-    #[compiler_item("map_entries_iter_next")]
-    fn next(&mut self) -> Option<[&K, &V]> {
-        let i = self.log.next_live(self.index);
-        if i >= self.log.count {
-            self.index = i;
-            return null;
-        }
-        self.index = i + 1;
-        return Option::Some([&self.log.keys[i], &self.log.values[i]]);
-    }
-}
-
-impl<K, V> MapEntriesRefIter<K, V> {
-    pub fn iter_value(&self) -> MapEntriesValueIter<K, V> {
-        return MapEntriesValueIter { log: self.log, index: self.index };
-    }
-}
-
-/// A map's key-value pairs, by value.
-pub struct MapEntriesValueIter<K, V> {
-    log: &EntryLog<K, V>,
-    index: i32,
-}
-
-impl<K, V> Iterator for MapEntriesValueIter<K, V> {
+impl<K, V> Iterator for MapEntriesIter<K, V> {
     type Item = [K, V];
 
+    #[compiler_item("map_entries_iter_next")]
     fn next(&mut self) -> Option<[K, V]> {
-        let i = self.log.next_live(self.index);
-        if i >= self.log.count {
-            self.index = i;
-            return null;
+        if let Some(i) = self.live.next() {
+            return Option::Some([vouched self.keys[i], vouched self.values[i]]);
         }
-        self.index = i + 1;
-        return Option::Some([self.log.keys[i], self.log.values[i]]);
+        return null;
     }
 }

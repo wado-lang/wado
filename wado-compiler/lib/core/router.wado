@@ -79,17 +79,17 @@ test "re-registering a route replaces its handler in place" {
     r.get("/s", 8);
     r.any("/s", 9);
     assert r.handlers.len() == 3;
-    assert r.static_routes["/s"].matches.len() == 2;
+    assert r.statics.len() == 1 && r.statics[0].handlers.len() == 2;
 }
 
 /// The parameters a matched route captured, by name. Each value is the raw
 /// text the parameter or wildcard took from the path.
 pub struct PathParams {
     path: StrSlice,
-    names: &List<String>,
+    names: Slice<String>,
     /// The byte range of `path` each name took, as its start and then its
     /// end: flat, since a tuple element is a heap object of its own.
-    bounds: &List<i32>,
+    bounds: Slice<i32>,
 }
 
 impl PathParams {
@@ -106,8 +106,8 @@ impl PathParams {
     /// The value captured as `name`, or `None` when the route has no such
     /// parameter.
     pub fn get<S: AsStrSlice>(&self, name: S) -> Option<String> {
-        for let [i, n] of self.names.iter_ref().enumerate() {
-            if name.as_str_slice() == n.as_str_slice() {
+        for let i of 0..<self.len() {
+            if name.as_str_slice() == self.names[i].as_str_slice() {
                 return Option::Some(self.value(i).to_string());
             }
         }
@@ -132,7 +132,7 @@ impl PathParams {
     /// `UnexpectedType` when `T` is not a struct or has a field of a list, map,
     /// struct, or other variant type.
     pub fn deserialize<T: Deserialize>(&self) -> Result<T, DeserializeError> {
-        let mut d = PathParamsDeserializer { src: self, cursor: 0 };
+        let mut d = PathParamsDeserializer { src: *self, cursor: 0 };
         return T::deserialize(&mut d);
     }
 }
@@ -232,8 +232,7 @@ struct DfaState {
     literals: HashMap<String, i32>,
     param: Option<ParamEdge>,
     wildcard: MethodTable,
-    /// Empty at a static pattern's state: `Router::static_routes` holds its
-    /// handlers.
+    /// Empty at a static pattern's state: `Router::statics` holds its handlers.
     terminal: MethodTable,
     /// The names captured on the way here, in order, shared by every route
     /// that ends here.
@@ -241,6 +240,19 @@ struct DfaState {
     /// The names a wildcard match at this state captures: the names on the
     /// way here, then the wildcard's own. Empty while it has no wildcard.
     wildcard_names: List<String>,
+}
+
+impl DfaState {
+    /// Holds `names` as what a wildcard match here captures. Panics where a
+    /// wildcard registered before names its own differently.
+    fn name_wildcard(&mut self, names: &List<String>) {
+        if self.wildcard_names.is_empty() {
+            self.wildcard_names = *names;
+        } else if self.wildcard_names != *names {
+            let last = names.len() - 1;
+            panic(`wildcard name conflict: '*${self.wildcard_names[last]}' vs '*${names[last]}' at the same node`);
+        }
+    }
 }
 
 /// What the router's maps hash under. Their keys are the routes the program
@@ -260,18 +272,25 @@ fn new_state() -> DfaState {
     };
 }
 
-/// A static pattern's matches, built once, by method.
+/// A static pattern's handlers, by method.
 struct StaticRoute<H> {
     table: MethodTable,
-    matches: List<RouteMatch<H>>,
+    handlers: List<H>,
+}
+
+impl<H> StaticRoute<H> {
+    fn store(&mut self, method_opt: &Option<Method>, handler: H) {
+        store_in(&mut self.handlers, &mut self.table, method_opt, handler);
+    }
 }
 
 /// An HTTP path router over handlers of type `H`.
 pub struct Router<H> {
-    /// Answers a path equal to a static pattern outright. The DFA holds the
-    /// pattern's states too, so that its literals take a segment before a
-    /// parameter sibling does.
-    static_routes: HashMap<String, StaticRoute<H>>,
+    /// Answers a path equal to a static pattern outright, by its index in
+    /// `statics`. The DFA holds the pattern's states too, so that its literals
+    /// take a segment before a parameter sibling does.
+    static_routes: HashMap<String, i32>,
+    statics: List<StaticRoute<H>>,
     states: List<DfaState>,
     /// The handlers of the patterns that capture.
     handlers: List<H>,
@@ -282,6 +301,7 @@ impl<H> Router<H> {
     pub fn new() -> Router<H> {
         return Router {
             static_routes: HashMap::with_seed(ROUTER_SEED),
+            statics: [],
             states: [new_state()],
             handlers: [],
         };
@@ -338,14 +358,8 @@ impl<H> Router<H> {
             match seg {
                 Wildcard(name) => {
                     names.push(name);
-                    let state = &mut self.states[cur];
-                    if state.wildcard_names.is_empty() {
-                        state.wildcard_names = names;
-                    } else if state.wildcard_names != names {
-                        let held = state.wildcard_names[state.wildcard_names.len() - 1];
-                        panic(`wildcard name conflict: '*${held}' vs '*${name}' at the same node`);
-                    }
-                    store_in(&mut self.handlers, &mut state.wildcard, &method_opt, handler);
+                    self.states[cur].name_wildcard(&names);
+                    store_in(&mut self.handlers, &mut self.states[cur].wildcard, &method_opt, handler);
                     return;
                 },
                 Param(name) => {
@@ -361,11 +375,10 @@ impl<H> Router<H> {
             self.insert_static(&method_opt, pattern, handler);
             return;
         }
-        let state = &mut self.states[cur];
         // A differing name panicked on the way here.
-        assert state.terminal_names.is_empty() || state.terminal_names == names;
-        state.terminal_names = names;
-        store_in(&mut self.handlers, &mut state.terminal, &method_opt, handler);
+        assert self.states[cur].terminal_names.is_empty() || self.states[cur].terminal_names == names;
+        self.states[cur].terminal_names = names;
+        store_in(&mut self.handlers, &mut self.states[cur].terminal, &method_opt, handler);
     }
 
     fn param_state(&mut self, from: i32, name: &String) -> i32 {
@@ -394,50 +407,56 @@ impl<H> Router<H> {
         return self.states.len() - 1;
     }
 
-    /// Builds the match a static pattern always gives, so a hit on it builds
-    /// nothing.
     fn insert_static(&mut self, method_opt: &Option<Method>, pattern: StrSlice, handler: H) {
-        let names: List<String> = [];
-        let bounds: List<i32> = [];
-        let rm = RouteMatch {
-            handler,
-            params: PathParams { path: pattern, names: &names, bounds: &bounds },
-        };
-        let key = pattern.to_string();
-        self.static_routes.try_insert(key, StaticRoute { table: MethodTable::new(), matches: [] });
-        let route = &mut self.static_routes[key];
-        store_in(&mut route.matches, &mut route.table, method_opt, rm);
+        let route = self.static_routes.get_or_insert(pattern.to_string(), self.statics.len());
+        if route == self.statics.len() {
+            self.statics.push(StaticRoute { table: MethodTable::new(), handlers: [] });
+        }
+        self.statics[route].store(method_opt, handler);
     }
 
     /// The route `path` matches under `method`, or `None`. `path` is the path
     /// alone, with no query or fragment; `match_request` strips them.
-    pub fn match_path<S: AsStrSlice>(&self, method: Method, path: S) -> Option<&RouteMatch<H>> {
-        if let Some(route) = self.static_routes.get_ref_str(&path) && let Some(idx) = route.table.dispatch(&method) {
-            return Option::Some(&route.matches[idx]);
+    pub fn match_path<S: AsStrSlice>(&self, method: Method, path: S) -> Option<RouteMatch<H>> {
+        if let Some(route) = self.static_routes.get_str(&path)
+            && let Some(h) = self.statics[route].table.dispatch(&method) {
+            return Option::Some(RouteMatch {
+                handler: self.statics[route].handlers[h],
+                params: PathParams {
+                    path: path.as_str_slice(),
+                    names: ([] as List<String>).as_slice(),
+                    bounds: ([] as List<i32>).as_slice(),
+                },
+            });
         }
-        return self.match_walk(&method, &path);
+        return self.match_walk(method, &path);
     }
 
-    fn match_walk<S: AsStrSlice>(&self, method: &Method, path: &S) -> Option<&RouteMatch<H>> {
+    fn match_walk<S: AsStrSlice>(&self, method: Method, path: &S) -> Option<RouteMatch<H>> {
         let mut m = Matcher { method, bounds: [], wildcard: null };
-        if let Some(end) = self.walk(path, &mut m) && let Some(h) = self.states[end].terminal.dispatch(method) {
-            return self.hit(h, path.as_str_slice(), &self.states[end].terminal_names, &m.bounds);
+        if let Some(end) = self.walk(path, &mut m) && let Some(h) = self.states[end].terminal.dispatch(&method) {
+            return Option::Some(RouteMatch {
+                handler: self.handlers[h],
+                params: PathParams {
+                    path: path.as_str_slice(),
+                    names: self.states[end].terminal_names.as_slice(),
+                    bounds: m.bounds.as_slice(),
+                },
+            });
         }
         let Some(w) = m.wildcard else {
             return null;
         };
         m.bounds.truncate(w.bound_count);
         m.param(w.pos, path.len());
-        return self.hit(w.handler, path.as_str_slice(), w.names, &m.bounds);
-    }
-
-    /// A fresh match, which the returned reference keeps alive.
-    fn hit(&self, h: i32, path: StrSlice, names: &List<String>, bounds: &List<i32>) -> Option<&RouteMatch<H>> {
-        let rm = RouteMatch {
-            handler: self.handlers[h],
-            params: PathParams { path, names, bounds },
-        };
-        return Option::Some(&rm);
+        return Option::Some(RouteMatch {
+            handler: self.handlers[w.handler],
+            params: PathParams {
+                path: path.as_str_slice(),
+                names: self.states[w.state].wildcard_names.as_slice(),
+                bounds: m.bounds.as_slice(),
+            },
+        });
     }
 
     /// Walks `path` through the DFA, reporting to `v` on the way. Returns the
@@ -452,9 +471,8 @@ impl<H> Router<H> {
         let mut state: i32 = 0;
         let mut pos = 1;
         loop {
-            let s = &self.states[state];
-            if !s.wildcard.is_empty() {
-                v.wildcard(s, pos);
+            if !self.states[state].wildcard.is_empty() {
+                v.wildcard(&self.states[state].wildcard, state, pos);
             }
             if pos == len {
                 if len == 1 {
@@ -469,9 +487,9 @@ impl<H> Router<H> {
             if end == pos {
                 return null;
             }
-            if let Some(target) = s.literals.get_str(vouched view.slice(pos, end)) {
+            if let Some(target) = self.states[state].literals.get_str(vouched view.slice(pos, end)) {
                 state = target;
-            } else if let Some(edge) = &s.param {
+            } else if let Some(edge) = &self.states[state].param {
                 v.param(pos, end);
                 state = edge.target;
             } else {
@@ -491,11 +509,10 @@ impl<H> Router<H> {
         let mut c = MethodCollector { wildcard_methods: [] };
         let mut methods: List<Method> = [];
         if let Some(end) = self.walk(&path, &mut c) {
-            let terminal = &self.states[end].terminal;
-            if !terminal.is_empty() {
-                terminal.add_methods_to(&mut methods);
-            } else if let Some(route) = self.static_routes.get_ref_str(&path) {
-                route.table.add_methods_to(&mut methods);
+            if !self.states[end].terminal.is_empty() {
+                self.states[end].terminal.add_methods_to(&mut methods);
+            } else if let Some(route) = self.static_routes.get_str(&path) {
+                self.statics[route].table.add_methods_to(&mut methods);
             }
         }
         for let m of c.wildcard_methods {
@@ -506,7 +523,7 @@ impl<H> Router<H> {
 
     /// Matches a `wasi:http` request: its method, and its path with the query
     /// and fragment stripped. A request without a path matches as `/`.
-    pub fn match_request(&self, request: &Request) -> Option<&RouteMatch<H>> with Request {
+    pub fn match_request(&self, request: &Request) -> Option<RouteMatch<H>> with Request {
         let path_with_query = match request.get_path_with_query() {
             Some(s) => s,
             null => "/",
@@ -520,21 +537,22 @@ trait PathVisitor with () {
     /// A parameter captured the bytes `start..end`.
     fn param(&mut self, start: i32, end: i32);
 
-    /// `s` has a wildcard, which would capture the path from `pos`.
-    fn wildcard(&mut self, s: &DfaState, pos: i32);
+    /// `state` has a wildcard, whose handlers are `table`'s and which would
+    /// capture the path from `pos`.
+    fn wildcard(&mut self, table: &MethodTable, state: i32, pos: i32);
 }
 
 /// Matches under one method, keeping the deepest wildcard on the way that
 /// takes it in case the walk finds no route.
 struct Matcher {
-    method: &Method,
+    method: Method,
     bounds: List<i32>,
     wildcard: Option<WildcardHit>,
 }
 
 struct WildcardHit {
     handler: i32,
-    names: &List<String>,
+    state: i32,
     pos: i32,
     /// How many bounds the walk had captured there.
     bound_count: i32,
@@ -546,14 +564,9 @@ impl PathVisitor for Matcher {
         self.bounds.push(end);
     }
 
-    fn wildcard(&mut self, s: &DfaState, pos: i32) {
-        if let Some(handler) = s.wildcard.dispatch(self.method) {
-            self.wildcard = Option::Some(WildcardHit {
-                handler,
-                names: &s.wildcard_names,
-                pos,
-                bound_count: self.bounds.len(),
-            });
+    fn wildcard(&mut self, table: &MethodTable, state: i32, pos: i32) {
+        if let Some(handler) = table.dispatch(&self.method) {
+            self.wildcard = Option::Some(WildcardHit { handler, state, pos, bound_count: self.bounds.len() });
         }
     }
 }
@@ -567,8 +580,8 @@ impl PathVisitor for MethodCollector {
     fn param(&mut self, _start: i32, _end: i32) {
     }
 
-    fn wildcard(&mut self, s: &DfaState, _pos: i32) {
-        s.wildcard.add_methods_to(&mut self.wildcard_methods);
+    fn wildcard(&mut self, table: &MethodTable, _state: i32, _pos: i32) {
+        table.add_methods_to(&mut self.wildcard_methods);
     }
 }
 
@@ -647,13 +660,12 @@ fn capture_name(seg: &String, names: &mut List<String>) -> String {
 /// `Deserializer` for `PathParams`, which reads the parameters in the order the
 /// pattern names them.
 struct PathParamsDeserializer {
-    src: &PathParams,
+    src: PathParams,
     /// How many parameters `next_field` has handed out.
     cursor: i32,
 }
 
 struct PathParamsStructAccess {
-    de: PathParamsDeserializer,
 }
 
 impl Deserializer for PathParamsDeserializer {
@@ -738,7 +750,7 @@ impl Deserializer for PathParamsDeserializer {
                 -1,
             ));
         }
-        return Result::Ok(PathParamsStructAccess { de: *self });
+        return Result::Ok(PathParamsStructAccess {});
     }
 
     fn begin_variant<S: AsStrSlice>(&mut self, _type_name: S, _num_cases: i32) -> Result<NoCompound, DeserializeError> {
@@ -778,29 +790,25 @@ impl PathParamsDeserializer {
     }
 }
 
-impl DeserializeStruct for PathParamsStructAccess {
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
-        if self.de.cursor >= self.de.src.names.len() {
+impl DeserializeStruct<PathParamsDeserializer> for PathParamsStructAccess {
+    fn next_field<S: FieldSchema>(&mut self, d: &mut PathParamsDeserializer) -> Result<Option<i32>, DeserializeError> {
+        if d.cursor >= d.src.names.len() {
             return Result::Ok(null);
         }
-        let name = &self.de.src.names[self.de.cursor];
-        self.de.cursor += 1;
-        let idx = match S::lookup(name.as_bytes()) {
-            Some(v) => v,
-            null => -1,
-        };
+        let idx = S::lookup(d.src.names[d.cursor].as_bytes()).unwrap_or(-1);
+        d.cursor += 1;
         return Result::Ok(Option::Some(idx));
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        return T::deserialize(&mut self.de);
+    fn value<T: Deserialize>(&mut self, d: &mut PathParamsDeserializer) -> Result<T, DeserializeError> {
+        return T::deserialize(d);
     }
 
-    fn skip(&mut self) -> Result<(), DeserializeError> {
+    fn skip(&mut self, _d: &mut PathParamsDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut PathParamsDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 }

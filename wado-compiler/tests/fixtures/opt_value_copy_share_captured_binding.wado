@@ -16,7 +16,7 @@ fn holds(c: &Class, x: i32) -> bool {
 fn count(c: &Class, xs: &List<i32>) -> i32 {
     let f = *c;
     let admits = |x: i32| holds(&f, x);
-    return xs.iter_ref().filter(|x| admits(*x)).count();
+    return xs.into_iter().filter(|x| admits(x)).count();
 }
 
 test "a closure reads the shared binding" {

@@ -45,15 +45,15 @@ struct core:prelude/string.wado//StrSlice {  // TypeId(5)
     mut end: i32,
 }
 
-struct core:prelude/slice.wado//SliceRefIter<./closure_frame_moves.wado/Cfg> {  // TypeId(6)
+struct core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<./closure_frame_moves.wado/Cfg>,fn(./closure_frame_moves.wado/Cfg)->i32> {  // TypeId(6)
+    mut inner: ref "core:prelude/slice.wado//SliceValueIter<./closure_frame_moves.wado/Cfg>",
+    mut f: ref "canonical//CanonicalClosure_0",
+}
+
+struct core:prelude/slice.wado//SliceValueIter<./closure_frame_moves.wado/Cfg> {  // TypeId(7)
     mut repr: ref "Array<./closure_frame_moves.wado/Cfg>",
     mut index: i32,
     mut end: i32,
-}
-
-struct core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceRefIter<./closure_frame_moves.wado/Cfg>,fn(&./closure_frame_moves.wado/Cfg)->i32> {  // TypeId(7)
-    mut inner: ref "core:prelude/slice.wado//SliceRefIter<./closure_frame_moves.wado/Cfg>",
-    mut f: ref "canonical//CanonicalClosure_0",
 }
 
 struct core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg> {  // TypeId(8)
@@ -105,7 +105,7 @@ type "functype//./closure_frame_moves.wado/advance$lend" = fn(ref "./closure_fra
 
 type "functype//./closure_frame_moves.wado/$hole_fmt$./closure_frame_moves.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
 
-type "functype//./closure_frame_moves.wado/build$specialized0$lend" = fn(ref "Array<./closure_frame_moves.wado/Cfg>", i32, ref "core:prelude/list.wado//List<i32>") -> [ref "Array<./closure_frame_moves.wado/Cfg>", i32];  // TypeId(28)
+type "functype//./closure_frame_moves.wado/build$specialized0$lend" = fn(ref "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>", ref "core:prelude/list.wado//List<i32>") -> [ref "Array<./closure_frame_moves.wado/Cfg>", i32];  // TypeId(28)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(29)
 
@@ -175,7 +175,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./closure_frame_moves.wado/$tmpl$ebaa20f4a908b504,[i32]>" = fn(ref "./closure_frame_moves.wado//$tmpl$ebaa20f4a908b504") -> ref "core:prelude/string.wado//String";  // TypeId(62)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceRefIter<./closure_frame_moves.wado/Cfg>,fn(&./closure_frame_moves.wado/Cfg)->i32>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceRefIter<./closure_frame_moves.wado/Cfg>,fn(&./closure_frame_moves.wado/Cfg)->i32>") -> [ref Array<i32>, i32];  // TypeId(63)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<./closure_frame_moves.wado/Cfg>,fn(./closure_frame_moves.wado/Cfg)->i32>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<./closure_frame_moves.wado/Cfg>,fn(./closure_frame_moves.wado/Cfg)->i32>") -> [ref Array<i32>, i32];  // TypeId(63)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(64)
 
@@ -183,7 +183,7 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<./closure_fra
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(66)
 
-type "functype//./closure_frame_moves.wado/./closure_frame_moves.wado/$Closure_0::$call$dae[self]" = fn(ref "./closure_frame_moves.wado//Cfg") -> i32;  // TypeId(67)
+type "functype//./closure_frame_moves.wado/./closure_frame_moves.wado/$Closure_0::$call$dae[self]" = fn(i32, ref "core:prelude/list.wado//List<i32>", i32) -> i32;  // TypeId(67)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(68)
 
@@ -238,11 +238,12 @@ fn "./closure_frame_moves.wado/$template_segment$./closure_frame_moves.wado/$tmp
 }
 
 fn "./closure_frame_moves.wado/$cm_export__run"() {
-    let $mv_used_5: i32;
-    let $mv_repr_4: ref "Array<./closure_frame_moves.wado/Cfg>";
-    if @unlikely(local.tee $mv_used_5(multivalue_bind [$mv_repr_4, $mv_used_5] = "./closure_frame_moves.wado/build$specialized0$lend"(array.new_fixed<ref "./closure_frame_moves.wado//Cfg">(struct.new "./closure_frame_moves.wado//Cfg" { alt: 0, elems: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, pos: 1 }), 1, global:./closure_frame_moves.wado::$const_obj_0); $mv_used_5) != 1) {
+    let $mv_used_2: i32;
+    let $mv_repr_1: ref "Array<./closure_frame_moves.wado/Cfg>";
+    multivalue_bind [$mv_repr_1, $mv_used_2] = "./closure_frame_moves.wado/build$specialized0$lend"(struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: array.new_fixed<ref "./closure_frame_moves.wado//Cfg">(struct.new "./closure_frame_moves.wado//Cfg" { alt: 0, elems: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, pos: 1 }), used: 1 }, global:./closure_frame_moves.wado::$const_obj_0);
+    if @unlikely($mv_used_2 != 1) {
         cold_path;
-        "./closure_frame_moves.wado/run$cold0"($mv_used_5);
+        "./closure_frame_moves.wado/run$cold0"($mv_used_2);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -268,7 +269,7 @@ fn "./closure_frame_moves.wado/$hole_fmt$./closure_frame_moves.wado/$tmpl$ebaa20
     }
 }
 
-fn "./closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$closed$used, tokens) {
+fn "./closure_frame_moves.wado/build$specialized0$lend"(closed, tokens) {
     let i_63: i32;
     let value_60: i32;
     let $sroa_opaque_used_85: i32;
@@ -277,38 +278,39 @@ fn "./closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$clo
     let $sroa_$iter_2_index_87: i32;
     let t: i32;
     let $mv$bumped$used: i32;
-    let $cse_109: bool;
+    let end_56: i32;
     let $sroa_opaque_repr_84: ref Array<i32>;
-    let $licm_repr_106: ref Array<i32>;
+    let $licm_repr_104: ref Array<i32>;
     let $mv$bumped$repr: ref Array<i32>;
     let $sroa_next_repr_82: ref "Array<./closure_frame_moves.wado/Cfg>";
     let $mv_repr_1: ref "Array<./closure_frame_moves.wado/Cfg>";
+    let $licm_repr_103: ref "Array<./closure_frame_moves.wado/Cfg>";
     let item: ref "./closure_frame_moves.wado//Cfg";
-    let self_41: ref "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>";
-    multivalue_bind [$mv$bumped$repr, $mv$bumped$used] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceRefIter<./closure_frame_moves.wado/Cfg>,fn(&./closure_frame_moves.wado/Cfg)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceRefIter<./closure_frame_moves.wado/Cfg>,fn(&./closure_frame_moves.wado/Cfg)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceRefIter<./closure_frame_moves.wado/Cfg>" { repr: $mv$closed$repr, index: 0, end: $mv$closed$used }, f: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./closure_frame_moves.wado//$Closure_0$0, func: ref.func "closure/./closure_frame_moves.wado/$closure_wrapper_0" } });
+    multivalue_bind [$mv$bumped$repr, $mv$bumped$used] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<./closure_frame_moves.wado/Cfg>,fn(./closure_frame_moves.wado/Cfg)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<./closure_frame_moves.wado/Cfg>,fn(./closure_frame_moves.wado/Cfg)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<./closure_frame_moves.wado/Cfg>" { repr: closed.repr, index: 0, end: 1 }, f: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./closure_frame_moves.wado//$Closure_0$0, func: ref.func "closure/./closure_frame_moves.wado/$closure_wrapper_0" } });
     $sroa_next_repr_82 = array.new_fixed<ref "./closure_frame_moves.wado//Cfg">();
     $sroa_next_used_83 = 0;
     $sroa_opaque_repr_84 = array.new_fixed<i32>();
     $sroa_opaque_used_85 = 0;
     t = 0;
-    $licm_repr_106 = tokens.repr;
-    if $mv$bumped$used >= $mv$closed$used {
+    $licm_repr_103 = closed.repr;
+    $licm_repr_104 = tokens.repr;
+    if $mv$bumped$used >= 1 {
         b7: block {
             l8: loop {
                 break_if b7 t >= 1;
                 i_6 = 0;
                 b9: block {
                     l10: loop {
-                        break_if b9 i_6 >= $mv$closed$used;
+                        break_if b9 i_6 >= 1;
                         if builtin::array_get_value<i32>($mv$bumped$repr, i_6) > 0 {
-                            multivalue_bind [$mv_repr_1, $mv$bumped$used] = "./closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($mv$closed$repr, i_6), builtin::array_get_value<i32>($licm_repr_106, t));
-                            self_41 = struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: $mv$bumped$used };
-                            $cse_109 = $mv$bumped$used;
-                            $mv_repr_1 = self_41.repr;
+                            multivalue_bind [$mv_repr_1, $mv$bumped$used] = "./closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($licm_repr_103, i_6), builtin::array_get_value<i32>($licm_repr_104, t));
+                            closed = struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: $mv$bumped$used };
+                            end_56 = $mv$bumped$used;
+                            $mv_repr_1 = closed.repr;
                             $sroa_$iter_2_index_87 = 0;
                             b12: block {
                                 l13: loop {
-                                    break_if b12 $sroa_$iter_2_index_87 >= $cse_109;
+                                    break_if b12 $sroa_$iter_2_index_87 >= end_56;
                                     item = builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($mv_repr_1, $sroa_$iter_2_index_87);
                                     $sroa_$iter_2_index_87 = $sroa_$iter_2_index_87 + 1;
                                     if item.pos == -1 {
@@ -358,8 +360,8 @@ fn "./closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$clo
                                     } else {
                                         if @unlikely($sroa_next_used_83 >= builtin::array_len($sroa_next_repr_82)) {
                                             cold_path;
-                                            "core:prelude/list.wado/core:prelude/list.wado/List<./closure_frame_moves.wado/Cfg>::grow"(local.tee self_41(struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $sroa_next_repr_82, used: $sroa_next_used_83 }));
-                                            $sroa_next_repr_82 = self_41.repr;
+                                            "core:prelude/list.wado/core:prelude/list.wado/List<./closure_frame_moves.wado/Cfg>::grow"(local.tee closed(struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $sroa_next_repr_82, used: $sroa_next_used_83 }));
+                                            $sroa_next_repr_82 = closed.repr;
                                         }
                                         builtin::array_set<ref "./closure_frame_moves.wado//Cfg">($sroa_next_repr_82, $sroa_next_used_83, item);
                                         $sroa_next_used_83 = $sroa_next_used_83 + 1;
@@ -383,19 +385,19 @@ fn "./closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$clo
                 i_6 = 0;
                 b29: block {
                     l30: loop {
-                        break_if b29 i_6 >= $mv$closed$used;
+                        break_if b29 i_6 >= 1;
                         if @unlikely(i_6 >= $mv$bumped$used) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i_6, $mv$bumped$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./closure_frame_moves.wado:22"), used: 29 });
                             unreachable;
                         }
                         if builtin::array_get_value<i32>($mv$bumped$repr, i_6) > 0 {
-                            multivalue_bind [$mv_repr_1, $cse_109] = "./closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($mv$closed$repr, i_6), builtin::array_get_value<i32>($licm_repr_106, t));
-                            $mv_repr_1 = struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: $cse_109 }.repr;
+                            multivalue_bind [$mv_repr_1, end_56] = "./closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($licm_repr_103, i_6), builtin::array_get_value<i32>($licm_repr_104, t));
+                            $mv_repr_1 = struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: end_56 }.repr;
                             $sroa_$iter_2_index_87 = 0;
                             b33: block {
                                 l34: loop {
-                                    break_if b33 $sroa_$iter_2_index_87 >= $cse_109;
+                                    break_if b33 $sroa_$iter_2_index_87 >= end_56;
                                     item = builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($mv_repr_1, $sroa_$iter_2_index_87);
                                     $sroa_$iter_2_index_87 = $sroa_$iter_2_index_87 + 1;
                                     if item.pos == -1 {
@@ -445,8 +447,8 @@ fn "./closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$clo
                                     } else {
                                         if @unlikely($sroa_next_used_83 >= builtin::array_len($sroa_next_repr_82)) {
                                             cold_path;
-                                            "core:prelude/list.wado/core:prelude/list.wado/List<./closure_frame_moves.wado/Cfg>::grow"(local.tee self_41(struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $sroa_next_repr_82, used: $sroa_next_used_83 }));
-                                            $sroa_next_repr_82 = self_41.repr;
+                                            "core:prelude/list.wado/core:prelude/list.wado/List<./closure_frame_moves.wado/Cfg>::grow"(local.tee closed(struct.new "core:prelude/list.wado//List<./closure_frame_moves.wado/Cfg>" { repr: $sroa_next_repr_82, used: $sroa_next_used_83 }));
+                                            $sroa_next_repr_82 = closed.repr;
                                         }
                                         builtin::array_set<ref "./closure_frame_moves.wado//Cfg">($sroa_next_repr_82, $sroa_next_used_83, item);
                                         $sroa_next_used_83 = $sroa_next_used_83 + 1;
@@ -860,14 +862,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./closure_f
     return out_3;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceRefIter<./closure_frame_moves.wado/Cfg>,fn(&./closure_frame_moves.wado/Cfg)->i32>>with()"(iter) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<./closure_frame_moves.wado/Cfg>,fn(./closure_frame_moves.wado/Cfg)->i32>>with()"(iter) {
     let $sroa_result_used_20: i32;
     let $load_23: i32;
     let $licm_end_26: i32;
     let $sroa_result_repr_19: ref Array<i32>;
-    let $licm_inner_24: ref "core:prelude/slice.wado//SliceRefIter<./closure_frame_moves.wado/Cfg>";
+    let $licm_inner_24: ref "core:prelude/slice.wado//SliceValueIter<./closure_frame_moves.wado/Cfg>";
     let $licm_f_25: ref "canonical//CanonicalClosure_0";
-    let ref_val: ref "./closure_frame_moves.wado//Cfg";
+    let item_10: ref "./closure_frame_moves.wado//Cfg";
     let $sroa_write_back_21: ref "core:prelude/list.wado//List<i32>";
     let $licm_repr_27: ref "Array<./closure_frame_moves.wado/Cfg>";
     $sroa_result_repr_19 = array.new_fixed<i32>();
@@ -878,12 +880,12 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
     $licm_repr_27 = $licm_inner_24.repr;
     b101: block {
         l102: loop {
-            $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceRefIter___closure_frame_moves_wado_Cfg__fn____closure_frame_moves_wado_Cfg___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
-                $fused_$inline_core_prelude_slice_wado_SliceRefIter___closure_frame_moves_wado_Cfg__core_prelude_iter_wado_Iterator__next_2: block {
-                    break_if $fused_$inline_core_prelude_slice_wado_SliceRefIter___closure_frame_moves_wado_Cfg__core_prelude_iter_wado_Iterator__next_2 local.tee $load_23($licm_inner_24.index) >= $licm_end_26;
-                    ref_val = builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($licm_repr_27, $load_23);
+            $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter___closure_frame_moves_wado_Cfg__fn___closure_frame_moves_wado_Cfg___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
+                $fused_$inline_core_prelude_slice_wado_SliceValueIter___closure_frame_moves_wado_Cfg__core_prelude_iter_wado_Iterator__next_lend_2: block {
+                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter___closure_frame_moves_wado_Cfg__core_prelude_iter_wado_Iterator__next_lend_2 local.tee $load_23($licm_inner_24.index) >= $licm_end_26;
+                    item_10 = builtin::array_get_value<ref "./closure_frame_moves.wado//Cfg">($licm_repr_27, $load_23);
                     $licm_inner_24.index = $load_23 + 1;
-                    $load_23 = call_ref "functype/$canonical_closure_fn_0"($licm_f_25.func, $licm_f_25.env, ref_val);
+                    $load_23 = call_ref "functype/$canonical_closure_fn_0"($licm_f_25.func, $licm_f_25.env, item_10);
                     if @unlikely($sroa_result_used_20 >= builtin::array_len($sroa_result_repr_19)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_21(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_19, used: $sroa_result_used_20 }));
@@ -891,7 +893,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
                     }
                     builtin::array_set<i32>($sroa_result_repr_19, $sroa_result_used_20, $load_23);
                     $sroa_result_used_20 = $sroa_result_used_20 + 1;
-                    break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceRefIter___closure_frame_moves_wado_Cfg__fn____closure_frame_moves_wado_Cfg___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1;
+                    break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter___closure_frame_moves_wado_Cfg__fn___closure_frame_moves_wado_Cfg___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                 };
                 break b101;
             };
@@ -974,8 +976,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./closure_frame_moves.wado/./closure_frame_moves.wado/$Closure_0::$call$dae[self]"(c) {
-    return c.pos + 1;
+fn "./closure_frame_moves.wado/./closure_frame_moves.wado/$Closure_0::$call$dae[self]"($mv$c$alt, $mv$c$elems, $mv$c$pos) {
+    return $mv$c$pos + 1;
 }
 
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
@@ -1017,7 +1019,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<./closure_f
 }
 
 fn "closure/./closure_frame_moves.wado/$closure_wrapper_0"($env, $p_0) {
-    return "./closure_frame_moves.wado/./closure_frame_moves.wado/$Closure_0::$call$dae[self]"($p_0);
+    return "./closure_frame_moves.wado/./closure_frame_moves.wado/$Closure_0::$call$dae[self]"($p_0.alt, $p_0.elems, $p_0.pos);
 }
 
 export fn "./closure_frame_moves.wado/$cm_export__run" as "run"

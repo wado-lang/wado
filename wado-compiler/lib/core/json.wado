@@ -347,152 +347,32 @@ fn write_json_null(buf: &mut String) -> Result<(), SerializeError> {
     return Result::Ok(());
 }
 
-/// Writes an object key: a string as itself, any other scalar as the string
-/// `TextKeySerializer` spells, which `JsonKeyDeserializer` parses back. Only a
-/// string and a char can hold a byte JSON escapes, so only they are written
-/// here. A float key is refused where a float value is, as serde_json refuses
-/// one; the other refusals are `TextKeySerializer`'s. With `encode` off it
-/// writes the key's text alone, neither quoted nor escaped, for the canonical
-/// form to sort by.
-affine struct JsonKeySerializer {
-    buf: &mut String,
-    encode: bool = true,
+/// An object key's text, before it is quoted and escaped. A float key is
+/// refused where a float value is, as serde_json refuses one.
+fn key_text<T: Serialize>(key: &T) -> Result<StrSlice, SerializeError> {
+    let mut speller = TextKeySerializer { finite: true };
+    key.serialize(&mut speller)?;
+    return Result::Ok(speller.text);
 }
 
-impl JsonKeySerializer {
-    fn text(&mut self) -> TextKeySerializer {
-        return TextKeySerializer { out: self.buf };
-    }
-
-    fn quoted<T: Serialize>(&mut self, v: &T) -> Result<(), SerializeError> {
-        if !self.encode {
-            return v.serialize(&mut self.text());
-        }
-        self.buf.push('"');
-        let spelled = v.serialize(&mut self.text());
-        self.buf.push('"');
-        return spelled;
-    }
+pub struct JsonSeqSerializer {
+    count: i32 = 0,
 }
 
-impl Serializer for JsonKeySerializer {
-    type SeqSerializer = NoCompound;
-    type MapSerializer = NoCompound;
-    type StructSerializer = NoCompound;
-    type VariantSerializer = NoCompound;
-
-    fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        if !v.is_finite() {
-            return write_json_f32(self.buf, v);
-        }
-        return self.quoted(&v);
-    }
-
-    fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        if !v.is_finite() {
-            return write_json_f64(self.buf, v);
-        }
-        return self.quoted(&v);
-    }
-
-    fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        return self.quoted(&v);
-    }
-
-    fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        if !self.encode {
-            return self.text().serialize_char(v);
-        }
-        return write_json_char(self.buf, v);
-    }
-
-    fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        if !self.encode {
-            return self.text().serialize_string(v);
-        }
-        return write_json_string(self.buf, v);
-    }
-
-    fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        return self.text().serialize_null();
-    }
-
-    fn begin_seq(&mut self, len: i32) -> Result<NoCompound, SerializeError> {
-        return self.text().begin_seq(len);
-    }
-
-    fn begin_map(&mut self, len: i32) -> Result<NoCompound, SerializeError> {
-        return self.text().begin_map(len);
-    }
-
-    fn begin_struct<S: AsStrSlice>(&mut self, name: S, fields: i32) -> Result<NoCompound, SerializeError> {
-        return self.text().begin_struct(name, fields);
-    }
-
-    fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
-        &mut self,
-        type_name: S,
-        variant_name: S1,
-        disc: i32,
-    ) -> Result<(), SerializeError> {
-        return self.text().serialize_unit_variant(type_name, variant_name, disc);
-    }
-
-    fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(
-        &mut self,
-        type_name: S,
-        variant_name: S1,
-        disc: i32,
-    ) -> Result<NoCompound, SerializeError> {
-        return self.text().begin_variant(type_name, variant_name, disc);
-    }
+pub struct JsonMapSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct JsonSeqSerializer {
-    buf: &mut String,
-    count: i32,
+pub struct JsonStructSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct JsonMapSerializer {
-    buf: &mut String,
-    count: i32,
+pub struct JsonVariantSerializer {
 }
 
-pub affine struct JsonStructSerializer {
-    buf: &mut String,
-    count: i32,
-}
-
-pub affine struct JsonVariantSerializer {
-    buf: &mut String,
-}
-
-pub affine struct JsonSerializer {
-    buf: &mut String,
+pub struct JsonSerializer {
+    /// The text written so far.
+    pub buf: String,
 }
 
 fn write_pretty_newline_and_indent<S: AsStrSlice>(buf: &mut String, indent: S, depth: i32) {
@@ -502,47 +382,38 @@ fn write_pretty_newline_and_indent<S: AsStrSlice>(buf: &mut String, indent: S, d
     }
 }
 
-/// Serializes one nested value into `buf` as compact JSON, for the compact
-/// container writers.
-fn serialize_into<T: Serialize>(buf: &mut String, value: &T) -> Result<(), SerializeError> {
-    let mut ser = JsonSerializer { buf: buf };
-    return value.serialize(&mut ser);
-}
-
-impl SerializeSeq for JsonSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeSeq<JsonSerializer> for JsonSeqSerializer {
+    fn element<T: Serialize>(&mut self, s: &mut JsonSerializer, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.buf.push_str(",");
+            s.buf.push_str(",");
         }
-        let r = serialize_into(self.buf, value);
         self.count += 1;
-        return r;
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("]");
+    fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("]");
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for JsonMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
+impl SerializeMap<JsonSerializer> for JsonMapSerializer {
+    fn key<T: Serialize>(&mut self, s: &mut JsonSerializer, key: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.buf.push_str(",");
+            s.buf.push_str(",");
         }
-        let r = key.serialize(&mut JsonKeySerializer { buf: self.buf });
-        self.buf.push_str(":");
-        return r;
-    }
-
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let r = serialize_into(self.buf, value);
         self.count += 1;
-        return r;
+        write_escaped_string(&mut s.buf, key_text(key)?);
+        s.buf.push_str(":");
+        return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("}");
+    fn value<T: Serialize>(&mut self, s: &mut JsonSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
+    }
+
+    fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("}");
         return Result::Ok(());
     }
 }
@@ -596,32 +467,35 @@ fn write_pretty_escaping_key<S: AsStrSlice, S1: AsStrSlice>(
     buf.push_str(": ");
 }
 
-impl SerializeStruct for JsonStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<JsonSerializer> for JsonStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        s: &mut JsonSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
         if json_escape_free(name) {
-            write_plain_key(self.buf, name, self.count);
+            write_plain_key(&mut s.buf, name, self.count);
         } else {
-            write_escaping_key(self.buf, name, self.count);
+            write_escaping_key(&mut s.buf, name, self.count);
         }
-        let r = serialize_into(self.buf, value);
         self.count += 1;
-        return r;
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("}");
+    fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("}");
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for JsonVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let r = serialize_into(self.buf, value);
-        return r;
+impl SerializeVariant<JsonSerializer> for JsonVariantSerializer {
+    fn payload<T: Serialize>(&mut self, s: &mut JsonSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("}");
+    fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("}");
         return Result::Ok(());
     }
 }
@@ -633,79 +507,70 @@ impl Serializer for JsonSerializer {
     type VariantSerializer = JsonVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        return write_json_i32(self.buf, v);
+        return write_json_i32(&mut self.buf, v);
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        return write_json_i64(self.buf, v);
+        return write_json_i64(&mut self.buf, v);
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        return write_json_u32(self.buf, v);
+        return write_json_u32(&mut self.buf, v);
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        return write_json_u64(self.buf, v);
+        return write_json_u64(&mut self.buf, v);
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        return write_json_i128(self.buf, v);
+        return write_json_i128(&mut self.buf, v);
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        return write_json_u128(self.buf, v);
+        return write_json_u128(&mut self.buf, v);
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        return write_json_f32(self.buf, v);
+        return write_json_f32(&mut self.buf, v);
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        return write_json_f64(self.buf, v);
+        return write_json_f64(&mut self.buf, v);
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        return write_json_bool(self.buf, v);
+        return write_json_bool(&mut self.buf, v);
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        return write_json_char(self.buf, v);
+        return write_json_char(&mut self.buf, v);
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        return write_json_string(self.buf, v);
+        return write_json_string(&mut self.buf, v);
     }
 
     fn serialize_bytes(&mut self, v: ByteSlice) -> Result<(), SerializeError> {
-        return write_json_bytes(self.buf, v);
+        return write_json_bytes(&mut self.buf, v);
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        return write_json_null(self.buf);
+        return write_json_null(&mut self.buf);
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<JsonSeqSerializer, SerializeError> {
         self.buf.push_str("[");
-        return Result::Ok(JsonSeqSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(JsonSeqSerializer {});
     }
 
     fn begin_map(&mut self, len: i32) -> Result<JsonMapSerializer, SerializeError> {
         self.buf.push_str("{");
-        return Result::Ok(JsonMapSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(JsonMapSerializer {});
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, fields: i32) -> Result<JsonStructSerializer, SerializeError> {
         self.buf.push_str("{");
-        return Result::Ok(JsonStructSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(JsonStructSerializer {});
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -714,7 +579,7 @@ impl Serializer for JsonSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<(), SerializeError> {
-        write_escaped_string(self.buf, variant_name);
+        write_escaped_string(&mut self.buf, variant_name);
         return Result::Ok(());
     }
 
@@ -725,142 +590,114 @@ impl Serializer for JsonSerializer {
         disc: i32,
     ) -> Result<JsonVariantSerializer, SerializeError> {
         self.buf.push_str("{");
-        write_escaped_string(self.buf, variant_name);
+        write_escaped_string(&mut self.buf, variant_name);
         self.buf.push_str(":");
-        return Result::Ok(JsonVariantSerializer {
-            buf: self.buf,
-        });
+        return Result::Ok(JsonVariantSerializer {});
     }
 }
 
-pub affine struct PrettyJsonSeqSerializer {
-    buf: &mut String,
-    count: i32,
-    indent: &String,
-    depth: i32,
+pub struct PrettyJsonSeqSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct PrettyJsonMapSerializer {
-    buf: &mut String,
-    count: i32,
-    indent: &String,
-    depth: i32,
+pub struct PrettyJsonMapSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct PrettyJsonStructSerializer {
-    buf: &mut String,
-    count: i32,
-    indent: &String,
-    depth: i32,
+pub struct PrettyJsonStructSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct PrettyJsonVariantSerializer {
-    buf: &mut String,
-    indent: &String,
-    depth: i32,
+pub struct PrettyJsonVariantSerializer {
 }
 
-pub affine struct PrettyJsonSerializer {
-    pub buf: &mut String,
-    pub indent: &String,
+pub struct PrettyJsonSerializer {
+    /// The text written so far.
+    pub buf: String,
+    pub indent: String,
+    /// How many containers are open. A `begin_*` raises it and the `end` of
+    /// what it began lowers it.
     pub depth: i32,
 }
 
-impl SerializeSeq for PrettyJsonSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        if self.count > 0 {
-            self.buf.push_str(",");
-        }
-        write_pretty_newline_and_indent(self.buf, self.indent, self.depth);
-        let mut ser = PrettyJsonSerializer {
-            buf: self.buf,
-            indent: self.indent,
-            depth: self.depth,
-        };
-        let r = value.serialize(&mut ser);
-        self.count += 1;
-        return r;
+impl PrettyJsonSerializer {
+    fn open(&mut self, opener: char) {
+        self.buf.push(opener);
+        self.depth += 1;
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        if self.count > 0 {
-            write_pretty_newline_and_indent(self.buf, self.indent, self.depth - 1);
+    /// Closes a container of `count` entries, on its own line where it has any.
+    fn close(&mut self, closer: char, count: i32) {
+        self.depth -= 1;
+        if count > 0 {
+            write_pretty_newline_and_indent(&mut self.buf, &self.indent, self.depth);
         }
-        self.buf.push_str("]");
+        self.buf.push(closer);
+    }
+}
+
+impl SerializeSeq<PrettyJsonSerializer> for PrettyJsonSeqSerializer {
+    fn element<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, value: &T) -> Result<(), SerializeError> {
+        if self.count > 0 {
+            s.buf.push_str(",");
+        }
+        write_pretty_newline_and_indent(&mut s.buf, &s.indent, s.depth);
+        self.count += 1;
+        return value.serialize(s);
+    }
+
+    fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError> {
+        s.close(']', self.count);
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for PrettyJsonMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
-        if self.count > 0 {
-            self.buf.push_str(",");
-        }
-        write_pretty_newline_and_indent(self.buf, self.indent, self.depth);
-        let r = key.serialize(&mut JsonKeySerializer { buf: self.buf });
-        self.buf.push_str(": ");
-        return r;
-    }
-
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = PrettyJsonSerializer {
-            buf: self.buf,
-            indent: self.indent,
-            depth: self.depth,
-        };
-        let r = value.serialize(&mut ser);
+impl SerializeMap<PrettyJsonSerializer> for PrettyJsonMapSerializer {
+    fn key<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, key: &T) -> Result<(), SerializeError> {
+        write_pretty_escaping_key(&mut s.buf, key_text(key)?, self.count, &s.indent, s.depth);
         self.count += 1;
-        return r;
+        return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        if self.count > 0 {
-            write_pretty_newline_and_indent(self.buf, self.indent, self.depth - 1);
-        }
-        self.buf.push_str("}");
+    fn value<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
+    }
+
+    fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError> {
+        s.close('}', self.count);
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for PrettyJsonStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<PrettyJsonSerializer> for PrettyJsonStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        s: &mut PrettyJsonSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
         if json_escape_free(name) {
-            write_pretty_plain_key(self.buf, name, self.count, self.indent, self.depth);
+            write_pretty_plain_key(&mut s.buf, name, self.count, &s.indent, s.depth);
         } else {
-            write_pretty_escaping_key(self.buf, name, self.count, self.indent, self.depth);
+            write_pretty_escaping_key(&mut s.buf, name, self.count, &s.indent, s.depth);
         }
-        let mut ser = PrettyJsonSerializer {
-            buf: self.buf,
-            indent: self.indent,
-            depth: self.depth,
-        };
-        let r = value.serialize(&mut ser);
         self.count += 1;
-        return r;
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        if self.count > 0 {
-            write_pretty_newline_and_indent(self.buf, self.indent, self.depth - 1);
-        }
-        self.buf.push_str("}");
+    fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError> {
+        s.close('}', self.count);
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for PrettyJsonVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = PrettyJsonSerializer {
-            buf: self.buf,
-            indent: self.indent,
-            depth: self.depth,
-        };
-        return value.serialize(&mut ser);
+impl SerializeVariant<PrettyJsonSerializer> for PrettyJsonVariantSerializer {
+    fn payload<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        write_pretty_newline_and_indent(self.buf, self.indent, self.depth - 1);
-        self.buf.push_str("}");
+    fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError> {
+        s.close('}', 1);
         return Result::Ok(());
     }
 }
@@ -872,75 +709,65 @@ impl Serializer for PrettyJsonSerializer {
     type VariantSerializer = PrettyJsonVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        return write_json_i32(self.buf, v);
+        return write_json_i32(&mut self.buf, v);
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        return write_json_i64(self.buf, v);
+        return write_json_i64(&mut self.buf, v);
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        return write_json_u32(self.buf, v);
+        return write_json_u32(&mut self.buf, v);
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        return write_json_u64(self.buf, v);
+        return write_json_u64(&mut self.buf, v);
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        return write_json_i128(self.buf, v);
+        return write_json_i128(&mut self.buf, v);
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        return write_json_u128(self.buf, v);
+        return write_json_u128(&mut self.buf, v);
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        return write_json_f32(self.buf, v);
+        return write_json_f32(&mut self.buf, v);
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        return write_json_f64(self.buf, v);
+        return write_json_f64(&mut self.buf, v);
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        return write_json_bool(self.buf, v);
+        return write_json_bool(&mut self.buf, v);
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        return write_json_char(self.buf, v);
+        return write_json_char(&mut self.buf, v);
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        return write_json_string(self.buf, v);
+        return write_json_string(&mut self.buf, v);
     }
 
     fn serialize_bytes(&mut self, v: ByteSlice) -> Result<(), SerializeError> {
-        return write_json_bytes(self.buf, v);
+        return write_json_bytes(&mut self.buf, v);
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        return write_json_null(self.buf);
+        return write_json_null(&mut self.buf);
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<PrettyJsonSeqSerializer, SerializeError> {
-        self.buf.push_str("[");
-        return Result::Ok(PrettyJsonSeqSerializer {
-            buf: self.buf,
-            count: 0,
-            indent: self.indent,
-            depth: self.depth + 1,
-        });
+        self.open('[');
+        return Result::Ok(PrettyJsonSeqSerializer {});
     }
 
     fn begin_map(&mut self, len: i32) -> Result<PrettyJsonMapSerializer, SerializeError> {
-        self.buf.push_str("{");
-        return Result::Ok(PrettyJsonMapSerializer {
-            buf: self.buf,
-            count: 0,
-            indent: self.indent,
-            depth: self.depth + 1,
-        });
+        self.open('{');
+        return Result::Ok(PrettyJsonMapSerializer {});
     }
 
     fn begin_struct<S: AsStrSlice>(
@@ -948,13 +775,8 @@ impl Serializer for PrettyJsonSerializer {
         name: S,
         fields: i32,
     ) -> Result<PrettyJsonStructSerializer, SerializeError> {
-        self.buf.push_str("{");
-        return Result::Ok(PrettyJsonStructSerializer {
-            buf: self.buf,
-            count: 0,
-            indent: self.indent,
-            depth: self.depth + 1,
-        });
+        self.open('{');
+        return Result::Ok(PrettyJsonStructSerializer {});
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -963,7 +785,7 @@ impl Serializer for PrettyJsonSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<(), SerializeError> {
-        write_escaped_string(self.buf, variant_name);
+        write_escaped_string(&mut self.buf, variant_name);
         return Result::Ok(());
     }
 
@@ -973,15 +795,9 @@ impl Serializer for PrettyJsonSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<PrettyJsonVariantSerializer, SerializeError> {
-        self.buf.push_str("{");
-        write_pretty_newline_and_indent(self.buf, self.indent, self.depth + 1);
-        write_escaped_string(self.buf, variant_name);
-        self.buf.push_str(": ");
-        return Result::Ok(PrettyJsonVariantSerializer {
-            buf: self.buf,
-            indent: self.indent,
-            depth: self.depth + 1,
-        });
+        self.open('{');
+        write_pretty_escaping_key(&mut self.buf, variant_name, 0, &self.indent, self.depth);
+        return Result::Ok(PrettyJsonVariantSerializer {});
     }
 }
 
@@ -2160,34 +1976,28 @@ impl JsonDeserializer {
 
 // --- Sub-deserializer implementations ---
 
-// Sub-deserializers hold `&mut JsonDeserializer`, not a value: a value would
-// deep-copy, so the caller's `pos` would never see what the sub-access
-// consumed. The container's state lives in the deserializer, so a container
-// access is the reference itself, and opening one allocates nothing.
+// An open container's state lives in the deserializer, so an access has none.
 
 /// Reads the elements of a JSON array.
-pub type JsonSeqAccess = &mut JsonDeserializer;
+pub struct JsonSeqAccess {
+}
 
 /// Reads the members of a JSON object as a map.
-pub type JsonMapAccess = &mut JsonDeserializer;
+pub struct JsonMapAccess {
+}
 
-/// Reads an object key as the scalar `JsonKeySerializer` wrote: a string as
-/// itself, a number by the rules a bare one is read by (as serde_json reads
-/// one), and any other scalar parsed from the string's text.
-affine struct JsonKeyDeserializer {
-    de: &mut JsonDeserializer,
+/// Reads an object key as the scalar `key_text` spelled: a number by the rules
+/// a bare one is read by, as serde_json reads one, and any other scalar as
+/// `TextKeyDeserializer` does.
+struct JsonKeyDeserializer {
+    text: TextKeyDeserializer,
 }
 
 impl JsonKeyDeserializer {
-    fn text(&mut self) -> Result<TextKeyDeserializer, DeserializeError> {
-        let offset = self.de.pos as i64;
-        return Result::Ok(TextKeyDeserializer { key: self.de.read_json_string()?, offset });
-    }
-
-    fn number<T: Deserialize>(&mut self, type_name: String) -> Result<T, DeserializeError> {
-        let offset = self.de.pos as i64;
-        let key = self.de.read_json_string()?;
-        let Some(v) = read_number_text::<T>(key.as_byte_slice(), offset)? else {
+    fn number<T: Deserialize>(&self, type_name: String) -> Result<T, DeserializeError> {
+        let key = self.text.key;
+        let offset = self.text.offset;
+        let Some(v) = read_number_text::<T>(key.as_bytes(), offset)? else {
             builtin::cold_path();
             return Result::Err(DeserializeError::invalid_value(
                 `map key "${key}" is not a valid ${type_name}`,
@@ -2245,18 +2055,15 @@ impl Deserializer for JsonKeyDeserializer {
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
-        return self.text()?.deserialize_bool();
+        return self.text.deserialize_bool();
     }
 
     fn deserialize_char(&mut self) -> Result<char, DeserializeError> {
-        return self.text()?.deserialize_char();
+        return self.text.deserialize_char();
     }
 
-    // Read straight into place: going through `text()` like the other
-    // scalars copies the key once more.
-
     fn deserialize_string(&mut self) -> Result<String, DeserializeError> {
-        return self.de.read_json_string();
+        return self.text.deserialize_string();
     }
 
     fn is_null(&mut self) -> Result<bool, DeserializeError> {
@@ -2264,39 +2071,37 @@ impl Deserializer for JsonKeyDeserializer {
     }
 
     fn begin_seq(&mut self) -> Result<NoCompound, DeserializeError> {
-        return Result::Err(DeserializeError::non_scalar_key(self.de.pos as i64));
+        return self.text.begin_seq();
     }
 
     fn begin_map(&mut self) -> Result<NoCompound, DeserializeError> {
-        return Result::Err(DeserializeError::non_scalar_key(self.de.pos as i64));
+        return self.text.begin_map();
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<NoCompound, DeserializeError> {
-        return Result::Err(DeserializeError::non_scalar_key(self.de.pos as i64));
+        return self.text.begin_struct(name, num_fields);
     }
 
     fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<NoCompound, DeserializeError> {
-        return Result::Err(DeserializeError::non_scalar_key(self.de.pos as i64));
+        return self.text.begin_variant(type_name, num_cases);
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        let key = self.de.read_json_string()?;
-        return visitor.visit_string(key);
+        return self.text.deserialize_any(visitor);
     }
 }
 
 /// Reads the members of a JSON object as a struct's fields.
-pub type JsonStructAccess = &mut JsonDeserializer;
+pub struct JsonStructAccess {
+}
 
-pub affine struct JsonVariantAccess {
-    de: &mut JsonDeserializer,
+pub struct JsonVariantAccess {
     variant: String,
     is_object: bool,
 }
 
-impl DeserializeSeq for JsonSeqAccess {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
-        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
+impl DeserializeSeq<JsonDeserializer> for JsonSeqAccess {
+    fn next_element<affine T: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<Option<T>, DeserializeError> {
         if !de.entry_head(b']')? {
             return Result::Ok(null);
         }
@@ -2304,34 +2109,36 @@ impl DeserializeSeq for JsonSeqAccess {
         return Result::Ok(Option::Some(move v));
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return self.close_container(b']');
+    fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError> {
+        return de.close_container(b']');
     }
 }
 
-impl DeserializeMap for JsonMapAccess {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
-        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
+impl DeserializeMap<JsonDeserializer> for JsonMapAccess {
+    fn next_key<K: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<Option<K>, DeserializeError> {
         if !de.entry_head(b'}')? {
             return Result::Ok(null);
         }
-        let key = K::deserialize(&mut JsonKeyDeserializer { de })?;
-        de.expect_char(b':')?;
-        return Result::Ok(Option::Some(key));
+        let lead = de.peek_after_whitespace();
+        let offset = de.pos as i64;
+        let key = StrSlice::internal_of_utf8(&de.entry_key(lead)?);
+        let mut key_de = JsonKeyDeserializer {
+            text: TextKeyDeserializer { key, offset },
+        };
+        return Result::Ok(Option::Some(K::deserialize(&mut key_de)?));
     }
 
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
-        return V::deserialize(*self as &mut JsonDeserializer);
+    fn next_value<V: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<V, DeserializeError> {
+        return V::deserialize(de);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return self.close_container(b'}');
+    fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError> {
+        return de.close_container(b'}');
     }
 }
 
-impl DeserializeStruct for JsonStructAccess {
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
-        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
+impl DeserializeStruct<JsonDeserializer> for JsonStructAccess {
+    fn next_field<S: FieldSchema>(&mut self, de: &mut JsonDeserializer) -> Result<Option<i32>, DeserializeError> {
         // `entry_head`'s shape, kept here because the key check below reads the
         // byte the scan stopped on — see that function for what sharing costs.
         let mut b = de.peek_after_whitespace();
@@ -2393,20 +2200,24 @@ impl DeserializeStruct for JsonStructAccess {
         return Result::Ok(Option::Some(idx));
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        return T::deserialize(*self as &mut JsonDeserializer);
+    fn value<T: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<T, DeserializeError> {
+        return T::deserialize(de);
     }
 
-    fn skip(&mut self) -> Result<(), DeserializeError> {
-        return self.skip_value(self.depth);
+    fn skip(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError> {
+        return de.skip_value(de.depth);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return self.close_container(b'}');
+    fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError> {
+        return de.close_container(b'}');
     }
 
-    fn tag<S: AsStrSlice>(&mut self, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError> {
-        let de: &mut JsonDeserializer = *self as &mut JsonDeserializer;
+    fn tag<S: AsStrSlice>(
+        &mut self,
+        de: &mut JsonDeserializer,
+        key: S,
+        on_duplicate: DuplicateFieldPolicy,
+    ) -> Result<String, DeserializeError> {
         let wanted = key.as_str_slice();
         let start = de.pos;
         let first_entry = de.first_entry;
@@ -2460,12 +2271,12 @@ impl JsonDeserializer {
     }
 }
 
-impl DeserializeVariant for JsonVariantAccess {
-    fn variant_name(&mut self) -> Result<String, DeserializeError> {
+impl DeserializeVariant<JsonDeserializer> for JsonVariantAccess {
+    fn variant_name(&mut self, de: &mut JsonDeserializer) -> Result<String, DeserializeError> {
         return Result::Ok(self.variant);
     }
 
-    fn disc(&mut self) -> Result<i32, DeserializeError> {
+    fn disc(&mut self, de: &mut JsonDeserializer) -> Result<i32, DeserializeError> {
         builtin::cold_path();
         return Result::Err(DeserializeError {
             kind: DeserializeErrorKind::Custom,
@@ -2474,17 +2285,17 @@ impl DeserializeVariant for JsonVariantAccess {
         });
     }
 
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        return T::deserialize(self.de);
+    fn payload<T: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<T, DeserializeError> {
+        return T::deserialize(de);
     }
 
-    fn is_unit(&mut self) -> Result<bool, DeserializeError> {
+    fn is_unit(&mut self, de: &mut JsonDeserializer) -> Result<bool, DeserializeError> {
         return Result::Ok(!self.is_object);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError> {
         if self.is_object {
-            return self.de.close_container(b'}');
+            return de.close_container(b'}');
         }
         return Result::Ok(());
     }
@@ -2661,17 +2472,17 @@ impl Deserializer for JsonDeserializer {
 
     fn begin_seq(&mut self) -> Result<JsonSeqAccess, DeserializeError> {
         self.open_container(b'[')?;
-        return Result::Ok(self as JsonSeqAccess);
+        return Result::Ok(JsonSeqAccess {});
     }
 
     fn begin_map(&mut self) -> Result<JsonMapAccess, DeserializeError> {
         self.open_container(b'{')?;
-        return Result::Ok(self as JsonMapAccess);
+        return Result::Ok(JsonMapAccess {});
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<JsonStructAccess, DeserializeError> {
         self.open_container(b'{')?;
-        return Result::Ok(self as JsonStructAccess);
+        return Result::Ok(JsonStructAccess {});
     }
 
     fn begin_variant<S: AsStrSlice>(
@@ -2689,21 +2500,13 @@ impl Deserializer for JsonDeserializer {
             '"' => {
                 // A bare tag opens no container.
                 let name = self.read_json_string()?;
-                return Result::Ok(JsonVariantAccess {
-                    de: self,
-                    variant: name,
-                    is_object: false,
-                });
+                return Result::Ok(JsonVariantAccess { variant: name, is_object: false });
             },
             '{' => {
                 self.open_container(b'{')?;
                 let name = self.read_json_string()?;
                 self.expect_char(b':')?;
-                return Result::Ok(JsonVariantAccess {
-                    de: self,
-                    variant: name,
-                    is_object: true,
-                });
+                return Result::Ok(JsonVariantAccess { variant: name, is_object: true });
             },
             _ => {
                 builtin::cold_path();
@@ -2736,12 +2539,12 @@ impl Deserializer for JsonDeserializer {
                 return visitor.visit_string(v);
             },
             '[' => {
-                let mut seq = self.begin_seq()?;
-                return visitor.visit_seq(&mut seq);
+                let seq = self.begin_seq()?;
+                return visitor.visit_seq(self, seq);
             },
             '{' => {
-                let mut map = self.begin_map()?;
-                return visitor.visit_map(&mut map);
+                let map = self.begin_map()?;
+                return visitor.visit_map(self, map);
             },
             '-' | '0'..='9' => {
                 let v = f64::from_bits(self.parse_float_bits(lead, &BINARY64)?);
@@ -2760,29 +2563,26 @@ impl Deserializer for JsonDeserializer {
 /// The JSON Canonicalization Scheme (RFC 8785) serializer behind
 /// `to_bytes_canonical`. Integers past the f64 safe range keep the string form
 /// the other serializers give them, as RFC 8785 §6 advises.
-pub affine struct CanonicalJsonSerializer {
-    buf: &mut String,
+pub struct CanonicalJsonSerializer {
+    /// The text written so far.
+    pub buf: String,
 }
 
-pub affine struct CanonicalSeqSerializer {
-    buf: &mut String,
-    count: i32,
+pub struct CanonicalSeqSerializer {
+    count: i32 = 0,
 }
 
 /// Each entry is a key, unescaped, and its encoded value.
-pub affine struct CanonicalMapSerializer {
-    buf: &mut String,
-    entries: List<[String, String]>,
-    pending_key: String,
+pub struct CanonicalMapSerializer {
+    entries: List<[String, String]> = [],
+    pending_key: String = "",
 }
 
-pub affine struct CanonicalStructSerializer {
-    buf: &mut String,
-    entries: List<[String, String]>,
+pub struct CanonicalStructSerializer {
+    entries: List<[String, String]> = [],
 }
 
-pub affine struct CanonicalVariantSerializer {
-    buf: &mut String,
+pub struct CanonicalVariantSerializer {
 }
 
 /// Writes the finite nonzero float whose shortest digits are `r` as
@@ -2851,10 +2651,9 @@ fn utf16_cmp(a: &String, b: &String) -> Ordering {
 /// Serialize a value canonically into a fresh `String` buffer (used to buffer
 /// map / struct values before their keys are sorted).
 fn canonical_encode<T: Serialize>(value: &T) -> Result<String, SerializeError> {
-    let mut buf = String::with_capacity(16);
-    let mut ser = CanonicalJsonSerializer { buf: &mut buf };
+    let mut ser = CanonicalJsonSerializer { buf: String::with_capacity(16) };
     value.serialize(&mut ser)?;
-    return Result::Ok(buf);
+    return Result::Ok(ser.buf);
 }
 
 /// Emit `entries` (unescaped key, encoded value) into `buf` as a JSON object
@@ -2873,64 +2672,64 @@ fn emit_sorted_object(buf: &mut String, entries: &mut List<[String, String]>) {
     buf.push('}');
 }
 
-impl SerializeSeq for CanonicalSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeSeq<CanonicalJsonSerializer> for CanonicalSeqSerializer {
+    fn element<T: Serialize>(&mut self, s: &mut CanonicalJsonSerializer, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.buf.push(',');
+            s.buf.push(',');
         }
-        let mut ser = CanonicalJsonSerializer { buf: self.buf };
-        let r = value.serialize(&mut ser);
         self.count += 1;
-        return r;
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push(']');
+    fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError> {
+        s.buf.push(']');
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for CanonicalMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
-        let mut text = String::with_capacity(16);
-        key.serialize(&mut JsonKeySerializer { buf: &mut text, encode: false })?;
-        self.pending_key = text;
+impl SerializeMap<CanonicalJsonSerializer> for CanonicalMapSerializer {
+    fn key<T: Serialize>(&mut self, _s: &mut CanonicalJsonSerializer, key: &T) -> Result<(), SerializeError> {
+        self.pending_key = key_text(key)?.to_string();
         return Result::Ok(());
     }
 
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+    fn value<T: Serialize>(&mut self, _s: &mut CanonicalJsonSerializer, value: &T) -> Result<(), SerializeError> {
         let vbuf = canonical_encode(value)?;
         self.entries.push([self.pending_key, vbuf]);
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        emit_sorted_object(self.buf, &mut self.entries);
+    fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError> {
+        emit_sorted_object(&mut s.buf, &mut self.entries);
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for CanonicalStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<CanonicalJsonSerializer> for CanonicalStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        _s: &mut CanonicalJsonSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
         let vbuf = canonical_encode(value)?;
         self.entries.push([name.to_string(), vbuf]);
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        emit_sorted_object(self.buf, &mut self.entries);
+    fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError> {
+        emit_sorted_object(&mut s.buf, &mut self.entries);
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for CanonicalVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = CanonicalJsonSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+impl SerializeVariant<CanonicalJsonSerializer> for CanonicalVariantSerializer {
+    fn payload<T: Serialize>(&mut self, s: &mut CanonicalJsonSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push('}');
+    fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError> {
+        s.buf.push('}');
         return Result::Ok(());
     }
 }
@@ -2942,78 +2741,68 @@ impl Serializer for CanonicalJsonSerializer {
     type VariantSerializer = CanonicalVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        return write_json_i32(self.buf, v);
+        return write_json_i32(&mut self.buf, v);
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        return write_json_i64(self.buf, v);
+        return write_json_i64(&mut self.buf, v);
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        return write_json_u32(self.buf, v);
+        return write_json_u32(&mut self.buf, v);
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        return write_json_u64(self.buf, v);
+        return write_json_u64(&mut self.buf, v);
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        return write_json_i128(self.buf, v);
+        return write_json_i128(&mut self.buf, v);
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        return write_json_u128(self.buf, v);
+        return write_json_u128(&mut self.buf, v);
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        return write_canonical_f32(self.buf, v);
+        return write_canonical_f32(&mut self.buf, v);
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        return write_canonical_f64(self.buf, v);
+        return write_canonical_f64(&mut self.buf, v);
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        return write_json_bool(self.buf, v);
+        return write_json_bool(&mut self.buf, v);
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        return write_json_char(self.buf, v);
+        return write_json_char(&mut self.buf, v);
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        return write_json_string(self.buf, v);
+        return write_json_string(&mut self.buf, v);
     }
 
     fn serialize_bytes(&mut self, v: ByteSlice) -> Result<(), SerializeError> {
-        return write_json_bytes(self.buf, v);
+        return write_json_bytes(&mut self.buf, v);
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        return write_json_null(self.buf);
+        return write_json_null(&mut self.buf);
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<CanonicalSeqSerializer, SerializeError> {
         self.buf.push('[');
-        return Result::Ok(CanonicalSeqSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(CanonicalSeqSerializer {});
     }
 
     fn begin_map(&mut self, len: i32) -> Result<CanonicalMapSerializer, SerializeError> {
-        return Result::Ok(CanonicalMapSerializer {
-            buf: self.buf,
-            entries: [],
-            pending_key: "",
-        });
+        return Result::Ok(CanonicalMapSerializer {});
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, fields: i32) -> Result<CanonicalStructSerializer, SerializeError> {
-        return Result::Ok(CanonicalStructSerializer {
-            buf: self.buf,
-            entries: [],
-        });
+        return Result::Ok(CanonicalStructSerializer {});
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -3022,7 +2811,7 @@ impl Serializer for CanonicalJsonSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<(), SerializeError> {
-        write_escaped_string(self.buf, variant_name);
+        write_escaped_string(&mut self.buf, variant_name);
         return Result::Ok(());
     }
 
@@ -3033,11 +2822,9 @@ impl Serializer for CanonicalJsonSerializer {
         disc: i32,
     ) -> Result<CanonicalVariantSerializer, SerializeError> {
         self.buf.push('{');
-        write_escaped_string(self.buf, variant_name);
+        write_escaped_string(&mut self.buf, variant_name);
         self.buf.push(':');
-        return Result::Ok(CanonicalVariantSerializer {
-            buf: self.buf,
-        });
+        return Result::Ok(CanonicalVariantSerializer {});
     }
 }
 
@@ -3053,13 +2840,12 @@ global SERIALIZE_BUFFER_CAPACITY: i32 = 128;
 /// `trailing_char`, when `Some`, is appended after the value — pass
 /// `Option::Some('\n')` to emit JSON Lines (one record per line).
 pub fn to_string<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> Result<String, SerializeError> {
-    let mut buf = String::with_capacity(SERIALIZE_BUFFER_CAPACITY);
-    let mut ser = JsonSerializer { buf: &mut buf };
+    let mut ser = JsonSerializer { buf: String::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
     value.serialize(&mut ser)?;
     if let Some(c) = trailing_char {
-        buf.push(c);
+        ser.buf.push(c);
     }
-    return Result::Ok(buf);
+    return Result::Ok(ser.buf);
 }
 
 /// Serializes a value directly to UTF-8 JSON bytes.
@@ -3071,13 +2857,7 @@ pub fn to_string<T: Serialize>(value: &T, trailing_char: Option<char> = null) ->
 /// `trailing_char`, when `Some`, is appended after the value — pass
 /// `Option::Some('\n')` to emit JSON Lines.
 pub fn to_bytes<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> Result<ByteSlice, SerializeError> {
-    let mut buf = String::with_capacity(SERIALIZE_BUFFER_CAPACITY);
-    let mut ser = JsonSerializer { buf: &mut buf };
-    value.serialize(&mut ser)?;
-    if let Some(c) = trailing_char {
-        buf.push(c);
-    }
-    return Result::Ok(buf.as_bytes());
+    return Result::Ok(to_string(value, trailing_char)?.as_bytes());
 }
 
 /// Serializes a value to a pretty JSON string. Convenience over
@@ -3085,18 +2865,16 @@ pub fn to_bytes<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> 
 ///
 /// `trailing_char`, when `Some`, is appended after the value.
 pub fn to_string_pretty<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> Result<String, SerializeError> {
-    let indent = "  ";
-    let mut buf = String::with_capacity(SERIALIZE_BUFFER_CAPACITY);
     let mut ser = PrettyJsonSerializer {
-        buf: &mut buf,
-        indent: &indent,
+        buf: String::with_capacity(SERIALIZE_BUFFER_CAPACITY),
+        indent: "  ",
         depth: 0,
     };
     value.serialize(&mut ser)?;
     if let Some(c) = trailing_char {
-        buf.push(c);
+        ser.buf.push(c);
     }
-    return Result::Ok(buf);
+    return Result::Ok(ser.buf);
 }
 
 /// Deserializes a value from a JSON string. Convenience wrapper over
@@ -3142,13 +2920,12 @@ pub fn to_bytes_canonical<T: Serialize>(
     value: &T,
     trailing_char: Option<char> = null,
 ) -> Result<ByteSlice, SerializeError> {
-    let mut buf = String::with_capacity(SERIALIZE_BUFFER_CAPACITY);
-    let mut ser = CanonicalJsonSerializer { buf: &mut buf };
+    let mut ser = CanonicalJsonSerializer { buf: String::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
     value.serialize(&mut ser)?;
     if let Some(c) = trailing_char {
-        buf.push(c);
+        ser.buf.push(c);
     }
-    return Result::Ok(buf.as_bytes());
+    return Result::Ok(ser.buf.as_bytes());
 }
 
 /// Serializes a value to pretty-printed UTF-8 JSON bytes.
@@ -3156,16 +2933,5 @@ pub fn to_bytes_canonical<T: Serialize>(
 /// Returns a read-only `ByteSlice` over the serializer's UTF-8 buffer.
 /// `trailing_char`, when `Some`, is appended after the value.
 pub fn to_bytes_pretty<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> Result<ByteSlice, SerializeError> {
-    let indent = "  ";
-    let mut buf = String::with_capacity(SERIALIZE_BUFFER_CAPACITY);
-    let mut ser = PrettyJsonSerializer {
-        buf: &mut buf,
-        indent: &indent,
-        depth: 0,
-    };
-    value.serialize(&mut ser)?;
-    if let Some(c) = trailing_char {
-        buf.push(c);
-    }
-    return Result::Ok(buf.as_bytes());
+    return Result::Ok(to_string_pretty(value, trailing_char)?.as_bytes());
 }

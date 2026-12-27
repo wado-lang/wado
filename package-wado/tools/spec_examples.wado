@@ -86,23 +86,23 @@ pub fn reference_of(block: &FencedCode) -> Result<Option<Citation>, String> {
     let mut source: Option<String> = null;
     let mut asserts = true;
     for let [key, value] of object.entries() {
-        if *key == "fixture" || *key == "source" {
-            let Value::String(path) = *value else {
-                return Result::Err(`the reference's \`${*key}\` is not a string`);
+        if key == "fixture" || key == "source" {
+            let Value::String(path) = value else {
+                return Result::Err(`the reference's \`${key}\` is not a string`);
             };
-            if *key == "fixture" {
+            if key == "fixture" {
                 fixture = Option::Some(path);
             } else {
                 let folded = fs::Path::parse(&path).map_err(&|e| `the reference's \`source\` is no path: ${e}`)?;
                 source = Option::Some(folded.to_string());
             }
-        } else if *key == "assert" {
-            if !*value matches { Bool(false) } {
+        } else if key == "assert" {
+            if !value matches { Bool(false) } {
                 return Result::Err("the reference's `assert` takes only `false`");
             }
             asserts = false;
         } else {
-            return Result::Err(`the reference has an unknown key \`${*key}\``);
+            return Result::Err(`the reference has an unknown key \`${key}\``);
         }
     }
     let reference = match [fixture, source] {
@@ -201,7 +201,7 @@ fn reached_helpers(files: &HashMap<String, String>) -> HashSet<String> {
     let mut pending: List<String> = [];
     for let [path, _text] of files.entries() {
         if fs::Path::parse(path).unwrap().parent() matches { Some(dir) && dir.as_str_slice() == FIXTURE_DIR.as_str_slice() } {
-            pending.push(*path);
+            pending.push(path);
         }
     }
     let mut reached = HashSet::<String>::new();

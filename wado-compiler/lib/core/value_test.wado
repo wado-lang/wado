@@ -1,5 +1,5 @@
 use { Value, to_value, from_value, merge } from "core:value";
-use { to_string, from_string } from "core:json";
+use { to_string, from_string, JsonDeserializer, JsonSeqAccess, JsonMapAccess, JsonStructAccess } from "core:json";
 use {
     Serialize,
     Serializer,
@@ -9,12 +9,16 @@ use {
     SerializeErrorKind,
     Deserialize,
     Deserializer,
+    DeserializeSeq,
     DeserializeMap,
+    DeserializeStruct,
     DeserializeVariant,
     DeserializeError,
     DeserializeErrorKind,
     DuplicateFieldPolicy,
+    FieldSchema,
     IgnoredAny,
+    NoCompound,
     Visitor,
 } from "core:serde";
 use { HashMap, HashSet, TreeMap, TreeSet } from "core:collections";
@@ -826,7 +830,7 @@ struct CaseShape {
 impl Deserialize for CaseShape {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<CaseShape, DeserializeError> {
         let mut va = d.begin_variant("CaseShape", 2)?;
-        return va.is_unit().map(&|unit| CaseShape { unit });
+        return va.is_unit(d).map(&|unit| CaseShape { unit });
     }
 }
 
@@ -931,13 +935,13 @@ struct ScalarKeys {
 impl Serialize for ScalarKeys {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(3)?;
-        m.key(&-1)?;
-        m.value(&"int")?;
-        m.key(&(2 as u64))?;
-        m.value(&"uint")?;
-        m.key(&true)?;
-        m.value(&"bool")?;
-        return m.end();
+        m.key(s, &-1)?;
+        m.value(s, &"int")?;
+        m.key(s, &(2 as u64))?;
+        m.value(s, &"uint")?;
+        m.key(s, &true)?;
+        m.value(s, &"bool")?;
+        return m.end(s);
     }
 }
 
@@ -1000,7 +1004,7 @@ struct FirstKey<K> {
 impl<K: Deserialize> Deserialize for FirstKey<K> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<FirstKey<K>, DeserializeError> {
         let mut m = d.begin_map()?;
-        let key = m.next_key::<K>()?;
+        let key = m.next_key::<K>(d)?;
         return Result::Ok(FirstKey { key: key.unwrap() });
     }
 }
@@ -1039,20 +1043,86 @@ test "an ignored map reads each key as a string" {
 
 // --- repeated keys ---
 
-/// `D` with its `DuplicateFieldPolicy` relaxed to `PassThru`.
-affine struct LastWins<affine D: Deserializer> {
-    inner: &mut D,
+/// JSON with its `DuplicateFieldPolicy` relaxed to `PassThru`.
+struct LastWins {
+    inner: JsonDeserializer,
 }
 
-// The trait asks for every method, but reading a `Value` or a map reaches only
-// `on_duplicate_field` and `deserialize_any` or `begin_map`.
+struct LastWinsSeq {
+    inner: JsonSeqAccess,
+}
+
+struct LastWinsMap {
+    inner: JsonMapAccess,
+}
+
+struct LastWinsStruct {
+    inner: JsonStructAccess,
+}
 
 #[coverage(off)]
-impl<affine D: Deserializer> Deserializer for LastWins<D> {
-    type SeqAccess = D::SeqAccess;
-    type MapAccess = D::MapAccess;
-    type StructAccess = D::StructAccess;
-    type VariantAccess = D::VariantAccess;
+impl DeserializeSeq<LastWins> for LastWinsSeq {
+    fn next_element<affine T: Deserialize>(&mut self, d: &mut LastWins) -> Result<Option<T>, DeserializeError> {
+        return self.inner.next_element(&mut d.inner);
+    }
+
+    fn end(&mut self, d: &mut LastWins) -> Result<(), DeserializeError> {
+        return self.inner.end(&mut d.inner);
+    }
+}
+
+#[coverage(off)]
+impl DeserializeMap<LastWins> for LastWinsMap {
+    fn next_key<K: Deserialize>(&mut self, d: &mut LastWins) -> Result<Option<K>, DeserializeError> {
+        return self.inner.next_key(&mut d.inner);
+    }
+
+    fn next_value<V: Deserialize>(&mut self, d: &mut LastWins) -> Result<V, DeserializeError> {
+        return self.inner.next_value(&mut d.inner);
+    }
+
+    fn end(&mut self, d: &mut LastWins) -> Result<(), DeserializeError> {
+        return self.inner.end(&mut d.inner);
+    }
+}
+
+#[coverage(off)]
+impl DeserializeStruct<LastWins> for LastWinsStruct {
+    fn next_field<S: FieldSchema>(&mut self, d: &mut LastWins) -> Result<Option<i32>, DeserializeError> {
+        return self.inner.next_field::<S>(&mut d.inner);
+    }
+
+    fn value<T: Deserialize>(&mut self, d: &mut LastWins) -> Result<T, DeserializeError> {
+        return self.inner.value(&mut d.inner);
+    }
+
+    fn skip(&mut self, d: &mut LastWins) -> Result<(), DeserializeError> {
+        return self.inner.skip(&mut d.inner);
+    }
+
+    fn end(&mut self, d: &mut LastWins) -> Result<(), DeserializeError> {
+        return self.inner.end(&mut d.inner);
+    }
+
+    fn tag<S: AsStrSlice>(
+        &mut self,
+        d: &mut LastWins,
+        key: S,
+        on_duplicate: DuplicateFieldPolicy,
+    ) -> Result<String, DeserializeError> {
+        return self.inner.tag(&mut d.inner, key, on_duplicate);
+    }
+}
+
+// The trait asks for every method, but reading an object or an array reaches
+// only `on_duplicate_field` and what opens one.
+
+#[coverage(off)]
+impl Deserializer for LastWins {
+    type SeqAccess = LastWinsSeq;
+    type MapAccess = LastWinsMap;
+    type StructAccess = LastWinsStruct;
+    type VariantAccess = NoCompound;
 
     fn on_duplicate_field(&self) -> DuplicateFieldPolicy {
         return DuplicateFieldPolicy::PassThru;
@@ -1114,64 +1184,50 @@ impl<affine D: Deserializer> Deserializer for LastWins<D> {
         return self.inner.is_null();
     }
 
-    fn begin_seq(&mut self) -> Result<D::SeqAccess, DeserializeError> {
-        return self.inner.begin_seq();
+    fn begin_seq(&mut self) -> Result<LastWinsSeq, DeserializeError> {
+        return Result::Ok(LastWinsSeq { inner: self.inner.begin_seq()? });
     }
 
-    fn begin_map(&mut self) -> Result<D::MapAccess, DeserializeError> {
-        return self.inner.begin_map();
+    fn begin_map(&mut self) -> Result<LastWinsMap, DeserializeError> {
+        return Result::Ok(LastWinsMap { inner: self.inner.begin_map()? });
     }
 
-    fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<D::StructAccess, DeserializeError> {
-        return self.inner.begin_struct(name, num_fields);
+    fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<LastWinsStruct, DeserializeError> {
+        return Result::Ok(LastWinsStruct { inner: self.inner.begin_struct(name, num_fields)? });
     }
 
-    fn begin_variant<S: AsStrSlice>(
-        &mut self,
-        type_name: S,
-        num_cases: i32,
-    ) -> Result<D::VariantAccess, DeserializeError> {
-        return self.inner.begin_variant(type_name, num_cases);
+    fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<NoCompound, DeserializeError> {
+        unreachable();
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        return self.inner.deserialize_any(visitor);
+        let map = self.begin_map()?;
+        return visitor.visit_map(self, map);
     }
 }
 
-/// A `T` read under a last-wins policy.
-struct ReadLastWins<T> {
-    value: T,
-}
-
-impl<T: Deserialize> Deserialize for ReadLastWins<T> {
-    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ReadLastWins<T>, DeserializeError> {
-        let mut relaxed = LastWins { inner: d };
-        return T::deserialize(&mut relaxed).map(&|value| ReadLastWins { value });
-    }
+fn read_last_wins<T: Deserialize>(input: String) -> Result<T, DeserializeError> {
+    return T::deserialize(&mut LastWins { inner: JsonDeserializer::new(input) });
 }
 
 test "a TreeMap read under a last-wins policy keeps the last repeated key" {
-    let r: Result<ReadLastWins<TreeMap<String, i32>>, DeserializeError> = from_string(`{"a":1,"b":2,"a":3}`);
-    assert r matches { Ok(m) && m.value.len() == 2 && m.value["a"] == 3 };
+    let r = read_last_wins::<TreeMap<String, i32>>(`{"a":1,"b":2,"a":3}`);
+    assert r matches { Ok(m) && m.len() == 2 && m["a"] == 3 };
 }
 
 test "a HashMap read under a last-wins policy keeps the last repeated key" {
-    let r: Result<ReadLastWins<HashMap<String, i32>>, DeserializeError> = from_string(`{"a":1,"b":2,"a":3}`);
-    assert r matches { Ok(m) && m.value.len() == 2 && m.value["a"] == 3 };
+    let r = read_last_wins::<HashMap<String, i32>>(`{"a":1,"b":2,"a":3}`);
+    assert r matches { Ok(m) && m.len() == 2 && m["a"] == 3 };
 }
 
 test "a set read under a last-wins policy names a bad element by its place in the input" {
-    let tree: Result<ReadLastWins<TreeSet<i32>>, DeserializeError> = from_string(`[1,1,"x"]`);
-    assert tree matches { Err(e) && e.path == "[2]" };
-    let hashed: Result<ReadLastWins<HashSet<i32>>, DeserializeError> = from_string(`[1,1,"x"]`);
-    assert hashed matches { Err(e) && e.path == "[2]" };
+    assert read_last_wins::<TreeSet<i32>>(`[1,1,"x"]`) matches { Err(e) && e.path == "[2]" };
+    assert read_last_wins::<HashSet<i32>>(`[1,1,"x"]`) matches { Err(e) && e.path == "[2]" };
 }
 
 test "a Value read under a last-wins policy keeps the last repeated key" {
-    let r: Result<ReadLastWins<Value>, DeserializeError> = from_string(`{"a":1,"b":2,"a":3}`);
     let expected: Value = { a: 3.0, b: 2.0 };
-    assert r matches { Ok(v) && v.value == expected };
+    assert read_last_wins::<Value>(`{"a":1,"b":2,"a":3}`) matches { Ok(v) && v == expected };
 }
 
 /// A case written with two payloads, which no derived impl writes.
@@ -1181,9 +1237,9 @@ struct TwoPayloads {
 impl Serialize for TwoPayloads {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut v = s.begin_variant("Pair", "Both", 0).unwrap();
-        v.payload(&1).unwrap();
-        v.payload(&2).unwrap();
-        return v.end();
+        v.payload(s, &1).unwrap();
+        v.payload(s, &2).unwrap();
+        return v.end(s);
     }
 }
 
@@ -1230,6 +1286,6 @@ test "an internal tag is looked up among the object's entries" {
 test "a repeated internal tag meets the duplicate policy, and an accepted one gives the last" {
     let repeated = `{"type":"Empty","pattern":"x","type":"Split"}`;
     assert from_string::<InternallyTagged>(repeated) matches { Err(e) && e.kind == DeserializeErrorKind::DuplicateField };
-    let last: Result<ReadLastWins<InternallyTagged>, DeserializeError> = from_string(repeated);
-    assert last matches { Ok(r) && r.value == InternallyTagged::Split(TagSplit { pattern: "x" }) };
+    let last = read_last_wins::<InternallyTagged>(repeated);
+    assert last matches { Ok(r) && r == InternallyTagged::Split(TagSplit { pattern: "x" }) };
 }

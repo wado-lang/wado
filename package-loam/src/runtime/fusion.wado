@@ -153,7 +153,7 @@ impl Kernel {
 pub fn splats_of(constants: &HashMap<i32, Any<CpuBackend>>) -> HashMap<i32, Option<f32>> {
     let mut splats = HashMap::<i32, Option<f32>>::new();
     for let [id, value] of constants.entries() {
-        splats[*id] = match value {
+        splats[id] = match value {
             F32(t) => splat(&t.value().data),
             F16(t) => splat(&t.value().converted::<f32>().data),
             BF16(t) => splat(&t.value().converted::<f32>().data),
@@ -231,7 +231,7 @@ fn same_splats(a: &HashMap<i32, Option<f32>>, b: &HashMap<i32, Option<f32>>) -> 
         return false;
     }
     for let [id, v] of a.entries() {
-        let same = match [*v, b.get(*id)] {
+        let same = match [v, b.get(id)] {
             [null, Some(null)] => true,
             [Some(x), Some(Some(y))] => x.to_bits() == y.to_bits(),
             _ => false,

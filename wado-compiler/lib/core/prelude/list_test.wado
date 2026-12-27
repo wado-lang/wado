@@ -663,21 +663,6 @@ test "to_array copies the live prefix into a right-sized Array" {
     assert a[2] == 30;
 }
 
-test "the two iterators are named for what they yield" {
-    let xs: List<i32> = [1, 2, 3];
-
-    let mut vals = xs.iter_value();
-    assert vals.next() matches { Some(v) && v == 1 };
-
-    let mut refs = xs.iter_ref();
-    assert refs.next() matches { Some(r) && *r == 1 };
-
-    // A reference iterator hands back the value iterator over the same range.
-    let mut rest = xs.iter_ref();
-    let _ = rest.next();
-    assert rest.iter_value().sum() matches { Some(v) && v == 5 };
-}
-
 test "a loop over `&mut xs` writes each element in place" {
     let mut names: List<String> = ["a", "b"];
     for let n of &mut names {
@@ -914,10 +899,10 @@ test "split_off moves the tail out and keeps the head" {
 }
 
 fn first_through_as_slice<S: AsSlice<Elem = i32>>(s: &S) -> i32 {
-    return *s.iter_ref().next().unwrap();
+    return s.iter_value().next().unwrap();
 }
 
-test "AsSlice::iter_ref reaches a list through the bound" {
+test "AsSlice::iter_value reaches a list through the bound" {
     let xs: List<i32> = [7, 8];
     assert first_through_as_slice(&xs) == 7;
 }

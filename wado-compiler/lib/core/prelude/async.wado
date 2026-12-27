@@ -965,7 +965,7 @@ impl<affine W: Waitable> Selector<W> {
 
     fn member_at(&self, handle: i32) -> i32 {
         let mut at = 0;
-        for let member of self.members.iter_ref() {
+        for let member of &self.members {
             if member.wait_on() matches { Host(id) && id.handle == handle } {
                 return at;
             }

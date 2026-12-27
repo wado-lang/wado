@@ -238,14 +238,6 @@ test "a field of a List element" {
     assert *rt == "b";
 }
 
-test "a List element an iterator holds" {
-    let mut xs: List<P> = [P { a: 1, b: 1 }, P { a: 2, b: 2 }];
-    let mut it = xs.iter_ref();
-    let first = it.next().unwrap();
-    xs[0] = P { a: 5, b: builtin::black_box(5) };
-    assert first.sum() == 10;
-}
-
 test "a List element assigned through a reference" {
     let mut xs: List<P> = [P { a: 1, b: 1 }];
     let r = &xs[0];

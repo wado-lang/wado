@@ -15,8 +15,8 @@ struct Table {
 
 fn lookup(t: &Table, kind: i32) -> i32 {
     if kind >= 0 && kind < t.ids.len() {
-        for let id of t.ids.iter_ref() {
-            if *id == kind {
+        for let id of t.ids.into_iter() {
+            if id == kind {
                 return kind * 2;
             }
         }

@@ -7,6 +7,7 @@ fn apply<I: Iterator>(mut it: I, f: fn(I::Item) -> i32) -> i32 with _ {
 
 test {
     let xs: List<i32> = [1, 2, 3];
-    assert apply(xs.iter_ref(), |x| *x * 2) == 2;
+    let names: List<String> = ["ab"];
+    assert apply(names.into_iter(), |name| name.len()) == 2;
     assert apply(xs.into_iter(), |x| x + 10) == 11;
 }

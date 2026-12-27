@@ -25,9 +25,9 @@ test {
     assert describe_all([a, b]) == "|i64| -> i32;|i64| -> i32;";
 
     let xs: List<i32> = [1, 2, 3];
-    let c = |x: &i32| *x;
-    let d = |x: &i32| *x * 2;
-    assert describe_items(xs.iter_ref(), [c, d]) == "|&i32| -> i32;|&i32| -> i32;";
+    let c = |x: i32| x;
+    let d = |x: i32| x * 2;
+    assert describe_items(xs.into_iter(), [c, d]) == "|i32| -> i32;|i32| -> i32;";
 }
 
 test "a reference parameter renders as written" {

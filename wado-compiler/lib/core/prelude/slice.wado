@@ -121,10 +121,6 @@ impl<T> Slice<T> {
         return SliceValueIter::internal_new(self.repr, self.start, self.end);
     }
 
-    pub fn iter_ref(&self) -> SliceRefIter<T> {
-        return SliceRefIter::internal_new(self.repr, self.start, self.end);
-    }
-
     /// Overlapping windows of `size` consecutive elements.
     pub fn windows(&self, size: i32) -> SliceWindows<T>
         contract size > 0
@@ -303,42 +299,6 @@ impl<T> SliceValueIter<T> {
     }
 }
 
-/// A by-reference forward iterator over a backing `Array<T>` range. Each `&T`
-/// points to a fresh copy of the element — Wasm GC has no interior references —
-/// so it reads but never writes the backing array.
-pub struct SliceRefIter<affine T> {
-    repr: &Array<T>,
-    index: i32,
-    end: i32,
-}
-
-impl<affine T> SliceRefIter<T> {
-    internal fn internal_new(repr: &Array<T>, index: i32, end: i32) -> SliceRefIter<T> {
-        return SliceRefIter { repr, index, end };
-    }
-}
-
-impl<T> SliceRefIter<T> {
-    /// The same remaining range yielded by value. Named for the axis rather
-    /// than Rust's `copied()`: every element read in Wado is a copy already.
-    pub fn iter_value(&self) -> SliceValueIter<T> {
-        return SliceValueIter::internal_new(self.repr, self.index, self.end);
-    }
-}
-
-impl<affine T> Iterator for SliceRefIter<T> {
-    type Item = &T;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.index >= self.end {
-            return null;
-        }
-        let ref_val = builtin::array_get_ref(self.repr, self.index);
-        self.index += 1;
-        return Option::Some(ref_val);
-    }
-}
-
 /// Each item is a `Slice<T>` viewing the backing array, not a copy of it.
 pub struct SliceWindows<T> {
     repr: &Array<T>,
@@ -403,10 +363,6 @@ pub trait AsSlice: Sequence with () {
 
     fn iter_value(&self) -> SliceValueIter<Self::Elem> {
         return self.as_slice().iter_value();
-    }
-
-    fn iter_ref(&self) -> SliceRefIter<Self::Elem> {
-        return self.as_slice().iter_ref();
     }
 
     /// Overlapping windows of `size` consecutive elements.

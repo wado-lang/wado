@@ -35,101 +35,95 @@ use {
 use { write_escaped_string, JsonDeserializer } from "core:json";
 use { TreeMap } from "core:collections";
 
-// Sub-serializers hold `&mut String` so writes flow back to the outer buffer
-// the caller owns: a `String` field would be a copy of it.
-
-pub affine struct NsdSeqSerializer {
-    buf: &mut String,
-    count: i32,
+pub struct NsdSerializer {
+    buf: String,
 }
 
-pub affine struct NsdMapSerializer {
-    buf: &mut String,
-    count: i32,
+// What an open container keeps between its entries. The serializer that began
+// it is lent to each call, so a nested value writes to the same buffer.
+
+pub struct NsdSeqSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct NsdStructSerializer {
-    buf: &mut String,
-    count: i32,
+pub struct NsdMapSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct NsdVariantSerializer {
-    buf: &mut String,
+pub struct NsdStructSerializer {
+    count: i32 = 0,
 }
 
-pub affine struct NsdSerializer {
-    buf: &mut String,
+pub struct NsdVariantSerializer {
 }
 
-impl SerializeSeq for NsdSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeSeq<NsdSerializer> for NsdSeqSerializer {
+    fn element<T: Serialize>(&mut self, s: &mut NsdSerializer, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.buf.push_str(",");
+            s.buf.push_str(",");
         }
-        let mut ser = NsdSerializer { buf: self.buf };
-        let r = value.serialize::<NsdSerializer>(&mut ser);
         self.count += 1;
-        return r;
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("]");
+    fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("]");
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for NsdMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
+impl SerializeMap<NsdSerializer> for NsdMapSerializer {
+    fn key<T: Serialize>(&mut self, s: &mut NsdSerializer, key: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.buf.push_str(",");
+            s.buf.push_str(",");
         }
-        let mut spelled = String::new();
-        key.serialize(&mut TextKeySerializer { out: &mut spelled })?;
-        write_escaped_string(self.buf, &spelled);
-        self.buf.push_str(":");
-        return Result::Ok(());
-    }
-
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = NsdSerializer { buf: self.buf };
-        let r = value.serialize::<NsdSerializer>(&mut ser);
         self.count += 1;
-        return r;
+        let mut speller = TextKeySerializer {};
+        key.serialize(&mut speller)?;
+        write_escaped_string(&mut s.buf, speller.text);
+        s.buf.push_str(":");
+        return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("}");
+    fn value<T: Serialize>(&mut self, s: &mut NsdSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
+    }
+
+    fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("}");
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for NsdStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<NsdSerializer> for NsdStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        s: &mut NsdSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.buf.push_str(",");
+            s.buf.push_str(",");
         }
+        self.count += 1;
         // NSD: omit field name, write value only
-        let mut ser = NsdSerializer { buf: self.buf };
-        let r = value.serialize::<NsdSerializer>(&mut ser);
-        self.count += 1;
-        return r;
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("]");
+    fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("]");
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for NsdVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        self.buf.push_str(",");
-        let mut ser = NsdSerializer { buf: self.buf };
-        return value.serialize::<NsdSerializer>(&mut ser);
+impl SerializeVariant<NsdSerializer> for NsdVariantSerializer {
+    fn payload<T: Serialize>(&mut self, s: &mut NsdSerializer, value: &T) -> Result<(), SerializeError> {
+        s.buf.push_str(",");
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str("]");
+    fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
+        s.buf.push_str("]");
         return Result::Ok(());
     }
 }
@@ -208,12 +202,12 @@ impl Serializer for NsdSerializer {
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
         let s = `${v}`;
-        write_escaped_string(self.buf, &s);
+        write_escaped_string(&mut self.buf, &s);
         return Result::Ok(());
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        write_escaped_string(self.buf, v);
+        write_escaped_string(&mut self.buf, v);
         return Result::Ok(());
     }
 
@@ -224,27 +218,18 @@ impl Serializer for NsdSerializer {
 
     fn begin_seq(&mut self, len: i32) -> Result<NsdSeqSerializer, SerializeError> {
         self.buf.push_str("[");
-        return Result::Ok(NsdSeqSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(NsdSeqSerializer {});
     }
 
     fn begin_map(&mut self, len: i32) -> Result<NsdMapSerializer, SerializeError> {
         self.buf.push_str("{");
-        return Result::Ok(NsdMapSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(NsdMapSerializer {});
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, fields: i32) -> Result<NsdStructSerializer, SerializeError> {
         // NSD: struct as array
         self.buf.push_str("[");
-        return Result::Ok(NsdStructSerializer {
-            buf: self.buf,
-            count: 0,
-        });
+        return Result::Ok(NsdStructSerializer {});
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -266,33 +251,27 @@ impl Serializer for NsdSerializer {
     ) -> Result<NsdVariantSerializer, SerializeError> {
         // NSD: [disc, payload]
         self.buf.push_str(`[${disc}`);
-        return Result::Ok(NsdVariantSerializer {
-            buf: self.buf,
-        });
+        return Result::Ok(NsdVariantSerializer {});
     }
 }
 
-pub affine struct NsdSeqAccess {
-    de: &mut JsonDeserializer,
+pub struct NsdSeqAccess {
     depth: i32,
     first: bool,
 }
 
-pub affine struct NsdMapAccess {
-    de: &mut JsonDeserializer,
+pub struct NsdMapAccess {
     depth: i32,
     first: bool,
 }
 
-pub affine struct NsdStructAccess {
-    de: &mut JsonDeserializer,
+pub struct NsdStructAccess {
     depth: i32,
     index: i32,
     first: bool,
 }
 
-pub affine struct NsdVariantAccess {
-    de: &mut JsonDeserializer,
+pub struct NsdVariantAccess {
     depth: i32,
     disc: i32,
     is_unit: bool,
@@ -325,51 +304,52 @@ fn entry_head(de: &mut JsonDeserializer, close: i32, first: bool) -> Result<bool
     return Result::Ok(true);
 }
 
-impl DeserializeSeq for NsdSeqAccess {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
-        if !entry_head(self.de, b']', self.first)? {
+impl DeserializeSeq<NsdDeserializer> for NsdSeqAccess {
+    fn next_element<affine T: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<Option<T>, DeserializeError> {
+        if !entry_head(&mut d.de, b']', self.first)? {
             return Result::Ok(null);
         }
         self.first = false;
-        self.de.depth = self.depth;
-        let v = T::deserialize(&mut NsdDeserializer { de: self.de })?;
+        d.de.depth = self.depth;
+        let v = T::deserialize(d)?;
         return Result::Ok(Option::Some(move v));
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return self.de.expect_char(b']');
+    fn end(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
+        return d.de.expect_char(b']');
     }
 }
 
-impl DeserializeMap for NsdMapAccess {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
-        if !entry_head(self.de, b'}', self.first)? {
+impl DeserializeMap<NsdDeserializer> for NsdMapAccess {
+    fn next_key<K: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<Option<K>, DeserializeError> {
+        if !entry_head(&mut d.de, b'}', self.first)? {
             return Result::Ok(null);
         }
         self.first = false;
-        let offset = self.de.pos as i64;
-        let key = K::deserialize(&mut TextKeyDeserializer { key: self.de.read_json_string()?, offset })?;
-        self.de.expect_char(b':')?;
+        let offset = d.de.pos as i64;
+        let text = d.de.read_json_string()?;
+        let key = K::deserialize(&mut TextKeyDeserializer { key: text.as_str_slice(), offset })?;
+        d.de.expect_char(b':')?;
         return Result::Ok(Option::Some(key));
     }
 
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
-        self.de.depth = self.depth;
-        return V::deserialize(&mut NsdDeserializer { de: self.de });
+    fn next_value<V: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<V, DeserializeError> {
+        d.de.depth = self.depth;
+        return V::deserialize(d);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return self.de.expect_char(b'}');
+    fn end(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
+        return d.de.expect_char(b'}');
     }
 }
 
-impl DeserializeStruct for NsdStructAccess {
+impl DeserializeStruct<NsdDeserializer> for NsdStructAccess {
     // NSD is positional: the field schema `S` is irrelevant here. It stays in
     // the signature to satisfy the `DeserializeStruct` trait; the same generated
     // `next_field::<StructType>()` call site drives both SD and NSD formats.
 
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
-        if !entry_head(self.de, b']', self.first)? {
+    fn next_field<S: FieldSchema>(&mut self, d: &mut NsdDeserializer) -> Result<Option<i32>, DeserializeError> {
+        if !entry_head(&mut d.de, b']', self.first)? {
             return Result::Ok(null);
         }
         self.first = false;
@@ -379,35 +359,40 @@ impl DeserializeStruct for NsdStructAccess {
         return Result::Ok(Option::Some(idx));
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        self.de.depth = self.depth;
-        return T::deserialize(&mut NsdDeserializer { de: self.de });
+    fn value<T: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<T, DeserializeError> {
+        d.de.depth = self.depth;
+        return T::deserialize(d);
     }
 
-    fn skip(&mut self) -> Result<(), DeserializeError> {
-        return self.de.skip_value(self.depth);
+    fn skip(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
+        return d.de.skip_value(self.depth);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return self.de.expect_char(b']');
+    fn end(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
+        return d.de.expect_char(b']');
     }
 
     // NSD names no key, so the tag is the element a tagged case is written
     // with first, and nothing can repeat it. The payload's fields follow it
     // from index 0.
 
-    fn tag<S: AsStrSlice>(&mut self, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError> {
-        if !entry_head(self.de, b']', self.first)? {
+    fn tag<S: AsStrSlice>(
+        &mut self,
+        d: &mut NsdDeserializer,
+        key: S,
+        _on_duplicate: DuplicateFieldPolicy,
+    ) -> Result<String, DeserializeError> {
+        if !entry_head(&mut d.de, b']', self.first)? {
             return Result::Err(DeserializeError::missing_field(key));
         }
         self.first = false;
-        self.de.depth = self.depth;
-        return NsdDeserializer { de: self.de }.deserialize_string();
+        d.de.depth = self.depth;
+        return d.deserialize_string();
     }
 }
 
-impl DeserializeVariant for NsdVariantAccess {
-    fn variant_name(&mut self) -> Result<String, DeserializeError> {
+impl DeserializeVariant<NsdDeserializer> for NsdVariantAccess {
+    fn variant_name(&mut self, _d: &mut NsdDeserializer) -> Result<String, DeserializeError> {
         return Result::Err(DeserializeError {
             kind: DeserializeErrorKind::Custom,
             message: "NSD does not encode variant names",
@@ -415,29 +400,29 @@ impl DeserializeVariant for NsdVariantAccess {
         });
     }
 
-    fn disc(&mut self) -> Result<i32, DeserializeError> {
+    fn disc(&mut self, _d: &mut NsdDeserializer) -> Result<i32, DeserializeError> {
         return Result::Ok(self.disc);
     }
 
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        self.de.depth = self.depth;
-        return T::deserialize(&mut NsdDeserializer { de: self.de });
+    fn payload<T: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<T, DeserializeError> {
+        d.de.depth = self.depth;
+        return T::deserialize(d);
     }
 
-    fn is_unit(&mut self) -> Result<bool, DeserializeError> {
+    fn is_unit(&mut self, _d: &mut NsdDeserializer) -> Result<bool, DeserializeError> {
         return Result::Ok(self.is_unit);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
         if !self.is_unit {
-            return self.de.expect_char(b']');
+            return d.de.expect_char(b']');
         }
         return Result::Ok(());
     }
 }
 
-pub affine struct NsdDeserializer {
-    de: &mut JsonDeserializer,
+pub struct NsdDeserializer {
+    de: JsonDeserializer,
 }
 
 impl Deserializer for NsdDeserializer {
@@ -504,34 +489,18 @@ impl Deserializer for NsdDeserializer {
 
     fn begin_seq(&mut self) -> Result<NsdSeqAccess, DeserializeError> {
         self.de.expect_char(b'[')?;
-        let depth = inner_depth(self.de)?;
-        return Result::Ok(NsdSeqAccess {
-            de: self.de,
-            depth,
-            first: true,
-        });
+        return Result::Ok(NsdSeqAccess { depth: inner_depth(&self.de)?, first: true });
     }
 
     fn begin_map(&mut self) -> Result<NsdMapAccess, DeserializeError> {
         self.de.expect_char(b'{')?;
-        let depth = inner_depth(self.de)?;
-        return Result::Ok(NsdMapAccess {
-            de: self.de,
-            depth,
-            first: true,
-        });
+        return Result::Ok(NsdMapAccess { depth: inner_depth(&self.de)?, first: true });
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<NsdStructAccess, DeserializeError> {
         // NSD: struct encoded as array
         self.de.expect_char(b'[')?;
-        let depth = inner_depth(self.de)?;
-        return Result::Ok(NsdStructAccess {
-            de: self.de,
-            depth,
-            index: 0,
-            first: true,
-        });
+        return Result::Ok(NsdStructAccess { depth: inner_depth(&self.de)?, index: 0, first: true });
     }
 
     fn begin_variant<S: AsStrSlice>(
@@ -546,25 +515,15 @@ impl Deserializer for NsdDeserializer {
         if b == b'[' {
             // Payload variant: [disc, payload]
             self.de.pos += 1;
-            let depth = inner_depth(self.de)?;
+            let depth = inner_depth(&self.de)?;
             let disc = self.de.parse_i32_direct()?;
             self.de.expect_char(b',')?;
-            return Result::Ok(NsdVariantAccess {
-                de: self.de,
-                depth,
-                disc,
-                is_unit: false,
-            });
+            return Result::Ok(NsdVariantAccess { depth, disc, is_unit: false });
         }
         // Unit variant: a bare discriminant opens no container.
         let depth = self.de.depth;
         let disc = self.de.parse_i32_direct()?;
-        return Result::Ok(NsdVariantAccess {
-            de: self.de,
-            depth,
-            disc,
-            is_unit: true,
-        });
+        return Result::Ok(NsdVariantAccess { depth, disc, is_unit: true });
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
@@ -585,13 +544,12 @@ pub fn to_bytes<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> 
 ///
 /// `trailing_char`, when `Some`, is appended after the value.
 pub fn to_string<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> Result<String, SerializeError> {
-    let mut buf: String = "";
-    let mut ser = NsdSerializer { buf: &mut buf };
-    value.serialize::<NsdSerializer>(&mut ser)?;
+    let mut ser = NsdSerializer { buf: "" };
+    value.serialize(&mut ser)?;
     if let Some(c) = trailing_char {
-        buf.push(c);
+        ser.buf.push(c);
     }
-    return Result::Ok(buf);
+    return Result::Ok(ser.buf);
 }
 
 /// Deserializes a value from a JSON NSD string.
@@ -608,11 +566,10 @@ pub fn from_bytes<T: Deserialize, S: AsByteSlice>(
     input: S,
     max_depth: i32 = DEFAULT_MAX_DEPTH,
 ) -> Result<T, DeserializeError> {
-    let mut de = JsonDeserializer::new(input, max_depth);
-    let mut nsd = NsdDeserializer { de: &mut de };
+    let mut nsd = NsdDeserializer { de: JsonDeserializer::new(input, max_depth) };
     let v = T::deserialize(&mut nsd)?;
-    if de.peek_after_whitespace() >= 0 {
-        return Result::Err(DeserializeError::trailing(de.pos as i64));
+    if nsd.de.peek_after_whitespace() >= 0 {
+        return Result::Err(DeserializeError::trailing(nsd.de.pos as i64));
     }
     return Result::Ok(v);
 }

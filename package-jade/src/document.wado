@@ -316,17 +316,17 @@ impl Serialize for Node {
             _::Array => {
                 let mut seq = s.begin_seq(self.len())?;
                 for let item of self.items() {
-                    seq.element(&item)?;
+                    seq.element(s, &item)?;
                 }
-                seq.end();
+                seq.end(s);
             },
             _::Object => {
                 let mut map = s.begin_map(self.len())?;
                 for let [k, v] of self.entries() {
-                    map.key(&k)?;
-                    map.value(&v)?;
+                    map.key(s, &k)?;
+                    map.value(s, &v)?;
                 }
-                map.end();
+                map.end(s);
             },
         };
     }

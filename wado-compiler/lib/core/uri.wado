@@ -392,9 +392,9 @@ fn ipv6_pieces(part: StrSlice, v4_last: bool) -> i32 {
     }
     let pieces: List<String> = part.split(":").collect();
     let last = pieces.len() - 1;
-    for let [i, p] of pieces.iter_ref().enumerate() {
+    for let [i, p] of pieces.into_iter().enumerate() {
         if i == last && v4_last && p.find(".") matches { Some(_) } {
-            return if is_ipv4(p) { last + 2 } else { -1 };
+            return if is_ipv4(&p){ last + 2 } else { -1 };
         }
         if p.is_empty() || p.len() > 4 || !p.bytes().all(&|c| c.is_hexdigit()) {
             return -1;

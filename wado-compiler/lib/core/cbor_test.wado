@@ -964,9 +964,9 @@ impl Deserialize for Tagged {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Tagged, DeserializeError> {
         let mut va = d.begin_variant("Tagged", 2)?;
         // CBOR reads the name and the shape with the tag, so neither can fail here.
-        let name = va.variant_name().unwrap();
-        let payload: Option<i32> = if va.is_unit().unwrap() { null } else { Option::Some(va.payload::<i32>()?) };
-        va.end()?;
+        let name = va.variant_name(d).unwrap();
+        let payload: Option<i32> = if va.is_unit(d).unwrap() { null } else { Option::Some(va.payload::<i32>(d)?) };
+        va.end(d)?;
         return Result::Ok(Tagged { name, payload });
     }
 }
@@ -1097,13 +1097,13 @@ struct IntKeyed {
 impl Serialize for IntKeyed {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(3).unwrap();
-        m.key(&-1).unwrap();
-        m.value(&3).unwrap();
-        m.key(&100).unwrap();
-        m.value(&2).unwrap();
-        m.key(&10).unwrap();
-        m.value(&1).unwrap();
-        return m.end();
+        m.key(s, &-1).unwrap();
+        m.value(s, &3).unwrap();
+        m.key(s, &100).unwrap();
+        m.value(s, &2).unwrap();
+        m.key(s, &10).unwrap();
+        m.value(s, &1).unwrap();
+        return m.end(s);
     }
 }
 
@@ -1138,10 +1138,10 @@ impl Serialize for BadEntry {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(1).unwrap();
         if self.bad_key {
-            return m.key(&Unencodable {});
+            return m.key(s, &Unencodable {});
         }
-        m.key(&1).unwrap();
-        return m.value(&Unencodable {});
+        m.key(s, &1).unwrap();
+        return m.value(s, &Unencodable {});
     }
 }
 

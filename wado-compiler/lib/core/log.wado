@@ -842,12 +842,12 @@ impl<T: Serialize> Log for Context<T> {
         let mut merged = HashMap::<String, Value>::new();
         if let Object(base) = box_fields(self.fields) {
             for let [key, value] of base.entries() {
-                merged[*key] = *value;
+                merged[key] = value;
             }
         }
         if let Object(extra) = event.fields {
             for let [key, value] of extra.entries() {
-                merged[*key] = *value;
+                merged[key] = value;
             }
         }
         Log::event(Event {
@@ -971,9 +971,9 @@ internal fn write_event_text(event: &Event, out: &mut String) {
     if let Object(map) = &event.fields {
         for let [key, value] of map.entries() {
             out.push_str(" ");
-            write_word(key, out);
+            write_word(&key, out);
             out.push_str("=");
-            write_value_text(value, out);
+            write_value_text(&value, out);
         }
     }
 }

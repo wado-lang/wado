@@ -39,7 +39,7 @@ use {
     read_tag,
 } from "core:serde";
 
-use { HashMap, MapEntriesRefIter } from "core:collections";
+use { HashMap, MapEntriesIter } from "core:collections";
 use { from_bytes, to_bytes } from "core:json";
 use { decode as base64_decode } from "core:base64";
 
@@ -171,8 +171,8 @@ impl Eq for Value {
                     return false;
                 }
                 for let [k, v] of a.entries() {
-                    if let Some(other_v) = b.get(*k) {
-                        if !(*v == other_v) {
+                    if let Some(other_v) = b.get(k) {
+                        if !(v == other_v) {
                             return false;
                         }
                     } else {
@@ -203,17 +203,12 @@ impl Serialize for Value {
             List(arr) => {
                 let mut seq = s.begin_seq(arr.len())?;
                 for let item of arr {
-                    seq.element(item)?;
+                    seq.element(s, item)?;
                 }
-                seq.end();
+                seq.end(s);
             },
             Object(map) => {
-                let mut m = s.begin_map(map.len())?;
-                for let [key, val] of map.entries() {
-                    m.key(key)?;
-                    m.value(val)?;
-                }
-                m.end();
+                map.serialize(s);
             },
             // `Undefined` has no serde data-model entry, and `Unknown` holds
             // raw format-specific bytes that only the originating format can
@@ -228,8 +223,6 @@ impl Serialize for Value {
 }
 
 struct ValueVisitor {
-    /// `visit_map` is handed the map access, never the deserializer.
-    on_duplicate: DuplicateFieldPolicy,
 }
 
 /// An object key's text: a string as itself, any other scalar as a text format
@@ -239,11 +232,9 @@ fn object_key(scalar: Value) -> Result<String, DeserializeError> {
     if let String(s) = scalar {
         return Result::Ok(s);
     }
-    let mut text = String::new();
-    scalar
-        .serialize(&mut TextKeySerializer { out: &mut text })
-        .map_err(&|_: SerializeError| DeserializeError::non_scalar_key(-1))?;
-    return Result::Ok(text);
+    let mut speller = TextKeySerializer {};
+    scalar.serialize(&mut speller).map_err(&|_: SerializeError| DeserializeError::non_scalar_key(-1))?;
+    return Result::Ok(speller.text.to_string());
 }
 
 impl Visitor for ValueVisitor {
@@ -285,30 +276,24 @@ impl Visitor for ValueVisitor {
         return Result::Ok(Value::Bytes(v));
     }
 
-    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Value, DeserializeError> {
+    fn visit_seq<affine D: Deserializer>(&mut self, d: &mut D, mut seq: D::SeqAccess) -> Result<Value, DeserializeError> {
         let mut items: List<Value> = [];
-        loop {
-            let next_opt = seq.next_element::<Value>()?;
-            match next_opt {
-                Some(item) => {
-                    items.push(item);
-                },
-                null => {
-                    seq.end()?;
-                    return Result::Ok(Value::List(items));
-                },
-            }
+        while let Some(item) = seq.next_element::<Value>(d)? {
+            items.push(item);
         }
+        seq.end(d)?;
+        return Result::Ok(Value::List(items));
     }
 
-    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Value, DeserializeError> {
+    fn visit_map<affine D: Deserializer>(&mut self, d: &mut D, mut map: D::MapAccess) -> Result<Value, DeserializeError> {
+        let on_duplicate = d.on_duplicate_field();
         let mut obj: HashMap<String, Value> = HashMap::new();
-        while let Some(scalar) = map.next_key::<Value>()? {
+        while let Some(scalar) = map.next_key::<Value>(d)? {
             let key = object_key(scalar)?;
-            let val = map.next_value::<Value>()?;
-            obj.insert_decoded(self.on_duplicate, key, val)?;
+            let val = map.next_value::<Value>(d)?;
+            obj.insert_decoded(on_duplicate, key, val)?;
         }
-        map.end()?;
+        map.end(d)?;
         return Result::Ok(Value::Object(obj));
     }
 
@@ -350,8 +335,7 @@ impl Inspect for Value {
 
 impl Deserialize for Value {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Value, DeserializeError> {
-        let mut visitor = ValueVisitor { on_duplicate: d.on_duplicate_field() };
-        return d.deserialize_any::<ValueVisitor>(&mut visitor);
+        return d.deserialize_any(&mut ValueVisitor {});
     }
 }
 
@@ -362,93 +346,92 @@ impl Deserialize for Value {
 /// object key order, variant shape) that a round-trip through a text format
 /// like JSON would flatten.
 pub fn to_value<T: Serialize>(value: &T) -> Result<Value, SerializeError> {
-    let out = Shared::new(Value::Null);
-    let mut ser = ValueSerializer { out };
+    let mut ser = ValueSerializer { out: Value::Null };
     value.serialize(&mut ser)?;
-    return Result::Ok(out.value);
+    return Result::Ok(ser.out);
 }
 
 pub struct ValueSerializer {
-    out: Shared<Value>,
+    out: Value,
 }
 
 pub struct ValueSeqSerializer {
-    out: Shared<Value>,
     items: List<Value>,
 }
 
 pub struct ValueMapSerializer {
-    out: Shared<Value>,
     entries: HashMap<String, Value>,
     pending: Option<String>,
 }
 
 pub struct ValueStructSerializer {
-    out: Shared<Value>,
     entries: HashMap<String, Value>,
 }
 
 pub struct ValueVariantSerializer {
-    out: Shared<Value>,
     name: String,
     payloads: List<Value>,
 }
 
-impl SerializeSeq for ValueSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeSeq<ValueSerializer> for ValueSeqSerializer {
+    fn element<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError> {
         self.items.push(to_value(value)?);
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.out.value = Value::List(self.items);
+    fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError> {
+        s.out = Value::List(self.items);
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for ValueMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
-        let mut k = String::new();
-        key.serialize(&mut TextKeySerializer { out: &mut k })?;
-        self.pending = Option::Some(k);
+impl SerializeMap<ValueSerializer> for ValueMapSerializer {
+    fn key<T: Serialize>(&mut self, _s: &mut ValueSerializer, key: &T) -> Result<(), SerializeError> {
+        let mut speller = TextKeySerializer {};
+        key.serialize(&mut speller)?;
+        self.pending = Option::Some(speller.text.to_string());
         return Result::Ok(());
     }
 
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        self.entries[self.pending.expect("a value is written after its key")] = to_value(value)?;
-        self.pending = null;
+    fn value<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError> {
+        self.entries[self.pending.take().expect("a value is written after its key")] = to_value(value)?;
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.out.value = Value::Object(self.entries);
+    fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError> {
+        s.out = Value::Object(self.entries);
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for ValueStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<ValueSerializer> for ValueStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        _s: &mut ValueSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
         self.entries[name.to_string()] = to_value(value)?;
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        self.out.value = Value::Object(self.entries);
+    fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError> {
+        s.out = Value::Object(self.entries);
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for ValueVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeVariant<ValueSerializer> for ValueVariantSerializer {
+    fn payload<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError> {
         self.payloads.push(to_value(value)?);
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError> {
         let payload = if self.payloads.len() == 1 { self.payloads[0] } else { Value::List(self.payloads) };
         let mut obj = HashMap::<String, Value>::new();
         obj[self.name] = payload;
-        self.out.value = Value::Object(obj);
+        s.out = Value::Object(obj);
         return Result::Ok(());
     }
 }
@@ -460,64 +443,64 @@ impl Serializer for ValueSerializer {
     type VariantSerializer = ValueVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.out.value = Value::Int(v as i64);
+        self.out = Value::Int(v as i64);
         return Result::Ok(());
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        self.out.value = Value::Int(v);
+        self.out = Value::Int(v);
         return Result::Ok(());
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        self.out.value = Value::UInt(v as u64);
+        self.out = Value::UInt(v as u64);
         return Result::Ok(());
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        self.out.value = Value::UInt(v);
+        self.out = Value::UInt(v);
         return Result::Ok(());
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        self.out.value = Value::Int128(v);
+        self.out = Value::Int128(v);
         return Result::Ok(());
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        self.out.value = Value::UInt128(v);
+        self.out = Value::UInt128(v);
         return Result::Ok(());
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        self.out.value = Value::Float(v as f64);
+        self.out = Value::Float(v as f64);
         return Result::Ok(());
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        self.out.value = Value::Float(v);
+        self.out = Value::Float(v);
         return Result::Ok(());
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        self.out.value = Value::Bool(v);
+        self.out = Value::Bool(v);
         return Result::Ok(());
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
         let mut s = String::with_capacity(4);
         s.push(v);
-        self.out.value = Value::String(s);
+        self.out = Value::String(s);
         return Result::Ok(());
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        self.out.value = Value::String(v.to_string());
+        self.out = Value::String(v.to_string());
         return Result::Ok(());
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        self.out.value = Value::Null;
+        self.out = Value::Null;
         return Result::Ok(());
     }
 
@@ -526,27 +509,20 @@ impl Serializer for ValueSerializer {
         // fallback that would yield `Value::List([Int, …])`.
         let mut it = v.iter_value();
         let bytes = it.collect() as ByteList;
-        self.out.value = Value::Bytes(bytes);
+        self.out = Value::Bytes(bytes);
         return Result::Ok(());
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<ValueSeqSerializer, SerializeError> {
-        return Result::Ok(ValueSeqSerializer { out: self.out, items: [] });
+        return Result::Ok(ValueSeqSerializer { items: [] });
     }
 
     fn begin_map(&mut self, len: i32) -> Result<ValueMapSerializer, SerializeError> {
-        return Result::Ok(ValueMapSerializer {
-            out: self.out,
-            entries: HashMap::<String, Value>::new(),
-            pending: null,
-        });
+        return Result::Ok(ValueMapSerializer { entries: HashMap::<String, Value>::new(), pending: null });
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, fields: i32) -> Result<ValueStructSerializer, SerializeError> {
-        return Result::Ok(ValueStructSerializer {
-            out: self.out,
-            entries: HashMap::<String, Value>::new(),
-        });
+        return Result::Ok(ValueStructSerializer { entries: HashMap::<String, Value>::new() });
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -555,7 +531,7 @@ impl Serializer for ValueSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<(), SerializeError> {
-        self.out.value = Value::String(variant_name.to_string());
+        self.out = Value::String(variant_name.to_string());
         return Result::Ok(());
     }
 
@@ -565,11 +541,7 @@ impl Serializer for ValueSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<ValueVariantSerializer, SerializeError> {
-        return Result::Ok(ValueVariantSerializer {
-            out: self.out,
-            name: variant_name.to_string(),
-            payloads: [],
-        });
+        return Result::Ok(ValueVariantSerializer { name: variant_name.to_string(), payloads: [] });
     }
 }
 
@@ -580,7 +552,7 @@ impl Serializer for ValueSerializer {
 /// where `core:json` would write one that way. A `Value` carries no position,
 /// so an error's offset is `-1`.
 pub fn from_value<T: Deserialize>(value: &Value) -> Result<T, DeserializeError> {
-    let mut de = ValueDeserializer { value };
+    let mut de = ValueDeserializer { value: *value };
     return T::deserialize(&mut de);
 }
 
@@ -602,35 +574,34 @@ pub fn merge(base: Value, overlay: Value) -> Value {
 /// puts into `fields`.
 fn merge_fields(fields: &mut HashMap<String, Value>, layer: &HashMap<String, Value>) {
     for let [key, value] of layer.entries() {
-        if let Object(sub_layer) = value {
-            if fields.contains_key(*key) {
-                if let Object(sub_fields) = &mut fields[*key] {
-                    merge_fields(sub_fields, sub_layer);
-                    continue;
-                }
+        if let Object(sub_layer) = &value && fields.contains_key(key) {
+            if let Object(sub_fields) = &mut fields[key] {
+                merge_fields(sub_fields, sub_layer);
+                continue;
             }
         }
-        fields[*key] = *value;
+        fields[key] = value;
     }
 }
 
-/// Reads a typed value out of the `Value` it points at.
+/// Reads a typed value out of a `Value`.
 pub struct ValueDeserializer {
-    value: &Value,
+    value: Value,
 }
 
 /// Reads the elements of a `List` value.
 pub struct ValueSeqAccess {
-    items: &List<Value>,
+    items: Slice<Value>,
     index: i32,
 }
 
 /// Serves both a map and a struct: a `Value` spells them the same way.
 pub struct ValueObjectAccess {
-    fields: &HashMap<String, Value>,
-    entries: MapEntriesRefIter<String, Value>,
+    /// Every field, and those not read yet.
+    fields: MapEntriesIter<String, Value>,
+    unread: MapEntriesIter<String, Value>,
     /// The value of the key just read.
-    pending: Option<&Value>,
+    pending: Option<Value>,
 }
 
 /// Reads a variant case: a bare name, or a single-key object holding the
@@ -638,7 +609,7 @@ pub struct ValueObjectAccess {
 pub struct ValueVariantAccess {
     name: String,
     /// `null` for a unit case.
-    payload: Option<&Value>,
+    payload: Option<Value>,
 }
 
 global TWO_POW_127: f64 = 170141183460469231731687303715884105728.0;
@@ -703,36 +674,43 @@ fn float_of(value: &Value) -> Result<f64, DeserializeError> {
 }
 
 fn object_access(fields: &HashMap<String, Value>) -> ValueObjectAccess {
-    return ValueObjectAccess { fields, entries: fields.entries(), pending: null };
+    return ValueObjectAccess {
+        fields: fields.entries(),
+        unread: fields.entries(),
+        pending: null,
+    };
 }
 
 impl ValueDeserializer {
-    fn string_ref(&self) -> Result<&String, DeserializeError> {
-        let String(s) = self.value else {
-            return Result::Err(DeserializeError::unexpected_type("expected string"));
-        };
-        return Result::Ok(s);
+    fn string(&self) -> Result<String, DeserializeError> {
+        if let String(s) = &self.value {
+            return Result::Ok(*s);
+        }
+        return Result::Err(DeserializeError::unexpected_type("expected string"));
     }
 
     fn object(&self) -> Result<ValueObjectAccess, DeserializeError> {
-        let Object(fields) = self.value else {
-            return Result::Err(DeserializeError::unexpected_type("expected object"));
-        };
-        return Result::Ok(object_access(fields));
+        if let Object(fields) = &self.value {
+            return Result::Ok(object_access(fields));
+        }
+        return Result::Err(DeserializeError::unexpected_type("expected object"));
     }
 }
 
-impl DeserializeSeq for ValueSeqAccess {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
+// A nested value is read by a deserializer of its own, so an access never reads
+// the one lent to it.
+
+impl DeserializeSeq<ValueDeserializer> for ValueSeqAccess {
+    fn next_element<affine T: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<Option<T>, DeserializeError> {
         if self.index >= self.items.len() {
             return Result::Ok(null);
         }
-        let mut de = ValueDeserializer { value: &self.items[self.index] };
+        let mut de = ValueDeserializer { value: self.items[self.index] };
         self.index += 1;
         return Result::Ok(Option::Some(T::deserialize(&mut de)?));
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError> {
         if self.index < self.items.len() {
             return Result::Err(DeserializeError::invalid_value(
                 `${self.items.len() - self.index} elements left unread`,
@@ -744,8 +722,8 @@ impl DeserializeSeq for ValueSeqAccess {
 
 impl ValueObjectAccess {
     /// The next key, leaving its value pending.
-    fn advance(&mut self) -> Option<&String> {
-        let Some([key, value]) = self.entries.next() else {
+    fn advance(&mut self) -> Option<String> {
+        let Some([key, value]) = self.unread.next() else {
             return null;
         };
         self.pending = Option::Some(value);
@@ -753,60 +731,68 @@ impl ValueObjectAccess {
     }
 
     fn pending_value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        let mut de = ValueDeserializer { value: self.pending.expect("a value is read after its key") };
+        let mut de = ValueDeserializer { value: self.pending.take().expect("a value is read after its key") };
         return T::deserialize(&mut de);
     }
 }
 
-impl DeserializeMap for ValueObjectAccess {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
+impl DeserializeMap<ValueDeserializer> for ValueObjectAccess {
+    fn next_key<K: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<Option<K>, DeserializeError> {
         let Some(key) = self.advance() else {
             return Result::Ok(null);
         };
-        return Result::Ok(Option::Some(K::deserialize(&mut TextKeyDeserializer { key: *key, offset: -1 })?));
+        let mut de = TextKeyDeserializer { key: key.as_str_slice(), offset: -1 };
+        return Result::Ok(Option::Some(K::deserialize(&mut de)?));
     }
 
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
+    fn next_value<V: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<V, DeserializeError> {
         return self.pending_value();
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 }
 
-impl DeserializeStruct for ValueObjectAccess {
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
+impl DeserializeStruct<ValueDeserializer> for ValueObjectAccess {
+    fn next_field<S: FieldSchema>(&mut self, _d: &mut ValueDeserializer) -> Result<Option<i32>, DeserializeError> {
         return Result::Ok(self.advance().map(&|key| S::lookup(key.as_bytes()).unwrap_or(-1)));
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
+    fn value<T: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<T, DeserializeError> {
         return self.pending_value();
     }
 
-    fn skip(&mut self) -> Result<(), DeserializeError> {
+    fn skip(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 
     /// An object holds a key once, so nothing repeats it.
-    fn tag<S: AsStrSlice>(&mut self, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError> {
-        let Some(value) = self.fields.get_ref_str(key.as_str_slice()) else {
-            return Result::Err(DeserializeError::missing_field(key));
-        };
-        return read_tag(&mut ValueDeserializer { value }, key);
+    fn tag<S: AsStrSlice>(
+        &mut self,
+        _d: &mut ValueDeserializer,
+        key: S,
+        _on_duplicate: DuplicateFieldPolicy,
+    ) -> Result<String, DeserializeError> {
+        for let [name, value] of self.fields {
+            if name.as_str_slice() == key.as_str_slice() {
+                return read_tag(&mut ValueDeserializer { value }, key);
+            }
+        }
+        return Result::Err(DeserializeError::missing_field(key));
     }
 }
 
-impl DeserializeVariant for ValueVariantAccess {
-    fn variant_name(&mut self) -> Result<String, DeserializeError> {
+impl DeserializeVariant<ValueDeserializer> for ValueVariantAccess {
+    fn variant_name(&mut self, _d: &mut ValueDeserializer) -> Result<String, DeserializeError> {
         return Result::Ok(self.name);
     }
 
-    fn disc(&mut self) -> Result<i32, DeserializeError> {
+    fn disc(&mut self, _d: &mut ValueDeserializer) -> Result<i32, DeserializeError> {
         return Result::Err(DeserializeError {
             kind: DeserializeErrorKind::Custom,
             message: "Value does not encode discriminants",
@@ -814,19 +800,19 @@ impl DeserializeVariant for ValueVariantAccess {
         });
     }
 
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        let Some(payload) = self.payload else {
+    fn payload<T: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<T, DeserializeError> {
+        let Some(payload) = self.payload.take() else {
             return Result::Err(DeserializeError::unexpected_type(`expected a payload for ${self.name}`));
         };
         let mut de = ValueDeserializer { value: payload };
         return T::deserialize(&mut de);
     }
 
-    fn is_unit(&mut self) -> Result<bool, DeserializeError> {
+    fn is_unit(&mut self, _d: &mut ValueDeserializer) -> Result<bool, DeserializeError> {
         return Result::Ok(self.payload matches { null });
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 }
@@ -838,59 +824,59 @@ impl Deserializer for ValueDeserializer {
     type VariantAccess = ValueVariantAccess;
 
     fn deserialize_i32(&mut self) -> Result<i32, DeserializeError> {
-        return Result::Ok(integer_in(self.value, i32::MIN as i128, i32::MAX as i128, "i32")? as i32);
+        return Result::Ok(integer_in(&self.value, i32::MIN as i128, i32::MAX as i128, "i32")? as i32);
     }
 
     fn deserialize_i64(&mut self) -> Result<i64, DeserializeError> {
-        return Result::Ok(integer_in(self.value, i64::MIN as i128, i64::MAX as i128, "i64")? as i64);
+        return Result::Ok(integer_in(&self.value, i64::MIN as i128, i64::MAX as i128, "i64")? as i64);
     }
 
     fn deserialize_u32(&mut self) -> Result<u32, DeserializeError> {
-        return Result::Ok(integer_in(self.value, 0, u32::MAX as i128, "u32")? as u32);
+        return Result::Ok(integer_in(&self.value, 0, u32::MAX as i128, "u32")? as u32);
     }
 
     fn deserialize_u64(&mut self) -> Result<u64, DeserializeError> {
-        return Result::Ok(integer_in(self.value, 0, u64::MAX as i128, "u64")? as u64);
+        return Result::Ok(integer_in(&self.value, 0, u64::MAX as i128, "u64")? as u64);
     }
 
     fn deserialize_i128(&mut self) -> Result<i128, DeserializeError> {
-        return integer_of(self.value, "i128");
+        return integer_of(&self.value, "i128");
     }
 
     fn deserialize_u128(&mut self) -> Result<u128, DeserializeError> {
-        return match self.value {
+        return match &self.value {
             UInt128(n) => Result::Ok(*n),
             String(s) => integer_string(s),
             Float(f) => Result::Ok(whole_float(*f, 0.0, TWO_POW_128, "u128")? as u128),
-            _ => Result::Ok(integer_in(self.value, 0, i128::MAX, "u128")? as u128),
+            _ => Result::Ok(integer_in(&self.value, 0, i128::MAX, "u128")? as u128),
         };
     }
 
     fn deserialize_f32(&mut self) -> Result<f32, DeserializeError> {
-        return Result::Ok(float_of(self.value)? as f32);
+        return Result::Ok(float_of(&self.value)? as f32);
     }
 
     fn deserialize_f64(&mut self) -> Result<f64, DeserializeError> {
-        return float_of(self.value);
+        return float_of(&self.value);
     }
 
     fn deserialize_f16(&mut self) -> Result<f16, DeserializeError> {
-        return Result::Ok(f16::from_f64(float_of(self.value)?));
+        return Result::Ok(f16::from_f64(float_of(&self.value)?));
     }
 
     fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError> {
-        return Result::Ok(bf16::from_f64(float_of(self.value)?));
+        return Result::Ok(bf16::from_f64(float_of(&self.value)?));
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
         let Bool(b) = self.value else {
             return Result::Err(DeserializeError::unexpected_type("expected bool"));
         };
-        return Result::Ok(*b);
+        return Result::Ok(b);
     }
 
     fn deserialize_char(&mut self) -> Result<char, DeserializeError> {
-        let mut chars = self.string_ref()?.chars();
+        let mut chars = self.string()?.chars();
         let Some(c) = chars.next() else {
             return Result::Err(DeserializeError::invalid_value("empty string for char"));
         };
@@ -901,14 +887,14 @@ impl Deserializer for ValueDeserializer {
     }
 
     fn deserialize_string(&mut self) -> Result<String, DeserializeError> {
-        return Result::Ok(*self.string_ref()?);
+        return self.string();
     }
 
     fn deserialize_bytes(&mut self) -> Result<ByteList, DeserializeError> {
-        if let Bytes(b) = self.value {
+        if let Bytes(b) = &self.value {
             return Result::Ok(*b);
         }
-        let Some(bytes) = base64_decode(self.string_ref()?) else {
+        let Some(bytes) = base64_decode(&self.string()?) else {
             return Result::Err(DeserializeError::invalid_value("invalid base64 byte string"));
         };
         return Result::Ok(bytes);
@@ -919,10 +905,10 @@ impl Deserializer for ValueDeserializer {
     }
 
     fn begin_seq(&mut self) -> Result<ValueSeqAccess, DeserializeError> {
-        let List(items) = self.value else {
-            return Result::Err(DeserializeError::unexpected_type("expected list"));
-        };
-        return Result::Ok(ValueSeqAccess { items, index: 0 });
+        if let List(items) = &self.value {
+            return Result::Ok(ValueSeqAccess { items: items.as_slice(), index: 0 });
+        }
+        return Result::Err(DeserializeError::unexpected_type("expected list"));
     }
 
     fn begin_map(&mut self) -> Result<ValueObjectAccess, DeserializeError> {
@@ -938,14 +924,12 @@ impl Deserializer for ValueDeserializer {
         type_name: S,
         num_cases: i32,
     ) -> Result<ValueVariantAccess, DeserializeError> {
-        if let String(name) = self.value {
+        if let String(name) = &self.value {
             return Result::Ok(ValueVariantAccess { name: *name, payload: null });
         }
-        if let Object(fields) = self.value {
-            if fields.len() == 1 {
-                let [name, payload] = fields.entries().next().expect("a one-key object has an entry");
-                return Result::Ok(ValueVariantAccess { name: *name, payload: Option::Some(payload) });
-            }
+        if let Object(fields) = &self.value && fields.len() == 1 {
+            let [name, payload] = fields.entries().next().expect("a one-key object has an entry");
+            return Result::Ok(ValueVariantAccess { name, payload: Option::Some(payload) });
         }
         return Result::Err(DeserializeError::unexpected_type(
             "expected string or single-key object for variant",
@@ -953,7 +937,7 @@ impl Deserializer for ValueDeserializer {
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        return match self.value {
+        return match &self.value {
             _::Null => visitor.visit_null(),
             Bool(b) => visitor.visit_bool(*b),
             Int(n) => visitor.visit_i64(*n),
@@ -964,12 +948,12 @@ impl Deserializer for ValueDeserializer {
             String(s) => visitor.visit_string(s),
             Bytes(b) => visitor.visit_bytes(*b),
             List(items) => {
-                let mut seq = ValueSeqAccess { items, index: 0 };
-                visitor.visit_seq(&mut seq);
+                let seq = ValueSeqAccess { items: items.as_slice(), index: 0 };
+                visitor.visit_seq(self, seq);
             },
             Object(fields) => {
-                let mut map = object_access(fields);
-                visitor.visit_map(&mut map);
+                let map = object_access(fields);
+                visitor.visit_map(self, map);
             },
             _::Undefined => visitor.visit_undefined(),
             Unknown(raw) => visitor.visit_unknown(*raw),

@@ -850,12 +850,8 @@ pub(super) fn synthesize_lower_map_to_buffer(
         opt_tid,
     ) = {
         let mut tt = ctx.type_table.borrow_mut();
-        let ref_pair = {
-            let key_ref = tt.make_ref(key_tid);
-            let value_ref = tt.make_ref(value_tid);
-            tt.make_tuple(vec![key_ref, value_ref])
-        };
-        let opt = tt.make_option(ref_pair);
+        let pair_tid = tt.make_tuple(vec![key_tid, value_tid]);
+        let opt = tt.make_option(pair_tid);
         let iter_def = tt
             .compiler_item_def(CompilerItem::MapEntriesIter)
             .expect("the map entries iterator is a registered compiler item");
@@ -889,7 +885,7 @@ pub(super) fn synthesize_lower_map_to_buffer(
             ),
             method(CompilerItem::HashMapLen),
             method(CompilerItem::HashMapEntries),
-            ref_pair,
+            pair_tid,
             opt,
         )
     };
@@ -1012,22 +1008,20 @@ pub(super) fn synthesize_lower_map_to_buffer(
     let mut case_stmts = Vec::new();
     for (slot, slot_ty) in pair.iter().enumerate() {
         let slot_tid = if slot == 0 { key_tid } else { value_tid };
-        let slot_ref_tid = ctx.type_table.borrow_mut().make_ref(slot_tid);
         let field = field_access(
             local_ref(pair_binding_local, &pair_binding_name, pair_tid),
             slot as u32,
             slot.to_string(),
-            slot_ref_tid,
+            slot_tid,
             synth_span(),
             &ctx.type_table.borrow(),
         );
-        let deref = deref_expr(field, slot_tid, synth_span());
         let slot_addr = binary_add(
             local_ref(pair_addr_local, "$elem_addr", TypeTable::I32),
             i32_const(layout.offsets[slot] as i32),
         );
         case_stmts.extend(synthesize_lower_wasi_type_to_memory(
-            slot_ty, deref, slot_addr, next_local, locals, ctx,
+            slot_ty, field, slot_addr, next_local, locals, ctx,
         ));
     }
 

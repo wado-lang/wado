@@ -145,69 +145,69 @@ impl SchemaObject {
         return SchemaObject { const: Option::Some(value) };
     }
 
-    fn each_keyword<affine K: KeywordSink>(&self, k: &mut K) -> Result<(), SerializeError> {
-        k.some("$schema", &self.dialect)?;
-        k.some("$id", &self.id)?;
-        k.map("$vocabulary", &self.vocabulary)?;
-        k.some("$anchor", &self.anchor)?;
-        k.some("$dynamicAnchor", &self.dynamic_anchor)?;
-        k.some("$ref", &self.reference)?;
-        k.some("$dynamicRef", &self.dynamic_ref)?;
-        k.some("$comment", &self.comment)?;
-        k.some("title", &self.title)?;
-        k.some("description", &self.description)?;
+    fn each_keyword<affine C, affine K: KeywordSink<C>>(&self, k: &mut K, to: &mut C) -> Result<(), SerializeError> {
+        k.some(to, "$schema", &self.dialect)?;
+        k.some(to, "$id", &self.id)?;
+        k.map(to, "$vocabulary", &self.vocabulary)?;
+        k.some(to, "$anchor", &self.anchor)?;
+        k.some(to, "$dynamicAnchor", &self.dynamic_anchor)?;
+        k.some(to, "$ref", &self.reference)?;
+        k.some(to, "$dynamicRef", &self.dynamic_ref)?;
+        k.some(to, "$comment", &self.comment)?;
+        k.some(to, "title", &self.title)?;
+        k.some(to, "description", &self.description)?;
         let types: Option<TypeKeyword> = if self.type == JsonTypes::none() {
             null;
         } else {
             Option::Some(TypeKeyword { types: self.type });
         };
-        k.some("type", &types)?;
-        k.some("format", &self.format)?;
-        k.some("contentEncoding", &self.content_encoding)?;
-        k.some("contentMediaType", &self.content_media_type)?;
-        k.schema("contentSchema", &self.content_schema)?;
-        k.some("const", &self.const)?;
-        k.some("enum", &self.enum)?;
-        k.schema_list("allOf", &self.all_of)?;
-        k.schema_list("anyOf", &self.any_of)?;
-        k.schema_list("oneOf", &self.one_of)?;
-        k.schema("not", &self.not)?;
-        k.schema("if", &self.if)?;
-        k.schema("then", &self.then)?;
-        k.schema("else", &self.else)?;
-        k.some("multipleOf", &self.multiple_of)?;
-        k.some("minimum", &self.minimum)?;
-        k.some("exclusiveMinimum", &self.exclusive_minimum)?;
-        k.some("maximum", &self.maximum)?;
-        k.some("exclusiveMaximum", &self.exclusive_maximum)?;
-        k.some("minLength", &self.min_length)?;
-        k.some("maxLength", &self.max_length)?;
-        k.some("pattern", &self.pattern)?;
-        k.schema("items", &self.items)?;
-        k.schema_list("prefixItems", &self.prefix_items)?;
-        k.schema("contains", &self.contains)?;
-        k.some("minContains", &self.min_contains)?;
-        k.some("maxContains", &self.max_contains)?;
-        k.some("minItems", &self.min_items)?;
-        k.some("maxItems", &self.max_items)?;
-        k.flag("uniqueItems", self.unique_items)?;
-        k.schema("unevaluatedItems", &self.unevaluated_items)?;
-        k.schema_map("properties", &self.properties)?;
-        k.schema_map("patternProperties", &self.pattern_properties)?;
-        k.list("required", &self.required)?;
-        k.map("dependentRequired", &self.dependent_required)?;
-        k.schema_map("dependentSchemas", &self.dependent_schemas)?;
-        k.schema("additionalProperties", &self.additional_properties)?;
-        k.schema("propertyNames", &self.property_names)?;
-        k.some("minProperties", &self.min_properties)?;
-        k.some("maxProperties", &self.max_properties)?;
-        k.schema("unevaluatedProperties", &self.unevaluated_properties)?;
-        k.some("default", &self.default)?;
-        k.list("examples", &self.examples)?;
-        k.flag("deprecated", self.deprecated)?;
-        k.flag("readOnly", self.read_only)?;
-        k.flag("writeOnly", self.write_only)?;
-        k.schema_map("$defs", &self.defs)?;
+        k.some(to, "type", &types)?;
+        k.some(to, "format", &self.format)?;
+        k.some(to, "contentEncoding", &self.content_encoding)?;
+        k.some(to, "contentMediaType", &self.content_media_type)?;
+        k.schema(to, "contentSchema", &self.content_schema)?;
+        k.some(to, "const", &self.const)?;
+        k.some(to, "enum", &self.enum)?;
+        k.schema_list(to, "allOf", &self.all_of)?;
+        k.schema_list(to, "anyOf", &self.any_of)?;
+        k.schema_list(to, "oneOf", &self.one_of)?;
+        k.schema(to, "not", &self.not)?;
+        k.schema(to, "if", &self.if)?;
+        k.schema(to, "then", &self.then)?;
+        k.schema(to, "else", &self.else)?;
+        k.some(to, "multipleOf", &self.multiple_of)?;
+        k.some(to, "minimum", &self.minimum)?;
+        k.some(to, "exclusiveMinimum", &self.exclusive_minimum)?;
+        k.some(to, "maximum", &self.maximum)?;
+        k.some(to, "exclusiveMaximum", &self.exclusive_maximum)?;
+        k.some(to, "minLength", &self.min_length)?;
+        k.some(to, "maxLength", &self.max_length)?;
+        k.some(to, "pattern", &self.pattern)?;
+        k.schema(to, "items", &self.items)?;
+        k.schema_list(to, "prefixItems", &self.prefix_items)?;
+        k.schema(to, "contains", &self.contains)?;
+        k.some(to, "minContains", &self.min_contains)?;
+        k.some(to, "maxContains", &self.max_contains)?;
+        k.some(to, "minItems", &self.min_items)?;
+        k.some(to, "maxItems", &self.max_items)?;
+        k.flag(to, "uniqueItems", self.unique_items)?;
+        k.schema(to, "unevaluatedItems", &self.unevaluated_items)?;
+        k.schema_map(to, "properties", &self.properties)?;
+        k.schema_map(to, "patternProperties", &self.pattern_properties)?;
+        k.list(to, "required", &self.required)?;
+        k.map(to, "dependentRequired", &self.dependent_required)?;
+        k.schema_map(to, "dependentSchemas", &self.dependent_schemas)?;
+        k.schema(to, "additionalProperties", &self.additional_properties)?;
+        k.schema(to, "propertyNames", &self.property_names)?;
+        k.some(to, "minProperties", &self.min_properties)?;
+        k.some(to, "maxProperties", &self.max_properties)?;
+        k.schema(to, "unevaluatedProperties", &self.unevaluated_properties)?;
+        k.some(to, "default", &self.default)?;
+        k.list(to, "examples", &self.examples)?;
+        k.flag(to, "deprecated", self.deprecated)?;
+        k.flag(to, "readOnly", self.read_only)?;
+        k.flag(to, "writeOnly", self.write_only)?;
+        k.schema_map(to, "$defs", &self.defs)?;
         return Result::Ok(());
     }
 
@@ -215,7 +215,7 @@ impl SchemaObject {
     /// it writes them.
     internal fn keywords(&self) -> List<String> {
         let mut present = KeywordList { names: [] };
-        self.each_keyword(&mut present).unwrap();
+        self.each_keyword(&mut present, &mut ()).unwrap();
         return present.names;
     }
 
@@ -233,7 +233,7 @@ impl SchemaObject {
             );
         }
         let mut dialects = DialectCheck { at: *at };
-        self.each_keyword(&mut dialects).unwrap();
+        self.each_keyword(&mut dialects, &mut ()).unwrap();
         if let Some(e) = dialects.error {
             return Result::Err(e);
         }
@@ -272,10 +272,10 @@ impl SchemaObject {
         }
         check_names(&self.required, `${*at}/required`)?;
         for let [key, names] of self.dependent_required.entries() {
-            check_names(names, `${*at}/dependentRequired/${pointer_token(key)}`)?;
+            check_names(&names, `${*at}/dependentRequired/${pointer_token(key)}`)?;
         }
         for let key of self.extra.keys() {
-            if KEYWORDS.contains(*key) {
+            if KEYWORDS.contains(key) {
                 return fail(&`${*at}/${pointer_token(key)}`, "is a keyword Draft 2020-12 defines");
             }
         }
@@ -313,54 +313,54 @@ global KEYWORDS: HashSet<String> = keyword_names();
 
 fn keyword_names() -> HashSet<String> {
     let mut names = KeywordNames { names: HashSet::new() };
-    SchemaObject {}.each_keyword(&mut names).unwrap();
+    SchemaObject {}.each_keyword(&mut names, &mut ()).unwrap();
     return names.names;
 }
 
 /// Where `SchemaObject::each_keyword` sends each keyword: to count them, as a
 /// map must know its length before its first entry, to write them, or to name
-/// them all.
-affine trait KeywordSink with () {
-    fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError>;
+/// them all. `to` is what they are written to, lent to each call.
+affine trait KeywordSink<affine C> with () {
+    fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError>;
 
-    fn some<V: Serialize>(&mut self, key: String, value: &Option<V>) -> Result<(), SerializeError> {
+    fn some<V: Serialize>(&mut self, to: &mut C, key: String, value: &Option<V>) -> Result<(), SerializeError> {
         if let Some(v) = value {
-            return self.put(key, v);
+            return self.put(to, key, v);
         }
         return Result::Ok(());
     }
 
-    fn list<V: Serialize>(&mut self, key: String, value: &List<V>) -> Result<(), SerializeError> {
+    fn list<V: Serialize>(&mut self, to: &mut C, key: String, value: &List<V>) -> Result<(), SerializeError> {
         if value.is_empty() {
             return Result::Ok(());
         }
-        return self.put(key, value);
+        return self.put(to, key, value);
     }
 
-    fn map<V: Serialize>(&mut self, key: String, value: &HashMap<String, V>) -> Result<(), SerializeError> {
+    fn map<V: Serialize>(&mut self, to: &mut C, key: String, value: &HashMap<String, V>) -> Result<(), SerializeError> {
         if value.is_empty() {
             return Result::Ok(());
         }
-        return self.put(key, value);
+        return self.put(to, key, value);
     }
 
-    fn flag(&mut self, key: String, value: bool) -> Result<(), SerializeError> {
+    fn flag(&mut self, to: &mut C, key: String, value: bool) -> Result<(), SerializeError> {
         if value {
-            return self.put(key, &true);
+            return self.put(to, key, &true);
         }
         return Result::Ok(());
     }
 
-    fn schema(&mut self, key: String, value: &Option<Schema>) -> Result<(), SerializeError> {
-        return self.some(key, value);
+    fn schema(&mut self, to: &mut C, key: String, value: &Option<Schema>) -> Result<(), SerializeError> {
+        return self.some(to, key, value);
     }
 
-    fn schema_list(&mut self, key: String, value: &List<Schema>) -> Result<(), SerializeError> {
-        return self.list(key, value);
+    fn schema_list(&mut self, to: &mut C, key: String, value: &List<Schema>) -> Result<(), SerializeError> {
+        return self.list(to, key, value);
     }
 
-    fn schema_map(&mut self, key: String, value: &HashMap<String, Schema>) -> Result<(), SerializeError> {
-        return self.map(key, value);
+    fn schema_map(&mut self, to: &mut C, key: String, value: &HashMap<String, Schema>) -> Result<(), SerializeError> {
+        return self.map(to, key, value);
     }
 }
 
@@ -383,28 +383,28 @@ impl DialectCheck {
     }
 }
 
-impl KeywordSink for DialectCheck {
-    fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError> {
+impl<affine C> KeywordSink<C> for DialectCheck {
+    fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 
-    fn schema(&mut self, key: String, value: &Option<Schema>) -> Result<(), SerializeError> {
+    fn schema(&mut self, to: &mut C, key: String, value: &Option<Schema>) -> Result<(), SerializeError> {
         if let Some(s) = value {
             self.visit(s, `${self.at}/${key}`);
         }
         return Result::Ok(());
     }
 
-    fn schema_list(&mut self, key: String, value: &List<Schema>) -> Result<(), SerializeError> {
+    fn schema_list(&mut self, to: &mut C, key: String, value: &List<Schema>) -> Result<(), SerializeError> {
         for let i of 0..<value.len() {
             self.visit(&value[i], `${self.at}/${key}/${i}`);
         }
         return Result::Ok(());
     }
 
-    fn schema_map(&mut self, key: String, value: &HashMap<String, Schema>) -> Result<(), SerializeError> {
+    fn schema_map(&mut self, to: &mut C, key: String, value: &HashMap<String, Schema>) -> Result<(), SerializeError> {
         for let [k, s] of value.entries() {
-            self.visit(s, `${self.at}/${key}/${pointer_token(k)}`);
+            self.visit(&s, `${self.at}/${key}/${pointer_token(k)}`);
         }
         return Result::Ok(());
     }
@@ -414,8 +414,8 @@ struct KeywordCount {
     n: i32,
 }
 
-impl KeywordSink for KeywordCount {
-    fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError> {
+impl<affine C> KeywordSink<C> for KeywordCount {
+    fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError> {
         self.n += 1;
         return Result::Ok(());
     }
@@ -425,8 +425,8 @@ struct KeywordList {
     names: List<String>,
 }
 
-impl KeywordSink for KeywordList {
-    fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError> {
+impl<affine C> KeywordSink<C> for KeywordList {
+    fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError> {
         self.names.push(key);
         return Result::Ok(());
     }
@@ -437,28 +437,28 @@ struct KeywordNames {
     names: HashSet<String>,
 }
 
-impl KeywordSink for KeywordNames {
-    fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError> {
+impl<affine C> KeywordSink<C> for KeywordNames {
+    fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError> {
         self.names.insert(key);
         return Result::Ok(());
     }
 
-    fn some<V: Serialize>(&mut self, key: String, value: &Option<V>) -> Result<(), SerializeError> {
+    fn some<V: Serialize>(&mut self, to: &mut C, key: String, value: &Option<V>) -> Result<(), SerializeError> {
         self.names.insert(key);
         return Result::Ok(());
     }
 
-    fn list<V: Serialize>(&mut self, key: String, value: &List<V>) -> Result<(), SerializeError> {
+    fn list<V: Serialize>(&mut self, to: &mut C, key: String, value: &List<V>) -> Result<(), SerializeError> {
         self.names.insert(key);
         return Result::Ok(());
     }
 
-    fn map<V: Serialize>(&mut self, key: String, value: &HashMap<String, V>) -> Result<(), SerializeError> {
+    fn map<V: Serialize>(&mut self, to: &mut C, key: String, value: &HashMap<String, V>) -> Result<(), SerializeError> {
         self.names.insert(key);
         return Result::Ok(());
     }
 
-    fn flag(&mut self, key: String, value: bool) -> Result<(), SerializeError> {
+    fn flag(&mut self, to: &mut C, key: String, value: bool) -> Result<(), SerializeError> {
         self.names.insert(key);
         return Result::Ok(());
     }
@@ -468,10 +468,10 @@ struct KeywordWriter<affine M> {
     map: M,
 }
 
-impl<affine M: SerializeMap> KeywordSink for KeywordWriter<M> {
-    fn put<V: Serialize>(&mut self, key: String, value: &V) -> Result<(), SerializeError> {
-        self.map.key(&key)?;
-        return self.map.value(value);
+impl<affine C, affine M: SerializeMap<C>> KeywordSink<C> for KeywordWriter<M> {
+    fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError> {
+        self.map.key(to, &key)?;
+        return self.map.value(to, value);
     }
 }
 
@@ -481,13 +481,13 @@ impl Serialize for SchemaObject {
             return Result::Err(SerializeError::unsupported_value(`${e}`));
         }
         let mut count = KeywordCount { n: self.extra.len() };
-        self.each_keyword(&mut count)?;
+        self.each_keyword(&mut count, &mut ())?;
         let mut writer = KeywordWriter { map: s.begin_map(count.n)? };
-        self.each_keyword(&mut writer)?;
+        self.each_keyword(&mut writer, s)?;
         for let [key, value] of self.extra.entries() {
-            writer.put(*key, value)?;
+            writer.put(s, key, &value)?;
         }
-        return writer.map.end();
+        return writer.map.end(s);
     }
 }
 

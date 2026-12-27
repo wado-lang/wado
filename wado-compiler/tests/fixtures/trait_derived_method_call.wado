@@ -17,41 +17,41 @@ struct StructSink {}
 
 struct VariantSink {}
 
-impl SerializeSeq for SeqSink {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeSeq<Sink> for SeqSink {
+    fn element<T: Serialize>(&mut self, s: &mut Sink, value: &T) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
-    fn end(&mut self) -> Result<(), SerializeError> {
-        return Result::Ok(());
-    }
-}
-
-impl SerializeMap for MapSink {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
-        return Result::Ok(());
-    }
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        return Result::Ok(());
-    }
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, s: &mut Sink) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for StructSink {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeMap<Sink> for MapSink {
+    fn key<T: Serialize>(&mut self, s: &mut Sink, key: &T) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn value<T: Serialize>(&mut self, s: &mut Sink, value: &T) -> Result<(), SerializeError> {
+        return Result::Ok(());
+    }
+    fn end(&mut self, s: &mut Sink) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for VariantSink {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<Sink> for StructSink {
+    fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut Sink, name: N, value: &T) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, s: &mut Sink) -> Result<(), SerializeError> {
+        return Result::Ok(());
+    }
+}
+
+impl SerializeVariant<Sink> for VariantSink {
+    fn payload<T: Serialize>(&mut self, s: &mut Sink, value: &T) -> Result<(), SerializeError> {
+        return Result::Ok(());
+    }
+    fn end(&mut self, s: &mut Sink) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }

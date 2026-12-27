@@ -175,7 +175,7 @@ impl Build {
     /// set it has written the view's value already.
     fn check_attributes(&mut self) with Dom {
         for let [name, value] of self.attributes.entries() {
-            if let Some(expected) = value && self.served_attributes.get(*name) != Option::Some(*expected) {
+            if let Some(expected) = value && self.served_attributes.get(name) != Option::Some(expected) {
                 self.report(`was served another ${name} than "${expected}"`);
             }
         }

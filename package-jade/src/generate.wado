@@ -177,7 +177,7 @@ impl Gen {
         }
         for let key of root.defs.keys() {
             let at = `/$defs/${pointer_token(key)}`;
-            self.name(`${*uri}#${at}`, decl_name(key, &at)?, &at)?;
+            self.name(`${*uri}#${at}`, decl_name(&key, &at)?, &at)?;
         }
         while !self.pending.is_empty() {
             let [place, name] = self.pending.remove(0);
@@ -518,11 +518,11 @@ impl Gen {
         let mut seen = HashSet::<String>::new();
         for let [key, property] of o.properties.entries() {
             let pat = `${*at}/properties/${pointer_token(key)}`;
-            let field = field_name(key, &pat)?;
+            let field = field_name(&key, &pat)?;
             if !seen.insert(field) {
                 return fail(&pat, `names the field \`${field}\`, which another property takes`);
             }
-            let ty = self.type_of(property, &pat, &`${name}${decl_name(key, &pat)?}`)?;
+            let ty = self.type_of(&property, &pat, &`${name}${decl_name(&key, &pat)?}`)?;
             let p = property.into_object();
             let mut f = FieldSpec { name: field, type: ty.text, vis: Vis::Pub, doc: doc_of(&p) };
             if !o.required.contains_str(key) {
@@ -535,7 +535,7 @@ impl Gen {
                 }
             }
             fields.push(f);
-            pairs.push([field, *key]);
+            pairs.push([field, key]);
         }
         let [policy, names] = wire_policy(&pairs);
         if let Some(attr) = policy {
@@ -945,10 +945,10 @@ fn one_property(o: &SchemaObject) -> Option<[String, Schema]> {
         return null;
     }
     let [name, value] = o.properties.entries().next().unwrap();
-    if o.required != [*name] {
+    if o.required != [name] {
         return null;
     }
-    return Option::Some([*name, *value]);
+    return Option::Some([name, value]);
 }
 
 fn is_result(o: &SchemaObject) -> bool {

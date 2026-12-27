@@ -113,6 +113,11 @@ impl SerializeError {
         builtin::cold_path();
         return SerializeError::unsupported_value(NON_SCALAR_KEY_MESSAGE);
     }
+
+    fn non_finite_key() -> SerializeError {
+        builtin::cold_path();
+        return SerializeError::unsupported_value("a map key must be a finite number");
+    }
 }
 
 global NON_SCALAR_KEY_MESSAGE: String = "a map key must be a scalar";
@@ -312,47 +317,48 @@ pub fn read_tag<affine D: Deserializer, S: AsStrSlice>(d: &mut D, key: S) -> Res
     };
 }
 
+/// What a sequence being written keeps between its elements, such as whether
+/// the next one takes a comma. The serializer `s` that began it is lent to each
+/// call. So are those of a map, a struct and a variant.
 #[compiler_item("serialize_seq")]
-pub affine trait SerializeSeq with () {
+pub affine trait SerializeSeq<affine S> with () {
     #[compiler_item("serialize_seq_element")]
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>;
+    fn element<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>;
 
     #[compiler_item("serialize_seq_end")]
-    fn end(&mut self) -> Result<(), SerializeError>;
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError>;
 }
 
-pub affine trait SerializeMap with () {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>;
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>;
-    fn end(&mut self) -> Result<(), SerializeError>;
+pub affine trait SerializeMap<affine S> with () {
+    fn key<T: Serialize>(&mut self, s: &mut S, key: &T) -> Result<(), SerializeError>;
+    fn value<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>;
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError>;
 }
 
 #[compiler_item("serialize_struct")]
-pub affine trait SerializeStruct with () {
+pub affine trait SerializeStruct<affine S> with () {
     #[compiler_item("serialize_struct_field")]
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>;
+    fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut S, name: N, value: &T) -> Result<(), SerializeError>;
 
     #[compiler_item("serialize_struct_end")]
-    fn end(&mut self) -> Result<(), SerializeError>;
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError>;
 }
 
 #[compiler_item("serialize_variant")]
-pub affine trait SerializeVariant with () {
+pub affine trait SerializeVariant<affine S> with () {
     #[compiler_item("serialize_variant_payload")]
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>;
+    fn payload<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>;
 
     #[compiler_item("serialize_variant_end")]
-    fn end(&mut self) -> Result<(), SerializeError>;
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError>;
 }
 
-/// `RefMut`, as every serde state is, so one a call is handed can be held by
-/// another: an internally tagged case's serializer holds the outer one.
 #[compiler_item("serializer")]
-pub affine trait Serializer: RefMut with () {
-    affine type SeqSerializer: SerializeSeq;
-    affine type MapSerializer: SerializeMap;
-    affine type StructSerializer: SerializeStruct;
-    affine type VariantSerializer: SerializeVariant;
+pub affine trait Serializer with () {
+    affine type SeqSerializer: SerializeSeq<Self>;
+    affine type MapSerializer: SerializeMap<Self>;
+    affine type StructSerializer: SerializeStruct<Self>;
+    affine type VariantSerializer: SerializeVariant<Self>;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError>;
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError>;
@@ -388,10 +394,10 @@ pub affine trait Serializer: RefMut with () {
         let mut i = 0;
         while i < v.len() {
             let b = v[i];
-            seq.element(&b)?;
+            seq.element(self, &b)?;
             i += 1;
         }
-        return seq.end();
+        return seq.end(self);
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError>;
@@ -423,49 +429,39 @@ pub affine trait Serializer: RefMut with () {
 #[compiler_item("serialize")]
 pub affine trait Serialize with () {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
+
+    /// Writes a struct's fields after the field `tag`, which names the case of
+    /// the internally tagged variant the struct is the payload of. Only the
+    /// derivation of a struct writes it, and the compiler admits no other
+    /// payload.
+    fn serialize_tagged<affine S: Serializer>(
+        &self,
+        s: &mut S,
+        tag: &String,
+        case_name: &String,
+    ) -> Result<(), SerializeError> {
+        unreachable();
+    }
 }
 
+/// What a sequence being read keeps between its elements. The deserializer `d`
+/// that began it is lent to each call. So are those of a map, a struct and a
+/// variant.
 #[compiler_item("deserialize_seq")]
-pub affine trait DeserializeSeq with () {
+pub affine trait DeserializeSeq<affine D> with () {
     #[compiler_item("deserialize_seq_next_element")]
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>;
+    fn next_element<affine T: Deserialize>(&mut self, d: &mut D) -> Result<Option<T>, DeserializeError>;
 
     #[compiler_item("deserialize_seq_end")]
-    fn end(&mut self) -> Result<(), DeserializeError>;
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>;
 }
 
-pub affine trait DeserializeMap with () {
+pub affine trait DeserializeMap<affine D> with () {
     /// The next entry's key, or `null` past the last one. A text format spells
     /// every key as a string, so a key there is a scalar parsed back as `K`.
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError>;
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError>;
-    fn end(&mut self) -> Result<(), DeserializeError>;
-}
-
-// A `Visitor` lends its access as a `&mut`, so a wrapper around it holds one.
-
-impl<affine A: DeserializeSeq + RefMut> DeserializeSeq for &mut A {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
-        return (*self).next_element();
-    }
-
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return (*self).end();
-    }
-}
-
-impl<affine A: DeserializeMap + RefMut> DeserializeMap for &mut A {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
-        return (*self).next_key();
-    }
-
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
-        return (*self).next_value();
-    }
-
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return (*self).end();
-    }
+    fn next_key<K: Deserialize>(&mut self, d: &mut D) -> Result<Option<K>, DeserializeError>;
+    fn next_value<V: Deserialize>(&mut self, d: &mut D) -> Result<V, DeserializeError>;
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>;
 }
 
 /// Static, per-type, format-agnostic field-name → index mapping.
@@ -502,18 +498,18 @@ pub trait FieldSchema with () {
 }
 
 #[compiler_item("deserialize_struct")]
-pub affine trait DeserializeStruct with () {
+pub affine trait DeserializeStruct<affine D> with () {
     #[compiler_item("deserialize_struct_next_field")]
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>;
+    fn next_field<S: FieldSchema>(&mut self, d: &mut D) -> Result<Option<i32>, DeserializeError>;
 
     #[compiler_item("deserialize_struct_value")]
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>;
+    fn value<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError>;
 
     #[compiler_item("deserialize_struct_skip")]
-    fn skip(&mut self) -> Result<(), DeserializeError>;
+    fn skip(&mut self, d: &mut D) -> Result<(), DeserializeError>;
 
     #[compiler_item("deserialize_struct_end")]
-    fn end(&mut self) -> Result<(), DeserializeError>;
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>;
 
     /// The string under `key`, wherever it stands among the entries: an
     /// internally tagged variant's case. Every entry is looked at, so a repeat
@@ -524,7 +520,12 @@ pub affine trait DeserializeStruct with () {
     /// another entry names nothing, as `next_field`'s skip does. A format that
     /// cannot look ahead keeps the default, which refuses rather than read the
     /// wrong case.
-    fn tag<S: AsStrSlice>(&mut self, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError> {
+    fn tag<S: AsStrSlice>(
+        &mut self,
+        _d: &mut D,
+        key: S,
+        _on_duplicate: DuplicateFieldPolicy,
+    ) -> Result<String, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type(
             `this format cannot read an internally tagged variant, whose tag is "${key}"`,
         ));
@@ -532,22 +533,22 @@ pub affine trait DeserializeStruct with () {
 }
 
 #[compiler_item("deserialize_variant")]
-pub affine trait DeserializeVariant with () {
+pub affine trait DeserializeVariant<affine D> with () {
     #[compiler_item("deserialize_variant_variant_name")]
-    fn variant_name(&mut self) -> Result<String, DeserializeError>;
+    fn variant_name(&mut self, d: &mut D) -> Result<String, DeserializeError>;
 
     #[compiler_item("deserialize_variant_disc")]
-    fn disc(&mut self) -> Result<i32, DeserializeError>;
+    fn disc(&mut self, d: &mut D) -> Result<i32, DeserializeError>;
 
     #[compiler_item("deserialize_variant_payload")]
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>;
-    fn is_unit(&mut self) -> Result<bool, DeserializeError>;
+    fn payload<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError>;
+    fn is_unit(&mut self, d: &mut D) -> Result<bool, DeserializeError>;
 
     #[compiler_item("deserialize_variant_end")]
-    fn end(&mut self) -> Result<(), DeserializeError>;
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>;
 }
 
-pub affine trait Visitor: RefMut with () {
+pub affine trait Visitor with () {
     type Value;
 
     fn visit_null(&mut self) -> Result<Self::Value, DeserializeError>;
@@ -581,8 +582,16 @@ pub affine trait Visitor: RefMut with () {
         return Result::Err(DeserializeError::unexpected_type("unexpected byte string", -1));
     }
 
-    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Self::Value, DeserializeError>;
-    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Self::Value, DeserializeError>;
+    fn visit_seq<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        seq: D::SeqAccess,
+    ) -> Result<Self::Value, DeserializeError>;
+    fn visit_map<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        map: D::MapAccess,
+    ) -> Result<Self::Value, DeserializeError>;
 
     /// Opaque passthrough for a format item the value model cannot represent
     /// (e.g. an unassigned CBOR simple value or an uninterpreted tag). Only
@@ -601,11 +610,11 @@ pub affine trait Visitor: RefMut with () {
 }
 
 #[compiler_item("deserializer")]
-pub affine trait Deserializer: RefMut with () {
-    affine type SeqAccess: DeserializeSeq;
-    affine type MapAccess: DeserializeMap;
-    affine type StructAccess: DeserializeStruct;
-    affine type VariantAccess: DeserializeVariant;
+pub affine trait Deserializer with () {
+    affine type SeqAccess: DeserializeSeq<Self>;
+    affine type MapAccess: DeserializeMap<Self>;
+    affine type StructAccess: DeserializeStruct<Self>;
+    affine type VariantAccess: DeserializeVariant<Self>;
 
     fn deserialize_i32(&mut self) -> Result<i32, DeserializeError>;
     fn deserialize_i64(&mut self) -> Result<i64, DeserializeError>;
@@ -630,11 +639,11 @@ pub affine trait Deserializer: RefMut with () {
         let mut seq = self.begin_seq()?;
         let mut out: ByteList = [];
         loop {
-            let opt = seq.next_element()?;
+            let opt = seq.next_element(self)?;
             if let Some(b) = opt {
                 out.push(b);
             } else {
-                seq.end()?;
+                seq.end(self)?;
                 return Result::Ok(out);
             }
         }
@@ -667,10 +676,21 @@ pub affine trait Deserializer: RefMut with () {
 pub affine trait Deserialize with () {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Self, DeserializeError>;
 
+    /// Reads a struct from the object `sd` already began, whose tag was read
+    /// from it: the payload of an internally tagged variant. Only the
+    /// derivation of a struct reads it, and the compiler admits no other
+    /// payload.
+    fn deserialize_tagged<affine D: Deserializer>(d: &mut D, sd: D::StructAccess) -> Result<Self, DeserializeError> {
+        unreachable();
+    }
+
     /// Deserialize the next element from a sequence access.
     /// Used by variadic tuple deserialization via type pack expansion.
-    fn deserialize_next_element_from_seq<affine S: DeserializeSeq>(seq: &mut S) -> Result<Self, DeserializeError> {
-        let opt = seq.next_element()?;
+    fn deserialize_next_element_from_seq<affine D: Deserializer>(
+        d: &mut D,
+        seq: &mut D::SeqAccess,
+    ) -> Result<Self, DeserializeError> {
+        let opt = seq.next_element(d)?;
         if let Some(v) = move opt {
             return Result::Ok(move v);
         }
@@ -811,9 +831,9 @@ impl<T: Serialize> Serialize for List<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len())?;
         for let item of self {
-            seq.element(item)?;
+            seq.element(s, item)?;
         }
-        return seq.end();
+        return seq.end(s);
     }
 }
 
@@ -845,13 +865,13 @@ impl<T: Serialize, E: Serialize> Serialize for Result<T, E> {
         match self {
             Ok(v) => {
                 let mut var = s.begin_variant("Result", "Ok", 0)?;
-                var.payload(v)?;
-                return var.end();
+                var.payload(s, v)?;
+                return var.end(s);
             },
             Err(v) => {
                 let mut var = s.begin_variant("Result", "Err", 1)?;
-                var.payload(v)?;
-                return var.end();
+                var.payload(s, v)?;
+                return var.end(s);
             },
         }
     }
@@ -1034,18 +1054,26 @@ impl Visitor for IgnoredAnyVisitor {
         return Result::Ok(IgnoredAny {});
     }
 
-    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<IgnoredAny, DeserializeError> {
-        while let Some(_) = seq.next_element::<IgnoredAny>()? {
+    fn visit_seq<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        mut seq: D::SeqAccess,
+    ) -> Result<IgnoredAny, DeserializeError> {
+        while let Some(_) = seq.next_element::<IgnoredAny>(d)? {
         }
-        seq.end()?;
+        seq.end(d)?;
         return Result::Ok(IgnoredAny {});
     }
 
-    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<IgnoredAny, DeserializeError> {
-        while let Some(_) = map.next_key::<IgnoredAny>()? {
-            let _ = map.next_value::<IgnoredAny>()?;
+    fn visit_map<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        mut map: D::MapAccess,
+    ) -> Result<IgnoredAny, DeserializeError> {
+        while let Some(_) = map.next_key::<IgnoredAny>(d)? {
+            let _ = map.next_value::<IgnoredAny>(d)?;
         }
-        map.end()?;
+        map.end(d)?;
         return Result::Ok(IgnoredAny {});
     }
 }
@@ -1057,123 +1085,128 @@ pub struct NoCompound {
     unbuilt: (),
 }
 
-impl SerializeSeq for NoCompound {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+impl<affine S> SerializeSeq<S> for NoCompound {
+    fn element<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError> {
         return unreachable();
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        return unreachable();
-    }
-}
-
-impl SerializeMap for NoCompound {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
-        return unreachable();
-    }
-
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        return unreachable();
-    }
-
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError> {
         return unreachable();
     }
 }
 
-impl SerializeStruct for NoCompound {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl<affine S> SerializeMap<S> for NoCompound {
+    fn key<T: Serialize>(&mut self, s: &mut S, key: &T) -> Result<(), SerializeError> {
         return unreachable();
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        return unreachable();
-    }
-}
-
-impl SerializeVariant for NoCompound {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+    fn value<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError> {
         return unreachable();
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError> {
         return unreachable();
     }
 }
 
-impl DeserializeSeq for NoCompound {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
+impl<affine S> SerializeStruct<S> for NoCompound {
+    fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut S, name: N, value: &T) -> Result<(), SerializeError> {
         return unreachable();
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        return unreachable();
-    }
-}
-
-impl DeserializeMap for NoCompound {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
-        return unreachable();
-    }
-
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
-        return unreachable();
-    }
-
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError> {
         return unreachable();
     }
 }
 
-impl DeserializeStruct for NoCompound {
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
+impl<affine S> SerializeVariant<S> for NoCompound {
+    fn payload<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError> {
         return unreachable();
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        return unreachable();
-    }
-
-    fn skip(&mut self) -> Result<(), DeserializeError> {
-        return unreachable();
-    }
-
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, s: &mut S) -> Result<(), SerializeError> {
         return unreachable();
     }
 }
 
-impl DeserializeVariant for NoCompound {
-    fn variant_name(&mut self) -> Result<String, DeserializeError> {
+impl<affine D> DeserializeSeq<D> for NoCompound {
+    fn next_element<affine T: Deserialize>(&mut self, d: &mut D) -> Result<Option<T>, DeserializeError> {
         return unreachable();
     }
 
-    fn disc(&mut self) -> Result<i32, DeserializeError> {
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError> {
+        return unreachable();
+    }
+}
+
+impl<affine D> DeserializeMap<D> for NoCompound {
+    fn next_key<K: Deserialize>(&mut self, d: &mut D) -> Result<Option<K>, DeserializeError> {
         return unreachable();
     }
 
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
+    fn next_value<V: Deserialize>(&mut self, d: &mut D) -> Result<V, DeserializeError> {
         return unreachable();
     }
 
-    fn is_unit(&mut self) -> Result<bool, DeserializeError> {
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError> {
+        return unreachable();
+    }
+}
+
+impl<affine D> DeserializeStruct<D> for NoCompound {
+    fn next_field<S: FieldSchema>(&mut self, d: &mut D) -> Result<Option<i32>, DeserializeError> {
         return unreachable();
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn value<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError> {
+        return unreachable();
+    }
+
+    fn skip(&mut self, d: &mut D) -> Result<(), DeserializeError> {
+        return unreachable();
+    }
+
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError> {
+        return unreachable();
+    }
+}
+
+impl<affine D> DeserializeVariant<D> for NoCompound {
+    fn variant_name(&mut self, d: &mut D) -> Result<String, DeserializeError> {
+        return unreachable();
+    }
+
+    fn disc(&mut self, d: &mut D) -> Result<i32, DeserializeError> {
+        return unreachable();
+    }
+
+    fn payload<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError> {
+        return unreachable();
+    }
+
+    fn is_unit(&mut self, d: &mut D) -> Result<bool, DeserializeError> {
+        return unreachable();
+    }
+
+    fn end(&mut self, d: &mut D) -> Result<(), DeserializeError> {
         return unreachable();
     }
 }
 
 /// Spells a map key as the text `TextKeyDeserializer` reads back: a string as
 /// itself, any other scalar as its `Display`.
-pub affine struct TextKeySerializer {
-    pub out: &mut String,
+pub struct TextKeySerializer {
+    /// The key's text, a view of the key itself where the key is a string.
+    pub text: StrSlice = "",
+    /// Whether a NaN or an infinity is refused, for a format that writes none.
+    pub finite: bool = false,
 }
 
 impl TextKeySerializer {
     fn display<T: Display>(&mut self, v: &T) -> Result<(), SerializeError> {
-        self.out.push_display(v);
+        let mut text = String::with_capacity(16);
+        text.push_display(v);
+        self.text = text.as_str_slice();
         return Result::Ok(());
     }
 }
@@ -1209,10 +1242,16 @@ impl Serializer for TextKeySerializer {
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
+        if self.finite && !v.is_finite() {
+            return Result::Err(SerializeError::non_finite_key());
+        }
         return self.display(&v);
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
+        if self.finite && !v.is_finite() {
+            return Result::Err(SerializeError::non_finite_key());
+        }
         return self.display(&v);
     }
 
@@ -1221,12 +1260,11 @@ impl Serializer for TextKeySerializer {
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        self.out.push(v);
-        return Result::Ok(());
+        return self.display(&v);
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        self.out.push_str(v);
+        self.text = v.as_str_slice();
         return Result::Ok(());
     }
 
@@ -1268,14 +1306,14 @@ impl Serializer for TextKeySerializer {
 /// Reads a map key a text format spelled as a string, parsed as the scalar the
 /// key type asks for.
 pub struct TextKeyDeserializer {
-    pub key: String,
+    pub key: StrSlice,
     /// Where the key starts in the input, or -1 where it has no position.
     pub offset: i64,
 }
 
 impl TextKeyDeserializer {
     fn parse<T: FromStr, S: AsStrSlice>(&self, type_name: S) -> Result<T, DeserializeError> {
-        return match T::from_str(&self.key) {
+        return match T::from_str(self.key) {
             Ok(v) => Result::Ok(v),
             Err(e) => {
                 builtin::cold_path();
@@ -1343,7 +1381,7 @@ impl Deserializer for TextKeyDeserializer {
     }
 
     fn deserialize_string(&mut self) -> Result<String, DeserializeError> {
-        return Result::Ok(self.key);
+        return Result::Ok(self.key.to_string());
     }
 
     fn is_null(&mut self) -> Result<bool, DeserializeError> {
@@ -1367,7 +1405,7 @@ impl Deserializer for TextKeyDeserializer {
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        return visitor.visit_string(&self.key);
+        return visitor.visit_string(self.key);
     }
 }
 
@@ -1376,7 +1414,7 @@ impl<T: Deserialize> Deserialize for List<T> {
         let mut seq = d.begin_seq()?;
         // Peek at the first element before allocating backing storage, so an
         // empty array allocates none at all.
-        let first_opt = match seq.next_element() {
+        let first_opt = match seq.next_element(d) {
             Ok(first) => first,
             Err(e) => {
                 builtin::cold_path();
@@ -1387,7 +1425,7 @@ impl<T: Deserialize> Deserialize for List<T> {
             let mut items: List<T> = List::with_capacity(2);
             items.push(first_elem);
             loop {
-                let next_opt = match seq.next_element() {
+                let next_opt = match seq.next_element(d) {
                     Ok(next) => next,
                     Err(e) => {
                         builtin::cold_path();
@@ -1397,12 +1435,12 @@ impl<T: Deserialize> Deserialize for List<T> {
                 if let Some(item) = next_opt {
                     items.push(item);
                 } else {
-                    seq.end()?;
+                    seq.end(d)?;
                     return Result::Ok(items);
                 }
             }
         } else {
-            seq.end()?;
+            seq.end(d)?;
             return Result::Ok([] as List<T>);
         }
     }
@@ -1431,26 +1469,26 @@ impl Deserialize for ByteArray {
 impl<T: Deserialize, E: Deserialize> Deserialize for Result<T, E> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Result<T, E>, DeserializeError> {
         let mut va = d.begin_variant("Result", 2)?;
-        let name = va.variant_name()?;
+        let name = va.variant_name(d)?;
         if name == "Ok" {
-            let val = match va.payload() {
+            let val = match va.payload(d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
                     return Result::Err(e.within_field("Ok"));
                 },
             };
-            va.end()?;
+            va.end(d)?;
             return Result::Ok(Result::Ok(val));
         } else if name == "Err" {
-            let val = match va.payload() {
+            let val = match va.payload(d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
                     return Result::Err(e.within_field("Err"));
                 },
             };
-            va.end()?;
+            va.end(d)?;
             return Result::Ok(Result::Err(val));
         }
         return Result::Err(DeserializeError {
@@ -1458,220 +1496,6 @@ impl<T: Deserialize, E: Deserialize> Deserialize for Result<T, E> {
             message: `unknown Result variant: ${name}`,
             offset: -1,
         });
-    }
-}
-
-/// Writes an internally tagged case through its payload's own `Serialize`: the
-/// payload's `begin_struct` opens the object with the tag as its first field.
-affine struct TaggedCaseSerializer<affine S: Serializer> {
-    inner: &mut S,
-    tag: String,
-    case_name: String,
-}
-
-impl<affine S: Serializer> TaggedCaseSerializer<S> {
-    /// The compiler admits a payload only where the derivation writes it as one
-    /// struct (`check_internal_tag`), which calls nothing else.
-    fn no_struct<T>(&self) -> Result<T, SerializeError> {
-        unreachable();
-    }
-}
-
-impl<affine S: Serializer> Serializer for TaggedCaseSerializer<S> {
-    type SeqSerializer = NoCompound;
-    type MapSerializer = NoCompound;
-    type StructSerializer = S::StructSerializer;
-    type VariantSerializer = NoCompound;
-
-    fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn serialize_string<T: AsStrSlice>(&mut self, v: T) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn is_human_readable(&self) -> bool {
-        return self.inner.is_human_readable();
-    }
-
-    fn serialize_tag(&mut self, tag: u64) -> Result<(), SerializeError> {
-        return self.inner.serialize_tag(tag);
-    }
-
-    fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn begin_seq(&mut self, len: i32) -> Result<NoCompound, SerializeError> {
-        return self.no_struct();
-    }
-
-    fn begin_map(&mut self, len: i32) -> Result<NoCompound, SerializeError> {
-        return self.no_struct();
-    }
-
-    fn begin_struct<T: AsStrSlice>(&mut self, name: T, fields: i32) -> Result<S::StructSerializer, SerializeError> {
-        let mut st = self.inner.begin_struct(name, fields + 1)?;
-        st.field(&self.tag, &self.case_name)?;
-        return Result::Ok(move st);
-    }
-
-    fn serialize_unit_variant<T: AsStrSlice, T1: AsStrSlice>(
-        &mut self,
-        type_name: T,
-        variant_name: T1,
-        disc: i32,
-    ) -> Result<(), SerializeError> {
-        return self.no_struct();
-    }
-
-    fn begin_variant<T: AsStrSlice, T1: AsStrSlice>(
-        &mut self,
-        type_name: T,
-        variant_name: T1,
-        disc: i32,
-    ) -> Result<NoCompound, SerializeError> {
-        return self.no_struct();
-    }
-}
-
-/// Reads an internally tagged case's payload through its own `Deserialize`,
-/// from the object its tag was read from: the payload's `begin_struct` takes
-/// that object as already begun, once.
-struct TaggedCaseDeserializer<affine A: DeserializeStruct> {
-    access: Option<A>,
-    on_duplicate: DuplicateFieldPolicy,
-}
-
-impl<affine A: DeserializeStruct> TaggedCaseDeserializer<A> {
-    /// The compiler admits a payload only where the derivation reads it as one
-    /// struct (`check_internal_tag`), which calls nothing else.
-    fn no_struct<T>(&self) -> Result<T, DeserializeError> {
-        unreachable();
-    }
-}
-
-impl<affine A: DeserializeStruct> Deserializer for TaggedCaseDeserializer<A> {
-    type SeqAccess = NoCompound;
-    type MapAccess = NoCompound;
-    type StructAccess = A;
-    type VariantAccess = NoCompound;
-
-    fn deserialize_i32(&mut self) -> Result<i32, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_i64(&mut self) -> Result<i64, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_u32(&mut self) -> Result<u32, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_u64(&mut self) -> Result<u64, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_i128(&mut self) -> Result<i128, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_u128(&mut self) -> Result<u128, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_f32(&mut self) -> Result<f32, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_f64(&mut self) -> Result<f64, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_f16(&mut self) -> Result<f16, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_bf16(&mut self) -> Result<bf16, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_char(&mut self) -> Result<char, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_string(&mut self) -> Result<String, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn is_null(&mut self) -> Result<bool, DeserializeError> {
-        return Result::Ok(false);
-    }
-
-    fn on_duplicate_field(&self) -> DuplicateFieldPolicy {
-        return self.on_duplicate;
-    }
-
-    fn begin_seq(&mut self) -> Result<NoCompound, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn begin_map(&mut self) -> Result<NoCompound, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<A, DeserializeError> {
-        return Result::Ok(self.access.take().unwrap());
-    }
-
-    fn begin_variant<S: AsStrSlice>(&mut self, type_name: S, num_cases: i32) -> Result<NoCompound, DeserializeError> {
-        return self.no_struct();
-    }
-
-    fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        return self.no_struct();
     }
 }
 
@@ -1697,15 +1521,34 @@ impl FieldSchema for NoFields {
 /// `Deserialize`: a struct guarding a field writes its own wire form.
 impl<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Serialize> Serialize for T {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let members = ReflectStruct::<T>::members();
-        let policy = Reflect::<T>::wire_name_policy();
-        let mut st = s.begin_struct(&Reflect::<T>::decl_name(), members.len())?;
-        for let f of members {
-            let name = wire_name(&f, policy);
-            st.field(&name, &f.get(self))?;
-        }
-        return st.end();
+        let st = s.begin_struct(&Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len())?;
+        return write_fields(self, s, move st);
     }
+
+    fn serialize_tagged<affine S: Serializer>(
+        &self,
+        s: &mut S,
+        tag: &String,
+        case_name: &String,
+    ) -> Result<(), SerializeError> {
+        let mut st = s.begin_struct(&Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len() + 1)?;
+        st.field(s, tag, case_name)?;
+        return write_fields(self, s, move st);
+    }
+}
+
+/// Writes the fields of `value` into the struct `st` began, and ends it.
+fn write_fields<T: ReflectStruct<FieldTypes = [..F]>, affine S: Serializer, ..F: Serialize>(
+    value: &T,
+    s: &mut S,
+    mut st: S::StructSerializer,
+) -> Result<(), SerializeError> {
+    let policy = Reflect::<T>::wire_name_policy();
+    for let f of ReflectStruct::<T>::members() {
+        let name = wire_name(&f, policy);
+        st.field(s, &name, &f.get(value))?;
+    }
+    return st.end(s);
 }
 
 /// Variant serialization derived over `ReflectVariant`: find the live case and
@@ -1721,19 +1564,19 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Serialize> Serialize for V {
                 if let Some(tag) = ReflectVariant::<V>::wire_tag() {
                     if case.is_unit() {
                         let mut st = s.begin_struct(&decl_name, 1)?;
-                        st.field(&tag, &name)?;
-                        return st.end();
+                        st.field(s, &tag, &name)?;
+                        return st.end(s);
                     }
                     let payload = case.extract(self);
-                    return payload.serialize(&mut TaggedCaseSerializer { inner: s, tag, case_name: name });
+                    return payload.serialize_tagged(s, &tag, &name);
                 }
                 if case.is_unit() {
                     return s.serialize_unit_variant(&decl_name, &name, case.discriminant());
                 }
                 let mut var = s.begin_variant(&decl_name, &name, case.discriminant())?;
                 let payload = case.extract(self);
-                var.payload(&payload)?;
-                return var.end();
+                var.payload(s, &payload)?;
+                return var.end(s);
             }
         }
         unreachable();
@@ -1774,10 +1617,10 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Serialize for L {
         for let bit of members {
             if bit.is_set(self) {
                 let name = wire_name(&bit, policy);
-                seq.element(&name)?;
+                seq.element(s, &name)?;
             }
         }
-        return seq.end();
+        return seq.end(s);
     }
 }
 
@@ -1786,9 +1629,9 @@ impl<..T: Serialize> Serialize for [..T] {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len())?;
         for let v of self {
-            seq.element(v)?;
+            seq.element(s, v)?;
         }
-        return seq.end();
+        return seq.end(s);
     }
 }
 
@@ -1801,11 +1644,11 @@ variant CaseKey {
 
 /// Read the incoming case key: the discriminant path first, the name path as
 /// the fallback.
-fn case_key<affine A: DeserializeVariant>(va: &mut A) -> Result<CaseKey, DeserializeError> {
-    if let Ok(disc) = va.disc() {
+fn case_key<affine D: Deserializer>(d: &mut D, va: &mut D::VariantAccess) -> Result<CaseKey, DeserializeError> {
+    if let Ok(disc) = va.disc(d) {
         return Result::Ok(CaseKey::Disc(disc));
     }
-    let name = va.variant_name()?;
+    let name = va.variant_name(d)?;
     return Result::Ok(CaseKey::Name(name));
 }
 
@@ -1820,59 +1663,71 @@ fn unknown_case_error(key: &CaseKey) -> DeserializeError {
     };
 }
 
-/// Struct deserialization derived over `ReflectStruct`. Slots start empty and
-/// are written at the index the format reports; an empty one takes the field's
-/// declared default, or names the field as missing. Only an open struct
+/// Struct deserialization derived over `ReflectStruct`. Only an open struct
 /// (`FieldInputs = [..F]`) can be built from its fields.
 impl<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]> + FieldSchema, ..F: Deserialize> Deserialize for T {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<T, DeserializeError> {
-        let members = ReflectStruct::<T>::members();
-        let policy = Reflect::<T>::wire_name_policy();
-        let on_duplicate = d.on_duplicate_field();
-        // Starting empty is what makes a filled slot mean "the wire wrote
-        // this", so a repeat needs no second record to detect.
-        let mut slots = ReflectStruct::<T>::empty_slots();
-        let mut sd = d.begin_struct(&Reflect::<T>::decl_name(), slots.len())?;
-        while let Some(index) = sd.next_field::<T>()? {
-            let mut taken = false;
-            for let [i, _] of slots.enumerate() {
-                if i == index {
-                    if slots[i] matches { Some(_) } {
-                        report_duplicate_field(
-                            on_duplicate,
-                            &wire_name(&members[i], policy),
-                        )?;
-                    }
-                    let value: F = match sd.value() {
-                        Ok(value) => value,
-                        Err(e) => {
-                            builtin::cold_path();
-                            return Result::Err(e.within_field(wire_name(&members[i], policy)));
-                        },
-                    };
-                    slots[i] = Option::Some(value);
-                    taken = true;
+        let sd = d.begin_struct(&Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len())?;
+        return read_fields(d, move sd);
+    }
+
+    fn deserialize_tagged<affine D: Deserializer>(d: &mut D, sd: D::StructAccess) -> Result<T, DeserializeError> {
+        return read_fields(d, move sd);
+    }
+}
+
+/// Reads a `T` from the fields of the struct `sd` began, and ends it. Slots
+/// start empty and are written at the index the format reports; an empty one
+/// takes the field's declared default, or names the field as missing.
+fn read_fields<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]> + FieldSchema, affine D: Deserializer, ..F: Deserialize>(
+    d: &mut D,
+    mut sd: D::StructAccess,
+) -> Result<T, DeserializeError> {
+    let members = ReflectStruct::<T>::members();
+    let policy = Reflect::<T>::wire_name_policy();
+    let on_duplicate = d.on_duplicate_field();
+    // Starting empty is what makes a filled slot mean "the wire wrote
+    // this", so a repeat needs no second record to detect.
+    let mut slots = ReflectStruct::<T>::empty_slots();
+    while let Some(index) = sd.next_field::<T>(d)? {
+        let mut taken = false;
+        for let [i, _] of slots.enumerate() {
+            if i == index {
+                if slots[i] matches { Some(_) } {
+                    report_duplicate_field(
+                        on_duplicate,
+                        &wire_name(&members[i], policy),
+                    )?;
                 }
-            }
-            if !taken {
-                sd.skip()?;
+                let value: F = match sd.value(d) {
+                    Ok(value) => value,
+                    Err(e) => {
+                        builtin::cold_path();
+                        return Result::Err(e.within_field(wire_name(&members[i], policy)));
+                    },
+                };
+                slots[i] = Option::Some(value);
+                taken = true;
             }
         }
-        sd.end()?;
-        return Result::Ok(ReflectStruct::<T>::from_fields(
-            [for let [i, slot] of slots.enumerate() { match slot {
-                Some(value) => value,
-                null => match ReflectStruct::<T>::default_slot(i)[i] {
-                    Some(fallback) => fallback,
-                    null => {
-                        return Result::Err(DeserializeError::missing_field(
-                            wire_name(&members[i], policy),
-                        ));
-                    },
-                },
-            } }],
-        ));
+        if !taken {
+            sd.skip(d)?;
+        }
     }
+    sd.end(d)?;
+    return Result::Ok(ReflectStruct::<T>::from_fields(
+        [for let [i, slot] of slots.enumerate() { match slot {
+            Some(value) => value,
+            null => match ReflectStruct::<T>::default_slot(i)[i] {
+                Some(fallback) => fallback,
+                null => {
+                    return Result::Err(DeserializeError::missing_field(
+                        wire_name(&members[i], policy),
+                    ));
+                },
+            },
+        } }],
+    ));
 }
 
 /// Variant deserialization derived over `ReflectVariant`: find the case the
@@ -1884,17 +1739,17 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
         if let Some(tag) = ReflectVariant::<V>::wire_tag() {
             let on_duplicate = d.on_duplicate_field();
             let mut sd = d.begin_struct(&Reflect::<V>::decl_name(), members.len())?;
-            let name = sd.tag(&tag, on_duplicate)?;
+            let name = sd.tag(d, &tag, on_duplicate)?;
             for let case of members {
                 if wire_name(&case, policy) == name {
                     if case.is_unit() {
-                        while let Some(_) = sd.next_field::<NoFields>()? {
-                            sd.skip()?;
+                        while let Some(_) = sd.next_field::<NoFields>(d)? {
+                            sd.skip(d)?;
                         }
-                        sd.end()?;
+                        sd.end(d)?;
                         return Result::Ok(case.make());
                     }
-                    let payload = P::deserialize(&mut TaggedCaseDeserializer { access: Some(move sd), on_duplicate })?;
+                    let payload = P::deserialize_tagged(d, move sd)?;
                     return Result::Ok(case.construct(payload));
                 }
             }
@@ -1906,7 +1761,7 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
             });
         }
         let mut va = d.begin_variant(&Reflect::<V>::decl_name(), members.len())?;
-        let key = case_key(&mut va)?;
+        let key = case_key(d, &mut va)?;
         for let case of members {
             // `wire_name` resolves at the use site, where the member and the
             // policy are both compile-time facts and it folds to a literal.
@@ -1917,17 +1772,17 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
             };
             if matched {
                 if case.is_unit() {
-                    va.end()?;
+                    va.end(d)?;
                     return Result::Ok(case.make());
                 }
-                let payload: P = match va.payload() {
+                let payload: P = match va.payload(d) {
                     Ok(payload) => payload,
                     Err(e) => {
                         builtin::cold_path();
                         return Result::Err(e.within_field(wire_name(&case, policy)));
                     },
                 };
-                va.end()?;
+                va.end(d)?;
                 return Result::Ok(case.construct(payload));
             }
         }
@@ -1941,7 +1796,7 @@ impl<E: ReflectEnum<Members = [..M]>, ..M> Deserialize for E {
         let members = ReflectEnum::<E>::members();
         let mut va = d.begin_variant(&Reflect::<E>::decl_name(), members.len())?;
         let policy = Reflect::<E>::wire_name_policy();
-        let key = case_key(&mut va)?;
+        let key = case_key(d, &mut va)?;
         for let case of members {
             // `wire_name` resolves at the use site, where the member and the
             // policy are both compile-time facts and it folds to a literal.
@@ -1951,7 +1806,7 @@ impl<E: ReflectEnum<Members = [..M]>, ..M> Deserialize for E {
                 CaseKey::Name(n) => wire_name(&case, policy) == *n,
             };
             if matched {
-                va.end()?;
+                va.end(d)?;
                 return Result::Ok(case.make());
             }
         }
@@ -1967,7 +1822,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Deserialize for L {
         let mut seq = d.begin_seq()?;
         let mut raw: u64 = 0;
         loop {
-            let opt: Option<String> = seq.next_element()?;
+            let opt: Option<String> = seq.next_element(d)?;
             if let Some(name) = opt {
                 let mut found = false;
                 for let bit of ReflectFlags::<L>::members() {
@@ -1984,7 +1839,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Deserialize for L {
                     });
                 }
             } else {
-                seq.end()?;
+                seq.end(d)?;
                 return Result::Ok(ReflectFlags::<L>::from_bits(raw).expect("only members' bits were set"));
             }
         }
@@ -2007,8 +1862,8 @@ impl Deserialize for () {
 impl<..T: Deserialize> Deserialize for [..T] {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<[..T], DeserializeError> {
         let mut seq = d.begin_seq()?;
-        let tuple = [..T::deserialize_next_element_from_seq(&mut seq)?];
-        seq.end()?;
+        let tuple = [..T::deserialize_next_element_from_seq(d, &mut seq)?];
+        seq.end(d)?;
         return Result::Ok(tuple);
     }
 }

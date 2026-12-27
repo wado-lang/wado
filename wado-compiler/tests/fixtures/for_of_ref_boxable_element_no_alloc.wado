@@ -1,14 +1,13 @@
-// A `for` over the references `iter_ref()` yields to a boxable element
-// allocates nothing per iteration.
-//
-// `&variant` lowers to a cell, which SROA splits into the element it holds.
+// A `for` lent each boxable element of a list allocates nothing per iteration.
+// A `&variant` held in a local would be a cell; the loop reads the element in
+// place instead.
 struct Inner { name: String, ids: List<i32> }
 variant Node { Leaf(Inner), Pair([Inner, Inner]) }
 
 #[inline(never)]
 fn count(nodes: &List<Node>) -> i32 {
     let mut n = 0;
-    for let node of nodes.iter_ref() {
+    for let node of nodes {
         match node {
             Node::Leaf(i) => n += i.ids.len(),
             Node::Pair([a, b]) => n += a.ids.len() + b.ids.len(),
@@ -25,7 +24,9 @@ export fn run() {
 __DATA__
 {
     "stdout": "",
-    "wir_pass": {"O2": ["nir/sroa"]},
+    "wir_contrast": {"O2": [
+        {"for let node of nodes {": "for let mut node of nodes.to_list() {\n        if let Leaf(i) = &mut node { i.ids.push(0); }"}
+    ]},
     "wir_scope": "for_of_ref_boxable_element_no_alloc.wado/count",
     "wir_not_expect:O2": ["struct.new"]
 }

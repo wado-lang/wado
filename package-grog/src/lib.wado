@@ -606,7 +606,7 @@ impl Sizer {
     ) -> i64 {
         let mut n: i64 = 0;
         for let [k, v] of map.entries() {
-            n += delimited_len(number, entry_len::<KS, VS>(k, v));
+            n += delimited_len(number, entry_len::<KS, VS>(&k, &v));
         }
         return n;
     }
@@ -615,7 +615,7 @@ impl Sizer {
         let mut n: i64 = 0;
         for let [k, v] of map.entries() {
             let slot = self.reserve();
-            let entry = self.scalar::<KS>(1, k) + self.message(2, v);
+            let entry = self.scalar::<KS>(1, &k) + self.message(2, &v);
             self.sizes[slot] = entry as i32;
             n += delimited_len(number, entry);
         }
@@ -733,17 +733,17 @@ impl Writer {
 
     pub fn map<KS: Scalar<Value = K>, VS: Scalar<Value = V>, K: Hash, V>(&mut self, number: i32, map: &HashMap<K, V>) {
         for let [k, v] of map.entries() {
-            self.len_header(number, entry_len::<KS, VS>(k, v));
-            self.scalar::<KS>(1, k);
-            self.scalar::<VS>(2, v);
+            self.len_header(number, entry_len::<KS, VS>(&k, &v));
+            self.scalar::<KS>(1, &k);
+            self.scalar::<VS>(2, &v);
         }
     }
 
     pub fn message_map<KS: Scalar<Value = K>, K: Hash, M: Message>(&mut self, number: i32, map: &HashMap<K, M>) {
         for let [k, v] of map.entries() {
             self.len_header(number, self.take_size());
-            self.scalar::<KS>(1, k);
-            self.message(2, v);
+            self.scalar::<KS>(1, &k);
+            self.message(2, &v);
         }
     }
 

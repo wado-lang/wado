@@ -606,7 +606,7 @@ impl Validator {
         }
         for let [key, names] of n.dependent_required.entries() {
             if inst.get(key) matches { Some(_) } {
-                for let name of *names {
+                for let name of names {
                     if inst.get(&name) matches { null } {
                         run.fail(
                             ip,
@@ -648,7 +648,7 @@ impl Validator {
         }
         for let [key, t] of n.dependent_schemas.entries() {
             if inst.get(key) matches { Some(_) } {
-                self.apply(*t, inst, ip, run, out);
+                self.apply(t, inst, ip, run, out);
             }
         }
         if let Some(t) = n.unevaluated_properties {
@@ -1038,8 +1038,8 @@ impl Compiler {
         for let [p, s] of o.pattern_properties.entries() {
             let here = `${at}/patternProperties/${pointer_token(p)}`;
             node.pattern_properties.push([
-                regex(p, here)?,
-                self.add(s, here, &uri, r)?,
+                regex(&p, here)?,
+                self.add(&s, here, &uri, r)?,
             ]);
         }
         node.required = o.required;
@@ -1051,7 +1051,7 @@ impl Compiler {
         node.max_properties = o.max_properties;
         node.unevaluated_properties = self.add_some(&o.unevaluated_properties, `${at}/unevaluatedProperties`, &uri, r)?;
         for let [_, d] of self.add_map(&o.defs, `${at}/$defs`, &uri, r)?.entries() {
-            self.defs.push(*d);
+            self.defs.push(d);
         }
         self.nodes[i] = move node;
         return Result::Ok(i);
@@ -1096,7 +1096,7 @@ impl Compiler {
     ) -> Result<HashMap<String, i32>, SchemaError> {
         let mut out = HashMap::<String, i32>::new();
         for let [k, s] of map.entries() {
-            out[*k] = self.add(s, `${at}/${pointer_token(k)}`, base, r)?;
+            out[k] = self.add(&s, `${at}/${pointer_token(k)}`, base, r)?;
         }
         return Result::Ok(out);
     }

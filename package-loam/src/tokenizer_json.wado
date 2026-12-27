@@ -6,7 +6,7 @@
 
 use { HashMap } from "core:collections";
 use { from_string } from "core:json";
-use { Deserialize, DeserializeError, DeserializeMap, DeserializeSeq, Deserializer, Visitor } from "core:serde";
+use { Deserialize, DeserializeError, DeserializeSeq, Deserializer, Visitor } from "core:serde";
 use { PieceSplit, TokenSpelling, byte_chars, byte_token } from "./runtime/tokenizer.wado";
 
 /// The pattern o200k's tokenizers split text by, which Loam's runtime
@@ -544,17 +544,17 @@ impl Visitor for MergeVisitor {
         });
     }
 
-    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Merge, DeserializeError> {
-        let Some(left) = seq.next_element::<String>()? else {
+    fn visit_seq<affine D: Deserializer>(&mut self, d: &mut D, mut seq: D::SeqAccess) -> Result<Merge, DeserializeError> {
+        let Some(left) = seq.next_element::<String>(d)? else {
             return self.neither();
         };
-        let Some(right) = seq.next_element::<String>()? else {
+        let Some(right) = seq.next_element::<String>(d)? else {
             return self.neither();
         };
-        if seq.next_element::<String>()? matches { Some(_) } {
+        if seq.next_element::<String>(d)? matches { Some(_) } {
             return self.neither();
         }
-        seq.end()?;
+        seq.end(d)?;
         return Result::Ok(Merge { left, right });
     }
 
@@ -570,7 +570,7 @@ impl Visitor for MergeVisitor {
         return self.neither();
     }
 
-    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Merge, DeserializeError> {
+    fn visit_map<affine D: Deserializer>(&mut self, d: &mut D, map: D::MapAccess) -> Result<Merge, DeserializeError> {
         return self.neither();
     }
 }

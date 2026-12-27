@@ -748,7 +748,7 @@ export async fn narrow_scalars_in_params_buffer(c: Color, o: Option<u8>, p: Perm
 export async fn map_in_params_buffer(m: HashMap<String, u32>, o: Option<u8>, tail: u8) -> u32 {
     let mut total: u32 = 0;
     for let [_, v] of m.entries() {
-        total += *v;
+        total += v;
     }
     task return total * 10000 + o.unwrap_or(0) as u32 * 100 + tail as u32;
 }

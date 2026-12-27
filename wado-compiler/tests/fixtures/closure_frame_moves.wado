@@ -14,7 +14,7 @@ fn advance(c: &Cfg, tk: i32) -> List<Cfg> {
 
 #[inline(never)]
 fn build(closed: &List<Cfg>, tokens: &List<i32>) -> List<Cfg> {
-    let bumped: List<i32> = closed.iter_ref().map(|c: &Cfg| c.pos + 1).collect();
+    let bumped: List<i32> = closed.into_iter().map(|c: Cfg| c.pos + 1).collect();
     let mut next: List<Cfg> = [];
     let mut opaque: List<i32> = [];
     for let mut t = 0; t < tokens.len(); t += 1 {

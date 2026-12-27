@@ -12,7 +12,7 @@ use {
 fn keys_of(map: &HashMap<String, i32>) -> List<String> {
     let mut out: List<String> = [];
     for let k of map.keys() {
-        out.push(*k);
+        out.push(k);
     }
     return out;
 }
@@ -64,8 +64,8 @@ test "compaction keeps the survivors in order" {
     }
     let mut got: List<i32> = [];
     for let [k, v] of map.entries() {
-        assert *v == *k * 2;
-        got.push(*k);
+        assert v == k * 2;
+        got.push(k);
     }
     assert got == expected;
     assert map.len() == expected.len();
@@ -160,8 +160,6 @@ test "text lookups find, miss, and skip a removed key" {
     }
     let text = "xxkey7yy".as_str_slice();
     assert map.get_str(text.slice(2, 6)) == Some([7]);
-    assert map.get_ref_str(text.slice(2, 6)) matches { Some(v) && v.len() == 1 };
-    assert map.get_ref_str("nope") matches { null };
     assert map.remove("key3");
     assert !map.contains_key_str("key3");
     assert map.get_str("key99") == null;
@@ -393,9 +391,8 @@ test "a map or a set passes on what its entries and its shape fail with" {
     let mut set = HashSet::<Unwritable>::new();
     set.insert(Unwritable { n: 1 });
     assert refused(&set);
-    let mut out = String::new();
-    assert HashMap::<String, i32>::new().serialize(&mut TextKeySerializer { out: &mut out }) matches { _::Err };
-    assert HashSet::<i32>::new().serialize(&mut TextKeySerializer { out: &mut out }) matches { _::Err };
+    assert HashMap::<String, i32>::new().serialize(&mut TextKeySerializer {}) matches { _::Err };
+    assert HashSet::<i32>::new().serialize(&mut TextKeySerializer {}) matches { _::Err };
 
     assert from_string::<HashMap<String, i32>>("[]") matches { Err(e) && e.kind == DeserializeErrorKind::MalformedInput };
     assert from_string::<HashMap<i32, i32>>(`{"x":1}`) matches { _::Err };
@@ -530,7 +527,7 @@ test "reserve keeps the entries, their order and the removals" {
     map["k3"] = 33;
     map.reserve(1);  // the room is there already
     map.reserve(0);
-    let values = map.values().iter_value().collect();
+    let values = map.values().collect();
     assert values == [0, 1, 2, 4, 5, 6, 7, 8, 9, 33];
 }
 

@@ -311,15 +311,13 @@ pub fn parse_query<S: AsStrSlice>(query: S) -> HashMap<String, String> {
 /// Keys and values are percent-encoded; spaces become "+".
 pub fn format_query(params: HashMap<String, String>) -> String {
     let mut out = String::with_capacity(64);
-    let entries = params.entries().iter_value().collect();
-    for let mut i = 0; i < entries.len(); i += 1 {
-        if i > 0 {
+    for let [name, value] of params.entries() {
+        if !out.is_empty() {
             out.push('&');
         }
-        let entry = entries[i];
-        out.push_str(&percent_encode_query_component(&entry.0));
+        out.push_str(&percent_encode_query_component(&name));
         out.push('=');
-        out.push_str(&percent_encode_query_component(&entry.1));
+        out.push_str(&percent_encode_query_component(&value));
     }
     return out;
 }

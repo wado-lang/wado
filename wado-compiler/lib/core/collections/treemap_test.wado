@@ -83,7 +83,7 @@ test "entries returns key-value pairs in insertion order" {
     map["first"] = 1;
     map["second"] = 2;
     map["third"] = 3;
-    let pairs = map.entries().iter_value().collect();
+    let pairs = map.entries().collect();
     assert pairs.len() == 3;
     assert pairs[0].0 == "first";
     assert pairs[0].1 == 1;
@@ -99,7 +99,7 @@ test "entries after update" {
     map["second"] = 2;
     map["third"] = 3;
     map["second"] = 200;
-    let pairs = map.entries().iter_value().collect();
+    let pairs = map.entries().collect();
     assert pairs[1].0 == "second";
     assert pairs[1].1 == 200;
 }
@@ -110,7 +110,7 @@ test "entries after remove" {
     map["second"] = 2;
     map["third"] = 3;
     map.remove("second");
-    let pairs = map.entries().iter_value().collect();
+    let pairs = map.entries().collect();
     assert pairs.len() == 2;
     assert pairs[0].0 == "first";
     assert pairs[1].0 == "third";
@@ -127,7 +127,7 @@ test "keys in insertion order" {
     map["foxtrot"] = 6;
     map["bravo"] = 2;
     map["hotel"] = 8;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys[0] == "echo";
     assert keys[1] == "charlie";
     assert keys[2] == "golf";
@@ -146,7 +146,7 @@ test "values in insertion order" {
     map["golf"] = 7;
     map["alpha"] = 1;
     map["india"] = 9;
-    let values = map.values().iter_value().collect();
+    let values = map.values().collect();
     assert values[0] == 5;
     assert values[1] == 3;
     assert values[2] == 7;
@@ -156,10 +156,10 @@ test "values in insertion order" {
 
 test "sum, min and max over values" {
     let map: TreeMap<String, i32> = { a: 1, b: 5, c: 3 };
-    assert map.values().iter_value().sum() matches { Some(v) && v == 9 };
-    assert map.values().iter_value().min() matches { Some(v) && v == 1 };
-    assert map.values().iter_value().max() matches { Some(v) && v == 5 };
-    assert map.keys().iter_value().max() matches { Some(k) && k == "c" };
+    assert map.values().sum() matches { Some(v) && v == 9 };
+    assert map.values().min() matches { Some(v) && v == 1 };
+    assert map.values().max() matches { Some(v) && v == 5 };
+    assert map.keys().max() matches { Some(k) && k == "c" };
 }
 
 test "remove existing key" {
@@ -207,7 +207,7 @@ test "remove from middle preserves order" {
     map["fourth"] = 4;
     map["fifth"] = 5;
     assert map.remove("third");
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys.len() == 4;
     assert keys[0] == "first";
     assert keys[1] == "second";
@@ -221,7 +221,7 @@ test "remove from beginning preserves order" {
     map["second"] = 2;
     map["third"] = 3;
     assert map.remove("first");
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys[0] == "second";
     assert keys[1] == "third";
 }
@@ -232,7 +232,7 @@ test "remove from end preserves order" {
     map["second"] = 2;
     map["third"] = 3;
     assert map.remove("third");
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys.len() == 2;
     assert keys[0] == "first";
     assert keys[1] == "second";
@@ -245,7 +245,7 @@ test "reinsert goes to end" {
     map["c"] = 3;
     assert map.remove("b");
     map["b"] = 999;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys.len() == 3;
     assert keys[0] == "a";
     assert keys[1] == "c";
@@ -261,7 +261,7 @@ test "multiple removes and reinserts" {
     map["b"] = 999;
     map.remove("a");
     map["a"] = 111;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys[0] == "c";
     assert keys[1] == "b";
     assert keys[2] == "a";
@@ -274,11 +274,11 @@ test "update does not change position" {
     map["c"] = 3;
     map["a"] = 100;
     map["b"] = 200;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys[0] == "a";
     assert keys[1] == "b";
     assert keys[2] == "c";
-    let values = map.values().iter_value().collect();
+    let values = map.values().collect();
     assert values[0] == 100;
     assert values[1] == 200;
     assert values[2] == 3;
@@ -304,13 +304,13 @@ test "compact after many deletions preserves order" {
     map.remove("h");
     map.remove("i");
     assert map.len() == 4;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys.len() == 4;
     assert keys[0] == "a";
     assert keys[1] == "d";
     assert keys[2] == "f";
     assert keys[3] == "j";
-    let values = map.values().iter_value().collect();
+    let values = map.values().collect();
     assert values[0] == 1;
     assert values[1] == 4;
     assert values[2] == 6;
@@ -336,7 +336,7 @@ test "insert after compact" {
     map.remove("h");
     map.remove("i");
     map["new"] = 100;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys.len() == 5;
     assert keys[4] == "new";
     assert map["d"] == 4;
@@ -382,7 +382,7 @@ fn positions(keys: &List<i32>) -> TreeMap<i32, i32> {
 
 test "a map many levels deep finds every key it holds and none it lacks" {
     let ascending: List<i32> = (0..<5000).into_iter().collect();
-    let descending: List<i32> = ascending.iter_ref().map(|k| 4999 - *k).collect();
+    let descending: List<i32> = ascending.into_iter().map(|k| 4999 - k).collect();
     for let keys of [scattered(5000), ascending, descending] {
         let map = positions(&keys);
         assert map.len() == 5000;
@@ -393,7 +393,7 @@ test "a map many levels deep finds every key it holds and none it lacks" {
         }
         let mut position = 0;
         for let [k, p] of map.entries() {
-            assert *k == keys[position] && *p == position;
+            assert k == keys[position] && p == position;
             position += 1;
         }
         assert position == 5000;
@@ -418,7 +418,7 @@ test "a deep map compacts its removals and appends what returns" {
         }
     }
     assert map.len() == 600;
-    let order: List<i32> = map.values().iter_value().collect();
+    let order: List<i32> = map.values().collect();
     for let j of 0..<300 {
         assert order[j] == j * 10;
         assert order[300 + j] == j * 10 + 1;
@@ -462,7 +462,7 @@ test "key-value literal coercion" {
 
 test "key-value literal preserves insertion order" {
     let m: TreeMap<String, i32> = { echo: 5, charlie: 3, alpha: 1 };
-    let keys = m.keys().iter_value().collect();
+    let keys = m.keys().collect();
     assert keys[0] == "echo";
     assert keys[1] == "charlie";
     assert keys[2] == "alpha";
@@ -606,8 +606,8 @@ test "for-of over entries" {
     let mut ks: List<String> = [];
     let mut vs: List<i32> = [];
     for let [k, v] of map.entries() {
-        ks.push(*k);
-        vs.push(*v);
+        ks.push(k);
+        vs.push(v);
     }
     assert ks.len() == 3;
     assert ks[0] == "a" && vs[0] == 1;
@@ -621,7 +621,7 @@ test "for-of over keys" {
     map["y"] = 20;
     let mut result: List<String> = [];
     for let k of map.keys() {
-        result.push(*k);
+        result.push(k);
     }
     assert result.len() == 2;
     assert result[0] == "x";
@@ -634,7 +634,7 @@ test "for-of over values" {
     map["y"] = 20;
     let mut sum = 0;
     for let v of map.values() {
-        sum += *v;
+        sum += v;
     }
     assert sum == 30;
 }
@@ -655,7 +655,7 @@ test "i32 key insertion order" {
     map[30] = 300;
     map[10] = 100;
     map[20] = 200;
-    let keys = map.keys().iter_value().collect();
+    let keys = map.keys().collect();
     assert keys[0] == 30;
     assert keys[1] == 10;
     assert keys[2] == 20;
@@ -745,26 +745,26 @@ test "serde reports what a key or a value refuses" {
 struct FailingClose {
 }
 
-impl DeserializeMap for FailingClose {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
+impl DeserializeMap<FailingClose> for FailingClose {
+    fn next_key<K: Deserialize>(&mut self, _d: &mut FailingClose) -> Result<Option<K>, DeserializeError> {
         return Result::Ok(null);
     }
 
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
+    fn next_value<V: Deserialize>(&mut self, _d: &mut FailingClose) -> Result<V, DeserializeError> {
         return unreachable();
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut FailingClose) -> Result<(), DeserializeError> {
         return Result::Err(DeserializeError::invalid_value("unclosed"));
     }
 }
 
-impl DeserializeSeq for FailingClose {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
+impl DeserializeSeq<FailingClose> for FailingClose {
+    fn next_element<affine T: Deserialize>(&mut self, _d: &mut FailingClose) -> Result<Option<T>, DeserializeError> {
         return Result::Ok(null);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, _d: &mut FailingClose) -> Result<(), DeserializeError> {
         return Result::Err(DeserializeError::invalid_value("unclosed"));
     }
 }
@@ -882,7 +882,7 @@ test "a losing try_insert keeps insertion order" {
     map.try_insert("a", 1);
     map.try_insert("b", 2);
     map.try_insert("a", 3);
-    let keys: List<String> = map.keys().iter_value().collect();
+    let keys: List<String> = map.keys().collect();
     assert keys.len() == 2;
     assert keys[0] == "a";
     assert keys[1] == "b";
@@ -894,7 +894,7 @@ test "try_insert after remove re-appends at the end" {
     map.try_insert("b", 2);
     assert map.remove("a");
     assert map.try_insert("a", 3);
-    let keys: List<String> = map.keys().iter_value().collect();
+    let keys: List<String> = map.keys().collect();
     assert keys[0] == "b";
     assert keys[1] == "a";
     assert map.get("a") matches { Some(v) && v == 3 };
@@ -976,18 +976,6 @@ test "get_str sees a removed key as absent" {
     assert map.get_str("alpha".as_str_slice()) matches { null };
 }
 
-test "get_ref_str refers to the stored value" {
-    let mut map: TreeMap<String, List<i32>> = TreeMap::new();
-    map["alpha"] = [1, 2];
-
-    let text = "xx-alpha-xx".as_str_slice();
-    assert map.get_ref_str(text.slice(3, 8)) matches { Some(v) && v.len() == 2 };
-    assert map.get_ref_str("beta") matches { null };
-
-    map.remove("alpha");
-    assert map.get_ref_str("alpha") matches { null };
-}
-
 test "index_swap exchanges the values of two keys" {
     let mut m = TreeMap::<String, List<i32>>::new();
     m["a"] = [1];
@@ -1032,7 +1020,7 @@ test "reserve keeps the entries, their order and the removals" {
     map.reserve(1);  // the room is there already
     map.reserve(0);
     assert map[99] == 99;
-    let values = map.values().iter_value().collect();
+    let values = map.values().collect();
     assert values.len() == 100;
     assert values[3] == 4;
     assert values[99] == 33;

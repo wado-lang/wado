@@ -493,7 +493,7 @@ fn serialize_children(parent: Node, out: &mut String) {
                 out.push_str(`<${name}`);
                 for let [key, value] of surface_node(child).attributes.entries() {
                     out.push_str(` ${key}="`);
-                    escape(value, true, out);
+                    escape(&value, true, out);
                     out.push('"');
                 }
                 out.push('>');
@@ -1444,7 +1444,7 @@ impl Element for SurfaceDom {
     }
 
     fn get_attribute_names(&mut self, this: &Element) -> List<String> {
-        resume self.own(*this).attributes.keys().map(|name| *name).collect();
+        resume self.own(*this).attributes.keys().collect();
     }
 
     fn has_attribute(&mut self, this: &Element, qualified_name: String) -> bool {

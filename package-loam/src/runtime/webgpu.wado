@@ -985,7 +985,7 @@ impl WebGpuBackend {
     pub fn kept_bytes(&self) -> u64 with GpuBuffer {
         let mut bytes: u64 = 0;
         for let at of self.held.values() {
-            bytes += self.buffers.get(*at).buffer.size() as u64;
+            bytes += self.buffers.get(at).buffer.size() as u64;
         }
         return bytes;
     }
@@ -1069,8 +1069,8 @@ impl WebGpuBackend {
                     times.push(KernelTime {
                         kernel: self.pipelines[timed.pipeline].kernel,
                         groups: timed.groups,
-                        dispatches: *dispatches,
-                        nanoseconds: *nanoseconds,
+                        dispatches: dispatches,
+                        nanoseconds: nanoseconds,
                     });
                 }
             },
@@ -1296,8 +1296,8 @@ impl WebGpuBackend {
         self.running = null;
         let mut launches: List<i64> = [];
         for let key of self.owned.keys() {
-            if *key >> 32 == serial as i64 {
-                launches.push(*key);
+            if key >> 32 == serial as i64 {
+                launches.push(key);
             }
         }
         let mut moved = HashMap::<i32, i32>::new();
@@ -1408,7 +1408,7 @@ impl WebGpuBackend {
         let mut idle: List<i64> = [];
         for let [key, parameters] of self.launch_parameters.entries() {
             if parameters.pass < oldest {
-                idle.push(*key);
+                idle.push(key);
             }
         }
         for let key of idle {
@@ -3696,7 +3696,7 @@ impl Holds for WebGpuBackend {
         for let [key, layouts] of self.encoded.entries() {
             for let e of layouts {
                 if e.used < oldest {
-                    stale.push(*key);
+                    stale.push(key);
                     break;
                 }
             }

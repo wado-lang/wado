@@ -30,7 +30,6 @@ use {
     Sequence,
     Slice,
     SliceValueIter,
-    SliceRefIter,
     SliceWindows,
     SliceChunks,
 } from "core:prelude/slice.wado";
@@ -245,11 +244,6 @@ impl<affine T> List<T> {
         builtin::array_release(&mut self.repr, at, n);
         self.used = at;
         return List { repr: move repr, used: n };
-    }
-
-    /// The elements, each by reference.
-    pub fn iter_ref(&self) -> SliceRefIter<T> {
-        return SliceRefIter::internal_new(&self.repr, 0, self.used);
     }
 }
 
@@ -495,8 +489,7 @@ impl<T> List<T> {
 
 impl<affine T> List<T> {
     /// In-place sort with comparator. Stable, O(n log n) worst case. `cmp` is
-    /// handed references as `iter_ref` hands them out: a `Ref` element in
-    /// place, a scalar as a read-only snapshot.
+    /// lent the elements themselves.
     pub fn sort_by(&mut self, cmp: &fn(&T, &T) -> Ordering with _) with _ {
         let n = self.used;
         if n <= 1 {

@@ -615,7 +615,7 @@ impl Emitter {
             let mut v = VariantSpec::new(&oneof.sum, Vis::Pub);
             for let [_, m] of oneof.members.entries() {
                 v.add_case({ name: m.case, payload: Option::Some(m.payload) });
-                slots.push(Slot::Member([oneof.field, oneof.sum, *m]));
+                slots.push(Slot::Member([oneof.field, oneof.sum, m]));
             }
             variants.push(v);
         }

@@ -13,13 +13,7 @@ use {
     DuplicateFieldPolicy,
     report_duplicate_field,
 } from "core:serde";
-use {
-    EntryLog,
-    MapKeysRefIter,
-    MapKeysValueIter,
-    MapValuesRefIter,
-    MapEntriesRefIter,
-} from "core:collections/entries.wado";
+use { EntryLog, MapKeysIter, MapValuesIter, MapEntriesIter } from "core:collections/entries.wado";
 use { MIN_SLOTS, slots_for } from "core:collections/hash_index.wado";
 
 // A `HashMap` keeps its entries in an `EntryLog`, and an open-addressing table
@@ -401,18 +395,18 @@ impl<K: Hash, V> HashMap<K, V> {
     }
 
     /// The keys, in insertion order.
-    pub fn keys(&self) -> MapKeysRefIter<K, V> {
+    pub fn keys(&self) -> MapKeysIter<K> {
         return self.log.keys();
     }
 
     /// The values, in insertion order.
-    pub fn values(&self) -> MapValuesRefIter<K, V> {
+    pub fn values(&self) -> MapValuesIter<V> {
         return self.log.values();
     }
 
     /// The key-value pairs, in insertion order.
     #[compiler_item("hash_map_entries")]
-    pub fn entries(&self) -> MapEntriesRefIter<K, V> {
+    pub fn entries(&self) -> MapEntriesIter<K, V> {
         return self.log.entries();
     }
 
@@ -476,14 +470,6 @@ impl<V> HashMap<String, V> {
     /// `find_index` for text, which hashes as the `String` spelling it does.
     fn find_index_str(&self, key: StrSlice) -> i32 {
         return self.find_entry(self.fingerprint(&key), |held| key.eq_str(held));
-    }
-}
-
-/// The by-reference sibling of `get_str`, for a value a copy would be wasteful of.
-impl<V: Ref> HashMap<String, V> {
-    /// Returns a reference to the value stored under text equal to `key`.
-    pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V> {
-        return self.log.value_ref_at(self.find_index_str(key.as_str_slice()));
     }
 }
 
@@ -563,7 +549,7 @@ impl<V> From<Array<[String, V]>> for HashMap<String, V> {
 impl<V> LiteralSpread for HashMap<String, V> {
     fn spread_literal(&mut self, base: HashMap<String, V>) {
         for let [k, v] of base.entries() {
-            self.insert(*k, *v);
+            self.insert(k, v);
         }
     }
 }
@@ -635,13 +621,8 @@ impl<T: Hash> HashSet<T> {
     }
 
     /// The elements, in insertion order.
-    pub fn iter_ref(&self) -> MapKeysRefIter<T, ()> {
+    pub fn iter_value(&self) -> MapKeysIter<T> {
         return self.inner.keys();
-    }
-
-    /// The elements, in insertion order.
-    pub fn iter_value(&self) -> MapKeysValueIter<T, ()> {
-        return self.inner.keys().iter_value();
     }
 }
 
@@ -661,9 +642,9 @@ impl<T: Inspect> Inspect for HashSet<T> {
 
 impl<T: Hash> IntoIterator for HashSet<T> {
     type Item = T;
-    type Iter = MapKeysValueIter<T, ()>;
+    type Iter = MapKeysIter<T>;
 
-    fn into_iter(&self) -> MapKeysValueIter<T, ()> {
+    fn into_iter(&self) -> MapKeysIter<T> {
         return self.iter_value();
     }
 }
@@ -700,12 +681,7 @@ impl<T: Hash> Default for HashSet<T> {
 /// The entries alone, in insertion order.
 impl<K: Hash + Serialize, V: Serialize> Serialize for HashMap<K, V> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let mut m = s.begin_map(self.len())?;
-        for let [key, value] of self.entries() {
-            m.key(key)?;
-            m.value(value)?;
-        }
-        return m.end();
+        return self.log.serialize_map(s);
     }
 }
 
@@ -715,8 +691,8 @@ impl<K: Hash + Deserialize + Inspect, V: Deserialize> Deserialize for HashMap<K,
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut result = HashMap::<K, V>::new();
-        while let Some(key) = map.next_key::<K>()? {
-            let val = match map.next_value::<V>() {
+        while let Some(key) = map.next_key::<K>(d)? {
+            let val = match map.next_value::<V>(d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
@@ -725,7 +701,7 @@ impl<K: Hash + Deserialize + Inspect, V: Deserialize> Deserialize for HashMap<K,
             };
             result.insert_decoded(on_duplicate, key, val)?;
         }
-        map.end()?;
+        map.end(d)?;
         return Result::Ok(result);
     }
 }
@@ -751,11 +727,7 @@ impl<K: Hash + Inspect, V> HashMap<K, V> {
 /// The elements alone, in insertion order.
 impl<T: Hash + Serialize> Serialize for HashSet<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let mut seq = s.begin_seq(self.len())?;
-        for let element of self.iter_ref() {
-            seq.element(element)?;
-        }
-        return seq.end();
+        return self.inner.log.serialize_keys(s);
     }
 }
 
@@ -769,7 +741,7 @@ impl<T: Hash + Deserialize + Inspect> Deserialize for HashSet<T> {
         // index an error names.
         let mut repeats = 0;
         loop {
-            let Some(element) = match seq.next_element::<T>() {
+            let Some(element) = match seq.next_element::<T>(d) {
                 Ok(next) => next,
                 Err(e) => {
                     builtin::cold_path();
@@ -783,7 +755,7 @@ impl<T: Hash + Deserialize + Inspect> Deserialize for HashSet<T> {
                 repeats += 1;
             }
         }
-        seq.end()?;
+        seq.end(d)?;
         return Result::Ok(result);
     }
 }

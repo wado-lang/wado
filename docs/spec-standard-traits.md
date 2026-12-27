@@ -114,49 +114,32 @@ pub trait FromIterator with () {
 }
 ```
 
-### Iterator Naming
+### Collection Iterators
 
-Every standard library iterator that has a choice between yielding values and
-yielding references names it, in the type and in the method:
-
-| Axis   | Token   | Yields | Method         |
-| ------ | ------- | ------ | -------------- |
-| value  | `Value` | `T`    | `iter_value()` |
-| shared | `Ref`   | `&T`   | `iter_ref()`   |
-
-No name leaves the axis unmarked, except `IntoIterator` / `into_iter`, which
-yields values. A reference iterator's `iter_value()` turns it into the value
-iterator over the same elements, where Rust says `copied()`. No iterator yields
-a `&mut`: `for let x of &mut xs`
-[lends each element](./spec-control-flow.md#semantics) instead.
+A collection's iterator yields values, never references. To reach the elements
+without copying them, loop over `&xs` or `&mut xs`, which
+[lends each element](./spec-control-flow.md#semantics).
 
 The sequence family's iterators:
 
 | Type                | Item       | Reached by                                    |
 | ------------------- | ---------- | --------------------------------------------- |
 | `SliceValueIter<T>` | `T`        | `iter_value()` on `Array`, `List`, or `Slice` |
-| `SliceRefIter<T>`   | `&T`       | `iter_ref()`                                  |
 | `SliceWindows<T>`   | `Slice<T>` | `windows(size)`                               |
 | `SliceChunks<T>`    | `Slice<T>` | `chunks(size)`                                |
 
-The maps and sets of `core:collections` carry the same axis, and share one set
-of iterators: a set's elements are the keys of a map to `()`. A map projection
-needs no suffix, since `keys()` already names what it yields, and it yields
-references:
+The maps and sets of `core:collections` share one set of iterators, since a
+set's elements are the keys of a map to `()`:
 
-| Type                        | Item       | Reached by                                       |
-| --------------------------- | ---------- | ------------------------------------------------ |
-| `MapKeysRefIter<K, V>`      | `&K`       | `keys()`, or a set's `iter_ref()`                |
-| `MapKeysValueIter<K, V>`    | `K`        | `keys().iter_value()`, or a set's `iter_value()` |
-| `MapValuesRefIter<K, V>`    | `&V`       | `values()`                                       |
-| `MapValuesValueIter<K, V>`  | `V`        | `values().iter_value()`                          |
-| `MapEntriesRefIter<K, V>`   | `[&K, &V]` | `entries()`                                      |
-| `MapEntriesValueIter<K, V>` | `[K, V]`   | `entries().iter_value()`                         |
+| Type                   | Item     | Reached by                          |
+| ---------------------- | -------- | ----------------------------------- |
+| `MapKeysIter<K>`       | `K`      | `keys()`, or a set's `iter_value()` |
+| `MapValuesIter<V>`     | `V`      | `values()`                          |
+| `MapEntriesIter<K, V>` | `[K, V]` | `entries()`                         |
 
-A map offers no `&mut` traversal: a `&mut` key would break the ordering, and a
-`&mut` value buys nothing over `m[k] = v`. The map and set iterators refer to
-the collection rather than copying it, so inserting or removing mid-traversal
-can skip or repeat an entry. `iter_value().collect()` takes a snapshot.
+These iterators refer to the collection rather than copying it, so inserting or
+removing mid-traversal can skip or repeat an entry. `collect()` takes a
+snapshot. To write a value in place, use `m[k]` or `update`.
 
 ### Terminals
 
@@ -193,7 +176,7 @@ assert total == Option::Some(9);
 
 ### Value Semantics
 
-By-value iteration (`into_iter()`, `iter_value()`, `for let x of list`) returns copies of elements. `iter_ref()` yields references, and `for let x of &list` and `for let x of &mut list` [lend each element](./spec-control-flow.md#semantics). A write through the `&mut T` lands on the element:
+By-value iteration (`into_iter()`, `iter_value()`, `for let x of list`) returns copies of elements. `for let x of &list` and `for let x of &mut list` [lend each element](./spec-control-flow.md#semantics). A write through the `&mut T` lands on the element:
 
 <!-- {"fixture":"spec_traits_iter_mut.wado"} -->
 
@@ -359,10 +342,6 @@ pub trait AsSlice: Sequence with () {
 
     fn iter_value(&self) -> SliceValueIter<Self::Elem> {
         return self.as_slice().iter_value();
-    }
-
-    fn iter_ref(&self) -> SliceRefIter<Self::Elem> {
-        return self.as_slice().iter_ref();
     }
 
     /// Overlapping windows of `size` consecutive elements.

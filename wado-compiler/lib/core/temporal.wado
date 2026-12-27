@@ -3890,11 +3890,11 @@ impl Visitor for InstantVisitor {
         return Result::Err(DeserializeError::unexpected_type("expected datetime string or epoch number", -1));
     }
 
-    fn visit_seq<affine A: DeserializeSeq>(&mut self, _seq: &mut A) -> Result<Instant, DeserializeError> {
+    fn visit_seq<affine D: Deserializer>(&mut self, _d: &mut D, _seq: D::SeqAccess) -> Result<Instant, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type("expected datetime, found sequence", -1));
     }
 
-    fn visit_map<affine A: DeserializeMap>(&mut self, _map: &mut A) -> Result<Instant, DeserializeError> {
+    fn visit_map<affine D: Deserializer>(&mut self, _d: &mut D, _map: D::MapAccess) -> Result<Instant, DeserializeError> {
         return Result::Err(DeserializeError::unexpected_type("expected datetime, found map", -1));
     }
 }
@@ -3962,12 +3962,20 @@ impl Visitor for ZonedDateTimeVisitor {
         return in_utc(InstantVisitor {}.visit_bool(v));
     }
 
-    fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<ZonedDateTime, DeserializeError> {
-        return in_utc(InstantVisitor {}.visit_seq(seq));
+    fn visit_seq<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        seq: D::SeqAccess,
+    ) -> Result<ZonedDateTime, DeserializeError> {
+        return in_utc(InstantVisitor {}.visit_seq(d, move seq));
     }
 
-    fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<ZonedDateTime, DeserializeError> {
-        return in_utc(InstantVisitor {}.visit_map(map));
+    fn visit_map<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        map: D::MapAccess,
+    ) -> Result<ZonedDateTime, DeserializeError> {
+        return in_utc(InstantVisitor {}.visit_map(d, move map));
     }
 }
 

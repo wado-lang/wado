@@ -1304,6 +1304,16 @@ impl StrSlice {
         return StrSlice { repr, start, end };
     }
 
+    /// A view of `bytes`, already known to be valid UTF-8 (stdlib use only).
+    internal fn internal_of_utf8(bytes: &ByteSlice) -> StrSlice {
+        let start = bytes.internal_start();
+        return StrSlice {
+            repr: &bytes.internal_repr(),
+            start,
+            end: start + bytes.len(),
+        };
+    }
+
     /// Length in bytes.
     pub fn len(&self) -> i32 {
         return self.end - self.start;

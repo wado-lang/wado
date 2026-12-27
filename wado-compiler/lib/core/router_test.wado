@@ -699,7 +699,7 @@ test "re-registering a dynamic route" {
 fn match_get(
     r: &Router<i32>,
     path: Option<String>,
-) -> Option<&RouteMatch<i32>> with (Fields, Request, Future, FutureWritable) {
+) -> Option<RouteMatch<i32>> with (Fields, Request, Future, FutureWritable) {
     let [trailers, end] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [req, _] = Request::new(Headers::new(), null, move trailers, null);
     req.set_path_with_query(path).unwrap();

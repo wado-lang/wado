@@ -1641,8 +1641,8 @@ impl<affine G: Backend> Running<G> {
             self.ran_stage(g, programs, &stages[at], weights, host);
             let mut ended: List<i32> = [];
             for let id of self.values.keys() {
-                if last.get(*id).unwrap_or(-1) <= at {
-                    ended.push(*id);
+                if last.get(id).unwrap_or(-1) <= at {
+                    ended.push(id);
                 }
             }
             if ended.is_empty() {
@@ -1656,7 +1656,7 @@ impl<affine G: Backend> Running<G> {
             let mut live = self.given;
             live.extend(weights);
             for let [_, value] of self.values.entries() {
-                live.push(*value);
+                live.push(value);
             }
             g.released(&dead, &live);
         }
