@@ -1,0 +1,23 @@
+// A subscript's key is not typed by whichever `Index` impl is written first: a
+// key that is itself a call no argument settles stays ambiguous.
+
+trait Source<A> with () { fn first(&self) -> A; }
+
+struct Two {}
+impl Source<String> for Two { fn first(&self) -> String { return "a"; } }
+impl Source<i64> for Two { fn first(&self) -> i64 { return 1; } }
+
+struct S { n: i32 }
+impl Index<String> for S { type Output = i32; fn index(&self, index: String) -> &i32 { yield &self.n; } }
+impl Index<i64> for S { type Output = i32; fn index(&self, index: i64) -> &i32 { yield &self.n; } }
+
+test {
+    let s = S { n: 0 };
+    let two = Two {};
+    let _r = s[two.first()];
+}
+
+__DATA__
+{
+    "compile_error": ":17:16: analysis error: ambiguous call to 'first'"
+}
