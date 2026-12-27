@@ -204,3 +204,21 @@ test "CausalConvWithState hands on its last samples" {
     agrees_on_cpu::<cases::CausalConvWithStateShortCase>();
     agrees_on_cpu::<cases::CausalConvWithStateEmptyCase>();
 }
+
+test "onnxruntime's CausalConvWithState convolves the past and the input" {
+    agrees_on_cpu::<cases::ContribCausalConvCase>();
+    agrees_on_cpu::<cases::ContribCausalConvPastCase>();
+}
+
+test "onnxruntime's CausalConvWithState keeps its channels last" {
+    agrees_on_cpu::<cases::ContribCausalConvLastCase>();
+    agrees_on_cpu::<cases::ContribCausalConvLastStateCase>();
+}
+
+test "onnxruntime's CausalConvWithState hands on a window of its states" {
+    agrees_on_cpu::<cases::ContribCausalConvWindowCase>();
+    agrees_on_cpu::<cases::ContribCausalConvWindowStatesCase>();
+    agrees_on_cpu::<cases::ContribCausalConvWindowShortCase>();
+    agrees_on_cpu::<cases::ContribCausalConvWindowOneCase>();
+    agrees_on_cpu::<cases::ContribCausalConvWindowLastCase>();
+}

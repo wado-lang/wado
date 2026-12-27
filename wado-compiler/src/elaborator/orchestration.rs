@@ -2590,6 +2590,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .collect();
             state.liveness = liveness::compute(
                 modules,
+                &entry_module_source,
                 &references,
                 &export_names,
                 &compiler_named_entities(&state.tysys),

@@ -1,7 +1,6 @@
 //! onnxruntime's operators over bytes that stand for reals: each dequantizes its
 //! operands, computes in f32, and quantizes the result.
 
-use { Attr } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { dequantized, quantized_like, scaled_product } from "./quantization.wado";
@@ -49,12 +48,11 @@ internal fn q_linear_softmax(decomposed: &mut Decomposed, body: &mut FunctionBod
     let x = dequantized(decomposed, body, 0)?;
     let rank = decomposed.extents_of(0)?.len();
     let axis = decomposed.axis_attr("axis", rank)?;
-    let last = [int_holder("axis", -1)] as List<Attr>;
-    let y = if decomposed.int_attr("opset")? < 13 && axis < rank - 1 {
-        let rows = body.node(_::Flatten, [x], [int_holder("axis", axis as i64)]);
-        body.shaped(&body.node(_::Softmax, [rows], last), [body.extents(&x, 0, null)]);
+    let y = if decomposed.int_attr("opset")? < 13 {
+        body.softmax_from(&x, axis, rank);
     } else {
-        body.moved(&body.node(_::Softmax, [body.moved(&x, rank, axis, rank - 1)], last), rank, rank - 1, axis);
+        let chances = body.softmax_from(&body.moved(&x, rank, axis, rank - 1), rank - 1, rank);
+        body.moved(&chances, rank, rank - 1, axis);
     };
     body.output(quantized_like(decomposed, body, &y, 3, 0)?, &decomposed.node);
     return Result::Ok(());

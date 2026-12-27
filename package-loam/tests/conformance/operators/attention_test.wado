@@ -73,3 +73,120 @@ test "onnxruntime's RotaryEmbedding reads its positions before its tables" {
     agrees_on_cpu::<cases::ContribRotaryRaggedCase>();
     agrees_on_cpu::<cases::ContribRotaryHalfCase>();
 }
+
+test "onnxruntime's Attention projects its queries, keys and values by one weight" {
+    agrees_on_cpu::<cases::ContribAttentionCase>();
+    agrees_on_cpu::<cases::ContribAttentionNoBiasCase>();
+    agrees_on_cpu::<cases::ContribAttentionScaleCase>();
+    agrees_on_cpu::<cases::ContribAttentionSizesCase>();
+}
+
+test "onnxruntime's Attention in a causal order" {
+    agrees_on_cpu::<cases::ContribAttentionCausalCase>();
+    agrees_on_cpu::<cases::ContribAttentionCausalFillCase>();
+}
+
+test "onnxruntime's Attention under a mask" {
+    agrees_on_cpu::<cases::ContribAttentionMaskCase>();
+    agrees_on_cpu::<cases::ContribAttentionMaskNoneCase>();
+    agrees_on_cpu::<cases::ContribAttentionMaskEachCase>();
+    agrees_on_cpu::<cases::ContribAttentionAddedCase>();
+}
+
+test "onnxruntime's Attention adds the fill of its mask" {
+    agrees_on_cpu::<cases::ContribAttentionMaskFillCase>();
+}
+
+test "onnxruntime's Attention fills once under a mask and a causal order" {
+    agrees_on_cpu::<cases::ContribAttentionMaskCausalFillCase>();
+}
+
+test "onnxruntime's Attention under the ends of its keys" {
+    agrees_on_cpu::<cases::ContribAttentionEndsCase>();
+    agrees_on_cpu::<cases::ContribAttentionRangeCase>();
+    agrees_on_cpu::<cases::ContribAttentionRangeFillCase>();
+}
+
+test "onnxruntime's Attention over a cache it extends" {
+    agrees_on_cpu::<cases::ContribAttentionPastCase>();
+    agrees_on_cpu::<cases::ContribAttentionPresentCase>();
+    agrees_on_cpu::<cases::ContribAttentionPastMaskCase>();
+}
+
+test "MultiHeadAttention over queries, keys and values apart" {
+    agrees_on_cpu::<cases::MultiHeadAttentionCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionBiasCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionScaleCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionCausalCase>();
+}
+
+test "onnxruntime's attentions read a scale of 0 as none" {
+    agrees_on_cpu::<cases::ContribAttentionScaleZeroCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionScaleZeroCase>();
+}
+
+test "MultiHeadAttention in order bars the keys past each query" {
+    agrees_on_cpu::<cases::MultiHeadAttentionCausalKeysCase>();
+}
+
+test "MultiHeadAttention over packed and split operands" {
+    agrees_on_cpu::<cases::MultiHeadAttentionPackedCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionPackedKeysCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionByHeadCase>();
+}
+
+test "MultiHeadAttention under a mask and a bias" {
+    agrees_on_cpu::<cases::MultiHeadAttentionEndsCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionMaskCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionMaskEachCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionAddedCase>();
+}
+
+test "MultiHeadAttention over a cache it extends" {
+    agrees_on_cpu::<cases::MultiHeadAttentionPastCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionPresentKeyCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionPresentValueCase>();
+}
+
+test "MultiHeadAttention gives its scores" {
+    agrees_on_cpu::<cases::MultiHeadAttentionScoresCase>();
+}
+
+test "MRotaryEmbedding turns each pair by one of three positions" {
+    agrees_on_cpu::<cases::MRotaryCase>();
+    agrees_on_cpu::<cases::MRotaryInterleavedCase>();
+    agrees_on_cpu::<cases::MRotaryInterleavedUnevenCase>();
+    agrees_on_cpu::<cases::MRotaryPairsCase>();
+    agrees_on_cpu::<cases::MRotaryPackedCase>();
+    agrees_on_cpu::<cases::MRotaryHalfCase>();
+}
+
+test "QAttention projects bytes" {
+    agrees_on_cpu::<cases::QAttentionCase>();
+    agrees_on_cpu::<cases::QAttentionColumnsCase>();
+    agrees_on_cpu::<cases::QAttentionPastCase>();
+    agrees_on_cpu::<cases::QAttentionPresentCase>();
+}
+
+test "DecoderMaskedSelfAttention is the Attention of one token" {
+    agrees_on_cpu::<cases::DecoderSelfCase>();
+    agrees_on_cpu::<cases::DecoderSelfPresentCase>();
+    agrees_on_cpu::<cases::DecoderSelfMaskedCase>();
+}
+
+test "DecoderMaskedMultiHeadAttention over a cache it extends" {
+    agrees_on_cpu::<cases::DecoderMultiHeadCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadPresentCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadMaskedCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadScoresCase>();
+}
+
+test "DecoderMaskedMultiHeadAttention over a cross attention and a packed query" {
+    agrees_on_cpu::<cases::DecoderMultiHeadCrossCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadPackedCase>();
+}
+
+test "GemmaRotaryEmbedding turns queries and keys in f16" {
+    agrees_on_cpu::<cases::GemmaRotaryQueriesCase>();
+    agrees_on_cpu::<cases::GemmaRotaryKeysCase>();
+}

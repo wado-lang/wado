@@ -78,7 +78,7 @@ type "functype//./opt_large_seq_literal_compile.wado/$cm_export__run" = fn();  /
 
 type "functype//./opt_large_seq_literal_compile.wado/$initialize_module" = fn();  // TypeId(19)
 
-type "functype//./opt_large_seq_literal_compile.wado/run$cold0$dae[$v_8]" = fn(i32);  // TypeId(20)
+type "functype//./opt_large_seq_literal_compile.wado/run$cold0$dae[$v_11]" = fn(i32);  // TypeId(20)
 
 type "functype//./opt_large_seq_literal_compile.wado/run$cold1" = fn(i32);  // TypeId(21)
 
@@ -235,12 +235,11 @@ fn "./opt_large_seq_literal_compile.wado/$template_segment$./opt_large_seq_liter
 }
 
 fn "./opt_large_seq_literal_compile.wado/$cm_export__run"() {
+    let $index_2: i32;
     let s: i32;
-    let $sroa_$iter_0_index_35: i32;
-    let $sroa_ref_val_value_30: i32;
-    let end: i32;
-    let $sroa_$iter_0_repr_34: ref Array<i32>;
-    let self_15: ref "core:prelude/list.wado//List<i32>";
+    let $licm_used_35: i32;
+    let $licm_repr_36: ref Array<i32>;
+    let $walked_1: ref "core:prelude/list.wado//List<i32>";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./opt_large_seq_literal_compile.wado::$modules_initialized);
         cold_path;
@@ -252,33 +251,23 @@ fn "./opt_large_seq_literal_compile.wado/$cm_export__run"() {
         "./opt_large_seq_literal_compile.wado/$initialize_modules$cold0"();
     };
     s = 0;
-    end = local.tee self_15(global:./opt_large_seq_literal_compile.wado::G).used;
-    $sroa_$iter_0_repr_34 = self_15.repr;
-    $sroa_$iter_0_index_35 = 0;
+    $walked_1 = global:./opt_large_seq_literal_compile.wado::G;
+    $index_2 = 0;
+    $licm_used_35 = $walked_1.used;
+    $licm_repr_36 = $walked_1.repr;
     b8: block {
         l9: loop {
-            break_if b8 (builtin::i64_extend_i32_s($sroa_$iter_0_index_35) + 3_i64) >= builtin::i64_extend_i32_s(end);
-            $sroa_ref_val_value_30 = builtin::array_get_value<i32>($sroa_$iter_0_repr_34, $sroa_$iter_0_index_35);
-            $sroa_$iter_0_index_35 = $sroa_$iter_0_index_35 + 1;
-            s = s + $sroa_ref_val_value_30;
-            $sroa_ref_val_value_30 = builtin::array_get_value<i32>($sroa_$iter_0_repr_34, $sroa_$iter_0_index_35);
-            $sroa_$iter_0_index_35 = $sroa_$iter_0_index_35 + 1;
-            s = s + $sroa_ref_val_value_30;
-            $sroa_ref_val_value_30 = builtin::array_get_value<i32>($sroa_$iter_0_repr_34, $sroa_$iter_0_index_35);
-            $sroa_$iter_0_index_35 = $sroa_$iter_0_index_35 + 1;
-            s = s + $sroa_ref_val_value_30;
-            $sroa_ref_val_value_30 = builtin::array_get_value<i32>($sroa_$iter_0_repr_34, $sroa_$iter_0_index_35);
-            $sroa_$iter_0_index_35 = $sroa_$iter_0_index_35 + 1;
-            s = s + $sroa_ref_val_value_30;
+            break_if b8 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_35);
+            s = (((s + builtin::array_get_value<i32>($licm_repr_36, $index_2)) + builtin::array_get_value<i32>($licm_repr_36, local.tee $index_2($index_2 + 1))) + builtin::array_get_value<i32>($licm_repr_36, local.tee $index_2($index_2 + 1))) + builtin::array_get_value<i32>($licm_repr_36, local.tee $index_2($index_2 + 1));
+            $index_2 = $index_2 + 1;
             continue l9;
         };
     };
     b10: block {
         l11: loop {
-            break_if b10 $sroa_$iter_0_index_35 >= end;
-            $sroa_ref_val_value_30 = builtin::array_get_value<i32>($sroa_$iter_0_repr_34, $sroa_$iter_0_index_35);
-            $sroa_$iter_0_index_35 = $sroa_$iter_0_index_35 + 1;
-            s = s + $sroa_ref_val_value_30;
+            break_if b10 $index_2 >= $licm_used_35;
+            s = s + builtin::array_get_value<i32>($licm_repr_36, $index_2);
+            $index_2 = $index_2 + 1;
             continue l11;
         };
     };
@@ -292,15 +281,15 @@ fn "./opt_large_seq_literal_compile.wado/$cm_export__run"() {
         "./opt_large_seq_literal_compile.wado/run$cold1"(s);
         unreachable;
     }
-    self_15 = global:./opt_large_seq_literal_compile.wado::G;
+    $walked_1 = global:./opt_large_seq_literal_compile.wado::G;
     if @unlikely(3999 >= local.tee s(global:./opt_large_seq_literal_compile.wado::G.used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(3999, s, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_large_seq_literal_compile.wado:17"), used: 39 });
         unreachable;
     }
-    if @unlikely(local.tee s(builtin::array_get_value<i32>(self_15.repr, 3999)) != 234) {
+    if @unlikely(local.tee s(builtin::array_get_value<i32>($walked_1.repr, 3999)) != 234) {
         cold_path;
-        "./opt_large_seq_literal_compile.wado/run$cold0$dae[$v_8]"(s);
+        "./opt_large_seq_literal_compile.wado/run$cold0$dae[$v_11]"(s);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -313,20 +302,20 @@ fn "./opt_large_seq_literal_compile.wado/$initialize_module"() {
     global:./opt_large_seq_literal_compile.wado::G = struct.new "core:prelude/list.wado//List<i32>" { repr: $mv_repr_1, used: $mv_used_2 };
 }
 
-fn "./opt_large_seq_literal_compile.wado/run$cold0$dae[$v_8]"($v_9) {
+fn "./opt_large_seq_literal_compile.wado/run$cold0$dae[$v_11]"($v_12) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./opt_large_seq_literal_compile.wado:17
 condition: G[4000 - 1] == 234
 4000 - 1: "), used: 107 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_large_seq_literal_compile.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./opt_large_seq_literal_compile.wado//$tmpl$ebaa20f4a908b504" { h0: 3999, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-G[4000 - 1]: "), used: 14 }), "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_large_seq_literal_compile.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./opt_large_seq_literal_compile.wado//$tmpl$ebaa20f4a908b504" { h0: $v_9, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+G[4000 - 1]: "), used: 14 }), "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_large_seq_literal_compile.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./opt_large_seq_literal_compile.wado//$tmpl$ebaa20f4a908b504" { h0: $v_12, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
-fn "./opt_large_seq_literal_compile.wado/run$cold1"($v_5) {
+fn "./opt_large_seq_literal_compile.wado/run$cold1"($v_8) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./opt_large_seq_literal_compile.wado:16
 condition: G.len() == 4000
-G.len(): "), used: 103 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_large_seq_literal_compile.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./opt_large_seq_literal_compile.wado//$tmpl$ebaa20f4a908b504" { h0: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+G.len(): "), used: 103 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_large_seq_literal_compile.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./opt_large_seq_literal_compile.wado//$tmpl$ebaa20f4a908b504" { h0: $v_8, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 

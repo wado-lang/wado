@@ -4,8 +4,8 @@
 use loam_oracle::model::{Attr, node};
 
 use super::{
-    Elements, Named, Oracle, Spec, Values, float, floats, i, int64, ints, named, one, only_operand,
-    operand, over_halves, s,
+    Elements, Named, Oracle, Spec, Values, count, float, floats, i, int64, ints, named, one,
+    only_operand, operand, over_halves, s,
 };
 
 /// A pool by 2 over 5 by 5 with `auto_pad = VALID` and `ceil_mode`: its extents are
@@ -75,6 +75,136 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     deformed(add);
     images(add);
     causal(add);
+    contrib_causal(add);
+}
+
+/// onnxruntime's `CausalConvWithState` of 2 batches of 4 channels, each by its
+/// own kernel of 3, whose output `Y` is the one `outputs` calls it.
+fn convolved(
+    x: &[i64],
+    past: Option<&[i64]>,
+    outputs: &[&str],
+    attrs: &[(&'static str, Attr)],
+) -> Spec {
+    let mut inputs = vec![
+        ("A", float(x)),
+        ("W", float(&[4, 1, 3])),
+        ("B", float(&[4])),
+    ];
+    let mut names = vec!["A", "W", "B"];
+    if let Some(dims) = past {
+        inputs.push(("P", float(dims)));
+        names.push("P");
+    }
+    let convolution = node("com.microsoft.CausalConvWithState", &names, outputs, attrs);
+    Spec::new(&inputs, vec![convolution]).microsoft()
+}
+
+/// `convolved` with a window of states of 2 samples, which onnxruntime's CPU
+/// does not keep: the convolution by the last of them, and the samples before
+/// each position.
+fn windowed(x: &[i64], past: &[i64], outputs: &[&str], layout: &[(&'static str, Attr)]) -> Spec {
+    let held = past[0];
+    let axis = if layout.is_empty() { 2 } else { 1 };
+    let mut inits = vec![("N".to_string(), int64(&[], &[held - 1]))];
+    let mut nodes = vec![node("Gather", &["P", "N"], &["Q"], &[])];
+    if outputs[0] == "Y" {
+        let names = ["A", "W", "B", "Q"];
+        nodes.push(node(
+            "com.microsoft.CausalConvWithState",
+            &names,
+            outputs,
+            layout,
+        ));
+    } else {
+        nodes.push(node(
+            "Concat",
+            &["Q", "A"],
+            &["J"],
+            &[("axis", i(axis as i64))],
+        ));
+        inits.push(("X".into(), int64(&[1], &[axis as i64])));
+        inits.push(("U".into(), int64(&[1], &[0])));
+        let mut slots = Vec::new();
+        for slot in 0..held {
+            let [from, to, slice, whole] = ["F", "T", "S", "K"].map(|n| format!("{n}{slot}"));
+            let start = x[axis] - (held - 1 - slot);
+            if start > 0 {
+                inits.push((from.clone(), int64(&[1], &[start])));
+                inits.push((to.clone(), int64(&[1], &[start + 2])));
+                nodes.push(node("Slice", &["J", &from, &to, "X"], &[&slice], &[]));
+            } else {
+                let zeros = vec![0.0; count(&past[1..])];
+                inits.push((slice.clone(), floats(&past[1..], &zeros)));
+            }
+            nodes.push(node("Unsqueeze", &[&slice, "U"], &[&whole], &[]));
+            slots.push(whole);
+        }
+        let slots: Vec<&str> = slots.iter().map(String::as_str).collect();
+        nodes.push(node("Concat", &slots, &["Y"], &[("axis", i(0))]));
+    }
+    let attrs = [layout, &[("state_window", i(held))]].concat();
+    let mut spec = convolved(x, Some(past), outputs, &attrs);
+    spec.oracle = Some(Oracle {
+        inits: Some(inits),
+        nodes: Some(nodes),
+        ..Oracle::default()
+    });
+    spec
+}
+
+fn contrib_causal(add: &mut impl FnMut(&str, Spec)) {
+    let last = ("channels_last", i(1));
+    let twice = ("dilation", i(2));
+    let [output, state] = [["Y", "S"], ["Z", "Y"]];
+    let first: &[i64] = &[2, 4, 5];
+    add(
+        "ContribCausalConv",
+        convolved(first, None, &output, &[("activation", s("silu"))]),
+    );
+    add(
+        "ContribCausalConvPast",
+        convolved(
+            first,
+            Some(&[2, 4, 4]),
+            &output,
+            std::slice::from_ref(&twice),
+        ),
+    );
+    let rows: &[i64] = &[2, 5, 2, 2];
+    for (name, outputs) in [("", &output), ("State", &state)] {
+        add(
+            &format!("ContribCausalConvLast{name}"),
+            convolved(
+                rows,
+                Some(&[2, 2, 2, 2]),
+                outputs,
+                std::slice::from_ref(&last),
+            ),
+        );
+    }
+    let slots: &[i64] = &[3, 2, 4, 2];
+    add(
+        "ContribCausalConvWindow",
+        windowed(first, slots, &output, &[]),
+    );
+    add(
+        "ContribCausalConvWindowStates",
+        windowed(first, slots, &state, &[]),
+    );
+    // Fewer positions than states.
+    add(
+        "ContribCausalConvWindowShort",
+        windowed(&[2, 4, 2], slots, &state, &[]),
+    );
+    add(
+        "ContribCausalConvWindowOne",
+        windowed(&[2, 4, 1], slots, &state, &[]),
+    );
+    add(
+        "ContribCausalConvWindowLast",
+        windowed(rows, &[2, 2, 2, 2, 2], &state, &[last]),
+    );
 }
 
 /// `op` over an input of `dims`.

@@ -7,14 +7,22 @@ use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
-use { attention, contrib_rotary_embedding, rotary_embedding } from "./function/attention.wado";
+use { attention } from "./function/attention.wado";
+use {
+    decoder_attention,
+    multi_head_attention,
+    projected_attention,
+    quantized_attention,
+} from "./function/contrib_attention.wado";
 use {
     activation,
     bit_shift,
     bitwise_not,
     clip,
     dropout,
+    echoed,
     gelu,
+    is_all_finite,
     is_inf,
     is_nan,
     modulo,
@@ -25,9 +33,20 @@ use {
 } from "./function/elementwise.wado";
 use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
 use {
+    bias_add,
+    bias_softmax,
+    bias_split_gelu,
+    contrib_swiglu,
+    fused_dropout,
+    gemm_fast_gelu,
+    router_gate_up_proj,
+} from "./function/fused_activation.wado";
+use {
+    attention_residual,
     branchwise_rms_norm,
     engram_gate,
     gated_add,
+    gated_relative_position_bias,
     gated_rms_norm,
     hyper_connection_post_mix,
     hyper_connection_pre_mix,
@@ -42,15 +61,18 @@ use {
     scatter_elements,
     scatter_nd,
     tensor_scatter,
+    torch_embedding,
 } from "./function/indexing.wado";
 use {
     conv_integer,
     dynamic_quantize_mat_mul,
     mat_mul_integer,
     mat_mul_integer_to_float,
+    mul_integer,
     q_gemm,
     q_linear_conv,
     q_linear_mat_mul,
+    reduce_sum_integer,
 } from "./function/integer_product.wado";
 use {
     center_crop_pad,
@@ -68,8 +90,10 @@ use {
     unfold_tensor,
 } from "./function/layout.wado";
 use { likelihood_loss } from "./function/loss.wado";
+use { gated_low_rank_update, hyper_connection_low_rank_mix } from "./function/low_rank.wado";
 use {
     batch_normalization,
+    contrib_group_norm,
     embed_layer_normalization,
     group_normalization,
     instance_normalization,
@@ -103,11 +127,19 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
+use {
+    contrib_rotary_embedding,
+    gemma_rotary_embedding,
+    multimodal_rotary_embedding,
+    rms_norm_rotary,
+    rotary_embedding,
+} from "./function/rotary.wado";
 use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
 use {
     average_pool,
     causal_conv_with_state,
     col2im,
+    contrib_causal_conv_with_state,
     conv_transpose,
     conv_transpose_with_dynamic_pads,
     deform_conv,
@@ -362,6 +394,54 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftHyperConnectionPreMix, needed: 2, stretched: [], write: hyper_connection_pre_mix },
     Function { op: _::ComMicrosoftHyperConnectionPostMix, needed: 3, stretched: [], write: hyper_connection_post_mix },
     Function { op: _::ComMicrosoftRotaryEmbedding, needed: 4, stretched: [], write: contrib_rotary_embedding },
+    Function { op: _::ComMicrosoftMRotaryEmbedding, needed: 4, stretched: [], write: multimodal_rotary_embedding },
+    Function {
+        op: _::ComMicrosoftCausalConvWithState,
+        needed: 2,
+        stretched: [],
+        write: contrib_causal_conv_with_state,
+    },
+    Function { op: _::ComMicrosoftAttention, needed: 2, stretched: [], write: projected_attention },
+    Function { op: _::ComMicrosoftDecoderMaskedSelfAttention, needed: 3, stretched: [], write: projected_attention },
+    Function { op: _::ComMicrosoftQAttention, needed: 5, stretched: [], write: quantized_attention },
+    Function { op: _::ComMicrosoftMultiHeadAttention, needed: 1, stretched: [], write: multi_head_attention },
+    Function { op: _::ComMicrosoftDecoderMaskedMultiHeadAttention, needed: 1, stretched: [], write: decoder_attention },
+    // Its second operand is optional, and a source follows it.
+    Function { op: _::ComMicrosoftAttentionResidual, needed: 1, stretched: [], write: attention_residual },
+    Function { op: _::ComMicrosoftGatedLowRankUpdate, needed: 4, stretched: [], write: gated_low_rank_update },
+    Function {
+        op: _::ComMicrosoftHyperConnectionLowRankMix,
+        needed: 5,
+        stretched: [],
+        write: hyper_connection_low_rank_mix,
+    },
+    Function { op: _::ComMicrosoftRMSNormRotary, needed: 5, stretched: [], write: rms_norm_rotary },
+    Function { op: _::ComMicrosoftNhwcConv, needed: 2, stretched: [], write: fused_conv },
+    Function { op: _::ComMicrosoftNhwcFusedConv, needed: 2, stretched: [], write: fused_conv },
+    // Its second operand is optional, and `B` follows it.
+    Function { op: _::ComMicrosoftMulInteger, needed: 1, stretched: [], write: mul_integer },
+    Function { op: _::ComMicrosoftReduceSumInteger, needed: 1, stretched: [], write: reduce_sum_integer },
+    Function { op: _::ComMicrosoftTorchEmbedding, needed: 2, stretched: [], write: torch_embedding },
+    Function { op: _::ComMicrosoftIsAllFinite, needed: 1, stretched: [], write: is_all_finite },
+    Function { op: _::ComMicrosoftSampleOp, needed: 1, stretched: [], write: echoed },
+    Function { op: _::ComMicrosoftBiasAdd, needed: 3, stretched: [], write: bias_add },
+    Function { op: _::ComMicrosoftBiasDropout, needed: 2, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBitmaskBiasDropout, needed: 2, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBitmaskDropout, needed: 1, stretched: [], write: fused_dropout },
+    Function { op: _::ComMicrosoftBiasSoftmax, needed: 2, stretched: [], write: bias_softmax },
+    Function { op: _::ComMicrosoftBiasSplitGelu, needed: 2, stretched: [], write: bias_split_gelu },
+    Function { op: _::ComMicrosoftGemmFastGelu, needed: 2, stretched: [], write: gemm_fast_gelu },
+    Function { op: _::ComMicrosoftSwiGLU, needed: 1, stretched: [], write: contrib_swiglu },
+    Function { op: _::ComMicrosoftRouterGateUpProj, needed: 2, stretched: [], write: router_gate_up_proj },
+    Function { op: _::ComMicrosoftGroupNorm, needed: 3, stretched: [], write: contrib_group_norm },
+    Function { op: _::ComMicrosoftSkipGroupNorm, needed: 4, stretched: [], write: contrib_group_norm },
+    Function { op: _::ComMicrosoftGemmaRotaryEmbedding, needed: 5, stretched: [], write: gemma_rotary_embedding },
+    Function {
+        op: _::ComMicrosoftGatedRelativePositionBias,
+        needed: 6,
+        stretched: [],
+        write: gated_relative_position_bias,
+    },
     Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: expand_dims },
     Function { op: _::ComMicrosoftRange, needed: 2, stretched: [], write: number_range },
     Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: unfold_tensor },

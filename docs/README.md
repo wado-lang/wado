@@ -246,6 +246,7 @@
 - [Cooperative Threads](./wep-2026-12-25-cooperative-threads.md)
 - [Termination Requests](./wep-2026-12-25-termination.md)
 - [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md)
+- [`#[must_use]` Types](./wep-2026-12-26-must-use-types.md)
 
 ## Standard Library
 

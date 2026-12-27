@@ -103,8 +103,8 @@ beside the roadmap and holds no item up.
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
      the mean and the inverse deviation training reads.
-   - `FusedConv`, `FusedGemm` and `FusedMatMulActivation`, only through `Relu`,
-     `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
+   - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
+     through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `MatMulIntegerToFloat`, without a scale for each column of its first
      operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
@@ -112,11 +112,35 @@ beside the roadmap and holds no item up.
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
    - `Inverse`, only of matrices whose extent the build knows and is at most 64.
+   - `Attention` and `MultiHeadAttention`, without a buffer the past and the
+     present share, or a mask of `(3 * batch_size + 2)` or of rank 4;
+     `Attention` without `do_rotary`, and `MultiHeadAttention` without a bias
+     beside operands split by heads already. `QAttention`,
+     `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
+     are such attentions, lack the same.
+   - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
+   - `CausalConvWithState`, only over one axis: without the attributes of its
+     extended path, or more than one state in its window over a sequence whose
+     length only the run knows.
+   - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
+     inference, and the last two without their mask, which packs its bits.
+   - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
+     no tensor of Loam holds. `MatMulInteger16` reads int16, which none holds
+     either, and is not lowered.
+   - `RMSNormRotary`, without a base position for more than one batch that
+     `flatten_batch` makes one sequence: the documentation does not say how it
+     counts on.
+
+   `NhwcConv` reads its channels last, by its name. Its documentation is
+   `Conv`'s, which has them second, and no oracle here runs it.
+
+   The documentation leaves open which bucket of `RelativePositionBias` a
+   distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex
+   number. onnxruntime computes the three on CUDA alone, where the oracle does
+   not run.
 
    Finished when the operator tests hold every operator of onnxruntime's
-   `docs/ContribOperators.md` to onnxruntime in each form it documents. The
-   first are the ones onnxruntime's transformer optimizer and its generative
-   models' builder write: `Attention` and `MultiHeadAttention`.
+   `docs/ContribOperators.md` to onnxruntime in each form it documents.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the

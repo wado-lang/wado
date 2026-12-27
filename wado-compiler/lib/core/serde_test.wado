@@ -238,7 +238,7 @@ impl Serializer for MockSerializer {
 fn mock_serialize<T: Serialize>(value: &T) -> String {
     let mut writer = MockWriter { buf: "" };
     let mut ser = MockSerializer { w: &mut writer };
-    value.serialize::<MockSerializer>(&mut ser);
+    value.serialize::<MockSerializer>(&mut ser).unwrap();
     return writer.buf;
 }
 

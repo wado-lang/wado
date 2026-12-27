@@ -232,7 +232,7 @@ impl TypeSystem {
 
     /// How the call `expr` lends its result, where it calls a projection.
     /// `methods` and `statics` answer the declaration a dispatch recorded.
-    pub(super) fn call_lends(
+    pub(crate) fn call_lends(
         &self,
         expr: &Expr,
         methods: impl FnOnce(AstId) -> Option<DefId>,

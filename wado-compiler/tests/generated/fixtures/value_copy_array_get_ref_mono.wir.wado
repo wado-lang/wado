@@ -221,44 +221,43 @@ global global:./value_copy_array_get_ref_mono.wado::$const_obj_0: ref "Array<./v
 global global:./value_copy_array_get_ref_mono.wado::$const_obj_1: ref "Array<./value_copy_array_get_ref_mono.wado/Cell>" = array.new_fixed<ref "./value_copy_array_get_ref_mono.wado//Cell">(struct.new "./value_copy_array_get_ref_mono.wado//Cell" { v: 10 }, struct.new "./value_copy_array_get_ref_mono.wado//Cell" { v: 20 });
 
 fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies"() {
-    let $sroa_collected_used_106: i32;
-    let $sroa_$iter_0_index_108: i32;
-    let $sroa_collected_repr_105: ref "Array<./value_copy_array_get_ref_mono.wado/Cell>";
-    let ref_val: ref "./value_copy_array_get_ref_mono.wado//Cell";
+    let $sroa_collected_used_109: i32;
+    let $index_2: i32;
+    let $sroa_collected_repr_108: ref "Array<./value_copy_array_get_ref_mono.wado/Cell>";
+    let value_60: ref "./value_copy_array_get_ref_mono.wado//Cell";
     let $sroa_write_back_110: ref "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>";
-    $sroa_collected_repr_105 = array.new_fixed<ref "./value_copy_array_get_ref_mono.wado//Cell">();
-    $sroa_collected_used_106 = 0;
-    $sroa_$iter_0_index_108 = 0;
+    $sroa_collected_repr_108 = array.new_fixed<ref "./value_copy_array_get_ref_mono.wado//Cell">();
+    $sroa_collected_used_109 = 0;
+    $index_2 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_108 >= 2;
-            ref_val = builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_0, $sroa_$iter_0_index_108);
-            $sroa_$iter_0_index_108 = $sroa_$iter_0_index_108 + 1;
-            ref_val = struct.new "./value_copy_array_get_ref_mono.wado//Cell" { v: ref_val.v };
-            if @unlikely($sroa_collected_used_106 >= builtin::array_len($sroa_collected_repr_105)) {
+            break_if b0 $index_2 >= 2;
+            value_60 = struct.new "./value_copy_array_get_ref_mono.wado//Cell" { v: builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_0, $index_2).v };
+            if @unlikely($sroa_collected_used_109 >= builtin::array_len($sroa_collected_repr_108)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>::grow"(local.tee $sroa_write_back_110(struct.new "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>" { repr: $sroa_collected_repr_105, used: $sroa_collected_used_106 }));
-                $sroa_collected_repr_105 = $sroa_write_back_110.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>::grow"(local.tee $sroa_write_back_110(struct.new "core:prelude/list.wado//List<./value_copy_array_get_ref_mono.wado/Cell>" { repr: $sroa_collected_repr_108, used: $sroa_collected_used_109 }));
+                $sroa_collected_repr_108 = $sroa_write_back_110.repr;
             }
-            builtin::array_set<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, $sroa_collected_used_106, ref_val);
-            $sroa_collected_used_106 = $sroa_collected_used_106 + 1;
+            builtin::array_set<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_108, $sroa_collected_used_109, value_60);
+            $sroa_collected_used_109 = $sroa_collected_used_109 + 1;
+            $index_2 = $index_2 + 1;
             continue l1;
         };
     };
-    if @unlikely(1 >= $sroa_collected_used_106) {
+    if @unlikely(1 >= $sroa_collected_used_109) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_collected_used_106, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./value_copy_array_get_ref_mono.wado:21"), used: 39 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<./value_copy_array_get_ref_mono.wado/Cell>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, $sroa_collected_used_109, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./value_copy_array_get_ref_mono.wado:21"), used: 39 });
         unreachable;
-    }; builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, 0).v = 88;
-    builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, 1).v = 99;
-    if @unlikely(local.tee $sroa_collected_used_106(builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, 0).v) != 88) {
+    }; builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_108, 0).v = 88;
+    builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_108, 1).v = 99;
+    if @unlikely(local.tee $sroa_collected_used_109(builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_108, 0).v) != 88) {
         cold_path;
-        "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold1"($sroa_collected_used_106);
+        "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold1"($sroa_collected_used_109);
         unreachable;
     }
-    if @unlikely(local.tee $sroa_collected_used_106(builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_105, 1).v) != 99) {
+    if @unlikely(local.tee $sroa_collected_used_109(builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">($sroa_collected_repr_108, 1).v) != 99) {
         cold_path;
-        "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold0"($sroa_collected_used_106);
+        "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold0"($sroa_collected_used_109);
         unreachable;
     }
 }
@@ -309,16 +308,14 @@ fn "./value_copy_array_get_ref_mono.wado/$cm_export__$test_2_deref_of_array_get_
 
 fn "./value_copy_array_get_ref_mono.wado/$cm_export__$test_3_for_of_by_ref_read_only_sums_without_aliasing"() {
     let total: i32;
-    let $sroa_$iter_0_index_46: i32;
-    let ref_val: ref "./value_copy_array_get_ref_mono.wado//Cell";
+    let $index_2: i32;
     total = 0;
-    $sroa_$iter_0_index_46 = 0;
+    $index_2 = 0;
     b12: block {
         l13: loop {
-            break_if b12 $sroa_$iter_0_index_46 >= 2;
-            ref_val = builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_1, $sroa_$iter_0_index_46);
-            $sroa_$iter_0_index_46 = $sroa_$iter_0_index_46 + 1;
-            total = total + ref_val.v;
+            break_if b12 $index_2 >= 2;
+            total = total + builtin::array_get_value<ref "./value_copy_array_get_ref_mono.wado//Cell">(global:./value_copy_array_get_ref_mono.wado::$const_obj_1, $index_2).v;
+            $index_2 = $index_2 + 1;
             continue l13;
         };
     };
@@ -330,19 +327,19 @@ fn "./value_copy_array_get_ref_mono.wado/$cm_export__$test_3_for_of_by_ref_read_
     "wasi/task-return"(0);
 }
 
-fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold0"($v_10) {
+fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold0"($v_13) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_for_of_by_ref_deref_collects_independent_copies at ./value_copy_array_get_ref_mono.wado:26
 condition: collected[1].v == 99
-collected[1].v: "), used: 167 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./value_copy_array_get_ref_mono.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./value_copy_array_get_ref_mono.wado//$tmpl$ebaa20f4a908b504" { h0: $v_10, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+collected[1].v: "), used: 167 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./value_copy_array_get_ref_mono.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./value_copy_array_get_ref_mono.wado//$tmpl$ebaa20f4a908b504" { h0: $v_13, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
-fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold1"($v_7) {
+fn "./value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies$cold1"($v_10) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_for_of_by_ref_deref_collects_independent_copies at ./value_copy_array_get_ref_mono.wado:25
 condition: collected[0].v == 88
-collected[0].v: "), used: 167 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./value_copy_array_get_ref_mono.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./value_copy_array_get_ref_mono.wado//$tmpl$ebaa20f4a908b504" { h0: $v_7, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+collected[0].v: "), used: 167 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./value_copy_array_get_ref_mono.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "./value_copy_array_get_ref_mono.wado//$tmpl$ebaa20f4a908b504" { h0: $v_10, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 

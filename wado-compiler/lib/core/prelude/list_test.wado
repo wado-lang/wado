@@ -663,7 +663,7 @@ test "to_array copies the live prefix into a right-sized Array" {
     assert a[2] == 30;
 }
 
-test "the three iterators are named for what they yield" {
+test "the two iterators are named for what they yield" {
     let xs: List<i32> = [1, 2, 3];
 
     let mut vals = xs.iter_value();
@@ -678,19 +678,12 @@ test "the three iterators are named for what they yield" {
     assert rest.iter_value().sum() matches { Some(v) && v == 5 };
 }
 
-test "iter_ref_mut writes through to in-place elements" {
+test "a loop over `&mut xs` writes each element in place" {
     let mut names: List<String> = ["a", "b"];
-    for let n of names.iter_ref_mut() {
-        n.push_str("!");
-    }
-    assert names[0] == "a!";
-    assert names[1] == "b!";
-
     for let n of &mut names {
         n.push_str("?");
     }
-    assert names[0] == "a!?";
-    assert names[1] == "b!?";
+    assert names == ["a?", "b?"];
 }
 
 test "a Slice compares and renders by its elements" {
