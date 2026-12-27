@@ -752,9 +752,9 @@ impl ConstFoldVisitor<'_> {
             StmtKind::Loop { .. } | StmtKind::LabeledBlock { .. } | StmtKind::If { .. }
         );
         if !is_control {
+            self.interpreter.enter_store(NodeRef::Stmt(s));
             // Bottom-up: walk children first so the RHS of `let x = …`
             // is already folded by the time we record `x` in env.
-            self.interpreter.enter_store(NodeRef::Stmt(s));
             let changed = self.walk_children(engine, NodeRef::Stmt(s));
             self.update_env_from_stmt(engine.body, s);
             return changed;

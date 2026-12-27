@@ -72,7 +72,9 @@ Payload decides what the dead region does to the live program:
   `&mut` where the binding is assignable, `&` elsewhere, a method's receiver
   included. It attacks the boxing rewrite, `field_scalarize`, `sroa` and escape
   analysis. Taking a reference moves nothing, so it also reaches the resources
-  the read payload is refused at.
+  the read payload is refused at. It leaves out the names an
+  [element exchange](./spec-standard-traits.md#element-exchange) reads, since a
+  reference or a capture of one selects the desugaring instead: another program.
 - Statements harvested from elsewhere in the same function reach the rest, at
   the cost of a free-variable analysis to keep them type-correct.
 

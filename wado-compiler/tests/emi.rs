@@ -566,7 +566,7 @@ impl Excluded {
 // ---------------------------------------------------------------------------
 
 /// A position a guard may be inserted at, and what stands there.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Site {
     offset: usize,
     kind: &'static str,
@@ -3303,9 +3303,7 @@ fn reduction_keeps_only_the_sites_that_matter() {
         .map(|offset| Site {
             offset,
             kind: "let",
-            mutables: Vec::new(),
-            readables: Vec::new(),
-            receiver: false,
+            ..Site::default()
         })
         .collect();
     let culprits = [3, 11];
@@ -3342,9 +3340,7 @@ fn narrowing_names_the_guards_that_carry_a_finding() {
         .map(|offset| Site {
             offset,
             kind: "let",
-            mutables: Vec::new(),
-            readables: Vec::new(),
-            receiver: false,
+            ..Site::default()
         })
         .collect();
 
