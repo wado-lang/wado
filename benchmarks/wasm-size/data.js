@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798359635335,
+  "lastUpdate": 1798361954725,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102973,6 +102973,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0d938ba165c44ee94e22e093dd493427b99730bc"
         },
         "date": 1798359634035,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a48938efa07f3b00a8fd5a89061437aa3a4e28dd",
+          "message": "Merge pull request #3307 from wado-lang/loam-packed-weights\n\nfeat(loam): build models that keep their weights packed, as GGUF blocks are",
+          "timestamp": "2026-12-27T17:40:27+09:00",
+          "tree_id": "a2851bcc7ebd1a38af18b78ad3582c5ea42e00ab",
+          "url": "https://github.com/wado-lang/wado/commit/a48938efa07f3b00a8fd5a89061437aa3a4e28dd"
+        },
+        "date": 1798361954196,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
