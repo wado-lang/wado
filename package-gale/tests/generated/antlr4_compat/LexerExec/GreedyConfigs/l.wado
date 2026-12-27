@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,16 +600,15 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
-        for let mut i = 0; i < cst.row_count(); i += 1 {
-            match cst.tag[i] {
+        for let mut i = 0; i < self.cst.row_count(); i += 1 {
+            match self.cst.tag[i] {
                 _::Open => {
-                    let span = cst.span(i);
-                    open(cst.kind(i), span.start, span.end);
+                    let span = self.cst.span(i);
+                    open(self.cst.kind(i), span.start, span.end);
                 },
                 _::Close => close(),
                 _::Tok => {
-                    let t = cst.token_index(i);
+                    let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
                     token(t, self.tokens.kind_at(t), span.start, span.end);
                 },
@@ -1068,7 +1067,7 @@ impl Lexer {
 }
 
 fn apply_I_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     let sel_saved_0 = pos;
     let mut sel_alt_0 = -1;
@@ -1098,10 +1097,10 @@ fn apply_I_actions(lx: &mut Lexer, start: i32, end: i32) {
         if pos >= src.len() || vouched src.byte_at(pos) != b'b' { return; }
         pos += 1;
     }
-    lx.emit(`${span_text(src, start, pos)}\n`);
+    lx.emit(`${span_text(&src, start, pos)}\n`);
 }
 
-fn try_I(src: &StrSlice, start: i32) -> i32 {
+fn try_I(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     let alts_saved_0 = pos;
     let mut alts_best_0 = -1;
@@ -1124,7 +1123,7 @@ fn try_I(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'\x0a' | b' ' }) { return -1; }
@@ -1132,7 +1131,7 @@ fn try_WS(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_J(src: &StrSlice, start: i32) -> i32 {
+fn try_J(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     pos = src.ceil_char_boundary(pos + 1);
@@ -1156,17 +1155,17 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let mut best_channel: i32 = 0;
         match first_char {
             '\n' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; best_more = false; best_channel = 0; best_act = -1; }
             },
             'a' => {
-                end = try_I(&lexer.src, start);
+                end = try_I(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::I; best_more = false; best_channel = 0; best_act = 0; }
             },
             _ => {},
         }
         if best_end <= start {
-            end = try_J(&lexer.src, start);
+            end = try_J(lexer.src, start);
             if end > best_end { best_end = end; best_kind = TokenKind::J; best_more = false; best_channel = 0; best_act = -1; }
         }
         if best_end <= start {

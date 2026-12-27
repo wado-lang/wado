@@ -487,30 +487,20 @@ fn resolve_imports(project: &mut NirPackage, graph: &AnalysisGraph, reachable: &
     project.use_nested_dependency_imports();
 }
 
-/// Filter string literals to those owned by surviving functions.
-///
-/// Called by `run_dce` once function DCE has stripped dead functions from
-/// `project.functions`. The set of surviving `(module_source, name)` keys is
-/// derived directly from `project.functions`, so this pass no longer needs
-/// the reachable-`FunctionId` set and rebuilds no `FunctionId`s itself.
+/// Filter string literals to those owned by surviving functions, in the order
+/// `project.functions` holds those: `function_strings` moves its entries on a
+/// rename, so its own order would vary with functions that did not survive.
 pub fn filter_string_literals(project: &mut NirPackage) {
-    let surviving: IndexSet<(ModuleSource, String)> = project
-        .functions
-        .iter()
-        .filter_map(|f| {
-            let func = f.borrow();
-            // Dead functions linger in `functions` (Phase 4 marks, never removes);
-            // their string literals must not be kept alive.
-            if func.is_dead {
-                return None;
-            }
-            Some((func.module_source.clone(), func.name.clone()))
-        })
-        .collect();
-
     let mut reachable_strings: IndexSet<String> = IndexSet::default();
-    for ((module_source, func_name), strings) in &project.function_strings {
-        if surviving.contains(&(module_source.clone(), func_name.clone())) {
+    for f in &project.functions {
+        let func = f.borrow();
+        // Dead functions linger in `functions` (Phase 4 marks, never removes);
+        // their string literals must not be kept alive.
+        if func.is_dead {
+            continue;
+        }
+        let key = (func.module_source.clone(), func.name.clone());
+        if let Some(strings) = project.function_strings.get(&key) {
             reachable_strings.extend(strings.iter().cloned());
         }
     }

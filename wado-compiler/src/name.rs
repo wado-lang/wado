@@ -504,7 +504,15 @@ pub fn multi_value_split_local(base: &str, field_name: &str) -> String {
 /// instance's structural mangle. A free helper like the value bridges: the
 /// method-name form cannot spell an instance.
 pub fn variant_tag_helper_name(mangled_variant: &str) -> String {
-    format!("$variant_tag${mangled_variant}")
+    format!("{VARIANT_TAG_PREFIX}{mangled_variant}")
+}
+
+const VARIANT_TAG_PREFIX: &str = "$variant_tag$";
+
+/// Whether `name` is a [`variant_tag_helper_name`].
+#[must_use]
+pub fn is_variant_tag_helper(name: &str) -> bool {
+    name.starts_with(VARIANT_TAG_PREFIX)
 }
 
 /// The helper rebuilding a value of one type, holding an `Option<!>`, as the
