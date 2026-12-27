@@ -1,5 +1,5 @@
 //! NIR skeleton arena (Layer 1): a per-function body whose nodes live in
-//! `PrimaryMap`s keyed by typed ids and reference their children by id, giving
+//! [`NodeMap`]s keyed by typed ids and reference their children by id, giving
 //! the rewrite engine handles that survive in-place edits. This module owns the
 //! representation, traversal, and cloning; the parent map, use index and edit
 //! API sit on [`crate::nir_engine::Engine`]. See WEP 2026-06-05.
@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
-use cranelift_entity::{EntityRef, PrimaryMap, entity_impl};
+use cranelift_entity::{EntityRef, entity_impl};
 
 use crate::call_args::CallArgs;
 use crate::canonical::CmCallTarget;
@@ -21,6 +21,7 @@ use crate::name::minted_name;
 use crate::nir::{FuncId, NirBinaryOp, NirLiteralPattern, NirLocal, NirUnaryOp};
 use crate::nir_value_graph::{ValueId, ValueKind, ValuePool};
 use crate::nir_visitor::NirRefVisitor;
+use crate::node_map::NodeMap;
 use crate::pgo::Heat;
 use crate::primitive::PrimitiveType;
 use crate::tir::TypeId;
@@ -818,15 +819,15 @@ where
     }
 }
 
-/// A NIR body in arena form: one `PrimaryMap` per node category, a `root`
+/// A NIR body in arena form: one [`NodeMap`] per node category, a `root`
 /// block, and the function-level facts later passes read beside the arena.
 /// Every part is [`Tracked`], so [`Self::version`] changes on any edit.
 #[derive(Debug, Clone)]
 pub struct Body {
-    pub exprs: Tracked<PrimaryMap<ExprId, ExprNode>>,
-    pub stmts: Tracked<PrimaryMap<StmtId, StmtNode>>,
-    pub blocks: Tracked<PrimaryMap<BlockId, BlockNode>>,
-    pub pats: Tracked<PrimaryMap<PatId, PatNode>>,
+    pub exprs: Tracked<NodeMap<ExprId, ExprNode>>,
+    pub stmts: Tracked<NodeMap<StmtId, StmtNode>>,
+    pub blocks: Tracked<NodeMap<BlockId, BlockNode>>,
+    pub pats: Tracked<NodeMap<PatId, PatNode>>,
     root: Tracked<BlockId>,
     pub locals: Tracked<Vec<NirLocal>>,
     pub address_taken_locals: Tracked<IndexSet<u32>>,
@@ -1075,10 +1076,10 @@ impl Body {
     /// build a working body of their own.
     pub fn empty() -> Self {
         Self {
-            exprs: Tracked::new(PrimaryMap::new()),
-            stmts: Tracked::new(PrimaryMap::new()),
-            blocks: Tracked::new(PrimaryMap::new()),
-            pats: Tracked::new(PrimaryMap::new()),
+            exprs: Tracked::new(NodeMap::new()),
+            stmts: Tracked::new(NodeMap::new()),
+            blocks: Tracked::new(NodeMap::new()),
+            pats: Tracked::new(NodeMap::new()),
             root: Tracked::new(BlockId::from_u32(0)),
             locals: Tracked::new(Vec::new()),
             address_taken_locals: Tracked::new(IndexSet::default()),
@@ -1242,6 +1243,77 @@ impl Body {
     /// block id. The block-level counterpart of [`Body::clone_expr`].
     pub fn clone_block(&mut self, id: BlockId) -> BlockId {
         SubtreeCopy::clone_block(self, id)
+    }
+}
+
+/// The live tree of `from`, copied into arenas that hold nothing else.
+struct LiveCopy<'a> {
+    from: &'a Body,
+    exprs: NodeMap<ExprId, ExprNode>,
+    stmts: NodeMap<StmtId, StmtNode>,
+    blocks: NodeMap<BlockId, BlockNode>,
+    pats: NodeMap<PatId, PatNode>,
+}
+
+impl SubtreeCopy for LiveCopy<'_> {
+    fn arena(&self) -> &Body {
+        self.from
+    }
+
+    fn push_expr(&mut self, node: ExprNode) -> ExprId {
+        self.exprs.push(node)
+    }
+
+    fn push_stmt(&mut self, node: StmtNode) -> StmtId {
+        self.stmts.push(node)
+    }
+
+    fn push_pat(&mut self, node: PatNode) -> PatId {
+        self.pats.push(node)
+    }
+
+    fn push_block(&mut self, node: BlockNode) -> BlockId {
+        self.blocks.push(node)
+    }
+}
+
+impl Body {
+    /// Give back what the arenas hold beyond the live tree. Every node may get
+    /// a new id, so no caller may hold one across this.
+    pub fn compact(&mut self) {
+        let [mut live_exprs, mut live_stmts, mut live_blocks, mut live_pats] = [0; 4];
+        self.for_each_reachable_node(|node| match node {
+            NodeRef::Expr(_) => live_exprs += 1,
+            NodeRef::Stmt(_) => live_stmts += 1,
+            NodeRef::Block(_) => live_blocks += 1,
+            NodeRef::Pat(_) => live_pats += 1,
+        });
+        let live = live_exprs + live_stmts + live_blocks + live_pats;
+        let held = self.exprs.len() + self.stmts.len() + self.blocks.len() + self.pats.len();
+        // The copy allocates; a few orphans do not pay for it.
+        if held < live + live / 4 {
+            return;
+        }
+        let mut copy = LiveCopy {
+            from: self,
+            exprs: NodeMap::with_capacity(live_exprs),
+            stmts: NodeMap::with_capacity(live_stmts),
+            blocks: NodeMap::with_capacity(live_blocks),
+            pats: NodeMap::with_capacity(live_pats),
+        };
+        let root = copy.clone_block(self.root());
+        let LiveCopy {
+            from: _,
+            exprs,
+            stmts,
+            blocks,
+            pats,
+        } = copy;
+        self.exprs = Tracked::new(exprs);
+        self.stmts = Tracked::new(stmts);
+        self.blocks = Tracked::new(blocks);
+        self.pats = Tracked::new(pats);
+        self.set_root(root);
     }
 }
 

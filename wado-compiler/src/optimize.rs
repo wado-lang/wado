@@ -16,6 +16,7 @@ mod census;
 mod clone_forward;
 mod closure_devirt;
 mod cold_outline;
+mod compact;
 mod condition_implication;
 mod const_branch_prune;
 mod const_folding;
@@ -94,6 +95,7 @@ use crate::type_table::TypeTable;
 #[cfg(debug_assertions)]
 use cranelift_entity::EntityRef;
 
+use compact::Compaction;
 use const_branch_prune::prune_constant_branches;
 use const_folding::{fold_constants, fold_constants_all};
 use const_object_globalization::globalize_const_objects;
@@ -945,6 +947,13 @@ fn run_optimization_passes(
     // functions still held, which is when a hold can no longer pay.
     let mut inline_holds = inline::InlineHolds::default();
     let mut inline_scans = inline::InlineScans::default();
+    let mut compaction = Compaction::default();
+    let compact = |project: &mut NirPackage, compaction: &mut Compaction| {
+        run_pass("nir/compact", project, profiler, |p| {
+            compaction.sweep(&p.functions, exec);
+            false
+        });
+    };
     // The walks behind the reachable set `nir/inline` and
     // `nir/param_specialize` read their call sites over.
     let mut reachability = ReachabilityCache::default();
@@ -1111,6 +1120,10 @@ fn run_optimization_passes(
                     &mut mod_ref_summaries,
                 )
             });
+            // Where the arenas run furthest past their live trees: `inline`
+            // copied whole bodies in, and the peephole orphaned most of what
+            // they hold.
+            compact(project, &mut compaction);
             gated!(
                 "nir/let_block_flatten",
                 GatedPass::LetBlockFlatten,
@@ -1174,6 +1187,7 @@ fn run_optimization_passes(
             gated!("nir/licm", GatedPass::Licm, |p, g| {
                 apply_licm(p, g, &mut heap_effects)
             });
+            compact(project, &mut compaction);
         });
         compiler_trace!(
             "opt_loop",
