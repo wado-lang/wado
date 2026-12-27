@@ -154,13 +154,17 @@ first. The search then reads a lookaround as it reads `\b`.
   doubles the width of a row of its table, so the DFAs run a pattern of at most
   three.
 
-### A Short Lookbehind Is Followed beside the Search
+### The Search Answers a Short Lookaround Itself
 
-A lookbehind asks about text the search has read already. So where each
-lookaround of a pattern is a lookbehind of at most 64 bytes, the forward DFA
-answers them itself, and the search reads the text once and builds no table. A
-state of that DFA holds the threads of each body beside the program's, and a body
-that matches at a position lets the program's threads pass there.
+A lookbehind asks about text the search has read already, and a lookahead of one
+byte about the byte it reads next. So where each lookaround of a pattern is such
+a lookahead, or a lookbehind of at most 64 bytes, the forward DFA answers them
+itself. The search then reads the text once and builds no table.
+
+- For a lookbehind, a state holds the threads of its body beside the program's.
+  Where the body matches, the program's threads pass.
+- For a lookahead, a transition reads the byte after its own as well, for what it
+  says of the position between the two.
 
 - A search that starts inside the text first reads as many bytes before its start
   as the longest body may match.
@@ -169,8 +173,9 @@ that matches at a position lets the program's threads pass there.
 - Both cost something for each match. Where matches lie close together that is
   more than a table of the whole text costs, so an iterator goes on from such a
   table once its searches have fallen behind.
-- A body that holds an assertion or matches the empty text is read from a table.
-  So is every body once a DFA that follows them grows too large.
+- Where one lookaround of a pattern needs a table, each is read from it. A body
+  that holds an assertion or matches the empty text needs one, and so does any
+  body once a DFA that follows them grows too large.
 
 ### Groups Are Read after the Match
 

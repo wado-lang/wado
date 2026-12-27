@@ -13,8 +13,8 @@ every one, a lazy DFA finds a match's bounds for the programs it can run, and a
 backtracker reads the groups of a short span the DFAs found. `Regex` picks the
 engine for each search. A lookaround's body is a program of its own: an oracle
 runs it over the whole text once, by a DFA where one can, and a search reads
-the answer from a table. A DFA reads that table beside each byte, or follows
-short lookbehinds itself. The `re` and `rex` tags build a pattern from a
+the answer from a table. A DFA reads that table beside each byte, or answers
+short lookarounds itself. The `re` and `rex` tags build a pattern from a
 template.
 
 ## Sources

@@ -42,8 +42,8 @@ which is the bar a literal pattern is held to.
 | `pathological`        | `(?:x+x+)+y`                                                   | one failing search of the 24 `x`s |
 
 The four lookaround rows each take a different path: a lookahead whose table a
-DFA fills, a lookbehind the search follows itself, two lookarounds that each ask
-about one byte, and a lookbehind whose group is read after the match.
+DFA fills, a lookbehind and then two lookarounds of one byte that the search
+answers itself, and a lookbehind whose group is read after the match.
 
 ## Results
 

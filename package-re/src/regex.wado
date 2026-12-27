@@ -28,7 +28,7 @@ struct Lazy {
     forward: Option<Dfa>,
     /// `forward` for a match that must start where the search does.
     here: Option<Dfa>,
-    /// `forward` and `here` as they trail the lookbehinds, and read no oracle.
+    /// `forward` and `here` as they answer the lookarounds themselves.
     trailing_forward: Option<Dfa>,
     trailing_here: Option<Dfa>,
     reverse: Option<Dfa>,
@@ -36,7 +36,8 @@ struct Lazy {
     /// DFA does not resolve, the pattern more lookarounds than it reads, or a
     /// DFA gave up.
     off: bool,
-    /// Whether a DFA can trail the lookbehinds, and none that did gave up.
+    /// Whether a DFA can answer the lookarounds itself, and none that did gave
+    /// up.
     trails: bool,
     /// What fills the oracle of each text.
     markers: Markers,
@@ -157,6 +158,7 @@ internal fn build(pattern: StrSlice, syntax: Syntax, holes: List<Hole> = []) -> 
     collect_names(&tree, &mut names);
     let program = compile(&tree, groups, Direction::Forward)?;
     let lookarounds = compile_lookarounds(&tree, groups, &program)?;
+    let markers = Markers::new(&lookarounds);
     let lazy = Shared::new(Lazy {
         forward: null,
         here: null,
@@ -164,8 +166,8 @@ internal fn build(pattern: StrSlice, syntax: Syntax, holes: List<Hole> = []) -> 
         trailing_here: null,
         reverse: null,
         off: !runs(&program, lookarounds.len()),
-        trails: trails(&program, &lookarounds),
-        markers: Markers::new(&lookarounds),
+        trails: trails(&program, &lookarounds, &markers),
+        markers,
         no_oracle: Oracle::new(),
     });
     return Ok(Regex { program, lookarounds, names, tree, lazy });
@@ -261,7 +263,8 @@ impl Regex {
         earliest: bool,
     ) -> [Option<i32>, bool] {
         if *dfa matches { null } {
-            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds, trailing));
+            let ahead: List<i32> = if trailing { self.lazy.value.markers.ahead() } else { [] };
+            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds, trailing, ahead));
         }
         let Some(dfa) = dfa else {
             unreachable();

@@ -138,6 +138,13 @@ internal struct LookaroundPrograms {
     internal reads: List<Reads>,
 }
 
+impl LookaroundPrograms {
+    /// Whether it is a lookahead.
+    internal fn is_ahead(&self) -> bool {
+        return self.holds.direction == Direction::Reverse;
+    }
+}
+
 internal struct Reads {
     internal program: Program,
     /// The slots of the groups in the body: `[from, until)`.

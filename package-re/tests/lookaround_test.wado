@@ -60,6 +60,19 @@ test "a lookbehind followed beside the search agrees with one read from a table"
     }
 }
 
+test "a lookahead of one byte read early agrees with one read from a table" {
+    let texts = texts_of(&["a", "b", "ab", "c", "1", "12", "123", ":", "é", "€", " ", "aab", "bb"]);
+    for let pattern of [
+        #"(?<!\d)\d{2}(?!\d)"#, #"\d+(?!\d)"#, #"\d(?=\d)"#, #"(?=a)\w+"#, #"(?!a)\w+"#, #"[a-c]+(?=b)"#,
+        #"[a-c]+?(?=b)"#, #"\w+(?!b)"#, #"(?=[ab])a|b(?=c)"#, #"(?:a(?!b)|b)+"#, #"(a(?=b)|(b)(?!b))+"#, #"é(?!a)"#,
+        #"(?!a)."#, #".(?= )"#, #"(?<=a)(?=b)."#, #"(?<=(a))b(?=(b))"#, #"(?<!ab)[ab](?=a)(?!c)"#, #"^(?!a)\w"#,
+        #"\w(?!a)$"#, #"\w(?=a)$"#, #"(?=a)"#, #"(?<=a)(?=b)"#, #"a(?=[b])(?=b)b"#, #"(?:(?=a)|b)+a"#, #"a*(?=b)|a"#,
+    ] as List<String> {
+        let found = agrees(&pattern, &texts);
+        assert found > 0 || pattern == #"\w(?=a)$"#, pattern;
+    }
+}
+
 test "a lookbehind longer than a search follows beside it" {
     let mut texts: List<String> = [];
     for let n of [62, 63, 64, 65, 66, 130] as List<i32> {

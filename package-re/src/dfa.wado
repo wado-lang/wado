@@ -11,9 +11,10 @@
 //! row of the table by a factor of two apiece.
 //!
 //! A DFA that reads forward can also trail lookbehinds itself, and needs no
-//! such bits: each state then holds the threads of their bodies as well, one
+//! oracle: each state then holds the threads of their bodies as well, one
 //! started at every position, and a body's match tells the program's threads
-//! that its lookbehind holds there.
+//! that its lookbehind holds there. It reads the bits of a lookahead of one
+//! byte off the byte after the one it steps on.
 
 use { HashIndex } from "core:collections";
 use { Landmark } from "./landmark.wado";
@@ -51,6 +52,9 @@ global FOUND: i32 = 1;
 /// The scan reads the bytes before its start, for the bodies alone.
 global BEFORE: i32 = 2;
 global HITS_SHIFT: i32 = 2;
+
+/// What stands for the byte after a text's last one.
+internal global END: i32 = 256;
 
 /// How many bytes may leave the idle state for a scan to skip through the
 /// others. The skip pays where it runs long, so where few bytes end it.
@@ -107,6 +111,8 @@ impl DfaScan {
 
 /// The body of a trailed lookbehind, among a DFA's instructions.
 struct Body {
+    /// The bit of the lookbehind among the pattern's lookarounds.
+    bit: i32,
     from: i32,
     /// Its `Match`.
     until: i32,
@@ -117,12 +123,15 @@ internal struct Dfa {
     program: Program,
     /// How many instructions the program itself holds.
     main: i32,
-    /// The bodies of the lookbehinds the DFA trails, by index.
+    /// The bodies of the lookbehinds the DFA trails.
     bodies: List<Body>,
     /// How many bytes the longest match of a body spans.
     trail: i32,
-    /// Which of `bodies` match where `close` last followed them.
+    /// The bits of `bodies` that match where `close` last followed them.
     hits: i32,
+    /// `Markers::ahead` where the DFA reads the lookaheads from the byte after
+    /// each position, and else empty.
+    ahead: List<i32>,
     scan: DfaScan,
     /// How many bits of lookarounds a transition reads above its byte: the
     /// pattern's count where the program holds a lookaround, and else none.
@@ -157,16 +166,20 @@ internal struct Dfa {
     starts: List<i32>,
     /// The `BEFORE` state that has read nothing, `UNKNOWN` until asked.
     before: i32,
-    /// For each `BEFORE` state, the one a scan starts in there; `UNKNOWN` until
-    /// one did, and for every other state.
+    /// For each `BEFORE` state, the one a scan starts in there, under each
+    /// setting of the bits there; `UNKNOWN` until one did, and for every other
+    /// state.
     opened: List<i32>,
     /// The state a forward scan waits in for a match to start, where it can
     /// skip bytes there; `UNKNOWN` until the first scan, and `NO_IDLE` where
     /// it cannot.
     idle: i32,
-    /// For each byte, 1 where `idle` stays in itself on it.
+    /// For each byte, 1 where `idle` stays in itself on it, and up to it.
     idles_on: List<u8>,
-    /// The one byte `idle` leaves on, or -1 where several do.
+    /// For each byte, whether `idle` may leave on the byte before it, for what
+    /// `ahead` says of this one.
+    wakes_before: List<bool>,
+    /// The one byte `idles_on` holds a 0 for, or -1 where it holds several.
     exit: i32,
     /// What finds where to leave `idle` in place of `idles_on`, for an `End`
     /// scan that reads no lookaround; otherwise, and where the program has
@@ -180,12 +193,14 @@ internal struct Dfa {
 
 impl Dfa {
     /// The DFA of `program`, whose pattern holds `lookarounds`. Under
-    /// `trailing`, which asks for what `trails` answers, it reads no oracle.
+    /// `trailing`, which asks for what `trails` answers, it reads no oracle but
+    /// `ahead`, the pattern's `Markers::ahead`.
     internal fn new(
         program: Program,
         scan: DfaScan,
         lookarounds: &List<LookaroundPrograms>,
         trailing: bool = false,
+        ahead: List<i32> = [],
     ) -> Dfa
         contract runs(&program, lookarounds.len())
     {
@@ -194,14 +209,18 @@ impl Dfa {
         let mut bodies: List<Body> = [];
         let mut trail = 0;
         if trailing {
-            for let l of lookarounds {
+            for let index of 0..<lookarounds.len() {
+                let l = &lookarounds[index];
+                if l.is_ahead() {
+                    continue;
+                }
                 let from = program.insts.len();
                 let states = program.states();
                 for let pc of 0..<l.holds.insts.len() {
                     program.insts.push(relocate(l.holds.insts[pc], from));
                     program.state_base.push(states + l.holds.state_base[pc + 1]);
                 }
-                bodies.push(Body { from, until: program.insts.len() - 1 });
+                bodies.push(Body { bit: 1 << index, from, until: program.insts.len() - 1 });
                 trail = i32::max(trail, l.holds.longest);
             }
         }
@@ -212,7 +231,7 @@ impl Dfa {
                 starts_class[lo as i32] = true;
                 starts_class[hi as i32 + 1] = true;
             }
-            if !trailing && *inst matches { Lookaround(_) } {
+            if (!trailing || !ahead.is_empty()) && *inst matches { Lookaround(_) } {
                 looks = lookarounds.len();
             }
         }
@@ -235,6 +254,7 @@ impl Dfa {
             bodies,
             trail,
             hits: 0,
+            ahead,
             scan,
             looks,
             negated,
@@ -251,6 +271,7 @@ impl Dfa {
             opened: [],
             idle: UNKNOWN,
             idles_on: [],
+            wakes_before: [],
             exit: -1,
             window: Window::none(),
             landmark: Landmark::none(),
@@ -341,9 +362,9 @@ impl Dfa {
                     }
                 },
                 _::Match && pc >= self.main => {
-                    for let index of 0..<self.bodies.len() {
-                        if self.bodies[index].until == pc {
-                            self.hits |= 1 << index;
+                    for let body of &self.bodies {
+                        if body.until == pc {
+                            self.hits |= body.bit;
                         }
                     }
                 },
@@ -425,8 +446,8 @@ impl Dfa {
             self.keys.push(*k);
         }
         self.bounds.push(self.keys.len());
-        self.opened.push(UNKNOWN);
         for let _m of 0..<1 << self.looks {
+            self.opened.push(UNKNOWN);
             self.accepts_at_end.push(-1);
         }
         for let _b of 0..<256 << self.looks {
@@ -464,8 +485,9 @@ impl Dfa {
     }
 
     /// The state a scan from `pos`, past the start of `text`, starts in, once
-    /// the bodies have read what lies before it.
-    fn start_after(&mut self, text: StrSlice, pos: i32) -> i32 {
+    /// the bodies have read what lies before it; `bits` is `close`'s but for
+    /// theirs.
+    fn start_after(&mut self, text: StrSlice, pos: i32, bits: i32) -> i32 {
         if self.before == UNKNOWN {
             let mut trailing: List<i32> = [];
             self.stamp += 1;
@@ -477,7 +499,8 @@ impl Dfa {
             state = self.next(state, text.byte_at(at) as i32);
         }
         let row = state >> 2;
-        if self.opened[row] == UNKNOWN {
+        let slot = (row << self.looks) + bits;
+        if self.opened[slot] == UNKNOWN {
             let hits = self.keys[self.bounds[row]] >> HITS_SHIFT;
             let mut threads: List<i32> = [];
             let mut trailing: List<i32> = [];
@@ -485,10 +508,10 @@ impl Dfa {
                 trailing.push(self.keys[i]);
             }
             self.stamp += 1;
-            self.close(0, hits, false, false, &mut threads);
-            self.opened[row] = self.intern(hits << HITS_SHIFT, threads, trailing);
+            self.close(0, bits | hits, false, false, &mut threads);
+            self.opened[slot] = self.intern(hits << HITS_SHIFT, threads, trailing);
         }
-        return self.opened[row];
+        return self.opened[slot];
     }
 
     /// Fills the transitions leaving state `from` on `symbol`, a byte below
@@ -500,14 +523,13 @@ impl Dfa {
             return DEAD;
         }
         let byte = (symbol & 255) as u8;
-        let mut bits = symbol >> 8;
         let tag = self.keys[self.bounds[from]];
         let mut found = tag & FOUND != 0;
         let mut threads: List<i32> = [];
         let mut trailing: List<i32> = [];
         self.stamp += 1;
+        self.hits = 0;
         if !self.bodies.is_empty() {
-            self.hits = 0;
             for let i of (self.bounds[from] + 1..<self.bounds[from + 1]).into_iter().step_by(2) {
                 let pc = self.keys[i];
                 if pc >= self.main && let Byte([lo, hi]) = self.program.insts[pc] && byte >= lo && byte <= hi {
@@ -515,8 +537,8 @@ impl Dfa {
                 }
             }
             self.restart_bodies(&mut trailing);
-            bits = self.hits;
         }
+        let bits = symbol >> 8 | self.hits;
         for let i of (self.bounds[from] + 1..<self.bounds[from + 1]).into_iter().step_by(2) {
             let pc = self.keys[i];
             if pc >= self.main {
@@ -539,8 +561,7 @@ impl Dfa {
         if tag & BEFORE == 0 && self.restarts(found) {
             self.close(0, bits, false, false, &mut threads);
         }
-        let hits = if self.bodies.is_empty() { 0 } else { bits };
-        let to = self.intern(tag & BEFORE | found as i32 | hits << HITS_SHIFT, threads, trailing);
+        let to = self.intern(tag & BEFORE | found as i32 | self.hits << HITS_SHIFT, threads, trailing);
         let class = self.class_of[byte as i32];
         let row = (from << 8 + self.looks) + (symbol >> 8 << 8);
         for let b of 0..<256 {
@@ -555,16 +576,29 @@ impl Dfa {
     /// it reports nothing and few bytes leave it.
     fn find_idle(&mut self) {
         let state = self.start(false, 0);
+        // By the bits `ahead` gives.
+        let mut wakes_under: List<bool> = [];
+        if !self.ahead.is_empty() {
+            for let bits of 0..<1 << self.looks {
+                wakes_under.push(self.ahead.contains(&(bits << 8)) && self.wakes(state, bits << 8));
+            }
+        }
         let mut exits = 0;
+        let mut stops = 0;
         for let b of 0..<256 {
             let stays = self.next(state, b) == state;
-            self.idles_on.push(stays as u8);
+            let wakes = !self.ahead.is_empty() && wakes_under[self.ahead[b] >> 8];
             if !stays {
                 exits += 1;
+            }
+            self.idles_on.push((stays && !wakes) as u8);
+            self.wakes_before.push(wakes);
+            if !stays || wakes {
+                stops += 1;
                 self.exit = b;
             }
         }
-        if exits != 1 {
+        if stops != 1 {
             self.exit = -1;
         }
         let reports = state & (ACCEPT | DEAD) != 0;
@@ -584,6 +618,17 @@ impl Dfa {
         self.idle = if reports || !skips { NO_IDLE } else { state };
     }
 
+    /// Whether a byte that keeps `state` in itself leads out of it under `bits`,
+    /// one of `ahead`.
+    fn wakes(&mut self, state: i32, bits: i32) -> bool {
+        for let b of 0..<256 {
+            if self.next(state, b) == state && self.next(state, bits + b) != state {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// The state `state` leads to on `symbol`.
     fn next(&mut self, state: i32, symbol: i32) -> i32 {
         let next = self.transitions[(state >> 2 << 8 + self.looks) + symbol];
@@ -596,7 +641,7 @@ impl Dfa {
         let slot = (state << self.looks) + bits;
         if self.accepts_at_end[slot] < 0 {
             let mut threads: List<i32> = [];
-            let bits = if self.bodies.is_empty() { bits } else { self.keys[self.bounds[state]] >> HITS_SHIFT };
+            let bits = bits | self.keys[self.bounds[state]] >> HITS_SHIFT;
             self.stamp += 1;
             for let i of (self.bounds[state] + 1..<self.bounds[state + 1]).into_iter().step_by(2) {
                 let pc = self.keys[i];
@@ -635,10 +680,11 @@ impl Dfa {
             self.find_idle();
         }
         let mut state = if start > 0 && !self.bodies.is_empty() {
-            self.start_after(text, start);
+            self.start_after(text, start, self.bits_at(text, oracle, start));
         } else {
-            self.start(start == 0, self.bits_at(oracle, start));
+            self.start(start == 0, self.bits_at(text, oracle, start));
         };
+        let reads_oracle = self.looks > 0 && self.ahead.is_empty();
         let mut end: Option<i32> = null;
         let mut pos = start;
         // The first position past `pos` where a lookaround's body may match,
@@ -658,12 +704,13 @@ impl Dfa {
                 return end;
             }
             if state == self.idle {
-                if self.looks > 0 && marked <= pos {
+                if reads_oracle && marked <= pos {
                     marked = oracle.next_marked(pos + 1);
                 }
                 // Every step short of here leads to a position where no
                 // body matches, so the byte alone tells whether it idles.
-                let unmarked = if self.looks == 0 || marked > len { len } else { marked - 1 };
+                let unmarked = if !reads_oracle || marked > len { len } else { marked - 1 };
+                let from = pos;
                 // Up to the byte that leaves, so that the run below starts
                 // on it and does not hand back at once.
                 if self.window.len > 0 {
@@ -687,6 +734,9 @@ impl Dfa {
                         pos += 1;
                     }
                 }
+                if !self.ahead.is_empty() && from < pos < len && self.wakes_before[text.byte_at(pos) as i32] {
+                    pos -= 1;
+                }
             }
             // The run of transitions with nothing to report, `UNKNOWN`
             // included: it sets both flags. It stops back in the idle state,
@@ -706,6 +756,22 @@ impl Dfa {
                         break;
                     }
                 }
+            } else if !reads_oracle {
+                let mut byte = if pos < len { text.byte_at(pos) as i32 } else { END };
+                while byte != END {
+                    let after = if pos + 1 < len { vouched text.byte_at(pos + 1) as i32 } else { END };
+                    symbol = vouched self.ahead[after] + byte;
+                    next = vouched self.transitions[(state >> 2 << shift) + symbol];
+                    if next & (ACCEPT | DEAD) != 0 {
+                        break;
+                    }
+                    state = next;
+                    pos += 1;
+                    byte = after;
+                    if state == self.idle {
+                        break;
+                    }
+                }
             } else {
                 while pos < len {
                     symbol = (vouched oracle.bits[pos + 1] as i32 << 8) + vouched text.byte_at(pos) as i32;
@@ -721,7 +787,7 @@ impl Dfa {
                 }
             }
             if pos == len {
-                if self.accepts_end(state >> 2, self.bits_at(oracle, len)) {
+                if self.accepts_end(state >> 2, self.bits_at(text, oracle, len)) {
                     end = Some(len);
                 }
                 return end;
@@ -745,9 +811,16 @@ impl Dfa {
         return if self.gave_up { null } else { Some(matched) };
     }
 
-    /// Which lookarounds' bodies match at `pos`, for a transition to read.
-    fn bits_at(&self, oracle: &Oracle, pos: i32) -> i32 {
-        return if self.looks == 0 { 0 } else { oracle.bits[pos] as i32 };
+    /// Which lookarounds' bodies match at `pos`, for a transition to read, those
+    /// of `bodies` left out.
+    fn bits_at(&self, text: StrSlice, oracle: &Oracle, pos: i32) -> i32 {
+        if self.looks == 0 {
+            return 0;
+        }
+        if self.ahead.is_empty() {
+            return oracle.bits[pos] as i32;
+        }
+        return self.ahead[if pos < text.len() { text.byte_at(pos) as i32 } else { END }] >> 8;
     }
 
     /// Where the match ending at `end` and starting leftmost, no further left
@@ -771,7 +844,7 @@ impl Dfa {
             oracle.fill(lookarounds, markers, text, i32::max(floor, end - FILLED_FIRST), end);
             low = i32::max(floor, oracle.low);
         }
-        let mut state = self.start(end == text.len(), self.bits_at(oracle, end));
+        let mut state = self.start(end == text.len(), self.bits_at(text, oracle, end));
         let mut start = -1;
         let mut pos = end;
         loop {
@@ -811,7 +884,7 @@ impl Dfa {
                 }
             }
             if pos == floor {
-                if floor == 0 && self.accepts_end(state >> 2, self.bits_at(oracle, 0)) {
+                if floor == 0 && self.accepts_end(state >> 2, self.bits_at(text, oracle, 0)) {
                     start = 0;
                 }
                 break;
