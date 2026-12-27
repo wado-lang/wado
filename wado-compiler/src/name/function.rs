@@ -12,10 +12,28 @@ use crate::tir::ResolvedType;
 use crate::{ast, tir};
 use std::fmt;
 
+<<<<<<< HEAD
 /// A function's identity until `lower` interns it as a `FuncId`: the module that
 /// defines it and its mangled name, which spells a method's receiver, its trait
 /// and every type argument. Written `{module_source}/{name}`, as in
 /// `core:rt/log_stdout`.
+||||||| 924a8034885d
+/// A free function name (not a method on a struct).
+///
+/// Format: `{module_source}/{name}`
+///
+/// Examples:
+/// - `geometry.wado/helper`
+/// - `core:rt/log_stdout`
+=======
+/// A free function name (not a method on a struct).
+///
+/// Format: `{module_source}/{name}`
+///
+/// Examples:
+/// - `geometry.wado/helper`
+/// - `core:rt/debug_println`
+>>>>>>> origin/main
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FunctionId {
     pub module_source: ModuleSource,

@@ -1,6 +1,6 @@
 // A tuple for-of reifies its body once per element, so which places the body
 // moves is read off that element's types.
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Token {
     id: i32,
@@ -14,7 +14,7 @@ impl Token {
 
 impl Drop for Token {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 

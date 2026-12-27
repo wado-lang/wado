@@ -11351,7 +11351,7 @@ line 2
         let decl = parse_interface(
             "interface Log {
                 fn enabled(level: i32) -> bool;
-                fn emit(message: String) { log_stderr(message); }
+                fn emit(message: String) { debug_eprintln(message); }
             }",
         );
         assert_eq!(decl.methods.len(), 2);

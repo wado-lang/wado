@@ -46,7 +46,7 @@ fn bad() {
 
 ### Ambient Effects
 
-`#[ambient(E)]` marks a function, or a global's initializer, that performs effect `E` without propagating it to callers. Only the `with E` declaration is elided; the world import stays. `log_stdout` and `log_stderr` from `core:rt` are ambient, so they can be called from any function. So is the global holding `HashMap`'s default seed, whose initializer consumes `InsecureSeed` for Hash DoS resistance without leaking it (the seed is unobservable because the map iterates in insertion order). See [WEP: Ambient Logging Functions](./wep-2026-01-12-ambient-logging.md) and [WEP: HashMap](./wep-2026-10-01-hash-map.md).
+`#[ambient(E)]` marks a function, or a global's initializer, that performs effect `E` without propagating it to callers. Only the `with E` declaration is elided; the world import stays. `debug_println` and `debug_eprintln` from `core:rt` are ambient, so they can be called from any function. So is the global holding `HashMap`'s default seed, whose initializer consumes `InsecureSeed` for Hash DoS resistance without leaking it (the seed is unobservable because the map iterates in insertion order). See [WEP: Ambient Logging Functions](./wep-2026-01-12-ambient-logging.md) and [WEP: HashMap](./wep-2026-10-01-hash-map.md).
 
 ### Generic Effects
 

@@ -2,7 +2,7 @@
 // deref or a cast, the binding names what it reads and owns nothing: each value
 // drops once, where its owner's scope ends.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -38,21 +38,21 @@ fn through_refs(ra: &Tok, rb: &Tok, rc: &Tok) -> bool {
 
 fn indexed() {
     let xs: List<Tok> = [make(1), make(2), make(3)];
-    log_stdout(`index ${xs[0] < xs[1] < xs[2]}`);
+    debug_println(`index ${xs[0] < xs[1] < xs[2]}`);
 }
 
 fn dereferenced() {
     let a = make(4);
     let b = make(5);
     let c = make(6);
-    log_stdout(`deref ${through_refs(&a, &b, &c)}`);
+    debug_println(`deref ${through_refs(&a, &b, &c)}`);
 }
 
 fn cast() {
     let a = make(7);
     let b = make(8);
     let c = make(9);
-    log_stdout(`cast ${(move a as Alias) < (move b as Alias) < (move c as Alias)}`);
+    debug_println(`cast ${(move a as Alias) < (move b as Alias) < (move c as Alias)}`);
 }
 
 export fn run() {

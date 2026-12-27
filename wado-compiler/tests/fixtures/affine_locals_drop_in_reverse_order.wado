@@ -2,7 +2,7 @@
 // it, and a moved one is skipped. A struct without a `Drop` drops its fields in
 // declaration order.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 
@@ -59,7 +59,7 @@ fn skips_moved() {
     let b = Tok { id: 2 };
     let c = Tok { id: 3 };
     eat(move b);
-    log_stdout("ate 2");
+    debug_println("ate 2");
 }
 
 fn fields_in_order() {

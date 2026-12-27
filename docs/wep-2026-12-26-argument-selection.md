@@ -26,7 +26,7 @@ an `i64` or a `u64`. Adding an impl for `i32` makes it an `i32`, with no
 diagnostic:
 
 ```wado
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 trait Sink<A> with () { fn sink(&self, a: A); }
 trait Tag with () { fn tag(&self); }
@@ -34,8 +34,8 @@ trait Tag with () { fn tag(&self); }
 struct F {}
 struct Bx<T> { v: T }
 
-impl Sink<i64> for F { fn sink(&self, a: i64) { log_stdout(`i64 ${a}`); } }
-impl Tag for Bx<u64> { fn tag(&self) { log_stdout(`u64 ${self.v}`); } }
+impl Sink<i64> for F { fn sink(&self, a: i64) { debug_println(`i64 ${a}`); } }
+impl Tag for Bx<u64> { fn tag(&self) { debug_println(`u64 ${self.v}`); } }
 
 fn put<A, T: Sink<A>>(t: &T, a: A) { t.sink(a); }
 fn wrap<T>(v: T) -> Bx<T> { return Bx { v }; }

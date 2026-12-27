@@ -104,9 +104,9 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(31)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(32)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(32)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(33)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(33)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(34)
 
@@ -114,11 +114,11 @@ type "functype//core:rt/unreachable" = fn();  // TypeId(35)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(36)
 
-type "functype//core:rt/log_stdout$specialized0" = fn(ref Array<u8>, i32);  // TypeId(37)
+type "functype//core:rt/debug_println$specialized0" = fn(ref Array<u8>, i32);  // TypeId(37)
 
-type "functype//core:rt/log_stdout$specialized1" = fn(ref Array<u8>, i32);  // TypeId(38)
+type "functype//core:rt/debug_println$specialized1" = fn(ref Array<u8>, i32);  // TypeId(38)
 
-type "functype//core:rt/log_stdout$specialized2" = fn(ref Array<u8>, i32);  // TypeId(39)
+type "functype//core:rt/debug_println$specialized2" = fn(ref Array<u8>, i32);  // TypeId(39)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(40)
 
@@ -218,9 +218,9 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
     let self_12: ref null "core:prelude/list.wado//List<./affine_matrix_read_after_accepted.wado/Tok>";
     let $licm_repr_37: ref null "Array<./affine_matrix_read_after_accepted.wado/Tok>";
     let $iter_0: ref null "core:prelude/list.wado//ListCursor<./affine_matrix_read_after_accepted.wado/Tok>";
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_2).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_2).repr, $mv_arg_1.used);
     t = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 13 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     if flag {
         $iter_0 = struct.new "core:prelude/list.wado//ListCursor<./affine_matrix_read_after_accepted.wado/Tok>" { list: local.tee self_12(struct.new "core:prelude/list.wado//List<./affine_matrix_read_after_accepted.wado/Tok>" { repr: array.new_fixed<ref null "./affine_matrix_read_after_accepted.wado//Tok">(t), used: 1 }), at: 0 };
         $licm_repr_37 = self_12.repr;
@@ -240,7 +240,7 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
                     $temp_8 = global:core:builtin::$shared$core:prelude/option.wado//Option<./affine_matrix_read_after_accepted.wado/Tok>$0;
                     if ref.is_null(t) == 0 {
                         multivalue_bind [$mv_repr_3, $mv_used_4] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t.id);
-                        "core:rt/log_stdout"($mv_repr_3, $mv_used_4);
+                        "core:rt/debug_println"($mv_repr_3, $mv_used_4);
                     }
                 } else {
                     break b1: $iter_0.at = flag;
@@ -249,7 +249,7 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
                     if $temp_8.discriminant == 0 {
                     } else {
                         multivalue_bind [$mv_repr_3, $mv_used_4] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_matrix_read_after_accepted.wado/Tok>::Some"($temp_8).payload_0.id);
-                        "core:rt/log_stdout"($mv_repr_3, $mv_used_4);
+                        "core:rt/debug_println"($mv_repr_3, $mv_used_4);
                     }
                 }
                 continue l2;
@@ -265,7 +265,7 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
                         break_if b10 $mv_used_4 >= flag;
                         if ref.is_null(local.tee t(builtin::array_get_value<ref null "./affine_matrix_read_after_accepted.wado//Tok">($licm_repr_37, $mv_used_4))) == 0 {
                             multivalue_bind [$mv_repr_3, $mv_used_8] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t.id);
-                            "core:rt/log_stdout"($mv_repr_3, $mv_used_8);
+                            "core:rt/debug_println"($mv_repr_3, $mv_used_8);
                         }
                         $mv_used_4 = $mv_used_4 + 1;
                         continue l11;
@@ -276,10 +276,10 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
         }
         return;
     }
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
     if ref.is_null(t) == 0 {
         multivalue_bind [$mv_repr_3, flag] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t.id);
-        "core:rt/log_stdout"($mv_repr_3, flag);
+        "core:rt/debug_println"($mv_repr_3, flag);
     }
 }
 
@@ -304,175 +304,175 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
     let $indirect_call_89: ref null "canonical//CanonicalClosure_0";
     let $indirect_call_98: ref null "canonical//CanonicalClosure_1";
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_69).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_69).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 0 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_0_1: block {
         if flag_0 {
             if ref.is_null(t_1) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(0);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_0_1;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_66).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_66).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 1 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_1_6: block {
         if flag_0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(1);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
             break $inline_case_1_6;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_63).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_63).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 2 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_2_10: block {
         if flag_0 {
             if ref.is_null(t_1) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(2);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_2_10;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_60).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_60).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 3 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_3_14: block {
         if flag_0 {
             if ref.is_null(local.tee p(struct.new "tuple//[./affine_matrix_read_after_accepted.wado/Tok, i32]" { 0: t_1, 1: 1 })) == 0 {
                 if ref.is_null(local.tee t_1(p.0)) == 0 {
                     multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-                    "core:rt/log_stdout"($mv_repr_3, flag_0);
+                    "core:rt/debug_println"($mv_repr_3, flag_0);
                 }
                 p.0 = ref.null none;
             }
             break $inline_case_3_14;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_57).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_57).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 4 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_4_18: block {
         if flag_0 {
             if ref.is_null(local.tee o_30(struct.new "core:prelude/option.wado//Option<./affine_matrix_read_after_accepted.wado/Tok>::Some" { discriminant: 1, payload_0: t_1 })) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_matrix_read_after_accepted.wado/Tok>::Some"(o_30).payload_0.id);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_4_18;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_54).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_54).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 5 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_5_22: block {
         if flag_0 {
             if ref.is_null(t_1) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(5);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_5_22;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     drop(black_box(1));
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_51).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_48).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_51).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_48).repr, $mv_arg_1.used);
     drop(black_box(1));
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_47).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_44).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_47).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_44).repr, $mv_arg_1.used);
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_43).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_43).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_8_31: block {
         if flag_0 {
-            "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_39).repr, $mv_arg_1.used);
+            "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_39).repr, $mv_arg_1.used);
             break $inline_case_8_31;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-        "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_39).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_39).repr, $mv_arg_1.used);
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_38).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_38).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 9 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_9_34: block {
         if flag_0 {
             if ref.is_null(t_1) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(9);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_9_34;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_35).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_35).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 10 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_10_39: block {
         if flag_0 {
             if ref.is_null(t_1) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(10);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_10_39;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_32).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_32).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 11 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_11_45: block {
         if flag_0 {
             if @unlikely(0 >= builtin::array_len(local.tee xs(struct.new "core:prelude/list.wado//List<./affine_matrix_read_after_accepted.wado/Tok>" { repr: array.new_fixed<ref null "./affine_matrix_read_after_accepted.wado//Tok">(), used: 0 }).repr)) {
@@ -483,7 +483,7 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
                 builtin::array_set<ref null "./affine_matrix_read_after_accepted.wado//Tok">($arg_4, 0, t_1);
             } else {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_7.id);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
                 $held_7.id = 11;
             }
             xs.used = 1;
@@ -495,7 +495,7 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
                         break_if b43 flag_0 >= 1;
                         if ref.is_null(local.tee t_1(builtin::array_get_value<ref null "./affine_matrix_read_after_accepted.wado//Tok">($arg_4, flag_0))) == 0 {
                             multivalue_bind [$mv_repr_3, $mv_used_75] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-                            "core:rt/log_stdout"($mv_repr_3, $mv_used_75);
+                            "core:rt/debug_println"($mv_repr_3, $mv_used_75);
                         }
                         flag_0 = flag_0 + 1;
                         continue l44;
@@ -504,35 +504,35 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
             }
             break $inline_case_11_45;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_29).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_29).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 12 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_12_48: block {
         if flag_0 {
             if ref.is_null(local.tee o_30(struct.new "core:prelude/option.wado//Option<./affine_matrix_read_after_accepted.wado/Tok>::Some" { discriminant: 1, payload_0: t_1 })) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_matrix_read_after_accepted.wado/Tok>::Some"(o_30).payload_0.id);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_12_48;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     "./affine_matrix_read_after_accepted.wado/case_13"(black_box(1));
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_26).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_26).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 14 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_14_54: block {
         if flag_0 {
             global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/Ask = struct.new "./affine_matrix_read_after_accepted.wado//$Dispatch_./affine_matrix_read_after_accepted.wado/Ask" { outer: local.tee $local_4_100(global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./affine_matrix_read_after_accepted.wado//$Closure_0" { $capture_0: ref.as_non_null(t_1) }, func: ref.func "closure/./affine_matrix_read_after_accepted.wado/$closure_wrapper_0" } };
@@ -551,20 +551,20 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
             global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/Ask = $local_4_100;
             if ref.is_null(t_1) == 0 {
                 multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-                "core:rt/log_stdout"($mv_repr_3, flag_0);
+                "core:rt/debug_println"($mv_repr_3, flag_0);
             }
             break $inline_case_14_54;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_22).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_22).repr, $mv_arg_1.used);
     t_1 = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 15 };
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     $inline_case_15_59: block {
         if flag_0 {
             sink = struct.new "./affine_matrix_read_after_accepted.wado//Sink" { n: 0 };
@@ -584,35 +584,35 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
             global:./affine_matrix_read_after_accepted.wado::$effect_./affine_matrix_read_after_accepted.wado/SinkTok = $local_4_113;
             break $inline_case_15_59;
         }
-        "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+        "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
         if ref.is_null(t_1) == 0 {
             multivalue_bind [$mv_repr_3, flag_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t_1.id);
-            "core:rt/log_stdout"($mv_repr_3, flag_0);
+            "core:rt/debug_println"($mv_repr_3, flag_0);
         }
     };
     drop(black_box(1));
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_18).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_15).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_18).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_15).repr, $mv_arg_1.used);
     drop(black_box(1));
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_14).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_14).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     b57: block {
         loop {
             break b57;
         };
     };
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_11).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_11).repr, $mv_arg_1.used);
     drop(black_box(1));
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_10).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_7).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_10).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_7).repr, $mv_arg_1.used);
     flag_0 = black_box(1);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_6).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_6).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     flag_0 = flag_0 == 0;
     b59: block {
         loop {
@@ -620,8 +620,8 @@ fn "./affine_matrix_read_after_accepted.wado/run"() {
             break b59;
         };
     };
-    "core:rt/log_stdout$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_3).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized2"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_3).repr, $mv_arg_1.used);
 }
 
 fn "./affine_matrix_read_after_accepted.wado/$cm_export__run"() {
@@ -642,7 +642,7 @@ fn "./affine_matrix_read_after_accepted.wado/$drop$Array<./affine_matrix_read_af
             break_if b61 $index_2 >= $end_1;
             if ref.is_null(local.tee $slot_3(builtin::array_get_value<ref null "./affine_matrix_read_after_accepted.wado//Tok">(value, $index_2))) == 0 {
                 multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($slot_3.id);
-                "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+                "core:rt/debug_println"($mv_repr_1, $mv_used_2);
             }
             $index_2 = $index_2 + 1;
             continue l62;
@@ -701,7 +701,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -716,7 +716,7 @@ fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_18);
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -740,11 +740,11 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 
-fn "core:rt/log_stdout$specialized0"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println$specialized0"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -757,7 +757,7 @@ fn "core:rt/log_stdout$specialized0"($mv$message$repr, $mv$message$used) {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_18);
 }
 
-fn "core:rt/log_stdout$specialized1"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println$specialized1"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -770,7 +770,7 @@ fn "core:rt/log_stdout$specialized1"($mv$message$repr, $mv$message$used) {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_18);
 }
 
-fn "core:rt/log_stdout$specialized2"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println$specialized2"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -1095,7 +1095,7 @@ fn "./affine_matrix_read_after_accepted.wado/./affine_matrix_read_after_accepted
     $drop_spill_2 = self.$capture_0.n;
     if ref.is_null(t) == 0 {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t.id);
-        "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_println"($mv_repr_1, $mv_used_2);
     }
     return $drop_spill_2;
 }

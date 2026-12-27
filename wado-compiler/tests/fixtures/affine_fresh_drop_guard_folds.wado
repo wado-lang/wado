@@ -2,20 +2,20 @@
 // the drop guard its scope end tests folds away and the drop runs unguarded
 // (WEP: Affine Types).
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok { n: i32 }
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
 #[inline("never")]
 fn show() {
     let t = Tok { n: builtin::black_box(1) };
-    log_stdout(`${t.n}`);
+    debug_println(`${t.n}`);
 }
 
 export fn run() {
