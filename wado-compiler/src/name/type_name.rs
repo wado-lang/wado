@@ -875,17 +875,6 @@ impl FqTypeName {
         self
     }
 
-    /// The same name with its outermost `&` / `&mut` dropped. `None` where it
-    /// stands behind none.
-    #[must_use]
-    pub fn pointee(&self) -> Option<Self> {
-        let (_, reference) = self.reference.split_first()?;
-        Some(Self {
-            reference: reference.to_vec(),
-            ..self.clone()
-        })
-    }
-
     #[must_use]
     pub fn head(&self) -> &TypeHead {
         &self.head
@@ -957,7 +946,8 @@ impl FqTypeName {
     /// makes the two names one type. A binder stands for the rest of a type
     /// after the references written before it. A family's parameter is the
     /// exception: it stands for every argument at once, so it is one type, as
-    /// rigid as a declaration.
+    /// rigid as a declaration. An effect parameter stands for the rest of its
+    /// row.
     #[must_use]
     pub fn unifies_with(&self, other: &FqTypeName) -> bool {
         let open = |name: &FqTypeName| match &name.head {
@@ -977,7 +967,26 @@ impl FqTypeName {
         if open(other) {
             return self.reference.starts_with(&other.reference);
         }
-        if self.reference != other.reference || self.head != other.head {
+        if self.reference != other.reference {
+            return false;
+        }
+        if let (
+            TypeHead::Function { signature, effects },
+            TypeHead::Function {
+                signature: other_signature,
+                effects: other_effects,
+            },
+        ) = (&self.head, &other.head)
+        {
+            let open_row = |row: &[tir::EffectRef]| row.iter().any(tir::EffectRef::is_param);
+            return (effects == other_effects || open_row(effects) || open_row(other_effects))
+                && signature.len() == other_signature.len()
+                && signature
+                    .iter()
+                    .zip(other_signature)
+                    .all(|(a, b)| a.unifies_with(b));
+        }
+        if self.head != other.head {
             return false;
         }
         // A spread stands for a run of a tuple's elements, so it lines the
