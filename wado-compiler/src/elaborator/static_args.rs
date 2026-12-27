@@ -1283,7 +1283,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             generic_name,
             impl_type_args,
             method_type_args: method_type_args.to_vec(),
-            is_blanket: false,
         })
     }
 

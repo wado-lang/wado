@@ -5,7 +5,7 @@ use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
 use crate::hashmap::IndexMap;
-use crate::name::{FqTypeName, LocalMethodName, MethodName, Receiver, RefKind, minted_name};
+use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name};
 use crate::primitive::PrimitiveType;
 use crate::tir::{FunctionRef, MonomorphInfo, ResolvedType, TemplateId, TypeId};
 use crate::token::Span;
@@ -2590,7 +2590,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 generic_name: function_ref.name.clone(),
                 impl_type_args,
                 method_type_args: vec![],
-                is_blanket: false,
             });
         }
 
@@ -2682,7 +2681,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 generic_name: template.to_mangled_name(),
                 impl_type_args,
                 method_type_args: vec![],
-                is_blanket,
             }),
             method_info: Some(instance),
         }
@@ -2696,7 +2694,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
     ) -> FunctionRef {
         let receiver_fq = resolved.receiver.clone();
-        let mangled_method_name = MethodName::format_local(
+        let mangled_method_name = LocalMethodName::format_local(
             &receiver_fq,
             Some(&resolved.trait_name),
             &resolved.method_name,
@@ -2719,9 +2717,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method_info.trait_type_args = trait_args;
         }
 
-        // Only a *concrete* block's function lives in the block's module: a
-        // generic block's instance is materialised in the receiver type's,
-        // the convention `TraitEnv::concrete_impl_module_for` encodes.
+        // A *concrete* block's function lives in the block's module. Any other
+        // call names the receiver type's until monomorphization points it at
+        // the instance.
         //
         // Everything else answers from the receiver's newtype chain, keyed on
         // the link the lookup was made on — peeling to the base would send an

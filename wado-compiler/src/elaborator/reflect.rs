@@ -1774,7 +1774,6 @@ impl TypeSystem {
                 generic_name: base_name.to_string(),
                 impl_type_args: type_args.to_vec(),
                 method_type_args: Vec::new(),
-                is_blanket: false,
             })
         };
         FunctionRef {

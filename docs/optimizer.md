@@ -290,6 +290,12 @@ Replace a call to a small, non-recursive function with its body. `#[inline]`,
 cold path is not inlined unless the body is no bigger than the call.
 `wado dump --inline-decisions <name>` shows each decision and its reason.
 
+#### `compact`
+
+Free the nodes the round's rewrites dropped, in each body that holds a quarter
+more nodes than its live tree. It runs after the `peephole` that follows
+`inline`, and again at the end of the round.
+
 #### `let_block_flatten`
 
 Hoist the statements out of a block a statement evaluates first: a binding's

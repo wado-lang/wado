@@ -215,7 +215,7 @@ use pattern::PatternMatch;
 pub use region::RegionRefusal;
 pub(crate) use rewrite::guard_declares_locals;
 pub use shapes::AggregateShapes;
-use trackability::{ArenaReads, Trackability};
+use trackability::{ArenaReads, ArenaReadsKey, Trackability};
 
 /// Commit sink for niri's body rewrites, so one set of rewrites serves two
 /// backends: [`BodySink`] over a throwaway CTFE body, and the optimize layer's
@@ -712,7 +712,7 @@ pub struct Interpreter<'a> {
     /// [`ArenaReads::key`], which a frame's copy of a body shares with its
     /// source until the run writes it. Installing either fact `ArenaReads::of`
     /// reads clears it.
-    arena_reads: Vec<([(u64, u64); 2], Rc<ArenaReads>)>,
+    arena_reads: Vec<(ArenaReadsKey, Rc<ArenaReads>)>,
 }
 
 /// Ceiling on remembered [`Interpreter::arena_reads`]; the list is scanned
@@ -943,36 +943,39 @@ impl<'a> Interpreter<'a> {
 
     /// Record which locals a `let` bound to `&GLOBAL`.
     ///
-    /// An index more than one binder names keeps none: the scan reads the whole
-    /// arena — which is what lets a read fold through a binding an in-place
-    /// rewrite displaced — so it cannot order two binders against each other.
-    /// Pattern bindings count, since index reuse across a `let` and a match arm
-    /// is real.
+    /// An index more than one binder names keeps none, since nothing here orders
+    /// two binders against each other. Pattern bindings count, since index reuse
+    /// across a `let` and a match arm is real.
     pub fn record_ref_global_aliases(&mut self, body: &Body) {
-        self.frame.ref_global_aliases.clear();
+        let mut aliases = IndexMap::default();
         let mut seen: IndexSet<u32> = IndexSet::default();
         let mut rebound: IndexSet<u32> = IndexSet::default();
-        for (_, st) in &body.stmts {
-            if let StmtKind::Let { local_index, .. } = &st.kind
-                && !seen.insert(*local_index)
-            {
-                rebound.insert(*local_index);
+        body.for_each_reachable_node(|node| {
+            let bound = match node {
+                NodeRef::Stmt(s) => {
+                    let kind = &body.stmts[s].kind;
+                    if let Some((local, key)) = let_ref_global(body, kind) {
+                        aliases.insert(local, (s, key));
+                    }
+                    let StmtKind::Let { local_index, .. } = kind else {
+                        return;
+                    };
+                    *local_index
+                }
+                NodeRef::Pat(p) => {
+                    let PatKind::Binding { local_index, .. } = &body.pats[p].kind else {
+                        return;
+                    };
+                    *local_index
+                }
+                NodeRef::Expr(_) | NodeRef::Block(_) => return,
+            };
+            if !seen.insert(bound) {
+                rebound.insert(bound);
             }
-        }
-        for (_, pat) in &body.pats {
-            if let PatKind::Binding { local_index, .. } = &pat.kind
-                && !seen.insert(*local_index)
-            {
-                rebound.insert(*local_index);
-            }
-        }
-        for (id, st) in &body.stmts {
-            if let Some((local, key)) = let_ref_global(body, &st.kind)
-                && !rebound.contains(&local)
-            {
-                self.frame.ref_global_aliases.insert(local, (id, key));
-            }
-        }
+        });
+        aliases.retain(|local, _| !rebound.contains(local));
+        self.frame.ref_global_aliases = aliases;
     }
 
     /// Record a lattice value for a `let`-bound local: [`Lattice::Const`] for an

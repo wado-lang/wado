@@ -1476,6 +1476,53 @@ fn param_overlap(places: &[ParamPlace]) -> Vec<u32> {
     overlap
 }
 
+/// The [`Prov`] of each node. Most are fresh and stay so, and a [`Prov`] is
+/// nine times the index a node holds instead.
+#[derive(Clone, Default)]
+struct Origins {
+    /// Each node's place in `held` plus one, or 0 for a fresh one.
+    at: Vec<u32>,
+    held: Vec<Prov>,
+}
+
+impl Origins {
+    fn fresh(len: usize) -> Self {
+        Self {
+            at: vec![0; len],
+            held: Vec::new(),
+        }
+    }
+
+    fn push_fresh(&mut self) {
+        self.at.push(0);
+    }
+
+    fn of(&self, n: u32) -> Prov {
+        match self.at[n as usize] {
+            0 => Prov::default(),
+            at => self.held[at as usize - 1],
+        }
+    }
+
+    fn join(&mut self, n: u32, prov: Prov) {
+        if prov.is_fresh() {
+            return;
+        }
+        match self.at[n as usize] {
+            0 => {
+                self.held.push(prov);
+                self.at[n as usize] = self.held.len() as u32;
+            }
+            at => self.held[at as usize - 1].join(prov),
+        }
+    }
+
+    fn shrink_to_fit(&mut self) {
+        self.at.shrink_to_fit();
+        self.held.shrink_to_fit();
+    }
+}
+
 /// A union-find over a frame's nodes, where a class holds what flows together
 /// and its root carries the origins reaching it, and the class a load from its
 /// objects reaches: a field, an element or a payload of theirs, or what a cell
@@ -1484,7 +1531,7 @@ fn param_overlap(places: &[ParamPlace]) -> Vec<u32> {
 #[derive(Clone, Default)]
 struct Classes {
     sets: DisjointSets,
-    prov: Vec<Prov>,
+    origins: Origins,
     /// At a root, the node of the class a load reaches, or [`NO_NODE`] where
     /// nothing was loaded or stored there.
     loads: Vec<u32>,
@@ -1511,7 +1558,7 @@ impl Classes {
     fn new(len: usize) -> Self {
         Self {
             sets: DisjointSets::new(len),
-            prov: vec![Prov::default(); len],
+            origins: Origins::fresh(len),
             loads: vec![NO_NODE; len],
             param_overlap: Vec::new(),
         }
@@ -1540,9 +1587,15 @@ impl Classes {
     }
 
     fn push(&mut self) -> u32 {
-        self.prov.push(Prov::default());
+        self.origins.push_fresh();
         self.loads.push(NO_NODE);
         self.sets.push()
+    }
+
+    fn shrink_to_fit(&mut self) {
+        self.sets.shrink_to_fit();
+        self.origins.shrink_to_fit();
+        self.loads.shrink_to_fit();
     }
 
     fn root(&self, n: u32) -> u32 {
@@ -1551,7 +1604,7 @@ impl Classes {
 
     /// The origins of `n`'s class.
     fn prov_of(&self, n: u32) -> Prov {
-        self.prov[self.root(n) as usize]
+        self.origins.of(self.root(n))
     }
 
     /// Join `a`'s class and `b`'s, and so what a load reaches from each.
@@ -1561,8 +1614,7 @@ impl Classes {
             let Some((absorbed, kept)) = self.sets.union(b, a) else {
                 continue;
             };
-            let absorbed_prov = self.prov[absorbed as usize];
-            self.prov[kept as usize].join(absorbed_prov);
+            self.origins.join(kept, self.origins.of(absorbed));
             let moved = self.loads[absorbed as usize];
             if moved != NO_NODE {
                 match self.loads[kept as usize] {
@@ -1676,15 +1728,15 @@ impl Classes {
     /// Hand each class's origins on to what a load from it reaches.
     fn settle(&mut self) {
         let mut pending: Vec<u32> = (0..self.loads.len() as u32)
-            .filter(|&n| self.root(n) == n && !self.prov[n as usize].is_fresh())
+            .filter(|&n| self.root(n) == n && !self.origins.of(n).is_fresh())
             .collect();
         while let Some(n) = pending.pop() {
             let Some(loaded) = self.loaded_from(n) else {
                 continue;
             };
-            let handed = self.prov[n as usize].loaded();
-            if !self.prov[loaded as usize].contains(handed) {
-                self.prov[loaded as usize].join(handed);
+            let handed = self.origins.of(n).loaded();
+            if !self.origins.of(loaded).contains(handed) {
+                self.origins.join(loaded, handed);
                 pending.push(loaded);
             }
         }
@@ -1808,12 +1860,12 @@ impl HeapFrame {
             call_args: Vec::new(),
             targets: IndexSet::default(),
         };
-        frame.classes.prov[ELSEWHERE as usize] = Prov::ELSEWHERE;
+        frame.classes.origins.join(ELSEWHERE, Prov::ELSEWHERE);
         // A global reaches only what other globals may.
         frame.classes.loads[ELSEWHERE as usize] = ELSEWHERE;
         for (k, p) in params.iter().enumerate() {
             let n = frame.define_local(p.local);
-            frame.classes.prov[n as usize].join(Prov::param(k));
+            frame.classes.origins.join(n, Prov::param(k));
             frame.params.push(n);
         }
         let places: Vec<ParamPlace> = params.iter().map(|p| effects.param_place(p.ty)).collect();
@@ -1865,6 +1917,8 @@ impl HeapFrame {
                 frame.partial = true;
             }
         }
+        // One of these is kept for every function of the program.
+        frame.classes.shrink_to_fit();
         frame
     }
 

@@ -176,7 +176,6 @@ pub trait TirMutVisitor {
             generic_name: _,
             impl_type_args,
             method_type_args,
-            is_blanket: _,
         } = info;
         self.visit_type_ids(impl_type_args);
         self.visit_type_ids(method_type_args);

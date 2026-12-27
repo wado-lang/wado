@@ -70,7 +70,7 @@ fn held_value(value: &TirExpr) -> Option<Held> {
             module_source,
             name,
             ..
-        } => Some(Held::Function(Box::new(FunctionId::free(
+        } => Some(Held::Function(Box::new(FunctionId::from_module_source(
             module_source,
             name,
         )))),
@@ -205,13 +205,13 @@ pub fn extract(flat: &mut FlatPackage) {
         .iter()
         .map(|func_rc| {
             let func = func_rc.borrow();
-            FunctionId::free(&func.module_source, &func.name)
+            FunctionId::from_module_source(&func.module_source, &func.name)
         })
         .collect();
     let refs = global_refs_by_function(&flat.functions, every_function);
     for (module_source, global) in refs.values().flatten() {
         assert!(
-            !flat.pruned.contains(&FunctionId::free(
+            !flat.pruned.contains(&FunctionId::from_module_source(
                 module_source,
                 &global_init_function(global)
             )),
@@ -353,7 +353,8 @@ impl TirRefVisitor for BodyRefs {
                 name,
                 ..
             } => {
-                self.callees.insert(FunctionId::free(module_source, name));
+                self.callees
+                    .insert(FunctionId::from_module_source(module_source, name));
             }
             _ => {}
         }
@@ -377,7 +378,10 @@ fn global_refs_by_function(
     for func_rc in functions {
         let func = func_rc.borrow();
         by_id
-            .entry(FunctionId::free(&func.module_source, &func.name))
+            .entry(FunctionId::from_module_source(
+                &func.module_source,
+                &func.name,
+            ))
             .or_default()
             .push(func_rc);
     }

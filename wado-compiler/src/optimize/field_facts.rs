@@ -21,6 +21,7 @@ use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtKi
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::nir_value_graph::builder::{FieldFacts, ParamField, Passed, Returned, field_owner};
+use crate::nir_visitor::reachable_exprs;
 use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
@@ -248,8 +249,8 @@ struct Writes {
 
 /// Record every field an `Assign` in `body` writes, each keyed by its owner.
 fn record_writes(body: &Body, type_table: &TypeTable, writes: &mut Writes) {
-    for node in body.exprs.values() {
-        let ExprKind::Assign { target, value } = node.kind else {
+    for e in reachable_exprs(body) {
+        let ExprKind::Assign { target, value } = body.exprs[e].kind else {
             continue;
         };
         let target_node = &body.exprs[target];
@@ -698,5 +699,34 @@ fn held_fields(
             })
             .collect(),
         _ => unreachable!("`object` returns a struct literal or a summarized call"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::nir_arena::{BlockNode, ExprNode};
+    use crate::token::Span;
+
+    #[test]
+    fn an_orphaned_assignment_writes_no_field() {
+        let mut body = Body::empty();
+        let node = |kind| ExprNode {
+            kind,
+            type_id: TypeTable::UNIT,
+            span: Span::default(),
+        };
+        let target = body.exprs.push(node(ExprKind::Dead));
+        let value = Operand::Expr(target);
+        body.exprs.push(node(ExprKind::Assign { target, value }));
+        let root = body.blocks.push(BlockNode {
+            stmts: Vec::new(),
+            span: Span::default(),
+        });
+        body.set_root(root);
+        let mut writes = Writes::default();
+        record_writes(&body, &TypeTable::new(), &mut writes);
+        assert!(writes.written.is_empty());
     }
 }

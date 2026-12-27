@@ -10,9 +10,19 @@ use crate::lexer::WILDCARD;
 use crate::ast::Visibility;
 use crate::module_source::ModuleSource;
 use crate::name::{
+<<<<<<< HEAD
     CONTEXT_LOCAL, FqTraitName, FqTypeName, LocalMethodName, MethodName, closure_call_method_info,
     closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
     functor_specialization_suffix, is_fn_type_name, mangle_local_method,
+||||||| d21750a7ef3
+    FqTraitName, FqTypeName, LocalMethodName, MethodName, closure_call_method_info,
+    closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
+    functor_specialization_suffix, is_fn_type_name, mangle_local_method,
+=======
+    FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info, closure_call_name,
+    closure_capture_field, closure_functor_struct_name, discarded_param_name,
+    functor_specialization_suffix, mangle_local_method,
+>>>>>>> origin/main
 };
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, LetStorage,
@@ -970,7 +980,7 @@ impl ClosureLowerer {
             module_source: self.module_source.clone(),
             def_id: None,
             is_async: false,
-            name: MethodName::format_local(
+            name: LocalMethodName::format_local(
                 &FqTypeName::shape(&self.module_source, struct_name),
                 Some(trait_name),
                 method_name,
@@ -1858,9 +1868,8 @@ fn fn_inspect_method<'f>(
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
     let inspect = type_table.compiler_items().trait_def(CompilerItem::Inspect);
-    (is_fn_type_name(&info.base_struct_name())
-        && info.trait_decl().is_some_and(|t| Some(t) == inspect))
-    .then_some(info)
+    (info.receiver().is_function() && info.trait_decl().is_some_and(|t| Some(t) == inspect))
+        .then_some(info)
 }
 
 /// Walk through `Ref` / `MutRef` wrappers to find an inner `Local` and

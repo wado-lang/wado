@@ -17,7 +17,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, TUPLE_TYPE_NAME, display_generic_name,
+    ARRAY_TYPE_NAME, LocalMethodName, RefKind, TUPLE_TYPE_NAME, display_generic_name,
 };
 use crate::source_place::{self, Step, Write, reachable_subscripts};
 use crate::tir::{
@@ -4093,7 +4093,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.require_selected_impl_bounds(info.impl_def, info.container, span);
         let fill = self.subscript_fill(info);
         self.defer_impl_bounds(info.impl_def, &fill, fill.slots(), span, OwedBounds::All);
-        let name = MethodName::format_local(&info.receiver, Some(&info.trait_name), method);
+        let name = LocalMethodName::format_local(&info.receiver, Some(&info.trait_name), method);
         FunctionRef {
             module_source: info.impl_module_source.clone(),
             template: Some(self.tysys.signatures.declared_template(info.method_def)),
@@ -4104,7 +4104,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     generic_name: name.clone(),
                     impl_type_args,
                     method_type_args: vec![],
-                    is_blanket: false,
                 }),
             name,
             method_info: Some(LocalMethodName::new(

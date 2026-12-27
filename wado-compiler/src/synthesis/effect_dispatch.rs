@@ -19,9 +19,21 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
+<<<<<<< HEAD
     DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
     dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
     effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
+||||||| d21750a7ef3
+    DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
+    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
+    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
+    minted_name,
+=======
+    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
+    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
+    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
+    minted_name,
+>>>>>>> origin/main
 };
 use crate::package::Package;
 use crate::synthesis::common::{
@@ -1039,7 +1051,7 @@ fn build_resource_fallback_call(
     // names the infrastructure, not the type.
     let type_name = instance_name(resource.name(), type_args, type_table);
     let receiver = FqTypeName::shape(resource.module(), &type_name);
-    let mangled_method_name = MethodName::format_local(&receiver, None, &op.name);
+    let mangled_method_name = LocalMethodName::format_local(&receiver, None, &op.name);
 
     // `struct_name()` derives this exact spelling from the receiver.
     let mut method_info = LocalMethodName::new(receiver, None, op.name.clone());
@@ -1057,7 +1069,6 @@ fn build_resource_fallback_call(
             generic_name: resource.name().to_string(),
             impl_type_args: type_args.to_vec(),
             method_type_args: vec![],
-            is_blanket: false,
         })
     };
 
@@ -2334,7 +2345,6 @@ fn static_handler_method_ref(
             generic_name: target.mangled_name.clone(),
             impl_type_args: type_args,
             method_type_args: Vec::new(),
-            is_blanket,
         }),
         method_info: Some(method_info),
     }

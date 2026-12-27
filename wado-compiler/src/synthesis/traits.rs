@@ -10,7 +10,7 @@ use std::rc::Rc;
 use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::hashmap::IndexSet;
 
-use crate::elaborator::trait_env::{ImplReceiver, TraitEnv};
+use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
 use crate::lower::wide_int_literal::method_ref;
 use crate::module_source::ModuleSource;
@@ -4621,29 +4621,6 @@ fn decompose_type_for_method_name(
     }
 }
 
-/// Resolve `module_source` for a `value.<trait>::<method>` call inside an
-/// auto-derived body: it must name the module hosting the callee's body. Ask
-/// `TraitEnv` first, so a cross-module impl resolves deterministically; if it is
-/// silent, the impl is being derived in this pass and lands in the receiver's own
-/// module. A receiver with no defining module takes the caller's `fallback`.
-fn resolve_impl_module_via_env(
-    type_id: TypeId,
-    trait_name: &FqTraitName,
-    tt: &TypeTable,
-    trait_env: &TraitEnv,
-    fallback: &ModuleSource,
-) -> ModuleSource {
-    let type_module = tt.impl_home(type_id);
-    if let Some(m) = trait_env.impl_module_for(
-        ImplReceiver::Of(&tt.impl_receiver_key(type_id)),
-        trait_name.canonical().expect(KEYED),
-        type_module.as_ref(),
-    ) {
-        return m.clone();
-    }
-    type_module.unwrap_or_else(|| fallback.clone())
-}
-
 /// Every concrete generic resource instance, with its declaration and arguments:
 /// each one needs its own opaque `Inspect`.
 fn collect_generic_resource_instances(tt: &TypeTable) -> Vec<(TypeId, DefId, Vec<FqTypeName>)> {
@@ -4897,8 +4874,6 @@ pub(super) fn trait_call_on_type(
         } else if awaits_instance {
             (module_source.clone(), None, None)
         } else {
-            let impl_module =
-                resolve_impl_module_via_env(named, trait_name, tt, trait_env, module_source);
             let monomorph_info = match &resolved {
                 ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if needs_ref_monomorph => {
                     let ref_kind = RefKind::from_resolved(&resolved).expect("ref classify");
@@ -4906,14 +4881,9 @@ pub(super) fn trait_call_on_type(
                 }
                 _ => None,
             };
-            let template = trait_call_template(trait_env, &info, named, &impl_module, tt);
-            // A written block is the one answering these trait arguments, where
-            // the receiver alone can reach several (`Add for Tag`, `Add<String> for Tag`).
-            let impl_module = match &template {
-                Some(template) if template.def().is_some() => template.home(&trait_env.defs),
-                _ => impl_module,
-            };
-            (impl_module, monomorph_info, template)
+            let template = trait_call_template(trait_env, &info, named, module_source, tt)
+                .expect("the receiver awaits no substitution");
+            (template.home(tt.defs()), monomorph_info, Some(template))
         };
 
     let fn_name = info.to_mangled_name();

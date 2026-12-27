@@ -66,6 +66,7 @@ pub mod nir_package;
 pub mod nir_unparse;
 pub mod nir_value_graph;
 pub mod nir_visitor;
+mod node_map;
 pub mod optimize;
 pub mod package;
 pub mod parallel;
@@ -2422,15 +2423,6 @@ fn build_after_load<H: CompilerHost>(
     // is populated.
     let state = state.expect("elaborator state present when is_complete");
 
-    // Move trait_env out of `state.tysys` rather than cloning the `Arc`,
-    // so that `Package` is the unique owner. `synthesize` later calls
-    // `TraitEnv::extend_with_synthesised`, which `Arc::try_unwrap`s the
-    // `trait_env` and **panics** if the `Arc` has more than one strong
-    // reference (see `trait_env.rs::extend_with_synthesised`). `TraitEnv`
-    // does not implement `Clone`, so a stray clone at this point cannot
-    // degrade gracefully — it would surface as a panic deep inside
-    // synthesis. The `debug_assert!` below makes that contract loud at
-    // the leak site instead of one stage later.
     let (mut tysys, world_registry) = state.into_parts();
 
     // For `--lib`, augment the shared stdlib CM registry with the package's own
@@ -2468,16 +2460,9 @@ fn build_after_load<H: CompilerHost>(
         }
     }
 
-    debug_assert_eq!(
-        Arc::strong_count(&tysys.trait_env),
-        1,
-        "Package::new must be the unique `Arc<TraitEnv>` owner; a leftover \
-         per-module clone would panic in extend_with_synthesised"
-    );
-    // `Rc::try_unwrap` for `builtin_registry` is the same uniqueness
-    // contract; `BuiltinRegistry` *does* implement `Clone`, so the
-    // fallback path is sound but quietly deep-copies — the debug-assert
-    // catches the leak before that happens.
+    // `BuiltinRegistry` implements `Clone`, so where the `Rc` is shared the
+    // fallback is sound but quietly deep-copies: the debug-assert catches the
+    // leak before that happens.
     debug_assert_eq!(
         std::rc::Rc::strong_count(&tysys.builtin_registry),
         1,
