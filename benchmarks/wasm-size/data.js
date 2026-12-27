@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798372500895,
+  "lastUpdate": 1798376564854,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103193,6 +103193,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/924a8034885d93ed7f4252b75af63b1213da6aa5"
         },
         "date": 1798372500266,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6b2085668bcf09be272990e8f69bb1e433a36139",
+          "message": "Merge pull request #3297 from wado-lang/gfx/awesome-gates-1npygn\n\nfeat(stdlib)!: name debugging output `debug_println` and make text logs unforgeable",
+          "timestamp": "2026-12-27T21:43:05+09:00",
+          "tree_id": "8a51c53232e1594a5bdc79954d1d6f35b8709464",
+          "url": "https://github.com/wado-lang/wado/commit/6b2085668bcf09be272990e8f69bb1e433a36139"
+        },
+        "date": 1798376563871,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
