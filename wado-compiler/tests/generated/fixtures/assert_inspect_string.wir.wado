@@ -299,242 +299,211 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>$specialized0$sroa[f.buf]"(f, $mv$text$repr, $mv$text$used) {
-    let new_used_75: i32;
-    let $cse_480: i32;
-    let $cse_481: i32;
-    let b0: u32;
-    let $sroa_$iter_0_byte_index_449: i32;
-    let start_76: i32;
+    let new_used_84: i32;
+    let byte_7: u8;
+    let start_106: i32;
+    let start_304: i32;
+    let start_85: i32;
+    let i: i32;
     let truncated: bool;
-    let start_336: i32;
-    let $load_483: ref Array<u8>;
-    if @unlikely(local.tee new_used_75(f.used + 1) > builtin::array_len(f.repr)) {
+    let start_331: i32;
+    let $load_426: ref Array<u8>;
+    if @unlikely(local.tee new_used_84(f.used + 1) > builtin::array_len(f.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_75);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_84);
     }
-    start_76 = f.used;
-    f.used = new_used_75;
-    builtin::array_set<u8>(local.tee $load_483(f.repr), start_76, 34);
-    start_76 = 0;
+    start_85 = f.used;
+    f.used = new_used_84;
+    builtin::array_set<u8>(local.tee $load_426(f.repr), start_85, 34);
+    start_85 = 0;
     truncated = 0;
-    $sroa_$iter_0_byte_index_449 = 0;
+    i = 0;
     b23: block {
         l24: loop {
-            if $sroa_$iter_0_byte_index_449 >= $mv$text$used {
-                f.used = new_used_75;
+            if i >= $mv$text$used {
+                f.used = new_used_84;
                 break b23;
             }
-            $cse_480 = $sroa_$iter_0_byte_index_449 + 1;
-            $cse_481 = $sroa_$iter_0_byte_index_449 + 2;
-            $inline_decode_char_at_0: block {
-                if local.tee b0(builtin::array_get_value<u8>($mv$text$repr, $sroa_$iter_0_byte_index_449)) <u 128 {
-                    $cse_480 = 1;
-                    break $inline_decode_char_at_0;
+            if (local.tee byte_7(builtin::array_get_value<u8>($mv$text$repr, i)) & 192) != 128 {
+                if start_85 >= 256 {
+                    truncated = 1;
+                    f.used = new_used_84;
+                    break b23;
                 }
-                if b0 <u 224 {
-                    b0 = ((b0 & 31) << 6) | (builtin::array_get_value<u8>($mv$text$repr, $cse_480) & 63);
-                    $cse_480 = 2;
-                    break $inline_decode_char_at_0;
-                }
-                if b0 <u 240 {
-                    b0 = (((b0 & 15) << 12) | ((builtin::array_get_value<u8>($mv$text$repr, $cse_480) & 63) << 6)) | (builtin::array_get_value<u8>($mv$text$repr, $cse_481) & 63);
-                    $cse_480 = 3;
-                    break $inline_decode_char_at_0;
-                }
-                b0 = ((((b0 & 7) << 18) | ((builtin::array_get_value<u8>($mv$text$repr, $cse_480) & 63) << 12)) | ((builtin::array_get_value<u8>($mv$text$repr, $cse_481) & 63) << 6)) | (builtin::array_get_value<u8>($mv$text$repr, $sroa_$iter_0_byte_index_449 + 3) & 63);
-                $cse_480 = 4;
-                break $inline_decode_char_at_0;
-            };
-            $sroa_$iter_0_byte_index_449 = $sroa_$iter_0_byte_index_449 + $cse_480;
-            if start_76 >= 256 {
-                truncated = 1;
-                f.used = new_used_75;
-                break b23;
+                start_85 = start_85 + 1;
             }
-            if b0 == 34 {
-                if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
+            if byte_7 == 34 {
+                if @unlikely(local.tee byte_7(new_used_84 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 92);
-                if @unlikely(local.tee $cse_480($cse_480 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 92);
+                if @unlikely(local.tee byte_7(byte_7 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 34);
-            } else if b0 == 92 {
-                if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 34);
+            } else if byte_7 == 92 {
+                if @unlikely(local.tee byte_7(new_used_84 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 92);
-                if @unlikely(local.tee $cse_480($cse_480 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 92);
+                if @unlikely(local.tee byte_7(byte_7 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 92);
-            } else if b0 == 10 {
-                if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 92);
+            } else if byte_7 == 10 {
+                if @unlikely(local.tee byte_7(new_used_84 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 92);
-                if @unlikely(local.tee $cse_480($cse_480 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 92);
+                if @unlikely(local.tee byte_7(byte_7 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 110);
-            } else if b0 == 13 {
-                if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 110);
+            } else if byte_7 == 13 {
+                if @unlikely(local.tee byte_7(new_used_84 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 92);
-                if @unlikely(local.tee $cse_480($cse_480 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 92);
+                if @unlikely(local.tee byte_7(byte_7 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 114);
-            } else if b0 == 9 {
-                if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 114);
+            } else if byte_7 == 9 {
+                if @unlikely(local.tee byte_7(new_used_84 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 92);
-                if @unlikely(local.tee $cse_480($cse_480 + 1) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 92);
+                if @unlikely(local.tee byte_7(byte_7 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 116);
-            } else if (b0 < 32) | (b0 == 127) {
-                if @unlikely(local.tee $cse_480(new_used_75 + 3) > builtin::array_len($load_483)) {
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 116);
+            } else if (byte_7 <u 32) | (byte_7 == 127) {
+                if @unlikely(local.tee start_106(new_used_84 + 3) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, start_106);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_copy<u8>($load_483, $cse_481, global:core:prelude/format.wado::$const_obj_4, 0, 3);
-                if b0 >= 16 {
-                    $cse_481 = (48 + (b0 / 16)) & 255;
-                    $inline_core_prelude_string_wado_String__push_28: block {
-                        if $cse_481 <u 128 {
-                            if @unlikely(local.tee $cse_480($cse_480 + 1) > builtin::array_len($load_483)) {
+                start_304 = new_used_84;
+                new_used_84 = start_106;
+                builtin::array_copy<u8>($load_426, start_304, global:core:prelude/format.wado::$const_obj_4, 0, 3);
+                if byte_7 >=u 16 {
+                    start_304 = (48 + (byte_7 /u 16)) & 255;
+                    $inline_core_prelude_string_wado_String__push_24: block {
+                        if start_304 <u 128 {
+                            if @unlikely(local.tee start_106(start_106 + 1) > builtin::array_len($load_426)) {
                                 cold_path;
-                                f.used = new_used_75;
-                                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                                $load_483 = f.repr;
+                                f.used = new_used_84;
+                                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, start_106);
+                                $load_426 = f.repr;
                             }
-                            start_336 = new_used_75;
-                            new_used_75 = $cse_480;
-                            builtin::array_set<u8>($load_483, start_336, $cse_481);
-                            break $inline_core_prelude_string_wado_String__push_28;
+                            start_331 = new_used_84;
+                            new_used_84 = start_106;
+                            builtin::array_set<u8>($load_426, start_331, start_304);
+                            break $inline_core_prelude_string_wado_String__push_24;
                         }
-                        if @unlikely((new_used_75 + 4) > builtin::array_len($load_483)) {
+                        if @unlikely((new_used_84 + 4) > builtin::array_len($load_426)) {
                             cold_path;
-                            f.used = new_used_75;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_75 + 4);
-                            $load_483 = f.repr;
+                            f.used = new_used_84;
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_84 + 4);
+                            $load_426 = f.repr;
                         }
-                        new_used_75 = new_used_75 + "core:prelude/string.wado/encode_char"($load_483, new_used_75, $cse_481);
+                        new_used_84 = new_used_84 + "core:prelude/string.wado/encode_char"($load_426, new_used_84, start_304);
                     };
                 }
-                $cse_480 = b0 % 16;
-                $inline_core_prelude_string_wado_String__push_31: block {
-                    if local.tee $cse_480(select i32($cse_480 < 10, 48 + $cse_480, (97 + $cse_480) - 10) & 255) <u 128 {
-                        if @unlikely(local.tee $cse_481(new_used_75 + 1) > builtin::array_len($load_483)) {
+                byte_7 = byte_7 %u 16;
+                $inline_core_prelude_string_wado_String__push_27: block {
+                    if local.tee byte_7(select u8(byte_7 <u 10, (48 + byte_7) & 255, ((97 + byte_7) - 10) & 255)) <u 128 {
+                        if @unlikely(local.tee start_106(new_used_84 + 1) > builtin::array_len($load_426)) {
                             cold_path;
-                            f.used = new_used_75;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_481);
-                            $load_483 = f.repr;
+                            f.used = new_used_84;
+                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, start_106);
+                            $load_426 = f.repr;
                         }
-                        b0 = new_used_75;
-                        new_used_75 = $cse_481;
-                        builtin::array_set<u8>($load_483, b0, $cse_480);
-                        break $inline_core_prelude_string_wado_String__push_31;
+                        start_304 = new_used_84;
+                        new_used_84 = start_106;
+                        builtin::array_set<u8>($load_426, start_304, byte_7);
+                        break $inline_core_prelude_string_wado_String__push_27;
                     }
-                    if @unlikely((new_used_75 + 4) > builtin::array_len($load_483)) {
+                    if @unlikely((new_used_84 + 4) > builtin::array_len($load_426)) {
                         cold_path;
-                        f.used = new_used_75;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_75 + 4);
-                        $load_483 = f.repr;
+                        f.used = new_used_84;
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_84 + 4);
+                        $load_426 = f.repr;
                     }
-                    new_used_75 = new_used_75 + "core:prelude/string.wado/encode_char"($load_483, new_used_75, $cse_480);
+                    new_used_84 = new_used_84 + "core:prelude/string.wado/encode_char"($load_426, new_used_84, byte_7);
                 };
-                if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
+                if @unlikely(local.tee byte_7(new_used_84 + 1) > builtin::array_len($load_426)) {
                     cold_path;
-                    f.used = new_used_75;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                    $load_483 = f.repr;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, byte_7);
+                    $load_426 = f.repr;
                 }
-                $cse_481 = new_used_75;
-                new_used_75 = $cse_480;
-                builtin::array_set<u8>($load_483, $cse_481, 125);
+                start_106 = new_used_84;
+                new_used_84 = byte_7;
+                builtin::array_set<u8>($load_426, start_106, 125);
             } else {
-                $inline_core_prelude_string_wado_String__push_36: block {
-                    if b0 <u 128 {
-                        if @unlikely(local.tee $cse_480(new_used_75 + 1) > builtin::array_len($load_483)) {
-                            cold_path;
-                            f.used = new_used_75;
-                            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $cse_480);
-                            $load_483 = f.repr;
-                        }
-                        $cse_481 = new_used_75;
-                        new_used_75 = $cse_480;
-                        builtin::array_set<u8>($load_483, $cse_481, b0);
-                        break $inline_core_prelude_string_wado_String__push_36;
-                    }
-                    if @unlikely((new_used_75 + 4) > builtin::array_len($load_483)) {
-                        cold_path;
-                        f.used = new_used_75;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_75 + 4);
-                        $load_483 = f.repr;
-                    }
-                    new_used_75 = new_used_75 + "core:prelude/string.wado/encode_char"($load_483, new_used_75, b0);
-                };
+                if @unlikely(local.tee start_106(new_used_84 + 1) > builtin::array_len($load_426)) {
+                    cold_path;
+                    f.used = new_used_84;
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, start_106);
+                    $load_426 = f.repr;
+                }
+                start_304 = new_used_84;
+                new_used_84 = start_106;
+                builtin::array_set<u8>($load_426, start_304, byte_7);
             }
-            start_76 = start_76 + 1;
+            i = i + 1;
             continue l24;
         };
     };
@@ -542,17 +511,17 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $mv$text$used);
     }
-    new_used_75 = f.used;
+    new_used_84 = f.used;
     f.used = $mv$text$used;
-    builtin::array_set<u8>(f.repr, new_used_75, 34);
+    builtin::array_set<u8>(f.repr, new_used_84, 34);
     if truncated {
         if @unlikely(local.tee $mv$text$used($mv$text$used + 3) > builtin::array_len(f.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, $mv$text$used);
         }
-        new_used_75 = f.used;
+        new_used_84 = f.used;
         f.used = $mv$text$used;
-        builtin::array_copy<u8>(f.repr, new_used_75, global:core:prelude/format.wado::$const_obj_3, 0, 3);
+        builtin::array_copy<u8>(f.repr, new_used_84, global:core:prelude/format.wado::$const_obj_3, 0, 3);
     }
 }
 

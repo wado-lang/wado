@@ -138,9 +138,9 @@ type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_struct_newtype_field.wado/Point>$sroa[f.buf]" = fn(ref "core:prelude/string.wado//String");  // TypeId(50)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./eq_struct_newtype_field.wado/Tint>$sroa[payload.value]" = fn("./eq_struct_newtype_field.wado//enum:Hue", ref null "core:prelude/format.wado//Formatter");  // TypeId(51)
+type "functype//core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(51)
 
-type "functype//core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(52)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./eq_struct_newtype_field.wado/Tint>$sroa[payload.value]" = fn("./eq_struct_newtype_field.wado//enum:Hue", ref null "core:prelude/format.wado//Formatter");  // TypeId(52)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./eq_struct_newtype_field.wado/Spot>$sroa[payload.x]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(53)
 
@@ -600,6 +600,12 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_str
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
+fn "core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]"(value) {
+    let out: ref "core:prelude/string.wado//String";
+    "core:prelude/traits.wado/./eq_struct_newtype_field.wado/Spot^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })));
+    return out;
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./eq_struct_newtype_field.wado/Tint>$sroa[payload.value]"(payload, f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -612,12 +618,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/traits.wado/./eq_struct_newtype_field.wado/Tint^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(payload, f.buf);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]"(value) {
-    let out: ref "core:prelude/string.wado//String";
-    "core:prelude/traits.wado/./eq_struct_newtype_field.wado/Spot^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })));
-    return out;
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./eq_struct_newtype_field.wado/Spot>$sroa[payload.x]"(payload, f) {

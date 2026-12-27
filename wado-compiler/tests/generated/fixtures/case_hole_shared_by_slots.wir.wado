@@ -179,9 +179,9 @@ type "functype//core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_al
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(60)
 
-type "functype//core:rt/core:rt/inspect_slot_value<u32>" = fn(u32) -> ref "core:prelude/string.wado//String";  // TypeId(61)
+type "functype//core:rt/core:rt/inspect_slot_value<bool>" = fn(bool) -> ref "core:prelude/string.wado//String";  // TypeId(61)
 
-type "functype//core:rt/core:rt/inspect_slot_value<bool>" = fn(bool) -> ref "core:prelude/string.wado//String";  // TypeId(62)
+type "functype//core:rt/core:rt/inspect_slot_value<u32>" = fn(u32) -> ref "core:prelude/string.wado//String";  // TypeId(62)
 
 type "functype//core:prelude/primitive.wado/char::from_u32$contract_report0" = fn(u32, ref "core:prelude/string.wado//String");  // TypeId(63)
 
@@ -769,15 +769,15 @@ fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core
     return 0;
 }
 
-fn "core:rt/core:rt/inspect_slot_value<u32>"(value) {
-    let out: ref "core:prelude/string.wado//String";
-    "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })));
-    return out;
-}
-
 fn "core:rt/core:rt/inspect_slot_value<bool>"(value) {
     let out: ref "core:prelude/string.wado//String";
     "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })));
+    return out;
+}
+
+fn "core:rt/core:rt/inspect_slot_value<u32>"(value) {
+    let out: ref "core:prelude/string.wado//String";
+    "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })));
     return out;
 }
 
