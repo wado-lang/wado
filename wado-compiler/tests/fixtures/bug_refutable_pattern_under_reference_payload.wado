@@ -48,7 +48,7 @@ fn nested_tuple(pair: Option<&[i32, [i32, Option<i64>]]>) -> i64 {
 }
 
 fn found(pairs: &List<[i32, Option<i64>]>, key: i32) -> i64 {
-    let Some([_, Some(v)]) = pairs.into_iter().find(&|p| p.0 == key) else {
+    let Some([_, Some(v)]) = pairs.iter_ref().find(&|p| p.0 == key) else {
         return -1;
     };
     return *v;

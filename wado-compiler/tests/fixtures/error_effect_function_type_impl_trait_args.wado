@@ -1,0 +1,35 @@
+// An impl written for the function type itself is selected over a general one
+// only at the arguments it gives the trait.
+use { println, Stdout } from "core:cli";
+
+trait Send<M> with _ {
+    fn send(&self, message: M);
+}
+
+impl Send<i32> for fn(bool) {
+    fn send(&self, _message: i32) {}
+}
+
+impl<T> Send<String> for fn(T) {
+    fn send(&self, message: String) with Stdout {
+        println(message);
+    }
+}
+
+fn send<S: Send<String>>(s: &S) with _ {
+    s.send("x");
+}
+
+fn undeclared() {
+    send(&|_x: bool| {});
+}
+
+export fn run() with Stdout {
+    undeclared();
+}
+
+__DATA__
+{
+    "compile_error": ":24:5: analysis error: missing effect 'Stdout' required by 'send'",
+    "compile_error_codes": ["MISSING_EFFECT"]
+}

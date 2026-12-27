@@ -286,7 +286,7 @@ fn built_over(id: TypeId, type_table: &TypeTable, seen: &mut IndexSet<TypeId>) -
 /// Instantiate every generic the linked package reaches, and hand back the
 /// session so a pass that adds bodies later can resume it. `named_roots` are
 /// entry module functions to instantiate from whatever reaches them, and every
-/// function of `judged_whole` is instantiated as the entry module's are.
+/// function of `judged_whole` is a root, called or not.
 pub fn monomorphize(
     flat: &mut FlatPackage,
     named_roots: &[String],

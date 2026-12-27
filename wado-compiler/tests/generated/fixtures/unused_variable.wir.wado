@@ -40,9 +40,9 @@ type "functype//./unused_variable.wado/$cm_export__run" = fn();  // TypeId(13)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(14)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(15)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]" = fn(i32, ref Array<u8>);  // TypeId(15)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(16)
 
 type "functype//./unused_variable.wado/./unused_variable.wado/$Closure_2::$call$dae[self,question,unread_operation_param]" = fn() -> i32;  // TypeId(17)
 
@@ -87,7 +87,7 @@ fn "./unused_variable.wado/$cm_export__run"() {
     let t_439: u64;
     let q: u64;
     let $sroa_out_repr_444: ref Array<u8>;
-    let new_repr: ref Array<u8>;
+    let line_111: ref Array<u8>;
     let $local_2: ref null "./unused_variable.wado//$Dispatch_./unused_variable.wado/Ask";
     let $save_./unused_variable.wado/Ask: ref null "./unused_variable.wado//$Dispatch_./unused_variable.wado/Ask";
     let answer: ref "./unused_variable.wado//Answer";
@@ -134,9 +134,9 @@ fn "./unused_variable.wado/$cm_export__run"() {
     $local_4 = builtin::i32_wrap_i64(local.tee t_439("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64(t_439 >> 32_i64);
     $local_4 = "./unused_variable.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($local_4);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, $sroa_out_repr_444, 0, 2);
-    builtin::array_set<u8>(new_repr, 2, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(pair, new_repr);
+    builtin::array_copy<u8>(local.tee line_111(builtin::array_new<u8>(3)), 0, $sroa_out_repr_444, 0, 2);
+    builtin::array_set<u8>(line_111, 2, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"(pair, line_111);
     "wasi/stream-drop-writable"(pair);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_4);
     "wasi/task-return"(0);
@@ -147,13 +147,13 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) with WaitableSet {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"(handle, data) with WaitableSet {
     let count_20: i32;
     let record: i32;
     let taken: i32;
     let ptr_13: i32;
     let packed_32: i32;
-    ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 3))); builtin::i64_extend_i32_u(ptr_13) | 12884901888_i64);
+    ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]"(data, local.tee ptr_13("mem/realloc"(0, 0, 1, 3))); builtin::i64_extend_i32_u(ptr_13) | 12884901888_i64);
     taken = 0;
     l4: loop {
         record = local.tee count_20($inline_cm_stream_write_once_5: block -> i32 {
@@ -187,7 +187,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
     };
 }
 
-fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]"(arr, ptr) {
     let i: i32;
     i = 0;
     b11: block {

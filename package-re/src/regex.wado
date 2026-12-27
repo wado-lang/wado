@@ -3,7 +3,7 @@
 use { Node, each_child } from "./ast.wado";
 use { Hole, PatternError, Syntax, parse } from "./parse.wado";
 use { backtrack, fits } from "./backtrack.wado";
-use { Dfa, Scan, runs } from "./dfa.wado";
+use { Dfa, DfaScan, runs } from "./dfa.wado";
 use { Markers, Oracle } from "./oracle.wado";
 use { Cache, Goal, Within, search } from "./pike.wado";
 use { print } from "./print.wado";
@@ -26,6 +26,8 @@ pub struct Regex {
 /// The DFAs of one expression, each built by the first search that needs it.
 struct Lazy {
     forward: Option<Dfa>,
+    /// `forward` for a match that must start where the search does.
+    here: Option<Dfa>,
     reverse: Option<Dfa>,
     /// Whether the Pike VM answers alone: the program holds an assertion the
     /// DFA does not resolve, the pattern more lookarounds than it reads, or a
@@ -44,8 +46,17 @@ impl Lazy {
     fn retire(&mut self) {
         self.off = true;
         self.forward = null;
+        self.here = null;
         self.reverse = null;
     }
+}
+
+/// Where a match a search finds may start.
+enum Starts {
+    /// The leftmost place at or after the search's start.
+    From,
+    /// The search's start only.
+    At,
 }
 
 // What a search caches is no part of the expression: two that compile alike
@@ -136,6 +147,7 @@ internal fn build(pattern: StrSlice, syntax: Syntax, holes: List<Hole> = []) -> 
     let lookarounds = compile_lookarounds(&tree, groups, &program)?;
     let lazy = Shared::new(Lazy {
         forward: null,
+        here: null,
         reverse: null,
         off: !runs(&program, lookarounds.len()),
         markers: Markers::new(&lookarounds),
@@ -165,22 +177,40 @@ impl Regex {
         return !self.lazy.value.off && !text.is_empty();
     }
 
-    /// Where the forward DFA's scan from `start` ends, with the oracle of
-    /// `text`. Once it gave up, the answer means nothing and `self.lazy.value.off`
-    /// is set.
-    fn end_by_dfa(&self, text: StrSlice, oracle: &Oracle, start: i32, earliest: bool) -> Option<i32> {
+    /// Where the scan from `start` of the DFA `starts` asks for ends, with the
+    /// oracle of `text`. Once it gave up, the answer means nothing and
+    /// `self.lazy.value.off` is set.
+    fn end_by_dfa(&self, text: StrSlice, oracle: &Oracle, start: i32, starts: Starts, earliest: bool) -> Option<i32> {
         let lazy = &mut self.lazy.value;
-        if lazy.forward matches { null } {
-            lazy.forward = Some(Dfa::new(self.program, Scan::End, &self.lookarounds));
-        }
-        let Some(dfa) = &mut lazy.forward else {
-            unreachable();
+        let [end, gave_up] = match starts {
+            _::From => self.scan_forward(&mut lazy.forward, DfaScan::End, text, oracle, start, earliest),
+            _::At => self.scan_forward(&mut lazy.here, DfaScan::EndHere, text, oracle, start, earliest),
         };
-        let end = dfa.scan_forward(text, oracle, start, earliest);
-        if dfa.gave_up {
+        if gave_up {
             lazy.retire();
         }
         return end;
+    }
+
+    /// The answer of `dfa`, built to ask `scan` if no search has yet, and
+    /// whether it gave up.
+    fn scan_forward(
+        &self,
+        dfa: &mut Option<Dfa>,
+        scan: DfaScan,
+        text: StrSlice,
+        oracle: &Oracle,
+        start: i32,
+        earliest: bool,
+    ) -> [Option<i32>, bool] {
+        if *dfa matches { null } {
+            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds));
+        }
+        let Some(dfa) = dfa else {
+            unreachable();
+        };
+        let end = dfa.scan_forward(text, oracle, start, earliest);
+        return [end, dfa.gave_up];
     }
 
     /// Where the match ending at `end` and starting leftmost, at or after
@@ -190,7 +220,7 @@ impl Regex {
         if lazy.reverse matches { null } {
             // The forward program compiled, and this one is no larger.
             let program = compile(&self.tree, self.names.len() - 1, Direction::Reverse).unwrap();
-            lazy.reverse = Some(Dfa::new(program, Scan::Start, &self.lookarounds));
+            lazy.reverse = Some(Dfa::new(program, DfaScan::Start, &self.lookarounds));
         }
         let Some(dfa) = &mut lazy.reverse else {
             unreachable();
@@ -202,31 +232,42 @@ impl Regex {
         return start;
     }
 
-    /// The slots of the leftmost-first match at or after `start`: every
-    /// group's under `groups`, and otherwise at least the whole match's.
-    fn slots_at(&self, cache: &mut Cache, text: StrSlice, start: i32, groups: bool) -> Option<List<i32>> {
+    /// The slots of the leftmost-first match among those `starts` allows from
+    /// `start`: every group's under `groups`, and otherwise at least the whole
+    /// match's.
+    fn slots(&self, cache: &mut Cache, text: StrSlice, start: i32, starts: Starts, groups: bool) -> Option<List<i32>> {
         if !self.lookarounds.is_empty() && cache.oracle.is_empty() {
             cache.oracle = self.oracle_of(text);
         }
-        let mut slots = self.slots_by_dfa(cache, text, start, groups)?;
+        let mut slots = self.slots_by_dfa(cache, text, start, starts, groups)?;
         if groups {
             read_lookarounds(&self.lookarounds, &self.program, cache, text, &mut slots);
         }
         return Some(slots);
     }
 
-    /// `slots_at` before the groups inside the lookarounds are read, with the
+    /// `slots` before the groups inside the lookarounds are read, with the
     /// oracle of `text` in `cache`.
-    fn slots_by_dfa(&self, cache: &mut Cache, text: StrSlice, start: i32, groups: bool) -> Option<List<i32>> {
+    fn slots_by_dfa(
+        &self,
+        cache: &mut Cache,
+        text: StrSlice,
+        start: i32,
+        starts: Starts,
+        groups: bool,
+    ) -> Option<List<i32>> {
         if self.scans(text) {
-            let end = self.end_by_dfa(text, &cache.oracle, start, false);
+            let end = self.end_by_dfa(text, &cache.oracle, start, starts, false);
             if !self.lazy.value.off {
                 let Some(end) = end else {
                     return null;
                 };
-                let from = match self.program.match_len {
-                    Some(len) => end - len,
-                    null => self.start_by_dfa(text, &cache.oracle, start, end),
+                let from = if starts == Starts::At {
+                    start;
+                } else if let Some(len) = self.program.match_len {
+                    end - len;
+                } else {
+                    self.start_by_dfa(text, &cache.oracle, start, end);
                 };
                 if !self.lazy.value.off {
                     if !groups || self.program.captures == 2 {
@@ -239,7 +280,11 @@ impl Regex {
                 }
             }
         }
-        return search(&self.program, cache, text, start, Within::Text, Goal::Groups);
+        let within = match starts {
+            _::From => Within::Text,
+            _::At => Within::Span(text.len()),
+        };
+        return search(&self.program, cache, text, start, within, Goal::Groups);
     }
 
     /// Where the pattern's lookarounds pass in `text`.
@@ -268,7 +313,7 @@ impl Regex {
     /// where the Pike VM answers.
     fn matches_by_dfa(&self, text: StrSlice, oracle: &Oracle) -> Option<bool> {
         if self.scans(text) {
-            let end = self.end_by_dfa(text, oracle, 0, true);
+            let end = self.end_by_dfa(text, oracle, 0, Starts::From, true);
             if !self.lazy.value.off {
                 return Some(end matches { Some(_) });
             }
@@ -283,35 +328,64 @@ impl Regex {
 
     /// The leftmost match in `text`.
     pub fn find<S: AsStrSlice>(&self, text: S) -> Option<Match> {
-        return self.find_at(text, 0);
+        return self.find_from(text, 0);
     }
 
     /// The leftmost match at or after the byte offset `start`. The text before
     /// it still counts as context for `^` and `\b`.
+    pub fn find_from<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Match>
+        contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
+    {
+        return self.one_match(text.as_str_slice(), start, Starts::From);
+    }
+
+    /// The match that starts at the byte offset `start`, and no other. The text
+    /// before it counts as context as `find_from` says.
     pub fn find_at<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Match>
         contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
     {
-        let view = text.as_str_slice();
-        let Some(slots) = self.slots_at(&mut Cache::new(), view, start, false) else {
-            return null;
-        };
-        return Some(Match { text: view, start: slots[0], end: slots[1] });
+        return self.one_match(text.as_str_slice(), start, Starts::At);
+    }
+
+    fn one_match(&self, text: StrSlice, start: i32, starts: Starts) -> Option<Match> {
+        let slots = self.slots(&mut Cache::new(), text, start, starts, false)?;
+        return Some(Match { text, start: slots[0], end: slots[1] });
     }
 
     /// The groups of the leftmost match in `text`.
     pub fn captures<S: AsStrSlice>(&self, text: S) -> Option<Captures> {
-        return self.captures_at(text, 0);
+        return self.captures_from(text, 0);
     }
 
-    /// The groups of the leftmost match at or after the byte offset `start`.
+    /// The groups of the match `find_from` finds.
+    pub fn captures_from<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Captures>
+        contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
+    {
+        return self.captures_with(&mut Cache::new(), text.as_str_slice(), start, Starts::From);
+    }
+
+    /// The groups of the match `find_at` finds.
     pub fn captures_at<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Captures>
         contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
     {
-        let view = text.as_str_slice();
-        let Some(slots) = self.slots_at(&mut Cache::new(), view, start, true) else {
-            return null;
+        return self.captures_with(&mut Cache::new(), text.as_str_slice(), start, Starts::At);
+    }
+
+    fn captures_with(&self, cache: &mut Cache, text: StrSlice, start: i32, starts: Starts) -> Option<Captures> {
+        let slots = self.slots(cache, text, start, starts, true)?;
+        return Some(Captures { text, slots, names: &self.names });
+    }
+
+    /// The groups of each match in `text`, the first at its start and each
+    /// other where the one before ended. It stops at the first place with no
+    /// match, or an empty one, and `Scan::pos` then says where that is.
+    pub fn scan<S: AsStrSlice>(&self, text: S) -> Scan {
+        return Scan {
+            regex: self,
+            text: text.as_str_slice(),
+            pos: 0,
+            cache: Cache::new(),
         };
-        return Some(Captures { text: view, slots, names: &self.names });
     }
 
     fn each_match(&self, text: StrSlice, groups: bool) -> Matches {
@@ -339,23 +413,24 @@ impl Regex {
         return CaptureMatches { matches: self.each_match(text.as_str_slice(), true) };
     }
 
-    /// `text` with its leftmost match replaced by what `replacer` writes.
-    pub fn replace<S: AsStrSlice, R: Replacer>(&self, text: S, replacer: R) -> String {
-        return self.replace_matches(text.as_str_slice(), &replacer, false);
+    /// `text` with its leftmost match replaced by what `f` returns, as it is.
+    /// `Captures::expand` fills in a template such as `$2-$1`.
+    pub fn replace<S: AsStrSlice>(&self, text: S, f: &fn(&Captures) -> String with _) -> String with _ {
+        return self.replace_matches(text.as_str_slice(), f, false);
     }
 
-    /// `text` with each match, as `captures_iter` finds them, replaced by what
-    /// `replacer` writes.
-    pub fn replace_all<S: AsStrSlice, R: Replacer>(&self, text: S, replacer: R) -> String {
-        return self.replace_matches(text.as_str_slice(), &replacer, true);
+    /// `text` with each match, as `captures_iter` finds them, replaced as
+    /// `replace` does.
+    pub fn replace_all<S: AsStrSlice>(&self, text: S, f: &fn(&Captures) -> String with _) -> String with _ {
+        return self.replace_matches(text.as_str_slice(), f, true);
     }
 
-    fn replace_matches<R: Replacer>(&self, text: StrSlice, replacer: &R, all: bool) -> String {
+    fn replace_matches(&self, text: StrSlice, f: &fn(&Captures) -> String with _, all: bool) -> String with _ {
         let mut out = "";
         let mut copied = 0;
         for let caps of self.captures_iter(text) {
             out.push_str(text.slice(copied, caps.slots[0]));
-            replacer.append(&caps, &mut out);
+            out.push_str(&f(&caps));
             copied = caps.slots[1];
             if !all {
                 break;
@@ -398,31 +473,6 @@ fn step_past(text: StrSlice, start: i32, end: i32) -> i32 {
     return end + 1;
 }
 
-/// What `replace` writes in place of each match.
-pub trait Replacer with () {
-    fn append(&self, caps: &Captures, out: &mut String);
-}
-
-/// A replacement template, read as ECMA-262's `GetSubstitution` reads one.
-impl Replacer for String {
-    fn append(&self, caps: &Captures, out: &mut String) {
-        substitute(self.as_str_slice(), caps, out);
-    }
-}
-
-impl Replacer for StrSlice {
-    fn append(&self, caps: &Captures, out: &mut String) {
-        substitute(*self, caps, out);
-    }
-}
-
-/// Inserts what the function returns, as it is.
-impl Replacer for fn(&Captures) -> String {
-    fn append(&self, caps: &Captures, out: &mut String) {
-        out.push_str(&(*self)(caps));
-    }
-}
-
 fn push_group(caps: &Captures, index: i32, out: &mut String) {
     if let Some(m) = caps.get(index) {
         out.push_str(m.as_str());
@@ -433,7 +483,7 @@ fn push_group(caps: &Captures, index: i32, out: &mut String) {
 // `$<name>`; any other `$` is itself.
 
 fn substitute(template: StrSlice, caps: &Captures, out: &mut String) {
-    let text = caps.text;
+    let whole = caps.get(0).unwrap();
     let count = caps.len() - 1;
     let mut i = 0;
     while i < template.len() {
@@ -448,13 +498,13 @@ fn substitute(template: StrSlice, caps: &Captures, out: &mut String) {
             out.push('$');
             i += 2;
         } else if next == b'&' {
-            out.push_str(text.slice(caps.slots[0], caps.slots[1]));
+            out.push_str(whole.as_str());
             i += 2;
         } else if next == b'`' {
-            out.push_str(text.slice(0, caps.slots[0]));
+            out.push_str(whole.before());
             i += 2;
         } else if next == b'\'' {
-            out.push_str(text.slice(caps.slots[1], text.len()));
+            out.push_str(whole.after());
             i += 2;
         } else if next.is_ascii_digit() {
             let one = (next - b'0') as i32;
@@ -508,6 +558,16 @@ impl Match {
     pub fn as_str(&self) -> StrSlice {
         return self.text.slice(self.start, self.end);
     }
+
+    /// The text searched, up to the match.
+    pub fn before(&self) -> StrSlice {
+        return self.text.slice(0, self.start);
+    }
+
+    /// The text searched, from the end of the match on.
+    pub fn after(&self) -> StrSlice {
+        return self.text.slice(self.end, self.text.len());
+    }
 }
 
 /// The groups of one match. Group 0 is the whole match.
@@ -544,6 +604,15 @@ impl Captures {
             }
         }
         return null;
+    }
+
+    /// `template` with each `$` form filled in, as ECMA-262's
+    /// `GetSubstitution` does: `$1` and `$<name>` are groups, `$&` the match,
+    /// `` $` `` and `$'` the text before and after it, and `$$` a `$`.
+    pub fn expand<S: AsStrSlice>(&self, template: S) -> String {
+        let mut out = "";
+        substitute(template.as_str_slice(), self, &mut out);
+        return out;
     }
 }
 
@@ -582,7 +651,7 @@ impl Matches {
             if self.next > self.text.len() {
                 return null;
             }
-            let Some(slots) = self.regex.slots_at(&mut self.cache, self.text, self.next, self.groups) else {
+            let Some(slots) = self.regex.slots(&mut self.cache, self.text, self.next, Starts::From, self.groups) else {
                 self.next = self.text.len() + 1;
                 return null;
             };
@@ -621,6 +690,41 @@ impl Iterator for CaptureMatches {
             return null;
         };
         return Some(Captures { text: self.matches.text, slots, names: &self.matches.regex.names });
+    }
+}
+
+/// The iterator `Regex::scan` returns. The matches it gave and `rest`, in turn,
+/// spell the text.
+pub struct Scan {
+    regex: &Regex,
+    text: StrSlice,
+    pos: i32,
+    cache: Cache,
+}
+
+impl Scan {
+    /// The byte offset the next match must start at.
+    pub fn pos(&self) -> i32 {
+        return self.pos;
+    }
+
+    /// The text from `pos` on.
+    pub fn rest(&self) -> StrSlice {
+        return self.text.slice(self.pos, self.text.len());
+    }
+}
+
+impl Iterator for Scan {
+    type Item = Captures;
+
+    fn next(&mut self) -> Option<Captures> {
+        let caps = self.regex.captures_with(&mut self.cache, self.text, self.pos, Starts::At)?;
+        let end = caps.slots[1];
+        if end == self.pos {
+            return null;
+        }
+        self.pos = end;
+        return Some(caps);
     }
 }
 

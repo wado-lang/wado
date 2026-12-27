@@ -343,6 +343,7 @@ fn linked_chain(program: &Program, env: &Env, receiver: &SolverType) -> Vec<(Sol
         SolverType::Decl(..)
         | SolverType::Param(_)
         | SolverType::Pack(_)
+        | SolverType::MappedPack(..)
         | SolverType::Tuple(_)
         | SolverType::Projection { .. }
         | SolverType::OpenRow(_)
@@ -409,6 +410,7 @@ fn generality(target: &SolverType) -> Generality {
     match target {
         SolverType::Param(_) | SolverType::Pack(_) => Generality::Any,
         SolverType::Decl(..)
+        | SolverType::MappedPack(..)
         | SolverType::Ref { .. }
         | SolverType::Tuple(_)
         | SolverType::Projection { .. }

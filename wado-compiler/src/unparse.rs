@@ -199,8 +199,13 @@ pub(crate) trait ListWriter: Sized {
 
 /// [`ListWriter::delimited`] for the `*_into` writers, which take the item
 /// first.
-fn delimited_into<I, F>(open: &str, close: &str, items: I, output: &mut String, mut emit: F)
-where
+pub(crate) fn delimited_into<I, F>(
+    open: &str,
+    close: &str,
+    items: I,
+    output: &mut String,
+    mut emit: F,
+) where
     I: IntoIterator,
     F: FnMut(I::Item, &mut String),
 {

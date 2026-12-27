@@ -13,7 +13,7 @@ taken, a `use` missing, and a function value of the wrong type.
 The specification is held to its examples already.
 [WEP: Spec Examples Quote Fixtures](./wep-2026-09-26-spec-examples.md) makes
 every `wado` block in `docs/spec-*.md` a quotation of an e2e fixture or a source
-file, and `mise run check-spec-examples` checks the quotation. That check is
+file, and a corpus check checks the quotation. That check is
 this repository's own tool: it reads paths under `wado-compiler/tests/fixtures`
 and runs from `mise`, so no other package and no user of `wado` can hold their
 Markdown to it. Its own known gaps include that a `source` quotation is held to
