@@ -13,6 +13,7 @@
 use { HashIndex } from "core:collections";
 use { Oracle } from "./oracle.wado";
 use { Direction, Look, LookaroundPrograms, Program } from "./program.wado";
+use { Window } from "./window.wado";
 
 /// How many lookarounds a pattern may hold for the DFAs to run its programs.
 global MAX_DFA_LOOKAROUNDS: i32 = 3;
@@ -123,6 +124,10 @@ internal struct Dfa {
     idles_on: List<u8>,
     /// The one byte `idle` leaves on, or -1 where several do.
     exit: i32,
+    /// What finds where to leave `idle` in place of `idles_on`, for an `End`
+    /// scan that reads no lookaround; otherwise, and where the program has
+    /// none, `Window::none`.
+    window: Window,
     internal gave_up: bool,
 }
 
@@ -172,6 +177,7 @@ impl Dfa {
             idle: UNKNOWN,
             idles_on: [],
             exit: -1,
+            window: Window::none(),
             gave_up: false,
         };
     }
@@ -409,7 +415,11 @@ impl Dfa {
             self.exit = -1;
         }
         let reports = state & (ACCEPT | DEAD) != 0;
-        self.idle = if reports || exits > MAX_IDLE_EXITS { NO_IDLE } else { state };
+        if self.scan == DfaScan::End && !reports && self.looks == 0 {
+            self.window = Window::of(&self.program);
+        }
+        let skips = exits <= MAX_IDLE_EXITS || self.window.len > 0;
+        self.idle = if reports || !skips { NO_IDLE } else { state };
     }
 
     /// The state `state` leads to on `symbol`.
@@ -483,7 +493,9 @@ impl Dfa {
                 let unmarked = if self.looks == 0 || marked > len { len } else { marked - 1 };
                 // Up to the byte that leaves, so that the run below starts
                 // on it and does not hand back at once.
-                if self.exit >= 0 {
+                if self.window.len > 0 {
+                    pos = self.window.next(text, pos);
+                } else if self.exit >= 0 {
                     let exit = self.exit as u8;
                     while pos < unmarked && vouched text.byte_at(pos) != exit {
                         pos += 1;

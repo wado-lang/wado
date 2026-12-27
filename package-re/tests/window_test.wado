@@ -1,0 +1,77 @@
+use { Regex } from "../src/lib.wado";
+
+fn spans(r: &Regex, text: &String) -> String {
+    let mut out = "";
+    for let m of r.find_iter(text) {
+        out.push_str(`${m.start()}..${m.end()} `);
+    }
+    return out;
+}
+
+/// What `spans` answers, asking for a match at each offset in turn, which skips
+/// over none.
+fn spans_at_each_offset(r: &Regex, text: &String) -> String {
+    let mut out = "";
+    let mut from = 0;
+    while from <= text.len() {
+        if text.is_char_boundary(from) && let Some(m) = r.find_at(text, from) {
+            out.push_str(`${m.start()}..${m.end()} `);
+            from = m.end();
+        } else {
+            from += 1;
+        }
+    }
+    return out;
+}
+
+/// Texts of pieces of what the patterns below match, so that near misses are
+/// common, in an order a fixed seed gives.
+fn texts() -> List<String> {
+    let pieces: List<String> = [
+        "Sherlock Holmes", "sherlock holmes", "SHERLOCK HOLME", "herlock", "Sherlock ", "Holmes",
+        "\u{17f}herloc\u{212a} Holmes", "2026-08-22T04:52:31Z", "2026-08-", "22T04", ":31Z", "abcdefgh", "abcdefgi", "h",
+        "xyzzyxyzzy", "日本語の文", "本語", " ", "a",
+    ];
+    let mut state: u32 = 12345;
+    let mut made: List<String> = [""];
+    for let length of 1..=60 {
+        let mut text = "";
+        for let _i of 0..<length % 12 + 1 {
+            state = state * 1664525 + 1013904223;
+            text.push_str(&pieces[(state >> 16) as i32 % pieces.len()]);
+        }
+        made.push(text);
+    }
+    return made;
+}
+
+test "a search that skips finds what one that reads each offset does" {
+    let mut found = 0;
+    for let pattern of [
+        #"Sherlock Holmes"#, #"(?i:sherlock holmes)"#, #"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z"#,
+        #"abcdefgh|xyzzyxyzz"#, #"abcdefg[hi]+"#, #"日本語の文"#, #"^Sherlock Holmes"#, #"Sherlock Holmes$"#,
+        #"(?:xyzzy){2}|abcdefghabc"#, #"Holmes(?: |a|h)*2026-08"#, #"(?=Sherlock)Sherlock Holmes"#, #"aaaaaaaab"#,
+    ] as List<String> {
+        let r = Regex::new(pattern).unwrap();
+        for let text of &texts() {
+            let want = spans_at_each_offset(&r, text);
+            assert spans(&r, text) == want, `${pattern} in ${text:?}`;
+            found += want.len();
+        }
+    }
+    assert found > 1000, "the texts hold matches";
+}
+
+test "a match may lie at either end of the text" {
+    let r = Regex::new("abcdefghij").unwrap();
+    assert spans(&r, &"abcdefghij") == "0..10 ";
+    assert spans(&r, &"..abcdefghij") == "2..12 ";
+    assert spans(&r, &"abcdefghi") == "";
+    assert spans(&r, &"abcdefghijabcdefghij") == "0..10 10..20 ";
+}
+
+test "a text full of near misses takes linear time" {
+    let text = "a".repeat(200_000);
+    assert !Regex::new("aaaaaaaaaaaaaaab").unwrap().is_match(&text);
+    assert !Regex::new("baaaaaaaaaaaaaaa").unwrap().is_match(&text);
+}

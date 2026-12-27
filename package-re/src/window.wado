@@ -1,0 +1,159 @@
+//! Where a match may start, told without reading every byte. The first bytes of
+//! every match of a program lie in sets the program tells, one for each place
+//! in a window. The pair of bytes at the window's end moves the window past
+//! every start at which no match has that pair there, which for a long window is
+//! most of its length.
+
+use { Direction, Program } from "./program.wado";
+
+/// How many bytes a window spans at most.
+global MAX_WINDOW: i32 = 32;
+
+/// The largest program a window is looked for in, so that a first search does
+/// not walk a large one once for each byte of the window.
+global MAX_INSTS: i32 = 10_000;
+
+/// How many slots pairs of bytes hash to.
+global SLOTS: i32 = 1024;
+
+/// How many bytes the window must move on average, over the slots, for it to
+/// beat a scan that reads each byte.
+global MIN_MEAN_SKIP: i32 = 6;
+
+internal struct Window {
+    /// How many bytes the window spans, or 0 for no window. No match is
+    /// shorter.
+    internal len: i32,
+    /// How far the window moves where a pair of this slot ends it: 0 where a
+    /// match may start at its first byte.
+    skips: List<u8>,
+}
+
+/// The slot of byte `a` followed by `b`.
+fn slot(a: i32, b: i32) -> i32 {
+    return (a << 4 ^ b) & SLOTS - 1;
+}
+
+impl Window {
+    internal fn none() -> Window {
+        return Window { len: 0, skips: [] };
+    }
+
+    /// The window of `program`, where one skips far enough to be worth it.
+    internal fn of(program: &Program) -> Window
+        contract program.direction == Direction::Forward
+    {
+        if program.insts.len() > MAX_INSTS {
+            return Window::none();
+        }
+        let sets = first_bytes(program);
+        // `skips` is the window's that ends at place `i`, and `total` its sum.
+        // A place where many bytes may be brings the sum down, so the best
+        // window may end before the last place.
+        let mut skips: List<u8> = List::filled(SLOTS, 0);
+        let mut total = 0;
+        let mut best = Window::none();
+        let mut best_total = SLOTS * MIN_MEAN_SKIP;
+        for let i of 1..<sets.len() {
+            for let s of 0..<SLOTS {
+                skips[s] += 1;
+            }
+            total += SLOTS;
+            for let s of slots_of(&sets[i - 1], &sets[i]) {
+                total -= skips[s] as i32;
+                skips[s] = 0;
+            }
+            if total > best_total {
+                best_total = total;
+                best = Window { len: i + 1, skips };
+            }
+        }
+        return best;
+    }
+
+    /// The first place at or after `pos` where a match may start, or the end of
+    /// `text` where there is none.
+    internal fn next(&self, text: StrSlice, pos: i32) -> i32 {
+        let end = text.len();
+        let mut last = pos + self.len - 1;
+        while last < end {
+            let a = vouched text.byte_at(last - 1) as i32;
+            let b = vouched text.byte_at(last) as i32;
+            let skip = vouched self.skips[slot(a, b)] as i32;
+            if skip == 0 {
+                return last - self.len + 1;
+            }
+            last += skip;
+        }
+        return end;
+    }
+}
+
+/// The slots of a byte of `first` followed by one of `second`, some of them
+/// more than once.
+fn slots_of(first: &List<bool>, second: &List<bool>) -> List<i32> {
+    // `slot` reads the low six bits of its first byte alone.
+    let mut low: List<bool> = List::filled(64, false);
+    for let a of 0..<256 {
+        low[a & 63] = low[a & 63] || first[a];
+    }
+    let mut seconds: List<i32> = [];
+    for let b of 0..<256 {
+        if second[b] {
+            seconds.push(b);
+        }
+    }
+    let mut slots: List<i32> = [];
+    for let a of 0..<64 {
+        if low[a] {
+            for let b of &seconds {
+                slots.push(slot(a, *b));
+            }
+        }
+    }
+    return slots;
+}
+
+/// For each place from a match's start, the bytes a match may have there, up to
+/// where the shortest match ends. An assertion is taken to pass.
+fn first_bytes(program: &Program) -> List<List<bool>> {
+    let insts = &program.insts;
+    let mut sets: List<List<bool>> = [];
+    let mut seen: List<i32> = List::filled(insts.len(), -1);
+    let mut from: List<i32> = [0];
+    while sets.len() < MAX_WINDOW {
+        let mut set: List<bool> = List::filled(256, false);
+        let mut next: List<i32> = [];
+        while let Some(pc) = from.pop() {
+            if seen[pc] == sets.len() {
+                continue;
+            }
+            seen[pc] = sets.len();
+            match insts[pc] {
+                Byte([lo, hi]) => {
+                    for let b of lo as i32..=hi as i32 {
+                        set[b] = true;
+                    }
+                    next.push(pc + 1);
+                },
+                Split([first, second]) => {
+                    from.push(first);
+                    from.push(second);
+                },
+                Jump(target) => from.push(target),
+                _::Match => {
+                    return sets;
+                },
+                _::Fail => {
+                },
+                Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => from.push(pc + 1),
+            }
+        }
+        if next.is_empty() {
+            return sets;
+        }
+        sets.push(set);
+        from = next;
+    }
+    return sets;
+}
