@@ -27,14 +27,14 @@ use crate::package::Package;
 use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, is_some, let_mut_stmt, local_ref,
     mut_ref_expr, option_none, option_some, panic_call, ref_expr, some_payload, synth_span,
-    unreachable_call,
+    synthetic_record, unreachable_call,
 };
 use crate::synthesis::list_view::lending_function;
 use crate::tir::{
     CallArg, CaptureSource, ContextInstall, EffectRef, ExitScope, FunctionKind, FunctionRef,
     InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock,
-    TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction, TirLocal, TirMatchArm,
-    TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TypeId, field_access,
+    TirCapture, TirEffectOp, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TypeId, field_access,
     positional_substitution,
 };
 use crate::tir_visitor::TirRefVisitor;
@@ -438,15 +438,8 @@ fn synthesize_dispatch_struct(
     }
 
     // Build the field decls: outer at index 0, then ops in source order.
-    let outer_field_type = nullable_ref_type_id;
-    let mut fields: Vec<TirField> = Vec::with_capacity(meta.operations.len() + 1);
-    fields.push(TirField::plain(
-        "outer".to_string(),
-        Visibility::Private,
-        outer_field_type,
-        0,
-        synth_span(),
-    ));
+    let mut fields: Vec<(String, TypeId)> = Vec::with_capacity(meta.operations.len() + 1);
+    fields.push(("outer".to_string(), nullable_ref_type_id));
 
     let mut wrapper_names: IndexMap<String, String> = IndexMap::default();
     let mut field_names: IndexMap<String, String> = IndexMap::default();
@@ -457,32 +450,19 @@ fn synthesize_dispatch_struct(
         let field_name = dispatch_field_name(&op.name);
         let field_type = op_field_types[i];
         let field_index = (i + 1) as u32;
-        fields.push(TirField::plain(
-            field_name.clone(),
-            Visibility::Private,
-            field_type,
-            field_index,
-            synth_span(),
-        ));
+        fields.push((field_name.clone(), field_type));
         wrapper_names.insert(op.name.clone(), dispatch_wrapper_name(&label, &op.name));
         field_names.insert(op.name.clone(), field_name);
         field_types.insert(op.name.clone(), field_type);
         field_indices.insert(op.name.clone(), field_index);
     }
 
-    entry_module.add_struct(TirStruct {
-        def: struct_head,
-        type_args: Vec::new(),
-        name: struct_name,
-        module_source: entry_source.clone(),
-        visibility: Visibility::Private,
-        type_params: vec![],
-        monomorph_info: None,
+    entry_module.add_struct(synthetic_record(
+        struct_head,
+        &struct_name,
+        entry_source.clone(),
         fields,
-        span: synth_span(),
-        wire_name_policy: None,
-        doc: None,
-    });
+    ));
 
     DispatchPlan {
         struct_type_id,

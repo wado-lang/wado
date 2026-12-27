@@ -11,7 +11,6 @@
 //! call leaves its context to the callback, as `synthesis::host_calls` says.
 //! See WEP 2026-12-26 (Handler Context).
 
-use crate::ast::Visibility;
 use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
@@ -24,12 +23,12 @@ use crate::prelower_reach::{function_key, minted_callee};
 use crate::reflect_marker::bridge_callee;
 use crate::synthesis::common::{
     block, expr_stmt, let_stmt, local_ref, option_none, ref_expr, struct_literal, synth_param,
-    synth_span,
+    synth_span, synthetic_record,
 };
 use crate::synthesis::host_calls::HostCalls;
 use crate::tir::{
     CallArg, ContextInstall, DeclarationLookup, FunctionKind, FunctionRef, StructDef, TirBlock,
-    TirExpr, TirExprKind, TirField, TirFunction, TirLocal, TirStruct, TypeId, field_access,
+    TirExpr, TirExprKind, TirFunction, TirLocal, TypeId, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_block_locals, remap_locals};
 use crate::type_table::TypeTable;
@@ -480,7 +479,6 @@ impl Context {
     /// parameter.
     fn mint(flat: &mut FlatPackage, live: &[u32]) -> Self {
         let module = flat.entry_module_source.clone();
-        let span = synth_span();
         let (def, record, ty) = {
             let mut table = flat.type_table.borrow_mut();
             let def = StructDef::Anon(
@@ -496,24 +494,12 @@ impl Context {
                 (slot, (slot_of.label.clone(), slot_of.record))
             })
             .collect();
-        flat.structs.push(TirStruct {
+        flat.structs.push(synthetic_record(
             def,
-            type_args: Vec::new(),
-            name: CONTEXT_STRUCT.to_string(),
-            module_source: module,
-            visibility: Visibility::Private,
-            type_params: Vec::new(),
-            monomorph_info: None,
-            fields: (0..)
-                .zip(fields.values())
-                .map(|(index, (name, ty))| {
-                    TirField::plain(name.clone(), Visibility::Private, *ty, index, span)
-                })
-                .collect(),
-            span,
-            wire_name_policy: None,
-            doc: None,
-        });
+            CONTEXT_STRUCT,
+            module,
+            fields.values().cloned(),
+        ));
         flat.pass_context(ty);
         let mut table = flat.type_table.borrow_mut();
         for (_, field) in fields.values_mut() {

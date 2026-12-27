@@ -1086,32 +1086,6 @@ pub(super) fn variant_tag(expr: TirExpr) -> TirExpr {
     )
 }
 
-/// Create a `VariantTest` TIR expression (tests if variant is a specific case).
-pub(super) fn variant_test(expr: TirExpr, case_index: u32, case_name: &str) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::VariantTest {
-            expr: Box::new(expr),
-            case_index,
-            case_name: case_name.to_string(),
-        },
-        TypeTable::BOOL,
-        synth_span(),
-    )
-}
-
-/// Create a `VariantPayload` TIR expression (extracts payload from a variant case).
-pub(super) fn variant_payload(expr: TirExpr, case_index: u32, payload_type: TypeId) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::VariantPayload {
-            expr: Box::new(expr),
-            case_index,
-            payload_type,
-        },
-        payload_type,
-        synth_span(),
-    )
-}
-
 pub(super) fn cm_val_type_to_type_id(vt: cm_abi::CmValType) -> TypeId {
     match vt {
         cm_abi::CmValType::I32 => TypeTable::I32,

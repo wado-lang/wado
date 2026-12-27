@@ -20,13 +20,13 @@ use crate::synthesis::common::{
     deref_expr, expr_stmt, generic_method_call, generic_method_call_monomorphized,
     handle_in_memory, i32_const, i64_const, if_stmt, internal_call, is_extern_handle, let_mut_stmt,
     let_stmt, linear_alloc, local_ref, loop_stmt, match_stmt, ref_expr, split_packed_ptr_len,
-    synth_span,
+    synth_span, variant_test,
 };
 
 use super::types::{
     CmStdlibNames, LowerContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size,
     cm_held_type_to_type_id, cm_layout_i32, cm_val_type_from_type_id, coerce_flat_lower,
-    disc_store_op, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag, variant_test,
+    disc_store_op, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag,
 };
 use crate::compiler_item::CompilerItem;
 use crate::name::{FqTypeName, UNIT_TYPE_NAME};

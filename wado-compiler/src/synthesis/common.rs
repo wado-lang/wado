@@ -18,8 +18,9 @@ use crate::rarity::Mark;
 use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, MonomorphInfo,
-    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm,
-    TirParam, TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
+    StructDef, TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField, TirFunction,
+    TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TirUnaryOp, TypeId, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -728,15 +729,7 @@ pub fn option_some(value: TirExpr, option_type_id: TypeId, items: &CompilerItems
 /// Whether `option` holds a value.
 pub fn is_some(option: TirExpr, items: &CompilerItems) -> TirExpr {
     let (_, _, case_name, case_index) = items.require_variant_case(CompilerItem::OptionSome);
-    TirExpr::new(
-        TirExprKind::VariantTest {
-            expr: Box::new(option),
-            case_index,
-            case_name: case_name.to_string(),
-        },
-        TypeTable::BOOL,
-        synth_span(),
-    )
+    variant_test(option, case_index, case_name)
 }
 
 /// The value `option` holds, where [`is_some`] said that it holds one.
@@ -747,15 +740,61 @@ pub fn some_payload(option: TirExpr, table: &TypeTable) -> TirExpr {
     let (_, _, _, case_index) = table
         .compiler_items()
         .require_variant_case(CompilerItem::OptionSome);
+    variant_payload(option, case_index, payload_type)
+}
+
+/// Whether the variant `expr` holds the case `case_name`.
+pub fn variant_test(expr: TirExpr, case_index: u32, case_name: &str) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::VariantTest {
+            expr: Box::new(expr),
+            case_index,
+            case_name: case_name.to_string(),
+        },
+        TypeTable::BOOL,
+        synth_span(),
+    )
+}
+
+/// The payload of the variant `expr`, which holds the case `case_index`.
+pub fn variant_payload(expr: TirExpr, case_index: u32, payload_type: TypeId) -> TirExpr {
     TirExpr::new(
         TirExprKind::VariantPayload {
-            expr: Box::new(option),
+            expr: Box::new(expr),
             case_index,
             payload_type,
         },
         payload_type,
         synth_span(),
     )
+}
+
+/// The declaration of a record the compiler mints as `def`, its private
+/// `fields` given in order.
+pub fn synthetic_record(
+    def: StructDef,
+    name: &str,
+    module_source: ModuleSource,
+    fields: impl IntoIterator<Item = (String, TypeId)>,
+) -> TirStruct {
+    TirStruct {
+        def,
+        type_args: Vec::new(),
+        name: name.to_string(),
+        module_source,
+        visibility: Visibility::Private,
+        type_params: Vec::new(),
+        monomorph_info: None,
+        fields: (0..)
+            .zip(fields)
+            .map(|(index, (name, ty))| {
+                TirField::plain(name, Visibility::Private, ty, index, synth_span())
+            })
+            .collect(),
+        span: synth_span(),
+        wire_name_policy: None,
+        doc: None,
+    }
 }
 
 /// Create a `null` (`Option::None`) expression. See [`option_some`] for

@@ -20,11 +20,12 @@ use crate::synthesis::common::{
     assign, block, break_stmt, entry_call, expr_stmt, if_stmt, is_some, let_mut_stmt, let_stmt,
     local_ref, loop_stmt, make_synthetic_free_function, mut_ref_expr, not_expr, option_none,
     option_some, param_local, return_stmt, some_payload, struct_literal, synth_param, synth_span,
+    synthetic_record,
 };
 use crate::synthesis::handler_context::Context;
 use crate::tir::{
-    GlobalInit, StructDef, TirExpr, TirExprKind, TirField, TirFunction, TirGlobal, TirStmt,
-    TirStruct, TypeId, field_access,
+    GlobalInit, StructDef, TirExpr, TirExprKind, TirFunction, TirGlobal, TirStmt, TypeId,
+    field_access,
 };
 use crate::type_table::TypeTable;
 
@@ -72,31 +73,16 @@ impl HostCalls {
             context: context.ty,
             module: module.clone(),
         };
-        let field = |name: &str, ty, index| {
-            TirField::plain(
-                name.to_string(),
-                Visibility::Private,
-                ty,
-                index,
-                synth_span(),
-            )
-        };
-        flat.structs.push(TirStruct {
+        let fields = [
+            (CONTEXT.to_string(), host_calls.held),
+            (OUTER.to_string(), host_calls.calls),
+        ];
+        flat.structs.push(synthetic_record(
             def,
-            type_args: Vec::new(),
-            name: HOST_CALL_STRUCT.to_string(),
-            module_source: module.clone(),
-            visibility: Visibility::Private,
-            type_params: Vec::new(),
-            monomorph_info: None,
-            fields: vec![
-                field(CONTEXT, host_calls.held, 0),
-                field(OUTER, host_calls.calls, 1),
-            ],
-            span: synth_span(),
-            wire_name_policy: None,
-            doc: None,
-        });
+            HOST_CALL_STRUCT,
+            module.clone(),
+            fields,
+        ));
         let none = TirExpr::new(TirExprKind::Null, host_calls.calls, synth_span());
         flat.globals.push(TirGlobal {
             name: HOST_CALLS_GLOBAL.to_string(),
