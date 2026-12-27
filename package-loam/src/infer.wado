@@ -987,6 +987,17 @@ fn typed_results(
                 Option::Some(ElementKind::I64),
             ]);
         },
+        ArgSort(sorting) => {
+            computed_in(_::Numbers)?;
+            let mut axes = operand(0).axes;
+            // Position `i` of a sorted lane is no position `i` of the lane.
+            let sorted = new_axis(&operation.results[0], sorting.axis, axes[sorting.axis].extent, &mut scope.axes);
+            axes[sorting.axis] = sorted;
+            Result::Ok([
+                Shape { axes },
+                Option::Some(ElementKind::I64),
+            ]);
+        },
         Softmax(_) => Result::Ok([
             operand(0),
             computed_in(_::Floats)?,

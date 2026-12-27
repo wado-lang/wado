@@ -45,8 +45,8 @@ place.
   every operation with no default arm, so a core operation added stops the
   build of Loam itself until every analysis has decided what it does.
 
-The core set grows only where an operator cannot be written in it: a `sort`
-for `TopK`, for one. Each such operation is implemented by every backend, as
+The core set grows only where an operator cannot be written in it, as `TopK`
+cannot without a `sort`. Each such operation is implemented by every backend, as
 the roadmap requires of every item.
 
 Whether the type-level axes that stage 0 names (Axis Identity Is a Type) carry

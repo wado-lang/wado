@@ -49,6 +49,23 @@ internal variant Inst {
     Match,
 }
 
+impl Inst {
+    /// Pushes to `to` where a thread may go from this instruction, which lies at
+    /// `pc`. An assertion is taken to pass.
+    internal fn push_next(&self, pc: i32, to: &mut List<i32>) {
+        match *self {
+            Split([first, second]) => {
+                to.push(first);
+                to.push(second);
+            },
+            Jump(target) => to.push(target),
+            _::Fail | _::Match => {
+            },
+            Byte(_) | Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => to.push(pc + 1),
+        }
+    }
+}
+
 internal struct Program {
     internal insts: List<Inst>,
     /// Two per group, group 0 being the whole match, then one per

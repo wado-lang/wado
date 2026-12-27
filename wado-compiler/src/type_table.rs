@@ -317,29 +317,6 @@ impl TypeTable {
     /// The primitive a `flags` type lowers to, whose methods it inherits.
     pub const FLAGS_BASE_NAME: &'static str = "u32";
 
-    /// The `(base name, struct type args)` a generic container (an instance of a
-    /// generic declaration or the raw GC array `Array<T>`, whose methods live in
-    /// `impl Array<T>`)
-    /// dispatches under. A trait-method call site
-    /// (`synthesis::template::method_name_for_type`) and the monomorphizer's
-    /// `struct_info_for_method` must agree on this, or a call mangles to a
-    /// name no impl was registered under. `None` for every other type (their
-    /// dispatch name is derived differently).
-    pub fn generic_dispatch_components(&self, type_id: TypeId) -> Option<(String, Vec<TypeId>)> {
-        if let Some((def, type_args)) = self.instance_parts(type_id) {
-            let name = if self.is_tuple(type_id) {
-                TUPLE_TYPE_NAME
-            } else {
-                self.decl_name(def)
-            };
-            return Some((name.to_string(), type_args.to_vec()));
-        }
-        match self.get(type_id) {
-            ResolvedType::BuiltinArray(elem) => Some((ARRAY_TYPE_NAME.to_string(), vec![*elem])),
-            _ => None,
-        }
-    }
-
     pub fn new() -> Self {
         let mut table = Self {
             types: TypeMap::default(),
@@ -7147,13 +7124,23 @@ impl TypeTable {
         }
     }
 
-    /// The arguments impl block `def`'s trait reference writes, at `slots`.
-    pub fn impl_trait_args_at(&mut self, def: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
+    /// The arguments impl block `def`'s trait reference writes, at `slots` and
+    /// the effect rows a receiver with `receiver_args` binds.
+    pub fn impl_trait_args_at(
+        &mut self,
+        def: DefId,
+        receiver_args: &[TypeId],
+        slots: &TypeArgMap,
+    ) -> Vec<TypeId> {
+        let rows = self.impl_effect_binding(def, receiver_args);
         self.impl_target(def)
             .trait_args
             .clone()
             .into_iter()
-            .map(|arg| self.substitute_type_params(arg, slots))
+            .map(|arg| {
+                let arg = self.substitute_type_params(arg, slots);
+                self.substitute_effect_rows(arg, &rows)
+            })
             .collect()
     }
 

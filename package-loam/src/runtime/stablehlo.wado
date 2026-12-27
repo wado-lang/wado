@@ -11,6 +11,7 @@ use {
     Fold,
     GatherDims,
     ScatterDims,
+    Sorting,
     Unary,
     WindowReduce,
     Convolution,
@@ -408,6 +409,7 @@ impl Writer {
             Gather(dims) => self.gathered(id, node, dims),
             Scatter([fold, dims]) => self.scattered(id, node, *fold, dims),
             Running(along) => self.running(id, node, along),
+            ArgSort(sorting) => self.arg_sort(id, node, sorting),
             Convolution(conv) => {
                 self.summed(
                     id,
@@ -606,6 +608,27 @@ impl Writer {
         let n = node_name(id);
         let body = ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n"stablehlo.return"(${n}b) : (${scalar}) -> ()\n})`;
         self.line(id, node, "stablehlo.scatter", body, scatter_attributes(dims));
+    }
+
+    /// A stable sort of each value together with its index, by the values alone.
+    fn arg_sort(&mut self, id: i32, node: &RecordedNode, sorting: &Sorting) {
+        let n = node_name(id);
+        let operand = node.operands[0];
+        let kind = self.recorded.nodes[operand].kind;
+        let element = type_of(kind, &[]);
+        let index = type_of(ElementKind::I64, &[]);
+        let values = self.type_at(operand);
+        let indices = type_of(ElementKind::I64, &node.extents);
+        let direction = if sorting.descending { "GT" } else { "LT" };
+        self.text.push_str(`${n}k = "stablehlo.iota"() {iota_dimension = ${sorting.axis} : i64} : () -> ${indices}\n`);
+        self.text.push_str(`${n}r:2 = "stablehlo.sort"(${self.name(operand)}, ${n}k) ({\n`);
+        self.text.push_str(`^bb0(${n}a: ${element}, ${n}b: ${element}, ${n}c: ${index}, ${n}d: ${index}):\n`);
+        self.text.push_str(scalar_compared(`${n}e`, direction, kind, `${n}a`, `${n}b`));
+        self.text.push_str(`"stablehlo.return"(${n}e) : (tensor<i1>) -> ()\n`);
+        self.text.push_str(
+            `}) {dimension = ${sorting.axis} : i64, is_stable = true} : (${values}, ${indices}) -> (${values}, ${indices})\n`,
+        );
+        self.lined(id, node, "stablehlo.reshape", `${n}r#1`, indices, "", "");
     }
 
     /// A reduce over each value and its index, where the greater value wins,

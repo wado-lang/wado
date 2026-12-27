@@ -687,6 +687,17 @@ impl FunctionBody {
         ], []);
     }
 
+    /// The indices along `axis` of the first `count` elements of `x`, a float or
+    /// a signed integer, its lanes sorted from the greatest or from the least. Of
+    /// equal elements the one with the lower index comes first. The body owes
+    /// that the axis holds `count`, which the build must know.
+    internal fn first_sorted(&mut self, x: &String, count: &String, axis: i32, descending: bool) -> String {
+        return self.node(_::TopK, [*x, *count], [
+            int_holder("axis", axis as i64),
+            int_holder("largest", descending as i64),
+        ]);
+    }
+
     /// `x`, whose first two axes are its rows and steps in the order `places`
     /// says, with the first `lengths` steps of each row reversed, and those past
     /// them kept.
