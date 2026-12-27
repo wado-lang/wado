@@ -546,6 +546,17 @@ impl FunctionBody {
         return self.binary(_::Add, &self.unary(_::Relu, x), &log);
     }
 
+    /// `ln(1 + x)`: near 0, where `1 + x` would round `x` away, the series of `2
+    /// atanh(s)` for `s = x / (2 + x)`, which equals it.
+    internal fn log1p(&mut self, x: &String) -> String {
+        let s = self.binary(_::Div, x, &self.binary(_::Add, x, &self.constant(2.0)));
+        let series = self.polynomial(&self.binary(_::Mul, &s, &s), [
+            2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0, 2.0 / 11.0, 2.0 / 13.0, 2.0 / 15.0,
+        ]);
+        let far = self.unary(_::Log, &self.binary(_::Add, x, &self.constant(1.0)));
+        return self.near_zero(x, &self.binary(_::Mul, &s, &series), &far);
+    }
+
     /// `x`, a bool, negated.
     internal fn negated(&mut self, x: &String) -> String {
         return self.node(_::Where, [

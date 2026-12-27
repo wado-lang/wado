@@ -1,0 +1,169 @@
+//! The family's cases on `CpuBackend`, against onnxruntime or a definition
+//! written from ONNX's documentation. A case Loam does not match yet is a
+//! `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/classical.wado";
+
+test "ArrayFeatureExtractor selects columns" {
+    agrees_on_cpu::<cases::ArrayFeatureExtractorCase>();
+}
+
+test "ArrayFeatureExtractor gives the features of one row as rows" {
+    agrees_on_cpu::<cases::ArrayFeatureExtractorRowCase>();
+}
+
+test "ArrayFeatureExtractor selects along the last axis of a block" {
+    agrees_on_cpu::<cases::ArrayFeatureExtractorBlockCase>();
+}
+
+test "ArrayFeatureExtractor of int64" {
+    agrees_on_cpu::<cases::ArrayFeatureExtractorInt64Case>();
+}
+
+test "Binarizer" {
+    agrees_on_cpu::<cases::BinarizerCase>();
+}
+
+test "FeatureVectorizer sets matrices side by side" {
+    agrees_on_cpu::<cases::FeatureVectorizerCase>();
+}
+
+test "FeatureVectorizer reads a vector as one row, and int64 as float" {
+    agrees_on_cpu::<cases::FeatureVectorizerRowsCase>();
+}
+
+test "Imputer replaces by one value" {
+    agrees_on_cpu::<cases::ImputerCase>();
+}
+
+test "Imputer replaces a NaN by its feature's value" {
+    agrees_on_cpu::<cases::ImputerNaNCase>();
+}
+
+test "Imputer of int64" {
+    agrees_on_cpu::<cases::ImputerInt64Case>();
+}
+
+test "LabelEncoder takes the last of a repeated key, and -0 for a missing one" {
+    agrees_on_cpu::<cases::LabelEncoderCase>();
+}
+
+test "LabelEncoder from int64 to int64" {
+    agrees_on_cpu::<cases::LabelEncoderInt64Case>();
+}
+
+test "LabelEncoder matches a NaN to the key that is one" {
+    agrees_on_cpu::<cases::LabelEncoderFloatCase>();
+}
+
+test "LabelEncoder reads its keys, values and default from tensors" {
+    agrees_on_cpu::<cases::LabelEncoderTensorsCase>();
+}
+
+test "OneHotEncoder" {
+    agrees_on_cpu::<cases::OneHotEncoderCase>();
+}
+
+test "OneHotEncoder casts a float to an integer" {
+    agrees_on_cpu::<cases::OneHotEncoderFloatCase>();
+}
+
+test "Normalizer by the largest, which may be negative or 0" {
+    agrees_on_cpu::<cases::NormalizerMAXCase>();
+}
+
+test "Normalizer by the sum of magnitudes" {
+    agrees_on_cpu::<cases::NormalizerL1Case>();
+}
+
+test "Normalizer by the Euclidean norm" {
+    agrees_on_cpu::<cases::NormalizerL2Case>();
+}
+
+test "Normalizer of one row of int64" {
+    agrees_on_cpu::<cases::NormalizerRowCase>();
+}
+
+test "Scaler by a value for each feature" {
+    agrees_on_cpu::<cases::ScalerCase>();
+}
+
+test "Scaler by one value, of int64" {
+    agrees_on_cpu::<cases::ScalerAllCase>();
+}
+
+test "LinearRegressor of three targets" {
+    agrees_on_cpu::<cases::LinearRegressorNONECase>();
+}
+
+test "LinearRegressor through LOGISTIC" {
+    agrees_on_cpu::<cases::LinearRegressorLOGISTICCase>();
+}
+
+test "LinearRegressor through SOFTMAX" {
+    agrees_on_cpu::<cases::LinearRegressorSOFTMAXCase>();
+}
+
+test "LinearRegressor through SOFTMAX_ZERO leaves a target of 0 out" {
+    agrees_on_cpu::<cases::LinearRegressorSOFTMAX_ZEROCase>();
+}
+
+test "LinearRegressor through PROBIT" {
+    agrees_on_cpu::<cases::LinearRegressorPROBITCase>();
+}
+
+test "LinearRegressor transforms a single target" {
+    agrees_on_cpu::<cases::LinearRegressorSingleLOGISTICCase>();
+    agrees_on_cpu::<cases::LinearRegressorSingleSOFTMAXCase>();
+}
+
+test "LinearRegressor of one row, without intercepts" {
+    agrees_on_cpu::<cases::LinearRegressorRowCase>();
+}
+
+test "LinearRegressor of int64" {
+    agrees_on_cpu::<cases::LinearRegressorInt64Case>();
+}
+
+test "LinearClassifier scores three labels" {
+    agrees_on_cpu::<cases::LinearClassifierNONECase>();
+}
+
+test "LinearClassifier through LOGISTIC" {
+    agrees_on_cpu::<cases::LinearClassifierLOGISTICCase>();
+}
+
+test "LinearClassifier through SOFTMAX" {
+    agrees_on_cpu::<cases::LinearClassifierSOFTMAXCase>();
+}
+
+test "LinearClassifier through SOFTMAX_ZERO leaves a score of 0 out" {
+    agrees_on_cpu::<cases::LinearClassifierSOFTMAX_ZEROCase>();
+}
+
+test "LinearClassifier through PROBIT" {
+    agrees_on_cpu::<cases::LinearClassifierPROBITCase>();
+}
+
+test "LinearClassifier gives the first label what the second one's score leaves of 1" {
+    agrees_on_cpu::<cases::LinearClassifierBinaryNONECase>();
+    agrees_on_cpu::<cases::LinearClassifierBinarySOFTMAXCase>();
+}
+
+test "LinearClassifier gives the first label the second one's score negated, through LOGISTIC" {
+    agrees_on_cpu::<cases::LinearClassifierBinaryLOGISTICCase>();
+}
+
+test "LinearClassifier takes the second label where its one score is above 0" {
+    agrees_on_cpu::<cases::LinearClassifierBinaryLabelCase>();
+}
+
+test "LinearClassifier of int64 takes the label of the highest score" {
+    agrees_on_cpu::<cases::LinearClassifierLabelCase>();
+    agrees_on_cpu::<cases::LinearClassifierInt64Case>();
+}
+
+test "LinearClassifier takes the first of two labels that tie" {
+    agrees_on_cpu::<cases::LinearClassifierTiedLabelCase>();
+}

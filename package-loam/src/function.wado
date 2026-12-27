@@ -10,6 +10,18 @@ use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/a
 use { attention } from "./function/attention.wado";
 use { mat_mul_bnb4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
 use {
+    array_feature_extractor,
+    binarizer,
+    feature_vectorizer,
+    imputer,
+    label_encoder,
+    linear_classifier,
+    linear_regressor,
+    normalizer,
+    one_hot_encoder,
+    scaler,
+} from "./function/classical.wado";
+use {
     decoder_attention,
     latent_attention,
     multi_head_attention,
@@ -586,6 +598,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
     // The operand after its first is optional, and the body checks the rest.
     Function { op: _::ComMicrosoftEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
+    Function { op: _::AiOnnxMlArrayFeatureExtractor, needed: 2, stretched: [], write: array_feature_extractor },
+    Function { op: _::AiOnnxMlBinarizer, needed: 1, stretched: [], write: binarizer },
+    Function { op: _::AiOnnxMlFeatureVectorizer, needed: 1, stretched: [], write: feature_vectorizer },
+    Function { op: _::AiOnnxMlImputer, needed: 1, stretched: [], write: imputer },
+    Function { op: _::AiOnnxMlLabelEncoder, needed: 1, stretched: [], write: label_encoder },
+    Function { op: _::AiOnnxMlLinearClassifier, needed: 1, stretched: [], write: linear_classifier },
+    Function { op: _::AiOnnxMlLinearRegressor, needed: 1, stretched: [], write: linear_regressor },
+    Function { op: _::AiOnnxMlNormalizer, needed: 1, stretched: [], write: normalizer },
+    Function { op: _::AiOnnxMlOneHotEncoder, needed: 1, stretched: [], write: one_hot_encoder },
+    Function { op: _::AiOnnxMlScaler, needed: 1, stretched: [], write: scaler },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

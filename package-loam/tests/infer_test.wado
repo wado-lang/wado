@@ -3924,3 +3924,57 @@ test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexS
     let many = of(every, "state_capacity = 5, state_update_capacity = 9", "");
     assert many == "state_update_capacity 9 is not in [0, 8]", many;
 }
+
+/// Why `op` of a matrix of 3 features refuses `attrs`.
+fn classical_refusal(op: String, attrs: String) -> String {
+    let outputs = if op == "LinearClassifier" { "Y, Z" } else { "Y" };
+    let refusal = y_axes(`g (float[2, 3] A) => (float[?, ?] Y) { ${outputs} = ai.onnx.ml.${op} <${attrs}> (A) }`);
+    return refusal.unwrap_err().trim_prefix(`Y = ai.onnx.ml.${op}: `).to_string();
+}
+
+test "the operators of ai.onnx.ml refuse a list of strings" {
+    let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
+    assert keys == "keys_strings holds strings, which no tensor of Loam does", keys;
+    let categories = classical_refusal("OneHotEncoder", "cats_strings = [\"a\"]");
+    assert categories == "cats_strings holds strings, which no tensor of Loam does", categories;
+    let labels = classical_refusal("LinearClassifier", "coefficients = [1.0, 1.0, 1.0], classlabels_strings = [\"a\"]");
+    assert labels == "classlabels_strings holds strings, which no tensor of Loam does", labels;
+}
+
+test "the operators of ai.onnx.ml refuse a list that does not fit the features" {
+    let widths = classical_refusal("FeatureVectorizer", "inputdimensions = [2]");
+    assert widths == "axis 1 of A must be 2, and it is not", widths;
+    let inputs = classical_refusal("FeatureVectorizer", "inputdimensions = [3, 3]");
+    assert inputs == "inputdimensions gives 2 sizes for 1 inputs", inputs;
+    let values = classical_refusal("Imputer", "imputed_value_floats = [1.0, 2.0]");
+    assert values == "axis 1 of A must be 2, and it is not", values;
+    let empty = classical_refusal("Imputer", "imputed_value_floats = []");
+    assert empty == "imputed_value_floats is empty", empty;
+    let pairs = classical_refusal("Scaler", "offset = [1.0], scale = [1.0, 2.0, 3.0]");
+    assert pairs == "1 offsets and 3 scales", pairs;
+    let keys = classical_refusal("LabelEncoder", "keys_floats = [1.0, 2.0], values_floats = [1.0]");
+    assert keys == "2 keys and 1 values", keys;
+}
+
+test "a linear model refuses coefficients its models do not share" {
+    let uneven = classical_refusal("LinearRegressor", "coefficients = [1.0, 1.0, 1.0, 1.0], targets = 3");
+    assert uneven == "4 coefficients do not share 3 targets", uneven;
+    let narrow = classical_refusal("LinearRegressor", "coefficients = [1.0, 1.0]");
+    assert narrow == "axis 1 of A must be 2, and it is not", narrow;
+    let shifts = classical_refusal("LinearRegressor", "coefficients = [1.0, 1.0, 1.0], intercepts = [1.0, 2.0]");
+    assert shifts == "2 intercepts for 1 models", shifts;
+    let of = |more: String| classical_refusal("LinearClassifier", `coefficients = [1.0, 1.0, 1.0], ${more}`);
+    let labels = of("classlabels_ints = [1, 2, 3]");
+    assert labels == "1 sets of coefficients for 3 labels", labels;
+    let probit = of("classlabels_ints = [1, 2], post_transform = \"PROBIT\"");
+    assert probit == "PROBIT of one score for two labels is not documented", probit;
+    let transform = of("classlabels_ints = [1], post_transform = \"TANH\"");
+    assert transform == "post_transform TANH is not NONE, SOFTMAX, LOGISTIC, SOFTMAX_ZERO or PROBIT", transform;
+}
+
+test "the operators of ai.onnx.ml refuse a mode they do not compile" {
+    let norm = classical_refusal("Normalizer", "norm = \"L3\"");
+    assert norm == "norm L3 is not MAX, L1 or L2", norm;
+    let zeros = classical_refusal("OneHotEncoder", "cats_int64s = [1], zeros = 0");
+    assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
+}
