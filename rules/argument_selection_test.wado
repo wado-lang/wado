@@ -240,7 +240,7 @@ fn cases(family: &Family) -> List<Case> {
 }
 
 global PRELUDE: String = #"
-use { log_stdout, print, println, Stdout } from "core:cli";
+use { debug_println, print, println, Stdout } from "core:cli";
 trait Named with () { }
 impl Named for i32 { }
 impl Named for i64 { }
@@ -264,7 +264,7 @@ fn loud() with Stdout { println("x"); }
 fn impls_source(on: String, candidate: &Impl) -> String {
     let list = candidate.name;
     let params = if list == OPEN { "<T: Named>" } else { "" };
-    let say = `log_stdout("${list}");`;
+    let say = `debug_println("${list}");`;
     // A function cannot be copied out of the reference `add` is lent.
     let sum = if list.starts_with("fn(") { "quiet" } else { "*rhs" };
     return `impl${params} Take<${list}> for ${on} { fn take(&self, x: ${list}) -> ${list} { ${say} return x; } }
