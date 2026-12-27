@@ -94,31 +94,20 @@ impl Forest {
                 no,
                 missing,
             };
+            let set = |members: List<f32>, found: Place, otherwise: Place| Set {
+                feature: b.feature,
+                members: members.sorted(),
+                found,
+                otherwise,
+                missing,
+            };
             match b.mode {
                 AtMost(limit) => forest.comparisons[i] = ordered(limit, false, b.yes, b.no),
                 Below(limit) => forest.comparisons[i] = ordered(limit, true, b.yes, b.no),
                 Above(limit) => forest.comparisons[i] = ordered(limit, false, b.no, b.yes),
                 AtLeast(limit) => forest.comparisons[i] = ordered(limit, true, b.no, b.yes),
-                Among(members) => {
-                    let set = Set {
-                        feature: b.feature,
-                        members: members.sorted(),
-                        found: b.yes,
-                        otherwise: b.no,
-                        missing,
-                    };
-                    forest.search(i, &set, 0, members.len());
-                },
-                Outside(members) => {
-                    let set = Set {
-                        feature: b.feature,
-                        members: members.sorted(),
-                        found: b.no,
-                        otherwise: b.yes,
-                        missing,
-                    };
-                    forest.search(i, &set, 0, members.len());
-                },
+                Among(members) => forest.search(i, &set(members, b.yes, b.no), 0, members.len()),
+                Outside(members) => forest.search(i, &set(members, b.no, b.yes), 0, members.len()),
             }
         }
         return forest;

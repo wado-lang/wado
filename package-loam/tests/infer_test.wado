@@ -3927,15 +3927,13 @@ test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexS
 
 /// Why `op` of a matrix of 3 features refuses `attrs`.
 fn classical_refusal(op: String, attrs: String) -> String {
-    let outputs = if op.ends_with("Classifier") { "Y, Z" } else { "Y" };
-    let refusal = y_axes(`g (float[2, 3] A) => (float[?, ?] Y) { ${outputs} = ai.onnx.ml.${op} <${attrs}> (A) }`);
-    return refusal.unwrap_err().trim_prefix(`Y = ai.onnx.ml.${op}: `).to_string();
+    return refusal_at(op, 4, attrs);
 }
 
 test "the operators of ai.onnx.ml refuse a list of strings" {
     let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
     assert keys == "keys_strings holds strings, which no tensor of Loam does", keys;
-    let classes = ensemble_refusal("LabelEncoder", 1, "classes_strings = [\"a\"]");
+    let classes = refusal_at("LabelEncoder", 1, "classes_strings = [\"a\"]");
     assert classes == "classes_strings holds strings, which no tensor of Loam does", classes;
     let categories = classical_refusal("OneHotEncoder", "cats_strings = [\"a\"]");
     assert categories == "cats_strings holds strings, which no tensor of Loam does", categories;
@@ -3983,8 +3981,8 @@ test "the operators of ai.onnx.ml refuse a mode they do not compile" {
     assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
 }
 
-/// Why `op` of `ai.onnx.ml` `version`, of a matrix of 3 features, refuses `attrs`.
-fn ensemble_refusal(op: String, version: i32, attrs: String) -> String {
+/// As `classical_refusal`, of `version` of `ai.onnx.ml` rather than 4.
+fn refusal_at(op: String, version: i32, attrs: String) -> String {
     let outputs = if op.ends_with("Classifier") { "Y, Z" } else { "Y" };
     let refusal = y_axes(
         `<ir_version: 8, opset_import: ["" : 17, "ai.onnx.ml" : ${version}]> g (float[2, 3] A) => (float[?, ?] Y) {
@@ -3995,7 +3993,7 @@ fn ensemble_refusal(op: String, version: i32, attrs: String) -> String {
 }
 
 test "a tree listed a node at a time is refused where its nodes make no tree" {
-    let of = |mode: String, feature: i32, yes: i32, voter: i32, more: String| ensemble_refusal(
+    let of = |mode: String, feature: i32, yes: i32, voter: i32, more: String| refusal_at(
         "TreeEnsembleRegressor",
         3,
         `nodes_treeids = [0, 0, 0], nodes_nodeids = [0, 1, 2], nodes_featureids = [${feature}, 0, 0],
@@ -4009,7 +4007,7 @@ test "a tree listed a node at a time is refused where its nodes make no tree" {
     assert feature == "the feature 3 of a node must be below 3, and it is not", feature;
     let missing = of("BRANCH_LEQ", 0, 7, 1, "n_targets = 1");
     assert missing == "tree 0 has no node 7", missing;
-    let looped = ensemble_refusal(
+    let looped = refusal_at(
         "TreeEnsembleRegressor",
         3,
         "nodes_treeids = [0], nodes_nodeids = [0], nodes_featureids = [0], nodes_modes = [\"BRANCH_LEQ\"],
@@ -4028,7 +4026,7 @@ test "a tree listed a node at a time is refused where its nodes make no tree" {
 }
 
 test "TreeEnsembleClassifier refuses labels that are strings, and a vote for none of its labels" {
-    let of = |labels: String| ensemble_refusal(
+    let of = |labels: String| refusal_at(
         "TreeEnsembleClassifier",
         3,
         `nodes_treeids = [0], nodes_nodeids = [0], nodes_featureids = [0], nodes_modes = ["LEAF"], nodes_values = [0.0],
@@ -4042,7 +4040,7 @@ test "TreeEnsembleClassifier refuses labels that are strings, and a vote for non
 }
 
 test "TreeEnsemble refuses a number that names nothing" {
-    let of = |mode: i32, yes: i32, is_leaf: i32, more: String| ensemble_refusal(
+    let of = |mode: i32, yes: i32, is_leaf: i32, more: String| refusal_at(
         "TreeEnsemble",
         5,
         `n_targets = 1, tree_roots = [0], nodes_modes = uint8[1] {${mode}}, nodes_featureids = [0],
