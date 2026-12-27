@@ -11,6 +11,15 @@ internal fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody
     return Result::Ok(());
 }
 
+/// `TorchEmbedding`: the rows of the "embedding matrix of size N x M" that the
+/// indices name. Its other operands say what a gradient does.
+internal fn torch_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.ranked(0, 2)?;
+    body.output_to(_::Gather, [node.inputs[0], node.inputs[1]], node.outputs[0]);
+    return Result::Ok(());
+}
+
 /// `ScatterElements`, and the `Scatter` before it: "the target coordinate is
 /// the entry's coordinate with the coordinate along `axis` replaced by the
 /// corresponding value in `indices`", each a position in the data flattened.

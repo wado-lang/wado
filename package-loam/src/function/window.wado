@@ -325,10 +325,7 @@ impl Causal {
     fn of(decomposed: &mut Decomposed, dilated: bool) -> Result<Causal, String> {
         let weight = weight_extents(decomposed, 1, 1)?;
         decomposed.extent_is([1, 1], &Poly::constant(1))?;
-        let dilation = if dilated { decomposed.int_attr("dilation")? } else { 1 as i64 };
-        if dilation < 1 {
-            return Result::Err(`${decomposed.node.site()}: dilation ${dilation} is not positive`);
-        }
+        let dilation = if dilated { decomposed.count_attr("dilation")? } else { 1 as i64 };
         return Result::Ok(Causal { channels: weight[0], dilation, history: (weight[2] - 1) * dilation });
     }
 

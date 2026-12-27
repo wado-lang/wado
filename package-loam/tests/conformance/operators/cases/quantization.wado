@@ -2928,3 +2928,127 @@ impl OperatorCase for NhwcMaxPoolI8Case {
         return Computed::ints(cpu.download(&output));
     }
 }
+
+use MulIntegerGraph from "../MulInteger.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MulIntegerCase {
+}
+
+impl OperatorCase for MulIntegerCase {
+    fn oracle() -> String {
+        return #include_str("../MulInteger.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MulIntegerGraph::Model::new(MulIntegerGraph::Params::embedded(backend));
+        return Computed::ints(MulIntegerGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MulIntegerGraph::Params::embedded(cpu);
+        let output = MulIntegerGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MulIntegerWithoutZeroPointsGraph from "../MulIntegerWithoutZeroPoints.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MulIntegerWithoutZeroPointsCase {
+}
+
+impl OperatorCase for MulIntegerWithoutZeroPointsCase {
+    fn oracle() -> String {
+        return #include_str("../MulIntegerWithoutZeroPoints.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MulIntegerWithoutZeroPointsGraph::Model::new(MulIntegerWithoutZeroPointsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(MulIntegerWithoutZeroPointsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MulIntegerWithoutZeroPointsGraph::Params::embedded(cpu);
+        let output = MulIntegerWithoutZeroPointsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ReduceSumIntegerGraph from "../ReduceSumInteger.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceSumIntegerCase {
+}
+
+impl OperatorCase for ReduceSumIntegerCase {
+    fn oracle() -> String {
+        return #include_str("../ReduceSumInteger.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceSumIntegerGraph::Model::new(ReduceSumIntegerGraph::Params::embedded(backend));
+        return Computed::ints(ReduceSumIntegerGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceSumIntegerGraph::Params::embedded(cpu);
+        let output = ReduceSumIntegerGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ReduceSumIntegerDroppedGraph from "../ReduceSumIntegerDropped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceSumIntegerDroppedCase {
+}
+
+impl OperatorCase for ReduceSumIntegerDroppedCase {
+    fn oracle() -> String {
+        return #include_str("../ReduceSumIntegerDropped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceSumIntegerDroppedGraph::Model::new(
+            ReduceSumIntegerDroppedGraph::Params::embedded(backend),
+        );
+        return Computed::ints(ReduceSumIntegerDroppedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceSumIntegerDroppedGraph::Params::embedded(cpu);
+        let output = ReduceSumIntegerDroppedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}

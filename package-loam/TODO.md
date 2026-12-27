@@ -103,8 +103,8 @@ beside the roadmap and holds no item up.
      quantized along its columns.
    - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
      the mean and the inverse deviation training reads.
-   - `FusedConv`, `FusedGemm` and `FusedMatMulActivation`, only through `Relu`,
-     `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
+   - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
+     through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `MatMulIntegerToFloat`, without a scale for each column of its first
      operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
@@ -124,10 +124,20 @@ beside the roadmap and holds no item up.
      length only the run knows.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
+   - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
+     no tensor of Loam holds. `MatMulInteger16` reads int16, which none holds
+     either, and is not lowered.
+   - `RMSNormRotary`, without a base position for more than one batch that
+     `flatten_batch` makes one sequence: the documentation does not say how it
+     counts on.
 
-   Of `RelativePositionBias`, the documentation leaves open which bucket a
-   distance falls in, and onnxruntime computes it on CUDA alone, where the
-   oracle does not run.
+   `NhwcConv` reads its channels last, by its name. Its documentation is
+   `Conv`'s, which has them second, and no oracle here runs it.
+
+   The documentation leaves open which bucket of `RelativePositionBias` a
+   distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex
+   number. onnxruntime computes the three on CUDA alone, where the oracle does
+   not run.
 
    Finished when the operator tests hold every operator of onnxruntime's
    `docs/ContribOperators.md` to onnxruntime in each form it documents.

@@ -87,10 +87,7 @@ fn channels_scaled(node: &Node, body: &mut FunctionBody, x: &String) -> String {
 internal fn group_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    let groups = decomposed.int_attr("num_groups")?;
-    if groups <= 0 {
-        return Result::Err(`${node.site()}: num_groups ${groups} is not positive`);
-    }
+    let groups = decomposed.count_attr("num_groups")?;
     computes_in_stash(decomposed, body)?;
     let normalized = grouped_rows(body, &body.cast(given), groups, decomposed.float_attr("epsilon")?);
     let scaled = body.binary(
@@ -123,10 +120,7 @@ internal fn contrib_group_norm(decomposed: &mut Decomposed, body: &mut FunctionB
     let node = decomposed.node;
     let site = node.site();
     let given = node.inputs[0];
-    let groups = decomposed.int_attr("groups")?;
-    if groups <= 0 {
-        return Result::Err(`${site}: groups ${groups} is not positive`);
-    }
+    let groups = decomposed.count_attr("groups")?;
     let epsilon = decomposed.float_attr("epsilon")?;
     let activation = decomposed.int_attr("activation")?;
     if activation != 0 && activation != 1 {
@@ -416,10 +410,7 @@ internal fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut 
 /// squares with a 0 for each channel past either end.
 internal fn lrn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let size = decomposed.int_attr("size")?;
-    if size <= 0 {
-        return Result::Err(`${node.site()}: size ${size} is not positive`);
-    }
+    let size = decomposed.count_attr("size")?;
     let given = node.inputs[0];
     body.computes_in(ElementKind::F32);
     let x = body.cast(given);
