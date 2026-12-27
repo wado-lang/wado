@@ -62,7 +62,7 @@ impl Tokens {
         decomposed.extent_is([1, 0], &decomposed.elements_along(0, 0..<last)?)?;
         decomposed.at_most(
             &Poly::constant(picked),
-            &decomposed.extents_of(1)?[1].poly(),
+            &decomposed.extent_of(1, 1)?.poly(),
             `${picked} experts must be among those of ${scores}`,
         )?;
         return Result::Ok(Tokens { given, last });

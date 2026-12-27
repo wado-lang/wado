@@ -79,7 +79,7 @@ impl Hashing {
         }
         // "shape at least (max_ngram_size)".
         decomposed.ranked(1, 1)?;
-        let multipliers = decomposed.extents_of(1)?[0].poly();
+        let multipliers = decomposed.extent_of(1, 0)?.poly();
         decomposed.at_most(
             &Poly::constant(longest),
             &multipliers,

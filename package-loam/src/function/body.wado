@@ -69,14 +69,25 @@ impl Decomposed {
         return self.extents[index].ok_or(`${self.node.site()}: operand ${input} has no shape the build knows`);
     }
 
+    /// The extent of axis `axis` of operand `index`. Refused where it has no such
+    /// axis.
+    internal fn extent_of(&self, index: i32, axis: i32) -> Result<Extent, String> {
+        let shape = self.extents_of(index)?;
+        if !(0 <= axis < shape.len()) {
+            return Result::Err(
+                `${self.node.site()}: ${self.node.inputs[index]} has ${shape.len()} axes, and the operator reads axis ${axis}`,
+            );
+        }
+        return Result::Ok(shape[axis]);
+    }
+
     /// How many elements operand `index` holds along `axes`, all of its other
     /// axes at one place.
     internal fn elements_along(&self, index: i32, axes: RangeExclusive<i32>) -> Result<Poly, String> {
-        let shape = self.extents_of(index)?;
         let mut count = Poly::constant(1);
         for let axis of axes {
             count = count
-                .try_mul(&shape[axis].poly())
+                .try_mul(&self.extent_of(index, axis)?.poly())
                 .ok_or(
                     `${self.node.site()}: axes ${axes.start} to ${axes.end} of ${self.node.inputs[index]} hold more elements than i64`,
                 )?;
@@ -148,8 +159,8 @@ impl Decomposed {
     internal fn fitted(&mut self, given: [i32, i32], into: [i32, i32], fit: Fit) -> Result<(), String> {
         let site = self.node.site();
         let [short, long] = [
-            self.extents_of(given[0])?[given[1]].poly(),
-            self.extents_of(into[0])?[into[1]].poly(),
+            self.extent_of(given[0], given[1])?.poly(),
+            self.extent_of(into[0], into[1])?.poly(),
         ];
         let [s, l] = [
             `axis ${given[1]} of ${self.node.inputs[given[0]]}`, `axis ${into[1]} of ${self.node.inputs[into[0]]}`,
@@ -188,7 +199,7 @@ impl Decomposed {
     internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
         let site = self.node.site();
         let [index, axis] = place;
-        let given = self.extents_of(index)?[axis].poly();
+        let given = self.extent_of(index, axis)?.poly();
         let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
         return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
     }
@@ -201,7 +212,7 @@ impl Decomposed {
 
     /// The extent of axis `axis` of operand `index`, which the build must know.
     internal fn known_extent(&self, index: i32, axis: i32) -> Result<i64, String> {
-        return self.extents_of(index)?[axis]
+        return self.extent_of(index, axis)?
             .poly()
             .as_constant()
             .ok_or(

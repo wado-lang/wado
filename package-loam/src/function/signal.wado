@@ -197,7 +197,7 @@ internal fn rfft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     body.computes_in(ElementKind::F32);
     let n = Length {
         list: body.extents(&node.inputs[0], -1, null),
-        known: decomposed.extents_of(0)?[rank - 1].poly().as_constant(),
+        known: decomposed.extent_of(0, rank - 1)?.poly().as_constant(),
     };
     let signal = Complex { re: body.cast(node.inputs[0]), im: null };
     let kept = half_of(body, &n);
@@ -219,7 +219,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     if onesided && is_complex {
         return Result::Err(`${site}: a one-sided transform reads a real signal`);
     }
-    let held = decomposed.extents_of(0)?[1].poly();
+    let held = decomposed.extent_of(0, 1)?.poly();
     let whole = body.extents(&signal, 1, Option::Some(2));
     let windowed = node.has_operand(2);
     if windowed {
@@ -233,7 +233,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         [length, body.listed(node.inputs[3])];
     } else if windowed {
         [
-            decomposed.extents_of(2)?[0].poly(),
+            decomposed.extent_of(2, 0)?.poly(),
             body.unary(_::Shape, &node.inputs[2]),
         ];
     } else {
