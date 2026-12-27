@@ -1296,7 +1296,7 @@ impl Body {
         let live = live_exprs + live_stmts + live_blocks + live_pats;
         let held = self.exprs.len() + self.stmts.len() + self.blocks.len() + self.pats.len();
         // The copy allocates; a few orphans do not pay for it.
-        if held < live + live / 4 {
+        if held <= live + live / 4 {
             return;
         }
         let mut copy = LiveCopy {
@@ -2660,11 +2660,11 @@ mod tests {
 
     #[test]
     fn compacting_leaves_a_body_with_few_orphans_alone() {
-        let mut body = body_with(8, 1);
-        let version = body.version();
-        body.compact();
-        assert_eq!(body.exprs.len(), 9);
-        assert_eq!(body.version(), version);
+        for mut body in [body_with(8, 1), body_with(1, 0)] {
+            let version = body.version();
+            body.compact();
+            assert_eq!(body.version(), version);
+        }
     }
 
     #[test]

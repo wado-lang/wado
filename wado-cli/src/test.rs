@@ -488,25 +488,31 @@ const MEMORY_PER_JOB: u64 = 2 << 30;
 /// lower cap internally (Cranelift JIT is multi-threaded; see `run`). Two at
 /// least on a single-core machine, and one where memory holds no more.
 fn default_jobs(files: usize) -> usize {
-    jobs_within(cores(), jobs_by_memory(files, MEMORY_PER_JOB))
+    let by_memory =
+        memory_limit().map_or(usize::MAX, |memory| jobs_in(memory, files, MEMORY_PER_JOB));
+    jobs_within(cores(), by_memory)
 }
 
-/// What the run does with the memory it frees: kept for reuse where every core
-/// could compile a large file at once, and otherwise handed back, since a page
-/// kept is room another file cannot start in.
-fn default_host_knobs(files: usize) -> HostKnobs {
-    HostKnobs {
-        freed_memory: if jobs_by_memory(files, MEMORY_OF_LARGE_FILE) < cores() {
-            FreedMemory::ReturnAtOnce
-        } else {
-            FreedMemory::Retain
-        },
+/// What a run of `files` files on `jobs` workers does with the memory it frees:
+/// kept for reuse where `memory` holds the compiles under way at once even so,
+/// and otherwise handed back, since a page kept is room another file lacks.
+fn default_freed_memory(memory: Option<u64>, files: usize, jobs: usize) -> FreedMemory {
+    /// A compile whose freed pages are kept holds about twice what it uses.
+    const RETAINED: u64 = 2 * MEMORY_OF_LARGE_FILE;
+    if memory.is_none_or(|memory| jobs_in(memory, files, RETAINED) >= jobs.min(files)) {
+        FreedMemory::Retain
+    } else {
+        FreedMemory::ReturnAtOnce
     }
 }
 
-/// How many workers of `per_job` bytes this process may hold.
-fn jobs_by_memory(files: usize, per_job: u64) -> usize {
-    memory_limit().map_or(usize::MAX, |memory| jobs_in(memory, files, per_job))
+/// What the run's compiles are held within. Pages kept for reuse stay in the
+/// resident set the gate reads, so a run keeping them has only its worker count.
+fn memory_gate(freed_memory: FreedMemory) -> MemoryGate {
+    MemoryGate::new(match freed_memory {
+        FreedMemory::Retain => None,
+        FreedMemory::Return | FreedMemory::ReturnAtOnce => memory_limit(),
+    })
 }
 
 /// How many workers of `per_job` bytes `memory` holds beside what a run of
@@ -748,7 +754,9 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         package_runs,
         jobs,
         knobs,
-        host: host.unwrap_or_else(|| default_host_knobs(files)),
+        host: host.unwrap_or_else(|| HostKnobs {
+            freed_memory: default_freed_memory(memory_limit(), files, jobs),
+        }),
         graph,
         runtime: runtime_knobs,
         grants: dirs.given().map_or_else(
@@ -891,13 +899,18 @@ struct PipelineBudget {
 }
 
 impl PipelineBudget {
-    fn new(cpu: Arc<Semaphore>, compile_jobs: usize, execute_jobs: usize) -> Self {
+    fn new(
+        cpu: Arc<Semaphore>,
+        memory: MemoryGate,
+        compile_jobs: usize,
+        execute_jobs: usize,
+    ) -> Self {
         // A zero-permit semaphore is a stage that never runs.
         assert!(compile_jobs > 0 && execute_jobs > 0);
         Self {
             cpu,
             files: Arc::new(Semaphore::new(compile_jobs)),
-            memory: Arc::new(MemoryGate::new(memory_limit())),
+            memory: Arc::new(memory),
             modules: Arc::new(Semaphore::new(compile_jobs + execute_jobs)),
             threads: CompileThreads::default(),
         }
@@ -2701,6 +2714,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let execute_jobs = jobs;
     let budget = Arc::new(PipelineBudget::new(
         Arc::new(Semaphore::new(jobs)),
+        memory_gate(opts.host.freed_memory),
         compile_jobs,
         execute_jobs,
     ));
@@ -2872,8 +2886,17 @@ mod tests {
         assert_eq!(jobs_within(8, 3), 3);
         assert_eq!(jobs_in(12 << 30, 500, MEMORY_PER_JOB), 4);
         assert_eq!(jobs_in(12 << 30, 1, MEMORY_PER_JOB), 5);
-        assert_eq!(jobs_in(12 << 30, 500, MEMORY_OF_LARGE_FILE), 2);
         assert_eq!(jobs_in(1 << 30, 500, MEMORY_PER_JOB), 0);
+    }
+
+    #[test]
+    fn memory_is_kept_only_where_the_compiles_at_once_fit() {
+        let freed = |gib: u64, files, jobs| default_freed_memory(Some(gib << 30), files, jobs);
+        assert_eq!(freed(12, 1, 8), FreedMemory::Retain);
+        assert_eq!(freed(12, 500, 1), FreedMemory::Retain);
+        assert_eq!(freed(12, 2, 4), FreedMemory::ReturnAtOnce);
+        assert_eq!(freed(4, 1, 1), FreedMemory::ReturnAtOnce);
+        assert_eq!(default_freed_memory(None, 500, 64), FreedMemory::Retain);
     }
 
     #[test]

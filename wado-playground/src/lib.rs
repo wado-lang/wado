@@ -142,6 +142,10 @@ impl<F: Fn(&str) + Send + Sync> CompilerHost for ProgressHost<F> {
         }
     }
 
+    fn phase_starting(&self) {
+        self.inner.phase_starting();
+    }
+
     fn save_internal_artifact(&self, file_stem: &str, bytes: &[u8]) -> Option<String> {
         self.inner.save_internal_artifact(file_stem, bytes)
     }

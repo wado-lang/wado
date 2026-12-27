@@ -68,10 +68,6 @@ impl<K: EntityRef, V> NodeMap<K, V> {
     pub fn iter(&self) -> Iter<'_, K, V> {
         self.into_iter()
     }
-
-    pub fn shrink_to_fit(&mut self) {
-        self.nodes.shrink_to_fit();
-    }
 }
 
 impl<K: EntityRef, V> Default for NodeMap<K, V> {

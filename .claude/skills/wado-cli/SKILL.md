@@ -164,7 +164,8 @@ subcommand takes them, and the last one given wins.
 instead of returning it to the OS, which spares a compile rebuilding it.
 `--no-retain-memory` returns it, and `--retain-memory` has `serve` keep it too.
 Every other subcommand, the long-running `lsp` included, returns it. `test`
-returns it by default where the machine has less than about 4 GiB per core.
+returns it by default where memory would not hold every file compiling at once
+beside the pages it keeps, at 8 GiB a file.
 
 ## Run
 
@@ -227,9 +228,10 @@ block. [Markdown Examples](../../../docs/spec-testing.md#markdown-examples)
 states the rule.
 
 A run keeps within four fifths of the machine's memory, or its cgroup's limit.
-Memory bounds the default `--parallel`, and while it is short every compile but
-the oldest waits, so a digest that stands still on a small machine is not a
-hang.
+Memory bounds the default `--parallel`. In a run that returns what it frees,
+every compile but the oldest waits while memory is short, so a digest that
+stands still on a small machine is not a hang. Under `--retain-memory` nothing
+waits.
 
 `--coverage` prints a per-file summary after the run. `coverage.json` names,
 for each region, the tests that ran it. `wado dump --coverage-plan file.wado`

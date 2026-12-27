@@ -31,8 +31,9 @@ pub fn set_freed_memory(policy: FreedMemory) {
     #[cfg(target_os = "linux")]
     if policy == FreedMemory::ReturnAtOnce {
         // SAFETY: `PR_SET_THP_DISABLE` reads one flag and three zeros, and
-        // changes only how later page faults are served. A kernel that refuses
-        // it leaves huge pages on, which costs memory alone.
+        // changes only how later page faults are served, here and in the
+        // programs this process starts, which inherit it. A kernel that
+        // refuses it leaves huge pages on, which costs memory alone.
         unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, 1, 0, 0, 0) };
     }
     #[cfg(feature = "mimalloc")]
