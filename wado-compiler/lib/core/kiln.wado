@@ -11,8 +11,8 @@
 
 use { Deserialize } from "core:serde";
 use { Error as CoreError } from "core:prelude/traits.wado";
-use { Log, Event, Level, write_fields_text } from "core:log";
-use { log_stdout, log_stderr } from "core:rt";
+use { Log, Event, Level, write_event_text } from "core:log";
+use { debug_println, debug_eprintln } from "core:rt";
 use { STREAM_CHUNK_BYTES } from "core:prelude/async.wado";
 
 pub use { InputFile, OutputFile, Response, Error } from "core:kiln/types.wado";
@@ -48,8 +48,8 @@ impl Log for KilnLogSink {
     fn event(&mut self, event: Event) {
         if let Some([stream, line]) = kiln_line(&event) {
             match stream {
-                _::Stdout => log_stdout(line),
-                _::Stderr => log_stderr(line),
+                _::Stdout => debug_println(line),
+                _::Stderr => debug_eprintln(line),
             }
         }
         resume ();
@@ -78,8 +78,8 @@ internal fn kiln_line(event: &Event) -> Option<[KilnStream, String]> {
     let Some(stream) = kiln_stream(event.meta.level) else {
         return null;
     };
-    let mut line = `${event.meta.target}: ${event.message}`;
-    write_fields_text(&event.fields, &mut line);
+    let mut line = "";
+    write_event_text(event, &mut line);
     return Option::Some([stream, line]);
 }
 

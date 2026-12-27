@@ -76,7 +76,7 @@ type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(23)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(24)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(24)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(25)
 
@@ -217,7 +217,7 @@ fn "./destructuring_assign_index_swap_default_body.wado/$drop$Array<./sub/index_
             break_if b2 $index_2 >= $end_1;
             if ref.is_null(local.tee $slot_3(builtin::array_get_value<ref null "./sub/index_swap_default_body_trait.wado//Tok">(value, $index_2))) == 0 {
                 multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/index_swap_default_body_trait.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($slot_3.id);
-                "core:rt/log_stderr"($mv_repr_1, $mv_used_2);
+                "core:rt/debug_eprintln"($mv_repr_1, $mv_used_2);
             }
             $index_2 = $index_2 + 1;
             continue l3;
@@ -388,7 +388,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -431,7 +431,7 @@ self.len(): "), used: 13 }), "core:prelude/string.wado/core:prelude/string.wado/
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 
@@ -505,7 +505,7 @@ fn "./destructuring_assign_index_swap_default_body.wado/./destructuring_assign_i
         builtin::array_set<ref null "./sub/index_swap_default_body_trait.wado//Tok">($arg_4_95, 0, struct.new "./sub/index_swap_default_body_trait.wado//Tok" { id: 1 });
     } else {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/index_swap_default_body_trait.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_7_98.id);
-        "core:rt/log_stderr"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_eprintln"($mv_repr_1, $mv_used_2);
         $held_7_98.id = 1;
     }
     ts.used = 1;
@@ -517,7 +517,7 @@ fn "./destructuring_assign_index_swap_default_body.wado/./destructuring_assign_i
         builtin::array_set<ref null "./sub/index_swap_default_body_trait.wado//Tok">($arg_4_95, 1, struct.new "./sub/index_swap_default_body_trait.wado//Tok" { id: 2 });
     } else {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/index_swap_default_body_trait.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_7_98.id);
-        "core:rt/log_stderr"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_eprintln"($mv_repr_1, $mv_used_2);
         $held_7_98.id = 2;
     }
     ts.used = 2;
@@ -529,14 +529,14 @@ fn "./destructuring_assign_index_swap_default_body.wado/./destructuring_assign_i
         builtin::array_set<ref null "./sub/index_swap_default_body_trait.wado//Tok">($arg_4_95, 1, $taken_10);
     } else {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/index_swap_default_body_trait.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_15.id);
-        "core:rt/log_stderr"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_eprintln"($mv_repr_1, $mv_used_2);
         $held_15.id = $taken_10.id;
     }
     if ref.is_null(local.tee $taken_10(builtin::array_get_value<ref null "./sub/index_swap_default_body_trait.wado//Tok">($arg_4_95, 0))) {
         builtin::array_set<ref null "./sub/index_swap_default_body_trait.wado//Tok">($arg_4_95, 0, $held_7_98);
     } else {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/index_swap_default_body_trait.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($taken_10.id);
-        "core:rt/log_stderr"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_eprintln"($mv_repr_1, $mv_used_2);
         $taken_10.id = $held_7_98.id;
     }
     if @unlikely(0 >= local.tee $mv_used_2(ts.used)) {
@@ -553,7 +553,7 @@ fn "./destructuring_assign_index_swap_default_body.wado/./destructuring_assign_i
                 break_if b58 $index_3 >= $mv_used_2;
                 if ref.is_null(local.tee $held_7_98(builtin::array_get_value<ref null "./sub/index_swap_default_body_trait.wado//Tok">($arg_4_95, $index_3))) == 0 {
                     multivalue_bind [$mv_repr_1, $mv_used_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/index_swap_default_body_trait.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_7_98.id);
-                    "core:rt/log_stderr"($mv_repr_1, $mv_used_10);
+                    "core:rt/debug_eprintln"($mv_repr_1, $mv_used_10);
                 }
                 $index_3 = $index_3 + 1;
                 continue l59;

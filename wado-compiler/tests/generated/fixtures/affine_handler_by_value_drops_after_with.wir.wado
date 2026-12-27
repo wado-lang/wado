@@ -64,15 +64,15 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(20)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(21)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(21)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(22)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(22)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(23)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(24)
 
-type "functype//core:rt/log_stdout$specialized0" = fn(ref Array<u8>, i32);  // TypeId(25)
+type "functype//core:rt/debug_println$specialized0" = fn(ref Array<u8>, i32);  // TypeId(25)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(26)
 
@@ -164,13 +164,13 @@ fn "./affine_handler_by_value_drops_after_with.wado/$cm_export__run"() {
         }
         unreachable;
     });
-    "core:rt/log_stdout"($mv_repr_3, $local_2_8);
+    "core:rt/debug_println"($mv_repr_3, $local_2_8);
     global:./affine_handler_by_value_drops_after_with.wado::$effect_./affine_handler_by_value_drops_after_with.wado/Ask = $save_./affine_handler_by_value_drops_after_with.wado/Ask;
     if ref.is_null($hv_./affine_handler_by_value_drops_after_with.wado/Ask) == 0 {
         multivalue_bind [$mv_repr_3, $local_2_8] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_handler_by_value_drops_after_with.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($hv_./affine_handler_by_value_drops_after_with.wado/Ask.id);
-        "core:rt/log_stdout"($mv_repr_3, $local_2_8);
+        "core:rt/debug_println"($mv_repr_3, $local_2_8);
     }
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_handler_by_value_drops_after_with.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_handler_by_value_drops_after_with.wado::$const_obj_0).repr, $mv_arg_1.used);
     $inline_returns_early_3: block {
         $hv_./affine_handler_by_value_drops_after_with.wado/Ask = struct.new "./affine_handler_by_value_drops_after_with.wado//Tok" { id: 2 };
         global:./affine_handler_by_value_drops_after_with.wado::$effect_./affine_handler_by_value_drops_after_with.wado/Ask = struct.new "./affine_handler_by_value_drops_after_with.wado//$Dispatch_./affine_handler_by_value_drops_after_with.wado/Ask" { outer: local.tee $save_./affine_handler_by_value_drops_after_with.wado/Ask(global:./affine_handler_by_value_drops_after_with.wado::$effect_./affine_handler_by_value_drops_after_with.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./affine_handler_by_value_drops_after_with.wado//$Closure_1" { $capture_0: ref.as_non_null($hv_./affine_handler_by_value_drops_after_with.wado/Ask) }, func: ref.func "closure/./affine_handler_by_value_drops_after_with.wado/$closure_wrapper_1" } };
@@ -186,13 +186,13 @@ fn "./affine_handler_by_value_drops_after_with.wado/$cm_export__run"() {
             }
             unreachable;
         });
-        "core:rt/log_stdout"($mv_repr_3, $local_2_8);
+        "core:rt/debug_println"($mv_repr_3, $local_2_8);
         $local_5_16 = global:core:builtin::$shared$core:prelude/option.wado//Option<()>$0;
         global:./affine_handler_by_value_drops_after_with.wado::$effect_./affine_handler_by_value_drops_after_with.wado/Ask = $save_./affine_handler_by_value_drops_after_with.wado/Ask;
         if $local_5_16.discriminant == 1 {
             if ref.is_null($hv_./affine_handler_by_value_drops_after_with.wado/Ask) == 0 {
                 multivalue_bind [$mv_repr_3, $local_2_8] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_handler_by_value_drops_after_with.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($hv_./affine_handler_by_value_drops_after_with.wado/Ask.id);
-                "core:rt/log_stdout"($mv_repr_3, $local_2_8);
+                "core:rt/debug_println"($mv_repr_3, $local_2_8);
             }
             break $inline_returns_early_3;
         }
@@ -213,8 +213,8 @@ fn "./affine_handler_by_value_drops_after_with.wado/$cm_export__run"() {
         unreachable;
     };
     global:./affine_handler_by_value_drops_after_with.wado::$effect_./affine_handler_by_value_drops_after_with.wado/Ask = $save_./affine_handler_by_value_drops_after_with.wado/Ask;
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_handler_by_value_drops_after_with.wado::$const_obj_1).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized0"(local.tee $mv_arg_1(global:./affine_handler_by_value_drops_after_with.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_handler_by_value_drops_after_with.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_handler_by_value_drops_after_with.wado::$const_obj_0).repr, $mv_arg_1.used);
     multivalue_bind [$mv_repr_3, $local_2_8] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_handler_by_value_drops_after_with.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized2$sroa[t.h0]"($local_2_8);
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
@@ -278,7 +278,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -293,7 +293,7 @@ fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_18);
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -307,7 +307,7 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
     cold_path;
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     cold_path;
     unreachable;
 }
@@ -317,7 +317,7 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/log_stdout$specialized0"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println$specialized0"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;

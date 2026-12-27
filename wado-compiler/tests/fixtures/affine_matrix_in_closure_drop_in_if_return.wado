@@ -1,7 +1,7 @@
 #![generated(by = "tools/affine_matrix/main.wado")]
 // Regenerate with `mise run gen-affine-matrix`.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 
@@ -28,7 +28,7 @@ affine struct Guard {
 
 impl Drop for Guard {
     fn drop(self) {
-        log_stdout(`guard ${self.tok.id}`);
+        debug_println(`guard ${self.tok.id}`);
     }
 }
 
@@ -117,9 +117,9 @@ fn eat_guard(t: Guard) {}
 fn look_guard(t: &Guard) {}
 
 fn case_0(flag: bool) {
-    log_stdout("case 0");
+    debug_println("case 0");
     let t = Tok { id: 0 };
-    log_stdout("before");
+    debug_println("before");
     let f = || {
         if flag {
             builtin::drop(move t);
@@ -127,7 +127,7 @@ fn case_0(flag: bool) {
         }
     };
     f();
-    log_stdout("after");
+    debug_println("after");
 }
 
 export fn run() {

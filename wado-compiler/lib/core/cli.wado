@@ -11,7 +11,7 @@
 
 pub use { Stdin, Stdout, Stderr, Environment, Exit } from "wasi:cli";
 use { ErrorCode } from "wasi:cli";
-pub use { log_stdout, log_stderr } from "core:rt";
+pub use { debug_println, debug_eprintln } from "core:rt";
 use { line_bytes } from "core:rt";
 
 #[synopsis]
@@ -52,6 +52,12 @@ pub fn eprintln(message: String) with Stderr {
     write_to_stream(move tx, message, true);
     (move handle).drop();
 }
+
+#[unavailable("write `debug_println(message)` to debug, or log through `core:log`")]
+pub fn log_stdout(message: String);
+
+#[unavailable("write `debug_eprintln(message)` to debug, or log through `core:log`")]
+pub fn log_stderr(message: String);
 
 /// Prints to stdout without a trailing newline.
 pub fn print(message: String) with Stdout {

@@ -40,7 +40,7 @@ type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  /
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(15)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(15)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
@@ -102,7 +102,7 @@ fn "./affine_index_assign_drops_old_element.wado/$cm_export__run"() {
         builtin::array_set<ref null "./affine_index_assign_drops_old_element.wado//Tok">($arg_4, 1, struct.new "./affine_index_assign_drops_old_element.wado//Tok" { n: 3 });
     } else {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_index_assign_drops_old_element.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_7.n);
-        "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_println"($mv_repr_1, $mv_used_2);
         $held_7.n = 3;
     }
     $mv_used_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
@@ -121,7 +121,7 @@ fn "./affine_index_assign_drops_old_element.wado/$cm_export__run"() {
                 break_if b2 $mv_used_2 >= 2;
                 if ref.is_null(local.tee $held_7(builtin::array_get_value<ref null "./affine_index_assign_drops_old_element.wado//Tok">($arg_4, $mv_used_2))) == 0 {
                     multivalue_bind [$mv_repr_1, $sroa_$pattern_temp_0_1_29] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_index_assign_drops_old_element.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($held_7.n);
-                    "core:rt/log_stdout"($mv_repr_1, $sroa_$pattern_temp_0_1_29);
+                    "core:rt/debug_println"($mv_repr_1, $sroa_$pattern_temp_0_1_29);
                 }
                 $mv_used_2 = $mv_used_2 + 1;
                 continue l3;
@@ -236,7 +236,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;

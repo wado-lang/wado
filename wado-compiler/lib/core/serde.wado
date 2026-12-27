@@ -86,7 +86,7 @@
 
 // Not `core:log`: it imports `core:serde`, so the dependency runs one way.
 
-use { log_stderr } from "core:rt";
+use { debug_eprintln } from "core:rt";
 
 #[compiler_item("serialize_error_kind")]
 pub enum SerializeErrorKind {
@@ -276,7 +276,7 @@ pub fn report_duplicate_field<K: Inspect>(policy: DuplicateFieldPolicy, key: &K)
         },
         DuplicateFieldPolicy::Warn => {
             builtin::cold_path();
-            log_stderr(`warning: ${DeserializeError::duplicate_field(key)}`);
+            debug_eprintln(`warning: ${DeserializeError::duplicate_field(key)}`);
         },
         DuplicateFieldPolicy::PassThru => {
         },
