@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798328238024,
+  "lastUpdate": 1798330013716,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102445,6 +102445,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c1ead59ea942c80d9efef853d469973bcd458f9b"
         },
         "date": 1798328236800,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342674,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c972bc287ff9ad0fe48644295327bef83d1a9a7f",
+          "message": "Merge pull request #3296 from wado-lang/loam-fused-activations\n\nfeat(loam): compile onnxruntime's fused activations, dropouts and group normalizations",
+          "timestamp": "2026-12-27T08:46:25+09:00",
+          "tree_id": "7c0bdfdeb8cf309da591de79d9f0c4a0591f5b0e",
+          "url": "https://github.com/wado-lang/wado/commit/c972bc287ff9ad0fe48644295327bef83d1a9a7f"
+        },
+        "date": 1798330013257,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
