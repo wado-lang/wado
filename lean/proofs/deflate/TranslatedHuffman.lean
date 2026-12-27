@@ -71,13 +71,13 @@ theorem shift_perm (L : List Row) (key : Row) (j : Nat) (h1 : 1 ≤ j) (hj : j <
 
 theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) (hF : vs.length < F)
     (H : Mem → Prop) :
-    ∃ l' ws, RowsHold l' ws ∧ ws.Perm vs ∧ Yields F («core:deflate/sort_ranked» l) ((), l') H := by
+    ∃ l' ws, RowsHold l' ws ∧ ws.Perm vs ∧ Returns F («core:deflate/sort_ranked» l) ((), l') H := by
   simp only [«core:deflate/sort_ranked», «core:deflate/sort_ranked$loop_1».eq_unfold, «core:deflate/sort_ranked$loop_2».eq_unfold]
   let I : Rows × Int32 → Prop := fun s => ∃ i L, s.2 = Int32.ofNat i ∧ 1 ≤ i ∧ i ≤ vs.length + 1 ∧
     RowsHold s.1 L ∧ L.Perm vs
   let μ : Rows × Int32 → Nat := fun s => vs.length + 1 - s.2.toBitVec.toNat
   let Q : Nat × (Rows × Int32) → Prop := fun r => ∃ L, RowsHold r.2.1 L ∧ L.Perm vs
-  suffices hs : ∃ b, (∃ l' ws, b = ((), l') ∧ RowsHold l' ws ∧ ws.Perm vs) ∧ Yields F _ b H by
+  suffices hs : ∃ b, (∃ l' ws, b = ((), l') ∧ RowsHold l' ws ∧ ws.Perm vs) ∧ Returns F _ b H by
     obtain ⟨_, ⟨l', ws, rfl, hw, hp⟩, hy⟩ := hs
     exact ⟨l', ws, hw, hp, hy⟩
   refine loop_bind_measure _ _ _ I μ Q F ?_ ⟨1, vs, rfl, Nat.le_refl _, by omega, h, List.Perm.refl _⟩
@@ -102,7 +102,7 @@ theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) 
           refine ⟨.done 0 (list', Int32.ofNat 0), Or.inr ⟨0, _, rfl, 0, L', rfl, hji, hL', hlen', hp'⟩, ?_⟩
           simp only [i32_lit, gt_iff_lt, i32_lt 0 0 (by omega) (by omega), Nat.lt_irrefl, decide_false,
             Bool.false_eq_true, ↓reduceIte, Bool.not_false]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
         · have hs1 : Int32.ofNat j - Int32.ofNat 1 = Int32.ofNat (j - 1) := i32_sub j 1 (by omega)
           obtain ⟨c, hc⟩ : ∃ c, «core:deflate/ranks_after» L'[j - 1] L[i] = pure c := ⟨_, rfl⟩
           have hlt : 0 < j := by omega
@@ -110,14 +110,14 @@ theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) 
           · refine ⟨.done 0 (list', Int32.ofNat j), Or.inr ⟨0, _, rfl, j, L', rfl, hji, hL', hlen', hp'⟩, ?_⟩
             simp only [i32_lit, gt_iff_lt, i32_lt 0 j (by omega) (by omega), hlt, decide_true, ↓reduceIte,
               hs1, rows_get list' L' hL' (j - 1) (by omega), pure_bind, hc, Bool.not_false]
-            exact Yields.pure _ _ _
+            exact Returns.pure _ _ _
           · obtain ⟨e, hL''⟩ := rows_set list' L' hL' j (by omega) L'[j - 1]
             refine ⟨.next (_, Int32.ofNat (j - 1)), Or.inl ⟨_, rfl, ⟨j - 1, L'.set j L'[j - 1], rfl, by omega, hL'',
               by simp [hlen'], (shift_perm L' L[i] j (by omega) (by omega)).trans hp'⟩, ?_⟩, ?_⟩
             · simp only [ν]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · simp only [i32_lit, gt_iff_lt, i32_lt 0 j (by omega) (by omega), hlt, decide_true, ↓reduceIte,
                 hs1, rows_get list' L' hL' (j - 1) (by omega), pure_bind, hc, Bool.not_true, Bool.false_eq_true, e]
-              exact Yields.pure _ _ _
+              exact Returns.pure _ _ _
       · rintro ⟨e, list', j'⟩ ⟨j, L', hj', hji, hL', hlen', hp'⟩
         simp only at hj'; subst hj'
         obtain ⟨e, hL''⟩ := rows_set list' L' hL' j (by omega) L[i]
@@ -125,12 +125,12 @@ theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) 
           hL'', hp'⟩, ?_⟩, ?_⟩
         · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
         · simp only [e, pure_bind, i32_lit, i32_add]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
     · refine ⟨.done 0 (list, Int32.ofNat i), Or.inr ⟨0, _, rfl, L, hL, hp⟩, ?_⟩
       simp only [rows_len list L hL, hlen, i32_lt i vs.length (by omega) (by omega), hi, decide_false,
         Bool.not_false, ↓reduceIte, pure_bind]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e, l', i'⟩ ⟨L, hL, hp⟩
-    exact ⟨_, ⟨l', L, rfl, hL, hp⟩, Yields.pure _ _ _⟩
+    exact ⟨_, ⟨l', L, rfl, hL, hp⟩, Returns.pure _ _ _⟩
 
 end TranslatedHuffman

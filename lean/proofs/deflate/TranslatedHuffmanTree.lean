@@ -366,14 +366,14 @@ theorem walk_up (P : Nat → Option Nat) (M : Nat) (hP : Rising P M) (x p : Nat)
 
 theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (hP : Rising P M)
     (x : Nat) (hx : x < M) (F : Nat) (hF : M < F) (H : Mem → Prop) :
-    Yields F («core:deflate/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
+    Returns F («core:deflate/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
   have hs := h.ints.small
   simp only [«core:deflate/tree_depth», «core:deflate/tree_depth$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ y d, s = (Int32.ofNat d, Int32.ofNat y) ∧ y < M ∧
     d + walk P M y = walk P M x
   let μ : Int32 × Int32 → Nat := fun s => M - s.2.toBitVec.toNat
   let Q : Nat × (Int32 × Int32) → Prop := fun r => r.2.1 = Int32.ofNat (walk P M x)
-  suffices hs' : ∃ v, v = Int32.ofNat (walk P M x) ∧ Yields F _ v H by
+  suffices hs' : ∃ v, v = Int32.ofNat (walk P M x) ∧ Returns F _ v H by
     obtain ⟨_, rfl, hy⟩ := hs'; exact hy
   refine loop_bind_measure _ _ _ I μ Q F ?_ ⟨x, 0, rfl, hx, by omega⟩
     (by show M - (Int32.ofNat x).toBitVec.toNat < F; omega) _ ?_
@@ -389,7 +389,7 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
         rw [← hd, this, Nat.add_zero]
       · simp only [ints_get l _ M h.ints y hy, e, link, pure_bind, ge_iff_le, i32_lit, i32_le_m1 0 (by omega),
           decide_false, Bool.not_false, ↓reduceIte]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
     | some p =>
       have hp := hP y p e
       have hw := walk_up P M hP y p e
@@ -397,9 +397,9 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
       · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
       · simp only [ints_get l _ M h.ints y hy, e, link, pure_bind, ge_iff_le, i32_lit, i32_le 0 p (by omega) (by omega),
           Nat.zero_le, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, i32_add]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
   · rintro ⟨e, d', n'⟩ hq
-    exact ⟨_, hq, Yields.pure _ _ _⟩
+    exact ⟨_, hq, Returns.pure _ _ _⟩
 
 /-! ## The queue of merged nodes -/
 
@@ -816,7 +816,7 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hl : Leaves S vs.length (2 * S + 1) σ) (hn : 2 ≤ vs.length) (hnS : vs.length ≤ S) (hS : S < 2 ^ 28)
     (F : Nat) (hF : vs.length < F) (H : Mem → Prop) :
-    ∃ dl P, Yields F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ DadHolds dl P (2 * S + 1) ∧
+    ∃ dl P, Returns F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ DadHolds dl P (2 * S + 1) ∧
       Forest S vs.length (2 * S + 1) σ P (vs.length - 1) vs.length (vs.length - 2) (vs.length - 1) := by
   obtain ⟨dl, hdl, hd0⟩ := dad_init (2 * S + 1) (by omega)
   have h2S : (2 : Int32) * Int32.ofNat S + 1 = Int32.ofNat (2 * S + 1) := by
@@ -827,7 +827,7 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
   simp only [(merged_init S).1, rows_len l vs hr, pure_bind]
   suffices h : ∃ b, (∃ P, DadHolds b P (2 * S + 1) ∧
       Forest S vs.length (2 * S + 1) σ P (vs.length - 1) vs.length (vs.length - 2) (vs.length - 1)) ∧
-      Yields F _ b H by
+      Returns F _ b H by
     obtain ⟨b, ⟨P, hP, hf⟩, hy⟩ := h; exact ⟨b, P, hy, hP, hf⟩
   let I : Ints × Pairs × Int32 × Int32 × Int32 → Prop := fun s => ∃ t a b P,
     s.2.2.1 = Int32.ofNat a ∧ s.2.2.2.1 = Int32.ofNat b ∧ s.2.2.2.2 = Int32.ofNat (vs.length - t) ∧
@@ -892,7 +892,7 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
                 Or.inl ⟨_, rfl, hJ _, hν _ _ _ _⟩, ?_⟩
               simp only [i32_lt a' vs.length (by omega) (by omega), ha2, decide_true, ↓reduceIte, ge_iff_le,
                 i32_le t b' (by omega) (by omega), hbt, rows_get l vs hr a' ha2, hv, pure_bind, e, i32_add]
-              exact Yields.pure _ _ _
+              exact Returns.pure _ _ _
             · obtain ⟨f, hgf⟩ := merged_get m S t hm b' (by omega)
               by_cases c : vs[a'].2.1 ≤ f
               · obtain ⟨d'', e, hJ⟩ := leafS ha2
@@ -901,26 +901,26 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
                 simp only [i32_lt a' vs.length (by omega) (by omega), ha2, decide_true, ↓reduceIte, ge_iff_le,
                   i32_le t b' (by omega) (by omega), hbt, decide_false, Bool.false_eq_true, rows_get l vs hr a' ha2,
                   hgf, c, hv, pure_bind, e, i32_add]
-                exact Yields.pure _ _ _
+                exact Returns.pure _ _ _
               · obtain ⟨d'', e, hJ⟩ := mergS (by omega)
                 refine ⟨.next (d'', Int32.ofNat a', Int32.ofNat (b' + 1), fr + f, Int32.ofNat (k + 1)),
                   Or.inl ⟨_, rfl, hJ _, hν _ _ _ _⟩, ?_⟩
                 simp only [i32_lt a' vs.length (by omega) (by omega), ha2, decide_true, ↓reduceIte, ge_iff_le,
                   i32_le t b' (by omega) (by omega), hbt, decide_false, Bool.false_eq_true, rows_get l vs hr a' ha2,
                   hgf, c, pure_bind, e, i32_add]
-                exact Yields.pure _ _ _
+                exact Returns.pure _ _ _
           · obtain ⟨f, hgf⟩ := merged_get m S t hm b' (by omega)
             obtain ⟨d'', e, hJ⟩ := mergS (by omega)
             refine ⟨.next (d'', Int32.ofNat a', Int32.ofNat (b' + 1), fr + f, Int32.ofNat (k + 1)),
               Or.inl ⟨_, rfl, hJ _, hν _ _ _ _⟩, ?_⟩
             simp only [i32_lt a' vs.length (by omega) (by omega), ha2, decide_false, Bool.false_eq_true,
               ↓reduceIte, hgf, pure_bind, e, i32_add]
-            exact Yields.pure _ _ _
+            exact Returns.pure _ _ _
         · have hk2'' : k = 2 := by omega
           refine ⟨.done 0 (d', Int32.ofNat a', Int32.ofNat b', fr, Int32.ofNat k), Or.inr ⟨0, _, rfl,
             ⟨k, a', b', P', rfl, rfl, rfl, hk2, hd', hab', ha', hb', hf', hkids⟩, by rw [hk2'']⟩, ?_⟩
           simp only [i32_lt k 2 (by omega) (by omega), hk2', decide_false, Bool.not_false, ↓reduceIte]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
       · rintro ⟨e, d', li', mi', fr, k'⟩ ⟨⟨k, a', b', P', hli, hmi, hk, hk2, hd', hab', ha', hb', hf', hkids⟩, hk'⟩
         simp only at hli hmi hk hk'; subst hli hmi hk
         have hk2 : k = 2 := i32_ofNat_inj hk' (by omega) (by omega)
@@ -932,7 +932,7 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
         · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
         · simp only [hpush, pure_bind, i32_sub (vs.length - t) 1 (by omega),
             show vs.length - t - 1 = vs.length - (t + 1) by omega]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
     · refine ⟨.done 0 (d, m, Int32.ofNat a, Int32.ofNat b, Int32.ofNat (vs.length - t)), Or.inr ⟨0, _, rfl, ?_⟩, ?_⟩
       · obtain rfl : a = vs.length := by omega
         refine ⟨P, hd, ?_⟩
@@ -940,9 +940,9 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
         exact hf
       · simp only [gt_iff_lt, i32_lit, i32_lt 1 (vs.length - t) (by omega) (by omega),
           show ¬ 1 < vs.length - t by omega, decide_false, Bool.not_false, ↓reduceIte]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
   · rintro ⟨e, d, m, li, mi, ro⟩ ⟨P, hP, hf⟩
-    exact ⟨d, ⟨P, hP, hf⟩, Yields.pure _ _ _⟩
+    exact ⟨d, ⟨P, hP, hf⟩, Returns.pure _ _ _⟩
 
 /-- The depths `tree_depth` reads off `huffman_parents`' tree fill the Kraft
 sum exactly, each at least 1 and below the number of leaves: `Σ 2^-d = 1`,
@@ -951,9 +951,9 @@ theorem huffman_depths (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : Nat)
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hl : Leaves S vs.length (2 * S + 1) σ) (hn : 2 ≤ vs.length) (hnS : vs.length ≤ S) (hS : S < 2 ^ 28)
     (F : Nat) (hF : 2 * S + 1 < F) (H : Mem → Prop) (N : Nat) (hN : vs.length ≤ N) :
-    ∃ dl, Yields F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ ∃ dep : Nat → Nat,
+    ∃ dl, Returns F («core:deflate/huffman_parents» l (Int32.ofNat S)) dl H ∧ ∃ dep : Nat → Nat,
       (∀ p, p < vs.length →
-        Yields F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧
+        Returns F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧
         1 ≤ dep p ∧ dep p < vs.length) ∧
       sumTo (fun p => 2 ^ (N - dep p)) vs.length = 2 ^ N := by
   obtain ⟨dl, P, hy, hd, hf⟩ := huffman_parents_ok l vs hr S σ hσ hl hn hnS hS F (by omega) H

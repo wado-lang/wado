@@ -38,14 +38,14 @@ theorem inflate_table_empty (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : 
   have hM := down_le (cntOf la lo n) 15
   inflate_head
   refine runs_if_true (by rw [hM0]; rfl) ?_
-  refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
+  refine Runs.bind (Returns.runs (code_pack_returns 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
   refine Runs.bind (table_set_runs t P ts N ts (pack 64 1 0) F f Fr htp htl hN (by omega) (by omega) hv hFr) ?_
   split
   rename_i heq
   cases heq
-  refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
+  refine Runs.bind (Returns.runs (code_pack_returns 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   simp only [i32_lit 1, i32_add]
   refine Runs.bind (table_set_runs t P ts N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) (by omega) hv hFr) ?_
@@ -64,8 +64,8 @@ theorem inflate_table_oversubscribed (ct : Nat) (la : Array UInt16) (nl lo n : N
       (((-1 : Int32), (0 : Int32), (0 : Int32)), t, wa) H H := by
   inflate_facts
   inflate_to_check
-  refine Runs.bind (Yields.runs (kraft_loop_bad (cntOf la lo n) F j0 default _ _ (by omega)
-    ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩
+  refine Runs.bind (Returns.runs (kraft_loop_bad (cntOf la lo n) F j0 default _ _ (by omega)
+    ⟨fun a j hj ha => kraft_pass_returns _ a j F _ _ hj ha (hc _), fun _ => kraft_end_returns _ _ F _ _⟩
     hj1 hj15 hok hbad) (fun _ _ => trivial)) ?_
   split
   rename_i heq
@@ -87,12 +87,12 @@ theorem i32_bne (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) : (Int32.ofNat a
 
 /-- The exception to the completeness check: a distance code whose longest
 length is 1. -/
-theorem incomplete_yields (ct d F : Nat) (H : Mem → Prop) (hct : ct < 2 ^ 31) (hd : d < 2 ^ 31) :
-    Yields F (do
+theorem incomplete_returns (ct d F : Nat) (H : Mem → Prop) (hct : ct < 2 ^ 31) (hd : d < 2 ^ 31) :
+    Returns F (do
       let x ← «core:deflate/DISTS_TYPE»
       pure (if (Int32.ofNat ct != x) = true then true else Int32.ofNat d != 1))
       (decide (¬ (ct = 2 ∧ d = 1))) H := by
-  apply Yields.pure_of_eq
+  apply Returns.pure_of_eq
   simp only [i32_lit, i32_bne ct 2 hct (by decide), i32_bne d 1 hd (by decide)]
   by_cases h : ct = 2 <;> simp [h]
 
@@ -102,8 +102,8 @@ lengths the Kraft check accepts that leave codes unused. Needs `hok`, `hleft`
 and what `inflate_to_check` needs. -/
 local macro "inflate_to_incomplete" : tactic => `(tactic| (
   inflate_to_check
-  refine Runs.bind (Yields.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
-    ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩ hok)
+  refine Runs.bind (Returns.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
+    ⟨fun a j hj ha => kraft_pass_returns _ a j F _ _ hj ha (hc _), fun _ => kraft_end_returns _ _ F _ _⟩ hok)
     (fun _ _ => trivial)) ?_
   split
   rename_i heq
@@ -118,7 +118,7 @@ local macro "inflate_to_incomplete" : tactic => `(tactic| (
   · have h15 : (2 : Int) ^ 15 = 32768 := by decide
     simp only [i32_lit, gt_iff_lt, i32_lt 0 (lft (cntOf la lo n) 15).toNat (by decide) (by omega)]
     simp only [decide_eq_true_iff]; omega
-  refine Runs.bind (Yields.runs (incomplete_yields _ _ F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_))
+  refine Runs.bind (Returns.runs (incomplete_returns _ _ F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_))
 
 /-- Lengths that leave codes unused return -1 and write nothing, except for a
 distance code of one length-1 code. -/
@@ -315,12 +315,12 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   have hwa' : (workArr la lo (cntOf la lo n) wa0 n).size = nw := by rw [workArr_size, hwa]
   have hE2 : 2 ≤ enoughOf 2 := by decide
   refine runs_if_false rfl ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
   refine runs_if_false rfl ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
   extract_lets
   refine runs_if_false rfl ?_
-  refine Runs.bind (a := Int32.ofNat (enoughOf 2)) (Yields.runs (fun _ _ => rfl) (fun _ _ => trivial)) ?_
+  refine Runs.bind (a := Int32.ofNat (enoughOf 2)) (Returns.runs (fun _ _ => rfl) (fun _ _ => trivial)) ?_
   refine runs_if_false ?_ ?_
   · simp (config := { zetaDelta := true }) only [rootOf_def, hroot, i32_lit, i32_shl 1 1 (by decide),
       Nat.one_mul, i32_le (2 ^ 1) (enoughOf 2) (by decide) (by decide),
@@ -367,7 +367,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   obtain ⟨h1, h2, h3, h4⟩ := hst
   rw [h1, h2, h3, h4]
   refine runs_if_true rfl ?_
-  refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
+  refine Runs.bind (Returns.runs (code_pack_returns 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
   rw [cast_u32_i32 1, i32_add]

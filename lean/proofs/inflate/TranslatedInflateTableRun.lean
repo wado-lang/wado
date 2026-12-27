@@ -15,9 +15,9 @@ abbrev L16 := «core:prelude/list.wado/List<u16>»
 
 /-! ## Lists of `u16` -/
 
-theorem get_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
+theorem get_returns (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (H : Mem → Prop) :
-    Yields F
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i))
       r[i]! H := by
@@ -28,11 +28,11 @@ theorem get_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
     Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
     Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
-theorem set_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
+theorem set_returns (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (v : UInt16) (H : Mem → Prop) :
-    Yields F
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i) v)
       ((), ({ repr := r.set! i v, used := Int32.ofNat n } : L16)) H := by
@@ -41,15 +41,15 @@ theorem set_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
     i32_lit, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Builtin.array_set,
     Int32.toInt_ofNat_of_lt, Int.toNat_natCast, hr, and_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte, pure_bind, show ∀ x : UInt16, Slot.write x = x from fun _ => rfl]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 /-! ## Entries -/
 
-theorem code_pack_yields (op bits val F : Nat) (ho : op < 256) (hb : bits < 256) (hv : val < 32768)
+theorem code_pack_returns (op bits val F : Nat) (ho : op < 256) (hb : bits < 256) (hv : val < 32768)
     (H : Mem → Prop) :
-    Yields F («core:deflate/code_pack» (Int32.ofNat op) (Int32.ofNat bits) (Int32.ofNat val))
+    Returns F («core:deflate/code_pack» (Int32.ofNat op) (Int32.ofNat bits) (Int32.ofNat val))
       (Int32.ofNat (pack op bits val)) H := by
-  apply Yields.pure_of_eq
+  apply Returns.pure_of_eq
   rw [show (255 : Int32) = Int32.ofNat (2 ^ 8 - 1) from rfl, show (65535 : Int32) = Int32.ofNat (2 ^ 16 - 1) from rfl,
     show (8 : Int32) = Int32.ofNat 8 from rfl, show (16 : Int32) = Int32.ofNat 16 from rfl,
     i32_and_low _ _ (by decide), i32_and_low _ _ (by decide), i32_and_low _ _ (by decide),
@@ -314,8 +314,8 @@ theorem bincr_u32 (h k : Nat) (hh : h < 2 ^ k) (hk : k ≤ 31) :
 
 /-- One pass of the loop that finds `huff`'s highest clear bit, with `incr` at
 `2 ^ (k - 1)`, or 0 where `k` is 0. -/
-theorem incr_body_yields (h k F : Nat) (H : Mem → Prop) (hh : h < 2 ^ 32) (hk : k ≤ 32) :
-    Yields F (do
+theorem incr_body_returns (h k F : Nat) (H : Mem → Prop) (hh : h < 2 ^ 32) (hk : k ≤ 32) :
+    Returns F (do
         let mut incr := UInt32.ofNat (2 ^ k / 2)
         if (!((UInt32.ofNat h &&& incr) != (0 : UInt32))) then
           return Step.done 0 (incr)
@@ -327,7 +327,7 @@ theorem incr_body_yields (h k F : Nat) (H : Mem → Prop) (hh : h < 2 ^ 32) (hk 
   | zero =>
     simp only [Nat.pow_zero, show 1 / 2 = 0 from rfl, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
     rw [show UInt32.ofNat 0 = 0 from rfl, UInt32.and_zero]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   | succ j =>
     simp only [Nat.pow_succ, Nat.mul_div_cancel _ (by decide : 0 < 2), u32_bit h j hh (by omega),
       Nat.add_sub_cancel, ne_eq, Nat.add_one_ne_zero, not_false_eq_true, true_and]
@@ -335,18 +335,18 @@ theorem incr_body_yields (h k F : Nat) (H : Mem → Prop) (hh : h < 2 ^ 32) (hk 
     · simp only [e, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
         show (1 : UInt32) = UInt32.ofNat 1 from rfl,
         u32_shr (2 ^ j) 1 (Nat.pow_lt_pow_right (by decide) (by omega)) (by decide), Nat.pow_one]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · simp only [e, decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
 
 /-- The loop runs from `incr = 2 ^ (k - 1)` down to `huff`'s highest clear bit. -/
-theorem scan_loop_yields (h K F : Nat) (H : Mem → Prop) (body : UInt32 → M (Step UInt32)) (hK : K < F)
-    (hb : ∀ k, k ≤ K → Yields F (body (UInt32.ofNat (2 ^ k / 2)))
+theorem scan_loop_returns (h K F : Nat) (H : Mem → Prop) (body : UInt32 → M (Step UInt32)) (hK : K < F)
+    (hb : ∀ k, k ≤ K → Returns F (body (UInt32.ofNat (2 ^ k / 2)))
       (if k ≠ 0 ∧ h / 2 ^ (k - 1) % 2 = 1 then .next (UInt32.ofNat (2 ^ (k - 1) / 2))
        else .done 0 (UInt32.ofNat (2 ^ k / 2))) H) :
-    Yields F (Wado.loop (UInt32.ofNat (2 ^ K / 2)) body) (0, UInt32.ofNat (2 ^ scan h K / 2)) H := by
+    Returns F (Wado.loop (UInt32.ofNat (2 ^ K / 2)) body) (0, UInt32.ofNat (2 ^ scan h K / 2)) H := by
   have : ∀ k, k ≤ K → ∀ G, k < G →
-      Yields F (loopN body G (UInt32.ofNat (2 ^ k / 2))) (0, UInt32.ofNat (2 ^ scan h k / 2)) H := by
+      Returns F (loopN body G (UInt32.ofNat (2 ^ k / 2))) (0, UInt32.ofNat (2 ^ scan h k / 2)) H := by
     intro k
     induction k with
     | zero =>
@@ -399,15 +399,15 @@ theorem subBits_le (cnt : Nat → Nat) (drop M : Nat) :
 
 /-- The loop runs `subBits`, with `left` positive and at most `2 ^ curr` on
 each pass it takes. -/
-theorem sub_loop_yields (cnt : Nat → Nat) (D M F : Nat) (H : Mem → Prop)
+theorem sub_loop_returns (cnt : Nat → Nat) (D M F : Nat) (H : Mem → Prop)
     (body : Int32 × Int32 → Wado.M (Step (Int32 × Int32)))
-    (hb : ∀ c L, c + D ≤ M → 0 < L → L ≤ 2 ^ c → Yields F (body (Int32.ofNat c, Int32.ofNat L))
+    (hb : ∀ c L, c + D ≤ M → 0 < L → L ≤ 2 ^ c → Returns F (body (Int32.ofNat c, Int32.ofNat L))
       (if c + D < M then
         (if L ≤ cnt (c + D) then .done 0 (Int32.ofNat c, Int32.ofNat L - Int32.ofNat (cnt (c + D)))
          else .next (Int32.ofNat (c + 1), Int32.ofNat ((L - cnt (c + D)) * 2)))
        else .done 0 (Int32.ofNat c, Int32.ofNat L)) H) :
     ∀ n c L G, M - (c + D) = n → c + D ≤ M → 0 < L → L ≤ 2 ^ c → n < G →
-      ∃ z, Yields F (loopN body G (Int32.ofNat c, Int32.ofNat L))
+      ∃ z, Returns F (loopN body G (Int32.ofNat c, Int32.ofNat L))
         (0, (Int32.ofNat (subBits cnt D M c L), z)) H := by
   intro n
   induction n with
@@ -446,7 +446,7 @@ theorem sub_loop_yields (cnt : Nat → Nat) (D M F : Nat) (H : Mem → Prop)
 
 theorem sub_loop_runs {β : Type} (cnt : Nat → Nat) (D Mx F : Nat) (H : Mem → Prop)
     (body : Int32 × Int32 → Wado.M (Step (Int32 × Int32)))
-    (hb : ∀ c L, c + D ≤ Mx → 0 < L → L ≤ 2 ^ c → Yields F (body (Int32.ofNat c, Int32.ofNat L))
+    (hb : ∀ c L, c + D ≤ Mx → 0 < L → L ≤ 2 ^ c → Returns F (body (Int32.ofNat c, Int32.ofNat L))
       (if c + D < Mx then
         (if L ≤ cnt (c + D) then .done 0 (Int32.ofNat c, Int32.ofNat L - Int32.ofNat (cnt (c + D)))
          else .next (Int32.ofNat (c + 1), Int32.ofNat ((L - cnt (c + D)) * 2)))
@@ -455,7 +455,7 @@ theorem sub_loop_runs {β : Type} (cnt : Nat → Nat) (D Mx F : Nat) (H : Mem �
     (hk : ∀ z, Runs F (k (0, (Int32.ofNat (subBits cnt D Mx c (2 ^ c)), z))) b P Q)
     (hP : ∀ mem, P mem → H mem) (hc : c + D ≤ Mx) (hF : Mx - (c + D) < F) :
     Runs F (Wado.loop (Int32.ofNat c, Int32.ofNat (2 ^ c)) body >>= k) b P Q := by
-  obtain ⟨z, hz⟩ := sub_loop_yields cnt D Mx F H body hb _ c (2 ^ c) F rfl hc (Nat.two_pow_pos c)
+  obtain ⟨z, hz⟩ := sub_loop_returns cnt D Mx F H body hb _ c (2 ^ c) F rfl hc (Nat.two_pow_pos c)
     (Nat.le_refl _) hF
   have : Runs F (Wado.loop (Int32.ofNat c, Int32.ofNat (2 ^ c)) body)
       (0, (Int32.ofNat (subBits cnt D Mx c (2 ^ c)), z)) P P :=
@@ -476,20 +476,20 @@ def cntList (cnt : Nat → Nat) : L16 :=
   { repr := Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val)), used := Int32.ofNat 16 }
 
 theorem cntList_get (cnt : Nat → Nat) (k F : Nat) (hk : k < 16) (H : Mem → Prop) :
-    Yields F
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index»
         (cntList cnt) (Int32.ofNat k))
       (UInt16.ofNat (cnt k)) H := by
-  have := get_yields (Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val))) 16 (by simp) (by decide) k F hk H
+  have := get_returns (Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val))) 16 (by simp) (by decide) k F hk H
   rw [getElem!_pos _ k (by simp; omega), Array.getElem_ofFn] at this
   exact this
 
 theorem cntList_set (cnt : Nat → Nat) (k v F : Nat) (hk : k < 16) (H : Mem → Prop) :
-    Yields F
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
         (cntList cnt) (Int32.ofNat k) (UInt16.ofNat v))
       ((), cntList (fun j => if j = k then v else cnt j)) H := by
-  have := set_yields (Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val))) 16 (by simp) (by decide) k F hk
+  have := set_returns (Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val))) 16 (by simp) (by decide) k F hk
     (UInt16.ofNat v) H
   have heq : («core:prelude/list.wado/List<u16>».mk ((Array.ofFn (n := 16) (fun k => UInt16.ofNat (cnt k.val))).set! k (UInt16.ofNat v))
       (Int32.ofNat 16)) = cntList (fun j => if j = k then v else cnt j) := by
@@ -576,7 +576,7 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
         Int32.ofNat (step p s).drop, UInt32.ofNat (step p s).low, Int32.ofNat (step p s).used, (step p s).done))
       (Tbl P N s.tab Fr) (Tbl P N (step p s).tab Fr) := by
     simp (config := { zeta := false }) only [jp1, here_bits, len, drop_val, i32_sub _ _ hdl]
-    refine Runs.bind ((code_pack_yields _ _ _ F hop (by omega) hval _).runs (fun _ h => h)) ?_
+    refine Runs.bind ((code_pack_returns _ _ _ F hop (by omega) hval _).runs (fun _ h => h)) ?_
     -- The fill loop.
     obtain ⟨hb, hhb⟩ : ∃ hb, s.len - s.drop = hb := ⟨_, rfl⟩
     have hB := Nat.two_pow_pos hb
@@ -619,8 +619,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
         Nat.add_sub_cancel]
     simp (config := { zeta := false }) only [incr, len, huff, i32_lit, i32_sub _ _ hl1,
       cast_i32_u32 (s.len - 1) (by omega), u32_lit, u32_shl 1 (s.len - 1) (by omega), Nat.one_mul, hhalf]
-    refine Runs.bind ((scan_loop_yields s.huff s.len F _ _ (by omega)
-      (fun k hk => incr_body_yields s.huff k F _ hh32 (by omega))).runs (fun _ h => h)) ?_
+    refine Runs.bind ((scan_loop_returns s.huff s.len F _ _ (by omega)
+      (fun k hk => incr_body_returns s.huff k F _ hh32 (by omega))).runs (fun _ h => h)) ?_
     extract_lets jp2
     have key2 : Runs F (jp2 () (UInt32.ofNat (bincr s.huff s.len)))
         (.next (t, cntList (step p s).cnt, UInt32.ofNat (step p s).huff, Int32.ofNat (step p s).sym,
@@ -679,19 +679,19 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
               simp only [i32_add, i32_lt _ _ (show c + p.R < 2 ^ 31 by omega) (show p.M < 2 ^ 31 by omega)]
               by_cases hc : c + p.R < p.M
               · simp only [hc, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-                refine Yields.bind (cntList_get s.cnt' (c + p.R) F (by omega) _) ?_
+                refine Returns.bind (cntList_get s.cnt' (c + p.R) F (by omega) _) ?_
                 have hcn := hcnt16' (c + p.R)
                 simp only [cast_u16_i32, UInt16.toNat_ofNat', Nat.mod_eq_of_lt hcn]
                 by_cases hl : L ≤ s.cnt' (c + p.R)
                 · simp only [hl, ↓reduceIte, i32_sub_nonpos L _ (by omega) (by omega) hl]
-                  exact Yields.pure _ _ _
+                  exact Returns.pure _ _ _
                 · simp only [hl, ↓reduceIte, i32_sub _ _ (show s.cnt' (c + p.R) ≤ L by omega),
                     i32_le _ _ (show L - s.cnt' (c + p.R) < 2 ^ 31 by omega) (show 0 < 2 ^ 31 by decide),
                     show ¬ (L - s.cnt' (c + p.R) ≤ 0) by omega, decide_false, Bool.false_eq_true,
                     i32_shl _ 1 (by decide), Nat.pow_one]
-                  exact Yields.pure _ _ _
+                  exact Returns.pure _ _ _
               · simp only [hc, decide_false, Bool.not_false, ↓reduceIte]
-                exact Yields.pure _ _ _
+                exact Returns.pure _ _ _
             · intro z
               have hsbM := subBits_le s.cnt' p.R p.M _ (s.len' p - p.R) (2 ^ (s.len' p - p.R)) rfl (by omega)
               have hstep : step p s = { (step p s) with
@@ -720,7 +720,7 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
                 cast_i32_u32 s.curr (by omega), u32_lit, u32_shl 1 s.curr (by omega),
                 cast_u32_i32 (2 ^ s.curr)]
               simp only [i32_sub _ _ (show ts ≤ s.next + 2 ^ s.curr by omega)]
-              refine Runs.bind ((code_pack_yields sb p.R (s.next + 2 ^ s.curr - ts) F (by omega) (by omega)
+              refine Runs.bind ((code_pack_returns sb p.R (s.next + 2 ^ s.curr - ts) F (by omega) (by omega)
                 (by omega) _).runs (fun _ h => h)) ?_
               simp only [lowv, u32_and_low _ _ hb32 (show p.R ≤ 32 by omega),
                 cast_u32_i32, i32_add]
@@ -760,9 +760,9 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
           obtain ⟨n1, n2, n3, n4⟩ := hnxt hz hM
           simp only [hz, decide_true, ↓reduceIte, i32_beq _ _ (show s.len < 2 ^ 31 by omega)
             (show p.M < 2 ^ 31 by omega), hM, decide_false, Bool.false_eq_true, sym', sym, i32_lit, i32_add]
-          refine Runs.bind ((get_yields wa nw hwa hnw (s.sym + 1) F n1 _).runs (fun _ h => h)) ?_
+          refine Runs.bind ((get_returns wa nw hwa hnw (s.sym + 1) F n1 _).runs (fun _ h => h)) ?_
           simp only [cast_u16_i32, i32_add]
-          refine Runs.bind ((get_yields la nl hla hnl _ F n2 _).runs (fun _ h => h)) ?_
+          refine Runs.bind ((get_returns la nl hla hnl _ F n2 _).runs (fun _ h => h)) ?_
           simp only [jp3', ← n3, done]
           exact key3
       · have e1 : s.len' p = s.len := by simp [St.len', hz]
@@ -778,7 +778,7 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     · simp only [*] at key2 ⊢
       exact key2
   simp only [done, Bool.not_false, sym]
-  refine Runs.bind ((get_yields wa nw hwa hnw s.sym F hsym _).runs (fun _ h => h)) ?_
+  refine Runs.bind ((get_returns wa nw hwa hnw s.sym F hsym _).runs (fun _ h => h)) ?_
   rw [hent] at key
   simp only [entOf] at key
   generalize wa[s.sym]! = w at key hw heb
@@ -790,8 +790,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     · simp only [h1, h2, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at key ⊢
       obtain ⟨e1, e2⟩ := heb h2
       rw [i32_sub w.toNat mv h2]
-      refine Runs.bind ((get_yields ea _ rfl hea' _ F e1 _).runs (fun _ h => h)) ?_
-      refine Runs.bind ((get_yields ba _ rfl hba' _ F e2 _).runs (fun _ h => h)) ?_
+      refine Runs.bind ((get_returns ea _ rfl hea' _ F e1 _).runs (fun _ h => h)) ?_
+      refine Runs.bind ((get_returns ba _ rfl hba' _ F e2 _).runs (fun _ h => h)) ?_
       exact key
     · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte] at key ⊢
       simp only [jp0, op96, op0]

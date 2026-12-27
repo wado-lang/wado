@@ -78,30 +78,30 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
 
 /-! ## Reading an element -/
 
-theorem input_at_yields (data : ByteArray) (input : Lin) (P k F : Nat)
+theorem input_at_returns (data : ByteArray) (input : Lin) (P k F : Nat)
     (hp : input.block.ptr = Int32.ofNat P) (hk : k < data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::at$unchecked» input (Int32.ofNat k)) data[k]!
+    Returns F («core:linear/core:linear/LinearArray<u8>::at$unchecked» input (Int32.ofNat k)) data[k]!
       (Holds P data 0 data.size) := by
   simp only [«core:linear/core:linear/LinearArray<u8>::at$unchecked», hp, Builtin.size_of,
     show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, pure_bind]
-  exact load_u8_yields P k data 0 data.size F (Nat.zero_le _) hk
+  exact load_u8_returns P k data 0 data.size F (Nat.zero_le _) hk
 
 theorem at_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (k F : Nat)
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hk : k < data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::at» lowered (Int32.ofNat k)) data[k]!
+    Returns F («core:linear/core:linear/LinearArray<u8>::at» lowered (Int32.ofNat k)) data[k]!
       (Holds P data 0 data.size) := by
   simp only [«core:linear/core:linear/LinearArray<u8>::at», «core:linear/core:linear/LinearArray<u8>::len», hlen]
   wado_step
-  exact input_at_yields data lowered P k F hp hk
+  exact input_at_returns data lowered P k F hp hk
 
-theorem at_yields (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : Nat → Option Nat)
+theorem at_returns (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : Nat → Option Nat)
     (hp : t.block.ptr = Int32.ofNat Q) (hk : f k = some v) :
-    Yields F («core:linear/core:linear/LinearArray<i32>::at$unchecked» t (Int32.ofNat k)) (Int32.ofNat v)
+    Returns F («core:linear/core:linear/LinearArray<i32>::at$unchecked» t (Int32.ofNat k)) (Int32.ofNat v)
       (Words Q f) := by
   simp only [«core:linear/core:linear/LinearArray<i32>::at$unchecked», hp, Builtin.size_of,
     show Bits.width Int32 = 4 from rfl, i32_mul, i32_add, pure_bind, Nat.mul_comm k 4]
-  exact load_word_yields Q k v F f hk
+  exact load_word_returns Q k v F f hk
 
 /-! ## Viewing an array -/
 

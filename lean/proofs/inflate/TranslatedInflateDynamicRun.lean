@@ -130,10 +130,10 @@ theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArr
   have h256 : (lensOf la 0 nlen)[256]! = la[256]!.toNat := by rw [lensOf_get la 0 nlen 256 (by omega)]
   simp only [tabTail, hlitE, hdistE, h256]
   simp only [rdtTables, seek_stL_lens, i32_lit]
-  refine Reaches.bind_yields (get_yields la 320 hla (by decide) 256 F (by omega) _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_returns (get_returns la 320 hla (by decide) 256 F (by omega) _) (fun _ _ => trivial) ?_
   by_cases hz : la[256]! = 0
   · simp only [hz, beq_self_eq_true, ↓reduceIte]
-    refine Reaches.of_yields (Yields.pure _ _ (fun _ => True)) (fun _ _ => trivial)
+    refine Reaches.of_returns (Returns.pure _ _ (fun _ => True)) (fun _ _ => trivial)
       (fun mem hm => ⟨rfl, rfl, hm.2.2.2.2, .missingEndOfBlock, ⟨pos, out⟩, ?_⟩)
     simp only [UInt16.toNat_zero]
     rfl
@@ -265,12 +265,12 @@ theorem empty_check_fails (la : Array UInt16) (lo n : Nat) (h0 : offOf (cntOf la
 /-- Without an end-of-block length, `rdtTables` fails at once. -/
 theorem rdt_zero (st0 : State) (la : Array UInt16) (data : ByteArray) (pos b nlen ndist F : Nat) (H : Mem → Prop)
     (hla : la.size = 320) (hz : la[256]! = 0) :
-    Yields F (rdtTables (seek (stL st0 la) data pos b) (Int32.ofNat nlen) (Int32.ofNat ndist))
+    Returns F (rdtTables (seek (stL st0 la) data pos b) (Int32.ofNat nlen) (Int32.ofNat ndist))
       (.Err .InvalidDeflateData, seek (stL st0 la) data pos b) H := by
   simp only [rdtTables, seek_stL_lens, i32_lit]
-  refine Yields.bind (get_yields la 320 hla (by decide) 256 F (by omega) H) ?_
+  refine Returns.bind (get_returns la 320 hla (by decide) 256 F (by omega) H) ?_
   simp only [hz, beq_self_eq_true, ↓reduceIte]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 theorem dynPost_work {st : State} {x : L16} {data out : ByteArray} {Q : Nat} {Fr : Mem → Prop}
     {Rs : Zlib.Result (Huffman × Huffman)} {r : Unit' × State} {mem : Mem}
@@ -295,12 +295,12 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
   rw [rdt_eq, dyn_spec data w pos out hpos]
   have hH : ∀ mem, Tbl Q 1450 (fun _ => none) Fr mem → Holds P data 0 data.size mem :=
     fun mem hm => hFi mem hm.2.2.2.2
-  refine Reaches.bind_yields (need_bits_checked_yields st data input P pos b 14 F hp hf he (by decide) (by omega))
+  refine Reaches.bind_returns (need_bits_checked_returns st data input P pos b 14 F hp hf he (by decide) (by omega))
     hH ?_
   by_cases h14 : pos + 14 ≤ data.size * 8
   rotate_left
   · simp only [h14, ↓reduceIte]
-    refine Reaches.of_yields (Yields.pure _ _ (fun _ => True)) (fun _ _ => trivial)
+    refine Reaches.of_returns (Returns.pure _ _ (fun _ => True)) (fun _ _ => trivial)
       (fun _ hm => ⟨rfl, rfl, hm.2.2.2.2, ?_⟩)
     by_cases h5 : data.size * 8 < pos + 5
     · exact ⟨_, _, by simp only [h5, ↓reduceIte]; rfl⟩
@@ -313,11 +313,11 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
   rw [← hb1]
   have hf1 : Fits data pos b1 := by obtain ⟨h1, h2, h3, h4⟩ := hf; exact ⟨h1, by omega, by omega, by omega⟩
   obtain ⟨hs31, ha1, hw1, hb64⟩ := hf1
-  refine Reaches.bind_yields (take_bits_yields st data pos b1 5 F _ ⟨hs31, ha1, hw1, hb64⟩ (by omega) (by decide))
+  refine Reaches.bind_returns (take_bits_returns st data pos b1 5 F _ ⟨hs31, ha1, hw1, hb64⟩ (by omega) (by decide))
     (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (take_bits_yields st data (pos + 5) (b1 - 5) 5 F _
+  refine Reaches.bind_returns (take_bits_returns st data (pos + 5) (b1 - 5) 5 F _
     ⟨hs31, by omega, by omega, by omega⟩ (by omega) (by decide)) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (take_bits_yields st data (pos + 5 + 5) (b1 - 5 - 5) 4 F _
+  refine Reaches.bind_returns (take_bits_returns st data (pos + 5 + 5) (b1 - 5 - 5) 4 F _
     ⟨hs31, by omega, by omega, by omega⟩ (by omega) (by decide)) (fun _ _ => trivial) ?_
   simp only [show pos + 5 + 5 = pos + 10 by omega, show pos + 10 + 4 = pos + 14 by omega,
     show b1 - 5 - 5 - 4 = b1 - 14 by omega, show ¬ data.size * 8 < pos + 5 by omega, ↓reduceIte]
@@ -330,23 +330,23 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
   simp only [i32_add, i32_mul, i32_lt 286 (x1 + 257) (by decide) (by omega)]
   by_cases hm : 286 < x1 + 257
   · simp only [hm, decide_true, ↓reduceIte]
-    exact Reaches.of_yields (Yields.pure _ _ (fun _ => True)) (fun _ _ => trivial)
+    exact Reaches.of_returns (Returns.pure _ _ (fun _ => True)) (fun _ _ => trivial)
       (fun _ hm => ⟨rfl, rfl, hm.2.2.2.2, _, _, rfl⟩)
   simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte]
   have hx3' : x3 < 16 := by simpa using hx3
-  refine Reaches.bind_yields (need_bits_checked_yields st data input P (pos + 14) (b1 - 14) ((x3 + 4) * 3) F hp
+  refine Reaches.bind_returns (need_bits_checked_returns st data input P (pos + 14) (b1 - 14) ((x3 + 4) * 3) F hp
     ⟨hs31, by omega, by omega, by omega⟩ he (by omega) (by omega)) hH ?_
   by_cases hcl : pos + 14 + (x3 + 4) * 3 ≤ data.size * 8
   rotate_left
   · simp only [hcl, ↓reduceIte]
-    exact Reaches.of_yields (Yields.pure _ _ (fun _ => True)) (fun _ _ => trivial) (fun _ hm => ⟨rfl, rfl,
+    exact Reaches.of_returns (Returns.pure _ _ (fun _ => True)) (fun _ _ => trivial) (fun _ hm => ⟨rfl, rfl,
       hm.2.2.2.2, _, _, by simp only [show data.size * 8 < pos + 14 + 3 * (x3 + 4) by omega, ↓reduceIte]; rfl⟩)
   simp only [hcl, ↓reduceIte, show pos + 14 + 3 * (x3 + 4) = pos + 14 + (x3 + 4) * 3 by omega,
     show ¬ data.size * 8 < pos + 14 + (x3 + 4) * 3 by omega]
   obtain ⟨b2, hb2⟩ : ∃ b2, b2 = b1 - 14 + 8 * (((x3 + 4) * 3 - (b1 - 14) + 7) / 8) := ⟨_, rfl⟩
   rw [← hb2]
   have hf2 : Fits data (pos + 14) b2 := ⟨hs31, by omega, by omega, by omega⟩
-  refine Reaches.bind_yields (cl_pass_yields st data (pos + 14) b2 (x3 + 4) la0 F _ hl hla hf2 (by omega)
+  refine Reaches.bind_returns (cl_pass_returns st data (pos + 14) b2 (x3 + 4) la0 F _ hl hla hf2 (by omega)
     (by omega) (by omega)) (fun _ _ => trivial) ?_
   simp only [«core:deflate/CODES_TYPE», pure_bind, i32_lit]
   rw [show ({ st with lens := { repr := clL data (pos + 14) (x3 + 4) la0 19, used := Int32.ofNat 320 } } : State) =

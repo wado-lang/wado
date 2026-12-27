@@ -192,16 +192,16 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
     (σ dep : Nat → Nat) (m F : Nat) (H : Mem → Prop)
     (hσ : ∀ p (hp : p < vs.length), vs[p].2.2 = Int32.ofNat (σ p))
     (hdep : ∀ p, p < vs.length →
-      Yields F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧ dep p < 2 ^ 30)
+      Returns F («core:deflate/tree_depth» dl (Int32.ofNat (σ p))) (Int32.ofNat (dep p)) H ∧ dep p < 2 ^ 30)
     (hm : m < 2 ^ 29) (hn : vs.length < 2 ^ 28) (hF : vs.length < F) :
-    ∃ cl rl, Yields F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) (cl, rl) H ∧
+    ∃ cl rl, Returns F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) (cl, rl) H ∧
       Counts cl (countOf (fun p => min (dep p) m) vs.length) m ∧
       RowsHold rl (rankRows vs (fun p => min (dep p) m) vs.length) := by
   let e : Nat → Nat := fun p => min (dep p) m
   obtain ⟨cl0, hcl0, h0⟩ := ints_filled (m + 1) (by omega) 0
   have hm1 : Int32.ofNat m + 1 = Int32.ofNat (m + 1) := by simp only [i32_lit, i32_add]
   suffices hs : ∃ b, (∃ cl rl, b = (cl, rl) ∧ Counts cl (countOf e vs.length) m ∧
-      RowsHold rl (rankRows vs e vs.length)) ∧ Yields F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) b H by
+      RowsHold rl (rankRows vs e vs.length)) ∧ Returns F («core:deflate/clamped_depths» leaves dl (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨cl, rl, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨cl, rl, hy, h1, h2⟩
   have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<[i32,i32,i32]>>::from» #[] =
@@ -238,17 +238,17 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
       · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
       · simp only [rows_len leaves vs hr, i32_lt p vs.length (by omega) (by omega), hpn, decide_true,
           Bool.not_true, Bool.false_eq_true, ↓reduceIte, rows_get leaves vs hr p hpn, hσ p hpn, pure_bind]
-        refine Yields.bind y1 ?_
+        refine Returns.bind y1 ?_
         simp only [i32_min (dep p) m (by omega) (by omega), pure_bind,
           ints_get cl _ (m + 1) hc (min (dep p) m) (by omega), i32_lit, i32_add, eset, epush]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
     · have hpe : p = vs.length := by omega
       refine ⟨.done 0 (cl, rl, Int32.ofNat p), Or.inr ⟨0, _, rfl, hpe ▸ hc, hpe ▸ hrl⟩, ?_⟩
       simp only [rows_len leaves vs hr, ← hpe, pure_bind, i32_lt p p (by omega) (by omega), Nat.lt_irrefl,
         decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e', cl, rl, p⟩ ⟨hc, hrl⟩
-    exact ⟨_, ⟨cl, rl, rfl, hc, hrl⟩, Yields.pure _ _ _⟩
+    exact ⟨_, ⟨cl, rl, rfl, hc, hrl⟩, Returns.pure _ _ _⟩
 
 /-! ## `assign_lengths` -/
 
@@ -277,10 +277,10 @@ theorem u8_index (l : «core:prelude/list.wado/List<u8>») (S k : Nat) (hu : l.u
 
 theorem lens_get (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x : Nat) (hx : x < S) (F : Nat)
     (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
+    Returns F («core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
       l (Int32.ofNat x)) (L x).toUInt8 H := by
   rw [u8_index l S x h.used (Nat.le_of_eq h.size.symm) h.small hx, h.get x hx]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 theorem lens_init (S : Nat) (hS : S < 2 ^ 30) :
     ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled» (Int32.ofNat S) 0 = pure l ∧
@@ -345,7 +345,7 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
     (hτ : ∀ k (hk : k < rs.length), rs[k].2.2 = Int32.ofNat (τ k)) (hτS : ∀ k, k < rs.length → τ k < S)
     (hinj : ∀ i j, i < rs.length → j < rs.length → τ i = τ j → i = j) (ht : total c m = rs.length)
     (ll : Lens) (hl : LensHold ll (fun _ => 0) S) (F : Nat) (hF : m + rs.length < F) (H : Mem → Prop) :
-    ∃ ll' L, Yields F («core:deflate/assign_lengths» cl rl (Int32.ofNat m) ll) (Int32.ofNat rs.length, ll') H ∧
+    ∃ ll' L, Returns F («core:deflate/assign_lengths» cl rl (Int32.ofNat m) ll) (Int32.ofNat rs.length, ll') H ∧
       LensHold ll' L S ∧ Assigned c τ L S rs.length := by
   have hn := hr.small
   have hS := hl.small
@@ -353,7 +353,7 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
     rw [← ht, ← total_pred c b h1]
     exact sumTo_prefix _ _ _ h2
   suffices hs : ∃ r, (∃ ll' L, r = (Int32.ofNat rs.length, ll') ∧ LensHold ll' L S ∧ Assigned c τ L S rs.length) ∧
-      Yields F («core:deflate/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
+      Returns F («core:deflate/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
     obtain ⟨_, ⟨ll', L, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨ll', L, hy, h1, h2⟩
   simp only [«core:deflate/assign_lengths», «core:deflate/assign_lengths$loop_1».eq_unfold,
@@ -400,29 +400,29 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
               rows_get rl rs hr _ hk, hτ _ hk, cast_i32_u8 b (by omega), i32_lit, i32_add]
             rw [show UInt8.ofNat b = b.toUInt8 from rfl, eset]
             simp only [pure_bind, Nat.add_assoc]
-            exact Yields.pure _ _ _
+            exact Returns.pure _ _ _
         · have hie : i = c b := by omega
           refine ⟨.done 0 _, Or.inr ⟨0, _, rfl, L', ?_, hls', ?_⟩, ?_⟩
           · show Int32.ofNat (total c (b - 1) + i) = _; rw [htb, hie]
           · rw [htb, ← hie]; exact has'
           · simp only [ints_get cl _ (m + 1) hc b (by omega), i32_lt i (c b) (by omega) (by omega), hic,
               decide_false, Bool.not_false, ↓reduceIte, pure_bind]
-            exact Yields.pure _ _ _
+            exact Returns.pure _ _ _
       · rintro ⟨e', ls', nx', ci⟩ ⟨L', hnx', hls', has'⟩
         simp only at hnx'; subst hnx'
         refine ⟨.next (ls', Int32.ofNat (total c b), Int32.ofNat (b + 1)),
           Or.inl ⟨_, rfl, ⟨b + 1, L', by simp, rfl, by omega, by omega, hls', by simpa using has'⟩, ?_⟩, ?_⟩
         · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
         · simp only [i32_lit, i32_add]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
     · have hbe : b = m + 1 := by omega
       subst hbe
       refine ⟨.done 0 _, Or.inr ⟨0, _, rfl, L, by simp [ht], hls, by simpa [ht] using has⟩, ?_⟩
       simp only [i32_le (m + 1) m (by omega) (by omega), hbm', decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e', ls, nx, bt⟩ ⟨L, hnx, hls, has⟩
     simp only at hnx; subst hnx
-    exact ⟨_, ⟨ls, L, rfl, hls, has⟩, Yields.pure _ _ _⟩
+    exact ⟨_, ⟨ls, L, rfl, hls, has⟩, Returns.pure _ _ _⟩
 
 theorem total_mono (c : Nat → Nat) (i j : Nat) (h : i ≤ j) : total c i ≤ total c j := sumTo_prefix _ _ _ h
 

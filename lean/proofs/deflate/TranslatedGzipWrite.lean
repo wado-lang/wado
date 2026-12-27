@@ -154,19 +154,19 @@ theorem push_within_ok (l : Bytes) (n : Nat) (b : UInt8) (hu : l.used = Int32.of
 made. -/
 theorem le_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes) (d : ByteArray) (h : Filled l d)
     (hr : d.size + w ≤ l.repr.size) :
-    Yields F (Wado.loop (l, Int32.ofNat 0)
+    Returns F (Wado.loop (l, Int32.ofNat 0)
       («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1» x (Int32.ofNat w)))
       (0, (pushes l d.size (leByte x.toNat) w, Int32.ofNat w)) := by
   have hc := h.cap
-  refine loop_yields _ _ (fun i => (pushes l d.size (leByte x.toNat) i, Int32.ofNat i)) w F rfl hF ?_ ?_
+  refine loop_returns _ _ (fun i => (pushes l d.size (leByte x.toNat) i, Int32.ofNat i)) w F rfl hF ?_ ?_
   · intro i hi
     obtain ⟨⟨⟨⟨hu, hsz, -⟩, -⟩, -⟩, hrs⟩ := pushes_holds l d (leByte x.toNat) h i (by omega)
     simp only [ByteArray.size_append, leBytes_size] at hu hsz
     wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1»,
       push_within_ok _ _ _ hu (by omega), hi, le_byte x i (by omega)]
-    exact Yields.pure_of_eq rfl
+    exact Returns.pure_of_eq rfl
   · wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1»]
-    exact Yields.pure_of_eq rfl
+    exact Returns.pure_of_eq rfl
 
 /-- `push_le<u16>`'s loop is `push_le<u32>`'s: both shift a `UInt64`. -/
 theorem le_loop_u16 :
@@ -175,7 +175,7 @@ theorem le_loop_u16 :
 
 theorem push_le16_ok (F : Nat) (hF : 2 < F) (l : Bytes) (d : ByteArray) (v : UInt16) (h : Filled l d)
     (hs : d.size + 2 < 2 ^ 28) :
-    ∃ l', Yields F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>» l v) ((), l') ∧
+    ∃ l', Returns F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>» l v) ((), l') ∧
       Filled l' (d ++ leBytes v.toNat 2) := by
   obtain ⟨l1, e1, h1, hr1⟩ := reserve_ok l d 2 h (by omega)
   have hv : (Wado.cast v : UInt64).toNat = v.toNat := by
@@ -188,11 +188,11 @@ theorem push_le16_ok (F : Nat) (hF : 2 < F) (l : Bytes) (d : ByteArray) (v : UIn
     «core:prelude/bytes.wado/u16^core:prelude/bytes.wado/FromLeBytes::bits», e1, hdiv]
   have := le_loop F 2 (by omega) hF (Wado.cast v) l1 d h1 hr1
   rw [hv, ← le_loop_u16] at this
-  exact Yields.bind this (Yields.pure F _ _)
+  exact Returns.bind this (Returns.pure F _ _)
 
 theorem push_le32_ok (F : Nat) (hF : 4 < F) (l : Bytes) (d : ByteArray) (v : UInt32) (h : Filled l d)
     (hs : d.size + 4 < 2 ^ 28) :
-    ∃ l', Yields F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>» l v) ((), l') ∧
+    ∃ l', Returns F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>» l v) ((), l') ∧
       Filled l' (d ++ leBytes v.toNat 4) := by
   obtain ⟨l1, e1, h1, hr1⟩ := reserve_ok l d 4 h (by omega)
   have hv : (Wado.cast v : UInt64).toNat = v.toNat := by
@@ -205,7 +205,7 @@ theorem push_le32_ok (F : Nat) (hF : 4 < F) (l : Bytes) (d : ByteArray) (v : UIn
     «core:prelude/bytes.wado/u32^core:prelude/bytes.wado/FromLeBytes::bits», e1, hdiv]
   have := le_loop F 4 (by omega) hF (Wado.cast v) l1 d h1 hr1
   rw [hv] at this
-  exact Yields.bind this (Yields.pure F _ _)
+  exact Returns.bind this (Returns.pure F _ _)
 
 /-! ## Appending bytes -/
 
@@ -305,14 +305,14 @@ theorem gzip_flags_eq (w : «core:deflate/GzipHeader») (os : Nat) (e n c : Byte
       Option.isSome_none, Option.isSome_some] <;>
     rfl
 
-theorem yields_of_eq {F : Nat} {m : M α} {a : α} (e : m = pure a) : Yields F m a := e ▸ Yields.pure F a _
+theorem returns_of_eq {F : Nat} {m : M α} {a : α} (e : m = pure a) : Returns F m a := e ▸ Returns.pure F a _
 
 theorem push_extra_field_ok (F : Nat) (hF : 2 < F) (l x : Bytes) (d e : ByteArray) (h : Filled l d)
     (hx : HoldsBytes x.repr x.used e) (he : e.size < 65536) (hs : d.size + e.size + 2 < 2 ^ 28) :
-    ∃ l', Yields F («core:deflate/push_extra_field» l x) ((), l') ∧ Filled l' (d ++ extraBytes (opt e)) := by
+    ∃ l', Returns F («core:deflate/push_extra_field» l x) ((), l') ∧ Filled l' (d ++ extraBytes (opt e)) := by
   obtain ⟨hu, hle, hel⟩ := hx
   by_cases h0 : e.size = 0
-  · refine ⟨l, yields_of_eq ?_, by
+  · refine ⟨l, returns_of_eq ?_, by
       simp only [opt, h0, ↓reduceIte, extraBytes, append_empty d ByteArray.empty rfl]; exact h⟩
     wado_step [«core:deflate/push_extra_field», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, h0]
   have hv : (Wado.cast (Int32.ofNat e.size) : UInt16) = UInt16.ofNat e.size := by
@@ -329,7 +329,7 @@ theorem push_extra_field_ok (F : Nat) (hF : 2 < F) (l x : Bytes) (d e : ByteArra
   rw [«core:deflate/push_extra_field»]
   wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, h0, hv, extend_eq]
   rw [Nat.zero_add] at e2
-  exact Yields.bind y1 (yields_of_eq (by simp only [e2, pure_bind]))
+  exact Returns.bind y1 (returns_of_eq (by simp only [e2, pure_bind]))
 
 theorem push_zero_terminated_ok (l : Bytes) (s : TranslatedUtf8.Str) (d n : ByteArray) (h : Filled l d)
     (hn : HoldsBytes s.repr s.used n) (hs : d.size + n.size + 1 < 2 ^ 28) :

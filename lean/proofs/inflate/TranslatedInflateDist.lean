@@ -7,7 +7,7 @@ Section 3.2.7 lets a distance code be empty, or hold one code of one bit.
 `inflate_table` builds a one-bit root table for either, whose entries the
 other bit, or both, mark invalid. `small_lookup` says what the table gives for
 any bits, and that the spec's `Huffman.decode` reads no symbol where the table
-gives the invalid entry; `ddecode_yields` and `dfast_decode` say the same of
+gives the invalid entry; `ddecode_returns` and `dfast_decode` say the same of
 the two decoders that read a distance table, complete or not.
 -/
 
@@ -74,11 +74,11 @@ theorem small_lookup {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
     (∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧
       (∀ (input out : ByteArray) (pos w : Nat), lsb input pos 1 = v % 2 → pos / 8 < input.size →
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩) ∧
-      Yields F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
+      Returns F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
         (Int32.ofNat (decEnt 2 1 1 s), Int32.ofNat 1) H) ∨
     ((∀ (input out : ByteArray) (pos w x : Nat) (st : Zlib.State), lsb input pos 1 = v % 2 →
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st) ∧
-      Yields F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
+      Returns F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
         (Int32.ofNat invalid, Int32.ofNat 1) H) := by
   obtain ⟨hn, h32, hw, h0 | ⟨hone, hc1⟩⟩ := h
   · refine .inr ⟨fun input out pos w x st _ => empty_decodes la lo n ((down_zero_iff _).2 h0) input out pos w x st,
@@ -112,12 +112,12 @@ theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
     (hm : 15 ≤ m) (hm64 : m ≤ 64) (hin : p + m ≤ data.size * 8) :
     (∃ s, s < n ∧ 1 ≤ (lensOf la lo n)[s]! ∧ (lensOf la lo n)[s]! ≤ 15 ∧
       (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ = .ok s ⟨p + (lensOf la lo n)[s]!, out⟩ ∧
-      Yields F («core:deflate/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
+      Returns F («core:deflate/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
           (UInt64.ofNat (lsb data p m)))
         (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s),
           Int32.ofNat (lensOf la lo n)[s]!) H) ∨
     ((∀ x st, (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ ≠ .ok x st) ∧
-      Yields F («core:deflate/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
+      Returns F («core:deflate/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
           (UInt64.ofNat (lsb data p m)))
         (Int32.ofNat invalid, Int32.ofNat 1) H) := by
   have hv := lsb_lt_pow data p m 64 hm64
@@ -125,7 +125,7 @@ theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
   · obtain ⟨hW, hR⟩ := hc.dist ts
     rw [hW] at hH
     rw [hR]
-    obtain ⟨s, hs, hL1, hL15, -, hdec, hy⟩ := lookup_yields hc codes Q ts (lsb data p m) F H hH hq
+    obtain ⟨s, hs, hL1, hL15, -, hdec, hy⟩ := lookup_returns hc codes Q ts (lsb data p m) F H hH hq
     exact .inl ⟨s, hs, hL1, hL15, hdec data out p w (lsb_mod data p _ m (by omega)).symm (by omega), hy hv⟩
   · rw [hs.root R0]
     have h1 : lsb data p 1 = lsb data p m % 2 := by simpa using (lsb_mod data p 1 m (by omega)).symm
@@ -138,13 +138,13 @@ theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
 /-- `decode` over a distance table: where the spec reads a symbol, its entry
 and the cursor past its code; where the spec reads none, an error or the
 invalid entry. -/
-theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : DistOk R0 la lo n wa0)
+theorem ddecode_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : DistOk R0 la lo n wa0)
     (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P Q ts pos b F w : Nat) (out : ByteArray)
     (H : Mem → Prop)
     (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q (distWords R0 ts la lo n wa0) mem)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
     (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
-    ∃ r, Yields F («core:deflate/core:deflate/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
+    ∃ r, Returns F («core:deflate/core:deflate/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
         (Int32.ofNat (distRoot R0 (cntOf la lo n)))) r H ∧
       (∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
         r = (.Ok (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
@@ -156,7 +156,7 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
   · obtain ⟨hW, hR⟩ := hc.dist ts
     simp only [hW] at hH
     rw [hR]
-    refine ⟨_, decode_yields hc st data input P Q ts pos b F w out H hH hp hq he hf hF, fun s st' hok => ?_,
+    refine ⟨_, decode_returns hc st data input P Q ts pos b F w out H hH hp hq he hf hF, fun s st' hok => ?_,
       fun hno => ?_, ?_⟩
     · rw [hok]
     · cases hr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
@@ -168,7 +168,7 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
   have hHw : ∀ mem, H mem → Words Q (distWords R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
   obtain ⟨hs31, ha, hw, hb⟩ := hf
   -- Every code is one bit, so the loop ends once the cursor holds a bit.
-  have entry : ∀ m, Fits data pos m → ∃ ent, Yields F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
+  have entry : ∀ m, Fits data pos m → ∃ ent, Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat 1) H ∧
       ((∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧ ent = decEnt 2 1 1 s ∧ (1 ≤ m → pos / 8 < data.size →
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩)) ∨
@@ -180,7 +180,7 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
       ⟨s, hsn, hL, hdec, hy⟩ | ⟨hno, hy⟩
     · exact ⟨_, hy, .inl ⟨s, hsn, hL, rfl, fun h1 hin => hdec data out pos w (hl h1) hin⟩⟩
     · exact ⟨_, hy, .inr ⟨rfl, fun h1 x st' => hno data out pos w x st' (hl h1)⟩⟩
-  have pass := fun m ret (hfm : Fits data pos m) ent (hy : Yields F («core:deflate/decode_entry» st.codes (Int32.ofNat ts)
+  have pass := fun m ret (hfm : Fits data pos m) ent (hy : Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts)
       (Int32.ofNat 1) (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat 1) H) =>
     decode_pass st data input P ts 1 pos m F H hHi hp he hF ret ent 1 hfm (Nat.le_refl _) (by decide) hy
   simp only [«core:deflate/core:deflate/InflateState::decode»]
@@ -192,8 +192,8 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
     obtain ⟨ent, hy, -⟩ := entry 0 ⟨hs31, ha, hw, hb⟩
     have := pass 0 default ⟨hs31, ha, hw, hb⟩ ent hy
     simp only [show ¬ 1 ≤ 0 by decide, show ¬ pos + (0 + 1) ≤ data.size * 8 by omega, ↓reduceIte] at this
-    refine ⟨_, Yields.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos 0, default)) 0 F 1 _ rfl (by omega)
-      (fun _ h => absurd h (Nat.not_lt_zero _)) this) (Yields.pure _ _ _), fun s st' hok => ?_, fun _ => .inl rfl,
+    refine ⟨_, Returns.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos 0, default)) 0 F 1 _ rfl (by omega)
+      (fun _ h => absurd h (Nat.not_lt_zero _)) this) (Returns.pure _ _ _), fun s st' hok => ?_, fun _ => .inl rfl,
       _, _, rfl⟩
     obtain ⟨-, hL1, -, -, -, hin'⟩ := decode_sound _ data pos out s st' hok
     omega
@@ -206,9 +206,9 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
   obtain ⟨ent, hy, hent⟩ := entry m hfm
   have hdone := pass m default hfm ent hy
   simp only [hm1, ↓reduceIte] at hdone
-  refine ⟨_, Yields.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (b + 8 * i), default)) k F 1
+  refine ⟨_, Returns.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (b + 8 * i), default)) k F 1
     (seek st data (pos + 1) (m - 1), .Ok (Int32.ofNat ent)) (by simp) (by omega) (fun i hi => ?_)
-    (by rw [← hmb]; exact hdone)) (Yields.pure _ _ _), fun s st' hok => ?_, fun hno => ?_, _, _, rfl⟩
+    (by rw [← hmb]; exact hdone)) (Returns.pure _ _ _), fun s st' hok => ?_, fun hno => ?_, _, _, rfl⟩
   · have hb0 := hkb (by omega)
     subst hb0
     obtain ⟨e0, hy0, -⟩ := entry 0 ⟨hs31, ha, hw, hb⟩

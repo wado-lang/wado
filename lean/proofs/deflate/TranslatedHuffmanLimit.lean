@@ -123,7 +123,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
     (hK2 : kraftTo c m m ≤ 2 ^ m ∨ kraftTo c m m < 2 ^ m + c m) (F : Nat) (hF : kraftTo c m m + m + 2 < F)
     (H : Mem → Prop) :
     ∃ l' c', Counts l' c' m ∧ total c' m = total c m ∧ c' 0 = c 0 ∧ kraftTo c' m m = 2 ^ m ∧
-      Yields F («core:deflate/limit_counts» l (Int32.ofNat m)) ((), l') H := by
+      Returns F («core:deflate/limit_counts» l (Int32.ofNat m)) ((), l') H := by
   have hpm : 2 ^ m ≤ 2 ^ 15 := Nat.pow_le_pow_right (by omega) hm
   have hp15 : 2 ^ 15 = 32768 := by decide
   -- What every count the loop reaches satisfies.
@@ -139,7 +139,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
     have h4 : total c m ≤ total c m * 2 ^ m := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos m)
     omega
   suffices hs : ∃ b, (∃ l' c', b = ((), l') ∧ Counts l' c' m ∧ total c' m = total c m ∧ c' 0 = c 0 ∧
-      kraftTo c' m m = 2 ^ m) ∧ Yields F («core:deflate/limit_counts» l (Int32.ofNat m)) b H by
+      kraftTo c' m m = 2 ^ m) ∧ Returns F («core:deflate/limit_counts» l (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨l', c', rfl, h1, h2, h3, h4⟩, hy⟩ := hs
     exact ⟨l', c', h1, h2, h3, h4, hy⟩
   simp only [«core:deflate/limit_counts», «core:deflate/limit_counts$loop_1».eq_unfold,
@@ -171,12 +171,12 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
             Bool.not_true, Bool.false_eq_true, ↓reduceIte, ints_get s _ _ hc' (k + 1) (by omega), pure_bind,
             i32_sub m (k + 1) (by omega), i32_shl _ (m - (k + 1)) (by omega), i32_add,
             i32_lit]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
       · obtain rfl : k = m := by omega
         refine ⟨.done 0 (Int32.ofNat (kraftTo c' k k), Int32.ofNat (k + 1)), Or.inr ⟨0, _, rfl, rfl⟩, ?_⟩
         simp only [i32_le (k + 1) k (by omega) (by omega), show ¬ k + 1 ≤ k by omega, decide_false,
           Bool.not_false, ↓reduceIte]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
     · rintro ⟨e, kr, bi⟩ hq
       simp only at hq; subst hq
       simp only [i32_lit, i32_shl 1 m (by omega), Nat.one_mul,
@@ -184,7 +184,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
       by_cases hle : kraftTo c' m m ≤ 2 ^ m
       · refine ⟨.done 0 s, Or.inr ⟨0, s, rfl, c', hc', ht, h0, by omega⟩, ?_⟩
         simp only [hle, decide_true, ↓reduceIte]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
       have hcm : 1 ≤ c' m := by omega
       have hcmt : c' (m - 1 + 1) ≤ total c' m := sumTo_term (fun j => c' (j + 1)) (m - 1) m (by omega)
       rw [show m - 1 + 1 = m by omega] at hcmt
@@ -202,7 +202,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
           refine ⟨.done 0 (Int32.ofNat 0), Or.inr ⟨0, _, rfl, 0, rfl, hj, hz, Or.inl rfl⟩, ?_⟩
           simp only [gt_iff_lt, i32_lt 0 0 (by omega) (by omega), Nat.lt_irrefl, decide_false,
             Bool.false_eq_true, ↓reduceIte, pure_bind, Bool.not_false]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
         · have hcj := hb j (by omega) (by omega)
           by_cases cz : c' j = 0
           · refine ⟨.next (Int32.ofNat (j - 1)), Or.inl ⟨_, rfl, ⟨j - 1, rfl, by omega, fun b h1 h2 => ?_⟩, ?_⟩, ?_⟩
@@ -213,12 +213,12 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
               rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · simp only [gt_iff_lt, i32_lt 0 j (by omega) (by omega), show 0 < j by omega, decide_true, ↓reduceIte,
                 ints_get s _ _ hc' j (by omega), pure_bind, cz, i32_sub j 1 (by omega)]
-              exact Yields.pure _ _ _
+              exact Returns.pure _ _ _
           · refine ⟨.done 0 (Int32.ofNat j), Or.inr ⟨0, _, rfl, j, rfl, hj, hz, Or.inr cz⟩, ?_⟩
             simp only [gt_iff_lt, i32_lt 0 j (by omega) (by omega), show 0 < j by omega, decide_true, ↓reduceIte,
               ints_get s _ _ hc' j (by omega), pure_bind, i32_beq (c' j) 0 (by omega) (by omega), cz,
               decide_false, Bool.not_false]
-            exact Yields.pure _ _ _
+            exact Returns.pure _ _ _
       · rintro ⟨e, st⟩ ⟨j, hst, hj, hz, hj0⟩
         simp only at hst; subst hst
         have hjpos : 0 < j := by
@@ -242,8 +242,8 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
             Bool.false_eq_true, ↓reduceIte, ints_get s _ _ hc' j (by omega), pure_bind,
             i32_sub (c' j) 1 (by omega), e1, i32_add, ints_get _ _ _ h1' (j + 1) (by omega), e2,
             ints_get _ _ _ h2' m (by omega), i32_sub (fix2 c' j m) 1 hf2, e3]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
   · rintro ⟨e, s⟩ ⟨c', hc', h1, h2, h3⟩
-    exact ⟨_, ⟨s, c', rfl, hc', h1, h2, h3⟩, Yields.pure _ _ _⟩
+    exact ⟨_, ⟨s, c', rfl, hc', h1, h2, h3⟩, Returns.pure _ _ _⟩
 
 end TranslatedHuffmanLimit

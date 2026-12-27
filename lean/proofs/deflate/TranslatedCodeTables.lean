@@ -33,12 +33,12 @@ theorem dist_codes_run (mem : Mem) (F : Nat) :
   rfl
 
 theorem length_codes_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F «core:deflate/LENGTH_CODES» ⟨lenTab, 256⟩ H := by
+    Returns F «core:deflate/LENGTH_CODES» ⟨lenTab, 256⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
   exact fun mem _ => length_codes_run mem G
 
 theorem dist_codes_ok (F : Nat) (hF : 300 ≤ F) (H : Mem → Prop) :
-    Yields F «core:deflate/DIST_CODES» ⟨distTab, 512⟩ H := by
+    Returns F «core:deflate/DIST_CODES» ⟨distTab, 512⟩ H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 300 := ⟨F - 300, by omega⟩
   exact fun mem _ => dist_codes_run mem G
 
@@ -88,23 +88,23 @@ where
 /-- `dist_code` reads entry `d` below 256, else entry `256 + d / 128`, of `d = dist - 1`. -/
 theorem dist_code_entry (l : Lens) (L : Nat → Nat) (hold : LensHold l L 512) (hL : ∀ i, i < 512 → L i < 256)
     (dist F : Nat) (h1 : 1 ≤ dist) (h2 : dist ≤ 32768) (H : Mem → Prop) :
-    Yields F («core:deflate/dist_code» l (Int32.ofNat dist))
+    Returns F («core:deflate/dist_code» l (Int32.ofNat dist))
       (Int32.ofNat (if dist - 1 < 256 then L (dist - 1) else L (256 + (dist - 1) / 128))) H := by
   simp only [«core:deflate/dist_code», i32_lit, i32_sub dist 1 h1, bind_pure]
   by_cases hd : dist - 1 < 256
   · simp only [i32_lt (dist - 1) 256 (by omega) (by omega), hd, decide_true, ↓reduceIte]
-    refine Yields.bind (lens_get _ _ 512 hold (dist - 1) (by omega) F H) ?_
+    refine Returns.bind (lens_get _ _ 512 hold (dist - 1) (by omega) F H) ?_
     simp only [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (v := L (dist - 1)) (hL _ (by omega))]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · simp only [i32_lt (dist - 1) 256 (by omega) (by omega), hd, decide_false, Bool.false_eq_true, ↓reduceIte,
       i32_shr (dist - 1) 7 (by omega) (by omega), i32_add, Nat.reducePow]
-    refine Yields.bind (lens_get _ _ 512 hold (256 + (dist - 1) / 128) (by omega) F H) ?_
+    refine Returns.bind (lens_get _ _ 512 hold (256 + (dist - 1) / 128) (by omega) F H) ?_
     simp only [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (v := L (256 + (dist - 1) / 128)) (hL _ (by omega))]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
 
 /-- `dist_code` reads the row of a distance from 1 to 32768. -/
 theorem dist_code_ok (dist F : Nat) (h1 : 1 ≤ dist) (h2 : dist ≤ 32768) (H : Mem → Prop) :
-    Yields F («core:deflate/dist_code» ⟨distTab, 512⟩ (Int32.ofNat dist)) (Int32.ofNat (rowOf distanceRows dist)) H := by
+    Returns F («core:deflate/dist_code» ⟨distTab, 512⟩ (Int32.ofNat dist)) (Int32.ofNat (rowOf distanceRows dist)) H := by
   have hrow := distL_row (dist - 1) (by omega)
   rw [show dist - 1 + 1 = dist by omega] at hrow
   rw [← hrow]
@@ -122,28 +122,28 @@ theorem column_hold (rows : List Row) (n : Nat) (f : Row → Nat) (hn : n < 2 ^ 
 
 /-- A global table, read at `c`, gives the field of row `c` to what follows. -/
 theorem global_bind {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (f : Row → Nat) (hn : n < 2 ^ 30)
-    (hg : ∀ F H, Yields (F + 1) g (column rows n f) H) (c : Nat) (hc : c < n) (F : Nat) (hF : 1 ≤ F)
+    (hg : ∀ F H, Returns (F + 1) g (column rows n f) H) (c : Nat) (hc : c < n) (F : Nat) (hF : 1 ≤ F)
     (H : Mem → Prop) (k : Int32 → M β) (R : β → Prop)
-    (hk : ∃ b, R b ∧ Yields F (k (Int32.ofNat (f (rowAt rows c)))) b H) :
-    ∃ b, R b ∧ Yields F (g >>= fun t =>
+    (hk : ∃ b, R b ∧ Returns F (k (Int32.ofNat (f (rowAt rows c)))) b H) :
+    ∃ b, R b ∧ Returns F (g >>= fun t =>
       «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         t (Int32.ofNat c) >>= k) b H := by
   obtain ⟨G, rfl⟩ : ∃ G, F = G + 1 := ⟨F - 1, by omega⟩
   obtain ⟨b, hb, hy⟩ := hk
-  refine ⟨b, hb, Yields.bind (hg G H) ?_⟩
+  refine ⟨b, hb, Returns.bind (hg G H) ?_⟩
   rw [ints_get _ _ n (column_hold rows n f hn) c hc, pure_bind]
   exact hy
 
 theorem length_extra (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:deflate/LENGTH_EXTRA» (column lengthRows 29 Row.extra) H := fun _ _ => rfl
+    Returns (F + 1) «core:deflate/LENGTH_EXTRA» (column lengthRows 29 Row.extra) H := fun _ _ => rfl
 
 theorem length_base (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:deflate/LENGTH_BASE» (column lengthRows 29 Row.low) H := fun _ _ => rfl
+    Returns (F + 1) «core:deflate/LENGTH_BASE» (column lengthRows 29 Row.low) H := fun _ _ => rfl
 
 theorem dist_extra (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:deflate/DIST_EXTRA» (column distanceRows 30 Row.extra) H := fun _ _ => rfl
+    Returns (F + 1) «core:deflate/DIST_EXTRA» (column distanceRows 30 Row.extra) H := fun _ _ => rfl
 
 theorem dist_base (F : Nat) (H : Mem → Prop) :
-    Yields (F + 1) «core:deflate/DIST_BASE» (column distanceRows 30 Row.low) H := fun _ _ => rfl
+    Returns (F + 1) «core:deflate/DIST_BASE» (column distanceRows 30 Row.low) H := fun _ _ => rfl
 
 end TranslatedCodeTables

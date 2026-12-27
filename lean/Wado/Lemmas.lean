@@ -3,7 +3,7 @@ import Wado.Prelude
 /-!
 # Lemmas for proofs about translations
 
-What a proof needs to run a translation step by step: `Yields` and the loop
+What a proof needs to run a translation step by step: `Returns` and the loop
 rule, folds over a range of bytes, the integer operations on values that do not
 wrap, loads from linear memory that holds known bytes, and the SIMD operations
 on vectors whose lanes do not wrap.
@@ -23,25 +23,25 @@ theorem upd_ne {α : Type} (f : Nat → α) (x : Nat) (v : α) (y : Nat) (h : y 
 
 /-- `m` returns `a` under fuel `F` from every memory `H` holds of, and leaves
 that memory as it found it. -/
-def Yields (F : Nat) (m : M α) (a : α) (H : Mem → Prop := fun _ => True) : Prop :=
+def Returns (F : Nat) (m : M α) (a : α) (H : Mem → Prop := fun _ => True) : Prop :=
   ∀ mem, H mem → m mem F = .ok (a, mem)
 
-theorem Yields.pure (F : Nat) (a : α) (H : Mem → Prop) : Yields F (Pure.pure a : M α) a H :=
+theorem Returns.pure (F : Nat) (a : α) (H : Mem → Prop) : Returns F (Pure.pure a : M α) a H :=
   fun _ _ => rfl
 
-theorem Yields.pure_of_eq {F : Nat} {a b : α} {H : Mem → Prop} (h : a = b) :
-    Yields F (Pure.pure a : M α) b H :=
-  h ▸ Yields.pure F a H
+theorem Returns.pure_of_eq {F : Nat} {a b : α} {H : Mem → Prop} (h : a = b) :
+    Returns F (Pure.pure a : M α) b H :=
+  h ▸ Returns.pure F a H
 
-theorem Yields.bind {F : Nat} {m : M α} {f : α → M β} {a : α} {b : β} {H : Mem → Prop}
-    (h1 : Yields F m a H) (h2 : Yields F (f a) b H) : Yields F (m >>= f) b H := by
+theorem Returns.bind {F : Nat} {m : M α} {f : α → M β} {a : α} {b : β} {H : Mem → Prop}
+    (h1 : Returns F m a H) (h2 : Returns F (f a) b H) : Returns F (m >>= f) b H := by
   intro mem hm
   show (do let (a, s) ← m mem F; f a s F : Except Trap (β × Mem)) = _
   rw [h1 mem hm]
   exact h2 mem hm
 
-theorem Yields.mono {F : Nat} {m : M α} {a : α} {H H' : Mem → Prop} (h : Yields F m a H)
-    (hH : ∀ mem, H' mem → H mem) : Yields F m a H' :=
+theorem Returns.mono {F : Nat} {m : M α} {a : α} {H H' : Mem → Prop} (h : Returns F m a H)
+    (hH : ∀ mem, H' mem → H mem) : Returns F m a H' :=
   fun mem hm => h mem (hH mem hm)
 
 /-! ## Cells -/
@@ -49,7 +49,7 @@ theorem Yields.mono {F : Nat} {m : M α} {a : α} {H H' : Mem → Prop} (h : Yie
 /-- Reading a cell every memory `H` holds of keeps `false` in, as a live
 `ListView`'s `released` does. -/
 theorem shared_get_false {F : Nat} {H : Mem → Prop} (c : Shared Bool)
-    (h : ∀ mem, H mem → mem.cells[c.id]? = some 0) : Yields F (shared_get c) false H := by
+    (h : ∀ mem, H mem → mem.cells[c.id]? = some 0) : Returns F (shared_get c) false H := by
   intro mem hm
   simp only [shared_get, h mem hm, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe,
     MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, CellValue.ofInt]
@@ -60,10 +60,10 @@ whose pass `k` leaves it by exit `e` with `z`, ends so, given fuel for `k + 1`
 passes. -/
 theorem loop_leaves {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F e : Nat)
     (z : σ) (h0 : s = R 0) (hF : k < F)
-    (hnext : ∀ i, i < k → Yields F (body (R i)) (.next (R (i + 1))) H)
-    (hdone : Yields F (body (R k)) (.done e z) H) :
-    Yields F (Wado.loop s body) (e, z) H := by
-  have : ∀ G j, k - j < G → j ≤ k → Yields F (loopN body G (R j)) (e, z) H := by
+    (hnext : ∀ i, i < k → Returns F (body (R i)) (.next (R (i + 1))) H)
+    (hdone : Returns F (body (R k)) (.done e z) H) :
+    Returns F (Wado.loop s body) (e, z) H := by
+  have : ∀ G j, k - j < G → j ≤ k → Returns F (loopN body G (R j)) (e, z) H := by
     intro G
     induction G with
     | zero => intro j h; omega
@@ -81,26 +81,26 @@ theorem loop_leaves {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R :
 inside it. -/
 theorem loop_exits {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
     (z : σ) (h0 : s = R 0) (hF : k < F)
-    (hnext : ∀ i, i < k → Yields F (body (R i)) (.next (R (i + 1))) H)
-    (hdone : Yields F (body (R k)) (.done 0 z) H) :
-    Yields F (Wado.loop s body) (0, z) H :=
+    (hnext : ∀ i, i < k → Returns F (body (R i)) (.next (R (i + 1))) H)
+    (hdone : Returns F (body (R k)) (.done 0 z) H) :
+    Returns F (Wado.loop s body) (0, z) H :=
   loop_leaves s body R k F 0 z h0 hF hnext hdone
 
 /-- `loop_exits` for a loop whose last pass leaves its locals as it found them. -/
-theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
+theorem loop_returns {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
     (h0 : s = R 0) (hF : k < F)
-    (hnext : ∀ i, i < k → Yields F (body (R i)) (.next (R (i + 1))) H)
-    (hdone : Yields F (body (R k)) (.done 0 (R k)) H) :
-    Yields F (Wado.loop s body) (0, R k) H :=
+    (hnext : ∀ i, i < k → Returns F (body (R i)) (.next (R (i + 1))) H)
+    (hdone : Returns F (body (R k)) (.done 0 (R k)) H) :
+    Returns F (Wado.loop s body) (0, R k) H :=
   loop_exits s body R k F (R k) h0 hF hnext hdone
 
-/-- `loop_yields` for locals a pass leaves only described: pass `i` takes
+/-- `loop_returns` for locals a pass leaves only described: pass `i` takes
 locals `I i` holds of to some `I (i + 1)` holds of. -/
-theorem loop_yields_ex {H : Mem → Prop} (body : σ → M (Step σ)) (I : Nat → σ → Prop) (k F : Nat) (hF : k < F)
-    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Yields F (body s) (.next s') H)
-    (hdone : ∀ s, I k s → Yields F (body s) (.done 0 s) H) (s : σ) (hs : I 0 s) :
-    ∃ z, I k z ∧ Yields F (Wado.loop s body) (0, z) H := by
-  have : ∀ G j s, k - j < G → j ≤ k → I j s → ∃ z, I k z ∧ Yields F (loopN body G s) (0, z) H := by
+theorem loop_returns_ex {H : Mem → Prop} (body : σ → M (Step σ)) (I : Nat → σ → Prop) (k F : Nat) (hF : k < F)
+    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Returns F (body s) (.next s') H)
+    (hdone : ∀ s, I k s → Returns F (body s) (.done 0 s) H) (s : σ) (hs : I 0 s) :
+    ∃ z, I k z ∧ Returns F (Wado.loop s body) (0, z) H := by
+  have : ∀ G j s, k - j < G → j ≤ k → I j s → ∃ z, I k z ∧ Returns F (loopN body G s) (0, z) H := by
     intro G
     induction G with
     | zero => intro j s h; omega
@@ -120,17 +120,17 @@ theorem loop_yields_ex {H : Mem → Prop} (body : σ → M (Step σ)) (I : Nat �
   obtain ⟨z, hz, hl⟩ := this F 0 s (by omega) (Nat.zero_le _) hs
   exact ⟨z, hz, fun mem hm => hl mem hm⟩
 
-/-- `loop_yields_ex` with what runs after the loop, so that `refine` takes the
+/-- `loop_returns_ex` with what runs after the loop, so that `refine` takes the
 loop body from the goal. -/
 theorem loop_bind_ex {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (f : Nat × σ → M β) (I : Nat → σ → Prop)
     (k F : Nat) (hF : k < F)
-    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Yields F (body s) (.next s') H)
-    (hdone : ∀ s, I k s → Yields F (body s) (.done 0 s) H) (hs : I 0 s) (P : β → Prop)
-    (hk : ∀ z, I k z → ∃ b, P b ∧ Yields F (f (0, z)) b H) :
-    ∃ b, P b ∧ Yields F (Wado.loop s body >>= f) b H := by
-  obtain ⟨z, hz, hy⟩ := loop_yields_ex body I k F hF hnext hdone s hs
+    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Returns F (body s) (.next s') H)
+    (hdone : ∀ s, I k s → Returns F (body s) (.done 0 s) H) (hs : I 0 s) (P : β → Prop)
+    (hk : ∀ z, I k z → ∃ b, P b ∧ Returns F (f (0, z)) b H) :
+    ∃ b, P b ∧ Returns F (Wado.loop s body >>= f) b H := by
+  obtain ⟨z, hz, hy⟩ := loop_returns_ex body I k F hF hnext hdone s hs
   obtain ⟨b, hb, hf⟩ := hk z hz
-  exact ⟨b, hb, Yields.bind hy hf⟩
+  exact ⟨b, hb, Returns.bind hy hf⟩
 
 /-! ## Running a translation that writes memory -/
 
@@ -158,7 +158,7 @@ theorem Runs.mono {F : Nat} {m : M α} {a : α} {P P' Q Q' : Mem → Prop} (h : 
   obtain ⟨mem', e, hq⟩ := h mem (hP mem hm)
   exact ⟨mem', e, hQ mem' hq⟩
 
-theorem Yields.runs {F : Nat} {m : M α} {a : α} {H P : Mem → Prop} (h : Yields F m a H)
+theorem Returns.runs {F : Nat} {m : M α} {a : α} {H P : Mem → Prop} (h : Returns F m a H)
     (hP : ∀ mem, P mem → H mem) : Runs F m a P P :=
   fun mem hm => ⟨mem, h mem (hP mem hm), hm⟩
 
@@ -218,12 +218,12 @@ theorem Reaches.bind_runs {F : Nat} {m : M α} {f : α → M β} {a : α} {P Q :
     (h1 : Runs F m a P Q) (h2 : Reaches F (f a) Q S) : Reaches F (m >>= f) P S :=
   Reaches.bind h1.reaches fun _ mem h => by obtain ⟨rfl, hq⟩ := h; exact h2 mem hq
 
-theorem Reaches.bind_yields {F : Nat} {m : M α} {f : α → M β} {a : α} {H P : Mem → Prop} {S : β → Mem → Prop}
-    (h1 : Yields F m a H) (hH : ∀ mem, P mem → H mem) (h2 : Reaches F (f a) P S) : Reaches F (m >>= f) P S :=
+theorem Reaches.bind_returns {F : Nat} {m : M α} {f : α → M β} {a : α} {H P : Mem → Prop} {S : β → Mem → Prop}
+    (h1 : Returns F m a H) (hH : ∀ mem, P mem → H mem) (h2 : Reaches F (f a) P S) : Reaches F (m >>= f) P S :=
   Reaches.bind_runs (h1.runs hH) h2
 
-theorem Reaches.of_yields {F : Nat} {m : M α} {a : α} {H P : Mem → Prop} {S : α → Mem → Prop}
-    (h : Yields F m a H) (hH : ∀ mem, P mem → H mem) (hS : ∀ mem, P mem → S a mem) : Reaches F m P S :=
+theorem Reaches.of_returns {F : Nat} {m : M α} {a : α} {H P : Mem → Prop} {S : α → Mem → Prop}
+    (h : Returns F m a H) (hH : ∀ mem, P mem → H mem) (hS : ∀ mem, P mem → S a mem) : Reaches F m P S :=
   fun mem hm => ⟨a, mem, h mem (hH mem hm), hS mem hm⟩
 
 theorem Reaches.of_runs {F : Nat} {m : M α} {a : α} {P Q : Mem → Prop} {S : α → Mem → Prop}
@@ -837,9 +837,9 @@ theorem address_add (P q : Nat) (h : P + q < 2 ^ 32) :
   omega
 
 /-- A load of `data[q .. q + width)` from memory that holds it. -/
-theorem load_yields [Bits α] (P q : Nat) (data : ByteArray) (lo hi F : Nat)
+theorem load_returns [Bits α] (P q : Nat) (data : ByteArray) (lo hi F : Nat)
     (hq : lo ≤ q) (hw : q + Bits.width α ≤ hi) (hw1 : 0 < Bits.width α) :
-    Yields F (Builtin.load (α := α) (Int32.ofNat P + Int32.ofNat q))
+    Returns F (Builtin.load (α := α) (Int32.ofNat P + Int32.ofNat q))
       (Bits.ofNat (digits 8 (fun k => data[q + k]!.toNat) (Bits.width α))) (Holds P data lo hi) := by
   intro mem ⟨hsz, h32, hb⟩
   have ha := address_add P q (by omega)
@@ -850,9 +850,9 @@ theorem load_yields [Bits α] (P q : Nat) (data : ByteArray) (lo hi F : Nat)
   rw [Builtin.load_ok _ _ _ (by rw [ha]; omega)
     (fun k hk => by rw [ha, Nat.add_assoc]; exact (hb (q + k) (by omega) (by omega)).2), ha, hd]
 
-theorem load_u8_yields (P q : Nat) (data : ByteArray) (lo hi F : Nat) (hq : lo ≤ q) (hw : q < hi) :
-    Yields F (Builtin.load (α := UInt8) (Int32.ofNat P + Int32.ofNat q)) data[q]! (Holds P data lo hi) := by
-  have h := load_yields (α := UInt8) P q data lo hi F hq hw (by decide)
+theorem load_u8_returns (P q : Nat) (data : ByteArray) (lo hi F : Nat) (hq : lo ≤ q) (hw : q < hi) :
+    Returns F (Builtin.load (α := UInt8) (Int32.ofNat P + Int32.ofNat q)) data[q]! (Holds P data lo hi) := by
+  have h := load_returns (α := UInt8) P q data lo hi F hq hw (by decide)
   simpa [show Bits.width UInt8 = 1 from rfl, digits, Bits.ofNat] using h
 
 /-! ## Linear memory written -/
@@ -1004,8 +1004,8 @@ theorem digits_bytes (v : Nat) : ∀ n, digits 8 (fun t => (UInt8.ofNat (v / 256
     rw [digits_succ, digits_bytes v n, hb, show 8 * (n + 1) = 8 * n + 8 by omega, Nat.pow_add, Nat.mod_mul,
       Nat.mul_comm (2 ^ (8 * n))]
 
-theorem load_word_yields (P k v F : Nat) (f : Nat → Option Nat) (hk : f k = some v) :
-    Yields F (Builtin.load (α := Int32) (Int32.ofNat (P + 4 * k))) (Int32.ofNat v) (Words P f) := by
+theorem load_word_returns (P k v F : Nat) (f : Nat → Option Nat) (hk : f k = some v) :
+    Returns F (Builtin.load (α := Int32) (Int32.ofNat (P + 4 * k))) (Int32.ofNat v) (Words P f) := by
   intro mem hm
   obtain ⟨h1, h2, h3⟩ := hm k v hk
   have ha : address (Int32.ofNat (P + 4 * k)) = P + 4 * k := address_ofNat (by omega)

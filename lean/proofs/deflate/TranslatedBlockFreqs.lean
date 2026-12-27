@@ -59,12 +59,12 @@ open TranslatedTokens (pack) in
 theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
     (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (hwf : ∀ t ∈ ts, FixedOk 32768 t) (hn : ts.length < 2 ^ 28)
     (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
-    ∃ lf df, Yields F («core:deflate/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
+    ∃ lf df, Returns F («core:deflate/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       (lf, df) H ∧ IntsHold lf (fun x => Int32.ofNat (freqL ts x)) 286 ∧
       IntsHold df (fun x => Int32.ofNat (freqD ts x)) 30 := by
   suffices hs : ∃ r : Ints × Ints, (IntsHold r.1 (fun x => Int32.ofNat (freqL ts x)) 286 ∧
       IntsHold r.2 (fun x => Int32.ofNat (freqD ts x)) 30) ∧
-      Yields F («core:deflate/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+      Returns F («core:deflate/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨lf, df⟩, ⟨h1, h2⟩, hy⟩ := hs
     exact ⟨lf, df, hy, h1, h2⟩
   obtain ⟨l0, hl0, hh0⟩ := ints_filled 286 (by omega) (Int32.ofNat 0)
@@ -98,7 +98,7 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
           (fun x => pure (Step.next (x.snd, b, Int32.ofNat (i + 1))))
         rw [he]
         refine ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, by omega, rfl, ha'.congr fun x _ => ?_, hb.congr fun x _ => ?_⟩, hmeas⟩,
-          Yields.pure _ _ _⟩
+          Returns.pure _ _ _⟩
         · rw [htake, ht, cnt_snoc]; rfl
         · rw [htake, ht, freqD_snoc]; simp [symD]
       | copy len dist =>
@@ -129,7 +129,7 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
           (fun y => pure (Step.next (a', y.snd, Int32.ofNat (i + 1))))
         rw [he']
         refine ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, by omega, rfl, ha'.congr fun x _ => ?_, hb'.congr fun x _ => ?_⟩, hmeas⟩,
-          Yields.pure _ _ _⟩
+          Returns.pure _ _ _⟩
         · rw [htake, ht, cnt_snoc]; rfl
         · rw [htake, ht, freqD_snoc]; simp [symD, eq_comm]
     · obtain rfl : i = ts.length := by omega
@@ -138,12 +138,12 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
       · simpa using hb
       simp only [i32_lt ts.length ts.length (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false,
         ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨_, a, b, _⟩ ⟨ha, hb⟩
     obtain ⟨a', ha', he⟩ := bump a _ 286 ha 256 (by omega) (fun y => pure (y.snd, b))
     simp only
     rw [he]
-    exact ⟨_, ⟨ha'.congr fun x _ => by simp [freqL], hb⟩, Yields.pure _ _ _⟩
+    exact ⟨_, ⟨ha'.congr fun x _ => by simp [freqL], hb⟩, Returns.pure _ _ _⟩
 
 /-- The counts are positive for every symbol a token of `ts` sends. -/
 theorem freq_ok (ts : List Lz77.Token) (t : Lz77.Token) (ht : t ∈ ts) (hw : FixedOk 32768 t) :

@@ -12,12 +12,12 @@ namespace TranslatedDeflateLowered
 /-- `get_deflate_config` at levels 1 to 9 and any strategy: a chain and a nice
 length within what `lz77_tokens_ok` takes. -/
 theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (strategy : «core:deflate/Strategy») (F : Nat) :
-    ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) ∧
+    ∃ config mc nice, (∀ H, Returns F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) ∧
       config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 := by
-  have : ∀ config, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) →
+  have : ∀ config, (∀ H, Returns F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) →
       (∃ mc, config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096) →
       (∃ nice, config.nice_length = Int32.ofNat nice ∧ nice ≤ 258) →
-      ∃ config mc nice, (∀ H, Yields F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) ∧
+      ∃ config mc nice, (∀ H, Returns F («core:deflate/get_deflate_config» (Int32.ofNat k) strategy) config H) ∧
         config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 :=
     fun config a ⟨mc, b, c⟩ ⟨nice, d, e⟩ => ⟨config, mc, nice, a, b, c, d, e⟩
   cases hs : strategy == «core:deflate/Strategy».Fixed
@@ -27,7 +27,7 @@ theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (strategy : «
     apply this
     · intro H
       wado_step [«core:deflate/get_deflate_config», hs]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     all_goals exact ⟨_, rfl, by decide⟩
 
 /-- `deflate_lowered`, at a level from 0 to 9 and any strategy, over the input

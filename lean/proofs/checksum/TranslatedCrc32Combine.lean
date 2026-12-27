@@ -9,8 +9,8 @@ import TranslatedCrc32
 A bit step of the CRC is linear over XOR, so the CRC of `x ++ y` is that of
 `y` XOR that of `x` taken through `8 * y.size` steps over zero bits
 (`crc32_append`). The translation keeps such operators as 32-word matrices over
-GF(2), a row for each bit's image: `times_yields` proves multiplying applies
-the operator, and `square_yields` that squaring composes it with itself. Its
+GF(2), a row for each bit's image: `times_returns` proves multiplying applies
+the operator, and `square_returns` that squaring composes it with itself. Its
 loop squares from the operator for 4 bits, applying the one for 8 * 4^p and
 16 * 4^p bits where bits `2p` and `2p + 1` of the length are set.
 -/
@@ -128,14 +128,14 @@ theorem bitLen_le (n : Nat) (h : n < 2 ^ 32) : bitLen n ≤ 32 := by
   · omega
   · have := (Nat.log2_lt ‹_›).mpr h; omega
 
-theorem times_yields (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : Nat) (hF : 32 < F)
-    (H : Mem → Prop) : Yields F («core:deflate/gf2_matrix_times» (Mat f) v) (f v) H := by
+theorem times_returns (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : Nat) (hF : 32 < F)
+    (H : Mem → Prop) : Returns F («core:deflate/gf2_matrix_times» (Mat f) v) (f v) H := by
   have hv := v.toNat_lt
   generalize hN : v.toNat = N at hv
   have hk := bitLen_le N hv
   have hlt := lt_bitLen N
   simp only [«core:deflate/gf2_matrix_times», «core:deflate/gf2_matrix_times$loop_1».eq_unfold]
-  refine Yields.bind (loop_yields _ _
+  refine Returns.bind (loop_returns _ _
     (fun i => (f (UInt32.ofNat (N % 2 ^ i)), UInt32.ofNat (N / 2 ^ i), Int32.ofNat i)) (bitLen N) F
     (by simp [← hN]; rw [Nat.mod_one]; exact lin.zero.symm) (by omega) ?_ ?_) ?_
   · intro i hi
@@ -153,52 +153,52 @@ theorem times_yields (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : 
     simp only [next, i32_lit, i32_add]
     rcases Nat.mod_two_eq_zero_or_one (N / 2 ^ i) with hbit | hbit
     · simp only [hbit, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      refine Yields.pure_of_eq ?_
+      refine Returns.pure_of_eq ?_
       simp only [hmod, hbit, Nat.mul_zero, Nat.add_zero]
     · simp only [hbit, show (1 = 0) = False from by decide, decide_false, Bool.not_false,
         ↓reduceIte]
-      refine Yields.bind (get_yields _ 32 (mix_size _ _ _) (by decide) i F (by omega) H) ?_
-      refine Yields.pure_of_eq ?_
+      refine Returns.bind (get_returns _ 32 (mix_size _ _ _) (by decide) i F (by omega) H) ?_
+      refine Returns.pure_of_eq ?_
       rw [show (mix #[] (fun k => f (UInt32.ofNat (2 ^ k))) 32)[i]! = f (UInt32.ofNat (2 ^ i))
           from mat_get f i (by omega), ← lin, ← u32_add_two_pow _ _ hlow (by omega), hmod, hbit,
         Nat.mul_one]
   · simp only [Nat.div_eq_of_lt hlt, u32_lit, bne_self_eq_false, Bool.not_false, ↓reduceIte]
-    exact Yields.pure _ _ _
-  · refine Yields.pure_of_eq ?_
+    exact Returns.pure _ _ _
+  · refine Returns.pure_of_eq ?_
     rw [Nat.mod_eq_of_lt hlt, ← hN, UInt32.ofNat_toNat]
 
 /-- Squaring the matrix of `f` into any list of 32 words gives that of `f ∘ f`. -/
-theorem square_yields (a : Array UInt32) (ha : a.size = 32) (f : UInt32 → UInt32)
+theorem square_returns (a : Array UInt32) (ha : a.size = 32) (f : UInt32 → UInt32)
     (lin : Linear f) (F : Nat) (hF : 32 < F) (H : Mem → Prop) :
-    Yields F («core:deflate/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat f))
+    Returns F («core:deflate/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat f))
       ((), Mat fun v => f (f v)) H := by
   simp only [«core:deflate/gf2_matrix_square», «core:deflate/gf2_matrix_square$loop_1».eq_unfold]
   let part (j : Nat) : Table :=
     { repr := mix a (fun k => f (f (UInt32.ofNat (2 ^ k)))) j, used := Int32.ofNat 32 }
-  refine Yields.bind (loop_yields _ _ (fun j => (part j, Int32.ofNat j)) 32 F
+  refine Returns.bind (loop_returns _ _ (fun j => (part j, Int32.ofNat j)) 32 F
     (by simp only [part, mix_zero a ha]; rfl) hF ?_ ?_) ?_
   · intro j hj
     simp (disch := omega) only [i32_lit, i32_lt, hj, decide_true, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, i32_add]
-    refine Yields.bind (get_yields _ 32 (mix_size _ _ _) (by decide) j F hj H) ?_
+    refine Returns.bind (get_returns _ 32 (mix_size _ _ _) (by decide) j F hj H) ?_
     rw [show (mix #[] (fun k => f (UInt32.ofNat (2 ^ k))) 32)[j]! = f (UInt32.ofNat (2 ^ j))
       from mat_get f j hj]
-    refine Yields.bind (times_yields f lin _ F hF H) ?_
-    refine Yields.bind (set_yields _ 32 (mix_size _ _ _) (by decide) j F hj _ H) ?_
-    refine Yields.pure_of_eq ?_
+    refine Returns.bind (times_returns f lin _ F hF H) ?_
+    refine Returns.bind (set_returns _ 32 (mix_size _ _ _) (by decide) j F hj _ H) ?_
+    refine Returns.pure_of_eq ?_
     rw [mix_set a (fun k => f (f (UInt32.ofNat (2 ^ k)))) j]
   · simp (disch := omega) only [i32_lit, i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
-    exact Yields.pure _ _ _
-  · exact Yields.pure_of_eq (congrArg (Prod.mk ()) (mix_full a fun v => f (f v)))
+    exact Returns.pure _ _ _
+  · exact Returns.pure_of_eq (congrArg (Prod.mk ()) (mix_full a fun v => f (f v)))
 
 theorem square_bits (a : Array UInt32) (ha : a.size = 32) (m F : Nat) (hF : 32 < F)
     (H : Mem → Prop) :
-    Yields F («core:deflate/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat (bits m)))
+    Returns F («core:deflate/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat (bits m)))
       ((), Mat (bits (2 * m))) H := by
   have : (fun v => bits m (bits m v)) = bits (2 * m) := by
     funext v; rw [Nat.two_mul, bits_add]
-  exact this ▸ square_yields a ha (bits m) (bits_xor m) F hF H
+  exact this ▸ square_returns a ha (bits m) (bits_xor m) F hF H
 
 /-! ## The operator for one zero bit -/
 
@@ -224,20 +224,20 @@ theorem state_eq (a a' b b' c c' d d' : Nat) (c1 : UInt32) (ha : a = a') (hb : b
 
 /-- Runs the squarings and products of a pass of `crc32_combine`'s loop. -/
 macro "steps" : tactic => `(tactic| repeat (first
-  | refine Yields.bind (square_bits _ (mix_size _ _ _) _ _ (by omega) _) ?_
-  | refine Yields.bind (times_yields _ (bits_xor _) _ _ (by omega) _) ?_))
+  | refine Returns.bind (square_bits _ (mix_size _ _ _) _ _ (by omega) _) ?_
+  | refine Returns.bind (times_returns _ (bits_xor _) _ _ (by omega) _) ?_))
 
 /-- What `crc32_combine` computes for a length `L` past zero. -/
-theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 31) (hF : 32 < F)
+theorem combine_returns (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 31) (hF : 32 < F)
     (H : Mem → Prop) :
-    Yields F («core:deflate/crc32_combine$unchecked» c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
+    Returns F («core:deflate/crc32_combine$unchecked» c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
   simp (disch := omega) only [«core:deflate/crc32_combine$unchecked», «core:deflate/crc32_combine$unchecked$loop_1».eq_unfold,
     «core:deflate/crc32_combine$unchecked$loop_2».eq_unfold, i32_lit, i32_beq,
     show (L = 0) = False by simp; omega, decide_false, Bool.false_eq_true, ↓reduceIte]
-  refine Yields.bind (filled_yields 32 F (by decide) H) ?_
-  refine Yields.bind (filled_yields 32 F (by decide) H) ?_
-  refine Yields.bind (set_yields _ 32 (by simp) (by decide) 0 F (by decide) _ H) ?_
-  refine Yields.bind (loop_yields _ _
+  refine Returns.bind (filled_returns 32 F (by decide) H) ?_
+  refine Returns.bind (filled_returns 32 F (by decide) H) ?_
+  refine Returns.bind (set_returns _ 32 (by simp) (by decide) 0 F (by decide) _ H) ?_
+  refine Returns.bind (loop_returns _ _
     (fun i => (oddRows (i + 1), UInt32.ofNat (2 ^ i), Int32.ofNat (i + 1))) 31 F ?_ (by omega)
     ?_ ?_) ?_
   · simp only [oddRows]
@@ -246,23 +246,23 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
   · intro i hi
     simp (disch := omega) only [i32_lt, show i + 1 < 32 by omega, decide_true, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, oddRows]
-    refine Yields.bind (set_yields _ 32 (mix_size _ _ _) (by decide) (i + 1) F (by omega) _ H) ?_
-    refine Yields.pure_of_eq ?_
+    refine Returns.bind (set_returns _ 32 (mix_size _ _ _) (by decide) (i + 1) F (by omega) _ H) ?_
+    refine Returns.pure_of_eq ?_
     rw [← crcBit_two_pow i hi, mix_set, crcBit_two_pow i hi]
     simp only [u32_lit, u32_shl _ 1 (by decide), ← Nat.pow_succ, i32_add]
   · simp (disch := omega) only [i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   simp only [oddRows]
   rw [mix_full _ Zlib.crcBit, show Mat Zlib.crcBit = Mat (bits 1) from rfl]
-  refine Yields.bind (square_bits _ (by simp) 1 F hF H) ?_
-  refine Yields.bind (square_bits _ (mix_size _ _ _) (2 * 1) F hF H) ?_
+  refine Returns.bind (square_bits _ (by simp) 1 F hF H) ?_
+  refine Returns.bind (square_bits _ (mix_size _ _ _) (2 * 1) F hF H) ?_
   have hq : ∀ p, L / 4 ^ p < 2 ^ 31 := fun p => Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hL'
   have hshr : ∀ n, n < 2 ^ 31 → Int32.ofNat n >>> Int32.ofNat 1 = Int32.ofNat (n / 2) :=
     fun n h => by rw [i32_shr n 1 h (by decide), Nat.pow_one]
   have hlen := lt_bitLen L
   have hk := bitLen_le L (by omega)
   have pow4 : ∀ j, 2 ^ (2 * j) = 4 ^ j := fun j => Nat.pow_mul 2 2 j
-  refine Yields.bind (loop_exits _ _
+  refine Returns.bind (loop_exits _ _
     (fun p => (Mat (bits (2 * 4 ^ p)), Mat (bits (4 * 4 ^ p)), bits (8 * (L % 4 ^ p)) c1,
       Int32.ofNat (L / 4 ^ p))) ((bitLen L - 1) / 2) F
     (if bitLen L % 2 = 1 then
@@ -288,12 +288,12 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
     simp (disch := omega) only [i32_and_one, hshr, bne, i32_beq,
       show (q / 2 = 0) = False by simp; omega, show (q / 2 / 2 = 0) = False by simp; omega,
       decide_false, Bool.false_eq_true, ↓reduceIte]
-    refine Yields.bind (square_bits _ (mix_size _ _ _) _ F hF H) ?_
+    refine Returns.bind (square_bits _ (mix_size _ _ _) _ F hF H) ?_
     rcases Nat.mod_two_eq_zero_or_one q with b0 | b0 <;>
     rcases Nat.mod_two_eq_zero_or_one (q / 2) with b1 | b1 <;>
     simp only [b0, b1, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;>
     steps <;>
-    refine Yields.pure_of_eq ?_ <;>
+    refine Returns.pure_of_eq ?_ <;>
     simp only [← bits_add, hd, hm, show q % 4 = q % 2 + 2 * (q / 2 % 2) by omega, b0, b1] <;>
     simp only [Nat.pow_succ, Nat.zero_add, Nat.add_zero, Nat.mul_one, Nat.mul_zero] <;>
     exact congrArg Step.next (state_eq _ _ _ _ _ _ _ _ c1 (by omega) (by omega) (by omega) (by omega))
@@ -322,11 +322,11 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
         show (q / 2 = 0) = False by simp; omega, show q / 2 / 2 = 0 by omega,
         show (q / 2 % 2 = 0) = False by simp; omega, decide_true, decide_false, Bool.not_false,
         Bool.false_eq_true, ↓reduceIte]
-      refine Yields.bind (square_bits _ (mix_size _ _ _) _ F hF H) ?_
+      refine Returns.bind (square_bits _ (mix_size _ _ _) _ F hF H) ?_
       rcases (show q = 2 ∨ q = 3 by omega) with rfl | rfl <;>
       simp only [Nat.reduceMod, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;>
       steps <;>
-      refine Yields.pure_of_eq ?_ <;>
+      refine Returns.pure_of_eq ?_ <;>
       simp only [← bits_add] <;>
       exact congrArg (Step.done 0)
         (state_eq _ _ _ _ _ _ _ _ c1 (by omega) (by omega) (by omega) (by omega))
@@ -340,13 +340,13 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
       obtain rfl : q = 1 := by omega
       simp (disch := omega) only [i32_and_one, hshr, bne, i32_beq, Nat.one_mod, Nat.reduceDiv,
         decide_true, ↓reduceIte]
-      refine Yields.bind (square_bits _ (mix_size _ _ _) _ F hF H) ?_
+      refine Returns.bind (square_bits _ (mix_size _ _ _) _ F hF H) ?_
       steps
-      refine Yields.pure_of_eq ?_
+      refine Returns.pure_of_eq ?_
       simp only [← bits_add]
       exact congrArg (Step.done 0)
         (state_eq _ _ _ _ _ _ _ _ c1 (by omega) (by omega) (by omega) (by omega))
-  · exact Yields.pure_of_eq (by split <;> rfl)
+  · exact Returns.pure_of_eq (by split <;> rfl)
 
 /-- The translated `crc32_combine`, given the CRCs of `x` and `y` and `y`'s
 length, returns the CRC of `x ++ y`, and leaves memory as it was. -/
@@ -362,6 +362,6 @@ theorem crc32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) (F
     simp only [«core:deflate/crc32_combine$unchecked», h0, hy0, i32_lit, i32_beq 0 0 (by decide) (by decide),
       decide_true, ↓reduceIte, Nat.mul_zero, UInt32.xor_zero]
     rfl
-  · exact combine_yields _ _ y.size F (by omega) hy hF (fun _ => True) mem trivial
+  · exact combine_returns _ _ y.size F (by omega) hy hF (fun _ => True) mem trivial
 
 end TranslatedCrc32Combine

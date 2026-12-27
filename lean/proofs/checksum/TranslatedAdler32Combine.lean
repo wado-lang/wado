@@ -21,9 +21,9 @@ set_option maxHeartbeats 1000000 in
 /-- What the translation computes from the sums of two checksums and the
 second input's length `n`. Its twelve cases, one for each way the two
 reductions can go, each run `omega` over the sums. -/
-theorem combine_yields (a1 b1 a2 b2 n F : Nat) (ha1 : a1 < 65521) (hb1 : b1 < 65521)
+theorem combine_returns (a1 b1 a2 b2 n F : Nat) (ha1 : a1 < 65521) (hb1 : b1 < 65521)
     (ha2 : a2 < 65521) (hb2 : b2 < 65521) (hn : n < 2 ^ 31) (H : Mem → Prop) :
-    Yields F («core:deflate/adler32_combine$unchecked» (UInt32.ofNat (b1 * 65536 + a1)) (UInt32.ofNat (b2 * 65536 + a2))
+    Returns F («core:deflate/adler32_combine$unchecked» (UInt32.ofNat (b1 * 65536 + a1)) (UInt32.ofNat (b2 * 65536 + a2))
         (Int32.ofNat n))
       (UInt32.ofNat (((n % 65521) * a1 % 65521 + b1 + b2 + 65521 - n % 65521) % 65521 * 65536
         + (a1 + a2 + 65520) % 65521)) H := by
@@ -44,7 +44,7 @@ theorem combine_yields (a1 b1 a2 b2 n F : Nat) (ha1 : a1 < 65521) (hb1 : b1 < 65
     omega
   rcases hA with hA | hA | hA <;> rcases hx with hx | hx | hx | hx <;>
   · simp (disch := omega) only [if_yes, if_no, u32_sub, u32_le]
-    refine Yields.pure_of_eq ?_
+    refine Returns.pure_of_eq ?_
     rw [halves32 _ _ (by omega) (by omega)]
     exact congrArg UInt32.ofNat (by omega)
 
@@ -83,7 +83,7 @@ theorem adler32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) 
   have hy2 := go_mod_lt y y.size 0 1 0 (by decide) (by decide)
   simp (disch := omega) only [spec_eq_G, G_append, «core:deflate/adler32_combine», i32_lit, GE.ge, i32_le,
     Nat.zero_le, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  refine (combine_yields _ _ _ _ y.size F hx.1 hx.2 hy2.1 hy2.2 hy (fun _ => True) mem trivial).trans
+  refine (combine_returns _ _ _ _ y.size F hx.1 hx.2 hy2.1 hy2.2 hy (fun _ => True) mem trivial).trans
     (congrArg (fun v => Except.ok (v, mem)) ?_)
   simp only [G]
   generalize go modStep x x.size 0 (1, 0) = s at hx ⊢

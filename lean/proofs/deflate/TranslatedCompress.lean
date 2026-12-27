@@ -51,7 +51,7 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
 /-- `init` leaves a fresh instance as it found it. -/
 theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 650 ≤ F) : (init *> f) default F = f default F := by
   show (init >>= fun _ => _) default F = _
-  rw [bind_ok _ _ _ _ _ _ (init_yields F hF default trivial)]
+  rw [bind_ok _ _ _ _ _ _ (init_returns F hF default trivial)]
 
 /-- A level from 0 to 9 meets `compress`'s contract. -/
 theorem compress_checked (input : «core:prelude/list.wado/List<u8>») (format : «core:deflate/Format») (k : Nat)

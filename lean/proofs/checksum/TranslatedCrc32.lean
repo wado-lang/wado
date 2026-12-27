@@ -8,7 +8,7 @@ import TranslatedListView
 
 `crc32_eq` holds on every input a `ListView<u8>` can hold. The translation
 builds its table on each call, from the global `CRC_TABLE`'s initializer:
-`table_yields` proves that table holds `Zlib.crcTable`'s rows, eight bit steps
+`table_returns` proves that table holds `Zlib.crcTable`'s rows, eight bit steps
 of each index. The loop over the bytes then takes the steps `Zlib.crcByte`
 takes, and `Zlib.crc32_eq_spec` carries the result to the bit-at-a-time
 definition.
@@ -22,9 +22,9 @@ abbrev Table := «core:prelude/list.wado/List<u32>»
 
 /-! ## Reading and writing a list -/
 
-theorem get_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
+theorem get_returns (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (H : Mem → Prop) :
-    Yields F
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i))
       r[i]! H := by
@@ -35,11 +35,11 @@ theorem get_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
     Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
     pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
     Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
-theorem set_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
+theorem set_returns (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (v : UInt32) (H : Mem → Prop) :
-    Yields F
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
         { repr := r, used := Int32.ofNat n } (Int32.ofNat i) v)
       ((), ({ repr := r.set! i v, used := Int32.ofNat n } : Table)) H := by
@@ -48,7 +48,7 @@ theorem set_yields (r : Array UInt32) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
     i32_lit, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Builtin.array_set,
     Int32.toInt_ofNat_of_lt, Int.toNat_natCast, hr, and_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte, pure_bind, show ∀ x : UInt32, Slot.write x = x from fun _ => rfl]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 /-! ## The table -/
 
@@ -79,8 +79,8 @@ theorem rows_set (i : Nat) :
       · simp [hj, show j < i + 1 by omega]
       · simp [hj, show ¬ j < i + 1 by omega]
 
-theorem filled_yields (n F : Nat) (hn : n < 2 ^ 31) (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled» (Int32.ofNat n) 0)
+theorem filled_returns (n F : Nat) (hn : n < 2 ^ 31) (H : Mem → Prop) :
+    Returns F («core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled» (Int32.ofNat n) 0)
       ({ repr := Array.replicate n 0, used := Int32.ofNat n } : Table) H := by
   intro mem _
   have hn' := Int32.toInt_ofNat_of_lt hn
@@ -101,12 +101,12 @@ theorem bit_step (c : UInt32) :
     (if (c &&& 1) != 0 then (3988292384 : UInt32) ^^^ (c >>> 1) else c >>> 1) = Zlib.crcBit c := by
   rcases Zlib.and_one_cases c with e | e <;> simp [Zlib.crcBit, e]
 
-theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
-    Yields F «core:deflate/build_crc_table» ({ repr := rows 256, used := 256 } : Table) H := by
+theorem table_returns (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
+    Returns F «core:deflate/build_crc_table» ({ repr := rows 256, used := 256 } : Table) H := by
   simp only [«core:deflate/build_crc_table», «core:deflate/build_crc_table$loop_1».eq_unfold,
     «core:deflate/build_crc_table$loop_2».eq_unfold]
-  refine Yields.bind (filled_yields 256 F (by decide) H) ?_
-  refine Yields.bind (loop_yields _ _
+  refine Returns.bind (filled_returns 256 F (by decide) H) ?_
+  refine Returns.bind (loop_returns _ _
     (fun i => (({ repr := rows i, used := 256 } : Table), Int32.ofNat i)) 256 F
     (by rw [rows_zero]; rfl) hF ?_ ?_) ?_
   · intro i hi
@@ -117,74 +117,74 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
       intro c n; rw [← bit_step]; split <;> simp_all
     simp (disch := omega) only [i32_lit, i32_lt, hi, decide_true, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, cast_i32_u32, step]
-    refine Yields.bind (loop_yields _ _ (fun j => (bits j (UInt32.ofNat i), Int32.ofNat j)) 8 F
+    refine Returns.bind (loop_returns _ _ (fun j => (bits j (UInt32.ofNat i), Int32.ofNat j)) 8 F
       rfl (by omega) ?_ ?_) ?_
     · intro j hj
       simp (disch := omega) only [i32_lt, hj, decide_true, Bool.not_true, Bool.false_eq_true,
         ↓reduceIte, i32_add]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · simp (disch := omega) only [i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
-    · refine Yields.bind (set_yields _ 256 (rows_size i) (by decide) i F hi _ H) ?_
-      refine Yields.pure_of_eq ?_
+      exact Returns.pure _ _ _
+    · refine Returns.bind (set_returns _ 256 (rows_size i) (by decide) i F hi _ H) ?_
+      refine Returns.pure_of_eq ?_
       rw [show bits 8 (UInt32.ofNat i) = Zlib.crcBit8 i.toUInt32 from rfl, rows_set]
       simp only [i32_add]
   · simp (disch := omega) only [i32_lit, i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
-    exact Yields.pure _ _ _
-  · exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
+  · exact Returns.pure _ _ _
 
 theorem rows_get (n : Nat) (h : n < 256) : (rows 256)[n]! = Zlib.crcTable[n]! := by
   rw [Zlib.crcTable, Zlib.tabulate_getElem! _ _ _ h]
   simp [rows, h]
 
 /-- A row of the table, read through the index the loop computes. -/
-theorem lookup_yields (x : UInt32) (hx : x.toNat < 256) (F : Nat) (H : Mem → Prop) :
-    Yields F
+theorem lookup_returns (x : UInt32) (hx : x.toNat < 256) (F : Nat) (H : Mem → Prop) :
+    Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index»
         { repr := rows 256, used := 256 } (Wado.cast x))
       Zlib.crcTable[x.toNat]! H := by
   have hc : (Wado.cast x : Int32) = Int32.ofNat x.toNat := by
     simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.ofInt_eq_ofNat]
   rw [hc, ← rows_get _ hx]
-  exact get_yields _ 256 (rows_size 256) (by decide) _ F hx H
+  exact get_returns _ 256 (rows_size 256) (by decide) _ F hx H
 
 /-! ## The loop over the bytes -/
 
-theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len F : Nat)
+theorem unchecked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len F : Nat)
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hq : q + len < 2 ^ 31) (hF : max len 256 < F) :
-    Yields F («core:deflate/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
+    Returns F («core:deflate/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
   simp only [«core:deflate/crc32$unchecked», «core:deflate/crc32$unchecked$loop_1».eq_unfold, «core:deflate/CRC_TABLE»,
     «core:deflate/$init$CRC_TABLE»]
-  refine Yields.bind (table_yields F (by omega) _) ?_
-  refine Yields.bind (loop_yields _ _
+  refine Returns.bind (table_returns F (by omega) _) ?_
+  refine Returns.bind (loop_returns _ _
     (fun i => (go Zlib.crcByte data i q (crc ^^^ 0xFFFFFFFF), Int32.ofNat i)) len F
     (by simp [go]) (by omega) ?_ ?_) ?_
   · intro i hi
     simp (disch := omega) only [i32_lt, hi, decide_true, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte, i32_add]
-    refine Yields.bind (at_yields data buf P (q + i) q (q + len) F hp (by omega) (by omega)) ?_
-    refine Yields.bind (lookup_yields _ (by
+    refine Returns.bind (at_returns data buf P (q + i) q (q + len) F hp (by omega) (by omega)) ?_
+    refine Returns.bind (lookup_returns _ (by
       rw [UInt32.toNat_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)) F _) ?_
     simp only [i32_lit, i32_add]
-    refine Yields.pure_of_eq ?_
+    refine Returns.pure_of_eq ?_
     rw [go_succ, cast_u8_u32]
     simp only [Zlib.crcByte]
   · simp (disch := omega) only [i32_lt, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-    exact Yields.pure _ _ _
-  · exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
+  · exact Returns.pure _ _ _
 
-theorem checked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len N F : Nat)
+theorem checked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len N F : Nat)
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat N) (hN : N < 2 ^ 31)
     (hqn : q + len ≤ N) (hF : max len 256 < F) :
-    Yields F («core:deflate/crc32» crc buf (Int32.ofNat q) (Int32.ofNat len))
+    Returns F («core:deflate/crc32» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
   simp (disch := omega) only [«core:deflate/crc32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  exact unchecked_yields data buf P q len F crc hp (by omega) hF
+  exact unchecked_returns data buf P q len F crc hp (by omega) hF
 
 /-- The translated `crc32` over every byte array a `ListView<u8>` can hold,
 from any memory that holds it at the view's address and in which the view is
@@ -195,7 +195,7 @@ theorem crc32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : 
     (hm : Viewed P data 0 data.size buf.released mem) :
     «core:deflate/crc32» 0 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.crc32 data, mem) := by
   rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl]
-  exact checked_yields data buf P 0 data.size data.size F 0 hp hl hs (by omega) hF mem
+  exact checked_returns data buf P 0 data.size data.size F 0 hp hl hs (by omega) hF mem
     (by rw [Nat.zero_add]; exact hm)
 
 end TranslatedCrc32

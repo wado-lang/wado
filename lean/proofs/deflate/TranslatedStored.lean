@@ -111,7 +111,7 @@ theorem Aligned.holds {w : BW} {A : List UInt8} (h : Aligned w A) : TranslatedBi
   ⟨bytesBits A, [], by simp, by rw [bytesBits_length]; omega, by simp, h.1, h.2.1, by
     rw [packBits_bytesBits]; exact h.2.2⟩
 
-theorem new_aligned (F : Nat) : ∃ w, Yields F «core:deflate/core:deflate/BitWriter::new» w ∧ Aligned w [] := by
+theorem new_aligned (F : Nat) : ∃ w, Returns F «core:deflate/core:deflate/BitWriter::new» w ∧ Aligned w [] := by
   obtain ⟨w, hy, full, rest, he, -, -, hbits, hbuf, hout⟩ := new_ok F
   obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp he.symm
   rw [show packBits [] = bytesOf [] from packBits_bytesBits []] at hout
@@ -120,8 +120,8 @@ theorem new_aligned (F : Nat) : ∃ w, Yields F «core:deflate/core:deflate/BitW
 /-- A stored block's 3 header bits, then `flush`: its header byte. -/
 theorem header_write {β : Type} (w : BW) (A : List UInt8) (hA : Aligned w A) (hs : A.length < 2 ^ 27 + 2 ^ 16)
     (final : Bool) (F : Nat) (hF : 4 < F) (H : Mem → Prop) (k : Unit × BW → M β) (R : β → Prop)
-    (hk : ∀ w', Aligned w' (A ++ [first final]) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
-    ∃ b, R b ∧ Yields F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat final.toNat)
+    (hk : ∀ w', Aligned w' (A ++ [first final]) → ∃ b, R b ∧ Returns F (k ((), w')) b H) :
+    ∃ b, R b ∧ Returns F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat final.toNat)
         (Int32.ofNat 1) >>= fun y =>
       «core:deflate/core:deflate/BitWriter::write_bits» y.snd (UInt32.ofNat 0) (Int32.ofNat 2) >>= fun y =>
       «core:deflate/core:deflate/BitWriter::flush» y.snd >>= k) b H := by
@@ -138,8 +138,8 @@ theorem header_write {β : Type} (w : BW) (A : List UInt8) (hA : Aligned w A) (h
     rw [bytesBits_append, List.append_assoc, List.append_assoc]; congr 1; cases final <;> decide,
     packBits_bytesBits] at h3
   obtain ⟨b, hR, hy⟩ := hk w3 ⟨hb, hu, h3⟩
-  exact ⟨b, hR, Yields.bind (y1.mono fun _ _ => trivial) (Yields.bind (y2.mono fun _ _ => trivial)
-    (Yields.bind (y3.mono fun _ _ => trivial) hy))⟩
+  exact ⟨b, hR, Returns.bind (y1.mono fun _ _ => trivial) (Returns.bind (y2.mono fun _ _ => trivial)
+    (Returns.bind (y3.mono fun _ _ => trivial) hy))⟩
 
 /-- A stored block past its header byte: LEN and NLEN, then `len` bytes of the
 input from `p`. -/
@@ -148,8 +148,8 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
     (hlen : len < 65536) (hs : A.length + len + 4 < 2 ^ 28) (F : Nat) (hF : 2 < F) (H : Mem → Prop)
     (k : Unit × Bytes → M β) (R : β → Prop)
     (hk : ∀ out', Filled out' (bytesOf (A ++ ([leByte len 0, leByte len 1, leByte (len ^^^ 0xFFFF) 0,
-      leByte (len ^^^ 0xFFFF) 1] ++ (x.drop p).take len))) → ∃ b, R b ∧ Yields F (k ((), out')) b H) :
-    ∃ b, R b ∧ Yields F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>» out
+      leByte (len ^^^ 0xFFFF) 1] ++ (x.drop p).take len))) → ∃ b, R b ∧ Returns F (k ((), out')) b H) :
+    ∃ b, R b ∧ Returns F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>» out
         (Wado.cast (Int32.ofNat len)) >>= fun y =>
       «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>» y.snd
         (Wado.cast (Int32.ofNat len ^^^ Int32.ofNat 65535)) >>= fun y =>
@@ -181,7 +181,7 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
   refine ⟨b, hb, ?_⟩
   rw [cast_i32_u16 len (by omega), i32_xor len 65535 (by omega) (by omega),
     cast_i32_u16 _ hxor]
-  refine Yields.bind (y2.mono fun _ _ => trivial) (Yields.bind (y3.mono fun _ _ => trivial) ?_)
+  refine Returns.bind (y2.mono fun _ _ => trivial) (Returns.bind (y3.mono fun _ _ => trivial) ?_)
   rw [range_slice input x.length p (p + len) hin.hu (by omega) hpl (by omega), pure_bind, e4, pure_bind]
   exact hy
 
@@ -189,7 +189,7 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
 each, the last one final. -/
 theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLinear.Rep input (bytesOf x))
     (hx : x.length < 2 ^ 27) (F : Nat) (hF : x.length / 65535 + 4 < F) (H : Mem → Prop) :
-    ∃ out, Yields F («core:deflate/deflate_stored» input) out H ∧ Filled out (bytesOf (storedBytes (chunks x))) := by
+    ∃ out, Returns F («core:deflate/deflate_stored» input) out H ∧ Filled out (bytesOf (storedBytes (chunks x))) := by
   have hxs : (bytesOf x).size = x.length := bytesOf_size x
   have hu := hin.hu
   rw [hxs] at hu
@@ -204,7 +204,7 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLine
   let μ : BW × Int32 → Nat := fun s => (n - s.2.toBitVec.toNat) / 65535 + 1
   let Q : Nat × (BW × Int32) → Prop := fun r => Aligned r.2.1 (storedBytes (chunks x))
   suffices hs : ∃ out, Filled out (bytesOf (storedBytes (chunks x))) ∧
-      Yields F («core:deflate/deflate_stored» input) out H by
+      Returns F («core:deflate/deflate_stored» input) out H by
     obtain ⟨out, h1, h2⟩ := hs
     exact ⟨out, h2, h1⟩
   simp only [«core:deflate/deflate_stored», «core:deflate/write_stored», «core:deflate/write_stored$loop_1».eq_unfold,
@@ -228,7 +228,7 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLine
       refine header_write w A hA (by omega) true F (by omega) H _ _ fun w' hw' => ?_
       refine chunk_write w'.output _ hw'.2.2 input x hin (65535 * k) (n - 65535 * k) (by omega) (by omega)
         (by rw [List.length_append, List.length_singleton]; omega) F (by omega) H _ _ fun out' hout =>
-          ⟨_, Or.inr ⟨0, _, rfl, hw'.1, hw'.2.1, ?_⟩, Yields.pure _ _ _⟩
+          ⟨_, Or.inr ⟨0, _, rfl, hw'.1, hw'.2.1, ?_⟩, Returns.pure _ _ _⟩
       have hc : chunks (x.drop (65535 * k)) = [x.drop (65535 * k)] := by rw [chunks]; simp only [hdrop, hlast, ↓reduceIte]
       rw [hc] at hAe
       show Filled out' (bytesOf (storedBytes (chunks x)))
@@ -241,7 +241,7 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLine
       refine header_write w A hA (by omega) false F (by omega) H _ _ fun w' hw' => ?_
       refine chunk_write w'.output _ hw'.2.2 input x hin (65535 * k) 65535 (by omega) (by omega)
         (by rw [List.length_append, List.length_singleton]; omega) F (by omega) H _ _ fun out' hout =>
-          ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Yields.pure _ _ _⟩
+          ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Returns.pure _ _ _⟩
       · have hc : chunks (x.drop (65535 * k)) =
             (x.drop (65535 * k)).take 65535 :: chunks ((x.drop (65535 * k)).drop 65535) := by
           rw [chunks]; simp only [hdrop, show ¬ n - 65535 * k ≤ 65535 by omega, ↓reduceIte]
@@ -258,6 +258,6 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLine
         rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]
         omega
   · rintro ⟨e, w, pos⟩ hq
-    exact ⟨w.output, hq.2.2, Yields.pure _ _ _⟩
+    exact ⟨w.output, hq.2.2, Returns.pure _ _ _⟩
 
 end TranslatedStored
