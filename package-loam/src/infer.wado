@@ -1372,10 +1372,17 @@ fn branch_condition<L: Located>(node: &L, condition: &String, scope: &Checked) -
     return Result::Ok(());
 }
 
+/// The graph the attribute `attr` holds, whose weights `holding_weights` moved.
+fn region_of(node: &Node, attr: String) -> Result<Graph<Node>, InferError> {
+    let graph = attr_read(node, node.graph_attr(attr))?;
+    assert graph.initializers.is_empty();
+    return Result::Ok(graph);
+}
+
 /// The graph an `If` attribute holds, checked in a copy of `scope` that owes
 /// nothing yet.
 fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<CoreNode<CoreOp>>, Checked], InferError> {
-    let graph = attr_read(node, node.graph_attr(attr))?;
+    let graph = region_of(node, attr)?;
     if !graph.inputs.is_empty() {
         return Result::Err(refusal(node, `${attr} declares inputs, and a branch reads only the scope around it`));
     }
@@ -1402,7 +1409,7 @@ fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<
 /// A `Scan` its function wrote over first axes, forward, as its core operation
 /// for `origin`, its body checked in a scope of its own.
 fn scanned(node: &Node, origin: &Origin, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
-    let body = attr_read(node, node.graph_attr("body"))?;
+    let body = region_of(node, "body")?;
     let states = node.inputs.len() - attr_read(node, node.int_attr("num_scan_inputs"))? as i32;
     let before = scope.owed.len();
     let mut inner = scan_scope(origin, states, &node.inputs, &body, scope)?;
