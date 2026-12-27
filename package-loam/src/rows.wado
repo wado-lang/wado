@@ -270,6 +270,7 @@ impl Judge {
                 },
                 Computed(op) => refused_at(operation, self.computed(operation, &op, checked, lifted, plan))?,
                 Attention(_) => refused_at(operation, self.attention(operation, checked, lifted))?,
+                _::Cut => unreachable(),
             }
         }
         for let vi of &graph.outputs {

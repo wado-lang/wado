@@ -10,6 +10,7 @@ use { FsError, FsErrorKind, Preopens } from "core:fs";
 use { DescriptorFlags, Filesize, OpenFlags, PathFlags } from "wasi:filesystem";
 use { CheckpointFile } from "./safetensors.wado";
 use {
+    Generated,
     Model,
     Options,
     check,
@@ -100,11 +101,11 @@ fn command_name(argv: &List<String>) -> String {
 
 fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
     let path = one_file("loam gen", &g.files)?;
-    let source = if g.type matches { Some("hf-tokenizer") } {
+    let generated = if g.type matches { Some("hf-tokenizer") } {
         if !g.checkpoint.is_empty() || g.index matches { Some(_) } || g.options matches { Some(_) } {
             return Result::Err("loam gen: a tokenizer takes no --checkpoint, --index or --options");
         }
-        generate_tokenizer(&path, read_file(&path)?, &g.runtime)?;
+        Generated { entry: generate_tokenizer(&path, read_file(&path)?, &g.runtime)? };
     } else {
         let model = checked_model("loam gen", &path, &g.type, &g.options)?;
         let mut indexes: List<[String, ByteList]> = [];
@@ -124,11 +125,22 @@ fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
     for let checkpoint of g.checkpoint {
         sources.push(checkpoint);
     }
-    let source = opened(&ModuleSpec::new("loam", sources), source);
+    let module = ModuleSpec::new("loam", sources);
+    let source = opened(&module, generated.entry);
     let Some(output) = g.output else {
+        if !generated.others.is_empty() {
+            return Result::Err(
+                "loam gen: the run counts a length of the graph, so its module takes several files; name the first with --output",
+            );
+        }
         return Result::Ok(source);
     };
     fs::write(&output, &source).map_err(&|e| `loam: ${e}`)?;
+    let place = fs::Path::parse(&output).map_err(&|e| `loam: ${e}`)?.parent().unwrap();
+    for let [name, body] of generated.others {
+        let beside = place.join(&name).map_err(&|e| `loam: ${e}`)?;
+        fs::write(&beside, &opened(&module, body)).map_err(&|e| `loam: ${e}`)?;
+    }
     return Result::Ok("");
 }
 

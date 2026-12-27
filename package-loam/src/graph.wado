@@ -11,12 +11,15 @@ use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
 /// the exporter left open and no symbol stands for. `Bound` is a `dim_param`
-/// the `dims` option fixed, which still says which axes are one.
+/// the `dims` option fixed, which still says which axes are one. `Computed` is
+/// one stage 0 worked out for a tensor that crosses from one stage of a pass to
+/// the next, which no model states.
 pub variant Dim {
     Static(i32),
     Symbol(String),
     Bound([String, i32]),
     Unknown,
+    Computed(Poly),
 }
 
 impl Dim {
@@ -692,6 +695,9 @@ pub struct Graph<N> {
     /// The weights `Params::load` reads out of a file where the build found
     /// them, rather than under a checkpoint header naming each.
     pub in_place: Option<InPlace>,
+    /// Whether the nodes are a function body's, written in core operators. An
+    /// operator that is a function too, as `TopK` is, is then the core one.
+    pub is_core: bool = false,
 }
 
 /// Weights left in the files the model names, at the byte ranges the build
@@ -754,6 +760,7 @@ impl<N> Graph<N> {
             nodes,
             opsets: self.opsets,
             in_place: self.in_place,
+            is_core: self.is_core,
         };
     }
 
@@ -882,6 +889,7 @@ impl Display for Dim {
             Bound([_, n]) => f.write_str(`${n}`),
             Symbol(s) => f.write_str(s),
             _::Unknown => f.write_str("?"),
+            Computed(p) => p.fmt(f),
         }
     }
 }

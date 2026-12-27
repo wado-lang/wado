@@ -19,7 +19,7 @@ use {
     shape_span,
     slice_bounds,
 } from "./fold.wado";
-use { AttrError, Known, Node, Origin } from "./graph.wado";
+use { AttrError, Elements, Known, Node, Origin } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
@@ -165,6 +165,53 @@ internal fn decomposed(
                     results: [sorted],
                 },
                 first,
+            ]);
+        },
+        // Only a function's body writes one, its condition a bool for each
+        // place along the axis. The places it keeps are sorted before the
+        // others, in order.
+        _::Compress => {
+            let axis = axis_within(node, rank())?;
+            let part = |name: String| `${node.outputs[0]}/${name}`;
+            // The build counts a condition it knows.
+            if let Some({ elements: Bools(kept), .. }) = scope.known.get(node.inputs[1]) {
+                let mut places: List<i64> = [];
+                for let [at, is_kept] of kept.into_iter().enumerate() {
+                    if is_kept {
+                        places.push(at as i64);
+                    }
+                }
+                let order = Known {
+                    extents: [places.len()],
+                    elements: Elements::Ints(places),
+                };
+                return Result::Ok([
+                    CoreNode {
+                        ..written(CoreOp::Constant(order), []),
+                        results: [part("order")],
+                    },
+                    typed(ComputedOp::Gather(axis), [node.inputs[0], part("order")]),
+                ]);
+            }
+            let step = |op: ComputedOp, operands: List<String>, result: String| CoreNode {
+                ..typed(op, operands),
+                results: [part(result)],
+            };
+            let sorting = Sorting { axis: 0, descending: true };
+            let sum = Reduction {
+                reducer: Reducer::Sum,
+                axes: [0],
+                keep: false,
+            };
+            return Result::Ok([
+                step(ComputedOp::Convert(ElementKind::I64), [node.inputs[1]], "flags"),
+                step(ComputedOp::ArgSort(sorting), [part("flags")], "order"),
+                step(ComputedOp::Gather(axis), [node.inputs[0], part("order")], "sorted"),
+                step(ComputedOp::Reduce(sum), [part("flags")], "count"),
+                written(CoreOp::Kept(axis), [
+                    part("sorted"),
+                    part("count"),
+                ]),
             ]);
         },
         _::Softmax => {
@@ -931,7 +978,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
         _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
             1,
         ),
-        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK => Option::Some(
+        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK | _::Compress => Option::Some(
             2,
         ),
         _::If | _::Scan => Option::Some(1),

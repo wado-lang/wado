@@ -76,6 +76,7 @@ fn tensor_type(dtype: &String, rank: &Rank) -> Result<String, PrintError> {
                     Bound([_, n]) => `${n}`,
                     Symbol(s) => name(&s)?,
                     _::Unknown => "?",
+                    Computed(_) => unreachable(),
                 });
             }
             Result::Ok(`${dtype}[${spelled.join(", ")}]`);

@@ -7,6 +7,7 @@ use { NoFields, info } from "core:log";
 use { ModuleSpec } from "wado-lang:wadopoet";
 use { CheckpointFile } from "./safetensors.wado";
 use {
+    Generated,
     Spelling,
     check,
     check_in_place,
@@ -39,13 +40,16 @@ fn refused(req: Request<Options>, error: KilnError) -> Result<Response, KilnErro
     return Result::Err(error);
 }
 
-/// The one file a generation writes: `body`, opened by `module`.
-fn entry(path: String, module: &ModuleSpec, body: String) -> Response {
-    return Response {
-        files: [
-            OutputFile { path, content: opened(module, body), is_entry: true },
-        ],
-    };
+/// The files a generation writes, each opened by `module`: the entry at `path`,
+/// and those it imports beside it.
+fn written(path: String, module: &ModuleSpec, generated: Generated) -> Response {
+    let mut files: List<OutputFile> = [
+        OutputFile { path, content: opened(module, generated.entry), is_entry: true },
+    ];
+    for let [name, body] of generated.others {
+        files.push(OutputFile { path: name, content: opened(module, body), is_entry: false });
+    }
+    return Response { files };
 }
 
 /// How many leading bytes of a file the module depends on: a checkpoint's
@@ -77,7 +81,7 @@ export fn generate(req: Request<Options>) -> Result<Response, KilnError> with St
         let source = generate_tokenizer(&path, read_all(move req.primary.content), &runtime).map_err(
             &|e| KilnError::InvalidSchema(e),
         )?;
-        return Result::Ok(entry("tokenizer.wado", &module, source));
+        return Result::Ok(written("tokenizer.wado", &module, Generated { entry: source }));
     }
     let Some(spelling) = spelling_of(&req.primary.type) else {
         let reason = `loam: '${req.primary.path}' is given ${given(&req.primary.type)}; a graph is \`type: "onnx"\` or \`type: "onnxtext"\`, and a tokenizer \`type: "hf-tokenizer"\``;
@@ -117,7 +121,7 @@ fn generate_graph(
         check_in_place(&path, spelling, move req.primary.content, &req.options);
     };
     let model = checked.map_err(&|e| KilnError::InvalidSchema(e))?;
-    let source = generate_model(&model, &path, weights?, runtime).map_err(&|e| KilnError::InvalidSchema(e))?;
+    let generated = generate_model(&model, &path, weights?, runtime).map_err(&|e| KilnError::InvalidSchema(e))?;
     info(`${model.graph.name}: ${model.graph.nodes.len()} operators checked`, NoFields {}, "loam");
-    return Result::Ok(entry("model.wado", module, source));
+    return Result::Ok(written("model.wado", module, generated));
 }
