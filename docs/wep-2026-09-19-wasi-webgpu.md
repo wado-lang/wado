@@ -133,7 +133,7 @@ binding is covered end to end and not only to the point of compiling.
   `0.3.0-rc.2`. The registry bootstrap each `wado` process runs grows by the 8 ms
   the module takes to lex and parse, and each compilation's private copy of that
   registry by 0.9 ms, so the e2e suite gains about 12 s of its 1608 s.
-  The stdlib's test run gains three files and stays inside its own
+  `mise run test-stdlib` gains three files and stays inside its own
   run-to-run spread, `wado format` 79 ms, and a release binary the module's
   87 KB of source. The vendored proposal is 692 KB beside wasmtime's 93 MB.
   Nothing here needs a mechanism to stay cheap; what is unmeasured is the same

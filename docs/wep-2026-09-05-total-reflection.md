@@ -450,7 +450,7 @@ lands on the specificity gap rather than avoiding it.
 
 A derivation collapses to one blanket over the root. `Inspect` is the
 measurement: its per-kind blankets become arms of one body, and
-the `wasm-size` report must not regress — the same test proves the
+`mise run report-wasm-size` must not regress — the same test proves the
 unselected arms are dropped rather than emitted.
 
 `T: Reflect` becomes a bound that admits everything, which makes it a condition
@@ -494,7 +494,7 @@ answers for the _type_.
    blanket over `ReflectResource`, and every generic type's `Inspect` writes its
    arguments.
 3. [ ] `match type`. Done when `Inspect`'s per-kind blankets are arms of one body
-   and the `wasm-size` report does not regress.
+   and `mise run report-wasm-size` does not regress.
 
 ## Known gaps
 

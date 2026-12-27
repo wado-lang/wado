@@ -399,8 +399,8 @@ over the 1% that is unlikely, so dropping its `cold_path()` left it unmarked.
 `grow` was then spliced at every push, and JITted code ran 2.2% more
 instructions on `syntax_highlight` with no change in fuel.
 
-Against dropping every marker that ran, over three rotated rounds of the
-benchmark suite's Wado rows, with `+` meaning faster and `noise` where the ranges
+Against dropping every marker that ran, over three rotated rounds of
+`mise run all-wado`, with `+` meaning faster and `noise` where the ranges
 overlap:
 
 | Marker dropped at | `syntax_highlight` | `cbor_catalog` ser | `microgpt` infer | `json_twitter` de |
@@ -483,7 +483,7 @@ output at every level. It is a nightly campaign, not a gate.
 ## Roadmap
 
 1. [x] Counting probes. The probe counts, the runner reads the counts when a
-   test returns, and LCOV carries them. The stdlib's coverage run, before
+   test returns, and LCOV carries them. `mise run test-stdlib-coverage`, before
    and after, in a table with the command beside it, shows what counting costs.
 2. [x] `#[workload]`. The attribute runs as a test, is an error beside
    `#[expect_trap]` or `#[TODO]`, and e2e fixtures state both.
@@ -622,7 +622,7 @@ splice, with `+` meaning faster and `-` where a row was not measured:
 | Hot threshold 60                       |  0.2% |              0.0% |            -5.5% |               0.4% |               0.5% |           -1.0% |              0.06% |
 
 The first two rows are three or four alternating `wado run`s of those benchmarks
-alone. The others are the best of two runs of the whole benchmark suite.
+alone. The others are the best of two `mise run benchmark-all`.
 
 ### Training on little of the program
 
@@ -651,7 +651,7 @@ ran 3% slower.
 A region that never ran could be only unlikely, so that code the workloads miss
 would keep its inlining. It moved fuel by at most 0.5%, and the mean over the
 wall clock rows by under 0.1%. Against the marks as they stand, over three
-alternating rounds of the benchmark suite's Wado rows, these rows moved most:
+alternating rounds of `mise run all-wado`, these rows moved most:
 
 | Row                | Wall clock |
 | ------------------ | ---------: |
@@ -668,7 +668,7 @@ A path under a share of the code around it could count as cold and unlikely,
 whether or not the source marks it, so a marker would decide nothing. It
 recovered `syntax_highlight`, but cold covers what a region calls, and the
 serializers and deserializers paid. Against the marks as they stood, over three
-rotated rounds of the benchmark suite's Wado rows, with `+` meaning faster:
+rotated rounds of `mise run all-wado`, with `+` meaning faster:
 
 | Row                | Marker dropped at 10% | Cold under 5% | Cold under 10% | Cold under 20% |
 | ------------------ | --------------------: | ------------: | -------------: | -------------: |
