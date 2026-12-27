@@ -8,7 +8,7 @@ use loam_oracle::model::{
 use loam_oracle::onnx::ValueInfoProto;
 
 use super::contrib_attention::small;
-use super::{Oracle, Spec, T, f, float, floats, halves, held_in, i, integers, ints, s, to};
+use super::{Oracle, Spec, T, count, f, float, floats, halves, held_in, i, integers, ints, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     for op in ["RNN", "GRU", "LSTM"] {
@@ -298,7 +298,7 @@ fn quantized(add: &mut impl FnMut(&str, Spec)) {
     let [steps, batch, input, hidden] = SIZES;
     // No element lies halfway between two the quantization holds.
     let uneven = |dims: &[i64], unit: f64| {
-        let elements: Vec<f64> = halves(super::count(dims))
+        let elements: Vec<f64> = halves(count(dims))
             .iter()
             .map(|v| (v + 0.13) * unit)
             .collect();
