@@ -1481,13 +1481,8 @@ fn expr_scopes_bindings(expr: &ast::Expr) -> bool {
 
 impl AstVisitor<'_> for Resolver<'_> {
     fn visit_attributed(&mut self, attrs: &[ast::Attribute], body: impl FnOnce(&mut Self)) {
-        for (arg, _) in ast::ambient_args(attrs) {
-            if let ast::AttrArg::Ident(name) = arg {
-                self.record_name(name.id, &name.name);
-            } else if let Some(def) = self.scopes.resolve(self.module, arg.as_str()) {
-                // A quoted name is no reference site.
-                self.note_import(arg.as_str(), def);
-            }
+        for name in ast::ambient_names(attrs) {
+            self.record_name(name.id, &name.name);
         }
         let saved = self.lint_shadowing;
         self.lint_shadowing &= !ast::attrs_allow(attrs, ast::lint::SHADOWED_NAME);

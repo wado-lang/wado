@@ -28,6 +28,16 @@ test "a tab and a form feed are whitespace" {
     assert result.diagnostics.is_empty();
 }
 
+test "an inline const block is an expression, beside the items `const` starts" {
+    for let source of [
+        "static A: [Cell<u8>; 2] = [const { Cell::new(0) }; 2];", "fn f() { const { assert!(N > 0) } g(); }",
+        "const N: u8 = const { 1 }; const fn f() {} const unsafe fn g() {}",
+    ] as List<String> {
+        let result = rlex_prs(source);
+        assert result.diagnostics.is_empty(), source;
+    }
+}
+
 test "tokenize struct" {
     let tokens = rlex_tok("struct Point { x: i32, y: i32 }");
     assert tokens.len() >= 8, "expected at least 8 tokens";

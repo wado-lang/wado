@@ -9,7 +9,6 @@ use {
     Ord,
     Hash,
     Hasher,
-    RefMut,
     Index,
     IndexMut,
     IndexAssign,
@@ -27,11 +26,11 @@ use { write_seq_inspect, seq_eq, seq_cmp, grown_capacity } from "core:prelude/ar
 use { RangeExclusive, RangeInclusive } from "core:prelude/range.wado";
 use {
     AsSlice,
+    Indexed,
     Sequence,
     Slice,
     SliceValueIter,
     SliceRefIter,
-    SliceRefMutIter,
     SliceWindows,
     SliceChunks,
 } from "core:prelude/slice.wado";
@@ -423,13 +422,15 @@ impl<affine T> IndexSwap<i32> for List<T> {
     }
 }
 
-impl<T> Sequence for List<T> {
-    type Elem = T;
-
+impl<affine T> Indexed for List<T> {
     #[optimizer_callee]
     fn len(&self) -> i32 {
         return self.used;
     }
+}
+
+impl<T> Sequence for List<T> {
+    type Elem = T;
 
     fn at(&self, index: i32) -> T {
         return vouched self[index];
@@ -450,9 +451,13 @@ impl<T: Eq> List<T> {
 
 impl List<String> {
     /// Membership by text, so a view is looked up without a `to_string` copy.
-    /// Walks by reference: an element yielded by value is copied out.
     pub fn contains_str<S: AsStrSlice>(&self, value: S) -> bool {
-        return self.as_slice().iter_ref().any(&|s| value.eq_str(s));
+        for let s of self {
+            if value.eq_str(s) {
+                return true;
+            }
+        }
+        return false;
     }
 }
 
@@ -475,14 +480,6 @@ impl<T: Hash> Hash for List<T> {
 impl<T: Ord> Ord for List<T> {
     pub fn cmp(&self, other: &Self) -> Ordering {
         return seq_cmp(&self.repr, 0, self.used, &other.repr, 0, other.used);
-    }
-}
-
-impl<affine T> List<T> {
-    /// Yields `&mut T` only where `T: RefMut`: a scalar element has no
-    /// addressable cell, so a write through the reference would be lost.
-    pub fn iter_ref_mut(&mut self) -> SliceRefMutIter<T> {
-        return SliceRefMutIter::internal_new(&mut self.repr, 0, self.used);
     }
 }
 
@@ -611,25 +608,6 @@ impl<T> IntoIterator for List<T> {
 
     fn into_iter(&self) -> Self::Iter {
         return SliceValueIter::internal_new(&self.repr, 0, self.used);
-    }
-}
-
-impl<affine T> IntoIterator for &List<T> {
-    type Item = &T;
-    type Iter = SliceRefIter<T>;
-
-    fn into_iter(&self) -> Self::Iter {
-        let list = *self;
-        return SliceRefIter::internal_new(&list.repr, 0, list.used);
-    }
-}
-
-impl<affine T: RefMut> ForOf for &mut List<T> {
-    type Item = &mut T;
-    type State = SliceRefMutIter<T>;
-
-    fn start(self) -> SliceRefMutIter<T> {
-        return self.iter_ref_mut();
     }
 }
 

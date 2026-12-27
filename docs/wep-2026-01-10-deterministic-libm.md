@@ -64,7 +64,7 @@ The pruning reaches the library's tables too — two thirds of the asset's 5.4 K
 of rodata is `exp2`'s alone. The asset carries a `wado.dataref` custom section
 naming the rodata ranges each function reads, and the prune keeps only the
 ranges the surviving functions claim: a program calling `sin` keeps 344 of the
-5,448 bytes. `mise run update-bundled` resolves that map from the `linking` and
+5,448 bytes. The build of the bundled module resolves that map from the `linking` and
 `reloc.CODE` sections of a `--emit-relocs` build and drops them, since they hold
 byte offsets into code that the `.wat` round trip invalidates.
 

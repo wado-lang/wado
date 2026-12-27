@@ -717,6 +717,9 @@ wrap the handler in parentheses, e.g.
 
 ### Dispatch Mechanism: funcref vtable + Wasm Global
 
+> To be replaced by
+> [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md).
+
 Each effect gets a Wasm global holding a nullable reference to a dispatch record. The dispatch record is a Wasm GC struct containing a funcref per operation, a reference to the handler instance, and a reference to the outer (previous) dispatch record.
 
 ```wat

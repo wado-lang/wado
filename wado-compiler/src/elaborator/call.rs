@@ -8,7 +8,7 @@ use crate::ast::{self, Expr};
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, display_generic_name, unalias_namespace_member};
+use crate::name::{display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::tir::{
     EffectRows, FunctionRef, ResolvedType, TraitFrame, TraitRef, TypeArgMap, TypeId, TypeParamId,
@@ -1025,8 +1025,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             {
                 return None;
             }
-            tt.compiler_trait_fq(CompilerItem::ListArg)
-                .with_args(vec![tt.fq_type_name(element)])
+            tt.compiler_trait_ref(CompilerItem::ListArg, vec![element])?
         };
         let layers = self
             .tysys
@@ -1040,7 +1039,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Whether `layer` answers `trait_` itself: a reference only by an impl of
     /// its own, since one holds every trait its pointee holds.
-    fn answers_at_layer(&self, layer: TypeId, trait_: &FqTraitName) -> bool {
+    fn answers_at_layer(&self, layer: TypeId, trait_: &TraitRef) -> bool {
         let tt = self.tysys.type_table.borrow();
         if tt.spelled_ref_pointee(layer).is_none() {
             drop(tt);
@@ -1048,11 +1047,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, layer, trait_);
         }
-        let decl = trait_.canonical().expect("a compiler trait is declared");
         matches!(
-            self.tysys
-                .solver()
-                .instance_order(&tt, layer, decl, trait_.args()),
+            self.tysys.solver().instance_order(&tt, layer, trait_),
             Some(InstanceOrder::One(InstanceImpl { depth: 0, .. }))
         )
     }
@@ -1197,7 +1193,7 @@ impl TypeSystem {
         ctx.trait_ctx
             .bounds(&table, BoundsOf::Type(self_type))
             .iter()
-            .filter_map(|bound| self.resolutions.bound_decl(&bound.bound))
+            .filter_map(|bound| bound.trait_decl(&self.resolutions))
             .any(|bounding| {
                 bounding == self_trait
                     || self
@@ -3521,7 +3517,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let shared = self.tysys.type_table.borrow_mut().make_ref(pointee);
         // An argument naming a parameter of the callee says nothing here.
-        let asked: Option<Vec<FqTraitName>> = {
+        let asked: Option<Vec<TraitRef>> = {
             let id = self.declared_id_of(slot)?;
             let table = self.tysys.type_table.borrow();
             if table.declared_fn_bound(id).is_some() {
@@ -3530,7 +3526,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let closed = |ty: &TypeId| table.type_params_in(*ty).is_empty();
             (table.param_declaration(id)?.bounds.iter())
                 .map(|DeclaredBound { trait_, .. }| {
-                    (trait_.args.iter().all(closed)).then(|| table.trait_ref_name(trait_))
+                    (trait_.args.iter().all(closed)).then(|| trait_.clone())
                 })
                 .collect()
         };

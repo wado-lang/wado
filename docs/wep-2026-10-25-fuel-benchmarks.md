@@ -99,7 +99,7 @@ and `ml/`.
 
 ### CI holds fuel exactly and records it
 
-`benchmark/fuel.json` is the baseline, `-O2` alone. CI's `test-fuel` step, a
+`benchmark/fuel.json` is the baseline, `-O2` alone. CI's fuel step, a
 test like any other, fails on any difference from it, either way, and names
 each series that moved. `-O2` is the level a performance change answers for;
 `-O1` and `-O3` are for reference, so the `Benchmark` workflow records them and
@@ -110,7 +110,7 @@ gh-pages under `benchmarks/fuel`, beside the wasm sizes. It no longer runs on a
 pull request. An exact test leaves a threshold nothing to catch for fuel, and
 the wasm-size threshold, which failed a pull request at 130%, goes with it.
 
-`mise run update-baselines` rewrites it together with the stdlib coverage
+Updating the baselines rewrites it together with the stdlib coverage
 baseline, since a change to the compiler or the stdlib moves either.
 
 The wall-clock series on gh-pages stops. Its history stays where it is.

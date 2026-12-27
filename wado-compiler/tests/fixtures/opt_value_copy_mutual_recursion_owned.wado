@@ -30,7 +30,8 @@ fn depth(n: &Node) -> i32 {
         L(_) => 1,
         N(kids) => {
             let mut d = 0;
-            for let k of &kids {
+            // An unoptimized `for let k of &kids` copies each `Node`.
+            for let k of kids.iter_ref() {
                 d += depth(k);
             }
             d + 1;
