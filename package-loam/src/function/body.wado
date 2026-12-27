@@ -129,14 +129,19 @@ impl Decomposed {
         let [s, l] = [
             `axis ${given[1]} of ${self.node.inputs[given[0]]}`, `axis ${into[1]} of ${self.node.inputs[into[0]]}`,
         ];
-        let held = match fit {
-            _::Equal => owe_equal(&mut self.owed, &site, &long, &short, `${s} must be ${l}`),
-            _::AtMost => {
-                let slack = long.try_sub(&short).ok_or(`${site}: ${long} - ${short} leaves i64`)?;
-                owe(&mut self.owed, &site, &slack, `${s} must be at most ${l}`);
-            },
+        return match fit {
+            _::Equal => owe_equal(&mut self.owed, &site, &long, &short, `${s} must be ${l}`).map_err(
+                &|reason| `${site}: ${reason}`,
+            ),
+            _::AtMost => self.at_most(&short, &long, `${s} must be at most ${l}`),
         };
-        return held.map_err(&|reason| `${site}: ${reason}`);
+    }
+
+    /// Owes that `short` is at most `long`, which `condition` says.
+    internal fn at_most(&mut self, short: &Poly, long: &Poly, condition: String) -> Result<(), String> {
+        let site = self.node.site();
+        let slack = long.try_sub(short).ok_or(`${site}: ${*long} - ${*short} leaves i64`)?;
+        return owe(&mut self.owed, &site, &slack, condition).map_err(&|reason| `${site}: ${reason}`);
     }
 
     /// Owes that operand `index` has the shape of operand `whole`.
@@ -161,6 +166,12 @@ impl Decomposed {
         let given = self.extents_of(index)?[axis].poly();
         let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
         return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
+    }
+
+    /// Owes that operand `index` is a list of `count` elements.
+    internal fn lists(&mut self, index: i32, count: i64) -> Result<(), String> {
+        self.ranked(index, 1)?;
+        return self.extent_is([index, 0], &Poly::constant(count));
     }
 
     /// The extent of axis `axis` of operand `index`, which the build must know.

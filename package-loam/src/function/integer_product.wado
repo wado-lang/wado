@@ -1,7 +1,7 @@
 //! The products, sums and convolutions of bytes, which are exact integers.
 
 use { Attr } from "../graph.wado";
-use { Poly, owe } from "../poly.wado";
+use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { Centered, byte_of, covering, listed_along, quantized, rescaled, single } from "./quantization.wado";
@@ -328,10 +328,8 @@ fn matrix_sums(
 /// The most products a sum of `count` adds, which the node owes to be within
 /// `LONGEST_SUM`.
 fn summable(decomposed: &mut Decomposed, count: &Poly) -> Result<i64, String> {
-    let site = decomposed.node.site();
     let condition = `a sum of ${*count} products must be of at most ${LONGEST_SUM}`;
-    let slack = Poly::constant(LONGEST_SUM).try_sub(count).ok_or(`${site}: ${LONGEST_SUM} - ${*count} leaves i64`)?;
-    owe(&mut decomposed.owed, &site, &slack, condition).map_err(&|reason| `${site}: ${reason}`)?;
+    decomposed.at_most(count, &Poly::constant(LONGEST_SUM), condition)?;
     return Result::Ok(count.as_constant().unwrap_or(LONGEST_SUM));
 }
 

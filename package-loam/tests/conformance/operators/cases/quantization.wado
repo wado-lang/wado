@@ -3052,3 +3052,219 @@ impl OperatorCase for ReduceSumIntegerDroppedCase {
         return Computed::ints(cpu.download(&output));
     }
 }
+
+use QuantizeWithOrderGraph from "../QuantizeWithOrder.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QuantizeWithOrderCase {
+}
+
+impl OperatorCase for QuantizeWithOrderCase {
+    fn oracle() -> String {
+        return #include_str("../QuantizeWithOrder.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QuantizeWithOrderGraph::Model::new(QuantizeWithOrderGraph::Params::embedded(backend));
+        return Computed::ints(QuantizeWithOrderGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QuantizeWithOrderGraph::Params::embedded(cpu);
+        let output = QuantizeWithOrderGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QuantizeWithOrderColumnGraph from "../QuantizeWithOrderColumn.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QuantizeWithOrderColumnCase {
+}
+
+impl OperatorCase for QuantizeWithOrderColumnCase {
+    fn oracle() -> String {
+        return #include_str("../QuantizeWithOrderColumn.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QuantizeWithOrderColumnGraph::Model::new(
+            QuantizeWithOrderColumnGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QuantizeWithOrderColumnGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QuantizeWithOrderColumnGraph::Params::embedded(cpu);
+        let output = QuantizeWithOrderColumnGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use DequantizeWithOrderGraph from "../DequantizeWithOrder.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DequantizeWithOrderCase {
+}
+
+impl OperatorCase for DequantizeWithOrderCase {
+    fn oracle() -> String {
+        return #include_str("../DequantizeWithOrder.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DequantizeWithOrderGraph::Model::new(DequantizeWithOrderGraph::Params::embedded(backend));
+        return Computed::floats(DequantizeWithOrderGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DequantizeWithOrderGraph::Params::embedded(cpu);
+        let output = DequantizeWithOrderGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DequantizeWithOrderHalfGraph from "../DequantizeWithOrderHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DequantizeWithOrderHalfCase {
+}
+
+impl OperatorCase for DequantizeWithOrderHalfCase {
+    fn oracle() -> String {
+        return #include_str("../DequantizeWithOrderHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DequantizeWithOrderHalfGraph::Model::new(
+            DequantizeWithOrderHalfGraph::Params::embedded(backend),
+        );
+        return Computed::floats(DequantizeWithOrderHalfGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DequantizeWithOrderHalfGraph::Params::embedded(cpu);
+        let output = DequantizeWithOrderHalfGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QOrderedGeluGraph from "../QOrderedGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QOrderedGeluCase {
+}
+
+impl OperatorCase for QOrderedGeluCase {
+    fn oracle() -> String {
+        return #include_str("../QOrderedGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QOrderedGeluGraph::Model::new(QOrderedGeluGraph::Params::embedded(backend));
+        return Computed::ints(QOrderedGeluGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QOrderedGeluGraph::Params::embedded(cpu);
+        let output = QOrderedGeluGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QOrderedLayerNormGraph from "../QOrderedLayerNorm.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QOrderedLayerNormCase {
+}
+
+impl OperatorCase for QOrderedLayerNormCase {
+    fn oracle() -> String {
+        return #include_str("../QOrderedLayerNorm.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QOrderedLayerNormGraph::Model::new(QOrderedLayerNormGraph::Params::embedded(backend));
+        return Computed::ints(QOrderedLayerNormGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QOrderedLayerNormGraph::Params::embedded(cpu);
+        let output = QOrderedLayerNormGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use QOrderedLayerNormWithoutBiasGraph from "../QOrderedLayerNormWithoutBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QOrderedLayerNormWithoutBiasCase {
+}
+
+impl OperatorCase for QOrderedLayerNormWithoutBiasCase {
+    fn oracle() -> String {
+        return #include_str("../QOrderedLayerNormWithoutBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QOrderedLayerNormWithoutBiasGraph::Model::new(
+            QOrderedLayerNormWithoutBiasGraph::Params::embedded(backend),
+        );
+        return Computed::ints(QOrderedLayerNormWithoutBiasGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QOrderedLayerNormWithoutBiasGraph::Params::embedded(cpu);
+        let output = QOrderedLayerNormWithoutBiasGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
