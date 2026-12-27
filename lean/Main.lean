@@ -197,7 +197,7 @@ partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
 
 def main (args : List String) : IO UInt32 := do
   let [corpus] := args | do
-    IO.eprintln "usage: zlib-oracle <corpus>"
+    IO.eprintln "usage: deflate-oracle <corpus>"
     return 2
   let start ← IO.monoNanosNow
   let data ← IO.FS.readBinFile corpus
