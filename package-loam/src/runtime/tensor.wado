@@ -626,26 +626,40 @@ fn tap_offset(input: &List<i32>, window: &Window, at: i32, tap: i32) -> i32 {
 /// The elements with input axis `perm[i]` moved to output axis `i`. The caller
 /// spells `Out`, since each order of three or more axes is its own signature.
 pub fn permute<E, In, Out>(t: &Tensor<E, In>, perm: List<i32>) -> Tensor<E, Out> {
-    let rank = t.extents.len();
-    assert perm.len() == rank;
-    let in_strides = stretched_strides(&t.extents, rank);
-    let mut extents: List<i32> = [];
-    let mut strides: List<i32> = [];
-    for let p of perm {
-        extents.push(t.extents[p]);
-        strides.push(in_strides[p]);
-    }
-    return Tensor { data: walked(&t.data, 0, &strides, &extents), extents };
+    let walk = permuting(&t.extents, &perm);
+    return Tensor { data: walked(&t.data, &walk), extents: walk.extents };
 }
 
-/// The elements of `data` an offset from `base` reaches stepping by `strides`
-/// over `extents`, in row-major order.
-internal fn walked<E>(data: &List<E>, base: i32, strides: &List<i32>, extents: &List<i32>) -> List<E> {
+/// Which elements an operation takes and in what order: the offsets from `base`
+/// stepping by `strides` over `extents`, in row-major order. Finding one reads
+/// extents alone, so it is written once for every element and shape.
+internal struct Walk {
+    internal base: i32 = 0,
+    internal strides: List<i32>,
+    internal extents: List<i32>,
+}
+
+/// The walk over elements of `extents` that moves axis `perm[i]` to axis `i`.
+internal fn permuting(extents: &List<i32>, perm: &List<i32>) -> Walk {
+    let rank = extents.len();
+    assert perm.len() == rank;
+    let in_strides = stretched_strides(extents, rank);
+    let mut walk = Walk { strides: [], extents: [] };
+    for let p of *perm {
+        walk.extents.push(extents[p]);
+        walk.strides.push(in_strides[p]);
+    }
+    return walk;
+}
+
+/// The elements of `data` that `walk` takes.
+internal fn walked<E>(data: &List<E>, walk: &Walk) -> List<E> {
+    let extents = &walk.extents;
     let count = element_count(extents);
     let mut out = List::<E>::with_capacity(count);
-    let steps = carries(strides, extents);
+    let steps = carries(&walk.strides, extents);
     let mut index = List::<i32>::filled(extents.len(), 0);
-    let mut at = base;
+    let mut at = walk.base;
     for let _ of 0..<count {
         out.push(data[at]);
         let axis = advance(&mut index, extents);
