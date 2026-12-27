@@ -377,15 +377,15 @@ pub(super) fn open_slots(
     receiver_args: &[TypeId],
     type_table: &mut TypeTable,
 ) -> Option<TypeArgMap> {
+    let block = template.impl_origin?;
     // An instance's arguments are concrete: no frame's bounds are asked.
-    let filled =
-        type_table
-            .solver()
-            .impl_slots(type_table, None, template.impl_origin?, receiver_args);
-    template
-        .impl_type_params
+    let filled = type_table
+        .solver()
+        .impl_slots(type_table, None, block, receiver_args);
+    type_table
+        .impl_trait_arg_slots(block)
         .iter()
-        .any(|param| !filled.contains_key(&param.id))
+        .any(|slot| !filled.contains_key(slot))
         .then_some(filled)
 }
 
