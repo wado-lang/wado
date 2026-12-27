@@ -3949,7 +3949,7 @@ test "the operators of ai.onnx.ml refuse a list that does not fit the features" 
     let values = classical_refusal("Imputer", "imputed_value_floats = [1.0, 2.0]");
     assert values == "axis 1 of A must be 2, and it is not", values;
     let empty = classical_refusal("Imputer", "imputed_value_floats = []");
-    assert empty == "imputed_value_floats is empty", empty;
+    assert empty == "imputed_value_floats holds 0 values rather than one", empty;
     let pairs = classical_refusal("Scaler", "offset = [1.0], scale = [1.0, 2.0, 3.0]");
     assert pairs == "1 offsets and 3 scales", pairs;
     let keys = classical_refusal("LabelEncoder", "keys_floats = [1.0, 2.0], values_floats = [1.0]");
@@ -3968,8 +3968,10 @@ test "a linear model refuses coefficients its models do not share" {
     assert labels == "1 sets of coefficients for 3 labels", labels;
     let probit = of("classlabels_ints = [1, 2], post_transform = \"PROBIT\"");
     assert probit == "PROBIT of one score for two labels is not documented", probit;
-    let transform = of("classlabels_ints = [1], post_transform = \"TANH\"");
-    assert transform == "post_transform TANH is not NONE, SOFTMAX, LOGISTIC, SOFTMAX_ZERO or PROBIT", transform;
+    for let classes of ["[1]", "[1, 2]"] {
+        let transform = of(`classlabels_ints = ${classes}, post_transform = "TANH"`);
+        assert transform == "post_transform TANH is not NONE, SOFTMAX, LOGISTIC, SOFTMAX_ZERO or PROBIT", transform;
+    }
 }
 
 test "the operators of ai.onnx.ml refuse a mode they do not compile" {
@@ -3977,4 +3979,11 @@ test "the operators of ai.onnx.ml refuse a mode they do not compile" {
     assert norm == "norm L3 is not MAX, L1 or L2", norm;
     let zeros = classical_refusal("OneHotEncoder", "cats_int64s = [1], zeros = 0");
     assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
+}
+
+test "the operators of ai.onnx.ml keep a scalar one" {
+    let of = |op: String, attrs: String| y_axes(`g (float X) => (float Y) { Y = ai.onnx.ml.${op} <${attrs}> (X) }`);
+    assert of("LabelEncoder", "keys_floats = [nan, 0.5], values_floats = [1.0, 2.0]") == Result::Ok("");
+    assert of("Imputer", "imputed_value_floats = [1.0]") == Result::Ok("");
+    assert of("Scaler", "offset = [1.0], scale = [2.0]") == Result::Ok("");
 }

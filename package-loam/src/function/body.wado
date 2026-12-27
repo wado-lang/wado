@@ -104,6 +104,17 @@ impl Decomposed {
         return Result::Ok(());
     }
 
+    /// Operand `index`, of rank `needed`, or of one less and read as a batch of
+    /// one.
+    internal fn batched(&self, body: &mut FunctionBody, index: i32, needed: i32) -> Result<String, String> {
+        let given = self.node.inputs[index];
+        if self.extents_of(index)?.len() == needed {
+            return Result::Ok(given);
+        }
+        self.ranked(index, needed - 1)?;
+        return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([0])));
+    }
+
     /// The last axis of operand `index`, along which it holds its elements.
     /// Refused where it is a scalar.
     internal fn last_axis(&self, index: i32) -> Result<i32, String> {

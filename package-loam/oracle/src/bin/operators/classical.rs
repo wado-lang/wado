@@ -132,6 +132,15 @@ fn features(add: &mut impl FnMut(&str, Spec), whole: &T) {
 
     let threshold = [("threshold", f(0.5))];
     add("Binarizer", learned("Binarizer", &a(&x), &threshold));
+    // onnxruntime reads floats alone. 0 is above the threshold.
+    let threshold = [("threshold", f(-0.5))];
+    let nodes = vec![
+        node("Cast", &["A"], &["F"], &[to(FLOAT)]),
+        node("ai.onnx.ml.Binarizer", &["F"], &["G"], &threshold),
+        node("Cast", &["G"], &["Y"], &[to(INT64)]),
+    ];
+    let case = learned("Binarizer", &a(whole), &threshold).out(INT64);
+    add("BinarizerInt64", case.by(&[], nodes));
 
     let two = [("A", x.clone()), ("B", float(&[3, 2]))];
     let lengths = [("inputdimensions", ints(&[4, 2]))];
@@ -292,6 +301,13 @@ fn models(add: &mut impl FnMut(&str, Spec), whole: &T) {
         add(&format!("LinearRegressorSingle{transform}"), case);
     }
 
+    // The inverse is infinite at 0 and 1.
+    let mut ends = sums(3, &[0.0, 1.0, 0.5], "PROBIT");
+    ends[0].1 = reals(&[0.0; 12]);
+    ends.push(("targets", i(3)));
+    let case = learned("LinearRegressor", &given, &ends).exact(scored_exact);
+    add("LinearRegressorPROBITEnds", case);
+
     let binary = |transform: &str| {
         [
             ("coefficients", reals(&[0.5, -1.0, 0.25, 0.5])),
@@ -300,7 +316,7 @@ fn models(add: &mut impl FnMut(&str, Spec), whole: &T) {
             labels(&[4, 6]),
         ]
     };
-    for transform in ["NONE", "LOGISTIC", "SOFTMAX"] {
+    for transform in ["NONE", "LOGISTIC", "SOFTMAX", "SOFTMAX_ZERO"] {
         let case = classifier(&given, &binary(transform), "Z");
         add(&format!("LinearClassifierBinary{transform}"), case);
     }

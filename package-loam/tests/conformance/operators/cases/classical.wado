@@ -192,6 +192,36 @@ impl OperatorCase for BinarizerCase {
     }
 }
 
+use BinarizerInt64Graph from "../BinarizerInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BinarizerInt64Case {
+}
+
+impl OperatorCase for BinarizerInt64Case {
+    fn oracle() -> String {
+        return #include_str("../BinarizerInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BinarizerInt64Graph::Model::new(BinarizerInt64Graph::Params::embedded(backend));
+        return Computed::ints(BinarizerInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BinarizerInt64Graph::Params::embedded(cpu);
+        let output = BinarizerInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use FeatureVectorizerGraph from "../FeatureVectorizer.onnx"
     with {
         type: "onnx",
@@ -1096,6 +1126,38 @@ impl OperatorCase for LinearRegressorSingleSOFTMAXCase {
     }
 }
 
+use LinearRegressorPROBITEndsGraph from "../LinearRegressorPROBITEnds.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearRegressorPROBITEndsCase {
+}
+
+impl OperatorCase for LinearRegressorPROBITEndsCase {
+    fn oracle() -> String {
+        return #include_str("../LinearRegressorPROBITEnds.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearRegressorPROBITEndsGraph::Model::new(LinearRegressorPROBITEndsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LinearRegressorPROBITEndsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearRegressorPROBITEndsGraph::Params::embedded(cpu);
+        let output = LinearRegressorPROBITEndsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use LinearClassifierBinaryNONEGraph from "../LinearClassifierBinaryNONE.onnx"
     with {
         type: "onnx",
@@ -1188,6 +1250,40 @@ impl OperatorCase for LinearClassifierBinarySOFTMAXCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LinearClassifierBinarySOFTMAXGraph::Params::embedded(cpu);
         let output = LinearClassifierBinarySOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearClassifierBinarySOFTMAX_ZEROGraph from "../LinearClassifierBinarySOFTMAX_ZERO.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearClassifierBinarySOFTMAX_ZEROCase {
+}
+
+impl OperatorCase for LinearClassifierBinarySOFTMAX_ZEROCase {
+    fn oracle() -> String {
+        return #include_str("../LinearClassifierBinarySOFTMAX_ZERO.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearClassifierBinarySOFTMAX_ZEROGraph::Model::new(
+            LinearClassifierBinarySOFTMAX_ZEROGraph::Params::embedded(backend),
+        );
+        return Computed::floats(
+            LinearClassifierBinarySOFTMAX_ZEROGraph::compute(backend, &inputs.floats(0), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearClassifierBinarySOFTMAX_ZEROGraph::Params::embedded(cpu);
+        let output = LinearClassifierBinarySOFTMAX_ZEROGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

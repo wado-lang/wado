@@ -25,6 +25,10 @@ test "Binarizer" {
     agrees_on_cpu::<cases::BinarizerCase>();
 }
 
+test "Binarizer of int64 by a threshold between two" {
+    agrees_on_cpu::<cases::BinarizerInt64Case>();
+}
+
 test "FeatureVectorizer sets matrices side by side" {
     agrees_on_cpu::<cases::FeatureVectorizerCase>();
 }
@@ -113,6 +117,10 @@ test "LinearRegressor through PROBIT" {
     agrees_on_cpu::<cases::LinearRegressorPROBITCase>();
 }
 
+test "LinearRegressor through PROBIT is infinite at 0 and 1" {
+    agrees_on_cpu::<cases::LinearRegressorPROBITEndsCase>();
+}
+
 test "LinearRegressor transforms a single target" {
     agrees_on_cpu::<cases::LinearRegressorSingleLOGISTICCase>();
     agrees_on_cpu::<cases::LinearRegressorSingleSOFTMAXCase>();
@@ -149,6 +157,7 @@ test "LinearClassifier through PROBIT" {
 test "LinearClassifier gives the first label what the second one's score leaves of 1" {
     agrees_on_cpu::<cases::LinearClassifierBinaryNONECase>();
     agrees_on_cpu::<cases::LinearClassifierBinarySOFTMAXCase>();
+    agrees_on_cpu::<cases::LinearClassifierBinarySOFTMAX_ZEROCase>();
 }
 
 test "LinearClassifier gives the first label the second one's score negated, through LOGISTIC" {
