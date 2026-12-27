@@ -711,14 +711,12 @@ pub(crate) fn trait_call_template(
             info.declared_method_name(),
         )
     });
-    Some(match written {
-        Some(template) => template.called_by(info),
-        None => {
-            let link = answer.map_or(receiver, |(link, _)| link);
-            let home = tt.impl_home(link).unwrap_or_else(|| using.clone());
-            TemplateId::derived(home, info)
-        }
-    })
+    if let Some(template) = written {
+        return Some(template.called_by(info));
+    }
+    let link = answer.map_or(receiver, |(link, _)| link);
+    let home = tt.impl_home(link).unwrap_or_else(|| using.clone());
+    Some(TemplateId::derived(home, info))
 }
 
 /// The template a call of `info` on the concrete `receiver` instantiates, a

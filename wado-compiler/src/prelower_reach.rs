@@ -360,7 +360,7 @@ fn prune(flat: &mut FlatPackage) {
         let key = function_key(&func_rc.borrow());
         let keep = reached.contains(&key);
         if !keep {
-            pruned.insert(key.into());
+            pruned.insert(key);
         }
         keep
     });

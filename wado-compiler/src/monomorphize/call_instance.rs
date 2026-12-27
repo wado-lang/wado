@@ -335,6 +335,11 @@ pub(super) fn method_at_instance(
                 ..info.at_owner(&type_table.fq_type_name(receiver))
             }
         }
+        // A block with no parameters names its target in full (`impl W<u8>`).
+        None if key.impl_type_args.is_empty() => LocalMethodName {
+            method_type_args,
+            ..info.clone()
+        },
         None => info.with_type_args(&names(&key.impl_type_args, type_table), &method_type_args),
     };
     let (Some(block), Some(_)) = (template.impl_origin, &info.trait_name) else {
