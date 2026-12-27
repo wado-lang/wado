@@ -684,6 +684,35 @@ test "a sequence, an optional and the type an attribute holds are read as the te
     assert held.form == Form::Sequence && held.dtype == "float" && held.rank == text.inputs[0].rank, `${held:?}`;
 }
 
+test "a map is read as the text spells it, and one of other keys names them" {
+    let mapped = |key: onnx::TensorProtoDataType| {
+        let map = onnx::TypeProto {
+            value: Option::Some(MapType(onnx::TypeProtoMap {
+                key_type: typed(key),
+                value_type: Option::Some(float_pair()),
+            })),
+        };
+        let maps = onnx::TypeProto {
+            value: Option::Some(SequenceType(onnx::TypeProtoSequence { elem_type: Option::Some(map) })),
+        };
+        return grog::encode(&onnx::ModelProto {
+            graph: Option::Some(onnx::GraphProto {
+                name: Option::Some("g"),
+                input: [
+                    onnx::ValueInfoProto {
+                        name: Option::Some("M"),
+                        type: Option::Some(maps),
+                    },
+                ],
+            }),
+        });
+    };
+    let text = read_text(&"g (seq(map(string, float[2])) M) => () { Y = Identity(M) }").unwrap();
+    assert graph_of(mapped(String)).inputs == text.inputs;
+    let keyed = read(mapped(Int32)).unwrap_err().reason;
+    assert keyed == "M: a map of int32 keys is not read, only of int64 or string", keyed;
+}
+
 test "an element type outside the mapping names itself" {
     let model = onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {

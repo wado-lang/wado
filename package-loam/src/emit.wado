@@ -47,7 +47,7 @@ use {
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
-use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
+use { Elements, Graph, InPlace, MapKey, ValueInfo, settled } from "./graph.wado";
 use { is_held, kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
@@ -3482,6 +3482,7 @@ internal fn host_type(checked: &Checked, value: &String) -> String {
         Some(kind) => `${kind}`,
         null => "String",
     };
+    let map = |key: MapKey| `HashMap<${if key matches { _::Int64 } { "i64" } else { "String" }}, ${element}>`;
     let rank = h.extents.unwrap_or([]).len();
     let tensor = `Tensor<${element}, [${List::<String>::filled(rank, "Each").join(", ")}]>`;
     return match h.form {
@@ -3489,6 +3490,8 @@ internal fn host_type(checked: &Checked, value: &String) -> String {
         _::Sequence => `List<${tensor}>`,
         _::Optional => `Option<${tensor}>`,
         _::OptionalSequence => `Option<List<${tensor}>>`,
+        Map(key) => map(key),
+        Maps(key) => `List<${map(key)}>`,
     };
 }
 

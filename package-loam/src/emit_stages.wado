@@ -5,7 +5,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
-use { CoreNode, Holder, HolderOp, TextOp } from "./core.wado";
+use { CoreNode, Holder, HolderOp, MapKeys, MapOp, TextOp } from "./core.wado";
 use {
     EmitError,
     SpelledAxis,
@@ -213,7 +213,7 @@ fn emit_run(
     body.lines.extend(&checks.agreements);
     for let vi of &graph.inputs {
         if let Some(h) = checked.holders.get(vi.name) {
-            body.lines.push(holder_check(&h, &vi.name, &held[vi.name]));
+            body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name]));
         }
         body.holds(&vi.name)?;
     }
@@ -256,7 +256,7 @@ fn emit_run(
     for let vi of returned {
         if let Some(h) = checked.holders.get(vi.name)
             && h.extents.unwrap_or([]).into_iter().any(&|e| e matches { Some(Static(_)) }) {
-            body.lines.push(holder_check(&h, &vi.name, &held[vi.name]));
+            body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name]));
         }
     }
     if returned.len() > 1 {
@@ -349,9 +349,10 @@ impl Body {
     }
 }
 
-/// The check that each tensor of `h`, which `spelled` refers to and the graph
-/// names `value`, has the rank and the lengths the graph states.
-fn holder_check(h: &Holder, value: &String, spelled: &String) -> String {
+/// The lines checking that each tensor of `h`, which `spelled` refers to and the
+/// graph names `value`, has the rank and the lengths the graph states. A map
+/// holds no tensor.
+fn holder_checks(h: &Holder, value: &String, spelled: &String) -> List<String> {
     let mut axes: List<String> = [];
     let mut stated: List<i32> = [];
     for let [i, e] of h.extents.unwrap().into_iter().enumerate() {
@@ -365,9 +366,10 @@ fn holder_check(h: &Holder, value: &String, spelled: &String) -> String {
     let check = `refuse(input_mismatch(held, ${wado`"${*value}"`}, [${axes.join(", ")}], ${stated}));`;
     return match h.form {
         _::Tensor => unreachable(),
-        _::Sequence => `for let held of ${*spelled} { ${check} }`,
-        _::Optional => `if let Some(held) = ${*spelled} { ${check} }`,
-        _::OptionalSequence => `if let Some(all) = ${*spelled} { for let held of all { ${check} } }`,
+        _::Sequence => [`for let held of ${*spelled} { ${check} }`],
+        _::Optional => [`if let Some(held) = ${*spelled} { ${check} }`],
+        _::OptionalSequence => [`if let Some(all) = ${*spelled} { for let held of all { ${check} } }`],
+        Map(_) | Maps(_) => [],
     };
 }
 
@@ -381,6 +383,21 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
         Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})`,
         Texts(text) => text_call(&text, operand),
         Holders(on) => holder_call(operation, &on, checked, held),
+        Maps(on) => map_call(&on, &operand(0)),
+    };
+}
+
+/// The call that computes `op` over the operand `x` spells.
+fn map_call(op: &MapOp, x: &String) -> String {
+    let listed = |keys: &MapKeys| match keys {
+        Numbers(v) => `[${v.join(", ")}]`,
+        Texts(v) => texts(v),
+    };
+    return match op {
+        Zipped(keys) => `rows_zipped(${*x}, ${listed(keys)})`,
+        Vectorized(keys) => `map_vectorized(${*x}, ${listed(keys)})`,
+        Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})`,
+        Values({ length: null, .. }) => `map_values(${*x})`,
     };
 }
 

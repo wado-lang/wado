@@ -130,14 +130,20 @@ fn read_value_info(vi: &onnx::ValueInfoProto) -> Result<ValueInfo, String> {
     return read_type(&vi.type, vi.name.unwrap_or(""));
 }
 
-/// The value `name` of ONNX's type `holder` over `held`.
-fn read_holder(holder: String, held: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
+/// The value `name` of ONNX's type `holder` over `held`, by `key` where it is a
+/// map.
+fn read_holder(
+    holder: String,
+    held: &Option<onnx::TypeProto>,
+    name: String,
+    key: String = "",
+) -> Result<ValueInfo, String> {
     let inner = read_type(held, name)?;
-    let form = inner.form.held_in(&holder).map_err(&|reason| `${name}: ${reason}`)?;
+    let form = inner.form.held_in(&holder, key).map_err(&|reason| `${name}: ${reason}`)?;
     return Result::Ok(ValueInfo { ..inner, form });
 }
 
-/// The value `name` of type `ty`: a tensor, a sequence or an optional.
+/// The value `name` of type `ty`: a tensor, a sequence, an optional or a map.
 fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
     let Some(ty) = ty else {
         return Result::Err(`${name}: a value with no type`);
@@ -151,10 +157,11 @@ fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, St
             return read_holder("optional", &optional.elem_type, name);
         },
         Some(MapType(map)) => {
-            return read_holder("map", &map.value_type, name);
+            let key = map.key_type.unwrap_or(0);
+            return read_holder("map", &map.value_type, name, dtype_name(key).unwrap_or(`type ${key}`));
         },
         Some(SparseTensorType(_) | OpaqueType(_)) | null => {
-            return Result::Err(`${name}: a value that is not a tensor, a sequence or an optional`);
+            return Result::Err(`${name}: a value that is not a tensor, a sequence, an optional or a map`);
         },
     };
     let elem_type = tensor.elem_type.unwrap_or(0);

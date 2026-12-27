@@ -69,6 +69,7 @@ use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { holder_op } from "./holder_ops.wado";
+use { map_op } from "./map_ops.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { text_ops } from "./text_ops.wado";
 use { Geometry, pool_kernel, window_over } from "./window.wado";
@@ -141,6 +142,9 @@ internal fn decomposed(
     }
     if let Some([op, operands]) = holder_op(node, scope)? {
         return Result::Ok([written(op, operands)]);
+    }
+    if let Some(op) = map_op(node, scope)? {
+        return Result::Ok([written(CoreOp::Host(HostOp::Maps(op)), node.inputs)]);
     }
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
@@ -1011,6 +1015,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
         _::StringNormalizer | _::StringSplit | _::RegexFullMatch | _::AiOnnxMlCategoryMapper | _::ComMicrosoftTokenizer => Option::Some(
             1,
         ),
+        _::AiOnnxMlZipMap | _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap => Option::Some(1),
         _::Range | _::Where | _::ScatterND => Option::Some(3),
         _ => null,
     };

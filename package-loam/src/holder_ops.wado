@@ -9,10 +9,10 @@ use { Attr, Elements, Form, Known, Located, Node, ValueInfo, dims_of } from "./g
 use { Checked, InferError, attribute_error, refusal } from "./infer.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 
-/// Whether `node` is an operator that reads a sequence or an optional, as every
-/// other reads tensors alone.
+/// Whether `node` is an operator that reads a sequence, an optional or a map, as
+/// every other reads tensors alone.
 internal fn reads_holders(node: &Node) -> bool {
-    return node.op matches { _::SequenceAt | _::SequenceInsert | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::Optional | _::OptionalHasElement | _::OptionalGetElement | _::Identity };
+    return node.op matches { _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap | _::SequenceAt | _::SequenceInsert | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::Optional | _::OptionalHasElement | _::OptionalGetElement | _::Identity };
 }
 
 /// What `node` becomes, an operation and its operands, or `None` where it is no
@@ -125,10 +125,17 @@ fn optional(node: &Node, scope: &Checked) -> Result<HolderOp, InferError> {
 }
 
 /// `vi`, which holds tensors, as the build knows it. The tensors may differ
-/// along an axis `vi` declares no number for, a symbol among them.
+/// along an axis `vi` declares no number for, a symbol among them. A map holds
+/// single elements, which a type may leave without a rank.
 internal fn declared_holder(vi: &ValueInfo) -> Result<Holder, String> {
     if !is_held(&vi.dtype) {
         return Result::Err(`${vi.name} holds tensors of ${vi.dtype}, an element type that is not supported`);
+    }
+    if vi.form.holds_maps() {
+        if !dims_of(&vi.rank).unwrap_or([]).is_empty() {
+            return Result::Err(`${vi.name} maps to tensors, and only a map to single elements is supported`);
+        }
+        return Result::Ok(Holder { form: vi.form, dtype: vi.dtype, extents: Option::Some([]) });
     }
     let extents = dims_of(&vi.rank).map(
         &|dims| dims
@@ -142,7 +149,7 @@ internal fn declared_holder(vi: &ValueInfo) -> Result<Holder, String> {
     return Result::Ok(Holder { form: vi.form, dtype: vi.dtype, extents });
 }
 
-/// What an operation on holders gives.
+/// What an operation on holders or maps gives.
 internal variant Given {
     /// A tensor: its extents, of any length along an axis the host counts, and
     /// ONNX's name for its element.
@@ -228,12 +235,12 @@ internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked)
 }
 
 /// Operand `index` of `operation`, which its operator showed to be a holder.
-fn held_at<N>(operation: &CoreNode<N>, index: i32, scope: &Checked) -> Holder {
+internal fn held_at<N>(operation: &CoreNode<N>, index: i32, scope: &Checked) -> Holder {
     return scope.holders[operation.operands[index]];
 }
 
 /// Operand `index` of `operation`, a tensor, as a sequence of it alone.
-fn tensor_as_held<N>(operation: &CoreNode<N>, index: i32, scope: &Checked) -> Result<Holder, InferError> {
+internal fn tensor_as_held<N>(operation: &CoreNode<N>, index: i32, scope: &Checked) -> Result<Holder, InferError> {
     let x = operation.operands[index];
     if let Some(h) = scope.holders.get(x) {
         return Result::Err(refusal(

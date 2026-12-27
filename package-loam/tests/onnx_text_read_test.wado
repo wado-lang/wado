@@ -6,6 +6,7 @@ use {
     Dim,
     Elements,
     Form,
+    MapKey,
     Graph,
     Known,
     Node,
@@ -734,14 +735,20 @@ test "a sequence or an optional is read as its form and the tensors it holds" {
     assert of("seq(float[2])") == Form::Sequence;
     assert of("optional(float[2])") == Form::Optional;
     assert of("optional(seq(float[2]))") == Form::OptionalSequence;
+    assert of("map(int64, float[2])") == Form::Map(MapKey::Int64);
+    assert of("seq(map(string, float[2]))") == Form::Maps(MapKey::Text);
 }
 
-test "a type that is no tensor, sequence or optional names itself" {
+test "a type Loam does not read names itself" {
     let of = |type: String| declared(type).unwrap_err();
-    let map = of("map(int64, float[2])");
-    assert map == "X: type map is not read, only a tensor, a sequence or an optional", map;
+    let sparse = of("sparse_tensor(float[2])");
+    assert sparse == "X: type sparse_tensor is not read, only a tensor, a sequence, an optional or a map", sparse;
     let nested = of("seq(seq(float[2]))");
-    assert nested == "X: seq of seq(tensor) is not read, only of a tensor or a sequence of them", nested;
+    assert nested == "X: seq of seq(tensor) is not read", nested;
+    let keyed = of("map(int32, float)");
+    assert keyed == "X: a map of int32 keys is not read, only of int64 or string", keyed;
+    let mapped = of("map(int64, seq(float))");
+    assert mapped == "X: map of seq(tensor) is not read", mapped;
 }
 
 test "a sequence is no initializer, and is given no elements" {

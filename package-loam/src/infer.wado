@@ -54,6 +54,7 @@ use {
 use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
 use { Named, TEXT_DTYPE, index_checked, is_held, kind_of_dtype } from "./element.wado";
 use { declared_holder, given_by, reads_holders } from "./holder_ops.wado";
+use { given_of_maps } from "./map_ops.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
@@ -953,6 +954,15 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
         Host(op) => {
             materialize_read(operation, &OpFacts {}, scope)?;
             let output = operation.results[0];
+            let given = match op {
+                Holders(on) => Option::Some(given_by(operation, on, scope)?),
+                Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
+                Kept(_) | Texts(_) => null,
+            };
+            if let Some(Holder(h)) = given {
+                scope.holders[output] = h;
+                return Result::Ok(());
+            }
             let [mut shape, dtype] = match op {
                 Kept(_) => {
                     no_texts(&site, &operation.operands, scope)?;
@@ -962,21 +972,18 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                     text_result(operation, text, scope)?,
                     Option::Some(text.gives().dtype()),
                 ],
-                Holders(on) => match given_by(operation, on, scope)? {
-                    Holder(h) => {
-                        scope.holders[output] = h;
-                        return Result::Ok(());
-                    },
-                    Tensor([extents, dtype]) => {
-                        let mut axes: List<Axis> = [];
-                        for let [i, e] of extents.into_iter().enumerate() {
-                            axes.push(new_axis(&output, i, e, &mut scope.axes));
-                        }
-                        [
-                            Shape { axes },
-                            Option::Some(dtype),
-                        ];
-                    },
+                Holders(_) | Maps(_) => {
+                    let Some(Tensor([extents, dtype])) = given else {
+                        unreachable();
+                    };
+                    let mut axes: List<Axis> = [];
+                    for let [i, e] of extents.into_iter().enumerate() {
+                        axes.push(new_axis(&output, i, e, &mut scope.axes));
+                    }
+                    [
+                        Shape { axes },
+                        Option::Some(dtype),
+                    ];
                 },
             };
             for let axis of op.counted_axes() {

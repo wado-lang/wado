@@ -1,0 +1,137 @@
+//! How each ONNX operator on maps becomes an operation the host computes, and
+//! what each of those gives.
+
+use { CoreNode, Holder, MapKeys, MapOp, MapValues, TextElement } from "./core.wado";
+use { attr_read, extents_in } from "./decompose.wado";
+use { Named, TEXT_DTYPE } from "./element.wado";
+use { Extent } from "./extent.wado";
+use { Form, MapKey, Node } from "./graph.wado";
+use { Given, held_at, tensor_as_held } from "./holder_ops.wado";
+use { Checked, InferError, attribute_error, refusal } from "./infer.wado";
+use { ElementKind } from "./runtime/tensor.wado";
+
+/// What `node` becomes, or `None` where it is no operator on maps.
+internal fn map_op(node: &Node, scope: &Checked) -> Result<Option<MapOp>, InferError> {
+    let op = match node.op {
+        _::AiOnnxMlZipMap => MapOp::Zipped(listed_keys(node, ["classlabels_int64s", "classlabels_strings"])?),
+        _::AiOnnxMlDictVectorizer => {
+            let keys = listed_keys(node, ["int64_vocabulary", "string_vocabulary"])?;
+            let own = mapped_by(node, scope)?;
+            // "The key type of the input map must correspond to the element type
+            // of the defined vocabulary attribute."
+            if own != keys.kind() {
+                return Result::Err(refusal(
+                    node,
+                    `${node.inputs[0]} has ${own.dtype()} keys, and the vocabulary is of ${keys.kind().dtype()}`,
+                ));
+            }
+            MapOp::Vectorized(keys);
+        },
+        _::AiOnnxMlCastMap => MapOp::Values(values(node, scope)?),
+        _ => {
+            return Result::Ok(null);
+        },
+    };
+    return Result::Ok(Option::Some(op));
+}
+
+/// The keys one of the attributes `names`, of numbers and of strings, lists.
+/// "Must provide keys in either classlabels_strings or classlabels_int64s (but
+/// not both)."
+fn listed_keys(node: &Node, names: [String, String]) -> Result<MapKeys, InferError> {
+    let [numbers, texts] = names;
+    return match [node.attr(numbers) matches { Some(_) }, node.attr(texts) matches { Some(_) }] {
+        [true, false] => attr_read(node, node.ints_attr(numbers)).map(&|v| MapKeys::Numbers(v)),
+        [false, true] => attr_read(node, node.strings_attr(texts)).map(&|v| MapKeys::Texts(v)),
+        [both, _] => Result::Err(refusal(
+            node,
+            `is given ${if both { "both" } else { "neither" }} ${numbers} ${if both { "and" } else { "nor" }} ${texts}`,
+        )),
+    };
+}
+
+/// What the keys of `node`'s operand are, refused where it is no map.
+fn mapped_by(node: &Node, scope: &Checked) -> Result<MapKey, InferError> {
+    let x = node.inputs[0];
+    if let Some({ form: Map(key), .. }) = scope.holders.get(x) {
+        return Result::Ok(key);
+    }
+    return Result::Err(refusal(node, `${x} is no map`));
+}
+
+fn values(node: &Node, scope: &Checked) -> Result<MapValues, InferError> {
+    let key = mapped_by(node, scope)?;
+    let dtype = scope.holders[node.inputs[0]].dtype;
+    if key != MapKey::Int64 || !(dtype == TEXT_DTYPE || dtype == ElementKind::F32.dtype()) {
+        return Result::Err(refusal(
+            node,
+            `reads a map from int64 to float or string, and ${node.inputs[0]} is one from ${key.dtype()} to ${dtype}`,
+        ));
+    }
+    let to = match attr_read(node, node.string_attr("cast_to"))? {
+        "TO_FLOAT" => TextElement::Of(ElementKind::F32),
+        "TO_INT64" => TextElement::Of(ElementKind::I64),
+        "TO_STRING" => TextElement::Text,
+        other => {
+            return Result::Err(attribute_error(node, "cast_to", `is ${other}, and not TO_FLOAT, TO_STRING or TO_INT64`));
+        },
+    };
+    let most = attr_read(node, node.int_attr("max_map"))?;
+    let length = match attr_read(node, node.string_attr("map_form"))? {
+        "DENSE" => null,
+        "SPARSE" => {
+            if !(0 < most <= i32::MAX as i64) {
+                return Result::Err(attribute_error(node, "max_map", `is ${most}, which is no length`));
+            }
+            Option::Some(most as i32);
+        },
+        other => {
+            return Result::Err(attribute_error(node, "map_form", `is ${other}, and not DENSE or SPARSE`));
+        },
+    };
+    return Result::Ok(MapValues { to, length });
+}
+
+/// What `op`, `operation`'s, gives over the operands `scope` holds.
+internal fn given_of_maps<N>(operation: &CoreNode<N>, op: &MapOp, scope: &Checked) -> Result<Given, InferError> {
+    let row = |n: i32| [
+        Extent::Static(1),
+        Extent::Static(n),
+    ] as List<Extent>;
+    return Result::Ok(match op {
+        Zipped(keys) => {
+            let x = operation.operands[0];
+            let dtype = tensor_as_held(operation, 0, scope)?.dtype;
+            if dtype != ElementKind::F32.dtype() {
+                return Result::Err(refusal(&operation.origin, `${x} is ${dtype}, and the operator reads float`));
+            }
+            let extents = extents_in(scope, &x);
+            if !(1 <= extents.len() <= 2) {
+                return Result::Err(refusal(&operation.origin, `${x} has rank ${extents.len()}, and is read as rows`));
+            }
+            // "There must be as many columns as keys."
+            if extents[extents.len() - 1] matches { Static(n) && n != keys.len() } {
+                return Result::Err(refusal(
+                    &operation.origin,
+                    `${x} has ${extents[extents.len() - 1]} columns for ${keys.len()} keys`,
+                ));
+            }
+            Given::Holder(Holder {
+                form: Form::Maps(keys.kind()),
+                dtype,
+                extents: Option::Some([]),
+            });
+        },
+        // "It's shape will be [1,C], where C is the length of the input
+        // dictionary", which is the vocabulary's: "the output array will be
+        // equal in length to the index mapping vector parameter".
+        Vectorized(keys) => Given::Tensor([
+            row(keys.len()),
+            held_at(operation, 0, scope).dtype,
+        ]),
+        Values(v) => Given::Tensor([
+            row(v.length.unwrap_or(1)),
+            v.to.dtype(),
+        ]),
+    });
+}

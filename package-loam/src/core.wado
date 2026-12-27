@@ -2,7 +2,7 @@
 //! after it reads. See The Core IR in `docs/design.md`.
 
 use { Named, TEXT_DTYPE } from "./element.wado";
-use { Applied, Form, Graph, Known, Located, Origin } from "./graph.wado";
+use { Applied, Form, Graph, Known, Located, MapKey, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -50,6 +50,7 @@ pub variant HostOp {
     Kept(i32),
     Texts(TextOp),
     Holders(HolderOp),
+    Maps(MapOp),
 }
 
 impl HostOp {
@@ -63,6 +64,9 @@ impl HostOp {
                 null => [],
             },
             Holders(op) => op.counted_axes(),
+            // One row, of the values a dense map holds.
+            Maps(Values({ length: null, .. })) => [1],
+            Maps(_) => [],
         };
     }
 }
@@ -120,13 +124,52 @@ impl HolderOp {
     }
 }
 
+/// An operation on maps from keys to single elements.
+pub variant MapOp {
+    /// A map for each row of the operand, from the keys to its columns.
+    Zipped(MapKeys),
+    /// What the operand maps each of the keys to.
+    Vectorized(MapKeys),
+    /// The operand's values by their keys.
+    Values(MapValues),
+}
+
+/// The keys an attribute lists.
+pub variant MapKeys {
+    Numbers(List<i64>),
+    Texts(List<String>),
+}
+
+impl MapKeys {
+    pub fn kind(&self) -> MapKey {
+        return if self matches { Numbers(_) } { MapKey::Int64 } else { MapKey::Text };
+    }
+
+    pub fn len(&self) -> i32 {
+        return match self {
+            Numbers(v) => v.len(),
+            Texts(v) => v.len(),
+        };
+    }
+}
+
+/// `CastMap`'s attributes.
+pub struct MapValues {
+    /// What each value is cast to.
+    pub to: TextElement,
+    /// How long the result is where a key is a place in it, or `None` where the
+    /// values lie side by side in the order of their keys.
+    pub length: Option<i32>,
+}
+
 /// What holds tensors, as the build knows it.
 pub struct Holder {
     pub form: Form,
     /// ONNX's name for the element of the tensors.
     pub dtype: String,
     /// The extents the tensors share, `None` along an axis where they may
-    /// differ. `None` at all where the build knows of no tensor in it.
+    /// differ. `None` at all where the build knows of no tensor in it, and no
+    /// axes where maps hold single elements.
     pub extents: Option<List<Option<Extent>>> = null,
 }
 
@@ -705,7 +748,18 @@ impl Display for HostOp {
             Kept(_) => f.write_str("Kept"),
             Texts(op) => op.fmt(f),
             Holders(op) => op.fmt(f),
+            Maps(op) => op.fmt(f),
         }
+    }
+}
+
+impl Display for MapOp {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            Zipped(_) => "Zipped",
+            Vectorized(_) => "Vectorized",
+            Values(_) => "Values",
+        });
     }
 }
 

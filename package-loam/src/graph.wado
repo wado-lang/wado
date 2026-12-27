@@ -72,30 +72,57 @@ pub fn static_extents(rank: &Rank) -> Option<List<i32>> {
 }
 
 /// What a value of a graph is: a tensor, or what holds tensors.
-pub enum Form {
+pub variant Form {
     Tensor,
     Sequence,
     Optional,
     OptionalSequence,
+    /// A map from keys to single elements.
+    Map(MapKey),
+    /// A sequence of maps.
+    Maps(MapKey),
+}
+
+/// What the keys of a map are.
+pub enum MapKey {
+    Int64,
+    Text,
+}
+
+impl MapKey {
+    /// ONNX's name for the keys' type.
+    pub fn dtype(&self) -> String {
+        return if self matches { _::Int64 } { "int64" } else { "string" };
+    }
 }
 
 impl Form {
     /// The form of what ONNX's type `holder` makes of a value of this one, or
-    /// why Loam reads none.
-    pub fn held_in(&self, holder: &String) -> Result<Form, String> {
+    /// why Loam reads none. A map has keys of the type `key`.
+    pub fn held_in(&self, holder: &String, key: String = "") -> Result<Form, String> {
+        let of = self.typed("tensor");
         return match [*holder, *self] {
             ["seq", _::Tensor] => Result::Ok(Form::Sequence),
+            ["seq", Map(k)] => Result::Ok(Form::Maps(k)),
             ["optional", _::Tensor] => Result::Ok(Form::Optional),
             ["optional", _::Sequence] => Result::Ok(Form::OptionalSequence),
-            ["seq" | "optional", _] => Result::Err(
-                `${*holder} of ${self.typed("tensor")} is not read, only of a tensor or a sequence of them`,
-            ),
-            _ => Result::Err(`type ${*holder} is not read, only a tensor, a sequence or an optional`),
+            ["map", _::Tensor] => match key {
+                "int64" => Result::Ok(Form::Map(MapKey::Int64)),
+                "string" => Result::Ok(Form::Map(MapKey::Text)),
+                _ => Result::Err(`a map of ${key} keys is not read, only of int64 or string`),
+            },
+            ["seq" | "optional" | "map", _] => Result::Err(`${*holder} of ${of} is not read`),
+            _ => Result::Err(`type ${*holder} is not read, only a tensor, a sequence, an optional or a map`),
         };
     }
 
     pub fn is_optional(&self) -> bool {
         return self matches { _::Optional | _::OptionalSequence };
+    }
+
+    /// Whether what it holds is maps, whose values are single elements.
+    pub fn holds_maps(&self) -> bool {
+        return self matches { Map(_) | Maps(_) };
     }
 
     /// The type of this form that holds `held`, as ONNX writes it.
@@ -105,6 +132,8 @@ impl Form {
             _::Sequence => `seq(${held})`,
             _::Optional => `optional(${held})`,
             _::OptionalSequence => `optional(seq(${held}))`,
+            Map(key) => `map(${key.dtype()}, ${held})`,
+            Maps(key) => `seq(map(${key.dtype()}, ${held}))`,
         };
     }
 }
