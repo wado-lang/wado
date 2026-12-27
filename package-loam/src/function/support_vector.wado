@@ -122,6 +122,11 @@ internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 /// a score of its own. With it, each two classes have a machine of their own,
 /// which votes for the first of the two where its score is above 0, and the
 /// class with the most votes is on top.
+///
+/// The raw scores are then the machines', where the documentation gives "one per
+/// class per example". onnxruntime outputs a column for each machine past two
+/// classes, so six for four of them. For two it puts the only score under the
+/// second class, although a score above 0 puts the first on top.
 internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -151,7 +156,7 @@ internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let machines = Machines::of(decomposed, &counts, labels.len(), &weights)?;
     let rho = offsets(decomposed, machines.pairs.len())?;
     let of_vectors = kernel(decomposed, body, vectors, machines.vectors)?;
-    let products = body.binary(_::MatMul, &of_vectors, &machines.weighed(body, &counts, &weights));
+    let products = machines.weighed(body, &of_vectors, &counts, &weights);
     let margins = body.binary(_::Add, &products, &body.floats(rho));
     let best = highest(body, &machines.votes(body, &margins));
     let scores = if !slopes.is_empty() {
@@ -174,6 +179,12 @@ internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody)
     };
     classified(decomposed, body, labels, &best, scores);
     return Result::Ok(());
+}
+
+/// Where an element of the matrices `x` holds, one for each example, is on the
+/// diagonal.
+fn on_diagonal(body: &mut FunctionBody, x: &String) -> String {
+    return body.binary(_::Equal, &body.diagonals(x, 3), &body.whole(0));
 }
 
 /// The machines of a classifier, one for each two of its classes.
@@ -211,34 +222,39 @@ impl Machines {
         return Result::Ok(Machines { classes, vectors, pairs });
     }
 
-    /// The coefficient of each vector in each machine, `[vectors, machines]`. A
-    /// vector has one for each class but its own, in the order of the classes,
-    /// and none in a machine of two others.
-    fn weighed(&self, body: &mut FunctionBody, counts: &List<i64>, weights: &List<f32>) -> String {
-        let mut table: List<f32> = [];
-        let mut vector = 0;
-        for let own of 0..<self.classes {
-            for let _ of 0..<counts[own] {
-                for let [i, j] of self.pairs {
-                    table.push(
-                        if own == i {
-                            weights[(j - 1) * self.vectors + vector];
-                        } else if own == j {
-                            weights[i * self.vectors + vector];
-                        } else {
-                            0.0;
-                        },
-                    );
+    /// What the support vectors come to in each machine, `[examples, machines]`,
+    /// from the kernel `of_vectors`. A vector has a coefficient for each class
+    /// but its own, in the order of the classes, and none in a machine of two
+    /// others.
+    fn weighed(&self, body: &mut FunctionBody, of_vectors: &String, counts: &List<i64>, weights: &List<f32>) -> String {
+        let others = self.classes - 1;
+        let mut parts: List<String> = [];
+        let mut start = 0;
+        for let count of counts {
+            let end = start + *count as i32;
+            let mut own: List<f32> = [];
+            for let vector of start..<end {
+                for let other of 0..<others {
+                    own.push(weights[other * self.vectors + vector]);
                 }
-                vector += 1;
             }
+            let table = body.shaped(&body.floats(own), [body.ints([*count, others as i64])]);
+            parts.push(body.binary(_::MatMul, &body.sliced(of_vectors, 1, start as i64, end as i64), &table));
+            start = end;
         }
-        return self.by_machine(body, table, self.vectors);
-    }
-
-    /// `table`, `count` rows of a number for each machine, as a tensor.
-    fn by_machine(&self, body: &mut FunctionBody, table: List<f32>, count: i32) -> String {
-        return body.shaped(&body.floats(table), [body.ints([count as i64, self.pairs.len() as i64])]);
+        let sums = body.node(_::Concat, parts, [int_holder("axis", 1)]);
+        let mut firsts: List<i64> = [];
+        let mut seconds: List<i64> = [];
+        for let [i, j] of self.pairs {
+            firsts.push((i * others + j - 1) as i64);
+            seconds.push((j * others + i) as i64);
+        }
+        let of = |inner: &mut FunctionBody, columns: List<i64>| inner.node(
+            _::Gather,
+            [sums, inner.ints(columns)],
+            [int_holder("axis", 1)],
+        );
+        return body.binary(_::Add, &of(body, firsts), &of(body, seconds));
     }
 
     /// How many machines vote for each class, `[examples, classes]`.
@@ -246,24 +262,27 @@ impl Machines {
         let is_first = body.binary(_::Greater, margins, &body.constant(0.0));
         let firsts = body.cast(is_first);
         let seconds = body.binary(_::Sub, &body.constant(1.0), &firsts);
-        let both = body.node(_::Concat, [firsts, seconds], [int_holder("axis", 1)]);
-        let mut table: List<f32> = [];
-        for let class of 0..<self.classes {
-            for let [i, _] of self.pairs {
-                table.push(if class == i { 1.0 } else { 0.0 });
-            }
-            for let [_, j] of self.pairs {
-                table.push(if class == j { 1.0 } else { 0.0 });
-            }
-        }
-        return self.gathered(body, &both, table, self.classes);
+        return body.reduced_away(_::ReduceSum, &self.against(body, [firsts, seconds]), [-1]);
     }
 
-    /// The sums of `both`, two numbers for each machine, that each of the
-    /// `count` rows of `table` weighs.
-    fn gathered(&self, body: &mut FunctionBody, both: &String, table: List<f32>, count: i32) -> String {
-        let weights = body.shaped(&body.floats(table), [body.ints([count as i64, 2 * self.pairs.len() as i64])]);
-        return body.binary(_::MatMul, both, &body.permuted(&weights, [1, 0]));
+    /// What each class has against each other, `[examples, classes, classes]`,
+    /// and 0 against itself: `both` are what the first and the second class of
+    /// each machine have against the other.
+    fn against(&self, body: &mut FunctionBody, both: List<String>) -> String {
+        let mut places = List::<i64>::filled(self.classes * self.classes, 0);
+        for let [at, [i, j]] of self.pairs.into_iter().enumerate() {
+            places[i * self.classes + j] = at as i64;
+            places[j * self.classes + i] = (self.pairs.len() + at) as i64;
+        }
+        let size = self.classes as i64;
+        let square = body.shaped(&body.ints(places), [body.ints([size, size])]);
+        let all = body.node(_::Concat, both, [int_holder("axis", 1)]);
+        let entries = body.node(_::Gather, [all, square], [int_holder("axis", 1)]);
+        return body.node(_::Where, [
+            on_diagonal(body, &entries),
+            body.constant(0.0),
+            entries,
+        ], []);
     }
 
     /// The probability of each class, `[examples, classes]`, from the `odds` of
@@ -279,41 +298,16 @@ impl Machines {
     fn probabilities(&self, body: &mut FunctionBody, odds: &String) -> String {
         let firsts = body.unary(_::Sigmoid, &body.unary(_::Neg, odds));
         let seconds = body.unary(_::Sigmoid, odds);
-        let both = body.node(_::Concat, [firsts, seconds], [int_holder("axis", 1)]);
         if self.classes == 2 {
-            return both;
+            return body.node(_::Concat, [firsts, seconds], [int_holder("axis", 1)]);
         }
-        // Row `i` and column `j` of `beside` hold `r_ji`, and of `own` `r_ij`.
-        let of = |inner: &mut FunctionBody, is_own: bool| {
-            let mut table: List<f32> = [];
-            for let row of 0..<self.classes {
-                for let column of 0..<self.classes {
-                    let wanted = if is_own { [row, column] } else { [column, row] };
-                    for let pair of self.pairs {
-                        table.push(if pair == wanted { 1.0 } else { 0.0 });
-                    }
-                    for let [i, j] of self.pairs {
-                        table.push(if [j, i] == wanted { 1.0 } else { 0.0 });
-                    }
-                }
-            }
-            let size = self.classes as i64;
-            let flat = self.gathered(inner, &both, table, self.classes * self.classes);
-            return inner.shaped(&flat, [
-                inner.extents(&flat, 0, Option::Some(1)),
-                inner.ints([size, size]),
-            ]);
-        };
-        let own = of(body, true);
-        let beside = of(body, false);
-        let squares = body.node(_::ReduceSum, [
-            body.binary(_::Mul, &beside, &beside),
-            body.ints([-1]),
-        ], []);
-        let on_diagonal = body.binary(_::Equal, &body.diagonals(&own, 3), &body.whole(0));
+        // Row `i` and column `j` of `own` hold `r_ij`, and of `beside` `r_ji`.
+        let own = self.against(body, [firsts, seconds]);
+        let beside = body.permuted(&own, [0, 2, 1]);
+        let squares = body.binary(_::ReduceSum, &body.binary(_::Mul, &beside, &beside), &body.ints([-1]));
         let one = body.constant(1.0);
         let system = body.node(_::Where, [
-            on_diagonal,
+            on_diagonal(body, &own),
             body.binary(_::Add, &squares, &one),
             body.binary(_::Sub, &one, &body.binary(_::Mul, &beside, &own)),
         ], []);

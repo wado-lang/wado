@@ -55,6 +55,15 @@ struct Comparison {
     missing: Place,
 }
 
+/// Where a feature leads, by whether it is one of `members`, which ascend.
+struct Set {
+    feature: i64,
+    members: List<f32>,
+    found: Place,
+    otherwise: Place,
+    missing: Place,
+}
+
 /// Trees whose places index `comparisons` and the `leaves` leaves.
 struct Forest {
     comparisons: List<Comparison>,
@@ -90,45 +99,59 @@ impl Forest {
                 Below(limit) => forest.comparisons[i] = ordered(limit, true, b.yes, b.no),
                 Above(limit) => forest.comparisons[i] = ordered(limit, false, b.no, b.yes),
                 AtLeast(limit) => forest.comparisons[i] = ordered(limit, true, b.no, b.yes),
-                Among(members) => forest.compare_members(i, b.feature, &members, [b.yes, b.no], missing),
-                Outside(members) => forest.compare_members(i, b.feature, &members, [b.no, b.yes], missing),
+                Among(members) => {
+                    let set = Set {
+                        feature: b.feature,
+                        members: members.sorted(),
+                        found: b.yes,
+                        otherwise: b.no,
+                        missing,
+                    };
+                    forest.search(i, &set, 0, members.len());
+                },
+                Outside(members) => {
+                    let set = Set {
+                        feature: b.feature,
+                        members: members.sorted(),
+                        found: b.no,
+                        otherwise: b.yes,
+                        missing,
+                    };
+                    forest.search(i, &set, 0, members.len());
+                },
             }
         }
         return forest;
     }
 
-    /// Writes from comparison `first` on the ones that lead a value among
-    /// `members` to `ends.0` and any other to `ends.1`. A member is equal to a
-    /// value at most it and not below it.
-    fn compare_members(&mut self, first: i32, feature: i64, members: &List<f32>, ends: [Place, Place], missing: Place) {
-        let [found, otherwise] = ends;
-        self.comparisons[first] = Comparison {
-            ..self.comparisons[first],
-            feature,
-            yes: otherwise,
-            no: otherwise,
-            missing,
+    /// Writes at comparison `at`, and past the last, the ones that search
+    /// members `start` to `end` of `set`. They halve the members down to one,
+    /// which is equal to a value at most it and not below it.
+    fn search(&mut self, at: i32, set: &Set, start: i32, end: i32) {
+        let compared = |limit: f32, is_strict: bool, yes: Place, no: Place| Comparison {
+            feature: set.feature,
+            limit,
+            is_strict,
+            yes,
+            no,
+            missing: set.missing,
         };
-        let mut at = first;
-        for let [k, member] of members.into_iter().enumerate() {
-            let below = self.comparisons.len();
-            let mut next = otherwise;
-            self.comparisons.push(self.comparisons[at]);
-            if k + 1 < members.len() {
-                next = Place::Branch(below + 1);
-                self.comparisons.push(self.comparisons[at]);
-            }
-            let reached = Comparison {
-                feature,
-                limit: *member,
-                is_strict: false,
-                yes: Place::Branch(below),
-                no: next,
-                missing,
-            };
-            self.comparisons[at] = reached;
-            self.comparisons[below] = Comparison { ..reached, is_strict: true, yes: next, no: found };
-            at = below + 1;
+        let next = self.comparisons.len();
+        if start == end {
+            self.comparisons[at] = compared(0.0, false, set.otherwise, set.otherwise);
+        } else if start + 1 == end {
+            let member = set.members[start];
+            self.comparisons[at] = compared(member, false, Place::Branch(next), set.otherwise);
+            self.comparisons.push(compared(member, true, set.otherwise, set.found));
+        } else {
+            let middle = (start + end) / 2;
+            let halves = compared(set.members[middle - 1], false, Place::Branch(next), Place::Branch(next + 1));
+            self.comparisons[at] = halves;
+            // Each half then writes its own over the copy that holds its place.
+            self.comparisons.push(halves);
+            self.comparisons.push(halves);
+            self.search(next, set, start, middle);
+            self.search(next + 1, set, middle, end);
         }
     }
 
@@ -310,14 +333,67 @@ impl Votes {
             _::Min => [f32::MAX, _::ReduceMin],
             _::Max => [f32::MIN, _::ReduceMax],
         };
+        if let Some(vote) = self.given.into_iter().find(&|vote| !(0 <= vote.target < self.targets)) {
+            return Result::Err(`${decomposed.node.site()}: a leaf votes for target ${vote.target} of ${self.targets}`);
+        }
+        let votes = if self.targets > 1 && self.vote_once() {
+            self.lone(body, at, none);
+        } else {
+            self.tabled(body, at, aggregate, none);
+        };
+        let y = body.reduced_away(reducer, &votes, [1]);
+        return Result::Ok(match aggregate {
+            _::Sum => y,
+            _::Average => body.binary(_::Div, &y, &body.constant(self.trees as f32)),
+            _::Min | _::Max => {
+                let is_none = body.binary(_::Equal, &y, &body.constant(none));
+                body.node(_::Where, [is_none, body.constant(0.0), y], []);
+            },
+        });
+    }
+
+    /// Whether no leaf has more than one vote.
+    fn vote_once(&self) -> bool {
+        let mut seen = List::<bool>::filled(self.leaves, false);
+        for let vote of &self.given {
+            if seen[vote.leaf] {
+                return false;
+            }
+            seen[vote.leaf] = true;
+        }
+        return true;
+    }
+
+    /// The votes of the leaves `at`, `[examples, trees, targets]`, `none` where
+    /// one has no vote, from the one target and weight of each leaf. A table of
+    /// the leaves by the targets would hold a target's share of votes: one in a
+    /// hundred for an ensemble that grows a tree for each of a hundred classes.
+    fn lone(&self, body: &mut FunctionBody, at: &String, none: f32) -> String {
+        let mut targets = List::<i64>::filled(self.leaves, -1);
+        let mut weights = List::<f32>::filled(self.leaves, 0.0);
+        for let vote of &self.given {
+            targets[vote.leaf] = vote.target;
+            weights[vote.leaf] = vote.weight;
+        }
+        let of_leaf = |inner: &mut FunctionBody, table: String| inner.binary(
+            _::Unsqueeze,
+            &inner.binary(_::Gather, &table, at),
+            &inner.ints([-1]),
+        );
+        let each = body.ints((0..<self.targets).into_iter().collect());
+        let is_for = body.binary(_::Equal, &of_leaf(body, body.ints(targets)), &each);
+        return body.node(_::Where, [
+            is_for,
+            of_leaf(body, body.floats(weights)),
+            body.constant(none),
+        ], []);
+    }
+
+    /// As `lone`, from a table of the leaves by the targets.
+    fn tabled(&self, body: &mut FunctionBody, at: &String, aggregate: Aggregate, none: f32) -> String {
         let targets = self.targets as i32;
         let mut table = List::<f32>::filled(self.leaves * targets, none);
         for let vote of &self.given {
-            if !(0 <= vote.target < self.targets) {
-                return Result::Err(
-                    `${decomposed.node.site()}: a leaf votes for target ${vote.target} of ${self.targets}`,
-                );
-            }
             let place = vote.leaf * targets + vote.target as i32;
             table[place] = match aggregate {
                 _::Average | _::Sum => table[place] + vote.weight,
@@ -325,19 +401,8 @@ impl Votes {
                 _::Max => f32::max(table[place], vote.weight),
             };
         }
-        let lacks_votes = table.contains(&none);
         let weights = body.shaped(&body.floats(table), [body.ints([self.leaves as i64, self.targets])]);
-        let y = body.reduced_away(reducer, &body.binary(_::Gather, &weights, at), [1]);
-        return Result::Ok(match aggregate {
-            _::Sum => y,
-            _::Average => body.binary(_::Div, &y, &body.constant(self.trees as f32)),
-            _::Min | _::Max => if lacks_votes {
-                let is_none = body.binary(_::Equal, &y, &body.constant(none));
-                body.node(_::Where, [is_none, body.constant(0.0), y], []);
-            } else {
-                y;
-            },
-        });
+        return body.binary(_::Gather, &weights, at);
     }
 }
 

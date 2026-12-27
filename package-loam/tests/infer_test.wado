@@ -4102,6 +4102,73 @@ test "SVMClassifier refuses what its attributes disagree on" {
     assert probit == "PROBIT of one score for two labels is not documented", probit;
 }
 
+/// How many numbers `op` of `ai.onnx.ml` 5, of a matrix of one feature, writes
+/// into the graph under `attrs`, and how many operations.
+fn written_by(op: String, outputs: String, attrs: String) -> [i32, i32] {
+    let { graph, checked, .. } = infer(
+        read(
+            `<ir_version: 8, opset_import: ["" : 17, "ai.onnx.ml" : 5]> g (float[2, 1] A) => (float[?, ?] Y) {
+                ${outputs} = ai.onnx.ml.${op} <${attrs}> (A)
+            }`,
+        ).unwrap(),
+    ).unwrap();
+    let numbers = checked.known.values().map(|known| match &known.elements {
+        Floats(v) => v.len(),
+        Ints(v) => v.len(),
+        _ => 0,
+    }).fold(0, &|sum, len| sum + len);
+    return [numbers, graph.nodes.len()];
+}
+
+/// `count` numbers that `of` gives, as a list of ONNX's text.
+fn listing(count: i32, of: &fn(i32) -> i32) -> String {
+    let mut numbers: List<String> = [];
+    for let i of 0..<count {
+        numbers.push(`${of(i)}`);
+    }
+    return numbers.join(", ");
+}
+
+test "an ensemble writes as many numbers as it lists, not its leaves by its targets" {
+    // Trees of one node, each leaf of which votes for a target of its own.
+    let trees = 64;
+    let same = |value: i32| listing(trees, &|_i| value);
+    let [numbers, _] = written_by("TreeEnsemble", "Y", `
+        n_targets = ${2 * trees}, tree_roots = [${listing(trees, &|i| i)}], nodes_modes = uint8[${trees}] {${same(0)}},
+        nodes_featureids = [${same(0)}], nodes_splits = float[${trees}] {${same(1)}},
+        nodes_truenodeids = [${listing(trees, &|i| 2 * i)}], nodes_trueleafs = [${same(1)}],
+        nodes_falsenodeids = [${listing(trees, &|i| 2 * i + 1)}], nodes_falseleafs = [${same(1)}],
+        leaf_targetids = [${listing(2 * trees, &|i| i)}], leaf_weights = float[${2 * trees}] {${listing(
+        2 * trees,
+        &|i| i,
+    )}}`);
+    assert numbers < 40 * trees, `${numbers}`;
+}
+
+test "a node of a tree searches its members rather than tests one after another" {
+    let members = 100;
+    let [_, operations] = written_by(
+        "TreeEnsemble",
+        "Y",
+        `
+        n_targets = 1, tree_roots = [0], nodes_modes = uint8[1] {6}, nodes_featureids = [0], nodes_splits = float[1] {0.0},
+        nodes_truenodeids = [0], nodes_trueleafs = [1], nodes_falsenodeids = [1], nodes_falseleafs = [1],
+        leaf_targetids = [0, 0], leaf_weights = float[2] {1.0, 2.0},
+        membership_values = float[${members}] {${listing(members, &|i| 3 * i)}}`,
+    );
+    assert operations < 2 * members, `${operations}`;
+}
+
+test "a classifier writes no table of its classes by its machines" {
+    let classes = 12;
+    let pairs = classes * (classes - 1) / 2;
+    let [numbers, _] = written_by("SVMClassifier", "Z, Y", `
+        classlabels_ints = [${listing(classes, &|i| i)}], vectors_per_class = [${listing(classes, &|_i| 1)}],
+        support_vectors = [${listing(classes, &|i| i)}], coefficients = [${listing(2 * pairs, &|i| i)}],
+        rho = [${listing(pairs, &|i| i)}], prob_a = [${listing(pairs, &|i| i)}], prob_b = [${listing(pairs, &|i| i)}]`);
+    assert numbers < 30 * classes * classes, `${numbers}`;
+}
+
 test "the operators of ai.onnx.ml keep a scalar one" {
     let of = |op: String, attrs: String| y_axes(`g (float X) => (float Y) { Y = ai.onnx.ml.${op} <${attrs}> (X) }`);
     assert of("LabelEncoder", "keys_floats = [nan, 0.5], values_floats = [1.0, 2.0]") == Result::Ok("");

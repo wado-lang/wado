@@ -238,8 +238,8 @@ fn classifiers(add: &mut impl FnMut(&str, Spec), x: &T) {
         &[-1.5, -2.0, -1.0, -1.0, -0.5, -1.0],
         &[0.25, 0.0, -0.5, 0.0, 0.0, 0.0],
     );
-    let case = of(x, &four, &[], "Y");
-    add("SVMClassifierFourLabel", case);
+    add("SVMClassifierFourLabel", of(x, &four, &[], "Y"));
+    add("SVMClassifierFourNONE", of(x, &four, &[], "Z"));
     let sure = [&sure[..], &transform("LOGISTIC")].concat();
     let case = of(x, &four, &sure, "Z").exact(voted_exact);
     add("SVMClassifierFourProbabilities", case);

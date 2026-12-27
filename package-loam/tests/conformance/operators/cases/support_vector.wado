@@ -623,6 +623,36 @@ impl OperatorCase for SVMClassifierFourLabelCase {
     }
 }
 
+use SVMClassifierFourNONEGraph from "../SVMClassifierFourNONE.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SVMClassifierFourNONECase {
+}
+
+impl OperatorCase for SVMClassifierFourNONECase {
+    fn oracle() -> String {
+        return #include_str("../SVMClassifierFourNONE.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SVMClassifierFourNONEGraph::Model::new(SVMClassifierFourNONEGraph::Params::embedded(backend));
+        return Computed::floats(SVMClassifierFourNONEGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SVMClassifierFourNONEGraph::Params::embedded(cpu);
+        let output = SVMClassifierFourNONEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use SVMClassifierFourProbabilitiesGraph from "../SVMClassifierFourProbabilities.onnx"
     with {
         type: "onnx",
