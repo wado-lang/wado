@@ -334,7 +334,7 @@ impl Interner {
             !self.pruned.contains(&key),
             "[lower] `{key:?}` was pruned as unreached and then minted here: \
              a phase spelled a callee that no TIR body named when \
-             `prelower_reach` walked, so `Roots::entry` owes it a root"
+             `prelower_reach` walked, so `Roots::before_lower` owes it an entry"
         );
         // A stub is for a callee outside the package. Minting one for a name the
         // package *does* define means the call and the definition disagree on
