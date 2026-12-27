@@ -74,10 +74,10 @@ impl Equation {
         let mut hidden: Option<i32> = null;
         for let [term, rank] of terms.into_iter().zip(ranks.into_iter()) {
             let letters = term.replace("...", "").len();
-            let spare = *rank - letters;
+            let spare = rank - letters;
             let elided = term.contains("...");
             if spare < 0 || spare > 0 && !elided {
-                return Result::Err(`term ${term} does not name the axes of an operand of rank ${*rank}`);
+                return Result::Err(`term ${term} does not name the axes of an operand of rank ${rank}`);
             }
             if elided {
                 if let Some(h) = hidden && h != spare {

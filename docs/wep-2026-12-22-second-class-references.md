@@ -45,7 +45,7 @@ cost of losing the first two jobs:
 | An iterator cannot store a reference     | It stores the collection, as a value                                 |
 | A function cannot return a reference     | It returns a value, or [projects](#a-projection-lends-a-part) a part |
 | Trees and graphs become pools of indices | A tree is a value, and a graph holds [`Shared<T>`](#sharedt)         |
-| An interned string needs its pool        | A `StrSlice` is a value                                              |
+| An interned string needs its pool        | A `StrSlice` keeps the storage it views alive                        |
 | What a closure may capture is unclear    | [What it reads is copied, what it writes is lent](#closures)         |
 
 ## Decision
@@ -246,19 +246,32 @@ An iterator holds the collection it walks, and yields values:
 struct ListIter<T> { xs: List<T>, at: i32 }
 ```
 
-A `Slice<T>` and a `StrSlice` are values too. A write to the collection or the
-string they came from does not show through them. The write copies the storage
-when it must. A slice copies in meaning, so its elements are of a copyable type.
+A `Slice<T>` and a `StrSlice` hold no reference in their type, so they are
+stored and returned as any value is. They share the storage of the collection or
+the string they came from. What a slice reads after a write to that source is
+unspecified, though never outside the storage. The compiler warns of such a read
+where it sees one. An iterator over a sequence shares its storage in the same
+way.
+
+A slice that no write shows through would be better, and the rule leaves room
+for it: a program that keeps to the rule means the same under both. It takes a
+copy somewhere. Made where the slice is made, an analysis has to remove it, and
+where that fails a lexer copies its whole input once a token. Made at the write,
+each write to an element first checks whether a slice is out, which cost a tight
+loop 20% to 69%.
 
 A `for` is a way to write method calls, so its iterable stands where their
 receiver does, and means what a receiver means:
 
 - `for let v of it` over an iterator calls `it.next()` each turn. The receiver of
   `next` is `&mut self`, so the loop advances `it` where it is.
-- `for let v of xs` over a collection calls `xs.into_iter()` once, which takes
-  `self` by value. So it walks a copy, and `for let v of move xs` consumes `xs`.
+- `for let v of xs` over a collection calls `xs.into_iter()` once. The iterator
+  shares the storage of `xs`, so what the loop visits after its body writes to
+  `xs` is unspecified. `for let v of move xs` consumes `xs`.
 - `for let v of &xs` and `for let v of &mut xs` lend one element a turn of a
-  sequence indexed by `i32`, through its projections, and copy nothing.
+  sequence indexed by `i32`, through its projections, and copy nothing. The
+  prelude trait `Indexed` names such a sequence. It is apart from `Sequence`,
+  whose `at` hands out a copy, so that a list of affine elements is one.
 
 No iterator adapter takes a lend, so an affine collection is walked by `for`, or
 by a function that is lent a closure.
@@ -436,12 +449,14 @@ examples there quote fixtures that compile.
 - [x] `Shared<T>` is a `struct` with `value`.
 - [x] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
-- [ ] Iterators and slices are values.
+- [x] A `for` over `&xs` lends through a projection, no iterator yields a `&mut`
+  or is one, and the specification says what a slice shares.
 - [ ] Gale holds no stored or returned reference, and is no slower for it. It
   goes first because it spends the most time in copies.
 - [ ] The rest of the corpus holds none either, one package at a time. Each is
   benchmarked before and after, and what became slower picks the next elision to
-  improve.
+  improve. The iterators that yield a `&`, those of `iter_ref()` and of a map,
+  go once nothing uses them.
 - [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
   of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
   `lost_write` are gone.
@@ -463,22 +478,26 @@ examples there quote fixtures that compile.
   scalars and the use replaces it, as growing `c` in a later argument does.
   `lost_write` warns of it. A `List` has no such gap. The roadmap's step that
   makes a reference no type closes it.
-- `for let v of &p()`, where `p` is a projection with statements past its
-  `yield`, runs those statements before the walk rather than after it. The
-  roadmap's step on iterators closes this.
 - A struct pattern on a cell, `let { value } = c`, is an error.
 - `&mut f().value`, where `f` returns a cell of a value replaced on assignment,
   is an error when lent to a function that replaces it.
 - A cell of a bare `null` inside a generic `struct`, given where the same
   `struct` of an `Option<T>` is expected, panics the compiler.
 - `for let x of cells[0].value`, where the cell holds an iterator of a type
-  replaced on assignment, is an error. The roadmap's step on iterators closes
-  this.
+  replaced on assignment, is an error. The roadmap's step that makes a
+  reference no type closes this.
 - A function generic over `T` may copy what a `&T` lends it, so
   `fn keep<T>(x: &T) -> T { return *x; }` hands back a closure that was only
   lent. The roadmap's step that makes a reference no type closes it.
 - Two closures that write one variable may be lent to one call, which nothing
   refuses. The roadmap's step that makes a reference no type does.
+- A `for` over `&xs` reads the length and the storage of `xs` again each turn
+  where its body makes a call the optimizer does not see into, since that call
+  may write `xs`. The roadmap's step that makes a reference no type refuses such
+  a write, so the reads can leave the loop.
+- At `-O0`, a `for` over `&xs` copies each element of a type replaced on
+  assignment, such as a `variant`, as `let x = &xs[i]` does. The roadmap's step
+  that makes a reference no type closes this.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.

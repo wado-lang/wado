@@ -1,0 +1,7 @@
+use { re } from "wado-lang:re";
+
+test {
+    let range = re#`(\d+)-(\d+)`#;
+    assert range.replace_all("1-2 3-4", &|_| "$1") == "$1 $1";
+    assert range.replace_all("1-2 3-4", &|caps| caps.expand("$2-$1")) == "2-1 4-3";
+}

@@ -15,8 +15,7 @@ use wado_compiler::TestSelection;
 use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
-use wado_host::options::OptLevel;
-use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
+use wado_lsp::host::discovery::{Disk, absolute, absolute_existing};
 use wado_manifest::DevDependencies;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler};
@@ -46,6 +45,7 @@ use crate::test_report::{
     VerboseReporter,
 };
 use crate::test_runner::{RemoteModule, Runner};
+use crate::test_selection::take_imported;
 use wado_host::fingerprint::Input;
 use wado_host::input_cache::outcome_deciding_import;
 use wado_host::process_host::ProcessGrant;
@@ -195,6 +195,9 @@ pub struct PackageRun {
     /// `"."` for the root, `"subpkg"` for a nested sub-package.
     pub label: String,
     pub paths: Vec<String>,
+    /// Those of `paths` the command line named, which compile on their own
+    /// whatever imports them.
+    pub named: IndexSet<String>,
     /// The `*.md` files whose examples the run holds to `paths`, selected as
     /// `paths` are.
     pub markdown: Vec<String>,
@@ -431,11 +434,12 @@ fn relative_label(invocation_root: &Path, pkg_root: &Path) -> String {
     )
 }
 
-/// The `*.wado` files and the `*.md` files `paths` name, a directory expanded
-/// to what it holds.
-fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliExit> {
+/// One run of the `*.wado` files and the `*.md` files `paths` name, a directory
+/// expanded to what it holds.
+fn resolve_paths(paths: Vec<String>) -> Result<PackageRun, CliExit> {
     // A file named twice, or named and also under a named directory, runs once.
     let mut resolved = IndexSet::default();
+    let mut named = IndexSet::default();
     let mut markdown = IndexSet::default();
     for path in paths {
         let path = discover::resolve_arg_path(&path)?;
@@ -447,13 +451,16 @@ fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliEx
         } else if p.extension().is_some_and(|ext| ext == "md") {
             markdown.insert(path);
         } else {
+            named.insert(path.clone());
             resolved.insert(path);
         }
     }
-    Ok((
-        resolved.into_iter().collect(),
-        markdown.into_iter().collect(),
-    ))
+    Ok(PackageRun {
+        label: ".".to_string(),
+        paths: resolved.into_iter().collect(),
+        named,
+        markdown: markdown.into_iter().collect(),
+    })
 }
 
 /// The ceiling on `--parallel`. A worker holds a stdlib snapshot and the memory
@@ -629,6 +636,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                     .iter()
                     .map(|p| discover::display_path(p))
                     .collect(),
+                named: IndexSet::default(),
                 markdown: pkg
                     .markdown
                     .iter()
@@ -637,12 +645,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             })
             .collect()
     } else {
-        let (paths, markdown) = resolve_paths(paths)?;
-        vec![PackageRun {
-            label: ".".to_string(),
-            paths,
-            markdown,
-        }]
+        vec![resolve_paths(paths)?]
     };
 
     // `--filter` and `--exclude` are path patterns, as `[test].exclude` is, and
@@ -778,9 +781,8 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
 /// — is dropped after kiln-cache side-effects have been written.
 struct CompiledArtifact {
     path: String,
-    /// `None` for a file without a `test` block, which runs nothing and so is
-    /// compiled only for what it reports. Shared with the load that reads it.
-    wasm: Option<Arc<[u8]>>,
+    /// Shared with the load that reads it.
+    wasm: Arc<[u8]>,
     is_todo_module: bool,
     /// What the compile read, where none of it is untracked.
     reads: Option<Vec<Input>>,
@@ -1079,11 +1081,6 @@ enum LoadOutcome {
         /// execute stage never reads it.
         cache_reads: Result<Vec<Input>, Uncached>,
     },
-    /// A file without a test, compiled for what it reports and never loaded.
-    Checked {
-        path: String,
-        cache_reads: Result<Vec<Input>, Uncached>,
-    },
     LoadFailure(LoadFailure),
 }
 
@@ -1135,29 +1132,6 @@ async fn compile_artifact(
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
-    // A file with no test runs nothing, so its component would be discarded.
-    // `O0` removes only dead items, so the level costs no diagnostic. The read is
-    // observed, so an edit before the compile's own read is caught as one.
-    let untested = Disk.read(Path::new(&path)).is_ok_and(|source| {
-        scope.observe(Path::new(&path), None, source.as_bytes());
-        !wado_compiler::parse(&source)
-            .ast
-            .items
-            .iter()
-            .any(|item| matches!(item, wado_compiler::ast::Item::Test(_)))
-    });
-    let flags = if untested {
-        Arc::new(CompileFlags {
-            knobs: CompileKnobs {
-                opt_level: OptLevel::O0,
-                ..flags.knobs.clone()
-            },
-            analysis_only: true,
-            ..(*flags).clone()
-        })
-    } else {
-        flags
-    };
     let compile_result =
         compile::try_compile_with_run_cache(&path, &flags, Some(Arc::clone(&scope))).await;
     let compile_duration = compile_start.elapsed();
@@ -1168,7 +1142,7 @@ async fn compile_artifact(
             reporter.on_compile(&path, CompileEvent::Ok, compile_duration);
             CompileOutcome::Compiled(CompiledArtifact {
                 path,
-                wasm: (!untested).then(|| Arc::from(result.wasm)),
+                wasm: Arc::from(result.wasm),
                 is_todo_module: result.is_todo_module,
                 reads: scope.reads(),
                 _file_permit: file_permit,
@@ -1252,10 +1226,7 @@ fn load_module(
     module_permit: OwnedSemaphorePermit,
     reporter: &Arc<dyn TestReporter>,
 ) -> LoadOutcome {
-    let wasm = artifact
-        .wasm
-        .as_deref()
-        .expect("a file without a test is never loaded");
+    let wasm = &*artifact.wasm;
     match loaded {
         Ok((host, interface)) => {
             // Recover original (lossless) test names from the custom section
@@ -1495,17 +1466,6 @@ async fn run_load_stage(
             // Each load worker is its own task so its progress is not
             // gated by `buffer_unordered`'s outer poll.
             let task = tokio::spawn(async move {
-                if artifact.wasm.is_none() {
-                    reporter.on_load(
-                        &artifact.path,
-                        LoadEvent::Ok { test_count: 0 },
-                        Duration::ZERO,
-                    );
-                    return LoadOutcome::Checked {
-                        path: artifact.path,
-                        cache_reads: artifact.reads.ok_or(Uncached::Untracked),
-                    };
-                }
                 // `modules` permit caps simultaneously-live wasmtime
                 // `Component`s globally; acquired here so the wait
                 // shows as channel backpressure (small in-flight set
@@ -1516,10 +1476,7 @@ async fn run_load_stage(
                     .await
                     .expect("modules semaphore closed");
                 let grants = grants.for_file(&artifact.path);
-                let wasm = artifact
-                    .wasm
-                    .clone()
-                    .expect("a file without a test is never loaded");
+                let wasm = Arc::clone(&artifact.wasm);
                 let load_start = Instant::now();
                 let loaded = if let Some(runner) = runner {
                     runner
@@ -1583,12 +1540,6 @@ async fn run_load_stage(
                 if loaded_tx.send(module).await.is_ok() {
                     observer.record_output();
                 }
-            }
-            LoadOutcome::Checked { path, cache_reads } => {
-                tally.ok += 1;
-                tally.skip += 1;
-                tally.cache_reads.push((path, cache_reads, 0));
-                observer.record_output();
             }
             LoadOutcome::LoadFailure(f) => {
                 if lfail_tx.send(f).await.is_ok() {
@@ -2077,6 +2028,8 @@ pub(crate) struct PackageTotals {
     pub(crate) load_ok: usize,
     pub(crate) load_failed: usize,
     pub(crate) skip_files: usize,
+    /// Files with no `test` block left to the compile of a file importing them.
+    pub(crate) imported_files: usize,
     /// Files neither compiled nor run because they passed before and nothing
     /// they read has changed. Their tests count as they did then.
     pub(crate) cached_files: usize,
@@ -2094,6 +2047,7 @@ impl PackageTotals {
         self.load_ok += other.load_ok;
         self.load_failed += other.load_failed;
         self.skip_files += other.skip_files;
+        self.imported_files += other.imported_files;
         self.cached_files += other.cached_files;
         self.test_passed += other.test_passed;
         self.test_failed += other.test_failed;
@@ -2141,6 +2095,12 @@ pub(crate) fn format_three_axis_lines(
         lines.push(format!(
             "skip:    {} files (no test blocks)",
             totals.skip_files
+        ));
+    }
+    if totals.imported_files > 0 {
+        lines.push(format!(
+            "imported: {} files (no test blocks; compiled with a file that imports them)",
+            totals.imported_files
         ));
     }
     if totals.cached_files > 0 {
@@ -2448,10 +2408,14 @@ async fn run_one_package(
     run_cache: Arc<RunCache>,
     coverage_run: Option<Arc<CoverageRun>>,
     test_cache: Option<&TestCache>,
+    imported: &[String],
     cached: &[(String, Tally)],
 ) -> (PackageTotals, Option<Vec<TestResult>>) {
     let no_run = epoch_ticker.is_none();
     let report_fuel = runtime_knobs.report_fuel;
+    for path in imported {
+        reporter.on_imported(path);
+    }
     let mut cached_tests = Tally::default();
     for (path, tally) in cached {
         reporter.on_cached(path, *tally);
@@ -2522,6 +2486,7 @@ async fn run_one_package(
         PackageTotals {
             compile_ok,
             compile_failed,
+            imported_files: imported.len(),
             todo_pending: todo_compile_pending,
             timings,
             ..PackageTotals::default()
@@ -2535,6 +2500,7 @@ async fn run_one_package(
             load_ok: load.ok,
             load_failed,
             skip_files: load.skip,
+            imported_files: imported.len(),
             cached_files: cached.len(),
             test_passed: test_passed + cached_tests.passed,
             test_failed,
@@ -2712,8 +2678,17 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
 
     // One view of the source tree for the whole run, across packages.
     let run_cache = Arc::new(RunCache::new());
-    // Before the cache takes its hits out of the paths: a hit is compiled too.
+    // Before any file is taken out of the paths: an imported one and a cache
+    // hit are compiled too.
     let markdown = audit_markdown(&package_runs, &run_cache);
+
+    // Before the hits go: a cached file answers for what it imports too, since
+    // an edit to that would have made it miss.
+    let imported: Vec<Vec<String>> = package_runs
+        .iter_mut()
+        .map(|run| take_imported(&mut run.paths, &run.named, &run_cache))
+        .collect();
+    let imported_files: usize = imported.iter().map(Vec::len).sum();
 
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
@@ -2740,11 +2715,11 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let reporter: Arc<dyn TestReporter> = match format {
         TestFormat::Verbose => Arc::new(VerboseReporter::new(overall_start)),
         TestFormat::Heartbeat => Arc::new(HeartbeatReporter::new(overall_start, total_files)),
-        // TAP plans a line for every file, a cached one and a Markdown one
-        // included.
+        // TAP plans a line for every file, an imported one, a cached one and a
+        // Markdown one included.
         TestFormat::Tap => Arc::new(TapReporter::new(
             overall_start,
-            total_files + cached_files + markdown.len(),
+            total_files + imported_files + cached_files + markdown.len(),
         )),
     };
 
@@ -2774,29 +2749,34 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         None => None,
     };
     // One package alone leaves cores idle while its last files finish.
-    let packages = package_runs.iter().zip(&cached).map(|(pkg_run, cached)| {
-        run_one_package(
-            pkg_run,
-            Arc::clone(&flags),
-            Arc::clone(&budget),
-            compile_jobs,
-            load_jobs,
-            execute_jobs,
-            Arc::clone(&grants),
-            Arc::clone(&eval_host),
-            multi_pkg,
-            epoch_ticker.clone(),
-            runner.clone(),
-            profile.clone(),
-            runtime_knobs.clone(),
-            profiler_slot.clone(),
-            reporter.clone(),
-            Arc::clone(&run_cache),
-            coverage_run.clone(),
-            test_cache.as_ref(),
-            cached,
-        )
-    });
+    let left_out = imported.iter().zip(&cached);
+    let packages = package_runs
+        .iter()
+        .zip(left_out)
+        .map(|(pkg_run, (imported, cached))| {
+            run_one_package(
+                pkg_run,
+                Arc::clone(&flags),
+                Arc::clone(&budget),
+                compile_jobs,
+                load_jobs,
+                execute_jobs,
+                Arc::clone(&grants),
+                Arc::clone(&eval_host),
+                multi_pkg,
+                epoch_ticker.clone(),
+                runner.clone(),
+                profile.clone(),
+                runtime_knobs.clone(),
+                profiler_slot.clone(),
+                reporter.clone(),
+                Arc::clone(&run_cache),
+                coverage_run.clone(),
+                test_cache.as_ref(),
+                imported,
+                cached,
+            )
+        });
     let mut grand = PackageTotals::default();
     let mut metered = runtime_knobs.report_fuel.then(Vec::new);
     for (totals, results) in futures::future::join_all(packages).await {

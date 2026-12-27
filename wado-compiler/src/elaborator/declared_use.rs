@@ -82,6 +82,7 @@ impl Fill<'_> {
             trait_: TraitRef::new(bound.trait_.decl, args),
             site: bound.site,
             written: bound.written.clone(),
+            unread: bound.unread.clone(),
             members,
         })
     }
@@ -318,9 +319,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
 impl SlotBound {
     /// `bound` as a slot's variable carries it, its trait alone.
-    pub(super) fn of(table: &TypeTable, bound: &DeclaredBound, param: &GenericParam) -> Self {
+    pub(super) fn of(bound: &DeclaredBound, param: &GenericParam) -> Self {
         Self {
-            trait_: table.trait_ref_name(&bound.trait_),
+            trait_: bound.trait_.clone(),
             written: bound.written.clone(),
             each_element: param.is_pack,
         }

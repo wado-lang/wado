@@ -1,0 +1,19 @@
+// An entry module is judged whole whichever module it is, so a generic function
+// whose instances would never end is refused in a standard library module though
+// nothing calls it.
+#![stdlib("core:simd")]
+
+fn walk<S>(n: i32, s: S) -> i32 {
+    if n == 0 {
+        return 1;
+    }
+    return walk(n - 1, [s, s]);
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": "core:simd:6:1: analysis error: 'walk' reaches itself through a type argument built over its own type parameter, so each instance needs a larger one and they never end",
+    "compile_error_codes": ["EXPANDING_RECURSION"]
+}

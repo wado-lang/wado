@@ -71,7 +71,7 @@ supplies that as a host default, the resolution source below `-D log.level=` and
 
 A test that asserts on an event below `warn` therefore needs the level raised. In
 this repository `wado-compiler/lib/core/log_level_test.wado` holds those, kept
-out of discovery and run by `mise run test-log-levels`.
+out of discovery and run once per level.
 
 Tier 2 — process-wide runtime threshold: a global read and a comparison, no call
 and no allocation. The threshold belongs to `core:log`, not to the installed
