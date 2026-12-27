@@ -213,7 +213,7 @@ type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32); 
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(66)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(67)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(67)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(68)
 
@@ -509,7 +509,7 @@ fn "./type_pattern_narrowing_web_handles.wado/$cm_extern_slot_get"(a0) {
     self_8 = global:core:rt::EXTERN_SLOTS;
     if @unlikely(a0 >=u local.tee self_14(global:core:rt::EXTERN_SLOTS.used)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(a0, self_14, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:390"), used: 11 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(a0, self_14, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:rt:391"), used: 11 });
         unreachable;
     }
     return $inline_core_prelude_option_wado_Option_core_prelude_async_wado_ExternObject___unwrap_2: block -> ref extern {
@@ -899,7 +899,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -986,7 +986,7 @@ fn "core:rt/$initialize_module"() {
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 

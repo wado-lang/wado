@@ -71,9 +71,9 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(22)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(23)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(23)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(24)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(24)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(25)
 
@@ -186,11 +186,11 @@ fn "./affine_with_handler_generic_moves.wado/$cm_export__run"() {
     "core:cli/println"($mv_repr_3, $mv_used_8);
     if ref.is_null(x_32) == 0 {
         multivalue_bind [$mv_repr_3, $mv_used_4] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_with_handler_generic_moves.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($mv_used_4);
-        "core:rt/log_stdout"($mv_repr_3, $mv_used_4);
+        "core:rt/debug_println"($mv_repr_3, $mv_used_4);
     }
     if ref.is_null($moved_10) == 0 {
         multivalue_bind [$mv_repr_3, $local_3_28] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_with_handler_generic_moves.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($local_3_28);
-        "core:rt/log_stdout"($mv_repr_3, $local_3_28);
+        "core:rt/debug_println"($mv_repr_3, $local_3_28);
     }
     "wasi/task-return"(0);
 }
@@ -261,7 +261,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -276,7 +276,7 @@ fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_18);
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -290,7 +290,7 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
     cold_path;
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     cold_path;
     unreachable;
 }
@@ -365,7 +365,7 @@ fn "./affine_with_handler_generic_moves.wado/./affine_with_handler_generic_moves
     local.tee self_4(self.$capture_0).n = local.tee $load_10(self_4.n + local.tee $load_9(t.id));
     if ref.is_null(t) == 0 {
         multivalue_bind [$mv_repr_1, $load_9] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_with_handler_generic_moves.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($load_9);
-        "core:rt/log_stdout"($mv_repr_1, $load_9);
+        "core:rt/debug_println"($mv_repr_1, $load_9);
     }
     return $load_10;
 }
@@ -378,7 +378,7 @@ fn "./affine_with_handler_generic_moves.wado/./affine_with_handler_generic_moves
     local.tee self_4(self.$capture_0).n = local.tee $load_10(self_4.n + local.tee $load_9(t.id));
     if ref.is_null(t) == 0 {
         multivalue_bind [$mv_repr_1, $load_9] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_with_handler_generic_moves.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($load_9);
-        "core:rt/log_stdout"($mv_repr_1, $load_9);
+        "core:rt/debug_println"($mv_repr_1, $load_9);
     }
     return $load_10;
 }

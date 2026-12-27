@@ -701,7 +701,8 @@ a stream by its level:
 | `Info`           | stdout        | `info`           |
 | `Debug`, `Trace` | none: dropped | none             |
 
-The line is the event's target and message, then its fields as `key=value`.
+The line is the event's target and message, then its fields as `key=value`, in
+the text format of [`core:log`](./stdlib-core-log.md)'s `TextSink`.
 An `Error` event does not fail the build. A generator fails only by returning an
 `Error`.
 

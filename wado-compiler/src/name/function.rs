@@ -18,7 +18,7 @@ use std::fmt;
 ///
 /// Examples:
 /// - `geometry.wado/helper`
-/// - `core:rt/log_stdout`
+/// - `core:rt/debug_println`
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FreeFunctionName {
     /// The module where the function is defined

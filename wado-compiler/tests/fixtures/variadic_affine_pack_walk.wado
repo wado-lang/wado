@@ -1,6 +1,6 @@
 // A walk over an `affine` pack moves each element out of the tuple into its
 // binding, which drops as its own iteration ends, once.
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Token {
     id: i32,
@@ -8,7 +8,7 @@ affine struct Token {
 
 impl Drop for Token {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 
@@ -19,7 +19,7 @@ fn keep<affine V>(v: V) -> i32 {
 fn count<affine ..V>(t: [..V]) -> i32 {
     let mut n = 0;
     for let v of move t {
-        log_stdout("step");
+        debug_println("step");
         n += keep(move v);
     }
     return n;
