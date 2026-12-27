@@ -342,6 +342,11 @@ An iterator adapter therefore takes a copy of a copyable iterator: after
 method that returns a new value, and it predates this WEP, whose only change
 was the receiver's spelling.
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#iterators-and-slices-are-values):
+> a `&mut` to an iterator is no iterator. A loop over `&mut it` still advances
+> `it`, and an adapter is not called through one.
+
 A `&mut` to an iterator is the form that advances the iterator itself, and the
 prelude makes it one: `impl<affine I: Iterator> Iterator for &mut I`. A loop
 over `&mut it`, an adapter called on a `&mut I`, and a generic consumer handed

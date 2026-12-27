@@ -219,24 +219,22 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:builtin::$shared$./move_lent_mut_writes_no_copy.wado//Token$0: ref "./move_lent_mut_writes_no_copy.wado//Token" = struct.new "./move_lent_mut_writes_no_copy.wado//Token" {};
 
 fn "./move_lent_mut_writes_no_copy.wado/$test_8_elements_iterated_by___mut_"() {
-    let $sroa_$iter_0_index_47: i32;
-    let used_28: i32;
-    let self_26: ref "core:prelude/list.wado//List<i32>";
-    let ref_val: ref "./move_lent_mut_writes_no_copy.wado//Names";
-    let $sroa_rows_repr_44: ref "Array<./move_lent_mut_writes_no_copy.wado/Names>";
-    $sroa_rows_repr_44 = array.new_fixed<ref "./move_lent_mut_writes_no_copy.wado//Names">(struct.new "./move_lent_mut_writes_no_copy.wado//Names" { items: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } });
-    $sroa_$iter_0_index_47 = 0;
+    let $index_2: i32;
+    let used_31: i32;
+    let self_29: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_$lent_7_repr_46: ref "Array<./move_lent_mut_writes_no_copy.wado/Names>";
+    $sroa_$lent_7_repr_46 = array.new_fixed<ref "./move_lent_mut_writes_no_copy.wado//Names">(struct.new "./move_lent_mut_writes_no_copy.wado//Names" { items: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } });
+    $index_2 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_47 >= 1;
-            ref_val = builtin::array_get_value<ref "./move_lent_mut_writes_no_copy.wado//Names">($sroa_rows_repr_44, $sroa_$iter_0_index_47);
-            $sroa_$iter_0_index_47 = $sroa_$iter_0_index_47 + 1;
-            if @unlikely(local.tee used_28(local.tee self_26(ref_val.items).used) >= builtin::array_len(self_26.repr)) {
+            break_if b0 $index_2 >= 1;
+            if @unlikely(local.tee used_31(local.tee self_29(builtin::array_get_value<ref "./move_lent_mut_writes_no_copy.wado//Names">($sroa_$lent_7_repr_46, $index_2).items).used) >= builtin::array_len(self_29.repr)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self_26);
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self_29);
             }
-            builtin::array_set<i32>(self_26.repr, used_28, 1);
-            self_26.used = used_28 + 1;
+            builtin::array_set<i32>(self_29.repr, used_31, 1);
+            self_29.used = used_31 + 1;
+            $index_2 = $index_2 + 1;
             continue l1;
         };
     };

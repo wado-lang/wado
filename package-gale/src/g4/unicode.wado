@@ -62,7 +62,7 @@ fn push_scalar_segment(ranges: &mut List<CharRange>, lo: i32, hi: i32) {
 /// A group letter unions several categories, so the input needs sorting before
 /// the gap walk.
 internal fn complement_char_ranges(ranges: &List<CharRange>) -> List<CharRange> {
-    let points: List<[i32, i32]> = ranges.into_iter().map(|r: &CharRange| [r.start as i32, r.end as i32]).collect();
+    let points: List<[i32, i32]> = ranges.into_iter().map(|r| [r.start as i32, r.end as i32]).collect();
     let mut out: List<CharRange> = [];
     for let gap of &complement_code_points(&points) {
         clip_to_scalars(&mut out, gap.0, gap.1);
