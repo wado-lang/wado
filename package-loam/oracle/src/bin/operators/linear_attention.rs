@@ -17,13 +17,8 @@ use super::definition::scale_of;
 use super::definition::text;
 use super::definition::with;
 use super::{
-<<<<<<< HEAD
     Elements, Named, Oracle, Reals, Spec, T, Values, count, f, floats, held_in, i, int64, integers,
-    named, narrowed, operand, s,
-=======
-    Elements, Named, Oracle, Reals, Spec, T, Values, count, f, floats, halves, held_in, i, int64,
-    integers, named, narrowed, one, operand, s, to,
->>>>>>> loam-linear-attention
+    named, narrowed, one, operand, s, to,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
