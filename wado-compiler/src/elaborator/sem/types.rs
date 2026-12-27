@@ -489,6 +489,7 @@ pub(crate) enum DestructuringFallback {
     UnplainIndex,
     ContainerNotLocal,
     Rebindable,
+    KeysDiffer,
     NoIndexSwap {
         container: String,
         /// The key a read of the subscript selects, where one does.
@@ -517,6 +518,7 @@ impl DestructuringFallback {
                  referenced or captured, or a reference the container is reached through is \
                  held where something else may rebind it"
                 .into(),
+            Self::KeysDiffer => "the two subscripts take keys of different types".into(),
             Self::NoIndexSwap {
                 container,
                 key: None,

@@ -1458,29 +1458,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return no_index_swap(self, None);
         }
         let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        // The impl is the one at the key a read of `c[i]` selects.
-        let key_class = self.synthesize_arg_class(transposition.i, ctx);
-        let i_type = self.resolve_index_key(
-            container_type,
-            transposition.i,
-            &key_class,
-            KeyedAccess::Read,
-            ctx,
-        );
-        if i_type == TypeTable::ERROR {
+        // The impl is the one at the key a read of each subscript selects.
+        let [key, j_type] = [transposition.i, transposition.j].map(|index| {
+            let key_class = self.synthesize_arg_class(index, ctx);
+            self.resolve_index_key(container_type, index, &key_class, KeyedAccess::Read, ctx)
+        });
+        if key == TypeTable::ERROR || j_type == TypeTable::ERROR {
             return Err(None);
+        }
+        if key != j_type {
+            return Err(Some(DestructuringFallback::KeysDiffer));
         }
         let found = self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-            s.find_index_swap_trait_impl(t, Some(i_type))
+            s.find_index_swap_trait_impl(t, Some(key))
         });
         let Some((info, _)) = found else {
-            return no_index_swap(self, Some(i_type));
+            return no_index_swap(self, Some(key));
         };
-        let index_type = info.index_type;
-        let j_type = self.resolve_expr(transposition.j, ctx, index_type);
-        if j_type == TypeTable::ERROR {
-            return Err(None);
-        }
         // The desugaring's first write could change a mutable global.
         if transposition
             .index_reads()
@@ -1489,16 +1483,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return Err(Some(DestructuringFallback::Rebindable));
         }
-        if let Some(index_type) = index_type {
-            self.typecheck(i_type, index_type, transposition.i.span());
-            self.typecheck(j_type, index_type, transposition.j.span());
+        if let Some(index_type) = info.index_type {
+            self.typecheck(key, index_type, transposition.i.span());
         }
-        self.resolve_unread_subscripts(assign, index_type, ctx);
+        self.resolve_unread_subscripts(assign, key, ctx);
         // Reserve reify's `$da_N` for the second index, so both walks allocate
         // the same frame.
         let ctx = &mut ctx.enter_scope();
         let name = minted_name("da", ctx.fresh_serial());
-        let _local_index = ctx.add_local(name, j_type, false, None);
+        let _local_index = ctx.add_local(name, key, false, None);
         let function_ref = self.indexing_function_ref(&info, "index_swap", assign.span);
         self.sem.types.index_swap_dispatch.insert(
             assign.id,
@@ -1514,13 +1507,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Resolve the parts of a transposition `index_swap` reads none of: the
-    /// second target's container, and the right side, its indices at
-    /// `index_type` as the targets'. A name there is still a reference, and a
-    /// subscript there is a place, not an element read.
+    /// second target's container, and the right side, its indices at `key` as
+    /// the targets'. A name there is still a reference, and a subscript there
+    /// is a place, not an element read.
     fn resolve_unread_subscripts(
         &mut self,
         assign: &ast::AssignExpr,
-        index_type: Option<TypeId>,
+        key: TypeId,
         ctx: &mut FunctionContext,
     ) {
         let (ast::AssignTarget::Destructuring { places, .. }, ast::Expr::TupleLiteral(value)) =
@@ -1537,7 +1530,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 unreachable!("a transposition reads two subscripts");
             };
             self.resolve_expr(&subscript.expr, ctx, None);
-            self.resolve_expr(&subscript.index, ctx, index_type);
+            self.resolve_expr(&subscript.index, ctx, Some(key));
         }
     }
 

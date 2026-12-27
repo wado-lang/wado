@@ -1236,7 +1236,8 @@ A destructuring assignment `[c[i], c[j]] = [c[j], c[i]]` is the call
 - No reference the path to `c` passes through is held where something else may
   rebind it: in a `mut` local that is referenced or captured, or in a field
   reached through a reference.
-- `c`'s type implements `IndexSwap` at the key a read of `c[i]` selects.
+- Reads of `c[i]` and `c[j]` select one key, and `c`'s type implements
+  `IndexSwap` at it.
 
 The call evaluates `j`, then `i`, once each, the order in which the
 desugaring first reads them; neither can change the place `c` names. Otherwise

@@ -21,12 +21,30 @@ The specification gives that rule many parts:
 One principle holds them together: adding an impl must not silently change which
 one an existing call means. So a literal's default type never selects, and
 `f.take(42)` beside `Take<i32>` and `Take<i64>` is an error. Two other places
-break the principle. Each line below has one impl, and its literal is an `i64`
-or a `u64`. Adding an impl for `i32` makes it an `i32`, with no diagnostic:
+break the principle. Each call in the test below has one impl, and its literal is
+an `i64` or a `u64`. Adding an impl for `i32` makes it an `i32`, with no
+diagnostic:
 
 ```wado
-put(&f, 1);        // fn put<A, T: Sink<A>>(t: &T, a: A), with `Sink<i64>`
-wrap(1).tag();     // impl Tag for Bx<u64>
+use { log_stdout } from "core:cli";
+
+trait Sink<A> with () { fn sink(&self, a: A); }
+trait Tag with () { fn tag(&self); }
+
+struct F {}
+struct Bx<T> { v: T }
+
+impl Sink<i64> for F { fn sink(&self, a: i64) { log_stdout(`i64 ${a}`); } }
+impl Tag for Bx<u64> { fn tag(&self) { log_stdout(`u64 ${self.v}`); } }
+
+fn put<A, T: Sink<A>>(t: &T, a: A) { t.sink(a); }
+fn wrap<T>(v: T) -> Bx<T> { return Bx { v }; }
+
+test {
+    let f = F {};
+    put(&f, 1);        // `Sink<i64>`
+    wrap(1).tag();     // `Bx<u64>`
+}
 ```
 
 Rust does this in all three places.
@@ -43,7 +61,8 @@ third are in [A Type's Methods](./wep-2026-12-26-type-methods.md).
 ### The rule
 
 > A list is possible when every argument could be passed at it and its result
-> could be used where the call stands. Exactly one list must be possible.
+> could be used where the call stands. An impl is left when it answers at a
+> possible list. One impl must be left, or several that all answer at one list.
 
 - Where one impl is left, the call is checked against its signature, as a call
   of a generic function is. That settles what the arguments leave open.

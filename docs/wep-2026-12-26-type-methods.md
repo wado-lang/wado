@@ -29,15 +29,30 @@ Implementing a trait and giving a type a method are two acts, and each is
 written.
 
 ```wado
-internal trait MapLike<K, V> {
+pub struct Table<K, V> { entries: List<[K, V]> }
+
+internal trait MapLike<K, V> with () {
     fn lookup(&self, key: &K) -> Option<V>;
 }
 
+trait Dump with () {
+    fn dump(&self) -> String;
+}
+
 // `lookup` is a public method of `Table`. `MapLike` stays internal.
-pub impl<K: Eq, V> MapLike<K, V> for Table<K, V> { … }
+pub impl<K: Eq, V> MapLike<K, V> for Table<K, V> {
+    fn lookup(&self, key: &K) -> Option<V> {
+        for let [k, v] of self.entries {
+            if k == *key { return Option::Some(v); }
+        }
+        return null;
+    }
+}
 
 // `Table` implements `Dump`, and gains no method.
-impl<K, V> Dump for Table<K, V> { … }
+impl<K, V> Dump for Table<K, V> {
+    fn dump(&self) -> String { return `${self.entries.len()} entries`; }
+}
 ```
 
 | Written                             | Asks                                             |

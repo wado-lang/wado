@@ -1,0 +1,47 @@
+// A transposition whose two subscripts select different `Index` impls exchanges
+// nothing through `index_swap`: it keeps its desugaring, each subscript read and
+// written at its own key.
+
+struct Cells { a: i32, b: i32, swaps: i32 }
+impl Index<i32> for Cells {
+    type Output = i32;
+    fn index(&self, index: i32) -> &i32 { yield if index == 0 { &self.a } else { &self.b }; }
+}
+impl Index<u64> for Cells {
+    type Output = i32;
+    fn index(&self, index: u64) -> &i32 { yield if index == 0 { &self.a } else { &self.b }; }
+}
+impl IndexAssign<i32> for Cells {
+    fn index_assign(&mut self, index: i32, value: i32) {
+        if index == 0 { self.a = value; } else { self.b = value; }
+    }
+}
+impl IndexAssign<u64> for Cells {
+    fn index_assign(&mut self, index: u64, value: i32) {
+        if index == 0 { self.a = value; } else { self.b = value; }
+    }
+}
+impl IndexSwap<i32> for Cells {
+    fn index_swap(&mut self, a: i32, b: i32) {
+        self.swaps += 1;
+        if a != b { let t = self.a; self.a = self.b; self.b = t; }
+    }
+}
+
+test "keys of one type are swapped" {
+    let mut c = Cells { a: 1, b: 2, swaps: 0 };
+    let i = 0;
+    let j = 1;
+    [c[i], c[j]] = [c[j], c[i]];
+    assert [c.a, c.b, c.swaps] == [2, 1, 1];
+}
+
+test "keys of two types are assigned" {
+    let mut c = Cells { a: 1, b: 2, swaps: 0 };
+    let i = 0;
+    let j = 1 as u64;
+    [c[i], c[j]] = [c[j], c[i]];
+    assert [c.a, c.b, c.swaps] == [2, 1, 0];
+    [c[j], c[i]] = [c[i], c[j]];
+    assert [c.a, c.b, c.swaps] == [1, 2, 0];
+}
