@@ -948,7 +948,7 @@ fn function_target(types: &TypeTable, def: DefId) -> Option<FqTypeName> {
         Some(spelled_with_bounds(types, types.impl_target_whole(def))),
         referent,
     )
-    .find(|name| is_function(name))
+    .find(is_function)
 }
 
 /// What a reference name refers to.
