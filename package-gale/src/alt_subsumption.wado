@@ -15,7 +15,7 @@
 //! precedence its body does not show, so its body is never unfolded, and a
 //! call to it equals only another call to it.
 
-use { Alternative, Element } from "./ir.wado";
+use { Alternative, Element, ParserRule } from "./ir.wado";
 use { RepeatKind } from "./ir_vocab.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
 use { rule_is_left_recursive } from "./lr_util.wado";
@@ -97,15 +97,11 @@ fn seq_contains(
 }
 
 fn skippable(e: &Element) -> bool {
-    return &peel(e) matches { Repeat(r) && r.kind matches { _::Star | _::Optional } };
-}
-
-fn peel(e: &Element) -> &Element {
-    let mut cur = e;
-    while let Label(l) = cur {
-        cur = &l.element;
-    }
-    yield cur;
+    return match e {
+        Label(l) => skippable(&l.element),
+        Repeat(r) => r.kind matches { _::Star | _::Optional },
+        _ => false,
+    };
 }
 
 /// Whether `a` repeats at least as often as `b` can: `?` within `?` or `*`,
@@ -125,8 +121,12 @@ fn elem_contains(
     assumed: &mut List<[String, String]>,
     depth: i32,
 ) -> bool {
-    let a = &peel(a);
-    let b = &peel(b);
+    if let Label(la) = a {
+        return elem_contains(&la.element, b, analysis, assumed, depth);
+    }
+    if let Label(lb) = b {
+        return elem_contains(a, &lb.element, analysis, assumed, depth);
+    }
     if let Repeat(ra) = a {
         if let Repeat(rb) = b {
             return count_within(rb.kind, ra.kind) && elem_contains(&ra.element, &rb.element, analysis, assumed, depth);
@@ -176,10 +176,10 @@ fn rule_contains<S: AsStrSlice, S1: AsStrSlice>(
     if ra.to_string() == rb.to_string() {
         return true;
     }
-    let Some(alts_a) = comparable_alts(ra, analysis) else {
+    let Some(rule_a) = comparable_rule(ra, analysis) else {
         return false;
     };
-    let Some(alts_b) = comparable_alts(rb, analysis) else {
+    let Some(rule_b) = comparable_rule(rb, analysis) else {
         return false;
     };
     let pair = [
@@ -191,8 +191,8 @@ fn rule_contains<S: AsStrSlice, S1: AsStrSlice>(
     }
     assumed.push(pair);
     let mut holds = true;
-    for let bt of alts_b {
-        if !any_alt_contains(alts_a, bt, analysis, assumed, 0) {
+    for let bt of &rule_b.value.alternatives {
+        if !any_alt_contains(&rule_a.value.alternatives, bt, analysis, assumed, 0) {
             holds = false;
             break;
         }
@@ -213,10 +213,16 @@ fn unfolded_contains<S: AsStrSlice>(
     if depth >= UNFOLD_LIMIT {
         return false;
     }
-    let Some(alts_a) = comparable_alts(ra, analysis) else {
+    let Some(rule_a) = comparable_rule(ra, analysis) else {
         return false;
     };
-    return any_alt_contains(alts_a, &Alternative::new([*b]), analysis, assumed, depth + 1);
+    return any_alt_contains(
+        &rule_a.value.alternatives,
+        &Alternative::new([*b]),
+        analysis,
+        assumed,
+        depth + 1,
+    );
 }
 
 /// Whether the element `a` matches everything rule `rb` does, alternative by
@@ -231,10 +237,16 @@ fn unfolded_contained<S: AsStrSlice>(
     if depth >= UNFOLD_LIMIT {
         return false;
     }
-    let Some(alts_b) = comparable_alts(rb, analysis) else {
+    let Some(rule_b) = comparable_rule(rb, analysis) else {
         return false;
     };
-    return contains_every_alt(&Alternative::new([*a]), alts_b, analysis, assumed, depth + 1);
+    return contains_every_alt(
+        &Alternative::new([*a]),
+        &rule_b.value.alternatives,
+        analysis,
+        assumed,
+        depth + 1,
+    );
 }
 
 /// Whether one of `alts_a` contains `b`.
@@ -269,14 +281,11 @@ fn contains_every_alt(
     return true;
 }
 
-/// The alternatives of a rule the comparison may read: none for a
-/// left-recursive one, whose self-references take a precedence they do not show.
-fn comparable_alts<S: AsStrSlice>(name: S, analysis: &GrammarAnalysis) -> Option<&List<Alternative>> {
+/// A rule whose alternatives the comparison may read: none for a left-recursive
+/// one, whose self-references take a precedence they do not show.
+fn comparable_rule<S: AsStrSlice>(name: S, analysis: &GrammarAnalysis) -> Option<Shared<ParserRule>> {
     let Some(rule) = analysis.find_rule(name) else {
         return null;
     };
-    if rule_is_left_recursive(rule) {
-        return null;
-    }
-    return Option::Some(&rule.alternatives);
+    return if rule_is_left_recursive(&rule.value) { null } else { Option::Some(rule) };
 }

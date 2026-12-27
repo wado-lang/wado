@@ -177,7 +177,7 @@ zero, as `Err` instead of trapping:
 pub fn eval<S: AsStrSlice>(input: S) -> Result<i64, String> {
     let result = arith::parse(input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         return Result::Err(`${d.line}:${d.col}: ${d.message}`);
     }
     return eval_first_child(&result.cst, 0, &result.tokens);

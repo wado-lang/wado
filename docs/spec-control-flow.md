@@ -341,8 +341,8 @@ The binding is a copy of each element
 ([Value Semantics](./spec-memory.md#value-semantics)), so changing it does not
 change the collection.
 
-`for let x of &xs` and `for let x of &mut xs` copy no element: each turn is lent
-one until the turn ends. Where no `IntoIterator` answers for the reference, the
+In `for let x of &xs` and `for let x of &mut xs`, each turn is lent one element
+until the turn ends. Where no `IntoIterator` answers for the reference, the
 loop walks an [`Indexed`](./spec-standard-traits.md#sequence-and-asslice) type
 by index, from 0 up to `len()`, through its `Index<i32>` or its `IndexMut<i32>`.
 `List`, `Array` and `Slice` are `Indexed`, and a map is not. `len()` is asked
@@ -384,7 +384,15 @@ In a generic body, a walk over a pack (`[..T]`) types its binding as the pack's
 element, which is rigid, as a type parameter is. Each walk binds an element of
 its own. Two nested walks over one pack bind two element types. They are
 distinct even though the walks share the pack, since over `[1, "a"]` one run
-pairs an `i32` with a `String`.
+pairs an `i32` with a `String`. A bare `T` in the body names the element of the
+innermost walk over `T`.
+
+The tuple may hold fixed elements or a second pack beside the first, and the walk
+takes every position. The body is typed once, at the first pack's element, so
+every other position must fit that element's type, as `5` does not in
+`[5, ..options]`. It must also meet the first pack's bounds, and an affine value
+fits only a pack declared `affine`. A position that does not is an error where
+the walk is written, whether or not the function is called.
 
 `.enumerate()` binds the index beside the element:
 `for let [i, v] of t.enumerate()`. The index is a compile-time constant, so it

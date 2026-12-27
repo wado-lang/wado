@@ -2,7 +2,7 @@
 // (WEP: Affine Types), so taking through it empties the element, and its
 // resource drops once.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 

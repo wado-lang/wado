@@ -99,6 +99,29 @@ Three engines run a program:
   state at each position so that none runs twice, which keeps it linear, and it
   needs one set of slots where the Pike VM copies one for each thread.
 
+A search does not hand the DFA every byte. Where every match is long and tells
+its bytes well (`Sherlock Holmes`, `(?i:sherlock holmes)`, `\d{4}-\d{2}-\d{2}T`),
+a window as long as the shortest match moves over the text, up to 32 bytes.
+The pair of bytes at its end says how far it can move before a match could have
+that pair there, mostly the whole window. The DFA runs only from where a match
+may start. The window never moves back, so the search stays linear. It is a
+table over sets of bytes, not a literal, so it serves a class or a folded case
+as well. A pattern whose window would move under six bytes on average has none,
+and the scan reads each byte until one may start a match.
+
+Where there is no window and many bytes may start a match, the search first
+finds a landmark: text that every match holds, such as the `@` of
+`[\w.+-]+@[\w-]+` or the `://` of `[a-z]+://\S+`. From there it walks back over
+the bytes a match may have ahead of its landmark, and the DFA runs from where
+that walk stops. It walks back from each landmark once, and never past where the
+search already stands, so the search stays linear. A text without the landmark
+costs one search for a byte. Lowercase letters, spaces, line breaks and
+non-ASCII text are too common to be landmarks by themselves.
+
+SIMD does not search the text. Text is a GC array, which no Wasm SIMD
+instruction reads, so it would first be copied to linear memory. The copy costs
+as much as the byte-at-a-time search it would replace.
+
 A DFA holds a bounded number of transitions and of threads in its states. A
 pattern that would pass either bound makes it give up, and the Pike VM answers
 for that expression from then on.

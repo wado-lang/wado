@@ -1,0 +1,43 @@
+// A generic method of an impl written for one instantiation is an instance of
+// its own beside the same method written for another.
+
+struct W<T> { v: T }
+
+trait Tag with () {
+    fn tag<A>(&self, a: A) -> i32;
+}
+
+impl W<u8> {
+    fn pick<A>(&self, a: A) -> i32 { return 1; }
+}
+
+impl W<i32> {
+    fn pick<A>(&self, a: A) -> i32 { return 2; }
+}
+
+impl Tag for W<u8> {
+    fn tag<A>(&self, a: A) -> i32 { return 10; }
+}
+
+impl Tag for W<i32> {
+    fn tag<A>(&self, a: A) -> i32 { return 20; }
+}
+
+fn tag_of<X: Tag>(x: &X) -> i32 {
+    return x.tag("a");
+}
+
+test "inherent" {
+    assert W::<u8> { v: 0 }.pick("a") == 1;
+    assert W::<i32> { v: 0 }.pick("a") == 2;
+}
+
+test "of a trait" {
+    assert W::<u8> { v: 0 }.tag("a") == 10;
+    assert W::<i32> { v: 0 }.tag("a") == 20;
+}
+
+test "through a bound" {
+    assert tag_of(&W::<u8> { v: 0 }) == 10;
+    assert tag_of(&W::<i32> { v: 0 }) == 20;
+}

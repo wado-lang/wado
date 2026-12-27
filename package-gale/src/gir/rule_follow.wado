@@ -40,10 +40,10 @@ impl RuleFollow {
     /// Whether a caller of `rule_name` may continue on one of `kinds`. True
     /// where FOLLOW is not known exactly.
     pub fn caller_may_continue_on<S: AsStrSlice>(&self, rule_name: S, kinds: &List<i32>) -> bool {
-        let Some(follow) = self.kinds.get_ref_str(rule_name) else {
+        let Some(follow) = self.kinds.get_str(rule_name) else {
             return true;
         };
-        return sets_overlap(kinds, follow);
+        return sets_overlap(kinds, &follow);
     }
 
     /// Whether an `EOF` the grammar writes may follow `rule_name`. The FOLLOW

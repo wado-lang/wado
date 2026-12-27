@@ -361,7 +361,7 @@ pub(super) fn version_loops(
 /// Whether any statement in `body` is a `Loop` (cheap pre-filter).
 fn body_contains_loop(body: &nir_arena::Body) -> bool {
     body.stmts
-        .iter()
+        .iter_with_orphans()
         .any(|(_, s)| matches!(s.kind, StmtKind::Loop { .. }))
 }
 

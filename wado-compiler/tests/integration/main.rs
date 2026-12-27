@@ -45,6 +45,7 @@ mod loader_canonical_identity;
 mod niri;
 mod opt_loop_convergence;
 mod package_unused;
+mod prelower_prune;
 mod purity_sem;
 mod receiver_resolution_scales;
 mod semantics;

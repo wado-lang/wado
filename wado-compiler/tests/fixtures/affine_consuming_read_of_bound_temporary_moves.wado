@@ -3,7 +3,7 @@
 // cast or not, a field taken out of a temporary, and a value returned from
 // inside a loop, each drop once.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -11,7 +11,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 
@@ -50,14 +50,14 @@ fn first_positive(xs: &mut List<i32>) -> Tok {
 }
 
 export fn run() {
-    log_stdout(`receiver ${make(2).consume(1)}`);
-    log_stdout(`cast temporary ${(make(3) as Alias).consume(1)}`);
+    debug_println(`receiver ${make(2).consume(1)}`);
+    debug_println(`cast temporary ${(make(3) as Alias).consume(1)}`);
     let u = make(4);
-    log_stdout(`cast moved ${(move u as Alias).consume(1)}`);
-    log_stdout(`field ${scale(make_pair().a, 3)}`);
+    debug_println(`cast moved ${(move u as Alias).consume(1)}`);
+    debug_println(`field ${scale(make_pair().a, 3)}`);
     let mut xs: List<i32> = [0, 7];
     let t = first_positive(&mut xs);
-    log_stdout(`returned ${t.n}`);
+    debug_println(`returned ${t.n}`);
 }
 
 __DATA__

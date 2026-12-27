@@ -33,8 +33,8 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FreeFunctionName, TestExpectation, disambiguated_name, global_init_function,
-    is_compiler_minted, lean_loop_body, minted_name, test_expectation,
+    FunctionId, TestExpectation, disambiguated_name, global_init_function, is_compiler_minted,
+    lean_loop_body, minted_name, test_expectation,
 };
 use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::prelower_reach::function_key;
@@ -86,7 +86,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<St
     let type_table = flat.type_table.borrow();
     let borrowed: Vec<std::cell::Ref<'_, TirFunction>> =
         flat.functions.iter().map(|f| f.borrow()).collect();
-    let functions: IndexMap<FreeFunctionName, &TirFunction> =
+    let functions: IndexMap<FunctionId, &TirFunction> =
         borrowed.iter().map(|f| (function_key(f), &**f)).collect();
     let modules = functions
         .keys()
@@ -122,7 +122,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<St
         refused: Vec::new(),
     };
     for root in roots {
-        let key = FreeFunctionName::from_module_source(&flat.entry_module_source, root);
+        let key = FunctionId::from_module_source(&flat.entry_module_source, root);
         if !functions.contains_key(&key) {
             tr.refused.push(LeanError {
                 function: root.clone(),
@@ -132,7 +132,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<St
         }
         tr.function(&key);
     }
-    let test_blocks: Vec<(&FreeFunctionName, &'static str)> = functions
+    let test_blocks: Vec<(&FunctionId, &'static str)> = functions
         .keys()
         .filter(|key| tests && key.module_source == flat.entry_module_source)
         .filter_map(|key| match test_expectation(&key.name)? {
@@ -187,21 +187,21 @@ pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<St
 struct Translator<'a> {
     tt: &'a TypeTable,
     flat: &'a FlatPackage,
-    functions: &'a IndexMap<FreeFunctionName, &'a TirFunction>,
+    functions: &'a IndexMap<FunctionId, &'a TirFunction>,
     entry: &'a ModuleSource,
     /// Functions and globals already written out.
-    done: IndexSet<FreeFunctionName>,
+    done: IndexSet<FunctionId>,
     /// Functions being translated, to refuse recursion.
-    visiting: IndexSet<FreeFunctionName>,
+    visiting: IndexSet<FunctionId>,
     /// Structs, variants and enums already declared.
     types: IndexSet<TypeId>,
     /// Types being declared, to refuse one that holds itself.
     declaring: IndexSet<TypeId>,
     /// Translated functions that reach `Mem`: linear memory or a mutable
     /// global.
-    touching_memory: IndexSet<FreeFunctionName>,
+    touching_memory: IndexSet<FunctionId>,
     /// [`Translator::param_writes`], for each function asked.
-    param_writes: RefCell<IndexMap<FreeFunctionName, Vec<(usize, Vec<String>)>>>,
+    param_writes: RefCell<IndexMap<FunctionId, Vec<(usize, Vec<String>)>>>,
     defs: String,
     type_defs: String,
     /// The statements of `init`: one per deferred initializer reached.
@@ -210,12 +210,12 @@ struct Translator<'a> {
 }
 
 impl<'a> Translator<'a> {
-    fn lean_name(&self, key: &FreeFunctionName) -> String {
+    fn lean_name(&self, key: &FunctionId) -> String {
         ident(&self.unquoted_name(key))
     }
 
     /// [`Translator::lean_name`] before [`ident`] quotes it.
-    fn unquoted_name(&self, key: &FreeFunctionName) -> String {
+    fn unquoted_name(&self, key: &FunctionId) -> String {
         if &key.module_source == self.entry {
             key.name.clone()
         } else {
@@ -223,7 +223,7 @@ impl<'a> Translator<'a> {
         }
     }
 
-    fn lookup(&self, key: &FreeFunctionName) -> Result<&'a TirFunction, LeanError> {
+    fn lookup(&self, key: &FunctionId) -> Result<&'a TirFunction, LeanError> {
         self.functions.get(key).copied().ok_or_else(|| LeanError {
             function: key.to_string(),
             message: "the function is not in the monomorphized program".to_string(),
@@ -233,7 +233,7 @@ impl<'a> Translator<'a> {
     /// Translate the function `key` names, after what it reads. A refusal is
     /// recorded, and its callers are translated on, so one run names every
     /// function the translation refuses.
-    fn function(&mut self, key: &FreeFunctionName) {
+    fn function(&mut self, key: &FunctionId) {
         if self.visiting.contains(key) {
             self.refused.push(LeanError {
                 function: key.to_string(),
@@ -292,7 +292,7 @@ impl<'a> Translator<'a> {
         name: &str,
         reader: &str,
     ) -> Result<(String, bool), LeanError> {
-        let key = FreeFunctionName::from_module_source(module, name);
+        let key = FunctionId::from_module_source(module, name);
         let lean = self.lean_name(&key);
         let global = self.declared_global(module, name);
         let mutable = global.wado_mutable;
@@ -319,8 +319,7 @@ impl<'a> Translator<'a> {
                 (format!("do return {value}"), touches_memory, false)
             }
             GlobalInit::Deferred(_) => {
-                let init =
-                    FreeFunctionName::from_module_source(module, &global_init_function(name));
+                let init = FunctionId::from_module_source(module, &global_init_function(name));
                 self.function(&init);
                 let touches_memory = self.touching_memory.contains(&init);
                 (self.lean_name(&init), touches_memory, true)
@@ -366,7 +365,7 @@ impl<'a> Translator<'a> {
                 .mut_params
                 .clone());
         }
-        let key = FreeFunctionName::from_module_source(&func.module_source, &func.name);
+        let key = FunctionId::from_module_source(&func.module_source, &func.name);
         Ok(self
             .lookup(&key)?
             .params
@@ -386,7 +385,7 @@ impl<'a> Translator<'a> {
         if func.intrinsic().is_some() {
             return Ok(whole(self.mut_params(func)?));
         }
-        let key = FreeFunctionName::from_module_source(&func.module_source, &func.name);
+        let key = FunctionId::from_module_source(&func.module_source, &func.name);
         if let Some(writes) = self.param_writes.borrow().get(&key) {
             return Ok(writes.clone());
         }
@@ -1488,7 +1487,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// trap. A trap carries no message, so the call throws without
     /// evaluating its argument, which only formats one.
     fn trap_of(&self, func: &FunctionRef) -> Option<&'static str> {
-        let key = FreeFunctionName::from_module_source(&func.module_source, &func.name);
+        let key = FunctionId::from_module_source(&func.module_source, &func.name);
         let assert_failed = self
             .tr
             .functions
@@ -2739,7 +2738,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
 
     /// The Lean name of the function `func` calls, translated first.
     fn callee(&mut self, func: &FunctionRef) -> String {
-        let key = FreeFunctionName::from_module_source(&func.module_source, &func.name);
+        let key = FunctionId::from_module_source(&func.module_source, &func.name);
         self.tr.function(&key);
         self.touches_memory |= self.tr.touching_memory.contains(&key);
         self.tr.lean_name(&key)
@@ -2775,7 +2774,7 @@ fn byte_array(bytes: &[u8]) -> String {
 /// The Lean string literal `Mem` keeps the mutable global `name` of `module`
 /// under.
 fn global_key(module: &ModuleSource, name: &str) -> String {
-    let key = FreeFunctionName::from_module_source(module, name).to_string();
+    let key = FunctionId::from_module_source(module, name).to_string();
     format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
 }
 

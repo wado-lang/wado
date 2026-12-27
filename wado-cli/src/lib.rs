@@ -42,6 +42,7 @@ pub mod lsp;
 pub mod manifest;
 mod markdown_examples;
 mod marl;
+mod memory_gate;
 pub mod metadata_embed;
 pub mod new;
 pub mod oci;

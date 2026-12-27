@@ -89,7 +89,7 @@ internal fn render_dump(grammar: &Grammar, lowered: &LoweredGrammar, ctx: &mut L
 }
 
 fn render_rule(out: &mut String, rule: &Rule, grammar: &Grammar, lowered: &LoweredGrammar, ctx: &mut LowerContext) {
-    let header = &rule_header(rule);
+    let header = rule_header(rule);
 
     out.push_str("rule ");
     out.push_str(&header.name);
@@ -185,7 +185,7 @@ fn render_left_recursive(out: &mut String, l: &LeftRecursiveRule, analysis: &Gra
 /// (`DropLoopEntryBranchInLRRule_4`). Mirrors `LrDispatchData` exactly,
 /// so a wrong precedence chain cross-references straight back here.
 fn render_lr_loop_entry(out: &mut String, l: &LeftRecursiveRule, analysis: &GrammarAnalysis) {
-    let d = &l.lr_dispatch;
+    let d = l.lr_dispatch;
     if d.valid_lr_alts.is_empty() {
         return;
     }
@@ -197,7 +197,7 @@ fn render_lr_loop_entry(out: &mut String, l: &LeftRecursiveRule, analysis: &Gram
                 out.push_str(", ");
             }
             // group entries index into valid_lr_alts, which indexes lr_alts.
-            let lr = &l.lr_alts[d.valid_lr_alts[group[i]]];
+            let lr = l.lr_alts[d.valid_lr_alts[group[i]]];
             out.push_str(`alt ${lr.alt_index} `);
             push_token_set(out, &lr.suffix_first, analysis);
         }
@@ -216,8 +216,8 @@ fn render_lr_loop_entry(out: &mut String, l: &LeftRecursiveRule, analysis: &Gram
 /// Render each multi-alt overlap group's prediction tree inline, off the
 /// partition lowering decided and the tree builder it ran.
 fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut LowerContext) {
-    let header = &rule_header(rule);
-    let surface = grammar.parser_rules.iter_ref().find(&|r| r.name == header.name);
+    let header = rule_header(rule);
+    let surface = grammar.parser_rules.into_iter().find(&|r| r.name == header.name);
     let surface = match surface {
         Some(r) => r,
         null => {
@@ -235,13 +235,13 @@ fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut
 
     let mut printed_header = false;
     for let mut g = 0; g < groups.len(); g += 1 {
-        let group = &groups[g];
+        let group = groups[g];
         if group.len() < 2 {
             continue;
         }
         // The order feeds both the tree and the group header below, so
         // compute it once and reuse it.
-        let real_indices = group_prediction_order(group, &first_sets, &non_lr_indices);
+        let real_indices = group_prediction_order(&group, &first_sets, &non_lr_indices);
         let tree = build_group_prediction_tree_from_order(
             &surface.alternatives,
             &real_indices,

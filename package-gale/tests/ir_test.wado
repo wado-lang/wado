@@ -42,7 +42,7 @@ TOK : 'a' {more();} 'b' ;
 ";
     let mut g = parse(input).unwrap();
     assign_action_ids(&mut g);
-    let rule = &g.parser_rules[0];
+    let rule = g.parser_rules[0];
     let mut ids: List<i32> = [rule.init_action.unwrap().action_id];
     for let act of &rule.alternatives[0].actions {
         ids.push(act.source.action_id);
@@ -129,7 +129,7 @@ test "merge_grammars carries a mode command onto the merged mode table" {
     let merged = merge_grammars([parser, lexer]);
     for let r of &merged.lexer_rules {
         let want = if r.name == "A" { "M" } else { "DEFAULT_MODE" };
-        assert r.mode_ops == [ModeOp::Set(merged.mode_names.iter_ref().position(&|m| *m == want).unwrap())] as List<ModeOp>;
+        assert r.mode_ops == [ModeOp::Set(merged.mode_names.into_iter().position(&|m| m == want).unwrap())] as List<ModeOp>;
     }
 }
 
@@ -544,9 +544,9 @@ test "normalize_caches fills the name caches a struct literal leaves empty" {
     });
     normalize_caches(&mut g);
 
-    let rule = &g.parser_rules[1];
+    let rule = g.parser_rules[1];
     assert [rule.field_name, rule.type_name] == ["expr_list", "ExprListNode"];
-    let es = &rule.alternatives[0].elements;
+    let es = rule.alternatives[0].elements;
     let RuleRef(r) = es[0] else {
         panic("RuleRef");
     };

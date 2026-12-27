@@ -3,7 +3,7 @@
 // value or a match arm, a `loop`, `while true` or `for ;;` no `break`
 // leaves, and an `else` that returns.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -11,7 +11,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 
