@@ -262,8 +262,8 @@ beside the roadmap and holds no item up.
      that runs both holds it.
    - Each stage compiles in the weights it reads, so one that two stages read
      is held twice, and a weight left in a file stops the build.
-   - The `decode` and `cache` options stop the build, and the module has no
-     `build` that writes its pass into a graph of the caller's.
+   - A `decode` option or a past paired with a present stops the build, and the
+     module has no `build` that writes its pass into a graph of the caller's.
    - An operator that counts in the branch of an `If` or the body of a `Scan`
      stops the build.
 

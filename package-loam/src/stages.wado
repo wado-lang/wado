@@ -11,7 +11,7 @@ use { Extent, solved } from "./extent.wado";
 use { Applied, Dim, Graph, Known, ValueInfo, rank_of, undefined_reads } from "./graph.wado";
 use { Checked, reinfer } from "./infer.wado";
 use { regions } from "./lowering.wado";
-use { Poly } from "./poly.wado";
+use { Condition, Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
 
 /// One graph of a pass, and what the host cuts once it has run.
@@ -32,7 +32,7 @@ pub struct HostCut {
 
 /// Whether a pass of `graph` counts a length only the run knows, so that
 /// `stages` cuts it.
-pub fn is_staged(graph: &Graph<CoreNode>) -> bool {
+fn is_staged(graph: &Graph<CoreNode>) -> bool {
     return graph.nodes
         .into_iter()
         .any(&|o| o.op matches { Kept(_) } || o.regions.into_iter().any(&|r| is_staged(&r)));
@@ -53,7 +53,8 @@ pub fn open_shapes(graph: &Graph<CoreNode>, checked: &Checked) -> HashMap<String
 
 /// Drops the operations of `graph` that no output reads, by an element or by a
 /// length, where it counts one: a count nobody reads would still end a stage.
-/// Whether it dropped any.
+/// What a dropped operation owes goes to one kept of the same ONNX node, whose
+/// condition it is. Whether it dropped any.
 pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     if !is_staged(graph) {
         return false;
@@ -69,23 +70,35 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
         }
     }
     let mut kept: List<CoreNode> = [];
+    // What the operations dropped of an ONNX node owe, by the node's name. A
+    // function's conditions are its last operation's, so they come first here.
+    let mut left = HashMap::<String, List<Condition>>::new();
     for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
-        let operation = graph.nodes[i];
+        let mut operation = graph.nodes[i];
+        let node = operation.origin.name;
+        let cuts = operation.op matches { Kept(_) };
         let mut gives = operation.results;
-        if operation.op matches { Kept(_) } {
+        if cuts {
             gives.push(kept_length(&operation.results[0]));
         }
-        if gives.into_iter().any(&|g| needed.contains(g)) {
-            for let read of [
-                operation.reads(),
-                symbols_read(&operation, checked),
-            ] as List<List<String>> {
-                for let name of read {
-                    needed.insert(name);
-                }
-            }
-            kept.push(operation);
+        if !gives.into_iter().any(&|g| needed.contains(g)) {
+            left.update(node, [], &|owed| owed.extend(&operation.owed));
+            continue;
         }
+        // No stage runs a `Kept`, so none would check what one owes.
+        if !cuts {
+            operation.owed.extend(&left.get(node).unwrap_or([]));
+            left.remove(node);
+        }
+        for let read of [
+            operation.reads(),
+            symbols_read(&operation, checked),
+        ] as List<List<String>> {
+            for let name of read {
+                needed.insert(name);
+            }
+        }
+        kept.push(operation);
     }
     kept.reverse();
     let dropped = kept.len() < graph.nodes.len();
@@ -93,9 +106,13 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     return dropped;
 }
 
-/// The stages of `graph`, each reading what those before it made. Refused where
-/// a branch or a loop's body counts a length, since a device runs it whole.
+/// The stages of `graph`, each reading what those before it made, or none where
+/// its pass is one program. Refused where a branch or a loop's body counts a
+/// length, since a device runs it whole.
 pub fn stages(graph: &Graph<CoreNode>, checked: &Checked) -> Result<List<Stage>, String> {
+    if !is_staged(graph) {
+        return Result::Ok([]);
+    }
     let placed = Placed::of(graph, checked)?;
     let mut found: List<Stage> = [];
     for let at of 0..<placed.count {
@@ -250,12 +267,17 @@ impl Placed {
             if let Some(k) = self.graph.constants.get(vi.name) && self.of_symbols(&symbols_in(&k)) == at {
                 returned.push(self.crossing(&vi.name));
             }
+            // A weight the caller reads as it is: a device holds it, not the host.
+            if at == 0 && self.graph.initializers.into_iter().any(&|w| w.name == vi.name) {
+                returned.push(self.crossing(&vi.name));
+            }
         }
         return returned;
     }
 
     /// Gives stage `at` each input of the pass, and each tensor cut before it,
-    /// that carries a symbol of `needed` which `inputs` leave open.
+    /// that carries a symbol of `needed` which `inputs` leave open, or one that
+    /// solving such a symbol takes.
     fn bind(&self, at: i32, needed: List<String>, inputs: &mut List<ValueInfo>) {
         let mut carriers: List<String> = self.graph.inputs.into_iter().map(|vi| vi.name).collect();
         for let operation of self.those(&|stage, o| stage < at && o.op matches { Kept(_) }) {
@@ -270,17 +292,23 @@ impl Placed {
                 extents.push(e);
             }
         }
-        for let carrier of carriers {
-            let bound: List<String> = solved(&extents, &HashSet::new()).into_iter().map(|s| s.symbol).collect();
-            let own = extents_of(&carrier);
-            let gives = own
-                .into_iter()
-                .any(
-                    &|e| e.poly().symbols().into_iter().any(&|s| wanted.contains(&s) && !bound.contains(&s)),
-                );
-            if gives && !inputs.into_iter().any(&|vi| vi.name == carrier) {
-                extents.extend(&own);
-                inputs.push(self.crossing(&carrier));
+        let mut more = true;
+        while more {
+            more = false;
+            for let carrier of carriers {
+                let bound: List<String> = solved(&extents, &HashSet::new()).into_iter().map(|s| s.symbol).collect();
+                let own = extents_of(&carrier);
+                let mut held: List<String> = [];
+                for let e of &own {
+                    held.extend(&e.poly().symbols());
+                }
+                let gives = held.into_iter().any(&|s| wanted.contains(&s) && !bound.contains(&s));
+                if gives && !inputs.into_iter().any(&|vi| vi.name == carrier) {
+                    wanted.extend(&held);
+                    extents.extend(&own);
+                    inputs.push(self.crossing(&carrier));
+                    more = true;
+                }
             }
         }
     }

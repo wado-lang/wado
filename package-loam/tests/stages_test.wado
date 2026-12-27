@@ -1,7 +1,7 @@
 use { HashMap } from "core:collections";
 use { Model, Options, Spelling, Weights, check, generate_model } from "../src/compile.wado";
 use { InPlace, WeightRange } from "../src/graph.wado";
-use { Stage, is_staged, stages } from "../src/stages.wado";
+use { Stage } from "../src/stages.wado";
 
 fn checked(graph: String, options: Options = {}) -> Result<Model, String> {
     let source = `<ir_version: 8, opset_import: ["" : 18, "com.microsoft" : 1]> ${graph}`;
@@ -9,12 +9,11 @@ fn checked(graph: String, options: Options = {}) -> Result<Model, String> {
 }
 
 fn staged(graph: String) -> List<Stage> {
-    let model = checked(graph).unwrap();
-    return stages(&model.graph, &model.checked).unwrap();
+    return checked(graph).unwrap().stages;
 }
 
 fn generated(model: &Model) -> Result<String, String> {
-    return generate_model(model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam").map(&|g| g.entry);
+    return generate_model(model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"g").map(&|g| g.entry);
 }
 
 /// What the body of `op` over a (3, 4) `X`, a (3) bool `C` and an int32 (3) `N`
@@ -54,10 +53,10 @@ test "counts that do not read one another share a stage" {
 }
 
 test "a count no output reads ends no stage" {
-    let model = checked(`g (float[4] X) => (int64[4] Y) {
+    let cut = staged(`g (float[4] X) => (int64[4] Y) {
         U, J, Y = Unique(X)
-    }`).unwrap();
-    assert !is_staged(&model.graph);
+    }`);
+    assert cut.is_empty();
 }
 
 test "two counts that must agree are checked by the stage that reads both" {
@@ -79,8 +78,7 @@ test "an output declared of a length the run counts is checked where it is made"
     // The stage after the cut makes `Y`, and checks it.
     let model = checked("g (float[2, 3] X) => (int64[2, 4] Y) { Y = NonZero(X) }").unwrap();
     assert !generated(&model).unwrap().contains("refuse(unmet(");
-    let made = stages(&model.graph, &model.checked).unwrap();
-    assert made[1].checked.owed.into_iter().any(&|c| c.reason.contains("must be 4, as the graph declares"));
+    assert model.stages[1].checked.owed.into_iter().any(&|c| c.reason.contains("must be 4, as the graph declares"));
 }
 
 test "a branch or a loop that counts is refused" {
@@ -89,9 +87,45 @@ test "a branch or a loop that counts is refused" {
             then_branch = t () => (float[?] T) { T = Compress(X, C) },
             else_branch = e () => (float[?] E) { E = Identity(X) }
         >
+    }`).unwrap_err();
+    assert branch.contains("a device runs a branch or a loop's body whole"), branch;
+}
+
+test "an operator owes its condition whichever of its outputs is read" {
+    let cut = staged(`g (float[4] X, bool[4] C) => (int64[3] I) <int64[1] K = {3}> {
+        A = Compress(X, C)
+        V, I = TopK(A, K)
+    }`);
+    let owed = cut[1].checked.owed.into_iter().map(|c| c.reason).collect();
+    assert owed.into_iter().any(&|r| r.contains("K must be at most")), `${owed:?}`;
+}
+
+test "a stage takes each input that a length it reads is solved from" {
+    let model = checked(`g (float["past + seq"] M, float[past] P, float[4] X, bool[4] C) => (float[seq] Y) {
+        A = Compress(X, C)
+        one = ReduceSum<keepdims = 1>(A)
+        total = Shape(M)
+        before = Shape(P)
+        fresh = Sub(total, before)
+        Y = Expand(one, fresh)
     }`).unwrap();
-    let refused = generated(&branch).unwrap_err();
-    assert refused.contains("a device runs a branch or a loop's body whole"), refused;
+    assert taken(&model.stages[1]) == ["A", "M", "P"] as List<String>, `${taken(&model.stages[1]):?}`;
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "a weight the graph returns as it is comes from the first stage" {
+    let model = checked(`g (float[4] X, bool[4] C) => (float[?] Y, float[2] W) <float[2] W = {1, 2}> {
+        Y = Compress(X, C)
+    }`).unwrap();
+    assert model.stages[0].graph.outputs.into_iter().any(&|vi| vi.name == "W");
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "the files beside an entry are named after it" {
+    let model = checked("g (float[4] X, bool[4] C) => (float[?] Y) { Y = Compress(X, C) }").unwrap();
+    let written = generate_model(&model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"other").unwrap();
+    assert written.others.into_iter().map(|file| file.0).collect() == ["other.stage_0.wado"] as List<String>;
+    assert written.entry.contains("use stage_0 from \"./other.stage_0.wado\";"), written.entry;
 }
 
 test "a pass of several stages holds the weights it reads" {
@@ -110,13 +144,11 @@ test "a pass of several stages holds the weights it reads" {
 }
 
 test "a pass of several stages takes no cache" {
-    let mut cache = HashMap::<String, String>::new();
-    cache["X"] = "Y";
-    let model = checked("g (float[N] X, bool[N] C) => (float[?] Y) { Y = Compress(X, C) }", {
-        cache: Option::Some(cache),
-    }).unwrap();
-    let refused = generated(&model).unwrap_err();
-    assert refused.ends_with("`decode` and `cache` take a pass of one"), refused;
+    let graph = "g (float[N] past, bool[N] C) => (float[?] present) { present = Compress(past, C) }";
+    let refused = generated(&checked(graph).unwrap()).unwrap_err();
+    assert refused.contains("`cache` must be empty"), refused;
+    let model = checked(graph, { cache: Option::Some({} as HashMap<String, String>) }).unwrap();
+    assert generated(&model) matches { Ok(_) };
 }
 
 test "Compress takes a list no longer than what it cuts" {

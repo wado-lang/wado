@@ -6,7 +6,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
 use { CoreNode } from "./core.wado";
-use { EmitError, check_of, emit_outputs, emit_stage, push_markers, tensor_type } from "./emit.wado";
+use { EmitError, check_of, emit_outputs, emit_stage, import_runtime, push_markers, tensor_type } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
 use { Graph, Rank, ValueInfo } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS, module_names } from "./idents.wado";
@@ -20,18 +20,20 @@ pub struct Generated {
     pub others: List<[String, String]> = [],
 }
 
-/// The modules of `graph`, which `stages` cuts into `stages`.
+/// The modules of `graph`, which `stages` cuts into `stages`. The entry is to be
+/// the file `stem` and `.wado`, which names the others.
 pub fn emit_stages(
     graph: &Graph<CoreNode>,
     checked: &Checked,
     stages: &List<Stage>,
     runtime: &String,
+    stem: &String,
 ) -> Result<Generated, EmitError> {
     let mut others: List<[String, String]> = [];
     let mut inner: List<Names> = [];
     for let [at, stage] of stages.into_iter().enumerate() {
         let [source, names] = emit_stage(&stage.graph, &stage.checked, runtime)?;
-        others.push([`${stage_name(at)}.wado`, source]);
+        others.push([`${*stem}.${stage_name(at)}.wado`, source]);
         inner.push(names);
     }
 
@@ -60,8 +62,6 @@ pub fn emit_stages(
         minted.bind(stage_name(at));
         minted.bind(passed_name(at));
     }
-    minted.bind("first_kept");
-    minted.bind("renamed");
     let names = Names::of(named, &mut minted)?;
 
     let mut w = CodeWriter::with_capacity(4096);
@@ -69,11 +69,9 @@ pub fn emit_stages(
     w.line("//! length of it, so its pass takes a program for each stage, and each is a");
     w.line("//! module of its own.");
     w.blank();
-    w.line(
-        wado`use { Backend, Graph, Merged, One, Tensor, first_kept, refuse, renamed, to_extent, unmet } from "${*runtime}";`,
-    );
-    for let at of 0..<stages.len() {
-        w.line(wado`use ${stage_name(at)} from "./${stage_name(at)}.wado";`);
+    import_runtime(&mut w, runtime);
+    for let [at, [file, _]] of others.into_iter().enumerate() {
+        w.line(wado`use ${stage_name(at)} from "./${file}";`);
     }
     w.blank();
     for let axis of axes {

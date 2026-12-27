@@ -272,11 +272,7 @@ impl Prepared {
         w.line("//! Each axis is a marker type, so two tensors that share an axis");
         w.line("//! share the type that names it.");
         w.blank();
-        w.begin("use");
-        for let name of RUNTIME_NAMES {
-            w.line(`${name},`);
-        }
-        w.end_with(wado` from "${*runtime}";`);
+        import_runtime(&mut w, runtime);
         w.blank();
         let fixed = boundary_extents(graph, &checked.shapes);
         for let axis of &self.axes {
@@ -327,6 +323,15 @@ impl Prepared {
     }
 }
 
+/// The `use` of every runtime name a generated module may spell.
+internal fn import_runtime(w: &mut CodeWriter, runtime: &String) {
+    w.begin("use");
+    for let name of RUNTIME_NAMES {
+        w.line(`${name},`);
+    }
+    w.end_with(wado` from "${*runtime}";`);
+}
+
 /// The length of each axis that every input, output and weight naming it fixes
 /// to one, which the caller then writes as the axis's `EXTENT` rather than a
 /// number. A weight's extents are its checkpoint header's, read at build time.
@@ -358,7 +363,7 @@ fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) ->
 /// with `present.<rest>`. A past no present pairs with stays an input, as a
 /// decoder's encoder keys or `past_sequence_length` do, and a present no past
 /// pairs with stays an output.
-fn cache_pairs(
+internal fn cache_pairs(
     graph: &Graph<CoreNode>,
     named: &Option<HashMap<String, String>>,
 ) -> Result<List<[String, String]>, EmitError> {

@@ -4,7 +4,7 @@
 use { HashMap } from "core:collections";
 use { CodeWriter, ModuleSpec } from "wado-lang:wadopoet";
 use { Deserialize } from "core:serde";
-use { Decode, Placement, emit } from "./emit.wado";
+use { Decode, Placement, cache_pairs, emit } from "./emit.wado";
 use { Generated, emit_stages } from "./emit_stages.wado";
 use { emit_tokenizer } from "./emit_tokenizer.wado";
 use { read as read_tokenizer } from "./tokenizer_json.wado";
@@ -19,7 +19,7 @@ use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, r
 use onnx_proto from "./onnx_proto.wado";
 use onnx_text from "./onnx_text.wado";
 use { bind_dims, keep_last, keep_outputs, take_arg_max } from "./specialize.wado";
-use { drop_unread, is_staged, stages } from "./stages.wado";
+use { Stage, drop_unread, stages } from "./stages.wado";
 
 pub use { Generated } from "./emit_stages.wado";
 
@@ -94,6 +94,8 @@ pub struct Model {
     pub sources: AxisSources,
     pub decode: Option<Decode> = null,
     pub cache: Option<HashMap<String, String>> = null,
+    /// What `stages` cuts the pass into, empty where it is one program.
+    pub stages: List<Stage> = [],
 }
 
 /// The graph at `path`, specialized by `options` and checked.
@@ -116,12 +118,14 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(drop_unread(g, c)))?;
+    let cut = stages(&core.graph, &core.checked).map_err(&|e| at(path, &e))?;
     return Result::Ok(Model {
         graph: core.graph,
         checked: core.checked,
         sources: core.sources,
         decode: options.decode,
         cache: options.cache,
+        stages: cut,
     });
 }
 
@@ -215,23 +219,36 @@ pub fn weights_of(indexes: List<[String, ByteList]>, files: List<CheckpointFile>
 }
 
 /// The module `model`'s `compute` runs in, importing its runtime from the
-/// package spec `runtime`, once `model` is checked against `weights`.
-pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<Generated, String> {
-    if !is_staged(&model.graph) {
+/// package spec `runtime`, once `model` is checked against `weights`. The
+/// module is to be the file `stem` and `.wado`, which names the files beside it.
+pub fn generate_model(
+    model: &Model,
+    path: &String,
+    weights: Weights,
+    runtime: &String,
+    stem: &String,
+) -> Result<Generated, String> {
+    if model.stages.is_empty() {
         return generate_pass(model, path, weights, runtime).map(&|entry| Generated { entry });
     }
     let refused = |why: &String| at(
         path,
         &`the run counts a length of the graph, so its pass takes several stages: ${why}`,
     );
-    if model.decode matches { Some(_) } || model.cache matches { Some(_) } {
-        return Result::Err(refused(&"`decode` and `cache` take a pass of one"));
+    if model.decode matches { Some(_) } {
+        return Result::Err(refused(&"`decode` takes a pass of one"));
+    }
+    if !cache_pairs(&model.graph, &model.cache).map_err(&|e| at(path, &e))?.is_empty() {
+        return Result::Err(
+            refused(
+                &"none holds a cache, so `cache` must be empty, and `compute` takes each past and returns each present",
+            ),
+        );
     }
     if !weights matches { _::Unchecked } || model.graph.initializers.into_iter().any(&|vi| vi.data matches { null }) {
         return Result::Err(refused(&"each compiles in the weights it reads, so none is left to a file"));
     }
-    let cut = stages(&model.graph, &model.checked).map_err(&|e| at(path, &e))?;
-    return emit_stages(&model.graph, &model.checked, &cut, runtime).map_err(&|e| at(path, &e));
+    return emit_stages(&model.graph, &model.checked, &model.stages, runtime, stem).map_err(&|e| at(path, &e));
 }
 
 /// `generate_model` for a pass of one stage.

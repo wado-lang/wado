@@ -15,7 +15,6 @@ use { AxisSources, Checked } from "./infer.wado";
 use { Lowering, lowering_of, regions } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
-use { is_staged, stages } from "./stages.wado";
 
 /// What `loam dump` reports for one graph.
 pub struct Report {
@@ -102,30 +101,24 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, .. } = model;
+    let Model { graph, checked, sources, cache, stages, .. } = model;
     let mut r = Report {
         graph: graph.name,
         opset: graph.opsets.of_domain(""),
         scope: scope(graph, checked, sources),
         padding: [],
     };
-    if !is_staged(graph) {
+    if stages.is_empty() {
         r.padding = padding(graph, checked);
         r.rows = rows_text(graph, checked, *cache);
-        return r;
     }
-    match stages(graph, checked) {
-        Ok(cut) => {
-            for let stage of cut {
-                r.stages.push(StageReport {
-                    padding: padding(&stage.graph, &stage.checked),
-                    rows: rows_text(&stage.graph, &stage.checked, Option::Some({} as HashMap<String, String>)),
-                    makes: stage.graph.outputs.into_iter().map(|vi| vi.name).collect(),
-                    cuts: stage.cuts.into_iter().map(|c| c.kept).collect(),
-                });
-            }
-        },
-        Err(why) => r.rows = Option::Some(why),
+    for let stage of stages {
+        r.stages.push(StageReport {
+            padding: padding(&stage.graph, &stage.checked),
+            rows: rows_text(&stage.graph, &stage.checked, Option::Some({} as HashMap<String, String>)),
+            makes: stage.graph.outputs.into_iter().map(|vi| vi.name).collect(),
+            cuts: stage.cuts.into_iter().map(|c| c.kept).collect(),
+        });
     }
     return r;
 }

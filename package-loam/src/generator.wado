@@ -121,7 +121,8 @@ fn generate_graph(
         check_in_place(&path, spelling, move req.primary.content, &req.options);
     };
     let model = checked.map_err(&|e| KilnError::InvalidSchema(e))?;
-    let generated = generate_model(&model, &path, weights?, runtime).map_err(&|e| KilnError::InvalidSchema(e))?;
+    let stem = "model";
+    let generated = generate_model(&model, &path, weights?, runtime, &stem).map_err(&|e| KilnError::InvalidSchema(e))?;
     info(`${model.graph.name}: ${model.graph.nodes.len()} operators checked`, NoFields {}, "loam");
-    return Result::Ok(written("model.wado", module, generated));
+    return Result::Ok(written(`${stem}.wado`, module, generated));
 }
