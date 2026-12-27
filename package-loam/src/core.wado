@@ -2,7 +2,7 @@
 //! after it reads. See The Core IR in `docs/design.md`.
 
 use { Named, TEXT_DTYPE } from "./element.wado";
-use { Applied, Form, Graph, Known, Located, MapKey, Origin } from "./graph.wado";
+use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -51,6 +51,7 @@ pub variant HostOp {
     Texts(TextOp),
     Holders(HolderOp),
     Maps(MapOp),
+    Mapped(Mapping),
 }
 
 impl HostOp {
@@ -66,9 +67,18 @@ impl HostOp {
             Holders(op) => op.counted_axes(),
             // One row, of the values a dense map holds.
             Maps(Values({ length: null, .. })) => [1],
-            Maps(_) => [],
+            Maps(_) | Mapped(_) => [],
         };
     }
+}
+
+/// A model run for each sample of a sequence, the operation's first operand.
+pub struct Mapping {
+    /// The model, whose inputs are the operands in order. One that is a tensor
+    /// where its operand is a sequence takes a sample of it.
+    pub body: Graph<Node>,
+    /// The sequence that each result is.
+    pub gives: List<Holder>,
 }
 
 /// An operation on what holds tensors: a sequence of them, or an optional. Each
@@ -749,6 +759,7 @@ impl Display for HostOp {
             Texts(op) => op.fmt(f),
             Holders(op) => op.fmt(f),
             Maps(op) => op.fmt(f),
+            Mapped(_) => f.write_str("Mapped"),
         }
     }
 }

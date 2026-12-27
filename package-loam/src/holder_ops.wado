@@ -12,7 +12,7 @@ use { ElementKind } from "./runtime/tensor.wado";
 /// Whether `node` is an operator that reads a sequence, an optional or a map, as
 /// every other reads tensors alone.
 internal fn reads_holders(node: &Node) -> bool {
-    return node.op matches { _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap | _::SequenceAt | _::SequenceInsert | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::Optional | _::OptionalHasElement | _::OptionalGetElement | _::Identity };
+    return node.op matches { _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap | _::SequenceMap |_::SequenceAt | _::SequenceInsert | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::Optional | _::OptionalHasElement | _::OptionalGetElement | _::Identity };
 }
 
 /// What `node` becomes, an operation and its operands, or `None` where it is no
@@ -39,9 +39,9 @@ internal fn holder_op(node: &Node, scope: &Checked) -> Result<Option<[CoreOp, Li
                 _ => HolderOp::Count,
             });
         },
-        _::SequenceAt => of_operands(HolderOp::At(open_axes(&shared_extents(node, &sequence(node, scope)?)?))),
+        _::SequenceAt => of_operands(HolderOp::At(open_axes(&shared_extents(node, &node.inputs[0], &sequence(node, scope)?)?))),
         _::ConcatFromSequence => {
-            let extents = shared_extents(node, &sequence(node, scope)?)?;
+            let extents = shared_extents(node, &node.inputs[0], &sequence(node, scope)?)?;
             let is_new = attr_read(node, node.int_attr("new_axis"))? != 0;
             // "When `new_axis` is 1, accepted range is `[-r - 1, r]`."
             let axis = axis_within(node, extents.len() + is_new as i32)?;
@@ -73,7 +73,7 @@ internal fn holder_op(node: &Node, scope: &Checked) -> Result<Option<[CoreOp, Li
             let x = node.inputs[0];
             if node.op matches { _::OptionalGetElement } && let Some(h) = scope.holders.get(x) && h.form.is_optional() {
                 let open: List<i32> = if h.form matches { _::Optional } {
-                    open_axes(&shared_extents(node, &h)?);
+                    open_axes(&shared_extents(node, &node.inputs[0], &h)?);
                 } else {
                     [];
                 };
@@ -330,7 +330,7 @@ fn position_held<N>(operation: &CoreNode<N>, index: i32, scope: &Checked) -> Res
 }
 
 /// The first operand of `node`, refused where it is no sequence.
-fn sequence(node: &Node, scope: &Checked) -> Result<Holder, InferError> {
+internal fn sequence(node: &Node, scope: &Checked) -> Result<Holder, InferError> {
     let x = node.inputs[0];
     if let Some(h) = scope.holders.get(x) && h.form matches { _::Sequence } {
         return Result::Ok(h);
@@ -338,10 +338,11 @@ fn sequence(node: &Node, scope: &Checked) -> Result<Holder, InferError> {
     return Result::Err(refusal(node, `${x} is no sequence`));
 }
 
-/// The extents the tensors of `h` share, refused where the build knows of none.
-fn shared_extents(node: &Node, h: &Holder) -> Result<List<Option<Extent>>, InferError> {
+/// The extents the tensors of `h`, which `node` reads as `name`, share, refused
+/// where the build knows of none.
+internal fn shared_extents(node: &Node, name: &String, h: &Holder) -> Result<List<Option<Extent>>, InferError> {
     return h.extents.ok_or(
-        refusal(node, `${node.inputs[0]} is ${h.form.typed(h.dtype)}, whose tensors have no rank the build knows`),
+        refusal(node, `${*name} is ${h.form.typed(h.dtype)}, whose tensors have no rank the build knows`),
     );
 }
 

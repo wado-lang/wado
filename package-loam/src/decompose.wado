@@ -86,6 +86,7 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
     let several = node.op == OnnxOp::Split
         || node.op == OnnxOp::If
         || node.op == OnnxOp::Scan
+        || node.op == OnnxOp::SequenceMap
         || node.op == OnnxOp::StringSplit
         || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
     if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
@@ -1015,7 +1016,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
         _::StringNormalizer | _::StringSplit | _::RegexFullMatch | _::AiOnnxMlCategoryMapper | _::ComMicrosoftTokenizer => Option::Some(
             1,
         ),
-        _::AiOnnxMlZipMap | _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap => Option::Some(1),
+        _::SequenceMap | _::AiOnnxMlZipMap | _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap => Option::Some(1),
         _::Range | _::Where | _::ScatterND => Option::Some(3),
         _ => null,
     };

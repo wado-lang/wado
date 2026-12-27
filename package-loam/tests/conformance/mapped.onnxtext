@@ -1,0 +1,43 @@
+# A body run for each sample: over two sequences and a tensor, reading a weight,
+# a constant and a tensor around it, and holding a program, an operation of the
+# host's and a body of its own.
+<ir_version: 10, opset_import: [ "" : 20 ]>
+mapped (
+    seq(float[?, 2]) Pages,
+    seq(string[?]) Names,
+    float[K, 2] X,
+    float[1, 2] Bias
+) => (
+    seq(float[?, 2]) Longer,
+    seq(int64[?]) Marked,
+    seq(string[?]) Same,
+    seq(float[2]) Sums,
+    float[T, 2] Whole
+)
+<float[2] Scale = {10.0, 100.0}>
+{
+    Lifted = Add(Bias, Bias)
+    Two = Constant<value = float {2.0}>()
+    Longer, Marked, Same = SequenceMap<body = each (float[?, 2] page, string[?] name, float[K, 2] x, float two) => (
+        float[?, 2] longer, int64[?] marked, string[?] same
+    ) {
+        scaled = Mul(page, Scale)
+        doubled = Mul(scaled, two)
+        moved = Add(doubled, Lifted)
+        longer = Concat<axis = 0>(moved, x)
+        any = Greater(moved, Two)
+        kept = NonZero(any)
+        first = Constant<value_int = 0>()
+        marked = Gather<axis = 0>(kept, first)
+        same = Identity(name)
+    }>(Pages, Names, X, Two)
+    Sums = SequenceMap<body = outer (float[?, 2] page) => (float[2] sum) {
+        axes = Constant<value_ints = [1]>()
+        rows = SplitToSequence<axis = 0>(page)
+        halves = SequenceMap<body = inner (float[1, 2] row) => (float[1, 2] half) { half = Div(row, Two) }>(rows)
+        joined = ConcatFromSequence<axis = 0>(halves)
+        first = Constant<value_ints = [0]>()
+        sum = ReduceSum<keepdims = 0>(joined, first)
+    }>(Pages)
+    Whole = ConcatFromSequence<axis = 0>(Longer)
+}

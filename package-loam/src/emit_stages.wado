@@ -5,7 +5,8 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
-use { CoreNode, Holder, HolderOp, MapKeys, MapOp, TextOp } from "./core.wado";
+use { Model } from "./compile.wado";
+use { CoreNode, Holder, HolderOp, MapKeys, MapOp, Mapping, TextOp } from "./core.wado";
 use {
     EmitError,
     SpelledAxis,
@@ -20,7 +21,7 @@ use {
     refuse_unmapped_dtype,
 } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
-use { Graph } from "./graph.wado";
+use { Graph, ValueInfo } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS, module_names } from "./idents.wado";
 use { Checked } from "./infer.wado";
 use { Condition } from "./poly.wado";
@@ -33,29 +34,57 @@ pub struct Generated {
     pub others: List<[String, String]> = [],
 }
 
-/// The modules of `graph`, which `stages` cuts into `stages`. The entry is to be
+/// The modules the entry runs, by the name it imports each under, and what each
+/// names its tensors.
+struct Parts {
+    /// Each module's name, and the file it is.
+    modules: List<[String, String]> = [],
+    names: HashMap<String, Names> = HashMap::new(),
+    files: List<[String, String]> = [],
+}
+
+impl Parts {
+    /// Adds the module `name`, beside the entry `stem`.
+    fn add(&mut self, name: String, stem: &String, generated: &Generated, names: Names) {
+        let file = `${file_stem(stem, &name)}.wado`;
+        self.modules.push([name, file]);
+        self.names[name] = names;
+        self.files.push([file, generated.entry]);
+        self.files.extend(&generated.others);
+    }
+}
+
+fn file_stem(stem: &String, name: &String) -> String {
+    return `${*stem}.${*name}`;
+}
+
+/// The modules of `model`, which the host computes part of. The entry is to be
 /// the file `stem` and `.wado`, which names the others.
-pub fn emit_stages(
-    graph: &Graph<CoreNode>,
-    checked: &Checked,
-    stages: &List<Stage>,
-    runtime: &String,
-    stem: &String,
-) -> Result<Generated, EmitError> {
+pub fn emit_stages(model: &Model, runtime: &String, stem: &String) -> Result<Generated, EmitError> {
+    return emit_model(model, runtime, stem).map(&|m| m.0);
+}
+
+/// The modules of `model`, and the identifiers the entry gives its tensors.
+fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generated, Names], EmitError> {
+    let { graph, checked, stages, .. } = model;
+    if stages.is_empty() {
+        let [entry, names] = emit_stage(graph, checked, runtime)?;
+        return Result::Ok([Generated { entry }, names]);
+    }
     refuse_unmapped_dtype(graph, true)?;
-    let mut others: List<[String, String]> = [];
-    // The stages that have a program, and what each names its tensors.
-    let mut programs: List<i32> = [];
-    let mut inner: List<Option<Names>> = [];
+    let mut parts = Parts {};
     for let [at, stage] of stages.into_iter().enumerate() {
-        let Some(program) = &stage.program else {
-            inner.push(null);
-            continue;
-        };
-        let [source, names] = emit_stage(&program.graph, &program.checked, runtime)?;
-        others.push([`${*stem}.${stage_name(at)}.wado`, source]);
-        inner.push(Option::Some(names));
-        programs.push(at);
+        for let [i, operation] of stage.host.into_iter().enumerate() {
+            if let Some(body) = model.bodies.get(operation.results[0]) {
+                let name = body_name(at, i);
+                let [generated, names] = emit_model(&body, runtime, &file_stem(stem, &name))?;
+                parts.add(name, stem, &generated, names);
+            }
+        }
+        if let Some(program) = &stage.program {
+            let [entry, names] = emit_stage(&program.graph, &program.checked, runtime)?;
+            parts.add(stage_name(at), stem, &Generated { entry }, names);
+        }
     }
 
     let returned: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
@@ -64,7 +93,7 @@ pub fn emit_stages(
     named.extend(&literals_on_host(graph, stages));
     for let stage of stages {
         for let operation of stage.host {
-            named.push(operation.results[0]);
+            named.extend(&operation.results);
         }
     }
     let mut axes: List<String> = [];
@@ -81,8 +110,10 @@ pub fn emit_stages(
     for let axis of &axes {
         minted.bind(axis);
     }
-    for let at of programs {
-        minted.bind(stage_name(at));
+    for let [name, _] of parts.modules {
+        minted.bind(name);
+    }
+    for let at of 0..<stages.len() {
         minted.bind(passed_name(at));
     }
     let names = Names::of(named, &mut minted)?;
@@ -93,19 +124,19 @@ pub fn emit_stages(
     w.line("//! module of its own.");
     w.blank();
     import_runtime(&mut w, runtime);
-    for let [i, at] of programs.into_iter().enumerate() {
-        w.line(wado`use ${stage_name(at)} from "./${others[i].0}";`);
+    for let [name, file] of parts.modules {
+        w.line(wado`use ${name} from "./${file}";`);
     }
     w.blank();
     for let axis of axes {
         StructSpec::new(axis, Vis::Pub).emit(&mut w);
     }
-    emit_held(&mut w, &programs);
+    emit_held(&mut w, &parts.modules.into_iter().map(|m| m.0).collect());
     if returned.len() > 1 {
         emit_outputs(&mut w, &returned, false, checked, &names);
     }
-    emit_run(&mut w, graph, checked, stages, &names, &inner)?;
-    return Result::Ok(Generated { entry: w.to_string(), others });
+    emit_run(&mut w, graph, checked, stages, &names, &parts.names)?;
+    return Result::Ok([Generated { entry: w.to_string(), others: parts.files }, names]);
 }
 
 /// Where the entry reads each symbol: a length of an input, or else of the first
@@ -126,22 +157,27 @@ fn stage_name(at: i32) -> String {
     return `stage_${at}`;
 }
 
+/// The module of the model that operation `index` of stage `at`'s host runs.
+fn body_name(at: i32, index: i32) -> String {
+    return `body_${at}_${index}`;
+}
+
 /// The local holding what stage `at` returned.
 fn passed_name(at: i32) -> String {
     return `passed_${at}`;
 }
 
-/// `Params` and `Model`, which hold those of each stage `programs` lists.
-fn emit_held(w: &mut CodeWriter, programs: &List<i32>) {
+/// `Params` and `Model`, which hold those of each of `modules`.
+fn emit_held(w: &mut CodeWriter, modules: &List<String>) {
     let each = |part: fn(String) -> String| {
-        let fields: List<String> = programs.into_iter().map(|at| part(stage_name(at))).collect();
+        let fields: List<String> = modules.into_iter().map(|name| part(name)).collect();
         return fields.join(", ");
     };
     let mut declared = |name: String, bound: String, doc: String| {
         let mut held = StructSpec::new(name, Vis::Pub);
         held.add_generic(`affine ${BACKEND_PARAM}: ${bound}`).set_doc(doc);
-        for let at of *programs {
-            held.add_field({ name: stage_name(at), type: `${stage_name(at)}::${name}<${BACKEND_PARAM}>` });
+        for let module of *modules {
+            held.add_field({ name: module, type: `${module}::${name}<${BACKEND_PARAM}>` });
         }
         w.blank();
         held.emit(w);
@@ -182,7 +218,7 @@ fn emit_run(
     checked: &Checked,
     stages: &List<Stage>,
     names: &Names,
-    inner: &List<Option<Names>>,
+    inner: &HashMap<String, Names>,
 ) -> Result<(), EmitError> {
     let mut compute = FnSpec::new("compute", Vis::Pub);
     compute
@@ -223,7 +259,15 @@ fn emit_run(
         held[tensor] = `&${ident}`;
     }
     for let [at, stage] of stages.into_iter().enumerate() {
-        for let operation of stage.host {
+        for let [i, operation] of stage.host.into_iter().enumerate() {
+            if let Host(Mapped(mapping)) = operation.op {
+                let module = body_name(at, i);
+                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, [module, inner[module]]));
+                for let result of operation.results {
+                    held[result] = `&${names.get(&result)}`;
+                }
+                continue;
+            }
             let result = operation.results[0];
             let ident = names.get(&result);
             let call = host_call(&operation, checked, &held);
@@ -239,11 +283,9 @@ fn emit_run(
             let passed = if checked.texts.contains(vi.name) { "outline" } else { "renamed" };
             given.push(`&${passed}(${held[vi.name]})`);
         }
-        let run = `${stage_name(at)}::compute(${given.join(", ")}, &mut model.${stage_name(at)})`;
-        body.lines.push(`let ${passed_name(at)} = ${run};`);
+        body.lines.push(`let ${passed_name(at)} = ${call_of(&stage_name(at), &given)};`);
         for let vi of &program.graph.outputs {
-            let field = if program.graph.outputs.len() > 1 { `.${inner[at].unwrap().get(&vi.name)}` } else { "" };
-            held[vi.name] = `&${passed_name(at)}${field}`;
+            held[vi.name] = returned_of(&passed_name(at), &program.graph.outputs, &vi.name, &inner[stage_name(at)]);
         }
     }
     body.settled()?;
@@ -277,6 +319,56 @@ fn emit_run(
         }
     });
     return Result::Ok(());
+}
+
+/// The run of `module` over the arguments `given`.
+fn call_of(module: &String, given: &List<String>) -> String {
+    return `${*module}::compute(${given.join(", ")}, &mut model.${*module})`;
+}
+
+/// A reference to `value` of the `outputs` a module returned as the local
+/// `passed`, whose fields `inner` names.
+fn returned_of(passed: &String, outputs: &List<ValueInfo>, value: &String, inner: &Names) -> String {
+    return if outputs.len() > 1 { `&${*passed}.${inner.get(value)}` } else { `&${*passed}` };
+}
+
+/// The lines that run `module.0`, the model of `mapping`, for each sample of the
+/// first operand of `operation`, and list what each run gives.
+fn mapped_lines(
+    operation: &CoreNode,
+    mapping: &Mapping,
+    checked: &Checked,
+    held: &HashMap<String, String>,
+    names: &Names,
+    module: [String, Names],
+) -> List<String> {
+    let count = `(${held[operation.operands[0]]}).len()`;
+    let mut lines: List<String> = [];
+    let mut given: List<String> = ["backend"];
+    for let [i, vi] of mapping.body.inputs.into_iter().enumerate() {
+        let operand = operation.operands[i];
+        let is_holder = checked.holders.contains_key(operand);
+        if is_holder && vi.form matches { _::Tensor } {
+            if i > 0 {
+                lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
+            }
+            given.push(`&renamed(&(${held[operand]})[sample])`);
+        } else {
+            given.push(if is_holder { held[operand] } else { `&renamed(${held[operand]})` });
+        }
+    }
+    for let result of operation.results {
+        lines.push(`let mut ${names.get(&result)}: ${host_type(checked, &result)} = [];`);
+    }
+    lines.push(`for let sample of 0..<${count} {`);
+    lines.push(`    let given = ${call_of(&module.0, &given)};`);
+    let outputs = &mapping.body.outputs;
+    for let [i, result] of operation.results.into_iter().enumerate() {
+        let returned = returned_of(&"given", outputs, &outputs[i].name, &module.1);
+        lines.push(`    ${names.get(&result)}.push(renamed(${returned}));`);
+    }
+    lines.push("}");
+    return lines;
 }
 
 /// What a run checks of the lengths between the stages.
@@ -384,6 +476,7 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
         Texts(text) => text_call(&text, operand),
         Holders(on) => holder_call(operation, &on, checked, held),
         Maps(on) => map_call(&on, &operand(0)),
+        Mapped(_) => unreachable(),
     };
 }
 

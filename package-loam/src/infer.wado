@@ -58,6 +58,7 @@ use { given_of_maps } from "./map_ops.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
+use { sequence_map } from "./sequence_map.wado";
 use { Geometry } from "./window.wado";
 
 /// An operator's conditions failed, at the node its first output names.
@@ -865,6 +866,12 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             core.push(scanned(&written, &node.origin(), scope)?);
             continue;
         }
+        if written.op == OnnxOp::SequenceMap {
+            let operation = sequence_map(&written, scope, graph)?;
+            interpret(&operation, scope)?;
+            core.push(operation);
+            continue;
+        }
         for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
@@ -958,6 +965,12 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                 Holders(on) => Option::Some(given_by(operation, on, scope)?),
                 Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
                 Kept(_) | Texts(_) => null,
+                Mapped(mapping) => {
+                    for let [i, h] of mapping.gives.into_iter().enumerate() {
+                        scope.holders[operation.results[i]] = h;
+                    }
+                    return Result::Ok(());
+                },
             };
             if let Some(Holder(h)) = given {
                 scope.holders[output] = h;
@@ -972,7 +985,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                     text_result(operation, text, scope)?,
                     Option::Some(text.gives().dtype()),
                 ],
-                Holders(_) | Maps(_) => {
+                Holders(_) | Maps(_) | Mapped(_) => {
                     let Some(Tensor([extents, dtype])) = given else {
                         unreachable();
                     };

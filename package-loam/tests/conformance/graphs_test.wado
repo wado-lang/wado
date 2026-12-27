@@ -51,6 +51,11 @@ use joined from "./joined.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use mapped from "./mapped.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use maps from "./maps.onnxtext"
     with {
         type: "onnxtext",
@@ -798,6 +803,61 @@ test "a tensor of a sequence of another rank is refused" {
 #[expect_trap]
 test "a position past the end of a sequence is refused" {
     over_pages([3, 2], 2);
+}
+
+/// What the graph of bodies computes over a page of each of `pages`, and
+/// `names` for each.
+fn over_samples(pages: List<List<f32>>, names: List<List<String>>) -> mapped::Outputs {
+    let cpu = &mut CpuBackend {};
+    let mut model = mapped::Model::new(mapped::Params::embedded(cpu));
+    let given: List<Tensor<f32, [Each, Each]>> = pages
+        .into_iter()
+        .map(|data| Tensor::<f32, [Each, Each]> { data, extents: [data.len() / 2, 2] })
+        .collect();
+    let named: List<Tensor<String, [Each]>> = names
+        .into_iter()
+        .map(|data| Tensor::<String, [Each]> { data, extents: [data.len()] })
+        .collect();
+    let x = Tensor::<f32, [mapped::K, mapped::X1]> {
+        data: [7.0, 8.0],
+        extents: [1, 2],
+    };
+    let bias = Tensor::<f32, [mapped::Bias0, mapped::Bias1]> {
+        data: [0.5, -500.0],
+        extents: [1, 2],
+    };
+    return mapped::compute(cpu, &given, &named, &x, &bias, &mut model);
+}
+
+test "a body runs for each sample, whatever its length" {
+    let given = over_samples([[1.0, 2.0], [3.0, 4.0, 5.0, 6.0]], [["a", "b"], []]);
+    let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
+    assert longer == [
+        [21.0, -600.0, 7.0, 8.0],
+        [61.0, -200.0, 101.0, 200.0, 7.0, 8.0],
+    ] as List<List<f32>>;
+    // The rows of the elements over 2, as many as the host counts.
+    let marked: List<List<i64>> = given.Marked.into_iter().map(|t| t.data).collect();
+    assert marked == [
+        [0],
+        [0, 1, 1],
+    ] as List<List<i64>>;
+    let same: List<List<String>> = given.Same.into_iter().map(|t| t.data).collect();
+    assert same == [
+        ["a", "b"],
+        [],
+    ] as List<List<String>>;
+    let sums: List<List<f32>> = given.Sums.into_iter().map(|t| t.data).collect();
+    assert sums == [
+        [0.5, 1.0],
+        [4.0, 5.0],
+    ] as List<List<f32>>;
+    assert given.Whole.extents == [5, 2] as List<i32>;
+}
+
+#[expect_trap]
+test "two sequences of differing lengths have no samples to run over" {
+    over_samples([[1.0, 2.0]], [["a"], ["b"]]);
 }
 
 /// The map of `pairs`, each a key and its value.
