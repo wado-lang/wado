@@ -89,7 +89,7 @@ internal fn scan_gate_fields(grammar: &Grammar, bodies: &HashMap<i32, String>) -
     if refused.any_call {
         return [];
     }
-    return simulable.iter_ref().filter(|f| !refused.names.contains(f)).map(|f| *f).collect();
+    return simulable.into_iter().filter(|f| !refused.names.contains(&f)).collect();
 }
 
 /// What the bodies the scan cannot run take away: the names they mention, and

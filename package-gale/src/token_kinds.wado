@@ -53,7 +53,7 @@ internal fn collect_literal_tokens(grammar: &Grammar) -> List<LitToken> {
     let mut lits = LitCollector {
         seen: [],
         result: [],
-        rule_paths: grammar.lexer_rules.iter_ref().map(|r| token_kind_path(&r.name)).collect(),
+        rule_paths: grammar.lexer_rules.into_iter().map(|r| token_kind_path(&r.name)).collect(),
     };
     for let rule of &grammar.parser_rules {
         for let alt of &rule.alternatives {
@@ -86,7 +86,7 @@ impl LitCollector {
     }
 
     fn taken(&self, name: &String) -> bool {
-        return self.rule_paths.contains_str(name) || self.result.iter_ref().any(&|lit| lit.const_name == *name);
+        return self.rule_paths.contains_str(name) || self.result.into_iter().any(&|lit| lit.const_name == *name);
     }
 
     fn collect_all(&mut self, elements: &List<Element>) {
@@ -233,8 +233,8 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
         kinds.push(match *slot {
             Number(n) => LexerTokenKind { const_name: type_target_path(&`${n}`), name: `${n}`, display: `${n}` },
             Rule(ri) => {
-                let rule = &lexer_rules[ri];
-                let alias = lexer_alias_text(rule);
+                let rule = lexer_rules[ri];
+                let alias = lexer_alias_text(&rule);
                 LexerTokenKind {
                     const_name: token_kind_path(&rule.name),
                     name: rule.name,
@@ -250,7 +250,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
             _::Eof => LexerTokenKind { const_name: token_kind_path("EOF"), name: "Eof", display: "Eof" },
             _::Error => LexerTokenKind { const_name: token_kind_path("ERROR"), name: "Error", display: "Error" },
             Lit(li) => {
-                let lit = &lit_tokens[li];
+                let lit = lit_tokens[li];
                 let shown = `${lit_name(lit.text)}`;
                 LexerTokenKind {
                     const_name: lit.const_name,
@@ -269,7 +269,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
 }
 
 fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bool {
-    return lexer_rules.iter_ref().any(&|rule| !rule.is_fragment && name.eq_str(&rule.name));
+    return lexer_rules.into_iter().any(&|rule| !rule.is_fragment && name.eq_str(&rule.name));
 }
 
 /// Bidirectional token-kind table: `id <-> "TokenKind::*" name`. Built once from
@@ -372,13 +372,13 @@ internal fn resolve_kind_ids(grammar: &mut Grammar, kinds: &TokenKinds) {
 
 fn resolve_alts(alts: &List<Alternative>, kinds: &TokenKinds) -> List<Alternative> {
     return alts
-        .iter_ref()
-        .map(|a: &Alternative| Alternative { ..*a, elements: resolve_elements(&a.elements, kinds) })
+        .into_iter()
+        .map(|a: Alternative| Alternative { ..a, elements: resolve_elements(&a.elements, kinds) })
         .collect();
 }
 
 fn resolve_elements(elements: &List<Element>, kinds: &TokenKinds) -> List<Element> {
-    return elements.iter_ref().map(|e: &Element| resolve_element(e, kinds)).collect();
+    return elements.into_iter().map(|e: Element| resolve_element(&e, kinds)).collect();
 }
 
 fn resolve_element(elem: &Element, kinds: &TokenKinds) -> Element {

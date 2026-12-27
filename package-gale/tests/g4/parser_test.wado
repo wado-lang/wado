@@ -55,7 +55,7 @@ test "parser rule with alternatives" {
     let input = "grammar Test;
 value : STRING | NUMBER | 'true' | 'false' ;";
     let g = parse(input).unwrap();
-    let rule = &g.parser_rules[0];
+    let rule = g.parser_rules[0];
     assert rule.alternatives.len() == 4;
     if let TokenRef(t) = rule.alternatives[0].elements[0] {
         assert t.name == "STRING";
@@ -78,7 +78,7 @@ test "parser rule with labels" {
     let input = "grammar Test;
 value : STRING # Str | NUMBER # Num ;";
     let g = parse(input).unwrap();
-    let rule = &g.parser_rules[0];
+    let rule = g.parser_rules[0];
     assert rule.alternatives.len() == 2;
     if let Some(label) = rule.alternatives[0].label {
         assert label == "Str";
@@ -96,7 +96,7 @@ test "parser rule with repetition" {
     let input = "grammar Test;
 obj : '{' pair (',' pair)* '}' ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 4;
     if let Literal(l) = elems[0] {
         assert l.text == "{";
@@ -110,7 +110,7 @@ test "parser rule with label assignment" {
     let input = "grammar Test;
 expr : expr op=('+' | '-') term ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Label(lbl) = elems[1] {
         assert lbl.name == "op";
     } else {
@@ -123,7 +123,7 @@ test "simple lexer rule" {
 INT : [0-9]+ ;";
     let g = parse(input).unwrap();
     assert g.lexer_rules.len() == 1;
-    let rule = &g.lexer_rules[0];
+    let rule = g.lexer_rules[0];
     assert rule.name == "INT";
     assert rule.is_fragment == false;
     assert rule.skip == false;
@@ -149,7 +149,7 @@ test "lexer rule with char range" {
     let input = "grammar Test;
 LETTER : 'a' .. 'z' ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     assert body.len() == 1;
     if let CharRange(pair) = body[0].elements[0] {
         assert pair.0 == 'a';
@@ -163,7 +163,7 @@ test "lexer rule with alternatives" {
     let input = "grammar Test;
 SIGN : '+' | '-' ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     assert body.len() == 2;
 }
 
@@ -171,7 +171,7 @@ test "char class parsing" {
     let input = "grammar Test;
 HEX : [0-9a-fA-F] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         assert cc.negated == false;
         assert cc.ranges.len() == 3;
@@ -190,7 +190,7 @@ test "char class with \\u{...} brace escape (astral code point)" {
     let input = "grammar Test;
 EMOJI : [\\u{1F600}] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         assert cc.ranges.len() == 1;
         assert cc.ranges[0].start == '\u{1F600}';
@@ -203,7 +203,7 @@ test "char class with \\uXXXX and \\b \\f escapes" {
     let input = "grammar Test;
 C : [\\u0041\\b\\f] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         assert cc.ranges.len() == 3;
         assert cc.ranges[0].start == 'A';
@@ -226,7 +226,7 @@ test "char class \\uXXXX range endpoint" {
     let input = "grammar Test;
 R : [\\u0041-\\u005A] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         assert cc.ranges.len() == 1;
         assert cc.ranges[0].start == 'A' && cc.ranges[0].end == 'Z';
@@ -239,7 +239,7 @@ test "unicode property class L" {
     let input = "grammar Test;
 ID : [\\p{L}] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         assert cc.negated == false;
         let mut has_upper = false;
@@ -263,7 +263,7 @@ test "unicode property class Nd" {
     let input = "grammar Test;
 DIGIT : [\\p{Nd}] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         let mut has_digits = false;
         for let r of &cc.ranges {
@@ -281,7 +281,7 @@ test "unicode property class Zs" {
     let input = "grammar Test;
 WS : [\\p{Zs}] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         let mut has_space = false;
         for let r of &cc.ranges {
@@ -299,7 +299,7 @@ test "unicode property mixed with literal ranges" {
     let input = "grammar Test;
 ID : [\\p{L}0-9_] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         let mut has_letter = false;
         let mut has_digit = false;
@@ -521,7 +521,7 @@ test "a leading `^` in a char set is a member, not a negation" {
     let input = "grammar Test;
 SAFE : [^a] ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
+    let body = g.lexer_rules[0].body;
     if let CharClass(cc) = body[0].elements[0] {
         assert !cc.negated;
         assert cc.ranges.len() == 2;
@@ -551,7 +551,7 @@ test "any char" {
     let input = "grammar Test;
 ESC : '\\\\' . ;";
     let g = parse(input).unwrap();
-    let elems = &g.lexer_rules[0].body[0].elements;
+    let elems = g.lexer_rules[0].body[0].elements;
     assert elems.len() == 2;
     if let _::AnyChar = elems[1] {
     } else {
@@ -564,9 +564,9 @@ test "spaced dots in a lexer rule are two wildcards, not a range" {
     let g = parse("lexer grammar L;
 A : 'a' . . 'b' ;
 B : . . 'x' ;").unwrap();
-    let a = &g.lexer_rules[0].body[0].elements;
+    let a = g.lexer_rules[0].body[0].elements;
     assert a.len() == 4 && a[1] matches { _::AnyChar } && a[2] matches { _::AnyChar };
-    let b = &g.lexer_rules[1].body[0].elements;
+    let b = g.lexer_rules[1].body[0].elements;
     assert b.len() == 3 && b[0] matches { _::AnyChar } && b[1] matches { _::AnyChar };
 }
 
@@ -786,7 +786,7 @@ test "prequel args / returns / locals retained as AttrDecls" {
     let input = "grammar Test;
 expr[int _p, String name] returns [int v, List<String> ignored] locals [int i] : ID ;";
     let g = parse(input).unwrap();
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.args.len() == 2;
     assert r.args[0].type_text == "int" && r.args[0].name == "_p";
     assert r.args[1].type_text == "String" && r.args[1].name == "name";
@@ -801,7 +801,7 @@ test "prequel attr decls with initializers" {
     let input = "grammar Test;
 r returns [int i = 0, String s = \"x\"] locals [int n = f(1, 2)] : ID ;";
     let g = parse(input).unwrap();
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.returns_decls.len() == 2;
     assert r.returns_decls[0].type_text == "int" && r.returns_decls[0].name == "i";
     assert r.returns_decls[0].init == Option::Some("0");
@@ -814,7 +814,7 @@ r returns [int i = 0, String s = \"x\"] locals [int n = f(1, 2)] : ID ;";
 
 test "prequel attr decl without an initializer has none" {
     let g = parse("grammar Test;\nr locals [int n, bool b = x >= 1] : ID ;").unwrap();
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.locals_decls[0].init matches { null };
     assert r.locals_decls[1].name == "b" && r.locals_decls[1].init == Option::Some("x >= 1");
 }
@@ -833,7 +833,7 @@ test "prequel throws list retained" {
     let input = "grammar Test;
 expr throws E1, pkg.E2 : ID ;";
     let g = parse(input).unwrap();
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.throws.len() == 2;
     assert r.throws[0] == "E1" && r.throws[1] == "pkg.E2";
 }
@@ -842,7 +842,7 @@ test "prequel @init / @after bodies retained" {
     let input = "grammar Test;
 expr @init { int x = 0; } @after { print(x); } : ID ;";
     let g = parse(input).unwrap();
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.init_action matches { Some(_) }, "init missing";
     assert r.after_action matches { Some(_) }, "after missing";
     if let Some(a) = &r.init_action {
@@ -854,7 +854,7 @@ test "catch / finally clauses retained on the rule" {
     let input = "grammar Test;
 expr : ID ; catch [E1 e] { h1(e); } catch [E2 e] { h2(e); } finally { done(); }";
     let g = parse(input).unwrap();
-    let r = &g.parser_rules[0];
+    let r = g.parser_rules[0];
     assert r.catches.len() == 2;
     assert r.catches[0].decl_text == "E1 e";
     assert r.catches[0].body.text == " h1(e); ";
@@ -866,7 +866,7 @@ test "rule-ref call-site arg action retained" {
 s : a[$i] ;
 a[int i] : ID ;";
     let g = parse(input).unwrap();
-    let s = &g.parser_rules[0];
+    let s = g.parser_rules[0];
     if let RuleRef(rr) = &s.alternatives[0].elements[0] {
         assert rr.arg_action matches { Some(_) }, "arg_action missing";
         if let Some(a) = &rr.arg_action {
@@ -881,7 +881,7 @@ test "alternative actions retained in sidecar with positions" {
     let input = "grammar Test;
 r : A {act1();} B {p()}? C ;";
     let g = parse(input).unwrap();
-    let alt = &g.parser_rules[0].alternatives[0];
+    let alt = g.parser_rules[0].alternatives[0];
     assert alt.elements.len() == 3;
     assert alt.actions.len() == 2;
     assert alt.actions[0].kind matches { _::Action }, "act1 kind";
@@ -895,7 +895,7 @@ test "alt-initial predicate is before_index 0" {
     let input = "grammar Test;
 r : {isOk()}? A | B ;";
     let g = parse(input).unwrap();
-    let alt = &g.parser_rules[0].alternatives[0];
+    let alt = g.parser_rules[0].alternatives[0];
     assert alt.elements.len() == 1;
     assert alt.actions.len() == 1;
     assert alt.actions[0].kind matches { _::Predicate };
@@ -906,7 +906,7 @@ test "lexer alternative actions retained in sidecar" {
     let input = "grammar Test;
 TOK : 'a' {more();} 'b' ;";
     let g = parse(input).unwrap();
-    let alt = &g.lexer_rules[0].body[0];
+    let alt = g.lexer_rules[0].body[0];
     assert alt.elements.len() == 2;
     assert alt.actions.len() == 1;
     assert alt.actions[0].before_index == 1;
@@ -919,7 +919,7 @@ test "a lexer predicate's option block is skipped, the predicate kept" {
     let g = parse("lexer grammar L;
 A : 'a' {true}?<fail={\"a<b>\"}> ;
 B : 'b' <assoc=right> 'c' ;").unwrap();
-    let a = &g.lexer_rules[0].body[0];
+    let a = g.lexer_rules[0].body[0];
     assert a.elements.len() == 1 && a.actions.len() == 1;
     assert a.actions[0].kind matches { _::Predicate } && a.actions[0].source.text == "true";
     assert g.lexer_rules[1].body[0].elements.len() == 2;
@@ -1152,7 +1152,7 @@ test "parser rule with plus_assign list label" {
     let input = "grammar Test;
 expr : ids += ID (',' ids += ID)* ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Label(lbl) = elems[0] {
         assert lbl.name == "ids";
     } else {
@@ -1164,7 +1164,7 @@ test "parser rule with dot wildcard" {
     let input = "grammar Test;
 any : . ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Wildcard(_) = elems[0] {
     } else {
@@ -1176,7 +1176,7 @@ test "parser rule with not set" {
     let input = "grammar Test;
 expr : ~ID ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Not(_) = elems[0] {
     } else {
@@ -1188,7 +1188,7 @@ test "parser rule with not block" {
     let input = "grammar Test;
 expr : ~(STRING | NUMBER) ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Not(_) = elems[0] {
     } else {
@@ -1200,7 +1200,7 @@ test "parser rule with rule ref args" {
     let input = "grammar Test;
 expr : sub[1, 2] ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let RuleRef(r) = elems[0] {
         assert r.name == "sub";
@@ -1213,7 +1213,7 @@ test "parser rule with rule ref args and repetition" {
     let input = "grammar Test;
 expr : sub[1, 2]+ ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Repeat(_) = elems[0] {
     } else {
@@ -1382,7 +1382,7 @@ test "ARG_ACTION supports nested brackets in rule ref" {
     let input = "grammar Test;
 expr : sub[arr[0], xs[1]] ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let RuleRef(r) = elems[0] {
         assert r.name == "sub";
@@ -1443,7 +1443,7 @@ NAME : [a-zA-Z]+ ;
 GT   : '>' -> popMode ;";
     let g = parse(input).unwrap();
     assert g.mode_names.contains(&"INTAG"), "INTAG mode should be registered";
-    let name_rule = g.lexer_rules.iter_ref().find(&|r: &LexerRule| r.name == "NAME").unwrap();
+    let name_rule = g.lexer_rules.into_iter().find(&|r: LexerRule| r.name == "NAME").unwrap();
     assert g.mode_names[name_rule.mode as i32] == "INTAG", "NAME should live in INTAG mode";
 }
 
@@ -1600,7 +1600,7 @@ test "parser rule tilde applied to block" {
 noise : ~( 'a' | 'b' | 'c' ) ;";
     let g = parse(input).unwrap();
     assert g.parser_rules.len() == 1;
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Not(n) = &elems[0] {
         if let Group(group) = &n.element {
@@ -1618,8 +1618,8 @@ test "lexer rule tilde applied to block" {
 NON_AB : ~( 'a' | 'b' ) ;";
     let g = parse(input).unwrap();
     assert g.lexer_rules.len() == 1;
-    let rule = &g.lexer_rules[0];
-    let elems = &rule.body[0].elements;
+    let rule = g.lexer_rules[0];
+    let elems = rule.body[0].elements;
     assert elems.len() == 1;
     if let Not(n) = &elems[0] {
         if let Group(_) = &n.element {
@@ -1683,7 +1683,7 @@ test "block label single-value" {
     let input = "grammar Test;
 expr : op = ( '+' | '-' ) ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Label(l) = &elems[0] {
         assert l.name == "op";
@@ -1701,7 +1701,7 @@ test "block label list" {
     let input = "grammar Test;
 expr : ops += ( '+' | '-' )* ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 1;
     if let Repeat(r) = &elems[0] {
         if let Label(l) = &r.element {
@@ -1739,7 +1739,7 @@ test "alt-prefix angle options attach to the alternative" {
     let input = "grammar Test;
 r : <assoc=right> A '**' B ;";
     let g = parse(input).unwrap();
-    let alt = &g.parser_rules[0].alternatives[0];
+    let alt = g.parser_rules[0].alternatives[0];
     assert alt.options.len() == 1;
     assert alt.options[0].name == "assoc";
     assert_option_ident(&alt.options[0], "right");
@@ -1750,7 +1750,7 @@ test "rule-ref angle options attach to the ref" {
     let input = "grammar Test;
 r : foo<p=3> ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let RuleRef(r) = &elems[0] {
         assert r.name == "foo";
         assert r.options.len() == 1;
@@ -1765,7 +1765,7 @@ test "token-ref angle options attach to the ref" {
     let input = "grammar Test;
 r : ID<assoc=right> ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let TokenRef(t) = &elems[0] {
         assert t.name == "ID";
         assert t.options.len() == 1;
@@ -1792,7 +1792,7 @@ test "literal angle options attach to the literal" {
     let input = "grammar Test;
 r : '+'<p=3> ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Literal(l) = &elems[0] {
         assert l.text == "+";
         assert l.options.len() == 1;
@@ -1807,7 +1807,7 @@ test "wildcard angle options attach to the wildcard" {
     let input = "grammar Test;
 r : .<assoc=right> ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Wildcard(w) = &elems[0] {
         assert w.options.len() == 1;
         assert w.options[0].name == "assoc";
@@ -1821,7 +1821,7 @@ test "group-level options attach to the group" {
     let input = "grammar Test;
 r : (options { assoc=right; } : A | B) ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Group(group) = &elems[0] {
         assert group.alternatives.len() == 2;
         assert group.options.len() == 1;
@@ -1836,7 +1836,7 @@ test "multi-entry angle block captures every option" {
     let input = "grammar Test;
 r : A<assoc=right, fail='bad'> ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let TokenRef(t) = &elems[0] {
         assert t.options.len() == 2;
         assert t.options[0].name == "assoc";
@@ -1852,7 +1852,7 @@ test "options under label attach to the inner atom" {
     let input = "grammar Test;
 r : x=ID<assoc=right> ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Label(lbl) = &elems[0] {
         assert lbl.name == "x";
         if let TokenRef(t) = &lbl.element {
@@ -1871,7 +1871,7 @@ test "options under repeat attach to the inner atom" {
     let input = "grammar Test;
 r : ID<p=3>* ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     if let Repeat(rep) = &elems[0] {
         if let TokenRef(t) = &rep.element {
             assert t.name == "ID";
@@ -1892,7 +1892,7 @@ e : a=e op=('+'|'-') b=e {}<p=3>
   | INT
   ;";
     let g = parse(input).unwrap();
-    let alt = &g.parser_rules[0].alternatives[0];
+    let alt = g.parser_rules[0].alternatives[0];
     assert alt.options.len() == 1;
     assert alt.options[0].name == "p";
     assert_option_int(&alt.options[0], 3);
@@ -1905,7 +1905,7 @@ a : a ID {pred}?<fail='custom message'>
   | ID
   ;";
     let g = parse(input).unwrap();
-    let alt = &g.parser_rules[0].alternatives[0];
+    let alt = g.parser_rules[0].alternatives[0];
     assert alt.options.len() == 1;
     assert alt.options[0].name == "fail";
     assert_option_str(&alt.options[0], "custom message");
@@ -1918,7 +1918,7 @@ e : a=e op=('+'|'-') b=e  {}<p=3>{pred}?<fail='Message'>
   | INT
   ;";
     let g = parse(input).unwrap();
-    let alt = &g.parser_rules[0].alternatives[0];
+    let alt = g.parser_rules[0].alternatives[0];
     assert alt.options.len() == 2;
     assert alt.options[0].name == "p";
     assert_option_int(&alt.options[0], 3);
@@ -2089,7 +2089,7 @@ test "parser rule with non-greedy optional ?? on rule ref" {
 a : 'x' b ?? ;
 b : 'y' ;";
     let g = parse(input).unwrap();
-    let elems = &g.parser_rules[0].alternatives[0].elements;
+    let elems = g.parser_rules[0].alternatives[0].elements;
     assert elems.len() == 2;
     if let Repeat(r) = &elems[1] {
         assert r.kind == RepeatKind::Optional;
@@ -2103,8 +2103,8 @@ test "lexer rule with non-greedy optional ?? on rule ref" {
     let input = "lexer grammar L;
 CMT : '//' .*? '\\n' CMT?? ;";
     let g = parse(input).unwrap();
-    let body = &g.lexer_rules[0].body;
-    let elems = &body[0].elements;
+    let body = g.lexer_rules[0].body;
+    let elems = body[0].elements;
     let last_idx = elems.len() - 1;
     if let Repeat(r) = elems[last_idx] {
         assert r.kind == RepeatKind::Optional;
@@ -2643,7 +2643,7 @@ test "an integer option past i32 and a channel at i32::MAX are accepted" {
 test "a `<` in an argument's initializer is a comparison, not a bracket" {
     // The jar declares `int x = a < b` and `int y`.
     let g = parse("grammar G;\ns[int x = a < b, int y] : A EOF ;\nA : 'a' ;").unwrap();
-    let args = &g.parser_rules[0].args;
+    let args = g.parser_rules[0].args;
     assert args.len() == 2;
     assert args[0].name == "x";
     assert args[1].name == "y";
