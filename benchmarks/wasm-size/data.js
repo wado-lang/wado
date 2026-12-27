@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798331622217,
+  "lastUpdate": 1798334881759,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102533,6 +102533,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/551e39bf79d57245dc1edcbfedd53ee76168a374"
         },
         "date": 1798331620979,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342690,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "09565e4d1a19fe0f109b508393d82f104d418b4a",
+          "message": "Merge pull request #3298 from wado-lang/loam-low-rank\n\nfeat(loam): compile onnxruntime's low-rank mixes, NhwcConv and integer reductions",
+          "timestamp": "2026-12-27T10:12:22+09:00",
+          "tree_id": "28d42dd4832f6f19b140bbbbb907c3b5cb1fe495",
+          "url": "https://github.com/wado-lang/wado/commit/09565e4d1a19fe0f109b508393d82f104d418b4a"
+        },
+        "date": 1798334881226,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
