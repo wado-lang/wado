@@ -1,0 +1,322 @@
+//! The family's cases on `CpuBackend`, against onnxruntime or a definition
+//! written from the documentation. A case Loam does not match yet is a `#[TODO]`
+//! test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/texts.wado";
+
+test "CategoryMapper numbers strings" {
+    agrees_on_cpu::<cases::CategoryMapperCase>();
+}
+
+test "CategoryMapper numbers an unknown string -1 by default" {
+    agrees_on_cpu::<cases::CategoryMapperDefaultCase>();
+}
+
+test "CategoryMapper takes the last of a repeated string" {
+    agrees_on_cpu::<cases::CategoryMapperRepeatedCase>();
+}
+
+test "CategoryMapper spells numbers" {
+    agrees_on_cpu::<cases::CategoryMapperTextCase>();
+}
+
+test "StringConcat" {
+    agrees_on_cpu::<cases::StringConcatCase>();
+}
+
+test "StringConcat of scalars" {
+    agrees_on_cpu::<cases::StringConcatScalarCase>();
+}
+
+test "StringConcat with empty strings" {
+    agrees_on_cpu::<cases::StringConcatEmptyCase>();
+}
+
+test "StringConcat of a column and a row" {
+    agrees_on_cpu::<cases::StringConcatRowsCase>();
+}
+
+test "StringConcat of one string and a block" {
+    agrees_on_cpu::<cases::StringConcatStretchedCase>();
+}
+
+test "RegexFullMatch" {
+    agrees_on_cpu::<cases::RegexFullMatchCase>();
+}
+
+test "RegexFullMatch of alternatives" {
+    agrees_on_cpu::<cases::RegexFullMatchAlternativesCase>();
+}
+
+test "RegexFullMatch of an empty pattern" {
+    agrees_on_cpu::<cases::RegexFullMatchEmptyCase>();
+}
+
+test "RegexFullMatch of a lazy repetition" {
+    agrees_on_cpu::<cases::RegexFullMatchLazyCase>();
+}
+
+test "RegexFullMatch in either case" {
+    agrees_on_cpu::<cases::RegexFullMatchFoldedCase>();
+}
+
+test "RegexFullMatch of a dot" {
+    agrees_on_cpu::<cases::RegexFullMatchDotCase>();
+}
+
+test "RegexFullMatch of a dot that takes a newline" {
+    agrees_on_cpu::<cases::RegexFullMatchDotAllCase>();
+}
+
+test "RegexFullMatch of lines" {
+    agrees_on_cpu::<cases::RegexFullMatchLinesCase>();
+}
+
+test "RegexFullMatch ends at the end of the text" {
+    agrees_on_cpu::<cases::RegexFullMatchEndCase>();
+}
+
+test "RegexFullMatch of named classes" {
+    agrees_on_cpu::<cases::RegexFullMatchClassCase>();
+}
+
+test "RegexFullMatch of a class that starts with a bracket" {
+    agrees_on_cpu::<cases::RegexFullMatchBracketCase>();
+}
+
+test "RegexFullMatch of Unicode classes" {
+    agrees_on_cpu::<cases::RegexFullMatchLettersCase>();
+}
+
+test "RegexFullMatch of a quotation" {
+    agrees_on_cpu::<cases::RegexFullMatchQuotedCase>();
+}
+
+test "RegexFullMatch of Perl's classes, which are ASCII's" {
+    agrees_on_cpu::<cases::RegexFullMatchPerlCase>();
+}
+
+test "StringNormalizer" {
+    agrees_on_cpu::<cases::StringNormalizerCase>();
+}
+
+test "StringNormalizer in upper case" {
+    agrees_on_cpu::<cases::StringNormalizerUpperCase>();
+}
+
+test "StringNormalizer of a row" {
+    agrees_on_cpu::<cases::StringNormalizerRowCase>();
+}
+
+test "StringNormalizer tells a stop word by its case" {
+    agrees_on_cpu::<cases::StringNormalizerSensitiveCase>();
+}
+
+test "StringNormalizer folds a stop word" {
+    agrees_on_cpu::<cases::StringNormalizerStopUpperCase>();
+}
+
+test "StringNormalizer of stop words alone" {
+    agrees_on_cpu::<cases::StringNormalizerNoneCase>();
+}
+
+test "StringNormalizer of a row of stop words alone" {
+    agrees_on_cpu::<cases::StringNormalizerNoneRowCase>();
+}
+
+test "StringNormalizer without a stop word" {
+    agrees_on_cpu::<cases::StringNormalizerUnstoppedCase>();
+}
+
+test "StringSplit" {
+    agrees_on_cpu::<cases::StringSplitCase>();
+    agrees_on_cpu::<cases::StringSplitCountCase>();
+}
+
+test "StringSplit at consecutive delimiters" {
+    agrees_on_cpu::<cases::StringSplitConsecutiveCase>();
+    agrees_on_cpu::<cases::StringSplitConsecutiveCountCase>();
+}
+
+test "StringSplit at spaces" {
+    agrees_on_cpu::<cases::StringSplitSpaceCase>();
+    agrees_on_cpu::<cases::StringSplitSpaceCountCase>();
+}
+
+test "StringSplit at most twice" {
+    agrees_on_cpu::<cases::StringSplitMostCase>();
+    agrees_on_cpu::<cases::StringSplitMostCountCase>();
+}
+
+test "StringSplit at most once at a delimiter" {
+    agrees_on_cpu::<cases::StringSplitMostDelimitedCase>();
+    agrees_on_cpu::<cases::StringSplitMostDelimitedCountCase>();
+}
+
+test "StringSplit at most never" {
+    agrees_on_cpu::<cases::StringSplitUnsplitCase>();
+    agrees_on_cpu::<cases::StringSplitUnsplitCountCase>();
+}
+
+test "StringSplit at every whitespace" {
+    agrees_on_cpu::<cases::StringSplitWhitespaceCase>();
+}
+
+test "a program reads the lengths of what StringSplit gives" {
+    agrees_on_cpu::<cases::StringSplitShapeCase>();
+}
+
+test "StringSplit of a scalar" {
+    agrees_on_cpu::<cases::StringSplitScalarCase>();
+    agrees_on_cpu::<cases::StringSplitScalarCountCase>();
+}
+
+test "StringSplit of no string" {
+    agrees_on_cpu::<cases::StringSplitNoneCase>();
+    agrees_on_cpu::<cases::StringSplitNoneCountCase>();
+}
+
+test "Tokenizer" {
+    agrees_on_cpu::<cases::TokenizerCase>();
+}
+
+test "Tokenizer marks where a text starts and ends" {
+    agrees_on_cpu::<cases::TokenizerMarksCase>();
+}
+
+test "Tokenizer drops a short token" {
+    agrees_on_cpu::<cases::TokenizerLongCase>();
+}
+
+test "Tokenizer at two separators" {
+    agrees_on_cpu::<cases::TokenizerSeveralCase>();
+}
+
+test "Tokenizer at the matches of a pattern" {
+    agrees_on_cpu::<cases::TokenizerPatternCase>();
+}
+
+test "Tokenizer applies its separators in turn" {
+    agrees_on_cpu::<cases::TokenizerOverlappingCase>();
+}
+
+test "Tokenizer of characters" {
+    agrees_on_cpu::<cases::TokenizerCharactersCase>();
+}
+
+test "Tokenizer finds no token" {
+    agrees_on_cpu::<cases::TokenizerNoneCase>();
+}
+
+test "Tokenizer marks nothing where it finds no token" {
+    agrees_on_cpu::<cases::TokenizerNoneMarkedCase>();
+}
+
+test "Tokenizer of the matches of a token" {
+    agrees_on_cpu::<cases::TokenizerMatchesCase>();
+}
+
+test "Tokenizer takes the longest match" {
+    agrees_on_cpu::<cases::TokenizerLongestCase>();
+}
+
+test "Tokenizer matches a token with the text around it" {
+    agrees_on_cpu::<cases::TokenizerWordsCase>();
+}
+
+test "Tokenizer drops a short match" {
+    agrees_on_cpu::<cases::TokenizerMatchesLongCase>();
+}
+
+test "Tokenizer of any character" {
+    agrees_on_cpu::<cases::TokenizerAnyCase>();
+}
+
+test "Tokenizer passes an empty match" {
+    agrees_on_cpu::<cases::TokenizerOptionalCase>();
+}
+
+test "LabelEncoder numbers strings" {
+    agrees_on_cpu::<cases::LabelEncoderTextsCase>();
+}
+
+test "LabelEncoder of strings to floats" {
+    agrees_on_cpu::<cases::LabelEncoderTextsFloatCase>();
+}
+
+test "LabelEncoder of classes" {
+    agrees_on_cpu::<cases::LabelEncoderClassesCase>();
+}
+
+test "LabelEncoder spells integers" {
+    agrees_on_cpu::<cases::LabelEncoderSpelledCase>();
+}
+
+test "LabelEncoder spells floats, a NaN among them" {
+    agrees_on_cpu::<cases::LabelEncoderSpelledFloatCase>();
+}
+
+test "LabelEncoder of places among classes" {
+    agrees_on_cpu::<cases::LabelEncoderClassesSpelledCase>();
+}
+
+test "LabelEncoder of strings to strings" {
+    agrees_on_cpu::<cases::LabelEncoderRespelledCase>();
+}
+
+test "OneHotEncoder of strings" {
+    agrees_on_cpu::<cases::OneHotEncoderTextsCase>();
+}
+
+test "LinearClassifier with labels that are strings" {
+    agrees_on_cpu::<cases::LinearClassifierTextsCase>();
+}
+
+test "TfIdfVectorizer of single items, which skip none" {
+    agrees_on_cpu::<cases::TfIdfVectorizerItemsCase>();
+}
+
+test "TfIdfVectorizer of pairs" {
+    agrees_on_cpu::<cases::TfIdfVectorizerPairsCase>();
+}
+
+test "TfIdfVectorizer of pairs that skip items" {
+    agrees_on_cpu::<cases::TfIdfVectorizerPairsSkippedCase>();
+}
+
+test "TfIdfVectorizer of triples" {
+    agrees_on_cpu::<cases::TfIdfVectorizerTriplesCase>();
+}
+
+test "TfIdfVectorizer of one to three items" {
+    agrees_on_cpu::<cases::TfIdfVectorizerAllCase>();
+}
+
+test "TfIdfVectorizer leaves a count unweighted" {
+    agrees_on_cpu::<cases::TfIdfVectorizerWeightedTFCase>();
+}
+
+test "TfIdfVectorizer weighs a count held at 1" {
+    agrees_on_cpu::<cases::TfIdfVectorizerWeightedIDFCase>();
+}
+
+test "TfIdfVectorizer weighs a count" {
+    agrees_on_cpu::<cases::TfIdfVectorizerWeightedTFIDFCase>();
+}
+
+test "TfIdfVectorizer weighs by 1 where it is given no weight" {
+    agrees_on_cpu::<cases::TfIdfVectorizerUnweightedCase>();
+}
+
+test "TfIdfVectorizer of a row shorter than an n-gram" {
+    agrees_on_cpu::<cases::TfIdfVectorizerRowCase>();
+}
+
+test "TfIdfVectorizer of a pool of pairs alone" {
+    agrees_on_cpu::<cases::TfIdfVectorizerPairsAloneCase>();
+}
+
+test "TfIdfVectorizer of strings" {
+    agrees_on_cpu::<cases::TfIdfVectorizerTextsCase>();
+}

@@ -55,6 +55,7 @@ mod signal;
 mod sparse_attention;
 mod sparse_indexer;
 mod support_vector;
+mod texts;
 mod tokens;
 mod tree;
 mod window;
@@ -1630,6 +1631,7 @@ fn families() -> Vec<Family> {
             sparse_attention::cases(&mut add);
         }),
         Family::new("support_vector", |mut add| support_vector::cases(&mut add)),
+        Family::new("texts", |mut add| texts::cases(&mut add)),
         Family::new("tokens", |mut add| tokens::cases(&mut add)),
         Family::new("tree", |mut add| tree::cases(&mut add)),
         Family::new("window", |mut add| window::cases(&mut add)),

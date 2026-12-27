@@ -23,7 +23,7 @@ fn places(add: &mut impl FnMut(&str, Spec)) {
             .out(INT64)
             .counted()
     };
-    add("NonZero",found(float(&[3, 5])));
+    add("NonZero", found(float(&[3, 5])));
     add("NonZeroList", found(floats(&[4], &[0.0, 2.0, -0.0, 0.5])));
     add("NonZeroBlock", found(float(&[2, 7, 2])));
     add("NonZeroNone", found(floats(&[2, 2], &[0.0; 4])));

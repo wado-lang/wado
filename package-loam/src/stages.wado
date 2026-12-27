@@ -12,6 +12,7 @@ use { Applied, Dim, Graph, Known, ValueInfo, rank_of, undefined_reads } from "./
 use { Checked, reinfer } from "./infer.wado";
 use { regions } from "./lowering.wado";
 use { Condition, Poly } from "./poly.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
 
 /// What the host computes, and then the program a device runs over it.
@@ -335,11 +336,14 @@ impl Placed {
     }
 
     /// `tensor` as a stage declares it: the pass's input as the model declares
-    /// it, and any other as stage 0 found it.
+    /// it, and any other as stage 0 found it. A program reads a tensor of
+    /// strings for its lengths alone, and takes the `outline` of it, a bool.
     fn crossing(&self, tensor: &String) -> ValueInfo {
+        let is_outline = self.checked.texts.contains(*tensor);
         if let Some(vi) = self.graph.inputs.into_iter().find(&|vi| vi.name == *tensor) {
-            return vi;
+            return if is_outline { ValueInfo { ..vi, dtype: ElementKind::Bool.dtype() } } else { vi };
         }
+        let element = if is_outline { ElementKind::Bool } else { self.checked.elements[*tensor] };
         let dims: List<Dim> = self.shapes[*tensor]
             .extents()
             .into_iter()
@@ -350,7 +354,7 @@ impl Placed {
             .collect();
         return ValueInfo {
             name: *tensor,
-            dtype: self.checked.elements[*tensor].dtype(),
+            dtype: element.dtype(),
             rank: rank_of(dims),
         };
     }

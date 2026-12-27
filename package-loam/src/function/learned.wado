@@ -5,6 +5,7 @@ use { Attr } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { nan_in } from "./elementwise.wado";
 
 /// Operand `index`, rows of features, as floats: "of shape [N,C] or [C]. In the
 /// latter case, it will be treated as [1,C]".
@@ -111,21 +112,128 @@ internal fn floats_of(decomposed: &Decomposed, a: &Attr) -> Result<List<f32>, St
     return Numbers::of(decomposed, a)?.0.floats(decomposed, a.name);
 }
 
-/// The integers of the attribute `whole`, which `strings` may take the place of.
-internal fn integers_or_strings(
-    decomposed: &mut Decomposed,
-    whole: String,
-    strings: String,
-) -> Result<List<i64>, String> {
-    strings_refused(decomposed, strings)?;
-    return decomposed.ints_attr(whole);
+/// The strings of the attribute `name`, or `None` where the node leaves it out.
+internal fn strings_or_none(decomposed: &mut Decomposed, name: String) -> Result<Option<List<String>>, String> {
+    if decomposed.attr(name) matches { null } {
+        return Result::Ok(null);
+    }
+    return Result::Ok(Option::Some(decomposed.strings_attr(name)?));
 }
 
-internal fn strings_refused(decomposed: &mut Decomposed, name: String) -> Result<(), String> {
-    if decomposed.attr(name) matches { Some(_) } {
-        return Result::Err(`${decomposed.node.site()}: ${name} holds strings, which no tensor of Loam does`);
+/// The labels a node lists, by one of two attributes.
+internal variant Labels {
+    Integers(List<i64>),
+    Texts(List<String>),
+}
+
+impl Labels {
+    internal fn of(decomposed: &mut Decomposed, integers: String, strings: String) -> Result<Labels, String> {
+        if let Some(texts) = strings_or_none(decomposed, strings)? {
+            return Result::Ok(Labels::Texts(texts));
+        }
+        return Result::Ok(Labels::Integers(decomposed.ints_attr(integers)?));
     }
-    return Result::Ok(());
+
+    internal fn len(&self) -> i32 {
+        return match self {
+            Integers(v) => v.len(),
+            Texts(v) => v.len(),
+        };
+    }
+
+    /// The ones at `places`, each less than `len`.
+    fn chosen(&self, body: &mut FunctionBody, places: &String) -> String {
+        return match self {
+            Integers(v) => body.binary(_::Gather, &body.ints(*v), places),
+            Texts(v) => body.spelled(places, v, ""),
+        };
+    }
+}
+
+/// Which keys a binary search reads, in ascending order.
+struct Lookup {
+    /// Where each stands among the ones given, a power of two of them: the last
+    /// repeats, and the search then finds one of its copies.
+    sources: List<i32>,
+    /// Where the NaN stands, which no order finds.
+    nan: Option<i32>,
+}
+
+impl Lookup {
+    /// "If a key is repeated, the last key takes precedence."
+    fn of(keys: &Numbers) -> Lookup {
+        let mut nan: Option<i32> = null;
+        let mut sources: List<i32> = [];
+        let compared = |a: i32, b: i32| -> Ordering {
+            return match keys {
+                Ints(v) => v[a].cmp(&v[b]),
+                Floats(v) => v[a].cmp(&v[b]),
+            };
+        };
+        for let at of 0..<keys.len() {
+            if keys matches { Floats(v) && v[at].is_nan() } {
+                nan = Option::Some(at);
+            } else {
+                sources.push(at);
+            }
+        }
+        // A stable sort leaves the last of equal keys last.
+        sources.sort_by(&|a, b| compared(*a, *b));
+        let mut distinct: List<i32> = [];
+        for let [i, at] of sources.into_iter().enumerate() {
+            if i + 1 == sources.len() || compared(at, sources[i + 1]) != Ordering::Equal {
+                distinct.push(at);
+            }
+        }
+        let mut whole = 1;
+        while whole < distinct.len() {
+            whole *= 2;
+        }
+        while !distinct.is_empty() && distinct.len() < whole {
+            distinct.push(distinct[distinct.len() - 1]);
+        }
+        return Lookup { sources: distinct, nan };
+    }
+
+    /// The position of the last of `sorted` at most each of `x`, or 0.
+    fn searched(&self, body: &mut FunctionBody, sorted: &String, x: &String) -> String {
+        let mut at = body.whole(0);
+        let mut step = self.sources.len() / 2;
+        while step > 0 {
+            let next = body.binary(_::Add, &at, &body.whole(step as i64));
+            let is_past = body.binary(_::LessOrEqual, &body.binary(_::Gather, sorted, &next), x);
+            at = body.node(_::Where, [is_past, next, at], []);
+            step /= 2;
+        }
+        return at;
+    }
+}
+
+/// The one of `values` beside the one of `keys` that each of `x` equals, or
+/// `default`, a scalar.
+internal fn mapped(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    keys: &Numbers,
+    values: &Numbers,
+    x: &String,
+    default: &String,
+) -> Result<String, String> {
+    let order = Lookup::of(keys);
+    let mut y = *default;
+    if !order.sources.is_empty() {
+        let table = values.chosen(&order.sources).list(body);
+        let sorted = keys.chosen(&order.sources).list(body);
+        let at = order.searched(body, &sorted, x);
+        let is_found = body.binary(_::Equal, &body.binary(_::Gather, &sorted, &at), x);
+        y = body.node(_::Where, [is_found, body.binary(_::Gather, &table, &at), *default], []);
+    }
+    // "Float keys with value 'NaN' match any input 'NaN' value".
+    if let Some(source) = order.nan {
+        let own = values.chosen(&[source]).scalar(decomposed, body, "values")?;
+        y = body.node(_::Where, [nan_in(body, x), own, y], []);
+    }
+    return Result::Ok(y);
 }
 
 /// What `post_transform` makes of the scores of a row.
@@ -260,16 +368,10 @@ internal fn above(body: &mut FunctionBody, own: &String, limit: f32) -> String {
 
 /// The outputs of a classifier: the one of `labels` at `best` for each example,
 /// and `scores`.
-internal fn classified(
-    decomposed: &Decomposed,
-    body: &mut FunctionBody,
-    labels: List<i64>,
-    best: &String,
-    scores: String,
-) {
+internal fn classified(decomposed: &Decomposed, body: &mut FunctionBody, labels: Labels, best: &String, scores: String) {
     let node = decomposed.node;
     body.outputs_after(&node, [scores]);
     if node.has_output(0) {
-        body.output(body.binary(_::Gather, &body.ints(labels), best), &node);
+        body.output(labels.chosen(body, best), &node);
     }
 }

@@ -69,6 +69,7 @@ use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
+use { text_ops } from "./text_ops.wado";
 use { Geometry, pool_kernel, window_over } from "./window.wado";
 
 /// Whether `node` is one Loam reads, with the outputs it may name and the
@@ -83,6 +84,7 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
     let several = node.op == OnnxOp::Split
         || node.op == OnnxOp::If
         || node.op == OnnxOp::Scan
+        || node.op == OnnxOp::StringSplit
         || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
     if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
         builtin::cold_path();
@@ -121,6 +123,20 @@ internal fn decomposed(
             return Result::Ok([of_first(op)]);
         }
         return aligned(node, origin, scope, typed(op, [node.inputs[0], node.inputs[1]]));
+    }
+    if let Some(ops) = text_ops(node, scope)? {
+        return Result::Ok(
+            ops
+                .into_iter()
+                .map(|t| CoreNode {
+                    op: CoreOp::Host(t.op),
+                    operands: node.inputs,
+                    results: [t.result],
+                    origin: *origin,
+                    owed: t.owed,
+                })
+                .collect(),
+        );
     }
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
@@ -983,6 +999,10 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
             2,
         ),
         _::If | _::Scan => Option::Some(1),
+        _::StringConcat => Option::Some(2),
+        _::StringNormalizer | _::StringSplit | _::RegexFullMatch | _::AiOnnxMlCategoryMapper | _::ComMicrosoftTokenizer => Option::Some(
+            1,
+        ),
         _::Range | _::Where | _::ScatterND => Option::Some(3),
         _ => null,
     };

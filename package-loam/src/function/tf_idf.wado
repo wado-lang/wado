@@ -1,0 +1,257 @@
+//! `TfIdfVectorizer`. An item is numbered by its place among the ones the pool
+//! holds, from 1, and an n-gram by those numbers as digits, so that a binary
+//! search finds each run of the input in the pool.
+
+use { HashMap, HashSet } from "core:collections";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Labels, Numbers, mapped } from "./learned.wado";
+
+/// The n-grams of one length, and the place each has among all the pool's.
+struct Grams {
+    /// The items of each in turn, as digits.
+    digits: List<i64>,
+    length: i32,
+    first: i32,
+}
+
+impl Grams {
+    fn len(&self) -> i32 {
+        return self.digits.len() / self.length;
+    }
+
+    /// Each as the integer its items spell in `radix`.
+    fn codes(&self, radix: i64) -> List<i64> {
+        let mut codes: List<i64> = [];
+        for let gram of 0..<self.len() {
+            let mut code: i64 = 0;
+            for let i of 0..<self.length {
+                code = code * radix + self.digits[gram * self.length + i];
+            }
+            codes.push(code);
+        }
+        return codes;
+    }
+}
+
+/// What the attributes of a `TfIdfVectorizer` say.
+struct Pool {
+    /// The items its n-grams hold, each once. An item's digit is its place, from
+    /// 1, and 0 is any other's.
+    items: Labels,
+    grams: List<Grams>,
+    /// The place in a row of the output of each n-gram.
+    indexes: List<i64>,
+    /// How wide that row is.
+    width: i64,
+    /// The most items skipped.
+    skipped: i64,
+}
+
+impl Pool {
+    fn of(decomposed: &mut Decomposed) -> Result<Pool, String> {
+        let site = decomposed.node.site();
+        let [shortest, longest] = [
+            decomposed.count_attr("min_gram_length")?,
+            decomposed.count_attr("max_gram_length")?,
+        ];
+        let skipped = decomposed.int_attr("max_skip_count")?;
+        if shortest > longest || skipped < 0 {
+            return Result::Err(`${site}: n-grams of ${shortest} to ${longest} items, skipping ${skipped}`);
+        }
+        let starts = decomposed.ints_attr("ngram_counts")?;
+        let indexes = decomposed.ints_attr("ngram_indexes")?;
+        let [items, digits] = numbered(&Labels::of(decomposed, "pool_int64s", "pool_strings")?);
+        // "The starting indexes of 1-grams, 2-grams, and so on in pool."
+        let mut grams: List<Grams> = [];
+        let mut first = 0;
+        for let [i, start] of starts.into_iter().enumerate() {
+            let length = i + 1;
+            let end = if length < starts.len() { starts[length] } else { digits.len() as i64 };
+            if !(0 <= start <= end <= digits.len() as i64) || (end - start) % length as i64 != 0 {
+                return Result::Err(`${site}: the ${length}-grams of the pool are from ${start} to ${end}`);
+            }
+            let own = Grams { digits: digits.slice(start as i32, end as i32).to_list(), length, first };
+            first += own.len();
+            if shortest <= length as i64 <= longest && own.len() > 0 {
+                grams.push(own);
+            }
+        }
+        if indexes.len() != first || indexes.is_empty() {
+            return Result::Err(`${site}: ${indexes.len()} ngram_indexes for ${first} n-grams`);
+        }
+        let width = width_of(&indexes).map_err(&|reason| `${site}: ${reason}`)?;
+        return Result::Ok(Pool { items, grams, indexes, width, skipped });
+    }
+
+    /// The digit of each item of `x`.
+    fn digits(&self, decomposed: &Decomposed, body: &mut FunctionBody, x: &String) -> Result<String, String> {
+        let own: List<i64> = (0..<self.items.len()).into_iter().map(|i| i as i64 + 1).collect();
+        return match &self.items {
+            Texts(v) => Result::Ok(body.numbered(x, v, &own, 0)),
+            Integers(v) => {
+                let wide = body.cast_to(*x, ElementKind::I64);
+                mapped(decomposed, body, &Numbers::Ints(*v), &Numbers::Ints(own), &wide, &body.whole(0));
+            },
+        };
+    }
+}
+
+/// `TfIdfVectorizer`: "The output vector (denoted by Y) stores the count of each
+/// n-gram", where "we may consider all skips up to S when generating the
+/// n-grams". An n-gram of one item skips none, so it is counted once.
+internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let pool = Pool::of(decomposed)?;
+    let weights = weights_of(decomposed, &pool)?;
+    let mode = decomposed.string_attr("mode")?;
+    if !(["TF", "IDF", "TFIDF"] as List<String>).contains(&mode) {
+        return Result::Err(`${site}: mode ${mode} is not TF, IDF or TFIDF`);
+    }
+    body.computes_in(ElementKind::F32);
+    let last = decomposed.last_axis(0)?;
+    let x = decomposed.batched(body, 0, 2)?;
+    let digits = pool.digits(decomposed, body, &x)?;
+
+    let width = pool.width;
+    let mut found: List<String> = [];
+    for let grams of pool.grams {
+        found.push(columns_of(decomposed, body, &pool, &grams, &digits)?);
+    }
+    // A run the pool does not hold counts toward a last column, left out below.
+    let rows = body.extents(&x, 0, Option::Some(1));
+    let empty = body.binary(_::Expand, &body.constant(0.0), &body.joined([rows, body.ints([width + 1])]));
+    let mut y = empty;
+    if !found.is_empty() {
+        let columns = body.node(_::Concat, found, [int_holder("axis", 1)]);
+        let ones = body.binary(_::Expand, &body.constant(1.0), &body.unary(_::Shape, &columns));
+        let at_rows = body.positions_along(&columns, 0, 2);
+        y = body.scattered_at(decomposed, &empty, [at_rows, columns], [], &ones, "add");
+    }
+    y = body.sliced(&y, 1, 0, width);
+    if mode == "IDF" {
+        y = body.binary(_::Min, &y, &body.constant(1.0));
+    }
+    if mode != "TF" && let Some(by_column) = weights {
+        y = body.binary(_::Mul, &y, &body.floats(by_column));
+    }
+    if last == 0 {
+        y = body.binary(_::Squeeze, &y, &body.ints([0]));
+    }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// The weight of each place in a row of the output: "The i-th element in weights
+/// is the weight of the i-th n-gram in pool."
+fn weights_of(decomposed: &mut Decomposed, pool: &Pool) -> Result<Option<List<f32>>, String> {
+    if decomposed.attr("weights") matches { null } {
+        return Result::Ok(null);
+    }
+    let weights = decomposed.floats_attr("weights")?;
+    if weights.len() != pool.indexes.len() {
+        return Result::Err(
+            `${decomposed.node.site()}: ${weights.len()} weights for ${pool.indexes.len()} n-grams`,
+        );
+    }
+    let mut by_column = List::<f32>::filled(pool.width as i32, 1.0);
+    for let [i, at] of pool.indexes.into_iter().enumerate() {
+        by_column[at as i32] = weights[i];
+    }
+    return Result::Ok(Option::Some(by_column));
+}
+
+/// The items of `pool`, each once, and the digit of each it lists.
+fn numbered(pool: &Labels) -> [Labels, List<i64>] {
+    return match pool {
+        Integers(v) => {
+            let [once, digits] = once_each(v);
+            [Labels::Integers(once), digits];
+        },
+        Texts(v) => {
+            let [once, digits] = once_each(v);
+            [Labels::Texts(once), digits];
+        },
+    };
+}
+
+fn once_each<T: Hash + Eq>(listed: &List<T>) -> [List<T>, List<i64>] {
+    let mut digit_of = HashMap::<T, i64>::new();
+    let mut once: List<T> = [];
+    let mut digits: List<i64> = [];
+    for let item of *listed {
+        if digit_of.try_insert(item, once.len() as i64 + 1) {
+            once.push(item);
+        }
+        digits.push(digit_of[item]);
+    }
+    return [once, digits];
+}
+
+/// How wide a row of the output is that `indexes` place the n-grams in.
+/// Refused where two share a place, whose weight would then be two.
+fn width_of(indexes: &List<i64>) -> Result<i64, String> {
+    let mut taken = HashSet::<i64>::with_capacity(indexes.len());
+    let mut width: i64 = 0;
+    for let at of *indexes {
+        if !(0 <= at < MOST_WIDE) || !taken.insert(at) {
+            return Result::Err(`ngram_indexes holds ${at}, which is taken or not in [0, ${MOST_WIDE})`);
+        }
+        width = i64::max(width, at + 1);
+    }
+    return Result::Ok(width);
+}
+
+/// The most columns of an output.
+global MOST_WIDE: i64 = 1 << 24;
+
+/// The column of the output of each run of `digits` that is as long as `grams`,
+/// one for each place it starts at and each number of items it skips, or the one
+/// past the last where the pool does not hold it.
+fn columns_of(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    pool: &Pool,
+    grams: &Grams,
+    digits: &String,
+) -> Result<String, String> {
+    let site = decomposed.node.site();
+    let radix = pool.items.len() as i64 + 1;
+    let mut most: i64 = 1;
+    for let _ of 0..<grams.length {
+        if most > i64::MAX / radix {
+            return Result::Err(`${site}: ${grams.length}-grams of ${radix - 1} items are more than an int64 counts`);
+        }
+        most *= radix;
+    }
+    let steps = if grams.length == 1 { 1 as i64 } else { pool.skipped + 1 };
+    // Past the end of the input is no item, so a run that crosses it is not in
+    // the pool, and every place starts one.
+    let after = (grams.length as i64 - 1) * steps;
+    let padded = body.resized(digits, 1, [0, after], &body.whole(0));
+    let mut runs: List<String> = [];
+    for let step of 1..=steps {
+        let mut code = "";
+        for let i of 0..<grams.length as i64 {
+            let end = i * step - after;
+            let digit = body.sliced(&padded, 1, i * step, if end == 0 { i64::MAX } else { end });
+            code = if i == 0 {
+                digit;
+            } else {
+                body.binary(_::Add, &body.binary(_::Mul, &code, &body.whole(radix)), &digit);
+            };
+        }
+        runs.push(code);
+    }
+    let codes = grams.codes(radix);
+    let mut seen = HashSet::<i64>::new();
+    for let code of codes {
+        if !seen.insert(code) {
+            return Result::Err(`${site}: the pool holds an n-gram twice`);
+        }
+    }
+    let own = pool.indexes.slice(grams.first, grams.first + grams.len()).to_list();
+    let run = body.node(_::Concat, runs, [int_holder("axis", 1)]);
+    return mapped(decomposed, body, &Numbers::Ints(codes), &Numbers::Ints(own), &run, &body.whole(pool.width));
+}

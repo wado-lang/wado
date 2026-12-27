@@ -1,0 +1,11 @@
+# Strings in and out, a program over numbers between, and an attribute whose
+# text a Wado literal must escape.
+<ir_version: 9, opset_import: [ "" : 20, "ai.onnx.ml" : 4 ]>
+texts (string[N] Lines) => (string[N, ?] Words, float[N] Share, string[N] Named)
+{
+    Words, Count = StringSplit(Lines)
+    Counted = Cast<to = 1>(Count)
+    Total = ReduceSum<keepdims = 0>(Counted)
+    Share = Div(Counted, Total)
+    Named = ai.onnx.ml.CategoryMapper<cats_int64s = [1, 2], cats_strings = ["one `${1}` {}", "two"], default_string = "many">(Count)
+}

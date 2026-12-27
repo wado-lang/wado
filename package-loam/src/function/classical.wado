@@ -1,21 +1,22 @@
 //! The operators of `ai.onnx.ml` that prepare features, and its linear models,
-//! as ONNX's `Operators-ml.md` defines each. Loam holds no tensor of strings, so
-//! a node whose attributes list strings is refused.
+//! as ONNX's `Operators-ml.md` defines each. A body holds no string but between a
+//! `CategoryMapper` and the graph: the rest of it computes over places in a list.
 
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
 use { nan_in } from "./elementwise.wado";
 use {
+    Labels,
     Numbers,
     Transform,
     above,
     classified,
     floats_or_none,
     highest,
-    integers_or_strings,
+    mapped,
     rows,
-    strings_refused,
+    strings_or_none,
 } from "./learned.wado";
 
 /// `ArrayFeatureExtractor`: "Select elements of the input tensor based on the
@@ -159,21 +160,27 @@ internal fn normalizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 /// in", and a float is "cast to integers".
 internal fn one_hot_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let categories = integers_or_strings(decomposed, "cats_int64s", "cats_strings")?;
+    let categories = Labels::of(decomposed, "cats_int64s", "cats_strings")?;
     if decomposed.int_attr("zeros")? == 0 {
         return Result::Err(
             `${node.site()}: zeros is 0, so a category it does not list fails the run, which Loam does not check`,
         );
     }
-    let x = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[0], ElementKind::I64), &body.ints([-1]));
-    body.output(body.cast_to(body.binary(_::Equal, &x, &body.ints(categories)), ElementKind::F32), &node);
+    let [given, among] = match &categories {
+        Integers(v) => [body.cast_to(node.inputs[0], ElementKind::I64), *v],
+        Texts(v) => [
+            body.numbered(&node.inputs[0], v, &ordinals(v.len()), -1),
+            ordinals(v.len()),
+        ],
+    };
+    let x = body.binary(_::Unsqueeze, &given, &body.ints([-1]));
+    body.output(body.cast_to(body.binary(_::Equal, &x, &body.ints(among)), ElementKind::F32), &node);
     return Result::Ok(());
 }
 
 /// The numbers that one of the attributes that start with `stem` lists, and the
 /// element it holds them in.
 fn listed(decomposed: &mut Decomposed, stem: String) -> Result<[Numbers, ElementKind], String> {
-    strings_refused(decomposed, `${stem}_strings`)?;
     if let Some(a) = decomposed.attr(`${stem}_tensor`) {
         return Numbers::of(decomposed, &a);
     }
@@ -191,107 +198,83 @@ fn listed(decomposed: &mut Decomposed, stem: String) -> Result<[Numbers, Element
 /// bit-wise comparison is used", which tells a zero from a negative zero.
 internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    strings_refused(decomposed, "classes_strings")?;
-    let [mut keys, _] = listed(decomposed, "keys")?;
-    let [values, element] = listed(decomposed, "values")?;
-    if keys.len() != values.len() || keys.len() == 0 {
-        return Result::Err(`${node.site()}: ${keys.len()} keys and ${values.len()} values`);
-    }
     // One that is of another type than the values changes nothing.
     for let name of ["default_float", "default_int64", "default_string"] as List<String> {
         decomposed.attr(name);
     }
-    let otherwise = if let Some(a) = decomposed.attr("default_tensor") {
-        Numbers::of(decomposed, &a)?.0;
+    if let Some(classes) = strings_or_none(decomposed, "classes_strings")? {
+        return by_place(decomposed, body, &classes);
+    }
+    // Where a value is a string, its place among them, and -1 for the default.
+    let texts = strings_or_none(decomposed, "values_strings")?;
+    let [values, element, otherwise] = if let Some(t) = &texts {
+        [
+            Numbers::Ints(ordinals(t.len())),
+            ElementKind::I64,
+            Numbers::Ints([-1]),
+        ];
     } else {
-        match values {
-            Floats(_) => Numbers::Floats([decomposed.float_attr("default_float")?]),
-            Ints(_) => Numbers::Ints([decomposed.int_attr("default_int64")?]),
-        }
+        let [own, element] = listed(decomposed, "values")?;
+        let otherwise = if let Some(a) = decomposed.attr("default_tensor") {
+            Numbers::of(decomposed, &a)?.0;
+        } else {
+            match own {
+                Floats(_) => Numbers::Floats([decomposed.float_attr("default_float")?]),
+                Ints(_) => Numbers::Ints([decomposed.int_attr("default_int64")?]),
+            }
+        };
+        [own, element, otherwise];
+    };
+    let counted = |keys: i32| if keys == values.len() && keys > 0 {
+        Result::Ok(());
+    } else {
+        Result::Err(`${node.site()}: ${keys} keys and ${values.len()} values`);
     };
 
     body.computes_in(ElementKind::F32);
     let default = otherwise.scalar(decomposed, body, "the default")?;
-    let mut x = body.cast_to(node.inputs[0], keys.element());
-    if decomposed.since < 4 && let Floats(given) = keys {
-        keys = Numbers::Ints(given.into_iter().map(|key| key.to_bits() as i32 as i64).collect());
-        x = body.cast_to(body.bit_cast(&x, ElementKind::I32), ElementKind::I64);
+    let mut y = "";
+    if let Some(keys) = strings_or_none(decomposed, "keys_strings")? {
+        counted(keys.len())?;
+        // The default stands past the values.
+        let at = body.numbered(&node.inputs[0], &keys, &ordinals(keys.len()), keys.len() as i64);
+        let table = body.joined([
+            values.list(body),
+            body.binary(_::Unsqueeze, &default, &body.ints([0])),
+        ]);
+        y = body.binary(_::Gather, &table, &at);
+    } else {
+        let [mut keys, _] = listed(decomposed, "keys")?;
+        counted(keys.len())?;
+        let mut x = body.cast_to(node.inputs[0], keys.element());
+        if decomposed.since < 4 && let Floats(given) = keys {
+            keys = Numbers::Ints(given.into_iter().map(|key| key.to_bits() as i32 as i64).collect());
+            x = body.cast_to(body.bit_cast(&x, ElementKind::I32), ElementKind::I64);
+        }
+        y = mapped(decomposed, body, &keys, &values, &x, &default)?;
     }
-    let order = Lookup::of(&keys);
-    let mut y = default;
-    if !order.sources.is_empty() {
-        let table = values.chosen(&order.sources).list(body);
-        let sorted = keys.chosen(&order.sources).list(body);
-        let at = order.searched(body, &sorted, &x);
-        let is_found = body.binary(_::Equal, &body.binary(_::Gather, &sorted, &at), &x);
-        y = body.node(_::Where, [is_found, body.binary(_::Gather, &table, &at), default], []);
-    }
-    // "Float keys with value 'NaN' match any input 'NaN' value".
-    if let Some(source) = order.nan {
-        let own = values.chosen(&[source]).scalar(decomposed, body, "values")?;
-        y = body.node(_::Where, [nan_in(body, &x), own, y], []);
-    }
-    body.output(body.cast_to(y, element), &node);
+    body.output(if let Some(t) = &texts {
+        body.spelled(&y, t, decomposed.string_attr("default_string")?);
+    } else {
+        body.cast_to(y, element);
+    }, &node);
     return Result::Ok(());
 }
 
-/// Which keys a binary search reads, in ascending order.
-struct Lookup {
-    /// Where each stands among the ones given, a power of two of them: the last
-    /// repeats, and the search then finds one of its copies.
-    sources: List<i32>,
-    /// Where the NaN stands, which no order finds.
-    nan: Option<i32>,
-}
-
-impl Lookup {
-    /// "If a key is repeated, the last key takes precedence."
-    fn of(keys: &Numbers) -> Lookup {
-        let mut nan: Option<i32> = null;
-        let mut sources: List<i32> = [];
-        let compared = |a: i32, b: i32| -> Ordering {
-            return match keys {
-                Ints(v) => v[a].cmp(&v[b]),
-                Floats(v) => v[a].cmp(&v[b]),
-            };
-        };
-        for let at of 0..<keys.len() {
-            if keys matches { Floats(v) && v[at].is_nan() } {
-                nan = Option::Some(at);
-            } else {
-                sources.push(at);
-            }
-        }
-        // A stable sort leaves the last of equal keys last.
-        sources.sort_by(&|a, b| compared(*a, *b));
-        let mut distinct: List<i32> = [];
-        for let [i, at] of sources.into_iter().enumerate() {
-            if i + 1 == sources.len() || compared(at, sources[i + 1]) != Ordering::Equal {
-                distinct.push(at);
-            }
-        }
-        let mut whole = 1;
-        while whole < distinct.len() {
-            whole *= 2;
-        }
-        while !distinct.is_empty() && distinct.len() < whole {
-            distinct.push(distinct[distinct.len() - 1]);
-        }
-        return Lookup { sources: distinct, nan };
-    }
-
-    /// The position of the last of `sorted` at most each of `x`, or 0.
-    fn searched(&self, body: &mut FunctionBody, sorted: &String, x: &String) -> String {
-        let mut at = body.whole(0);
-        let mut step = self.sources.len() / 2;
-        while step > 0 {
-            let next = body.binary(_::Add, &at, &body.whole(step as i64));
-            let is_past = body.binary(_::LessOrEqual, &body.binary(_::Gather, sorted, &next), x);
-            at = body.node(_::Where, [is_past, next, at], []);
-            step /= 2;
-        }
-        return at;
-    }
+/// `LabelEncoder` before `ai.onnx.ml` 2, which maps the strings of `classes` to
+/// their places or, given integers, back: "When converting from integers to
+/// strings, the string is fetched from the 'classes_strings' list, by simple
+/// indexing."
+fn by_place(decomposed: &mut Decomposed, body: &mut FunctionBody, classes: &List<String>) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = &node.inputs[0];
+    let y = if decomposed.is_integer_operand(0) {
+        body.spelled(x, classes, decomposed.string_attr("default_string")?);
+    } else {
+        body.numbered(x, classes, &ordinals(classes.len()), decomposed.int_attr("default_int64")?);
+    };
+    body.output(y, &node);
+    return Result::Ok(());
 }
 
 /// The scores a linear model gives each row, `[N, models]`.
@@ -357,7 +340,7 @@ internal fn linear_regressor(decomposed: &mut Decomposed, body: &mut FunctionBod
 /// coefficients: the second is then the label where the score is above 0.
 internal fn linear_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let labels = integers_or_strings(decomposed, "classlabels_ints", "classlabels_strings")?;
+    let labels = Labels::of(decomposed, "classlabels_ints", "classlabels_strings")?;
     let transform = Transform::of(decomposed)?;
     // One set of scores comes out by "OvR or multinomial" alike.
     decomposed.attr("multi_class");

@@ -14,6 +14,7 @@ use {
     import_runtime,
     input_checks,
     push_markers,
+    refuse_unmapped_dtype,
     tensor_type,
 } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
@@ -38,6 +39,7 @@ pub fn emit_stages(
     runtime: &String,
     stem: &String,
 ) -> Result<Generated, EmitError> {
+    refuse_unmapped_dtype(graph, true)?;
     let mut others: List<[String, String]> = [];
     // The stages that have a program, and what each names its tensors.
     let mut programs: List<i32> = [];
@@ -215,7 +217,8 @@ fn emit_run(
         };
         let mut given: List<String> = ["backend"];
         for let vi of &program.graph.inputs {
-            given.push(`&renamed(${held[vi.name]})`);
+            let passed = if checked.texts.contains(vi.name) { "outline" } else { "renamed" };
+            given.push(`&${passed}(${held[vi.name]})`);
         }
         let run = `${stage_name(at)}::compute(${given.join(", ")}, &mut model.${stage_name(at)})`;
         body.lines.push(`let ${passed_name(at)} = ${run};`);
@@ -270,5 +273,35 @@ fn host_call(operation: &CoreNode, held: &HashMap<String, String>) -> String {
         unreachable();
     };
     let operand = |index: i32| held[operation.operands[index]];
-    return match op { Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})` };
+    let x = operand(0);
+    return match op {
+        Kept(axis) => `first_kept(${x}, ${axis}, ${operand(1)})`,
+        _::Join => `texts_joined(${x}, ${operand(1)})`,
+        Number(t) => `texts_numbered(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
+        Spell(t) => `numbers_spelled(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
+        Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(
+            &n.locale,
+        )})`,
+        Split(s) => `texts_split(${x}, ${quoted(&s.delimiter)}, ${s.most})`,
+        SplitCount(s) => `split_counts(${x}, ${quoted(&s.delimiter)}, ${s.most})`,
+        Match(pattern) => `texts_matched(${x}, ${quoted(&pattern)})`,
+        Tokenize(t) => {
+            let tokens = match &t.tokens {
+                _::Characters => "Characters",
+                Between(separators) => `Between(${texts(separators)})`,
+                Matching(token) => `Matching(${quoted(token)})`,
+            };
+            let rows = `TokenRows { marks: ${t.rows.marks}, pad: ${quoted(&t.rows.pad)}, fewest: ${t.rows.fewest} }`;
+            `texts_tokenized(${x}, TokenRule::${tokens}, ${rows})`;
+        },
+    };
+}
+
+/// `text` as a Wado literal.
+fn quoted(text: &String) -> String {
+    return wado`"${*text}"`;
+}
+
+fn texts(all: &List<String>) -> String {
+    return `[${all.into_iter().map(|t| quoted(&t)).collect().join(", ")}]`;
 }

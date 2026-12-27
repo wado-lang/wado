@@ -25,6 +25,9 @@ internal fn dtype_name(elem_type: i32) -> Option<String> {
     return Option::Some(`${element}`.to_ascii_lowercase());
 }
 
+/// ONNX's type name for a string, which no kernel holds.
+pub global TEXT_DTYPE: String = "string";
+
 /// The element ONNX's type name `dtype` names, where a kernel holds one.
 pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {
     return KINDS.into_iter().find(&|k| k.dtype() == *dtype);

@@ -48,7 +48,7 @@ use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
-use { kind_of_dtype } from "./element.wado";
+use { TEXT_DTYPE, kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
@@ -195,7 +195,7 @@ impl Prepared {
             builtin::cold_path();
             return Result::Err(EmitError::NoOutput);
         }
-        refuse_unmapped_dtype(graph)?;
+        refuse_unmapped_dtype(graph, false)?;
         let mut axes = axis_names(graph, checked);
         // Stage 0 minted the axes' names past the module's own, and every
         // other name is minted past both.
@@ -399,10 +399,16 @@ internal fn cache_pairs(
 }
 
 /// Stops the build at a boundary tensor of an element type no kernel reaches.
-fn refuse_unmapped_dtype(graph: &Graph<CoreNode>) -> Result<(), EmitError> {
-    for let declared of [&graph.inputs, &graph.initializers, &graph.outputs] {
+/// `takes_texts` says whether a pass may take and return strings: one the host
+/// computes part of may.
+internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, takes_texts: bool) -> Result<(), EmitError> {
+    for let [declared, may_be_texts] of [
+        [&graph.inputs, takes_texts],
+        [&graph.initializers, false],
+        [&graph.outputs, takes_texts],
+    ] {
         for let vi of *declared {
-            if kind_of_dtype(&vi.dtype) matches { null } {
+            if kind_of_dtype(&vi.dtype) matches { null } && !(may_be_texts && vi.dtype == TEXT_DTYPE) {
                 builtin::cold_path();
                 return Result::Err(EmitError::Dtype(UnmappedDtype {
                     tensor: vi.name,
@@ -3450,7 +3456,7 @@ internal fn input_checks(
 /// A tensor's type, as the axis marker types name it.
 internal fn tensor_type(checked: &Checked, tensor: &String) -> String {
     let shape = checked.shapes.get(*tensor).unwrap();
-    return `Tensor<${checked.elements[*tensor]}, [${axis_list(&shape)}]>`;
+    return `Tensor<${checked.element_type(tensor)}, [${axis_list(&shape)}]>`;
 }
 
 /// Every axis name the checked graph uses, in the order stage 0 gave each

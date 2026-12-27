@@ -50,6 +50,11 @@ use joined from "./joined.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use texts from "./texts.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use grown from "./cached.onnxtext"
     with {
         type: "onnxtext",
@@ -677,4 +682,18 @@ test "a sampler of the conformance programs ends its row" {
     let tokens = stepped_tokens(&mut CpuBackend {}, [2, 6, 1], 8, &sampling);
     assert tokens[tokens.len() - 1] == sampling.ends[0];
     assert tokens.into_iter().any(&|t| t == sampling.ends[1]);
+}
+
+test "strings go in and come out around a program over numbers" {
+    let cpu = &mut CpuBackend {};
+    let mut model = texts::Model::new(texts::Params::embedded(cpu));
+    let lines = Tensor::<String, [texts::N]> {
+        data: ["one two", "three", "a b c d e"],
+        extents: [3],
+    };
+    let given = texts::compute(cpu, &lines, &mut model);
+    assert given.Words.extents == [3, 5] as List<i32>;
+    assert given.Words.data.slice(0, 7).to_list() == ["one", "two", "", "", "", "three", ""] as List<String>;
+    assert given.Share.data == [0.25, 0.125, 0.625] as List<f32>;
+    assert given.Named.data == ["two", "one `${1}` {}", "many"] as List<String>;
 }

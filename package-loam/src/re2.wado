@@ -1,0 +1,591 @@
+//! A pattern in RE2's syntax, which ONNX's string operators take, as one in
+//! ECMA-262's, which `wado-lang:re` matches. The rules are RE2's syntax page,
+//! https://github.com/google/re2/wiki/Syntax. The groups capture nothing: no
+//! operator reads one.
+
+use { Regex } from "wado-lang:re";
+
+/// `pattern`, RE2's, in ECMA-262's syntax. Refused where RE2 refuses it, and
+/// where Re cannot match what it says.
+pub fn ecma262_of(pattern: &String) -> Result<String, String> {
+    let mut reader = Reader { source: pattern.chars().collect() };
+    let written = reader.alternation(Flags {}, 0)?;
+    if !reader.is_done() {
+        return Result::Err(`pattern ${*pattern}: a \`)\` closes no group`);
+    }
+    Regex::new(&written).map_err(&|e| `pattern ${*pattern}: ${e}`)?;
+    return Result::Ok(written);
+}
+
+/// The flags in effect, each "default false".
+struct Flags {
+    folds: bool = false,
+    is_multiline: bool = false,
+    dot_takes_newline: bool = false,
+    is_ungreedy: bool = false,
+}
+
+/// An inclusive range of code points.
+type Span = [u32, u32];
+
+global LAST: u32 = 0x10FFFF;
+
+/// A named class of ASCII, as the page gives it.
+struct Class {
+    name: String,
+    spans: List<Span>,
+}
+
+global CLASSES: List<Class> = [
+    {
+        name: "alnum",
+        spans: [
+            [0x30, 0x39],
+            [0x41, 0x5A],
+            [0x61, 0x7A],
+        ],
+    },
+    {
+        name: "alpha",
+        spans: [
+            [0x41, 0x5A],
+            [0x61, 0x7A],
+        ],
+    },
+    {
+        name: "ascii",
+        spans: [
+            [0x00, 0x7F],
+        ],
+    },
+    {
+        name: "blank",
+        spans: [
+            [0x09, 0x09],
+            [0x20, 0x20],
+        ],
+    },
+    {
+        name: "cntrl",
+        spans: [
+            [0x00, 0x1F],
+            [0x7F, 0x7F],
+        ],
+    },
+    {
+        name: "digit",
+        spans: [
+            [0x30, 0x39],
+        ],
+    },
+    {
+        name: "graph",
+        spans: [
+            [0x21, 0x7E],
+        ],
+    },
+    {
+        name: "lower",
+        spans: [
+            [0x61, 0x7A],
+        ],
+    },
+    {
+        name: "print",
+        spans: [
+            [0x20, 0x7E],
+        ],
+    },
+    {
+        name: "punct",
+        spans: [
+            [0x21, 0x2F],
+            [0x3A, 0x40],
+            [0x5B, 0x60],
+            [0x7B, 0x7E],
+        ],
+    },
+    {
+        name: "space",
+        spans: [
+            [0x09, 0x0D],
+            [0x20, 0x20],
+        ],
+    },
+    {
+        name: "upper",
+        spans: [
+            [0x41, 0x5A],
+        ],
+    },
+    {
+        name: "word",
+        spans: [
+            [0x30, 0x39],
+            [0x41, 0x5A],
+            [0x5F, 0x5F],
+            [0x61, 0x7A],
+        ],
+    },
+    {
+        name: "xdigit",
+        spans: [
+            [0x30, 0x39],
+            [0x41, 0x46],
+            [0x61, 0x66],
+        ],
+    },
+];
+
+/// `\d`, `\s` and `\w`, by their letter.
+global PERL: List<Class> = [
+    {
+        name: "d",
+        spans: [
+            [0x30, 0x39],
+        ],
+    },
+    {
+        name: "s",
+        spans: [
+            [0x09, 0x0A],
+            [0x0C, 0x0D],
+            [0x20, 0x20],
+        ],
+    },
+    {
+        name: "w",
+        spans: [
+            [0x30, 0x39],
+            [0x41, 0x5A],
+            [0x5F, 0x5F],
+            [0x61, 0x7A],
+        ],
+    },
+];
+
+/// The code points `spans` leave out, `spans` lowest first.
+fn others(spans: &List<Span>) -> List<Span> {
+    let mut found: List<Span> = [];
+    let mut from: u32 = 0;
+    for let [low, high] of *spans {
+        if from < low {
+            found.push([from, low - 1]);
+        }
+        from = high + 1;
+    }
+    found.push([from, LAST]);
+    return found;
+}
+
+/// The class `name` of `among`, or what it leaves out where `is_negated`.
+fn spans_of(among: &List<Class>, name: &String, is_negated: bool) -> Option<List<Span>> {
+    let class = among.into_iter().find(&|c| c.name == *name)?;
+    return Option::Some(if is_negated { others(&class.spans) } else { class.spans });
+}
+
+/// `spans` as the inside of an ECMA-262 class.
+fn inside(spans: &List<Span>) -> String {
+    let mut text = "";
+    for let [low, high] of *spans {
+        text.push_str(&code_point(low));
+        if low < high {
+            text.push_str("-");
+            text.push_str(&code_point(high));
+        }
+    }
+    return text;
+}
+
+/// A code point as itself where it is a letter or a digit, and otherwise by its
+/// number, which no context reads as syntax.
+fn code_point(c: u32) -> String {
+    if let Ok(ch) = char::try_from(c) && ch.is_ascii_alphanumeric() {
+        return `${ch}`;
+    }
+    return `\\u{${c:x}}`;
+}
+
+/// What a repetition may follow, or an assertion, which none may.
+struct Item {
+    text: String,
+    repeats: bool = true,
+}
+
+struct Reader {
+    source: List<char>,
+    at: i32 = 0,
+}
+
+/// How deep groups nest, as Re bounds them.
+global MOST_NESTED: i32 = 256;
+
+/// "reject forms that create a minimum or maximum repetition count above 1000".
+global MOST_REPEATED: i32 = 1000;
+
+impl Reader {
+    fn is_done(&self) -> bool {
+        return self.at >= self.source.len();
+    }
+
+    fn peek(&self) -> Option<char> {
+        return self.source.get(self.at);
+    }
+
+    /// Whether `text` comes next, which it then passes.
+    fn took(&mut self, text: String) -> bool {
+        let wanted: List<char> = text.chars().collect();
+        if self.at + wanted.len() > self.source.len() {
+            return false;
+        }
+        for let [i, c] of wanted.into_iter().enumerate() {
+            if self.source[self.at + i] != c {
+                return false;
+            }
+        }
+        self.at += wanted.len();
+        return true;
+    }
+
+    fn next(&mut self) -> Result<char, String> {
+        let c = self.peek().ok_or(self.error("ends in the middle of an expression"))?;
+        self.at += 1;
+        return Result::Ok(c);
+    }
+
+    fn error(&self, reason: String) -> String {
+        return `pattern ${self.spelled(0..<self.source.len())}: ${reason}`;
+    }
+
+    fn spelled(&self, span: RangeExclusive<i32>) -> String {
+        let mut text = "";
+        for let i of span {
+            text.push(self.source[i]);
+        }
+        return text;
+    }
+
+    /// The text up to `end`, which it then passes.
+    fn until(&mut self, end: char) -> Result<String, String> {
+        let mut text = "";
+        loop {
+            let c = self.next()?;
+            if c == end {
+                return Result::Ok(text);
+            }
+            text.push(c);
+        }
+    }
+
+    /// Alternatives up to the end or a `)`, which it leaves. A `(?flags)` holds
+    /// to the end of the group.
+    fn alternation(&mut self, given: Flags, depth: i32) -> Result<String, String> {
+        if depth > MOST_NESTED {
+            return Result::Err(self.error(`nests groups more than ${MOST_NESTED} deep`));
+        }
+        let mut flags = given;
+        let mut text = "";
+        while let Some(c) = self.peek() && c != ')' {
+            if c == '|' {
+                self.at += 1;
+                text.push_str("|");
+                continue;
+            }
+            let Some(item) = self.item(&mut flags, depth)? else {
+                continue;
+            };
+            text.push_str(&item.text);
+            if let Some(times) = self.repetition(&flags)? {
+                if !item.repeats {
+                    return Result::Err(self.error("repeats an assertion"));
+                }
+                text.push_str(&times);
+                if self.repetition(&flags)? matches { Some(_) } {
+                    return Result::Err(self.error("repeats a repetition"));
+                }
+            }
+        }
+        return Result::Ok(text);
+    }
+
+    /// The repetition operator next, if one is.
+    fn repetition(&mut self, flags: &Flags) -> Result<Option<String>, String> {
+        let times = match self.peek() {
+            Some('*') => "*",
+            Some('+') => "+",
+            Some('?') => "?",
+            Some('{') => {
+                let Some(counts) = self.counts()? else {
+                    return Result::Ok(null);
+                };
+                return Result::Ok(Option::Some(self.preferring(counts, flags)));
+            },
+            _ => {
+                return Result::Ok(null);
+            },
+        };
+        self.at += 1;
+        return Result::Ok(Option::Some(self.preferring(times, flags)));
+    }
+
+    /// `times`, preferring fewer where a `?` follows or `U` swaps the two.
+    fn preferring(&mut self, times: String, flags: &Flags) -> String {
+        let is_lazy = self.took("?") != flags.is_ungreedy;
+        return if is_lazy { `${times}?` } else { times };
+    }
+
+    /// The `{n}`, `{n,}` or `{n,m}` next, or `None` where the brace opens
+    /// neither, and so is itself.
+    fn counts(&mut self) -> Result<Option<String>, String> {
+        let mut end = self.at + 1;
+        while end < self.source.len() && self.source[end] != '}' {
+            end += 1;
+        }
+        let text = self.spelled(self.at + 1..<end);
+        let mut bounds: List<String> = text.split(",").map(|t| `${t}`).collect();
+        let is_number = |t: String| !t.is_empty() && t.chars().all(&|c| c.is_ascii_digit());
+        let is_open = bounds.len() == 2 && bounds[1].is_empty();
+        if end == self.source.len()
+            || bounds.len() > 2
+            || !is_number(bounds[0])
+            || bounds.len() == 2 && !is_open && !is_number(bounds[1]) {
+            return Result::Ok(null);
+        }
+        if is_open {
+            bounds.truncate(1);
+        }
+        for let bound of bounds {
+            if !i32::from_str(&bound) matches { Ok(n) && n <= MOST_REPEATED } {
+                return Result::Err(self.error(`repeats more than ${MOST_REPEATED} times`));
+            }
+        }
+        self.at = end + 1;
+        return Result::Ok(Option::Some(`{${text}}`));
+    }
+
+    /// The expression next, or `None` where it only sets flags or matches
+    /// nothing but itself.
+    fn item(&mut self, flags: &mut Flags, depth: i32) -> Result<Option<Item>, String> {
+        let c = self.next()?;
+        return match c {
+            '(' => self.group(flags, depth),
+            '[' => Result::Ok(Option::Some(Item { text: folded(self.class()?, flags) })),
+            '.' => Result::Ok(
+                Option::Some(Item { text: if flags.dot_takes_newline { "[^]" } else { #"[^\n]"# } }),
+            ),
+            // "at beginning of text or line (m=true)", a line ending at `\n`.
+            '^' => Result::Ok(Option::Some(place(if flags.is_multiline { #"(?<![^\n])"# } else { "^" }))),
+            '$' => Result::Ok(Option::Some(place(if flags.is_multiline { #"(?![^\n])"# } else { "$" }))),
+            '*' | '+' | '?' => Result::Err(self.error(`has a \`${c}\` with nothing to repeat`)),
+            '\\' => self.escape(flags),
+            _ => Result::Ok(Option::Some(literal(c, flags))),
+        };
+    }
+
+    /// A group whose `(` was read.
+    fn group(&mut self, flags: &mut Flags, depth: i32) -> Result<Option<Item>, String> {
+        let mut own = *flags;
+        if self.took("?P<") || self.took("?<") {
+            let name = self.until('>')?;
+            if name.is_empty() || !name.chars().all(&|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Result::Err(self.error(`names a group \`${name}\``));
+            }
+        } else if self.took("?") {
+            let mut sets = true;
+            loop {
+                match self.next()? {
+                    'i' => own.folds = sets,
+                    'm' => own.is_multiline = sets,
+                    's' => own.dot_takes_newline = sets,
+                    'U' => own.is_ungreedy = sets,
+                    '-' && sets => sets = false,
+                    ':' => {
+                        break;
+                    },
+                    ')' => {
+                        *flags = own;
+                        return Result::Ok(null);
+                    },
+                    other => {
+                        return Result::Err(self.error(`opens a group with \`(?${other}\`, which RE2 does not support`));
+                    },
+                }
+            }
+        }
+        let body = self.alternation(own, depth + 1)?;
+        if !self.took(")") {
+            return Result::Err(self.error("leaves a group open"));
+        }
+        return Result::Ok(Option::Some(Item { text: `(?:${body})` }));
+    }
+
+    /// An escape outside a class, whose `\` was read.
+    fn escape(&mut self, flags: &Flags) -> Result<Option<Item>, String> {
+        let Some(c) = self.peek() else {
+            return Result::Err(self.error(#"ends in a `\`"#));
+        };
+        match c {
+            'A' | 'z' | 'b' | 'B' => {
+                self.at += 1;
+                return Result::Ok(Option::Some(place(match c {
+                    'A' => "^",
+                    'z' => "$",
+                    'b' => #"\b"#,
+                    _ => #"\B"#,
+                })));
+            },
+            'Q' => {
+                self.at += 1;
+                let mut text = "";
+                while !self.is_done() && !self.took(#"\E"#) {
+                    text.push_str(&literal(self.next()?, flags).text);
+                }
+                // A repetition after the quotation is of its last character.
+                return Result::Ok(Option::Some(Item { text }));
+            },
+            _ => {
+            },
+        }
+        if let Some(set) = self.set()? {
+            return Result::Ok(Option::Some(Item { text: `[${set}]` }));
+        }
+        return Result::Ok(Option::Some(literal(self.character()?, flags)));
+    }
+
+    /// The class an escape names, whose `\` was read, as the inside of an
+    /// ECMA-262 class, or `None` where it names a character.
+    fn set(&mut self) -> Result<Option<String>, String> {
+        let Some(c) = self.peek() else {
+            return Result::Ok(null);
+        };
+        if let Some(spans) = spans_of(&PERL, &`${c.to_ascii_lowercase()}`, c.is_ascii_uppercase()) {
+            self.at += 1;
+            return Result::Ok(Option::Some(inside(&spans)));
+        }
+        if c != 'p' && c != 'P' {
+            return Result::Ok(null);
+        }
+        self.at += 1;
+        let mut name = `${self.next()?}`;
+        if name == "{" {
+            name = self.until('}')?;
+        }
+        let property = name.trim_prefix("^").to_string();
+        // A general category is one letter or two, and any other name a script.
+        let value = if property.len() <= 2 { property } else { `Script=${property}` };
+        let is_negated = (c == 'P') != (property != name);
+        return Result::Ok(Option::Some(`\\${if is_negated { "P" } else { "p" }}{${value}}`));
+    }
+
+    /// The character an escape names, whose `\` was read.
+    fn character(&mut self) -> Result<char, String> {
+        let c = self.next()?;
+        let refused = |reader: &Reader| reader.error(`has a \`\\${c}\`, which RE2 does not support or Loam does not`);
+        let number = match c {
+            'a' => 0x07,
+            'f' => 0x0C,
+            't' => 0x09,
+            'n' => 0x0A,
+            'r' => 0x0D,
+            'v' => 0x0B,
+            'x' => {
+                let digits = if self.took("{") { self.until('}')? } else { `${self.next()?}${self.next()?}` };
+                i32::from_str_hex(&digits).map_err(&|_| self.error(`has a \`\\x\` of \`${digits}\``))?;
+            },
+            '0'..='7' => {
+                let mut digits = `${c}`;
+                while digits.len() < 3 && let Some(d) = self.peek() && '0' <= d <= '7' {
+                    digits.push(d);
+                    self.at += 1;
+                }
+                // `\1` is a backreference.
+                if digits.len() == 1 && c != '0' {
+                    return Result::Err(refused(&*self));
+                }
+                i32::from_str_radix(&digits, 8).unwrap();
+            },
+            // "literal *, for any punctuation character *"
+            _ => {
+                return if '!' <= c <= '~' && !c.is_ascii_alphanumeric() {
+                    Result::Ok(c);
+                } else {
+                    Result::Err(refused(&*self));
+                };
+            },
+        };
+        return char::try_from(number as u32).map_err(&|_| self.error(`has the code point ${number}`));
+    }
+
+    /// A class whose `[` was read.
+    fn class(&mut self) -> Result<String, String> {
+        let is_negated = self.took("^");
+        let mut text = "";
+        let mut is_first = true;
+        loop {
+            // A `]` that comes first is itself.
+            if !is_first && self.took("]") {
+                return Result::Ok(`[${if is_negated { "^" } else { "" }}${text}]`);
+            }
+            is_first = false;
+            if self.took("[:") {
+                let is_other = self.took("^");
+                let name = self.until(':')?;
+                let Some(spans) = spans_of(&CLASSES, &name, is_other) else {
+                    return Result::Err(self.error(`names the class \`[:${name}:]\``));
+                };
+                if !self.took("]") {
+                    return Result::Err(self.error("leaves a class open"));
+                }
+                text.push_str(&inside(&spans));
+                continue;
+            }
+            let low = match self.member()? {
+                Set(set) => {
+                    text.push_str(&set);
+                    continue;
+                },
+                One(c) => c,
+            };
+            text.push_str(&code_point(low as u32));
+            // A `-` before the `]` is itself.
+            if self.peek() == Option::Some('-') && self.source.get(self.at + 1) != Option::Some(']') {
+                self.at += 1;
+                let One(high) = self.member()? else {
+                    return Result::Err(self.error("ends a range in a class"));
+                };
+                text.push_str(&`-${code_point(high as u32)}`);
+            }
+        }
+    }
+
+    /// What a class lists next.
+    fn member(&mut self) -> Result<Member, String> {
+        if !self.took(#"\"#) {
+            return Result::Ok(Member::One(self.next()?));
+        }
+        if let Some(set) = self.set()? {
+            return Result::Ok(Member::Set(set));
+        }
+        return Result::Ok(Member::One(self.character()?));
+    }
+}
+
+variant Member {
+    One(char),
+    Set(String),
+}
+
+/// An assertion of the place it stands at.
+fn place(text: String) -> Item {
+    return Item { text, repeats: false };
+}
+
+fn literal(c: char, flags: &Flags) -> Item {
+    return Item { text: folded(code_point(c as u32), flags) };
+}
+
+/// `text`, an atom, in either case where the flags fold it. Only the characters
+/// a pattern spells fold: "Perl character classes (all ASCII-only)".
+fn folded(text: String, flags: &Flags) -> String {
+    return if flags.folds { `(?i:${text})` } else { text };
+}

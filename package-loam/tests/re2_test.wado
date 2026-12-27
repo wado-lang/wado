@@ -1,0 +1,113 @@
+use { Regex } from "wado-lang:re";
+use { ecma262_of } from "../src/re2.wado";
+
+/// Whether `pattern`, RE2's, matches the whole of `text`.
+fn fits(pattern: String, text: String) -> bool {
+    let written = ecma262_of(&pattern).unwrap();
+    return Regex::new(`^(?:${written})$`).unwrap().is_match(&text);
+}
+
+fn refused(pattern: String) -> String {
+    return ecma262_of(&pattern).unwrap_err();
+}
+
+test "a dot leaves out the newline alone, and with s takes it too" {
+    assert fits(".", "\r");
+    assert fits(".", "\u{2028}");
+    assert !fits(".", "\n");
+    assert fits("(?s).", "\n");
+    assert !fits("(?s)a(?-s).", "a\n");
+    assert fits("(?s:.)", "\n");
+}
+
+test "a flag holds to the end of its group" {
+    assert fits("(?i)aB", "Ab");
+    assert fits("a(?i)b", "aB");
+    assert !fits("a(?i)b", "AB");
+    assert !fits("(?:(?i)a)b", "AB");
+    assert fits("(?i)[a-c]+", "aBc");
+    assert fits("(?i:a)b|c", "Ab");
+}
+
+test "Perl's classes are ASCII's" {
+    assert fits(#"\s"#, "\t");
+    assert !fits(#"\s"#, "\u{0B}");
+    assert !fits(#"\s"#, "\u{A0}");
+    assert fits(#"\S"#, "\u{A0}");
+    assert fits(#"[\S]"#, "\u{A0}");
+    assert !fits(#"[^\s\d]"#, "3");
+    assert !fits(#"(?i)\w"#, "\u{17F}");
+}
+
+test "a named class is of ASCII, negated or not" {
+    assert fits("[[:alpha:]]+", "aZ");
+    assert !fits("[[:alpha:]]", "é");
+    assert fits("[[:^alpha:]]", "é");
+    assert fits("[^[:space:]]", "a");
+    assert fits("[[:space:]]", "\u{0B}");
+    assert fits("[[:punct:]]", "~");
+    assert refused("[[:foo:]]").contains("[:foo:]");
+}
+
+test "a bracket and a hyphen are themselves where they close or join nothing" {
+    assert fits("[]a]+", "]a");
+    assert fits("[^]a]", "b");
+    assert fits("[a-]+", "a-");
+    assert fits(#"[\]\-\\]+"#, #"]-\"#);
+    assert fits("a]}", "a]}");
+}
+
+test "a brace that counts nothing is itself" {
+    assert fits("a{2}", "aa");
+    assert fits("a{1,}", "aaa");
+    assert fits("a{,2}", "a{,2}");
+    assert fits("a{x}", "a{x}");
+    assert refused("a{1001}").contains("1000");
+}
+
+test "escapes name characters" {
+    assert fits(#"\x41\x{1F600}\101"#, "A\u{1F600}A");
+    assert fits(#"\a\f\t\n\r\v"#, "\u{07}\u{0C}\t\n\r\u{0B}");
+    assert fits(#"\Qa.b*\E+"#, "a.b**");
+    assert fits(#"\.\*\_"#, ".*_");
+    assert refused(#"\1"#).contains("\\1");
+    assert refused(#"\e"#).contains("\\e");
+    assert refused(#"\C"#).contains("\\C");
+}
+
+test "properties are of a category or a script" {
+    assert fits(#"\pN\p{Greek}\P{Lu}"#, "1αa");
+    assert fits(#"\p{^Greek}"#, "a");
+    assert !fits(#"[^\p{Greek}]"#, "α");
+}
+
+test "a caret and a dollar end lines only under m" {
+    assert !fits("(?s)a$.b", "a\nb");
+    assert fits("(?ms)a$.^b", "a\nb");
+    assert !fits("(?ms)a$.b", "a\rb");
+    assert fits(#"\Aa\z"#, "a");
+}
+
+test "groups capture nothing, whatever names them" {
+    assert fits("(?P<x>a)(?<x>b)(c)", "abc");
+    assert refused("(?=a)").contains("(?=");
+    assert refused("(a").contains("open");
+    assert refused("a)").contains("closes no group");
+}
+
+test "U swaps what a repetition prefers" {
+    let first = |pattern: String| Regex::new(ecma262_of(&pattern).unwrap())
+        .unwrap()
+        .find("aaa")
+        .unwrap()
+        .as_str()
+        .to_string();
+    assert first("(?U)a+") == "a";
+    assert first("(?U)a+?") == "aaa";
+    assert first("a+?") == "a";
+}
+
+test "a repetition repeats one expression" {
+    assert refused("*a").contains("nothing to repeat");
+    assert refused("a**").contains("repeats a repetition");
+}

@@ -41,10 +41,11 @@ beside the roadmap and holds no item up.
    are not given yet. Finished when a node of any operator produces each output
    its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
-   stops the build naming it. Finished when each operator computes over every
-   type onnxruntime computes it over but `double` (see Later): every integer
-   width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
+   `i8`, `i64`, `i32` or `bool` (see Element types and precision), or as strings
+   that the host alone computes over. Any other type stops the build naming it.
+   Finished when each operator computes over every type onnxruntime computes it
+   over but `double` (see Later): every integer width, the f8 and 4-bit types,
+   and strings. Quantization beyond int4 (see
    Element types and precision) says how a block format's type is carried.
 4. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
@@ -80,8 +81,13 @@ beside the roadmap and holds no item up.
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
      `OptionalGetElement`, over the value types they need. Those types live on
      the CPU alone, as do strings and maps, and never reach a device.
-   - Strings: `StringConcat`, `StringNormalizer`, `StringSplit`,
-     `RegexFullMatch` and `TfIdfVectorizer`.
+   - Strings: a tensor of strings the model holds, as a `Constant`, an
+     initializer or a tensor attribute, and the operators that move elements
+     without reading them, such as `Identity`, `Gather`, `Concat`, `Where` and
+     `Reshape`, over strings. Loam refuses both. It also refuses a
+     `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
+     whose pool holds an n-gram twice, gives two of them one place in the
+     output, or holds so many items that an int64 cannot number their n-grams.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
@@ -90,12 +96,11 @@ beside the roadmap and holds no item up.
      extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. Not lowered:
-   `CastMap`, `CategoryMapper`, `DictVectorizer` and `ZipMap`, which take maps or
-   strings.
+   `CastMap`, `DictVectorizer` and `ZipMap`, which take or give maps.
 
    These Loam lowers in part:
-   - `LabelEncoder`, `OneHotEncoder` and the classifiers, without strings, which
-     no tensor of Loam holds.
+   - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
+     `default_tensor` holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
      list fails the run.
    - The models, without the double tensors an attribute may hold, and only of a
@@ -154,6 +159,8 @@ beside the roadmap and holds no item up.
      policy `qsa`: of `csa` the documentation does not say at which position a
      compressed entry turns. The packed one, without its IndexShare interface.
    - `PackedMultiHeadAttention`, without a bias beside a packed query.
+   - `Tokenizer`, of no string: the documentation gives `[0]` tokens of the
+     shape `[0]`, a rank less than any other output, and Loam `[0, 0]`.
    - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
      its `dtype` given, and without its `GELU`: the documentation says neither
      what an absent `dtype` means nor which of the two forms that is.
