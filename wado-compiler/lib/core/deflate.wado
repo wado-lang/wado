@@ -963,7 +963,7 @@ impl Output {
             bytes.copy_from(0, &self.bytes, from, kept);
             self.bytes = move bytes;
         } else if from > 0 {
-            self.bytes.copy_from(0, &self.bytes, from, kept);
+            self.bytes.copy_within(0, from, kept);
         }
         self.len = kept;
     }
@@ -3033,7 +3033,7 @@ impl DeflateStream {
             return;
         }
         let kept = matcher.len - shift;
-        vouched matcher.bytes.copy_from(0, &matcher.bytes, shift, kept);
+        vouched matcher.bytes.copy_within(0, shift, kept);
         matcher.len = kept;
         matcher.low = i32::max(matcher.low - shift, 0);
         for let i of 0..<matcher.window {
