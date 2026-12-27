@@ -117,6 +117,14 @@ use {
 } from "./function/ordered.wado";
 use { packed_attention, packed_multi_head_attention, varlen_causal_conv } from "./function/packed.wado";
 use {
+    dequantize_packed,
+    gather_packed,
+    mat_mul_packed,
+    pack,
+    packed_attention_projection,
+    unpack,
+} from "./function/packed_weight.wado";
+use {
     q_linear_activation,
     q_linear_add,
     q_linear_concat,
@@ -138,7 +146,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
-use { moe, moe_group_router } from "./function/routing.wado";
+use { moe, moe_group_router, moe_packed } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -357,6 +365,9 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
     Function { op: _::QuantizeLinear, needed: 2, stretched: [], write: quantize_linear },
     Function { op: _::DequantizeLinear, needed: 2, stretched: [], write: dequantize_linear },
+    Function { op: _::DequantizePacked, needed: 1, stretched: [], write: dequantize_packed },
+    Function { op: _::Pack, needed: 1, stretched: [], write: pack },
+    Function { op: _::Unpack, needed: 2, stretched: [], write: unpack },
     Function { op: _::DynamicQuantizeLinear, needed: 1, stretched: [], write: dynamic_quantize_linear },
     Function { op: _::MatMulInteger, needed: 2, stretched: [], write: mat_mul_integer },
     Function { op: _::ConvInteger, needed: 2, stretched: [], write: conv_integer },
@@ -458,6 +469,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftMoEGroupRouter, needed: 2, stretched: [], write: moe_group_router },
     // Its first bias is optional, and its second weight follows it.
     Function { op: _::ComMicrosoftMoE, needed: 3, stretched: [], write: moe },
+    Function { op: _::ComMicrosoftGatherPacked, needed: 2, stretched: [], write: gather_packed },
+    Function { op: _::ComMicrosoftMatMulPacked, needed: 2, stretched: [], write: mat_mul_packed },
+    // Its up weights are optional, and its down weights follow them.
+    Function { op: _::ComMicrosoftMoEPacked, needed: 3, stretched: [], write: moe_packed },
+    Function {
+        op: _::ComMicrosoftPackedAttentionProjection,
+        needed: 9,
+        stretched: [],
+        write: packed_attention_projection,
+    },
     Function { op: _::ComMicrosoftConvStateReplay, needed: 4, stretched: [], write: conv_state_replay },
     Function { op: _::ComMicrosoftGemmFloat8, needed: 2, stretched: [], write: gemm_float8 },
     Function {

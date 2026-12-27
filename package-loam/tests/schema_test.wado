@@ -26,6 +26,10 @@ global READ: HashMap<String, List<String>> = {
     Abs: ["consumed_inputs"],
     Add: ["axis", "broadcast", "consumed_inputs"],
     ArgMax: ["axis", "keepdims", "select_last_index"],
+    BitCast: ["to"],
+    DequantizePacked: ["format", "output_dtype", "shape"],
+    Pack: ["axis", "bits", "group_size", "output_type", "radix"],
+    Unpack: ["axis", "bits", "group_size", "radix"],
     Cast: ["to", "saturate", "round_mode"],
     CastLike: ["saturate", "round_mode"],
     Clip: ["consumed_inputs", "max", "min"],
@@ -278,6 +282,16 @@ global READ: HashMap<String, List<String>> = {
     "com.microsoft.MoE": [
         "activation_alpha", "activation_beta", "activation_type", "k", "normalize_routing_weights", "swiglu_fusion",
         "swiglu_limit", "swiglu_limit_after_activation", "use_sparse_mixer",
+    ],
+    "com.microsoft.GatherPacked": ["K", "output_dtype", "packed_type"],
+    "com.microsoft.MatMulPacked": ["K", "N", "activation_type", "output_dtype", "packed_type", "softcap"],
+    "com.microsoft.MoEPacked": [
+        "activation_type", "down_type", "gate_type", "k", "normalize_routing_weights", "routed_scaling_factor",
+        "routing_epsilon", "routing_type", "situ_beta", "situ_linear_beta", "up_type",
+    ],
+    "com.microsoft.PackedAttentionProjection": [
+        "K", "N_gate", "N_kv", "N_q", "N_r", "N_sink", "wgate_packed_type", "wk_packed_type", "wq_packed_type",
+        "wr_packed_type", "wsink_packed_type", "wv_packed_type",
     ],
     "com.microsoft.ConvStateReplay": [],
     "com.microsoft.GemmFloat8": ["activation", "alpha", "beta", "dtype", "transA", "transB"],

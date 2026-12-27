@@ -468,6 +468,18 @@ impl FunctionBody {
         return self.unary(_::Relu, &self.binary(_::Min, &line, &self.constant(1.0)));
     }
 
+    /// `max(x, 0) ^ 2`.
+    internal fn relu_squared(&mut self, x: &String) -> String {
+        let positive = self.unary(_::Relu, x);
+        return self.binary(_::Mul, &positive, &positive);
+    }
+
+    /// `cap * tanh(x / cap)`.
+    internal fn soft_capped(&mut self, x: &String, cap: f32) -> String {
+        let bound = self.constant(cap);
+        return self.binary(_::Mul, &bound, &self.unary(_::Tanh, &self.binary(_::Div, x, &bound)));
+    }
+
     /// `x * sigmoid(x)`.
     internal fn silu(&mut self, x: &String) -> String {
         return self.binary(_::Mul, x, &self.unary(_::Sigmoid, x));
@@ -999,6 +1011,34 @@ impl FunctionBody {
     /// `given` in `element`.
     internal fn cast_to(&mut self, given: String, element: ElementKind) -> String {
         return self.node(_::Cast, [given], [int_holder("to", element.number())]);
+    }
+
+    /// The bits of `given`, read as `element`, which is as wide.
+    internal fn bit_cast(&mut self, given: &String, element: ElementKind) -> String {
+        return self.node(_::BitCast, [*given], [int_holder("to", element.number())]);
+    }
+
+    /// The first `count` powers of `radix`, a list, from the zeroth.
+    internal fn powers_of(&mut self, radix: i64, count: i64) -> String {
+        let mut powers: List<i64> = [];
+        let mut power: i64 = 1;
+        for let _ of 0..<count {
+            powers.push(power);
+            power *= radix;
+        }
+        return self.ints(powers);
+    }
+
+    /// The digits of `x`, an i64 of at least 0, that `powers` of `radix` place.
+    internal fn digits(&mut self, x: &String, powers: &String, radix: i64) -> String {
+        return self.binary(_::Mod, &self.binary(_::Div, x, powers), &self.whole(radix));
+    }
+
+    /// The integers whose digits in `radix` the last axis of `x` holds, `count`
+    /// of them, the least significant first.
+    internal fn undigitized(&mut self, x: &String, radix: i64, count: i64) -> String {
+        let parts = self.binary(_::Mul, x, &self.powers_of(radix, count));
+        return self.reduced_away(_::ReduceSum, &parts, [-1]);
     }
 
     /// The rows of `table` that `indices` name, in the element the body computes

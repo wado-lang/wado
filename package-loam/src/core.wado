@@ -51,6 +51,9 @@ pub variant ComputedOp {
     /// Each element converted to the element type. To the operand's own, it is
     /// the operand.
     Convert(ElementKind),
+    /// Each element's bits read as the element type, where a conversion would
+    /// change them.
+    BitCast(ElementKind),
     Reduce(Reduction),
     /// The index along `axis` of each lane's first greatest element, an i64.
     ArgMax(Ranking),
@@ -527,6 +530,7 @@ impl Display for ComputedOp {
             Compare(d) => f.write_str(`Compare${d}`),
             _::Select => f.write_str("Select"),
             Convert(e) => f.write_str(`Convert<${e}>`),
+            BitCast(e) => f.write_str(`BitCast<${e}>`),
             Reduce(r) => f.write_str(`Reduce${r.reducer}`),
             ArgMax(_) => f.write_str("ArgMax"),
             Softmax(_) => f.write_str("Softmax"),
@@ -702,7 +706,7 @@ impl ComputedOp {
     /// One row per operation, so a new one states every fact in one place.
     pub fn facts(&self) -> OpFacts {
         return match self {
-            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
+            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | BitCast(_) => OpFacts { elementwise: true },
             _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
             _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
             Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },

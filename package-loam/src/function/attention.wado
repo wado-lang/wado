@@ -47,8 +47,7 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let softcap = decomposed.float_attr("softcap")?;
     let mut capped = raw;
     if softcap != 0.0 {
-        let cap = body.constant(softcap);
-        capped = body.binary(_::Mul, &cap, &body.unary(_::Tanh, &body.binary(_::Div, &raw, &cap)));
+        capped = body.soft_capped(&raw, softcap);
     }
     let biased = masked(decomposed, body, &capped, &q, &k)?;
     // The softmax is in f32 where a half is asked for too, as onnxruntime's is.
