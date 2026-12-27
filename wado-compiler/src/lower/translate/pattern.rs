@@ -1924,6 +1924,9 @@ impl<'a> PatternLowerer<'a> {
                     "WithHandler should be desugared by effect-dispatch synthesis before this phase"
                 )
             }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("synthesis::handler_context expands every context")
+            }
         }
         if let Some(temp_let) = scrutinee_temp {
             let matched = expr.take();

@@ -5276,7 +5276,6 @@ fn make_pure_fn_stmts(
         locals: Tracked::new(locals),
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,

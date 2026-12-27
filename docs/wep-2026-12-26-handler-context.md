@@ -1,22 +1,19 @@
 # WEP: Handlers Travel in a Context Argument
 
-Status: adopted, and not implemented yet. How an operation finds its handler
-today is in
-[Effect Handler](./wep-2026-04-11-effect-handler.md#dispatch-mechanism-funcref-vtable--wasm-global).
+Status: implemented. The handlers themselves are in
+[Effect Handler](./wep-2026-04-11-effect-handler.md).
 
 ## Context
 
-A `with` installs a handler for the calls its body makes. The compiler keeps the
-installed handler in one Wasm global per effect. `with` sets the global before
-the body and restores it after.
-
-A global belongs to the whole instance, and a handler belongs to one line of
-calls. The two agree only while an instance does one thing at a time:
+A `with` installs a handler for the calls its body makes. A Wasm global per
+effect could hold it, set before the body and restored after. But a global
+belongs to the whole instance, and a handler belongs to one line of calls. The
+two agree only while an instance does one thing at a time:
 
 - Two tasks of one instance share the globals. A service that answers a second
   request while the first one waits would hand the second the first one's
-  handlers. The compiler works around this. Each call that may suspend saves the
-  globals, empties them, and restores them afterwards.
+  handlers, unless each call that may suspend saved the globals, emptied them,
+  and restored them afterwards.
 - [Cooperative Threads](./wep-2026-12-25-cooperative-threads.md) add more lines
   of calls to one task, and a new thread has to begin with some handlers.
 - Threads that run in parallel would write the same global at the same time.
@@ -125,9 +122,10 @@ that handles only `Stdout` has these, with the closure's own fields left out:
       (field $Stdout (ref null $Dispatch_Stdout))))))  ;; one per effect
 ```
 
-The empty context is an immutable global whose slots are all null. Every
-function that takes a context receives a non-null `&$Context`, so nothing tests
-whether there is one.
+The empty context is a record whose slots are all null, written out where it is
+passed: the optimizer then sees that no handler answers, and keeps one shared
+constant where the record survives. Every function that takes a context receives
+a non-null `&$Context`, so nothing tests whether there is one.
 
 An effect has a slot only if the program both handles and performs it. Installing
 a handler for any other effect stores nothing, and the handler's methods go
@@ -140,14 +138,15 @@ that into arguments. The two are apart because an operation has to be claimed
 before the Component Model binding, while who needs the context is known only
 once every call names its callee.
 
-`synthesis::effect_dispatch` stays where it is. It writes two nodes in place of
-reads and writes of globals:
+`synthesis::effect_dispatch` runs before the Component Model binding. It writes
+two nodes:
 
-- `Context` is the context at this point of the program.
-- `WithContext { slots, body }` runs `body` under the current context with
-  `slots` replaced.
+- `ContextSlot { slot }` is what the current context holds for one effect.
+- `WithContext { installs, body }` runs `body` under the current context with
+  the slots `installs` names replaced.
 
-An operation's dispatcher then reads as follows, where `ctx` is `Context`:
+An operation's dispatcher then reads as follows, where `ctx.E` is the
+`ContextSlot` of `E`:
 
 ```text
 $effect_dispatch__E__op(args):
@@ -156,10 +155,12 @@ $effect_dispatch__E__op(args):
   otherwise: the host, the default implementation, or a trap
 ```
 
-The pass that adds the argument, `synthesis::handler_context`, runs after
-`lower::check` and before the prune ahead of `lower`. By then monomorphization
-and projections are done, and drops, write-backs and `contract` checks are
-written as calls. It works in three steps:
+The pass that adds the argument, `synthesis::handler_context`, runs between the
+prune ahead of `lower` and `lower` itself. By then monomorphization and
+projections are done, and drops, write-backs and `contract` checks are written
+as calls. The prune takes a handler's methods for reached only once a dispatcher
+of its effect is, so an effect nothing performs has no dispatcher left, and gets
+no slot. The pass works in three steps:
 
 1. Find who needs the context. The graph has a node per function and one per
    function type. A function points to its callees and to the function types it
@@ -169,9 +170,10 @@ written as calls. It works in three steps:
 2. Extend the signatures. The argument goes last, since a method's receiver is
    recognized by being first. Every function type gains it, and so does every
    closure, needed or not. `${f:?}` prints a function's signature without it.
-3. Remove the two nodes. `Context` becomes the parameter, or the local that the
-   enclosing `WithContext` binds. `WithContext` becomes that `let` and its body.
-   Each call passes the context in scope. A closure's body uses its own
+3. Remove the two nodes. A `ContextSlot` becomes a field read of the parameter,
+   or of the local that the enclosing `WithContext` binds. `WithContext` becomes
+   that `let` and its body, or its body alone where nothing in it reads the
+   context. Each call passes the context in scope. A closure's body uses its own
    parameter, and never captures the context around it.
 
 A call through a function type that needs no context passes the empty one. So
@@ -192,9 +194,10 @@ program and the host. The host gets an entry function of its own, whose
 signature is fixed, and which calls the dispatcher.
 
 `lower` writes calls that no TIR body names: `String`'s `==` in a pattern, wide
-integer arithmetic, and a panic. None of them may need the context, and the pass
-asserts that. A panic qualifies because `debug_eprintln` reaches the host past every
-handler.
+integer arithmetic, and a panic. They pass no context, so none of them may
+perform a handled operation, and the pass asserts that. A panic performs none
+because `debug_eprintln` reaches the host past every handler. It does wait, and
+a dependency calling during that wait finds the empty context.
 
 ### No restore, but the jump stays
 
@@ -206,12 +209,8 @@ drop has to stand outside the body.
 ### What NIR sees
 
 NIR holds no trace of a handler. A context is a struct, a parameter and a field
-read, a dispatcher is a function, and an operation is a call of a closure. These
-go:
-
-- `GlobalRole` and `NirGlobal::role`;
-- `is_dispatch_wrapper`, and the exceptions each optimizer pass makes for it;
-- `wir_build/task_handlers.rs`.
+read, a dispatcher is a function, and an operation is a call of a closure. No
+optimizer pass makes an exception for any of them.
 
 One global remains where the host may call back, and NIR treats it like any
 other. The store before an import call survives because the optimizer takes an
@@ -222,7 +221,7 @@ it does not outlive its `with`.
 ### Cost
 
 - A function that needs the context passes one more argument.
-- A `with` allocates one context, and a dispatch record per effect, as before.
+- A `with` allocates one context, and a dispatch record per effect.
 - A dispatch allocates a context for the handler's method, because the method
   sees the next handler out. A dispatcher skips this where no installed handler
   of that operation needs a context.
@@ -251,21 +250,3 @@ known, and `closure_devirt` can call the handler directly.
 - Adding the argument in NIR, where closures are already functions. Handlers
   would then be a concept of NIR, and `lower`'s value-copy analysis would run
   before it knows where a handler flows.
-
-## Roadmap
-
-Each step leaves every effect fixture passing unchanged.
-
-1. One global context. `with` and the dispatchers use `Context` and
-   `WithContext`, and a small pass turns both into reads and writes of one global
-   that holds a `$Context`. Done when no effect has a global of its own.
-2. The argument. `synthesis::handler_context` replaces that pass, together with
-   the global for callbacks and for a dependency's calls during a wait. Done when
-   `wir_build/task_handlers.rs`, `GlobalRole` and `is_dispatch_wrapper` are gone,
-   and these are shown: a listener run during `dispatch_event` reaches the
-   handler around it, also after an earlier listener waited; one run while `run`
-   is suspended does not; a dependency's `async` function reaches the handler
-   around its call, and a second task finds none of the first one's.
-3. The optimizer. Done when an operation outside every `with` compiles to the
-   host's call at `-O2`, and one inside a `with` in the same function to a direct
-   call of the handler's method.

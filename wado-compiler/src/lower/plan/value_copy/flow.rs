@@ -24,7 +24,7 @@
 //! ends, recursion included.
 
 use super::analyze::collect_pattern_bindings;
-use super::funcset::{FuncIndex, FuncKeySet};
+use super::funcset::FuncIndex;
 use super::last_use::collect_child_exprs;
 use super::ownership::owned_lets;
 use super::points_to::{Args, Graph, Handle, HoldsHandle, Site, Slot, Target, retains_storage};
@@ -32,11 +32,12 @@ use crate::compiler_trace;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
+use crate::name::HOST_CONTEXT_GLOBAL;
 use crate::parallel::Executor;
 use crate::tir::{
     BuiltinDeclaration, BuiltinDeclarations, CaptureSource, ClosureFunctor, FunctionKind,
-    GlobalRole, ResolvedType, RetainInto, ReturnConvention, StructFields, TirBlock, TirExpr,
-    TirExprKind, TirFunction, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    ResolvedType, RetainInto, ReturnConvention, StructFields, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -151,7 +152,7 @@ struct Package<'a> {
     calls_by_receiver: IndexMap<TypeId, u32>,
     /// The functions a value of a function type may run, by the type's shape.
     minted: IndexMap<Shape, IndexSet<u32>>,
-    handler_slots: FuncKeySet,
+    entry_module: &'a ModuleSource,
 }
 
 struct Callee {
@@ -223,15 +224,8 @@ pub fn compute(
         closure_calls,
         calls_by_receiver,
         minted: IndexMap::default(),
-        handler_slots: FuncKeySet::default(),
+        entry_module: &flat.entry_module_source,
     };
-    for global in &flat.globals {
-        if global.role == GlobalRole::HandlerSlot {
-            package
-                .handler_slots
-                .insert(global.module_source.clone(), global.name.clone());
-        }
-    }
     package.minted = minted_by_shape(flat, &package);
     let n = flat.functions.len();
     let mut summaries = vec![Summary::default(); n];
@@ -535,8 +529,9 @@ struct Body<'p, 'a> {
     hands_out_payload: bool,
     /// What escapes to code out of sight: its set is every location that may.
     escape: u32,
-    /// What a handler slot holds: code out of sight may run it while it is
-    /// installed, but nothing keeps it past the installing frame.
+    /// What the host's context global holds: code out of sight may run a
+    /// handler in it during the call or the wait that set it, but nothing
+    /// keeps one past that.
     installed: u32,
     /// Each enclosing labeled block's value, and the storage it hands out.
     labels: Vec<(String, u32, u32)>,
@@ -627,7 +622,7 @@ impl<'p, 'a> Body<'p, 'a> {
                 },
             );
         }
-        // A caller's handler is installed when this body runs.
+        // The host may run this body during a call that set the global.
         b.g.copy(escape, installed);
         if func.is_closure_call() {
             let first = func.params.first().expect("a `$call` takes `self`");
@@ -652,7 +647,7 @@ impl<'p, 'a> Body<'p, 'a> {
 
     /// The node standing for a global, both its storage and its value.
     fn global(&self, module: &ModuleSource, name: &str) -> u32 {
-        if self.package.handler_slots.contains(module, name) {
+        if name == HOST_CONTEXT_GLOBAL && module == self.package.entry_module {
             self.installed
         } else {
             self.escape

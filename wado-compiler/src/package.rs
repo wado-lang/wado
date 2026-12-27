@@ -13,7 +13,7 @@ use crate::loader::WasmAsset;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
-use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
+use crate::synthesis::effect_dispatch::{HandlerSlots, ResourceWrapperIndex};
 use crate::tir::{TirModule, TirTest};
 use crate::world_registry::{
     self, ComponentExport, DEFAULT_WORLD, ExportMappings, GuestCallback, WorldExportInfo,
@@ -121,6 +121,10 @@ pub struct Package {
     /// past link for the calls monomorphize has yet to make concrete.
     pub resource_wrappers: ResourceWrapperIndex,
 
+    /// The slots of the handler context. Populated by
+    /// `synthesis::effect_dispatch`.
+    pub handler_slots: HandlerSlots,
+
     /// `ModuleSource` interner shared with the elaborator. Synthesis
     /// passes (`cm_binding`, `effect_dispatch`) borrow this when they
     /// need to construct fresh `ModuleSource` values for synthesised
@@ -218,6 +222,7 @@ impl Package {
             // Wasm assets loaded from `use _ from "<path>" with { type: ... }`
             wasm_assets: IndexMap::default(),
             resource_wrappers: IndexMap::default(),
+            handler_slots: HandlerSlots::default(),
         }
     }
 

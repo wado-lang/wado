@@ -66,7 +66,6 @@ pub trait TirMutVisitor {
             locals,
             address_taken_locals: _,
             is_cm_binding: _,
-            is_dispatch_wrapper: _,
             is_cm_export: _,
             inline_hint: _,
             compiler_item: _,
@@ -560,6 +559,13 @@ pub trait TirMutVisitor {
                 }
                 self.visit_block(body);
             }
+            TirExprKind::ContextSlot { slot: _ } => {}
+            TirExprKind::WithContext { installs, body } => {
+                for install in installs {
+                    self.visit_expr(&mut install.record);
+                }
+                self.visit_block(body);
+            }
         }
     }
 }
@@ -806,6 +812,13 @@ pub trait TirRefVisitor {
             TirExprKind::WithHandler { bindings, body, .. } => {
                 for binding in bindings {
                     self.visit_expr(&binding.handler);
+                }
+                self.visit_block(body);
+            }
+            TirExprKind::ContextSlot { .. } => {}
+            TirExprKind::WithContext { installs, body } => {
+                for install in installs {
+                    self.visit_expr(&install.record);
                 }
                 self.visit_block(body);
             }
@@ -1066,6 +1079,13 @@ pub fn opt_walk_expr(visitor: &mut impl TirOptVisitor, expr: &mut TirExpr) -> bo
             }
             changed |= visitor.visit_block(body);
         }
+        TirExprKind::ContextSlot { .. } => {}
+        TirExprKind::WithContext { installs, body } => {
+            for install in installs {
+                changed |= visitor.visit_expr(&mut install.record);
+            }
+            changed |= visitor.visit_block(body);
+        }
     }
     changed
 }
@@ -1202,6 +1222,7 @@ pub fn expr_has_break_to(label: &str, expr: &TirExpr) -> bool {
         | TirExprKind::Unit
         | TirExprKind::EnumConstruct { .. } => false,
         TirExprKind::WithHandler { body, .. } => block_has_break_to(label, body),
+        TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => false,
     }
 }
 
@@ -1291,6 +1312,11 @@ pub fn remap_locals(expr: &mut TirExpr, map: impl Fn(u32) -> u32) {
 /// Renumber every local index `pattern` binds or reads by `map`.
 pub fn remap_pattern_locals(pattern: &mut TirPattern, map: impl Fn(u32) -> u32) {
     RemapLocals { map }.visit_pattern(pattern);
+}
+
+/// [`remap_locals`] over a block.
+pub fn remap_block_locals(block: &mut TirBlock, map: impl Fn(u32) -> u32) {
+    RemapLocals { map }.visit_block(block);
 }
 
 struct RemapLocals<F> {

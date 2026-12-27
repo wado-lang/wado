@@ -1361,6 +1361,7 @@ pub(super) fn is_pure_expr(body: &Body, id: ExprId) -> bool {
             elements.iter().all(|&e| is_pure_operand(body, e))
         }
         ExprKind::VariantConstruct { payload, .. } => is_pure_operand(body, *payload),
+        ExprKind::ClosureToCanonical { functor, .. } => is_pure_operand(body, *functor),
         ExprKind::LabeledBlock { block, .. } => is_pure_block(body, *block),
         ExprKind::If {
             condition,

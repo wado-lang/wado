@@ -387,6 +387,7 @@ pub(crate) fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
         TirExprKind::WithHandler { bindings, body, .. } => {
             bindings.iter().any(|b| exits(&b.handler)) || tir_block_always_exits(tt, body)
         }
+        TirExprKind::WithContext { body, .. } => tir_block_always_exits(tt, body),
         // `len` reads only the type, and a pack may expand to no call.
         TirExprKind::TupleLen { .. }
         | TirExprKind::TypePackExpansion { .. }
@@ -404,6 +405,7 @@ pub(crate) fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
         | TirExprKind::FuncRef { .. }
         | TirExprKind::GlobalVarGet { .. }
         | TirExprKind::Capture { .. }
+        | TirExprKind::ContextSlot { .. }
         | TirExprKind::EnumConstruct { .. } => false,
     }
 }

@@ -1,7 +1,5 @@
-// `break label` whose target is *inside* the `with` body must not
-// trigger restore injection — the do-block has not been exited yet,
-// and a premature restore would leave subsequent calls in the body
-// dispatching through the wrong handler.
+// `break label` whose target is *inside* the `with` body does not leave the
+// do-block, so the calls after it still reach the inner handler.
 //
 // Same structure as the cross-label fixture, but the labeled block
 // lives inside the `with` body. The break exits only the labeled

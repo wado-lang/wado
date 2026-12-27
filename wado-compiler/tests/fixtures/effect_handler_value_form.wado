@@ -49,9 +49,9 @@ test "value-form with-do binds with an explicit type annotation" {
 }
 
 // The do-block's value can come from a value-producing tail that is not a bare
-// expression. `with ... do` now mirrors plain block-expression semantics: the
-// tail value is derived via `block_result_type` and preserved across the
-// handler restore for every tail kind, so an `if`/`else` tail (lowered to
+// expression. `with ... do` mirrors plain block-expression semantics: the
+// tail value is derived via `block_result_type` for every tail kind, so an
+// `if`/`else` tail (lowered to
 // `TirStmtKind::If`) works, and a `match` tail works wherever the result type
 // is known — exactly as it would in a `{ ... }` block expression.
 test "value-form with-do whose tail is an if-expression" {

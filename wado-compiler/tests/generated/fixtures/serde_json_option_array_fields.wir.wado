@@ -7158,7 +7158,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
     let tens: i32;
     let x: i64;
     let q: u64;
-    let $load_525: ref Array<u8>;
+    let $load_524: ref Array<u8>;
     if @unlikely(local.tee new_used_24(s.used + 1) > builtin::array_len(s.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_24);
@@ -7170,7 +7170,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_25, new_used_24, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(local.tee $load_525(s.repr), start_25, 91);
+    builtin::array_set<u8>(local.tee $load_524(s.repr), start_25, 91);
     start_25 = 0;
     $index_2 = 0;
     b976: block {
@@ -7181,11 +7181,11 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
             }
             $sroa_item_value_146 = builtin::array_get_value<i32>($mv$self$repr, $index_2);
             if start_25 > 0 {
-                if @unlikely(local.tee new_used_61(new_used_24 + 1) > builtin::array_len($load_525)) {
+                if @unlikely(local.tee new_used_61(new_used_24 + 1) > builtin::array_len($load_524)) {
                     cold_path;
                     s.used = new_used_24;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_61);
-                    $load_525 = s.repr;
+                    $load_524 = s.repr;
                 }
                 start_62 = new_used_24;
                 new_used_24 = new_used_61;
@@ -7195,7 +7195,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
                     "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_62, new_used_61, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                     unreachable;
                 }
-                builtin::array_set<u8>($load_525, start_62, 44);
+                builtin::array_set<u8>($load_524, start_62, 44);
             }
             new_used_61 = $sroa_item_value_146 < 0;
             x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s($sroa_item_value_146)), x);
@@ -7283,21 +7283,21 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
             }
             start_62 = new_used_24;
             new_used_24 = new_used_61;
-            $load_525 = s.repr;
+            $load_524 = s.repr;
             $sroa_item_value_146 = start_62 + $sroa_item_value_146;
             b1005: block {
                 l1006: loop {
                     break_if b1005 ($sroa_item_value_146 - start_62) < 2;
                     tens = local.tee new_used_61(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-                    builtin::array_set<u8>($load_525, $sroa_item_value_146 - 1, (48 + new_used_61) - (tens * 10));
-                    builtin::array_set<u8>($load_525, $sroa_item_value_146 - 2, 48 + tens);
+                    builtin::array_set<u8>($load_524, $sroa_item_value_146 - 1, (48 + new_used_61) - (tens * 10));
+                    builtin::array_set<u8>($load_524, $sroa_item_value_146 - 2, 48 + tens);
                     $sroa_item_value_146 = $sroa_item_value_146 - 2;
                     x = q;
                     continue l1006;
                 };
             };
             if $sroa_item_value_146 > start_62 {
-                builtin::array_set<u8>($load_525, start_62, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+                builtin::array_set<u8>($load_524, start_62, 48 + builtin::i32_wrap_i64(x %u 10_i64));
             }
             start_25 = start_25 + 1;
             $index_2 = $index_2 + 1;

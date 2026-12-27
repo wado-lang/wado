@@ -1,0 +1,59 @@
+// A dependency whose `async` function the program waits for finds the handler
+// installed around the call. Another request answered meanwhile finds none: its
+// own operations reach no handler of the first.
+
+use { Request, Response, ErrorCode, Headers, StatusCode, Trailers } from "wasi:http";
+use { MonotonicClock } from "wasi:clocks";
+use { Late, Tag } from "./sub/wasm_import_cm_guest_effect_async.wat" with { type: "wat" };
+
+interface User {
+    fn name() -> String {
+        return "nobody";
+    }
+}
+
+struct Alice {}
+
+impl User for Alice {
+    fn name(&self) -> String { resume "alice" }
+}
+
+struct Named {}
+
+impl Tag for Named {
+    fn tag(&self) -> u32 with User { resume if User::name() == "alice" { 41 } else { 0 } }
+}
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode>
+with (Request, Response, MonotonicClock, User) {
+    let mut status = 500 as u16;
+    if request.get_path_with_query() == Some("/alice") {
+        let alice = Alice {};
+        let named = Named {};
+        with User => &alice, Tag => &named do {
+            assert Late::stamp().wait() == 42;
+            MonotonicClock::wait_for(50_000_000).wait();
+            assert Late::stamp().wait() == 42;
+            assert User::name() == "alice";
+        }
+        assert User::name() == "nobody";
+        status = 200;
+    } else {
+        status = if User::name() == "nobody" { 200 } else { 500 };
+    }
+
+    let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [mut response, _tx_future] = Response::new(Headers::new(), null, move trailers_rx);
+    response.set_status_code(status as StatusCode).unwrap();
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+__DATA__
+{
+    "wasi:http/service": {
+        "during": { "path": "/alice" },
+        "request": { "path": "/" },
+        "status": 200
+    }
+}

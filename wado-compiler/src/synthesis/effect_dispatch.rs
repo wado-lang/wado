@@ -1,8 +1,10 @@
-//! Effect handler dispatch synthesis (WEP 2026-04-11 phase 4). For every effect
-//! with a user-written `impl E for T`, emit a `$Dispatch_<E>` struct (a chain
-//! through `outer`, one closure field per op), an `$effect_<E>` global, and an
-//! `$effect_dispatch__<E>__<op>` wrapper per op; then route every call site
-//! through the wrappers and desugar `WithHandler` into install/restore blocks.
+//! Effect handler dispatch synthesis. For every effect with a user-written
+//! `impl E for T`, emit a `$Dispatch_<E>` struct (a chain through `outer`, one
+//! closure field per op) and an `$effect_dispatch__<E>__<op>` dispatcher per
+//! op, and give the effect a slot of the context. Then route every call site
+//! through the dispatchers, and desugar `WithHandler` into a `WithContext` that
+//! installs a record in the slot. `synthesis::handler_context` makes the
+//! context an argument. See WEP 2026-12-26 (Handler Context).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -18,9 +20,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
-    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
-    minted_name,
+    dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
+    effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::common::{
@@ -29,11 +30,11 @@ use crate::synthesis::common::{
 };
 use crate::synthesis::list_view::lending_function;
 use crate::tir::{
-    CallArg, CaptureSource, EffectRef, ExitScope, FunctionKind, FunctionRef, GlobalInit,
-    GlobalRole, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId,
-    TirBlock, TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction, TirGlobal,
-    TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
-    TypeId, field_access, positional_substitution,
+    CallArg, CaptureSource, ContextInstall, EffectRef, ExitScope, FunctionKind, FunctionRef,
+    InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock,
+    TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction, TirLocal, TirMatchArm,
+    TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TypeId, field_access,
+    positional_substitution,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -48,7 +49,7 @@ type EffectKey = DeclaredHead;
 
 /// A per-monomorphisation dispatch instantiation: a declaration and its type
 /// arguments. Each distinct argument tuple gets its own dispatch struct /
-/// global / wrapper triple, with the declaration's operation types substituted.
+/// slot / wrapper triple, with the declaration's operation types substituted.
 /// A non-generic effect has empty `type_args` and so keeps one set per
 /// declaration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -275,14 +276,14 @@ impl TirRefVisitor for UncoveredEffectCallCollector<'_> {
 pub struct DispatchPlan {
     /// `TypeId` of the synthesised `$Dispatch_<E>` struct.
     pub struct_type_id: TypeId,
-    /// `TypeId` of `Option<&$Dispatch_<E>>` — the global's runtime type
-    /// and the type of `outer` / dispatch wrapper-saved values.
+    /// `TypeId` of `Option<&$Dispatch_<E>>` — what the effect's slot of the
+    /// context and `outer` hold.
     pub nullable_ref_type_id: TypeId,
     /// `TypeId` of `&$Dispatch_<E>` — handed to `Option::Some` when
     /// installing a fresh dispatch record.
     pub inner_ref_type_id: TypeId,
-    /// Name of the synthesised `$effect_<E>` mutable global.
-    pub global_name: String,
+    /// The effect's slot: its index in [`HandlerSlots`].
+    pub slot: u32,
     /// Operation name → dispatch wrapper function name
     /// (`$effect_dispatch__<E>__<op>`).
     pub wrapper_names: IndexMap<String, String>,
@@ -347,7 +348,7 @@ fn impl_method_return_type(op: &TirEffectOp, type_table: &TypeTable) -> TypeId {
 
 /// Substitute the resource declaration's type parameters with the concrete
 /// `type_args` from an `impl <Resource><Args> for <T>` block, producing the
-/// per-instantiation operation signatures the dispatch struct / global /
+/// per-instantiation operation signatures the dispatch struct / slot /
 /// wrappers are synthesised against.
 fn substitute_operations(
     template: &[TirEffectOp],
@@ -394,6 +395,7 @@ fn synthesize_dispatch_struct(
     entry_source: &ModuleSource,
     key: &InstantiationKey,
     meta: &EffectMeta,
+    slot: u32,
 ) -> DispatchPlan {
     let InstantiationKey {
         effect, type_args, ..
@@ -410,7 +412,6 @@ fn synthesize_dispatch_struct(
     // type id.
     let label;
     let struct_name;
-    let global_name;
     let struct_type_id;
     let struct_head;
     let inner_ref_type_id;
@@ -420,7 +421,6 @@ fn synthesize_dispatch_struct(
         let mut tt = tt_rc.borrow_mut();
         label = instantiation_label(effect, type_args, &tt);
         struct_name = dispatch_struct_name(&label);
-        global_name = dispatch_global_name(&label);
         // The dispatch struct is minted here, under a name this pass assigns:
         // it declares nothing, so its head is the shape, as a closure
         // environment's is.
@@ -487,7 +487,7 @@ fn synthesize_dispatch_struct(
         struct_type_id,
         nullable_ref_type_id,
         inner_ref_type_id,
-        global_name,
+        slot,
         wrapper_names,
         field_names,
         field_types,
@@ -500,46 +500,50 @@ fn synthesize_dispatch_struct(
     }
 }
 
-/// Synthesise the `$effect_<E>` mutable global for one effect.
-///
-/// The slot stores `Option<&$Dispatch_<E>>` and starts at `null`
-/// (meaning: no handler installed). `is_nullable: true` makes the Wasm
-/// validator accept the `ref.null` initializer for the `(mut (ref null
-/// $Dispatch))` slot, and keeps codegen from narrowing `global.get` reads
-/// with `ref.as_non_null` — a `None` read has to round-trip to express
-/// "no handler installed" at runtime.
-fn synthesize_dispatch_global(
-    project: &mut Package,
-    entry_source: &ModuleSource,
-    plan: &DispatchPlan,
-) {
-    let span = synth_span();
-    // `null` is this global's value, not a placeholder: the dispatch record
-    // is installed by a `with` handler and read back as `None` until then.
-    let initializer = TirExpr::new(TirExprKind::Null, plan.nullable_ref_type_id, span);
-    let global = TirGlobal {
-        name: plan.global_name.clone(),
-        ty: plan.nullable_ref_type_id,
-        init: GlobalInit::Direct(initializer),
-        param: None,
-        wado_mutable: true,
-        visibility: Visibility::Private,
-        module_source: entry_source.clone(),
-        span,
-        role: GlobalRole::HandlerSlot,
-    };
-    let entry_module = project
-        .tir_modules
-        .get_mut(entry_source)
-        .expect("entry module must exist");
-    entry_module.globals.push(global);
+/// The context's slots, one per effect that has dispatch infrastructure, by
+/// index. `synthesis::handler_context` lays the context out from them.
+#[derive(Debug, Clone, Default)]
+pub struct HandlerSlots {
+    pub slots: Vec<HandlerSlot>,
+    /// The slot each dispatcher reads, by its name in the entry module.
+    dispatchers: IndexMap<String, u32>,
+}
+
+/// One effect's slot of the context.
+#[derive(Debug, Clone)]
+pub struct HandlerSlot {
+    /// What the context's field is named after: the effect's
+    /// [`instantiation_label`].
+    pub label: String,
+    /// `Option<&$Dispatch_<E>>`, which the slot holds.
+    pub record: TypeId,
+}
+
+impl HandlerSlots {
+    /// The slot the entry module's function `name` reads, if it is a
+    /// dispatcher.
+    #[must_use]
+    pub fn read_by(&self, name: &str) -> Option<u32> {
+        self.dispatchers.get(name).copied()
+    }
+
+    /// Every dispatcher, by its name in the entry module, with its slot.
+    pub fn dispatchers(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.dispatchers
+            .iter()
+            .map(|(name, &slot)| (name.as_str(), slot))
+    }
+
+    fn is_dispatcher(&self, func: &TirFunction, entry_source: &ModuleSource) -> bool {
+        func.module_source == *entry_source && self.dispatchers.contains_key(&func.name)
+    }
 }
 
 /// Synthesise the `$effect_dispatch__<E>__<op>` wrapper functions, each with
 /// the operation's own signature so call-site rewriting is a name swap. A
-/// wrapper installs `d.outer` for the duration of the closure call — that is
-/// what lets a handler method delegate to the outer chain without recursing —
-/// then restores. With no handler installed it falls back to the CM adapter.
+/// wrapper runs the closure under a context whose slot is `d.outer`, which is
+/// what lets a handler method delegate to the outer chain without recursing.
+/// With no handler installed it falls back to the CM adapter.
 fn synthesize_dispatch_wrappers(
     project: &mut Package,
     entry_source: &ModuleSource,
@@ -660,11 +664,10 @@ fn build_dispatch_wrapper_function(
         .expect("wrapper name registered")
         .clone();
     let return_type = op.return_type;
-    let global_name = plan.global_name.clone();
     let nullable_ref_type_id = plan.nullable_ref_type_id;
     let inner_ref_type_id = plan.inner_ref_type_id;
 
-    // Allocate locals: params, then $saved, $d (if-let binding), $result.
+    // Allocate locals: params, then $d (the match binding).
     let mut params: Vec<TirParam> = Vec::with_capacity(op.params.len());
     let mut locals: Vec<TirLocal> = Vec::new();
     let mut next_local: u32 = 0;
@@ -684,13 +687,7 @@ fn build_dispatch_wrapper_function(
             span,
         });
     }
-    let saved_local = alloc_local(&mut next_local, &mut locals, nullable_ref_type_id);
     let d_local = alloc_local(&mut next_local, &mut locals, inner_ref_type_id);
-    let result_local = if return_type == TypeTable::UNIT {
-        None
-    } else {
-        Some(alloc_local(&mut next_local, &mut locals, return_type))
-    };
 
     // Each branch forwards the parameters once.
     let arg_exprs: Vec<TirExpr> = params
@@ -708,31 +705,7 @@ fn build_dispatch_wrapper_function(
         })
         .collect();
 
-    let mut stmts: Vec<TirStmt> = Vec::new();
-
-    // let $saved = global.get $effect_<E>;
-    let global_get_expr = TirExpr::new(
-        TirExprKind::GlobalVarGet {
-            module_source: entry_source.clone(),
-            name: global_name.clone(),
-        },
-        nullable_ref_type_id,
-        span,
-    );
-    stmts.push(TirStmt::new(
-        TirStmtKind::Let {
-            name: "$saved".to_string(),
-            local_index: saved_local,
-            is_mut: false,
-            type_id: nullable_ref_type_id,
-            value: Some(global_get_expr),
-            storage: LetStorage::Aliased,
-        },
-        span,
-    ));
-
     // Then-branch: handler installed.
-    let mut then_stmts: Vec<TirStmt> = Vec::new();
     let d_local_expr = || {
         TirExpr::new(
             TirExprKind::Local {
@@ -744,7 +717,7 @@ fn build_dispatch_wrapper_function(
         )
     };
 
-    // global.set $effect_<E> = d.outer;
+    // return ctx { E: d.outer } do { (d.op_<op>)(args) };
     let d_field = |index, name, field_type| {
         field_access(
             d_local_expr(),
@@ -756,20 +729,6 @@ fn build_dispatch_wrapper_function(
         )
     };
     let outer_field_access = d_field(0, "outer".to_string(), nullable_ref_type_id);
-    then_stmts.push(TirStmt::new(
-        TirStmtKind::Expr(TirExpr::new(
-            TirExprKind::GlobalVarSet {
-                module_source: entry_source.clone(),
-                name: global_name.clone(),
-                value: Box::new(outer_field_access),
-            },
-            TypeTable::UNIT,
-            span,
-        )),
-        span,
-    ));
-
-    // let $result = (d.op_<op>)(args);
     let op_field_index = *plan.field_indices.get(op_name).expect("op field index");
     let op_field_name = plan
         .field_names
@@ -787,66 +746,32 @@ fn build_dispatch_wrapper_function(
         span,
     );
 
-    if let Some(rl) = result_local {
-        then_stmts.push(TirStmt::new(
-            TirStmtKind::Let {
-                name: "$result".to_string(),
-                local_index: rl,
-                is_mut: false,
-                type_id: return_type,
-                value: Some(indirect_call),
-                storage: LetStorage::Planned,
-            },
+    let dispatched = with_context(
+        vec![ContextInstall {
+            slot: plan.slot,
+            record: outer_field_access,
+        }],
+        TirBlock::new(
+            vec![TirStmt::new(TirStmtKind::Expr(indirect_call), span)],
             span,
-        ));
-    } else {
-        then_stmts.push(TirStmt::new(TirStmtKind::Expr(indirect_call), span));
-    }
-
-    // global.set $effect_<E> = $saved;
-    let saved_expr = TirExpr::new(
-        TirExprKind::Local {
-            index: saved_local,
-            name: "$saved".to_string(),
-        },
-        nullable_ref_type_id,
+        ),
+        return_type,
         span,
     );
-    then_stmts.push(TirStmt::new(
-        TirStmtKind::Expr(TirExpr::new(
-            TirExprKind::GlobalVarSet {
-                module_source: entry_source.clone(),
-                name: global_name,
-                value: Box::new(saved_expr),
-            },
-            TypeTable::UNIT,
-            span,
-        )),
-        span,
-    ));
-
-    // return $result;  /  return;
-    if let Some(rl) = result_local {
-        let result_expr = TirExpr::new(
-            TirExprKind::Local {
-                index: rl,
-                name: "$result".to_string(),
-            },
-            return_type,
-            span,
-        )
-        .moved();
-        then_stmts.push(TirStmt::new(
-            TirStmtKind::Return {
-                value: Some(result_expr),
-            },
-            span,
-        ));
-    } else {
-        then_stmts.push(TirStmt::new(TirStmtKind::Return { value: None }, span));
-    }
-
-    let then_block = TirBlock::new(then_stmts, span);
+    let returned = |value: TirExpr| {
+        if return_type == TypeTable::UNIT {
+            vec![
+                TirStmt::new(TirStmtKind::Expr(value), span),
+                TirStmt::new(TirStmtKind::Return { value: None }, span),
+            ]
+        } else {
+            vec![TirStmt::new(
+                TirStmtKind::Return { value: Some(value) },
+                span,
+            )]
+        }
+    };
+    let then_block = TirBlock::new(returned(dispatched), span);
 
     // Else-branch: fallback. Synthesised before `cm_binding::generate_adapters`
     // runs, so it emits the same pre-adapter shape user code would — an
@@ -885,17 +810,7 @@ fn build_dispatch_wrapper_function(
             return_type,
             span,
         );
-        if return_type == TypeTable::UNIT {
-            else_stmts.push(TirStmt::new(TirStmtKind::Expr(default_call), span));
-            else_stmts.push(TirStmt::new(TirStmtKind::Return { value: None }, span));
-        } else {
-            else_stmts.push(TirStmt::new(
-                TirStmtKind::Return {
-                    value: Some(default_call),
-                },
-                span,
-            ));
-        }
+        else_stmts.extend(returned(default_call));
     } else if is_resource
         && let Some(cm_name) = op.cm_name.as_deref().or_else(|| {
             // The release of a resource no host implements binds no import, but
@@ -986,15 +901,8 @@ fn build_dispatch_wrapper_function(
     }
     let else_block = TirBlock::new(else_stmts, span);
 
-    // if let Some(d) = $saved { ... } else { fallback }.
-    let saved_pattern_scrutinee = TirExpr::new(
-        TirExprKind::Local {
-            index: saved_local,
-            name: "$saved".to_string(),
-        },
-        nullable_ref_type_id,
-        span,
-    );
+    // if let Some(d) = ctx.E { ... } else { fallback }.
+    let installed = context_slot(plan, span);
     let (some_case_name, some_case_index) = {
         let tt = type_table.borrow();
         let (_, _, name, index) = tt.compiler_variant_case(CompilerItem::OptionSome);
@@ -1019,7 +927,7 @@ fn build_dispatch_wrapper_function(
     let else_span = else_block.span;
     let match_expr = TirExpr::new(
         TirExprKind::Match {
-            expr: Box::new(saved_pattern_scrutinee),
+            expr: Box::new(installed),
             arms: vec![
                 TirMatchArm {
                     pattern,
@@ -1040,9 +948,10 @@ fn build_dispatch_wrapper_function(
         TypeTable::UNIT,
         span,
     );
-    stmts.push(TirStmt::new(TirStmtKind::Expr(match_expr), span));
-
-    let body = TirBlock::new(stmts, span);
+    let body = TirBlock::new(
+        vec![TirStmt::new(TirStmtKind::Expr(match_expr), span)],
+        span,
+    );
 
     TirFunction {
         module_source: entry_source.clone(),
@@ -1075,7 +984,6 @@ fn build_dispatch_wrapper_function(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: true,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -1086,6 +994,29 @@ fn build_dispatch_wrapper_function(
 
         return_abi: tir::ReturnAbi::default(),
     }
+}
+
+/// The record installed for the effect of `plan` at this point of the program.
+fn context_slot(plan: &DispatchPlan, span: Span) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::ContextSlot { slot: plan.slot },
+        plan.nullable_ref_type_id,
+        span,
+    )
+}
+
+/// `body` under the current context with `installs` replaced.
+fn with_context(
+    installs: Vec<ContextInstall>,
+    body: TirBlock,
+    result_type: TypeId,
+    span: Span,
+) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::WithContext { installs, body },
+        result_type,
+        span,
+    )
 }
 
 /// Build the wrapper-fallback placeholder for a resource operation: the same
@@ -1170,8 +1101,7 @@ fn build_resource_fallback_call(
 /// Read-only references the dispatch lowering walker needs at every
 /// node: the per-effect [`DispatchPlan`] map, the impl-block index,
 /// the shared `TypeTable` (for type queries during closure synthesis),
-/// and the entry module source (for `Call`/`GlobalVarGet`/`GlobalVarSet`
-/// on synthesized infrastructure).
+/// and the entry module source (for a `Call` of synthesized infrastructure).
 ///
 /// Held by reference throughout the walk so `desugar_with_handler` can
 /// look up plans without competing with the mutable borrow `LowerCtx`
@@ -1184,9 +1114,9 @@ struct DispatchEnv<'a> {
 }
 
 /// Mutable context threaded through the dispatch-aware lowering walker, holding
-/// the local table the desugarer allocates `$h_<E>` / `$save_<E>` / `$d_<E>`
-/// from. Descending into a `Closure` body pushes a fresh scope so a nested
-/// `WithHandler` lands in the closure's local-index space.
+/// the local table the desugarer allocates `$h_<E>` from. Descending into a
+/// `Closure` body pushes a fresh scope so a nested `WithHandler` lands in the
+/// closure's local-index space.
 struct LowerCtx {
     /// Stack of local-allocation scopes — one entry per active function
     /// or closure body. Top of stack is the innermost scope.
@@ -1233,9 +1163,7 @@ impl LowerCtx {
 
 /// Walk every TIR function body / impl method body and replace each
 /// `TirExprKind::WithHandler` with the desugared dispatch-protocol
-/// block (save → build closures + dispatch struct → install global →
-/// body → restore global). See [`desugar_with_handler`] for the shape
-/// of the produced block.
+/// block. See [`desugar_with_handler`] for its shape.
 fn lower_with_handler_dispatch_in_modules(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
@@ -1458,6 +1386,12 @@ fn walk_dispatch_children(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut Lower
                  never see it"
             );
         }
+        TirExprKind::WithContext { installs, body } => {
+            for install in installs {
+                lower_dispatch_in_expr(&mut install.record, env, ctx);
+            }
+            lower_dispatch_in_block(body, env, ctx);
+        }
         TirExprKind::IntLiteral { .. }
         | TirExprKind::FloatLiteral { .. }
         | TirExprKind::BoolLiteral(_)
@@ -1470,6 +1404,7 @@ fn walk_dispatch_children(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut Lower
         | TirExprKind::FuncRef { .. }
         | TirExprKind::GlobalVarGet { .. }
         | TirExprKind::Capture { .. }
+        | TirExprKind::ContextSlot { .. }
         | TirExprKind::EnumConstruct { .. } => {}
     }
 }
@@ -1557,11 +1492,11 @@ impl TirRefVisitor for LocalIndexBound {
 }
 
 /// Replace a `WithHandler { bindings, body }` in place with the dispatch
-/// protocol: bind every handler, none of which its bindings answer, then per
-/// binding, in source order, save the global, build a `$Dispatch_<E>` whose
-/// `outer` is the saved value and whose op fields forward to the handler's
-/// methods, and install it — then restore in reverse order after the body. A
-/// binding with no matching plan panics: annotate and this pass are out of sync.
+/// protocol: bind every handler, none of which its bindings answer, then run the
+/// body under a context where each binding's slot holds a `$Dispatch_<E>` whose
+/// `outer` is what the slot held and whose op fields forward to the handler's
+/// methods. A binding with no matching plan panics: annotate and this pass are
+/// out of sync.
 fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCtx) {
     let span = expr.span;
     let result_type = expr.type_id;
@@ -1574,8 +1509,9 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
     };
 
     let mut handlers: Vec<TirStmt> = Vec::new();
-    let mut install: Vec<TirStmt> = Vec::new();
-    let mut restore: Vec<TirStmt> = Vec::new();
+    // Outermost first. One context replaces a slot once, so a second binding of
+    // an effect goes in a context of its own, inside the first one's.
+    let mut contexts: Vec<Vec<ContextInstall>> = Vec::new();
     // bundle_group id -> (h_local, h_name). Bindings expanded from one
     // bundled `with &mut h do` clause share a single `$h_<bundle>` local
     // so the handler expression is evaluated exactly once and mutations
@@ -1653,41 +1589,11 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             )
         };
 
-        // 2. let $save_<E> = global.get $effect_<E>;
-        let save_local = ctx.alloc_local(plan.nullable_ref_type_id);
-        let save_name = minted_name("save", &label);
-        let global_get = TirExpr::new(
-            TirExprKind::GlobalVarGet {
-                module_source: env.entry_source.clone(),
-                name: plan.global_name.clone(),
-            },
-            plan.nullable_ref_type_id,
-            span,
-        );
-        install.push(TirStmt::new(
-            TirStmtKind::Let {
-                name: save_name.clone(),
-                local_index: save_local,
-                is_mut: false,
-                type_id: plan.nullable_ref_type_id,
-                value: Some(global_get),
-                storage: LetStorage::Aliased,
-            },
-            span,
-        ));
-
-        // 3. let $d_<E> = $Dispatch_<E> { outer: $save_<E>, op_n: ..., ... };
+        // 2. E: Some(&$Dispatch_<E> { outer: ctx.E, op_n: ..., ... })
         let mut struct_fields: Vec<TirStructField> = Vec::new();
         struct_fields.push(TirStructField {
             name: "outer".to_string(),
-            value: TirExpr::new(
-                TirExprKind::Local {
-                    index: save_local,
-                    name: save_name.clone(),
-                },
-                plan.nullable_ref_type_id,
-                span,
-            ),
+            value: context_slot(plan, span),
             field_index: 0,
         });
         for op in &plan.operations {
@@ -1725,8 +1631,6 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                 field_index,
             });
         }
-        let d_local = ctx.alloc_local(plan.struct_type_id);
-        let d_name = minted_name("d", &label);
         let struct_lit = TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type: plan.struct_type_id,
@@ -1736,66 +1640,28 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             plan.struct_type_id,
             span,
         );
-        install.push(TirStmt::new(
-            TirStmtKind::Let {
-                name: d_name.clone(),
-                local_index: d_local,
-                is_mut: false,
-                type_id: plan.struct_type_id,
-                value: Some(struct_lit),
-                storage: LetStorage::Taken,
-            },
-            span,
-        ));
-
-        // 4. global.set $effect_<E> = Some(&$d_<E>);
-        let d_local_expr = TirExpr::new(
-            TirExprKind::Local {
-                index: d_local,
-                name: d_name,
-            },
-            plan.struct_type_id,
-            span,
-        );
-        let d_ref = ref_expr(d_local_expr, plan.inner_ref_type_id, span);
-        let some_d_ref = {
-            let tt = env.type_table.borrow();
-            option_some(d_ref, plan.nullable_ref_type_id, tt.compiler_items())
-        };
-        let set_global = |value: TirExpr| {
-            TirStmt::new(
-                TirStmtKind::Expr(TirExpr::new(
-                    TirExprKind::GlobalVarSet {
-                        module_source: env.entry_source.clone(),
-                        name: plan.global_name.clone(),
-                        value: Box::new(value),
-                    },
-                    TypeTable::UNIT,
-                    span,
-                )),
-                span,
-            )
-        };
-        install.push(set_global(some_d_ref));
-
-        // Queue restore (will be applied in reverse install order).
-        let saved_expr = TirExpr::new(
-            TirExprKind::Local {
-                index: save_local,
-                name: save_name,
-            },
+        let record = option_some(
+            ref_expr(struct_lit, plan.inner_ref_type_id, span),
             plan.nullable_ref_type_id,
-            span,
+            env.type_table.borrow().compiler_items(),
         );
-        restore.push(set_global(saved_expr));
+        let install = ContextInstall {
+            slot: plan.slot,
+            record,
+        };
+        match contexts.last_mut() {
+            Some(installs) if installs.iter().all(|i| i.slot != plan.slot) => {
+                installs.push(install);
+            }
+            _ => contexts.push(vec![install]),
+        }
     }
 
     // The body runs in a labeled block, and every jump out of the `with` leaves
-    // that block by `break`, recording in a slot where it was going. The
-    // restore runs after the block, then the recorded jump. Drop elaboration
-    // runs on this shape, so the body's locals drop under the handler and
-    // everything outside the `with`, a handler held by value included, drops
-    // after the restore, on every path out.
+    // that block by `break`, recording in a slot where it was going, which the
+    // context's end then takes. Drop elaboration runs on this shape, so the
+    // body's locals drop under the handler and everything outside the `with`, a
+    // handler held by value included, drops outside it, on every path out.
     let label = ctx.fresh_with_label();
     let mut redirector = ExitRedirector::new(&label, &env.type_table, ctx);
     redirector.visit_block(&mut body);
@@ -1806,7 +1672,6 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         .then(|| ExitSlot::new(result_type, "with_result", &env.type_table, ctx));
 
     let mut stmts = handlers;
-    stmts.extend(install);
     for slot in result_slot
         .iter()
         .chain(exits.iter().map(|exit| &exit.slot))
@@ -1819,14 +1684,17 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         Some(slot) => slot.fill(body_expr, &env.type_table),
         None => TirStmt::new(TirStmtKind::Expr(body_expr), body_span),
     };
-    stmts.push(TirStmt::new(
+    let run_body = TirStmt::new(
         TirStmtKind::LabeledBlock {
             label,
             block: TirBlock::new(vec![run_body], body_span),
         },
         body_span,
-    ));
-    stmts.extend(restore.into_iter().rev());
+    );
+    stmts.push(contexts.into_iter().rfold(run_body, |inner, installs| {
+        let body = TirBlock::new(vec![inner], body_span);
+        expr_stmt(with_context(installs, body, TypeTable::UNIT, body_span))
+    }));
     for exit in exits {
         stmts.push(TirStmt::new(
             TirStmtKind::If {
@@ -1850,7 +1718,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
     expr.type_id = result_type;
 }
 
-/// A local of type `Option<T>` that holds a value across the restore: a
+/// A local of type `Option<T>` that carries a value out of the context: a
 /// jump's value, or the body's.
 struct ExitSlot {
     local: u32,
@@ -1931,7 +1799,7 @@ impl ExitSlot {
     }
 }
 
-/// A jump out of a `with` body, taken after the restore once its slot is
+/// A jump out of a `with` body, taken outside its context once its slot is
 /// filled.
 struct Exit {
     slot: ExitSlot,
@@ -2089,6 +1957,8 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
                      plain Block by the recursive `lower_dispatch_in_expr`"
                 );
             }
+            // An inner `with`, whose jumps are already routed out of it.
+            TirExprKind::WithContext { .. } => {}
             TirExprKind::Binary { left, right, .. } => {
                 self.visit_expr(left);
                 self.visit_expr(right);
@@ -2177,6 +2047,7 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             | TirExprKind::FuncRef { .. }
             | TirExprKind::GlobalVarGet { .. }
             | TirExprKind::Capture { .. }
+            | TirExprKind::ContextSlot { .. }
             | TirExprKind::EnumConstruct { .. } => {}
         }
     }
@@ -2513,8 +2384,8 @@ fn op_stub_closure(
 /// operation's default implementation directly, so the slot behaves as the
 /// declaration says the operation behaves when nothing answers for it.
 ///
-/// Like every handler body, it runs in the outer scope — the wrapper installs
-/// `outer` before calling any slot — so an `E::op(...)` inside the default
+/// Like every handler body, it runs in the outer scope — the wrapper calls it
+/// under a context whose slot is `outer` — so an `E::op(...)` inside the default
 /// reaches the next handler out, not the handler this default is filling.
 fn build_default_closure(
     op: &TirEffectOp,
@@ -2543,8 +2414,8 @@ fn build_default_closure(
 }
 
 /// Build the stub for an operation a `..forward` block leaves out: call the
-/// operation's own dispatch wrapper, which by then has installed `outer`, so
-/// the call lands on the next handler out. Named directly rather than emitted
+/// operation's own dispatch wrapper, whose slot by then is `outer`, so the call
+/// lands on the next handler out. Named directly rather than emitted
 /// as `E::op(...)` because call-site rewriting has already run.
 fn build_forward_closure(
     op: &TirEffectOp,
@@ -2581,6 +2452,7 @@ fn rewrite_call_sites_to_wrappers(
         let ctx = RewriteCtx {
             user_to_wrapper: &user_to_wrapper,
             resource_op_wrappers: &resource_op_wrappers,
+            handler_slots: &project.handler_slots,
             type_table: module.type_table.clone(),
             entry_source: &entry_source,
         };
@@ -2594,7 +2466,7 @@ fn rewrite_calls_in_functions(
 ) {
     for func_rc in functions {
         let mut func = func_rc.borrow_mut();
-        if func.is_dispatch_wrapper
+        if ctx.handler_slots.is_dispatcher(&func, ctx.entry_source)
             || func
                 .compiler_item
                 .is_some_and(CompilerItem::bypasses_handlers)
@@ -2657,6 +2529,7 @@ pub fn rewrite_resource_drops(project: &Package) {
     for module in project.tir_modules.values() {
         rewrite_resource_calls(
             &module.functions,
+            &project.handler_slots,
             &project.resource_wrappers,
             &module.type_table,
             &project.entry_module_source,
@@ -2670,6 +2543,7 @@ pub fn rewrite_resource_drops(project: &Package) {
 pub fn rewrite_resource_calls_monomorphized(flat: &mut FlatPackage, from: usize) {
     rewrite_resource_calls(
         &flat.functions[from..],
+        &flat.handler_slots,
         &flat.resource_wrappers,
         &flat.type_table,
         &flat.entry_module_source,
@@ -2678,6 +2552,7 @@ pub fn rewrite_resource_calls_monomorphized(flat: &mut FlatPackage, from: usize)
 
 fn rewrite_resource_calls(
     functions: &[std::rc::Rc<std::cell::RefCell<TirFunction>>],
+    handler_slots: &HandlerSlots,
     resource_op_wrappers: &ResourceWrapperIndex,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: &ModuleSource,
@@ -2689,6 +2564,7 @@ fn rewrite_resource_calls(
     let ctx = RewriteCtx {
         user_to_wrapper: &no_user_effect_calls,
         resource_op_wrappers,
+        handler_slots,
         type_table: type_table.clone(),
         entry_source,
     };
@@ -2706,6 +2582,7 @@ struct RewriteCtx<'a> {
     /// For resource method calls. Multiple instantiations live under the same
     /// key; the rewriter narrows by the call's type args.
     resource_op_wrappers: &'a ResourceWrapperIndex,
+    handler_slots: &'a HandlerSlots,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: &'a ModuleSource,
 }
@@ -3005,6 +2882,12 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
             }
             rewrite_calls_in_block(body, ctx);
         }
+        TirExprKind::WithContext { installs, body } => {
+            for install in installs {
+                rewrite_calls_in_expr(&mut install.record, ctx);
+            }
+            rewrite_calls_in_block(body, ctx);
+        }
         TirExprKind::IntLiteral { .. }
         | TirExprKind::FloatLiteral { .. }
         | TirExprKind::BoolLiteral(_)
@@ -3017,6 +2900,7 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
         | TirExprKind::FuncRef { .. }
         | TirExprKind::GlobalVarGet { .. }
         | TirExprKind::Capture { .. }
+        | TirExprKind::ContextSlot { .. }
         | TirExprKind::EnumConstruct { .. } => {}
     }
 }
@@ -3077,7 +2961,7 @@ fn open_boundary_effects(project: &Package) -> IndexSet<DeclaredHead> {
     out
 }
 
-/// Synthesise one dispatch struct + global + per-op wrapper triple per entry in
+/// Synthesise one dispatch struct + slot + per-op wrapper triple per entry in
 /// `active_instantiations`, substituting the template operations from
 /// `effect_index` with that instantiation's type args, and return the
 /// [`DispatchPlan`] map the later passes consume. `(R, [u8])` and `(R, [i32])`
@@ -3119,12 +3003,16 @@ fn synthesize_dispatch_infrastructure(
     }
 
     let mut plans: IndexMap<InstantiationKey, DispatchPlan> = IndexMap::default();
-    for (key, meta) in &substituted_metas {
-        let plan = synthesize_dispatch_struct(project, &entry_source, key, meta);
+    for (slot, (key, meta)) in (0..).zip(&substituted_metas) {
+        let plan = synthesize_dispatch_struct(project, &entry_source, key, meta, slot);
+        let slots = &mut project.handler_slots;
+        slots.slots.push(HandlerSlot {
+            label: instantiation_label(&key.effect, &key.type_args, &type_table_rc.borrow()),
+            record: plan.nullable_ref_type_id,
+        });
+        let wrappers = plan.wrapper_names.values().cloned();
+        slots.dispatchers.extend(wrappers.map(|name| (name, slot)));
         plans.insert(key.clone(), plan);
-    }
-    for plan in plans.values() {
-        synthesize_dispatch_global(project, &entry_source, plan);
     }
     for (key, plan) in &mut plans {
         let meta = substituted_metas

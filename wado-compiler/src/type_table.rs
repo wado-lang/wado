@@ -156,6 +156,9 @@ pub struct TypeTable {
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
+    /// The handler context every function type takes last, once
+    /// [`Self::pass_context`] gives it one.
+    context: Option<TypeId>,
     /// The `&mut T` cell a slot holds a value in, for the types
     /// [`Self::boxes_slot`] names, keyed by the type.
     slot_boxes: IndexMap<TypeId, TypeId>,
@@ -369,6 +372,7 @@ impl TypeTable {
             solver: None,
             member_answers: IndexMap::default(),
             cells_erased: false,
+            context: None,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
             type_by_symbol: IndexMap::default(),
@@ -485,11 +489,15 @@ impl TypeTable {
                 params,
                 return_type,
                 effects: _,
-            } => ResolvedType::Function {
-                params: self.erase_types(params),
-                return_type: self.erase_type(*return_type),
-                effects: Vec::new(),
-            },
+            } => {
+                let mut erased = self.erase_types(self.written_params(params, |&param| param));
+                erased.extend(self.context);
+                ResolvedType::Function {
+                    params: erased,
+                    return_type: self.erase_type(*return_type),
+                    effects: Vec::new(),
+                }
+            }
             // These name no other type.
             ResolvedType::Primitive(_)
             | ResolvedType::Unit
@@ -5471,6 +5479,31 @@ impl TypeTable {
         self.erase_all();
     }
 
+    /// Give every function type a last parameter of type `context`, the handler
+    /// context. No name of a function type shows it.
+    pub fn pass_context(&mut self, context: TypeId) {
+        assert!(self.cells_erased, "cells are erased first");
+        self.context = Some(context);
+        self.erasures = TypeMap::default();
+        self.erase_all();
+    }
+
+    /// The handler context's type, once every function value takes one.
+    #[must_use]
+    pub fn context(&self) -> Option<TypeId> {
+        self.context
+    }
+
+    /// `params` of a function type or a closure as the source wrote them,
+    /// without the handler context.
+    #[must_use]
+    pub fn written_params<'a, P>(&self, params: &'a [P], ty: impl Fn(&P) -> TypeId) -> &'a [P] {
+        match params {
+            [written @ .., last] if Some(ty(last)) == self.context => written,
+            _ => params,
+        }
+    }
+
     fn erase_all(&mut self) {
         let ids: Vec<TypeId> = self.types.ids().collect();
         for id in ids {
@@ -6480,7 +6513,11 @@ impl TypeTable {
                 return_type,
                 effects,
             } => {
-                let param_names: Vec<String> = params.iter().map(|p| render(*p)).collect();
+                let param_names: Vec<String> = self
+                    .written_params(params, |&param| param)
+                    .iter()
+                    .map(|p| render(*p))
+                    .collect();
                 // A variable shows as what it is solved to so far. One not
                 // solved yet is nothing the source wrote, so nothing to show.
                 let effect_names: Vec<String> =
@@ -6695,7 +6732,10 @@ impl TypeTable {
             panic!("fq_fn_name expects a function type");
         };
         FqTypeName::function(
-            params.iter().map(|&p| name_of(p)).collect(),
+            self.written_params(params, |&param| param)
+                .iter()
+                .map(|&p| name_of(p))
+                .collect(),
             name_of(*return_type),
             effects.clone(),
         )
@@ -6850,7 +6890,7 @@ impl TypeTable {
                 return_type,
                 effects,
             } => FqTypeName::function(
-                args_of(params),
+                args_of(self.written_params(params, |&param| param)),
                 name_of(*return_type),
                 match spelling {
                     TypeSpelling::Full => effects.clone(),

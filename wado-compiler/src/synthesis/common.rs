@@ -982,7 +982,6 @@ pub fn make_synthetic_free_function(
         locals,
         address_taken_locals: address_taken,
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,

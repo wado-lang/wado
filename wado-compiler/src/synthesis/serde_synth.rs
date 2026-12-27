@@ -475,7 +475,6 @@ fn field_schema_method_fn(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
         optimizer_callee: None,

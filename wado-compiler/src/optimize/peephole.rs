@@ -20,6 +20,7 @@ use super::break_block_splice::BreakBlockSpliceRule;
 use super::closure_devirt::build_closure_devirt;
 use super::const_branch_prune::BranchPruneRule;
 use super::const_folding::ConstFoldRule;
+use super::construction::Construction;
 use super::drop_value::DropValueRule;
 use super::elide_box_local::build_elide_box_local;
 use super::elide_local::ElideRule;
@@ -87,8 +88,15 @@ pub(super) fn run_peephole(
     let branch_prune_rule = BranchPruneRule { markers };
     let bitset_rule = MatchToBitsetRule::new(select_id);
     let match_rule = MatchToSwitchRule::new(cold_path_id, unreachable_id);
-    let known_case_rule = KnownCaseRule { markers };
-    let closure_devirt_rule = build_closure_devirt(project);
+    let field_writes = gate.field_writes(project, &type_table);
+    let construction = Construction {
+        facts: &field_writes,
+    };
+    let known_case_rule = KnownCaseRule {
+        markers,
+        construction,
+    };
+    let closure_devirt_rule = build_closure_devirt(project, construction);
 
     debug_assert!(
         gate.any_pending(gated_pass, len),

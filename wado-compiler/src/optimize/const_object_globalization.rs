@@ -41,7 +41,7 @@ use crate::optimize::mod_ref::compute_fn_effects;
 use crate::optimize::shared_escape::SharedEscape;
 use crate::primitive::PrimitiveType;
 use crate::rarity::Rarity;
-use crate::tir::{GlobalInit, GlobalRole};
+use crate::tir::GlobalInit;
 use crate::token::Span;
 use crate::wir_build::packed_array_is_eager;
 use crate::wir_optimize::array::{ARRAY_NEW_FIXED_LIMIT, ConstOperand, data_promotion_pays};
@@ -287,7 +287,6 @@ pub fn globalize_const_objects(
             prefer_fixed_string_repr: true,
             // Synthesized storage for a hoisted literal, not a user parameter.
             param_name: None,
-            role: GlobalRole::Persistent,
         });
     }
     true
@@ -938,9 +937,9 @@ fn hoist_inline_ref(
     *expr = Operand::Expr(block_expr);
 }
 
-/// Skip synthesized init functions and [glue](NirFunction::is_glue).
+/// Skip synthesized init functions and [ABI bridges](NirFunction::is_abi_bridge).
 fn skip_function(f: &NirFunction) -> bool {
-    f.is_glue()
+    f.is_abi_bridge()
         || f.name == MODULE_INIT_FUNCTION
         || f.name == MODULES_INIT_FUNCTION
         || f.value_copy_type().is_some()

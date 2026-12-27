@@ -503,8 +503,8 @@ global global:./spec_control_flow_loops.wado::$const_obj_10: ref Array<u8> = arr
 global global:./spec_control_flow_loops.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(116, 114, 117, 101, 32);
 global global:./spec_control_flow_loops.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 108, 111, 32);
 global global:./spec_control_flow_loops.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(52, 50, 32);
-global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
-global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 3 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 3 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
 
 fn "./spec_control_flow_loops.wado/$test_1_while_let"() {
@@ -582,8 +582,9 @@ fn "./spec_control_flow_loops.wado/$test_2_while_with_a_let_chain"() {
     let $sroa_iter_index_51: i32;
     let $licm_repr_55: ref Array<i32>;
     let taken: ref "core:prelude/list.wado//List<i32>";
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $v_4: ref "core:prelude/option.wado//Option<i32>";
     let self_41: ref "core:prelude/option.wado//Option<i32>";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     $sroa_iter_index_51 = 0;
     $licm_repr_55 = local.tee taken(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }).repr;
     b14: block {
@@ -658,8 +659,9 @@ taken: "), used: 122 }, "core:prelude/string.wado/core:prelude/string.wado/Strin
         $sroa_iter_index_51 = 1;
         break $inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__next_sroa_return__12;
     };
+    $v_4 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
     self_41 = (if $sroa_iter_index_51 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
     } else {
         struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: self_17 };
     });
@@ -667,7 +669,7 @@ taken: "), used: 122 }, "core:prelude/string.wado/core:prelude/string.wado/Strin
         if self_41.discriminant == 0 {
             break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__13: 0;
         } else {
-            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__13: ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_41).payload_0 == 3;
+            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__13: ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_41).payload_0 == ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_4).payload_0;
         }
         unreachable;
     } == 0) {
@@ -675,11 +677,11 @@ taken: "), used: 122 }, "core:prelude/string.wado/core:prelude/string.wado/Strin
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_while_with_a_let_chain at ./spec_control_flow_loops.wado:34
 condition: iter.next() == Option::Some(3)
 iter.next(): "), used: 143 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./spec_control_flow_loops.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./spec_control_flow_loops.wado//$tmpl$4e4d1555fd27814a" { h0: (if $sroa_iter_index_51 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: self_17 };
         }), s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Option::Some(3): "), used: 18 }), "core:prelude/string.wado/core:prelude/string.wado/String::format<./spec_control_flow_loops.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./spec_control_flow_loops.wado//$tmpl$4e4d1555fd27814a" { h0: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+Option::Some(3): "), used: 18 }), "core:prelude/string.wado/core:prelude/string.wado/String::format<./spec_control_flow_loops.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./spec_control_flow_loops.wado//$tmpl$4e4d1555fd27814a" { h0: $v_4, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
 }
@@ -1066,7 +1068,7 @@ fn "./spec_control_flow_loops.wado/$test_7_for_of"() {
         $v_19 = $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__17: block -> bool {
             $v_17 = $inline___spec_control_flow_loops_wado_Countdown_core_prelude_iter_wado_Iterator__next_18: block -> ref "core:prelude/option.wado//Option<i32>" {
                 if sum == 0 {
-                    break $inline___spec_control_flow_loops_wado_Countdown_core_prelude_iter_wado_Iterator__next_18: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+                    break $inline___spec_control_flow_loops_wado_Countdown_core_prelude_iter_wado_Iterator__next_18: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
                 }
                 break $inline___spec_control_flow_loops_wado_Countdown_core_prelude_iter_wado_Iterator__next_18: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: (sum - 1) + 1 };
             };

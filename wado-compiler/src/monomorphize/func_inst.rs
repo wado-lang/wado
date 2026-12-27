@@ -1245,7 +1245,6 @@ impl Monomorphizer {
             address_taken_locals,
             // Scratch local fields - computed by lower phase (after monomorphization)
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: generic.inline_hint,
             compiler_item: generic.compiler_item,
@@ -2390,6 +2389,19 @@ impl Monomorphizer {
                 unreachable!(
                     "WithHandler should be desugared by effect-dispatch synthesis before this phase"
                 )
+            }
+            TirExprKind::ContextSlot { .. } => {}
+            TirExprKind::WithContext { installs, body } => {
+                for install in installs {
+                    self.substitute_types_in_expr(
+                        &mut install.record,
+                        substitution,
+                        type_table,
+                        local_count,
+                        locals,
+                    );
+                }
+                self.substitute_types_in_block(body, substitution, type_table, local_count, locals);
             }
         }
     }

@@ -1,10 +1,10 @@
-// Phase 4 nested handlers for the same effect: the inner handler
-// shadows the outer one for the duration of the inner `with` block.
+// Nested handlers for the same effect: the inner handler shadows the outer
+// one for the duration of the inner `with` block.
 //
-// The dispatch global's `outer` field chains the inner dispatch
-// struct to the outer one; the dispatch wrapper restores `outer`
-// before invoking the closure, so a self-delegation call from the
-// inner handler reaches the outer handler instead of recursing.
+// The inner dispatch record's `outer` field links it to the outer one, and
+// the dispatcher runs the handler with `outer` installed, so a
+// self-delegation call from the inner handler reaches the outer handler
+// instead of recursing.
 
 use { println, Stdout } from "core:cli";
 

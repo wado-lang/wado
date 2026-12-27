@@ -11,9 +11,9 @@ use std::slice::SliceIndex;
 /// receiver's mode itself (`Trait::m(&mut x, …)`).
 ///
 /// A method call without its receiver cannot be built, so no reader has to
-/// decide what one would mean. Arguments can be replaced but not reordered, and
-/// only [`Self::retain_positions`] changes the length, keeping the receiver
-/// flag in step with it.
+/// decide what one would mean. Arguments can be replaced but not reordered.
+/// [`Self::retain_positions`] keeps the receiver flag in step with what it
+/// drops, and [`Self::push`] adds one only at the end.
 #[derive(Debug, Clone)]
 pub struct CallArgs<A> {
     list: Vec<A>,
@@ -114,6 +114,11 @@ impl<A> CallArgs<A> {
             .iter()
             .enumerate()
             .map(move |(i, a)| (offset + i, a))
+    }
+
+    /// Pass `arg` last, for a callee that gained a parameter there.
+    pub fn push(&mut self, arg: A) {
+        self.list.push(arg);
     }
 
     /// Keep the arguments whose position `keep` accepts. Dropping the receiver

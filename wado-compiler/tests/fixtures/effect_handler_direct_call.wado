@@ -1,0 +1,40 @@
+// An operation outside every `with` compiles to the host's call, and one inside
+// a `with` in the same function to a direct call of the handler's method. No
+// record of an installed handler is left to make, unlike where one function
+// answers for both.
+
+use { println, Stdout } from "core:cli";
+use { Mark, MonotonicClock } from "wasi:clocks";
+
+struct Stopped { at: Mark }
+
+impl MonotonicClock for Stopped {
+    #[inline(never)]
+    fn now(&self) -> Mark { resume self.at }
+
+    ..forward
+}
+
+#[inline(never)]
+fn shared() -> Mark with MonotonicClock {
+    return MonotonicClock::now();
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let outside = MonotonicClock::now();
+    let stopped = Stopped { at: builtin::black_box(7) };
+    with MonotonicClock => &stopped do {
+        println(`${MonotonicClock::now()} ${outside > 0}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "7 true\n",
+    "wir_contrast": {"O2": [{
+        "let outside = MonotonicClock::now()": "let outside = shared()",
+        "${MonotonicClock::now()}": "${shared()}"
+    }]},
+    "wir_expect:O2": ["MonotonicClock::now$sroa[self.at]\"(black_box(7_i64))"],
+    "wir_not_expect:O2": ["$Context", "$Dispatch_", "call_ref"]
+}

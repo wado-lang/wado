@@ -9,7 +9,7 @@
 //! A function value is a location: a closure's holds what it captured. A call
 //! through a value is bound, as the solve finds them, to the functions it can
 //! name: a closure's `$call`, which takes the closure as `self`, or a `FuncRef`
-//! target. Effect handlers are already globals, closures and indirect calls
+//! target. Effect handlers are already records, closures and indirect calls
 //! here, so their dispatch resolves the same way.
 //!
 //! What only code the analysis cannot see reaches merges into one escape node:

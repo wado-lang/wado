@@ -1,15 +1,11 @@
-// `continue` crossing a `with E => h do { ... }` body must restore the
-// per-effect dispatch global. The `while` loop is declared *outside*
-// the `with`, so `continue` exits the do-block to retry the loop
-// header — without the fix, the inner handler's dispatch struct
-// would leak into the next iteration's `$save_<E>` and ultimately
-// pollute the global after the loop ends.
+// A `continue` crossing a `with E => h do { ... }` body leaves the inner
+// handler behind. The `while` loop is declared *outside* the `with`, so
+// `continue` exits the do-block to retry the loop header.
 //
 // `helper` runs three iterations with an inner `Counter` handler; the
 // middle iteration `continue`s out of the do-block. After the loop,
-// `Counter::next()` is observed: with the fix it dispatches to the
-// outer handler (returns 1), without the fix it would still see the
-// inner handler (returns 2).
+// `Counter::next()` reaches the outer handler (returns 1), not the inner
+// one (2).
 
 use { println, Stdout } from "core:cli";
 

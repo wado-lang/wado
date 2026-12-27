@@ -558,7 +558,7 @@ Data mapping (TIR read → `Semantics` source):
 | `func.task_return_type`                  | `function_task_returns[fn_key]`                             |
 | `param.type_id`                          | `fn_param_types[fn_key]`                                    |
 | `func.return_type`                       | `fn_return_types[fn_key]`                                   |
-| `is_cm_binding` / `is_dispatch_wrapper`  | n/a — synthesised, not in `Semantics`; skip rule disappears |
+| `is_cm_binding`                          | n/a — synthesised, not in `Semantics`; skip rule disappears |
 | struct field / variant payload `TypeId`s | `struct_field_types[struct_key]`, variant decls             |
 | resource decls                           | AST `Item::Resource` per module                             |
 | call-site `FunctionRef`                  | the dispatch facts (below)                                  |

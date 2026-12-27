@@ -32,7 +32,7 @@ impl Target for Echo {
     }
 }
 
-export fn run() {
+export fn run() with Target {
     let mut echo = Echo {};
     let target = Target::backed_by("target");
     let events = Shared::new(0);
@@ -43,6 +43,12 @@ export fn run() {
     }
     assert events.value == 1;
     assert ticks.value == 7;
+
+    // No handler answers these, so they keep the imports.
+    if builtin::black_box(false) {
+        target.listen(|_| events.value += 1);
+        target.tick(|n| ticks.value += n);
+    }
 }
 
 __DATA__

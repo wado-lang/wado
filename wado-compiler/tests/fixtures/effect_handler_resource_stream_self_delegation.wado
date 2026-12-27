@@ -2,16 +2,14 @@
 // `StreamWritable<u8>`, mirroring the non-generic effect-level
 // self-delegation in `effect_handler_self_delegation.wado`.
 //
-// The inner handler's body calls back into `StreamWritable::<u8>::write_raw_all(this, …)`,
-// which the per-monomorphisation dispatch wrapper restores the outer dispatch
-// chain for *before* invoking the closure. The recursive call therefore lands
-// on the outer `BaseStream` handler, not back in `LoggingStream`.
+// The inner handler's body calls back into `StreamWritable::<u8>::write_raw_all(this, …)`.
+// The dispatcher runs that body with the next handler out installed, so the
+// call lands on the outer `BaseStream` handler, not back in `LoggingStream`.
 //
 // Verifies:
-// - per-monomorphisation `outer` save/restore is wired for generic
-//   resources (each `$effect_dispatch__<module>/StreamWritable<u8>__<op>`
-//   wrapper restores its own `$effect_<module>/StreamWritable<u8>` global
-//   before calling the closure)
+// - each instantiation of a generic resource has a chain of its own (each
+//   `$effect_dispatch__<module>/StreamWritable<u8>__<op>` reads the slot of
+//   `<module>/StreamWritable<u8>`)
 // - the bundled `with &mut h do` form composes across nested handler
 //   pairs without leaking inner-handler state to outer-handler calls
 
@@ -50,9 +48,8 @@ impl StreamWritable<u8> for BaseStream {
 }
 
 // Counts every write that flows through it and forwards to the outer handler.
-// The `write_raw_all` call inside `write_raw_all` is self-delegation: the
-// dispatch wrapper restores the outer chain (BaseStream) before invoking this
-// closure, so the recursive call sees BaseStream, not LoggingStream.
+// The `write_raw_all` call inside `write_raw_all` is self-delegation: it sees
+// BaseStream, not LoggingStream.
 struct LoggingStream {
     writes: i32,
 }

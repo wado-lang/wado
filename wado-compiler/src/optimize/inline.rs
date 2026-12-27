@@ -1951,7 +1951,7 @@ enum Refusal {
     /// A cold site takes only an `#[inline(always)]` callee or one that
     /// [`fits_cold`](Candidates::fits_cold).
     Cold,
-    /// The caller is CM binding or dispatch glue.
+    /// The caller is CM binding glue.
     Glue,
     /// A callee admitted at its one site, and this site came with a splice.
     NotTheSoleSite,
@@ -3274,7 +3274,7 @@ fn inline_round(
         // Track which functions (by `FuncId`) were inlined into this function
         let mut inlined_funcs: Vec<FuncId> = Vec::new();
         let local_count = func.local_count();
-        let glue = func.is_glue();
+        let glue = func.is_abi_bridge();
         let func = &mut *func;
         let mut frame = CallerFrame {
             local_count,
@@ -3411,10 +3411,9 @@ struct CallerFrame<'f> {
     /// The arena only appends, so a call below it is one the round's site
     /// counts saw, and one above it came in with a splice.
     original_exprs: usize,
-    /// The caller is [glue](NirFunction::is_glue), whose body
-    /// `const_object_globalization` skips, and `container_sroa` too where it is
-    /// an ABI bridge: a callee moved into one goes without the cleanup it gets
-    /// where it stands.
+    /// The caller is an [ABI bridge](NirFunction::is_abi_bridge), whose body
+    /// `const_object_globalization` and `container_sroa` skip: a callee moved
+    /// into one goes without the cleanup it gets where it stands.
     glue: bool,
     /// The caller may itself be spliced this round: see [`movable`]. A hot
     /// price inside it would grow it past what its own sites admit, trading the

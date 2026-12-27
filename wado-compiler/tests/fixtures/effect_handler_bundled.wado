@@ -9,9 +9,8 @@
 //   binding by hand.
 // - Multiple effects share the same handler value: mutating
 //   `MultiMock.last_*` from one operation is observable from the other.
-// - The `with` block exits cleanly and the per-effect dispatch globals
-//   restore to `null` (no handler installed) afterwards, so the rest of
-//   `run()` can use real `Stdout` from wasmtime.
+// - No handler is installed after the `with` block, so the rest of `run()`
+//   can use real `Stdout` from wasmtime.
 
 use { println, Stdout } from "core:cli";
 

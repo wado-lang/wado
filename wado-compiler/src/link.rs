@@ -152,6 +152,7 @@ pub fn link(package: Package) -> FlatPackage {
         type_table,
         interner: package.interner,
         resource_wrappers: package.resource_wrappers,
+        handler_slots: package.handler_slots,
         functions,
         structs,
         enums,

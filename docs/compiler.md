@@ -111,7 +111,10 @@ Synthesis generates the TIR the user does not write:
   generic type's bridges are made after monomorphization, one per instance.
 - Template strings, expanded into `Display` / `Inspect` calls.
 - Effect handlers, desugared into per-effect dispatch
-  ([WEP: Effect Handler](./wep-2026-04-11-effect-handler.md)).
+  ([WEP: Effect Handler](./wep-2026-04-11-effect-handler.md)). After
+  monomorphization, the installed handlers become a hidden argument of each
+  function that may need them
+  ([WEP: Handler Context](./wep-2026-12-26-handler-context.md)).
 - Resource drops. An owned Component Model resource that is still owned at the
   end of its scope gets a `resource.drop`
   ([WEP: Resource Lifecycle](./wep-2026-01-12-resource-lifecycle.md)).

@@ -24,9 +24,9 @@ use crate::name::{
 };
 use crate::symbol::SymbolTable;
 use crate::tir::{
-    self as tir, CallArg, CaptureSource, GlobalInit, GlobalRole, InstancePattern, LetStorage,
-    LocalFrame, PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase,
-    TirExpr, TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
+    self as tir, CallArg, CaptureSource, GlobalInit, InstancePattern, LetStorage, LocalFrame,
+    PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
+    TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
     assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
 };
@@ -1639,7 +1639,6 @@ impl<'a> Reify<'a> {
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: extract_inline_hint_attr(&func.attrs),
             compiler_item,
@@ -1973,7 +1972,6 @@ impl<'a> Reify<'a> {
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
@@ -2044,7 +2042,6 @@ impl<'a> Reify<'a> {
                 visibility: global_decl.visibility,
                 module_source: self.current_module_source.clone(),
                 span,
-                role: GlobalRole::Persistent,
             },
             init_fn,
         ))

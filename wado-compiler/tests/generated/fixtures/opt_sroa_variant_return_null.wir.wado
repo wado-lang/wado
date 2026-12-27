@@ -217,8 +217,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
-global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 4 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 4 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 
 fn "./opt_sroa_variant_return_null.wado/$template_segment$./opt_sroa_variant_return_null.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -271,6 +271,7 @@ fn "./opt_sroa_variant_return_null.wado/$cm_export__$test_0_an_iterator_whose_ex
 fn "./opt_sroa_variant_return_null.wado/$cm_export__$test_1_a__return_null__reached_from_a_loop"() {
     let $sroa_it_i_29: i32;
     let $sroa_slot_25: i32;
+    let $v_1: ref "core:prelude/option.wado//Option<i32>";
     let self_11: ref "core:prelude/option.wado//Option<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     $sroa_it_i_29 = 5;
@@ -289,8 +290,9 @@ fn "./opt_sroa_variant_return_null.wado/$cm_export__$test_1_a__return_null__reac
         $sroa_it_i_29 = 0;
         break $inline_first_even_sroa_return__2;
     };
+    $v_1 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
     self_11 = (if $sroa_slot_25 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
     } else {
         struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_it_i_29 };
     });
@@ -298,7 +300,7 @@ fn "./opt_sroa_variant_return_null.wado/$cm_export__$test_1_a__return_null__reac
         if self_11.discriminant == 0 {
             break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__4: 0;
         } else {
-            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__4: ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_11).payload_0 == 4;
+            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__4: ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_11).payload_0 == ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_1).payload_0;
         }
         unreachable;
     } == 0) {
@@ -306,11 +308,11 @@ fn "./opt_sroa_variant_return_null.wado/$cm_export__$test_1_a__return_null__reac
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a__return_null__reached_from_a_loop at ./opt_sroa_variant_return_null.wado:40
 condition: first_even(&mut it) == Option::Some(4)
 first_even(&mut it): "), used: 177 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_sroa_variant_return_null.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./opt_sroa_variant_return_null.wado//$tmpl$4e4d1555fd27814a" { h0: (if $sroa_slot_25 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_it_i_29 };
         }), s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Option::Some(4): "), used: 18 }), "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_sroa_variant_return_null.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./opt_sroa_variant_return_null.wado//$tmpl$4e4d1555fd27814a" { h0: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+Option::Some(4): "), used: 18 }), "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_sroa_variant_return_null.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./opt_sroa_variant_return_null.wado//$tmpl$4e4d1555fd27814a" { h0: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     $sroa_it_i_29 = 0;
@@ -329,16 +331,16 @@ Option::Some(4): "), used: 18 }), "core:prelude/string.wado/core:prelude/string.
         $sroa_it_i_29 = 0;
         break $inline_first_even_sroa_return__5;
     };
-    self_11 = (if $sroa_slot_25 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+    $v_1 = (if $sroa_slot_25 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
     } else {
         struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_it_i_29 };
     });
     if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__7: block -> bool {
-        if self_11.discriminant == 0 {
+        if $v_1.discriminant == 0 {
             break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__7: 1;
         } else {
-            drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_11).payload_0);
+            drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_1).payload_0);
             break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__7: 0;
         }
         unreachable;
@@ -347,7 +349,7 @@ Option::Some(4): "), used: 18 }), "core:prelude/string.wado/core:prelude/string.
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a__return_null__reached_from_a_loop at ./opt_sroa_variant_return_null.wado:43
 condition: first_even(&mut empty) == null
 first_even(&mut empty): "), used: 172 }, "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_sroa_variant_return_null.wado/$tmpl$4e4d1555fd27814a,[core:prelude/option.wado/Option<i32>]>"(struct.new "./opt_sroa_variant_return_null.wado//$tmpl$4e4d1555fd27814a" { h0: (if $sroa_slot_25 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_it_i_29 };
         }), s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);

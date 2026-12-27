@@ -690,7 +690,6 @@ Architectural work is tracked in
 - [ ] Cross-block copy propagation.
 - [ ] Sinking a pure definition into the branch that uses it.
 - [ ] Forwarding a local bound to a global read.
-- [ ] Devirtualizing effect dispatch.
 - [ ] Specializing in `param_specialize` only where a constant decides a branch.
 - [ ] Compile-time evaluation through a `&mut` held in a struct field.
 - [ ] Argument promotion: passing a by-reference parameter's fields by value.

@@ -679,6 +679,9 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 };
                 self.valued_block(body, mode);
             }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("effect dispatch mints a context after ownership is marked")
+            }
         }
     }
 }

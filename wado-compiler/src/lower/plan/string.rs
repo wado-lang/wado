@@ -266,6 +266,9 @@ impl StringCollector {
                     "WithHandler should be desugared by effect-dispatch synthesis before this phase"
                 )
             }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("synthesis::handler_context expands every context")
+            }
         }
     }
 }
