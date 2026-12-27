@@ -245,6 +245,10 @@ impl DisjointSets {
         node
     }
 
+    pub fn shrink_to_fit(&mut self) {
+        self.parent.shrink_to_fit();
+    }
+
     /// The node standing for `node`'s set.
     pub fn find(&mut self, mut node: u32) -> u32 {
         while self.parent[node as usize] != node {

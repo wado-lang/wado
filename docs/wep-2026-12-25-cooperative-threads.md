@@ -66,14 +66,14 @@ pub fn yield_now();
 ```
 
 ```wado
-use { log_stderr } from "core:cli";
+use { debug_eprintln } from "core:cli";
 use { spawn } from "core:thread";
 use { MonotonicClock } from "wasi:clocks";
 
 export fn run() with MonotonicClock {
     spawn(|| {
         MonotonicClock::wait_for(1_000_000_000).wait();
-        log_stderr("a second has passed");
+        debug_eprintln("a second has passed");
     });
     MonotonicClock::wait_for(2_000_000_000).wait();
 }

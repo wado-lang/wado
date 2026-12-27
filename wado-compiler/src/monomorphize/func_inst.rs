@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
+use crate::elaborator::trait_env::{BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
@@ -15,23 +15,23 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirFunction, TirLocal, TirModule, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, TypeParamId, deref_to_layers, field_access,
-    hold_hole, impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
+    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, deref_to_layers, field_access, hold_hole,
+    impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
-use crate::tir_place::{Step, base_through, step};
+use crate::tir_place::{Step, base_through};
 use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
 use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
-use super::call_instance::{named_at_trait_args, open_slots, trait_at_substitution};
+use super::call_instance::{keyed_by_elements, method_at_instance, open_slots};
 use super::state::{Monomorphizer, OutrankedCall};
-use super::{Templates, Unrewritten, module_source_for_trait_impl};
+use super::{Templates, Unrewritten};
 use crate::name::FqTraitName;
 use crate::synthesis::common::bare_cast;
 use crate::synthesis::template::{
-    answering_block_module, blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind,
-    method_template_at, ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance,
-    trait_call_template, written_impl_at, written_newtype_link,
+    blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind, method_template_at,
+    ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance, trait_call_template,
+    written_impl_at, written_newtype_link,
 };
 use crate::tir;
 use crate::token::Span;
@@ -105,25 +105,6 @@ pub(super) struct InstanceIdentity {
     method_info: Option<LocalMethodName>,
 }
 
-/// The post-substitution values `resolve_method_call_substitution` computes
-/// before it branches on the receiver kind, handed to the per-kind resolver.
-struct SubstitutedCall {
-    /// The post-substitution method info (concrete receiver name).
-    info: LocalMethodName,
-    /// Its mangled name.
-    mangled: String,
-    /// The pre-substitution mangled name, still the blanket-template key for a
-    /// bare-`T` blanket dispatch.
-    original_name: String,
-    /// Substituted impl type args, in param-index order.
-    type_args: Vec<TypeId>,
-    /// Substituted method-level type args, in declaration order. Non-empty for
-    /// a method carrying type params of its own (`serialize<S: Serializer>`).
-    method_type_args: Vec<TypeId>,
-    /// The call's current module source, used as the fallback home.
-    module_source: ModuleSource,
-}
-
 /// The method type arguments `func` recorded, already in the instance's frame
 /// (`substitute_types_in_expr` substitutes them before any arm reads them).
 fn recorded_method_type_args(func: &FunctionRef) -> Vec<TypeId> {
@@ -131,22 +112,6 @@ fn recorded_method_type_args(func: &FunctionRef) -> Vec<TypeId> {
         .iter()
         .flat_map(|m| m.method_type_args.iter().copied())
         .collect()
-}
-
-/// The mangled name of the template `blanket` provides for `method`: a
-/// blanket's body is keyed by its receiver *parameter*, never by the type that
-/// dispatches to it.
-fn blanket_template_name(
-    blanket: &BlanketImpl,
-    method: &LocalMethodName,
-    type_table: &TypeTable,
-) -> String {
-    LocalMethodName::new(
-        blanket.receiver_binder(type_table.defs()),
-        method.trait_name.clone(),
-        method.method_name.clone(),
-    )
-    .to_mangled_name()
 }
 
 /// The call `method` of `trait_name` names through the universal `&T`
@@ -226,38 +191,30 @@ struct LocalIndexRewriter {
     new_idx: u32,
 }
 
-/// Retypes every use of one unrolled binding to its concrete element type,
-/// including the `&`/`&mut` wrapper a method receiver takes — dispatch resolves
-/// off the receiver's type, so pinning it is what keeps a nested unroll from
-/// retargeting the call. Closures keep their own local namespace, so their
-/// bodies are left alone.
-struct BindingTypePinner<'a> {
+/// A variadic walk to unroll, as a `for-of` or a comprehension holds it.
+struct UnrolledWalk<'a> {
+    iterable: TirExpr,
+    /// The name of the temp holding the tuple walked.
+    temp_name: String,
+    binding_name: &'a str,
     binding_local: u32,
-    elem_type: TypeId,
-    type_table: &'a mut TypeTable,
+    is_mut: bool,
+    body: TirBlock,
+    /// How many statements `body` leads with that bind a part each of a
+    /// destructured element.
+    destructured: usize,
+    by_ref: bool,
+    is_enumerate: bool,
+    walk: u32,
+    moves: bool,
+    span: Span,
 }
 
-impl TirMutVisitor for BindingTypePinner<'_> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &expr.kind {
-            TirExprKind::Local { index, .. } if *index == self.binding_local => {
-                expr.type_id = self.elem_type;
-            }
-            TirExprKind::Closure { .. } => return,
-            _ => {}
-        }
-        self.walk_expr(expr);
-
-        if let TirExprKind::Unary { op, expr: inner } = &expr.kind
-            && matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-            && expr_projects_local(inner, self.binding_local)
-        {
-            expr.type_id = match op {
-                TirUnaryOp::MutRef => self.type_table.make_mut_ref(self.elem_type),
-                _ => self.type_table.make_ref(self.elem_type),
-            };
-        }
-    }
+/// What unrolling a walk leaves: the temp holding the tuple, where something
+/// reads it, and each step's body.
+struct Unrolled {
+    temp: Option<TirStmt>,
+    steps: Vec<TirBlock>,
 }
 
 /// Folds `t[i]` — a pack-typed tuple subscripted by a variadic
@@ -469,24 +426,6 @@ fn local_type_in_block(block: &TirBlock, local_idx: u32) -> Option<TypeId> {
     finder.found
 }
 
-/// Whether `expr` denotes local `local_index`, or a projection out of it.
-///
-/// Narrower than [`expr_reads_local`] on purpose: only these shapes make
-/// `&expr` a reference *to the binding*, which is what pins a nested unroll's
-/// receiver type. Merely reading the binding yields something else.
-fn expr_projects_local(expr: &TirExpr, local_index: u32) -> bool {
-    if let Some((step, base)) = step(expr) {
-        return step != Step::Payload && expr_projects_local(base, local_index);
-    }
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => *index == local_index,
-        TirExprKind::StructLiteral { fields, .. } => fields
-            .iter()
-            .any(|f| expr_projects_local(&f.value, local_index)),
-        _ => false,
-    }
-}
-
 /// Whether `expr` reads local `index` anywhere inside it.
 struct LocalReadFinder {
     index: u32,
@@ -568,55 +507,6 @@ impl TirMutVisitor for PackExpansionLocalSplitter<'_> {
         if let TirExprKind::TupleLiteral { elements } = &mut expr.kind {
             self.split(elements);
         }
-    }
-}
-
-/// The type slots a `return` value carries in the current frame: the value's
-/// own `type_id`, and a `VariantConstruct`'s `variant_type` plus its payload
-/// chain. Closure bodies are their own frame.
-///
-/// Exactly the slots that must name the *enclosing* function's return type.
-/// Everything else in an expanded `[..T::method()?]` element is per-element, a
-/// call argument included: `return Result::Err(From::from(e))` returns the full
-/// pack, but `e` is this element's error.
-struct ReturnTypeSlots<F> {
-    on_slot: F,
-}
-
-impl<F: FnMut(&mut TypeId)> ReturnTypeSlots<F> {
-    fn new(on_slot: F) -> Self {
-        Self { on_slot }
-    }
-
-    fn slots_of(&mut self, value: &mut TirExpr) {
-        (self.on_slot)(&mut value.type_id);
-        if let TirExprKind::VariantConstruct {
-            variant_type,
-            payload,
-            ..
-        } = &mut value.kind
-        {
-            (self.on_slot)(variant_type);
-            if let Some(payload) = payload {
-                self.slots_of(payload);
-            }
-        }
-    }
-}
-
-impl<F: FnMut(&mut TypeId)> TirMutVisitor for ReturnTypeSlots<F> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if matches!(expr.kind, TirExprKind::Closure { .. }) {
-            return;
-        }
-        self.walk_expr(expr);
-    }
-
-    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        if let TirStmtKind::Return { value: Some(value) } = &mut stmt.kind {
-            self.slots_of(value);
-        }
-        self.walk_stmt(stmt);
     }
 }
 
@@ -757,55 +647,40 @@ impl Monomorphizer {
         .visit_block(body);
     }
 
-    /// The template a call of `info` on the concrete `receiver` instantiates: a
-    /// written block or blanket, else the derived body beside the receiver's head.
-    pub(super) fn dispatch_template(
-        &self,
-        info: &LocalMethodName,
-        receiver: TypeId,
-        home: &ModuleSource,
-        type_table: &TypeTable,
-    ) -> Option<TemplateId> {
-        method_template_at(&self.functions.trait_env, info, receiver, type_table).or_else(|| {
-            info.trait_decl()?;
-            let module = info.fq_base_struct_name().module().unwrap_or(home).clone();
-            Some(TemplateId::derived(module, info))
-        })
-    }
-
-    /// [`Self::dispatch_template`], or `blanket`'s method where one serves the call.
-    fn served_template(
-        &self,
-        blanket: Option<&BlanketImpl>,
-        info: &LocalMethodName,
-        receiver: TypeId,
-        home: &ModuleSource,
-        type_table: &TypeTable,
-    ) -> Option<TemplateId> {
-        match blanket {
-            Some(b) => self.functions.trait_env.call_template(b.def, info),
-            None => self.dispatch_template(info, receiver, home, type_table),
-        }
-    }
-
     /// The template a static call on a generic block's head reaches at
     /// `head_args`: a block written for that instantiation wins over `written`.
+    /// Names `info`'s trait at the instance, as `written`'s block spells it in
+    /// its own parameters.
     fn static_template_at(
         &self,
         written: Option<TemplateId>,
-        info: &LocalMethodName,
+        info: &mut LocalMethodName,
         head_args: &[TypeId],
+        using: &ModuleSource,
         type_table: &mut TypeTable,
     ) -> Option<TemplateId> {
-        let Some(block) = written.as_ref().and_then(TemplateId::block) else {
+        // The head's arguments leave open a slot only the trait reference sets.
+        let Some(block) = (written.as_ref().and_then(TemplateId::block))
+            .filter(|&block| !type_table.impl_trait_sets_params(block))
+        else {
             return written;
         };
-        type_table
-            .impl_target_at(block, head_args)
-            .and_then(|receiver| {
-                method_template_at(&self.functions.trait_env, info, receiver, type_table)
-            })
-            .or(written)
+        let Some(receiver) = type_table.impl_target_at(block, head_args) else {
+            return written;
+        };
+        if info.trait_name.is_some() {
+            let slots = (type_table.solver()).impl_slots(type_table, None, block, head_args);
+            let trait_args: Vec<FqTypeName> = type_table
+                .impl_trait_args_at(block, head_args, &slots)
+                .into_iter()
+                .map(|arg| type_table.fq_type_name(arg))
+                .collect();
+            *info = info.with_trait_type_args(&trait_args);
+        }
+        let template =
+            method_template_at(&self.functions.trait_env, info, receiver, using, type_table);
+        assert!(template.is_some(), "the block written reaches the receiver");
+        template
     }
 
     /// The value blanket a generic body checked `call` against, which an impl
@@ -851,13 +726,19 @@ impl Monomorphizer {
     fn rename_to_instance(
         &self,
         call: &mut FunctionRef,
-        info: LocalMethodName,
+        mut info: LocalMethodName,
         impl_type_args: Vec<TypeId>,
         method_type_args: Vec<TypeId>,
         type_table: &mut TypeTable,
     ) {
-        let template =
-            self.static_template_at(call.template.take(), &info, &impl_type_args, type_table);
+        let written = call.template.take();
+        let template = self.static_template_at(
+            written,
+            &mut info,
+            &impl_type_args,
+            &call.module_source,
+            type_table,
+        );
         let module_source = template
             .as_ref()
             .map_or(call.module_source.clone(), |t| t.home(type_table.defs()));
@@ -869,10 +750,62 @@ impl Monomorphizer {
                 generic_name: mem::take(&mut call.name),
                 impl_type_args,
                 method_type_args,
-                is_blanket: false,
             }),
             method_info: Some(info),
         };
+    }
+
+    /// Point `call`, a trait method call through a bound, at the body `template`
+    /// that answers `info` on the concrete `receiver`.
+    fn point_at_answer(
+        &self,
+        call: &mut FunctionRef,
+        info: LocalMethodName,
+        template: TemplateId,
+        receiver: TypeId,
+        method_type_args: Vec<TypeId>,
+        type_table: &mut TypeTable,
+    ) {
+        // A body that is no template is emitted as written, and called by name.
+        let monomorph_info = self.functions.templates.get(&template).map(|_| {
+            let impl_type_args =
+                self.block_args_at(&template, receiver, &info.trait_type_args, type_table);
+            MonomorphInfo {
+                generic_name: mem::take(&mut call.name),
+                impl_type_args,
+                method_type_args,
+            }
+        });
+        *call = FunctionRef {
+            module_source: template.home(type_table.defs()),
+            name: info.to_mangled_name(),
+            template: Some(template),
+            monomorph_info,
+            method_info: Some(info),
+        };
+    }
+
+    /// The arguments of `template`'s block, or of the head its body is derived
+    /// for, at `receiver`, whose bound names the trait at `trait_args`.
+    fn block_args_at(
+        &self,
+        template: &TemplateId,
+        receiver: TypeId,
+        trait_args: &[TypeId],
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeId> {
+        let trait_env = &self.functions.trait_env;
+        let blanket = template
+            .block()
+            .and_then(|block| trait_env.blanket_of_block(block))
+            .filter(|blanket| blanket.receiver == BlanketReceiver::Value);
+        if let Some(blanket) = blanket {
+            return blanket_impl_args(trait_env, blanket, receiver, trait_args, type_table)
+                .unwrap_or_else(|| vec![receiver]);
+        }
+        self.trait_bound_slots(template, receiver, trait_args, type_table)
+            .or_else(|| type_table.generic_type_args(receiver))
+            .unwrap_or_default()
     }
 
     /// The concrete type a `T^Trait::method` receiver dispatches on: what
@@ -971,24 +904,6 @@ impl Monomorphizer {
             return tid;
         }
         base
-    }
-
-    /// Where the impl serving `tid` lives. A newtype that wrote its own homes
-    /// it in its own module; only an inherited impl lives with the base, which
-    /// is the convention [`module_source_for_trait_impl`] peels to.
-    fn impl_module_of_receiver(
-        &self,
-        type_table: &TypeTable,
-        tid: TypeId,
-        info: &LocalMethodName,
-    ) -> Option<ModuleSource> {
-        let link = info.trait_name.as_ref().and_then(|trait_name| {
-            written_newtype_link(&self.functions.trait_env, trait_name, tid, type_table)
-        });
-        match link {
-            Some(link) => type_table.nominal_head(link).map(|(_, m)| m),
-            None => module_source_for_trait_impl(type_table, tid),
-        }
     }
 
     /// Whether an operator on `id` lowers to a scalar instruction rather than
@@ -1141,48 +1056,9 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<TirFunction> {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
-        let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
-            panic!(
-                "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
-                key.impl_type_args
-            )
-        });
-
-        // Mangle through `mangle_type_arg_for_generic` so the definition-side
-        // struct name matches what call-site rewrites produce. With
-        // `mangle_type_name` the definition said `Node<String>` and the call
-        // site `Node<core:prelude/string.wado/String>`; the inliner then lost
-        // the self-call link and `-O3` recursed into a stack overflow.
-        let method_info = generic.method_info.as_ref().map(|info| {
-            let impl_type_arg_names: Vec<FqTypeName> = key
-                .impl_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            let method_type_arg_names: Vec<FqTypeName> = key
-                .method_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            // A blanket impl's receiver IS one of its type params (e.g.
-            // "I"): substitute the concrete name instead of appending args.
-            let is_blanket = info
-                .receiver()
-                .is_declared_binder_of(generic.impl_type_params.iter().map(|p| p.name.as_str()));
-            if let Some(named) = named_at_trait_args(generic, &key.impl_type_args, type_table) {
-                LocalMethodName {
-                    method_type_args: method_type_arg_names,
-                    ..named
-                }
-            } else {
-                let info = trait_at_substitution(generic, info, &substitution, type_table);
-                if is_blanket && !impl_type_arg_names.is_empty() {
-                    info.at_owner(&impl_type_arg_names[0])
-                } else {
-                    info.with_type_args(&impl_type_arg_names, &method_type_arg_names)
-                }
-            }
-        });
+        let substitution = instance_substitution(generic, key, type_table)
+            .expect("an instance binds each of its impl's parameters");
+        let method_info = method_at_instance(generic, key, &substitution, type_table);
         let identity = InstanceIdentity {
             name: mangled_name,
             module_source: key.module_source.clone(),
@@ -1190,7 +1066,6 @@ impl Monomorphizer {
                 generic_name: generic.name.clone(),
                 impl_type_args: key.impl_type_args.clone(),
                 method_type_args: key.method_type_args.clone(),
-                is_blanket: false,
             }),
             method_info,
         };
@@ -1349,7 +1224,7 @@ impl Monomorphizer {
             for mut stmt in old_stmts {
                 if let TirStmtKind::VariadicForOf { .. } = &stmt.kind {
                     block.stmts.push(self.expand_variadic_for_of(
-                        &mut stmt,
+                        &stmt,
                         substitution,
                         type_table,
                         local_count,
@@ -1588,13 +1463,18 @@ impl Monomorphizer {
         if let TirExprKind::Call { func, .. } = &mut expr.kind
             && let Some(recorded) = func.monomorph_info.as_mut()
         {
-            for arg in recorded
-                .impl_type_args
-                .iter_mut()
-                .chain(&mut recorded.method_type_args)
-            {
-                *arg = self.substitute_type(*arg, substitution, type_table);
-            }
+            // A block on a tuple is given its elements, which a pack splices
+            // into. Any other is given types, a pack alone the whole tuple.
+            let splices = (func.template.as_ref())
+                .and_then(TemplateId::block)
+                .is_some_and(|block| type_table.impl_targets_tuple(block));
+            recorded.impl_type_args = if splices {
+                self.substitute_type_run(&recorded.impl_type_args, substitution, type_table)
+            } else {
+                self.substitute_types(&recorded.impl_type_args, substitution, type_table)
+            };
+            recorded.method_type_args =
+                self.substitute_types(&recorded.method_type_args, substitution, type_table);
         }
 
         let (returns, span) = (expr.type_id, expr.span);
@@ -1663,10 +1543,6 @@ impl Monomorphizer {
                         }
                     } else {
                         // Apply the callee's own substituted type args.
-                        // Type args feeding into MethodInfo names use the
-                        // qualified mangle so call sites match the
-                        // function-definition naming produced by the
-                        // `method_instantiation_name*` helpers.
                         let impl_names: Vec<FqTypeName> = sub_impl_type_args
                             .iter()
                             .map(|&tid| type_table.fq_type_name(tid))
@@ -1675,7 +1551,7 @@ impl Monomorphizer {
                             .iter()
                             .map(|&tid| type_table.fq_type_name(tid))
                             .collect();
-                        if impl_names.is_empty() && method_names.is_empty() {
+                        if call_func.monomorph_info.is_none() && impl_names.is_empty() {
                             info.clone()
                         } else {
                             info.with_type_args(&impl_names, &method_names)
@@ -1719,165 +1595,22 @@ impl Monomorphizer {
                         if receiver_is_concrete {
                             let concrete_type_id = receiver_tid
                                 .expect("receiver_is_concrete implies a resolved receiver");
-                            let receiver_module = self.impl_module_of_receiver(
-                                type_table,
-                                concrete_type_id,
-                                &new_info,
-                            );
-                            // Consult `concrete_impl_module_for` only: letting a
-                            // generic `impl<T> Trait for Foo<T>` in would route
-                            // `&List<i32>^Inspect` to List's impl instead of the
-                            // ref blanket's, dropping the leading `&` at codegen.
-                            // A generic impl lives in the receiver's own module.
-                            let generic_or_concrete =
-                                self.functions.generic_or_concrete_impl_module(
-                                    &new_info,
-                                    receiver_module.as_ref(),
-                                    concrete_type_id,
-                                    type_table,
-                                );
-                            let blanket = if generic_or_concrete.is_none() {
-                                new_info.trait_name.as_ref().and_then(|tn| {
-                                    ranked_value_blanket(
-                                        &self.functions.trait_env,
-                                        tn,
-                                        concrete_type_id,
-                                        type_table,
-                                    )
-                                    .cloned()
-                                })
-                            } else {
-                                None
-                            };
-                            let blanket_module = blanket.as_ref().map(|b| b.module.clone());
-                            let concrete_impl_module = self
-                                .functions
-                                .impl_module(&new_info, receiver_module.as_ref());
-                            // The block the order selects names its own
-                            // module, a block on a reference (`impl<T> Tr for
-                            // &Holder<T>`) included, which no receiver indexes.
-                            let concrete_module = new_info
-                                .trait_name
-                                .as_ref()
-                                .and_then(|tn| {
-                                    answering_block_module(
-                                        &self.functions.trait_env,
-                                        tn,
-                                        concrete_type_id,
-                                        type_table,
-                                    )
-                                })
-                                .or(concrete_impl_module)
-                                .or(blanket_module)
-                                .or(receiver_module);
-                            let method_type_arg_tids = sub_method_type_args;
-                            // Generics have a defined home module by construction:
-                            // either the trait-impl block's module, or — for
-                            // auto-derived impls — the receiver type's module
-                            // (`module_source_for_trait_impl`). Crash here rather
-                            // than fall back to the call-site module; a failure
-                            // means a missing prelude definition or an unhandled
-                            // `ResolvedType` arm in `module_source_for_trait_impl`.
-                            let resolved_module = concrete_module.unwrap_or_else(|| {
-                                panic!(
-                                    "no home module for generic dispatch `{}` \
-                                         (concrete type id {:?}); add the missing impl \
-                                         to the prelude, or extend \
-                                         `module_source_for_trait_impl` for the receiver's \
-                                         `ResolvedType` arm",
-                                    new_info.to_mangled_name(),
-                                    concrete_type_id,
-                                )
-                            });
-                            let template = self.served_template(
-                                blanket.as_ref(),
+                            let template = trait_call_template(
+                                &self.functions.trait_env,
                                 &new_info,
                                 concrete_type_id,
-                                &resolved_module,
+                                &call_func.module_source,
                                 type_table,
-                            );
-                            let impl_type_arg_tids = type_table
-                                .generic_type_args(concrete_type_id)
-                                .unwrap_or_default();
-                            // A generic-instance receiver
-                            // (`List<i32>^Default::default`) must queue its impl
-                            // instantiation even with no method type args of its
-                            // own — they are impl-level. A non-generic receiver
-                            // (`i32^Default::default`) is a direct function,
-                            // unless it dispatches through a blanket impl (see
-                            // below).
-                            let blanket_generic_name = blanket
-                                .as_ref()
-                                .map(|b| blanket_template_name(b, &new_info, type_table));
-                            // The receiver, then whatever the blanket's bounds
-                            // project off it. Keying by the receiver alone left
-                            // a blanket reached from inside another instance's
-                            // body — every link past the first of a newtype
-                            // chain — with its other parameters unbound.
-                            let blanket_impl_args = blanket.as_ref().and_then(|b| {
-                                blanket_impl_args(
-                                    &self.functions.trait_env,
-                                    b,
-                                    concrete_type_id,
-                                    &new_info.trait_type_args,
-                                    type_table,
-                                )
-                            });
-                            let new_monomorph = if let Some(generic_name) = blanket_generic_name {
-                                Some(MonomorphInfo {
-                                    generic_name,
-                                    impl_type_args: blanket_impl_args
-                                        .unwrap_or_else(|| vec![concrete_type_id]),
-                                    method_type_args: method_type_arg_tids,
-                                    is_blanket: true,
-                                })
-                            } else if method_type_arg_tids.is_empty()
-                                && impl_type_arg_tids.is_empty()
-                            {
-                                None
-                            } else {
-                                let base_info = LocalMethodName::new(
-                                    new_info.fq_base_struct_name(),
-                                    new_info.trait_name.clone(),
-                                    new_info.method_name.clone(),
-                                );
-                                let generic_name = base_info.to_mangled_name();
-                                Some(MonomorphInfo {
-                                    generic_name,
-                                    impl_type_args: impl_type_arg_tids,
-                                    method_type_args: method_type_arg_tids,
-                                    is_blanket: false,
-                                })
-                            };
-                            let resolved_module = template
-                                .as_ref()
-                                .map_or(resolved_module, |t| t.home(type_table.defs()));
-                            let trait_slots = template.as_ref().and_then(|template| {
-                                self.trait_bound_slots(
-                                    template,
-                                    concrete_type_id,
-                                    &new_info.trait_type_args,
-                                    type_table,
-                                )
-                            });
-                            let new_monomorph = match trait_slots {
-                                Some(impl_type_args) => Some(MonomorphInfo {
-                                    generic_name: old_func_name,
-                                    impl_type_args,
-                                    method_type_args: new_monomorph
-                                        .map(|m| m.method_type_args)
-                                        .unwrap_or_default(),
-                                    is_blanket: false,
-                                }),
-                                None => new_monomorph,
-                            };
-                            **call_func = FunctionRef {
-                                module_source: resolved_module,
-                                name: new_func_name,
+                            )
+                            .expect("a bound's method on a concrete receiver has a body");
+                            self.point_at_answer(
+                                call_func,
+                                new_info,
                                 template,
-                                monomorph_info: new_monomorph,
-                                method_info: Some(new_info),
-                            };
+                                concrete_type_id,
+                                sub_method_type_args,
+                                type_table,
+                            );
                         }
                     } else if new_func_name != old_func_name {
                         self.rename_to_instance(
@@ -2160,35 +1893,14 @@ impl Monomorphizer {
                         } else if let TirExprKind::TypePackExpansion {
                             ref call_expr,
                             pack_type_id,
-                            ..
+                            walk,
                         } = elem.kind
                         {
-                            // Expand type pack: for each concrete type in the pack,
-                            // clone the expression and substitute with per-element types.
-                            let pack = type_table.declared_param(pack_type_id);
-                            let concrete_pack =
-                                self.substitute_type(pack_type_id, substitution, type_table);
-                            let pack_elems = type_table.elem_types_or_self(concrete_pack);
-                            for &elem_type in &pack_elems {
+                            let slot = type_table.declared_param(pack_type_id).walk_slot(walk);
+                            for elem_type in self.pack_run(pack_type_id, substitution, type_table) {
                                 let mut elem_call = call_expr.as_ref().clone();
-                                // A `return` here exits the *enclosing* function,
-                                // whose return type names the whole pack, so
-                                // resolve those slots under the outer
-                                // substitution — the per-element pass below then
-                                // has nothing left to rewrite on them.
-                                ReturnTypeSlots::new(|slot: &mut TypeId| {
-                                    *slot = self.substitute_type(*slot, substitution, type_table);
-                                    assert!(
-                                        !type_table.mentions_param(*slot, pack),
-                                        "return slot still names pack {pack:?}"
-                                    );
-                                })
-                                .visit_expr(&mut elem_call);
-                                // Per-element substitution: pack → single element type.
-                                // This correctly rewrites the static call (T::method → i32::method)
-                                // and the expression's own type (TypePack → i32).
                                 let mut elem_sub = substitution.clone();
-                                elem_sub.insert(pack, elem_type);
+                                elem_sub.insert(slot, elem_type);
                                 self.substitute_types_in_expr(
                                     &mut elem_call,
                                     &elem_sub,
@@ -2855,16 +2567,9 @@ impl Monomorphizer {
         let needs_struct_type_args =
             has_explicit_type_params || info.is_type_param_receiver || receiver_is_generic;
 
-        let old_func_name = method_func.name.clone();
-        let module_source = method_func.module_source.clone();
-
         // Build type args from substitution
         let mut sorted_entries: Vec<_> = substitution.iter().collect();
         sorted_entries.sort_by_key(|(idx, _)| **idx);
-        let type_names: Vec<String> = sorted_entries
-            .iter()
-            .map(|(_, tid)| type_table.mangle_type_name(**tid))
-            .collect();
         let type_args: Vec<TypeId> = sorted_entries.iter().map(|(_, tid)| **tid).collect();
 
         let sub_method_type_args = recorded_method_type_args(method_func);
@@ -2874,7 +2579,7 @@ impl Monomorphizer {
         // name directly instead of adding type args.
         let mut new_info = if let Some(ref_impl) = ref_impl {
             ref_impl
-        } else if info.is_type_param_receiver && !type_names.is_empty() {
+        } else if info.is_type_param_receiver && !type_args.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
             let inner = type_table.peel_spelled_refs(receiver_type_id);
             // The link of the receiver's chain the order selects names the
@@ -2922,9 +2627,33 @@ impl Monomorphizer {
                 .collect();
         }
         new_info.trait_type_args = self.trait_args_at_instance(&info, substitution, type_table);
-        let new_func_name = new_info.to_mangled_name();
 
-        if new_func_name == old_func_name {
+        if info.is_type_param_receiver {
+            let receiver = type_table.peel_spelled_refs(receiver_type_id);
+            let template = ref_impl_template.or_else(|| {
+                trait_call_template(
+                    &self.functions.trait_env,
+                    &new_info,
+                    receiver,
+                    &method_func.module_source,
+                    type_table,
+                )
+            });
+            if let Some(template) = template {
+                self.point_at_answer(
+                    method_func,
+                    new_info,
+                    template,
+                    receiver,
+                    sub_method_type_args,
+                    type_table,
+                );
+            }
+            return;
+        }
+
+        let new_func_name = new_info.to_mangled_name();
+        if new_func_name == method_func.name {
             // A slot the trait reference sets shows in no name, only in the
             // arguments the call recorded.
             if let Some(mi) = &mut method_func.monomorph_info {
@@ -2934,26 +2663,13 @@ impl Monomorphizer {
             }
             return;
         }
-
-        let call = SubstitutedCall {
-            info: new_info,
-            mangled: new_func_name,
-            original_name: old_func_name,
+        self.resolve_generic_dispatch(
+            method_func,
+            receiver_type_id,
+            new_info,
             type_args,
-            method_type_args: sub_method_type_args,
-            module_source,
-        };
-        if info.is_type_param_receiver {
-            self.resolve_type_param_dispatch(
-                method_func,
-                receiver_type_id,
-                ref_impl_template,
-                type_table,
-                call,
-            );
-        } else {
-            self.resolve_generic_dispatch(method_func, receiver_type_id, type_table, call);
-        }
+            type_table,
+        );
     }
 
     /// The trait arguments `info`'s call names, at this instance.
@@ -2969,10 +2685,13 @@ impl Monomorphizer {
     /// Every slot of `template`'s block at `receiver`, where its trait reference
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
-    /// at this instance. `None` where `receiver`, as the caller reads its impl
-    /// arguments off it, shows every slot. A block written on a reference is
-    /// matched at that reference to `receiver`'s referent, however many
-    /// references the dispatch went through.
+    /// at this instance. A block written on a reference is matched at that
+    /// reference to `receiver`'s referent, however many references the dispatch
+    /// went through.
+    ///
+    /// `None` where another reading keys the instance: `receiver`'s own
+    /// arguments where they show every slot, a tuple's elements where the block
+    /// is [`keyed_by_elements`], and [`blanket_impl_args`] for a value blanket.
     fn trait_bound_slots(
         &self,
         template: &TemplateId,
@@ -2981,7 +2700,14 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<Vec<TypeId>> {
         let block = template.block()?;
+        let blanket = self.functions.trait_env.blanket_of_block(block);
+        if blanket.is_some_and(|blanket| blanket.receiver == BlanketReceiver::Value) {
+            return None;
+        }
         let template = self.functions.templates.get(template)?.borrow();
+        if keyed_by_elements(&template, type_table) {
+            return None;
+        }
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_spelled_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
@@ -3028,226 +2754,50 @@ impl Monomorphizer {
             .is_some_and(|blanket| blanket_is_reflect_keyed(blanket, type_table))
     }
 
-    /// Route a type-param receiver (`T^Trait::method`, resolved to a concrete
-    /// type) to its impl: a concrete/generic per-type impl in the receiver's
-    /// module, or — when the type has none — a blanket impl in the blanket's
-    /// module. Only claims the blanket if the receiver satisfies its param
-    /// bound, and keys the `ReflectStruct` struct blanket by `[T, Fields]`.
-    /// `ref_impl` is the template of an impl written on the reference the
-    /// receiver binds, which answers ahead of any lookup on the receiver.
-    fn resolve_type_param_dispatch(
-        &self,
-        method_func: &mut FunctionRef,
-        receiver_type_id: TypeId,
-        ref_impl: Option<TemplateId>,
-        type_table: &mut TypeTable,
-        call: SubstitutedCall,
-    ) {
-        let SubstitutedCall {
-            info: new_info,
-            mangled: new_func_name,
-            original_name: old_func_name,
-            type_args,
-            method_type_args,
-            module_source,
-        } = call;
-        let receiver_module = {
-            let inner = type_table.peel_spelled_refs(receiver_type_id);
-            self.impl_module_of_receiver(type_table, inner, &new_info)
-        };
-        // Consult `concrete_impl_module_for` only: a broader `impl_module_for`
-        // would route `&List<i32>^Inspect` to List's generic impl instead of the
-        // ref blanket's, dropping the leading `&` at codegen. With no concrete
-        // impl, a generic one lives in the receiver type's own module — how
-        // newtype inheritance reuses it — and only a blanket in `blanket_impls`.
-        let generic_or_concrete = self.functions.generic_or_concrete_impl_module(
-            &new_info,
-            receiver_module.as_ref(),
-            receiver_type_id,
-            type_table,
-        );
-        // Module and receiver param must be read off this same blanket: the
-        // call-site type-param head matches only a direct `T::method` call.
-        let blanket = if ref_impl.is_none() && generic_or_concrete.is_none() {
-            let recv_inner = type_table.peel_spelled_refs(receiver_type_id);
-            new_info.trait_name.as_ref().and_then(|tn| {
-                ranked_value_blanket(&self.functions.trait_env, tn, recv_inner, type_table).cloned()
-            })
-        } else {
-            None
-        };
-        let blanket_module = blanket.as_ref().map(|b| b.module.clone());
-        let template = ref_impl.or_else(|| {
-            self.served_template(
-                blanket.as_ref(),
-                &new_info,
-                type_table.peel_spelled_refs(receiver_type_id),
-                receiver_module.as_ref().unwrap_or(&module_source),
-                type_table,
-            )
-        });
-        let concrete_module = template
-            .as_ref()
-            .map(|template| template.home(type_table.defs()))
-            .or(receiver_module);
-
-        let receiver_has_type_args = {
-            let inner = type_table.peel_spelled_refs(receiver_type_id);
-            // Peel newtypes: `type FieldValue = List<u8>` inherits
-            // List's generic-impl dispatch, so the call must not be
-            // marked blanket even though FieldValue itself has no impl.
-            let resolved = type_table.representation_head(inner);
-            matches!(
-                type_table.get(resolved),
-                ResolvedType::Struct {
-                    def: StructDef::Decl(_),
-                    type_args: elems,
-                } | ResolvedType::Variant { type_args: elems, .. }
-                    | ResolvedType::Tuple(elems) if !elems.is_empty()
-            ) || matches!(type_table.get(resolved), ResolvedType::BuiltinArray(_))
-        };
-        // A generic-instance receiver normally reaches a generic impl on its
-        // own type, which the receiver scan instantiates. Reaching a blanket
-        // instead means the type has no impl of its own, so nothing else queues
-        // that instance.
-        let served_by_receiver_scan = receiver_has_type_args && blanket_module.is_none();
-        let trait_slots = template.as_ref().and_then(|template| {
-            self.trait_bound_slots(
-                template,
-                type_table.peel_spelled_refs(receiver_type_id),
-                &new_info.trait_type_args,
-                type_table,
-            )
-        });
-        let monomorph_info = if let Some(impl_type_args) = trait_slots {
-            Some(MonomorphInfo {
-                generic_name: old_func_name,
-                impl_type_args,
-                method_type_args,
-                is_blanket: false,
-            })
-        } else if self.functions.has_impl(&new_info) || served_by_receiver_scan {
-            None
-        } else {
-            // Blanket impl: an associated-type projection (`S::SeqSerializer^…`)
-            // keeps `new_func_name`; every other blanket is keyed by its own
-            // receiver param.
-            let recv_inner = type_table.peel_spelled_refs(receiver_type_id);
-            // A blanket `impl<T: Bound<Assoc = P>, P> Trait for T` is keyed by
-            // `[T, T::Assoc, …]`, so its instance name matches the template's
-            // arity. A plain one-arg blanket (`impl<I: Iterator> IntoIterator
-            // for I`) projects nothing and stays keyed by the call-site args.
-            let projected = blanket.as_ref().and_then(|b| {
-                blanket_impl_args(
-                    &self.functions.trait_env,
-                    b,
-                    recv_inner,
-                    &new_info.trait_type_args,
-                    type_table,
-                )
-            });
-            let has_projected = projected.as_ref().is_some_and(|args| args.len() > 1);
-            let blanket_name = if let Some(b) = blanket.as_ref() {
-                blanket_template_name(b, &new_info, type_table)
-            } else {
-                old_func_name
-            };
-            let blanket_impl_args = match projected {
-                Some(args) if has_projected => args,
-                // A value blanket is keyed by the receiver it serves. The
-                // enclosing function's arguments name that only where the
-                // receiver is its first parameter, never for `X::Item`.
-                _ if blanket.is_some() => vec![recv_inner],
-                _ => type_args,
-            };
-            Some(MonomorphInfo {
-                generic_name: blanket_name,
-                impl_type_args: blanket_impl_args,
-                // A pack-bound blanket's template is shared across every
-                // (subject, method arg) pair, so its instance needs both. A
-                // per-type impl already carries its method args in the mangled
-                // name; keying on them too mints a second instance under it.
-                method_type_args: if has_projected {
-                    method_type_args
-                } else {
-                    Vec::new()
-                },
-                is_blanket: true,
-            })
-        };
-        let home = concrete_module.unwrap_or_else(|| module_source.clone());
-        *method_func = FunctionRef {
-            module_source: home,
-            name: new_func_name,
-            template,
-            monomorph_info,
-            method_info: Some(new_info),
-        };
-    }
-
     /// Normal monomorphization for a concrete/generic receiver (`List<T>::len` →
-    /// `List<i32>::len`): keep any existing blanket `monomorph_info`, and
-    /// re-resolve the body's home module through `TraitEnv` for the
-    /// post-substitution name.
+    /// `List<i32>::len`): the arguments the call records stand while the block
+    /// it was checked against still answers. `type_args` are the enclosing
+    /// substitution's.
     fn resolve_generic_dispatch(
         &self,
         method_func: &mut FunctionRef,
         receiver_type_id: TypeId,
-        type_table: &mut TypeTable,
-        call: SubstitutedCall,
+        info: LocalMethodName,
+        type_args: Vec<TypeId>,
+        type_table: &TypeTable,
     ) {
-        let SubstitutedCall {
-            info: new_info,
-            mangled: new_func_name,
-            original_name: old_func_name,
-            type_args,
-            method_type_args: _,
-            module_source,
-        } = call;
-        let (existing_generic_name, existing_impl_ta, existing_method_ta, existing_is_blanket) =
-            match method_func {
-                FunctionRef {
-                    monomorph_info: Some(mi),
-                    ..
-                } => (
-                    Some(mi.generic_name.clone()),
-                    Some(mi.impl_type_args.clone()),
-                    Some(mi.method_type_args.clone()),
-                    mi.is_blanket,
-                ),
-                _ => (None, None, None, false),
-            };
         // The body was checked against a block reaching every instance its
         // parameters stood for; at this one a block written for it alone wins.
         let written = method_func.template.take();
-        let template = self
-            .dispatch_template(&new_info, receiver_type_id, &module_source, type_table)
-            .or_else(|| written.clone());
-        let same_block = template == written;
-        let existing_is_blanket = existing_is_blanket && same_block;
+        let template = method_template_at(
+            &self.functions.trait_env,
+            &info,
+            receiver_type_id,
+            &method_func.module_source,
+            type_table,
+        )
+        .or_else(|| written.clone());
         // The call's own impl args name its block's parameters; the enclosing
         // substitution names them only where the call has none of its own.
-        let final_impl_ta = match existing_impl_ta {
-            Some(args) if same_block => args,
-            _ => type_args,
+        let monomorph_info = match method_func.monomorph_info.take() {
+            Some(recorded) if template == written => recorded,
+            Some(recorded) => MonomorphInfo {
+                impl_type_args: type_args,
+                ..recorded
+            },
+            None => MonomorphInfo {
+                generic_name: mem::take(&mut method_func.name),
+                impl_type_args: type_args,
+                method_type_args: Vec::new(),
+            },
         };
-        let final_method_ta = existing_method_ta.unwrap_or_default();
-        let monomorph_info = Some(MonomorphInfo {
-            generic_name: existing_generic_name.unwrap_or(old_func_name),
-            impl_type_args: final_impl_ta,
-            method_type_args: final_method_ta,
-            is_blanket: existing_is_blanket,
-        });
-        let resolved_module = template
-            .as_ref()
-            .map_or(module_source, |template| template.home(type_table.defs()));
-        *method_func = FunctionRef {
-            module_source: resolved_module,
-            name: new_func_name,
-            template,
-            monomorph_info,
-            method_info: Some(new_info),
-        };
+        if let Some(template) = &template {
+            method_func.module_source = template.home(type_table.defs());
+        }
+        method_func.name = info.to_mangled_name();
+        method_func.template = template;
+        method_func.monomorph_info = Some(monomorph_info);
+        method_func.method_info = Some(info);
     }
 
     /// Expand a `VariadicForOf` TIR node into concrete unrolled blocks.
@@ -3256,7 +2806,7 @@ impl Monomorphizer {
     /// the same structure as the elaborator's `resolve_tuple_for_of`.
     fn expand_variadic_for_of(
         &self,
-        stmt: &mut TirStmt,
+        stmt: &TirStmt,
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
         local_count: &mut u32,
@@ -3269,34 +2819,80 @@ impl Monomorphizer {
             binding_local,
             is_mut,
             body,
+            destructured,
             unique_id,
             by_ref,
             is_enumerate,
             walk,
             moves,
-        } = &mut stmt.kind
+        } = &stmt.kind
         else {
-            unreachable!()
+            unreachable!("`substitute_types_in_block` hands over a variadic for-of")
         };
-        let moves = *moves;
-        let by_ref = *by_ref;
-        let is_enumerate = *is_enumerate;
-        let walk = *walk;
+        let uid = *unique_id;
+        let unrolled = self.unroll_walk(
+            UnrolledWalk {
+                iterable: iterable.as_ref().clone(),
+                temp_name: minted_name("tuple", uid),
+                binding_name,
+                binding_local: *binding_local,
+                is_mut: *is_mut,
+                body: body.clone(),
+                destructured: *destructured,
+                by_ref: *by_ref,
+                is_enumerate: *is_enumerate,
+                walk: *walk,
+                moves: *moves,
+                span,
+            },
+            substitution,
+            type_table,
+            local_count,
+            locals,
+        );
+        let steps = unrolled.steps.into_iter().enumerate().map(|(i, block)| {
+            let label = minted_name(&minted_what("tuple_iter", uid), i);
+            TirStmt::new(TirStmtKind::LabeledBlock { label, block }, span)
+        });
+        let stmts = unrolled.temp.into_iter().chain(steps).collect();
+        TirStmt {
+            source: stmt.source,
+            ..TirStmt::new(
+                TirStmtKind::LabeledBlock {
+                    label: minted_name("tuple_for_of", uid),
+                    block: TirBlock::new(stmts, span),
+                },
+                span,
+            )
+        }
+    }
 
-        // A mapped pack (`[..Case<T, P>]`) substitutes per element from the
-        // source pack element `P_k`, not the mapped tuple element, so read its
-        // index and mapped-ness off the pre-substitution type.
-        let (iterable_pack, iterable_pack_mapped) = type_table
-            .as_tuple_through_ref(iterable.type_id)
-            .and_then(|(elems, _)| {
-                elems.iter().find_map(|&e| match type_table.get(e) {
-                    ResolvedType::TypePack {
-                        id, mapped_elem, ..
-                    } => Some((Some(*id), mapped_elem.is_some())),
-                    _ => None,
-                })
-            })
-            .unwrap_or((None, false));
+    /// Unroll `walked` once its pack is concrete: its body once per element of
+    /// the tuple, each with its own binding.
+    fn unroll_walk(
+        &self,
+        walked: UnrolledWalk<'_>,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+        local_count: &mut u32,
+        locals: &mut Vec<TirLocal>,
+    ) -> Unrolled {
+        let UnrolledWalk {
+            mut iterable,
+            temp_name,
+            binding_name: b_name,
+            binding_local: binding_local_idx,
+            is_mut: b_mut,
+            mut body,
+            destructured,
+            by_ref,
+            is_enumerate,
+            walk,
+            moves,
+            span,
+        } = walked;
+        let iterable = &mut iterable;
+        let filled = self.step_substitutions(iterable.type_id, walk, substitution, type_table);
 
         // Substitute types in the iterable to get the concrete tuple type
         self.substitute_types_in_expr(iterable, substitution, type_table, local_count, locals);
@@ -3308,63 +2904,30 @@ impl Monomorphizer {
             .as_tuple_through_ref(iterable_type)
             .unwrap_or_else(|| {
                 panic!(
-                    "VariadicForOf: expected concrete Tuple after substitution, got {:?}",
+                    "a variadic walk is over a tuple once substituted, got {:?}",
                     type_table.get(iterable_type)
                 );
             });
+        assert_eq!(elements.len(), filled.len());
 
-        // The pack to override per element; fall back to a tuple-valued
-        // substitution entry when the iterable carries none.
-        let pack_index = iterable_pack.or_else(|| {
-            substitution
-                .iter()
-                .find(|&(_, &tid)| tid == iterable_type || type_table.is_tuple(tid))
-                .map(|(&param, _)| param)
-        });
-
-        // For a mapped pack the override values are the source elements `P_k`;
-        // the mapped element `Case<V, P_k>` stays the binding type only.
-        let mapped_source_elems: Option<Vec<TypeId>> = if iterable_pack_mapped {
-            pack_index
-                .and_then(|idx| self.pack_source_tuple(idx, substitution))
-                .and_then(|t| type_table.as_tuple(t))
-        } else {
-            None
-        };
-
-        let uid = *unique_id;
-        let temp_name = minted_name("tuple", uid);
-        let binding_local_idx = *binding_local;
-        let b_name = binding_name.clone();
-        let b_mut = *is_mut;
-
-        // `.enumerate()` binds `[i, v]`, so the index is the sub-binding
-        // reading field 0 of the pair. A `t[i]` in the body folds against it
-        // once the element position is known.
-        let enumerate_index_local: Option<u32> = is_enumerate
-            .then(|| {
-                body.stmts.iter().find_map(|s| {
-                    let TirStmtKind::Let {
-                        local_index,
-                        value: Some(value),
-                        ..
-                    } = &s.kind
-                    else {
-                        return None;
-                    };
-                    let TirExprKind::FieldAccess {
-                        expr: inner,
-                        field_index: 0,
-                        ..
-                    } = &value.kind
-                    else {
-                        return None;
-                    };
-                    matches!(&inner.kind, TirExprKind::Local { index, .. } if *index == binding_local_idx)
-                        .then_some(*local_index)
-                })
+        // Each part's field and local. A wildcard makes a part's field differ
+        // from its place in the list.
+        let parts: Vec<(u32, u32)> = body.stmts[..destructured]
+            .iter_mut()
+            .map(|stmt| {
+                let (field, ..) = Self::part_binding(stmt);
+                let TirStmtKind::Let { local_index, .. } = stmt.kind else {
+                    unreachable!("`part_binding` read a `let`")
+                };
+                (field, local_index)
             })
-            .flatten();
+            .collect();
+        // `.enumerate()` binds `[i, v]`, so the index is the part reading field
+        // 0 of the pair. A `t[i]` in the body folds against it once the element
+        // position is known.
+        let enumerate_index_local = (parts.iter())
+            .find(|&&(field, _)| is_enumerate && field == 0)
+            .map(|&(_, local)| local);
 
         // Allocate a dedicated temp local for the tuple (the original binding_local
         // will be reused per-iteration below with distinct types per element).
@@ -3381,35 +2944,31 @@ impl Monomorphizer {
             span: Span::default(),
         });
 
-        let destruct_count = Self::destructure_prefix_len(body, binding_local_idx);
-
         // A destructured `.enumerate()` binds the pair's fields, never the pair,
         // so they come from the index literal and the element directly — no pair,
         // and no value copy taken into it. `[i, _]` then reads nothing off the
         // temp, whose binding would deep-copy the whole tuple.
-        let inline_enumerate_pair = is_enumerate && destruct_count > 0;
-        let temp_read =
-            !inline_enumerate_pair || Self::binds_element_field(&body.stmts[..destruct_count]);
-
-        let mut outer_stmts = Vec::new();
+        let inline_enumerate_pair = is_enumerate && destructured > 0;
+        let temp_read = !inline_enumerate_pair || parts.iter().any(|&(field, _)| field != 0);
 
         // let $tuple_N = iterable;
-        if temp_read || !Self::is_pure_place(iterable) {
-            outer_stmts.push(TirStmt::new(
+        let temp = (temp_read || !Self::is_pure_place(iterable)).then(|| {
+            TirStmt::new(
                 TirStmtKind::Let {
                     name: temp_name.clone(),
                     local_index: temp_local_idx,
                     is_mut: false,
                     type_id: iterable_type,
-                    value: Some(TirExpr::clone(iterable)),
+                    value: Some(iterable.clone()),
                     storage: LetStorage::Planned,
                 },
                 span,
-            ));
-        }
+            )
+        });
 
         // For each element, create: { let v = $tuple_N.i; body }
-        for (i, &elem_type) in elements.iter().enumerate() {
+        let mut steps = Vec::with_capacity(elements.len());
+        for (i, (&elem_type, elem_substitution)) in elements.iter().zip(&filled).enumerate() {
             let mut iter_stmts = Vec::new();
 
             // Allocate a unique binding local per iteration (each element has a different type)
@@ -3445,13 +3004,9 @@ impl Monomorphizer {
                 TypeTable::I32,
                 span,
             );
-            let bind_type = if is_enumerate {
-                type_table.make_tuple(vec![TypeTable::I32, elem_bind_type])
-            } else {
-                elem_bind_type
-            };
+            let bind_type = type_table.step_binding(is_enumerate, elem_bind_type);
             locals.push(TirLocal {
-                name: b_name.clone(),
+                name: b_name.to_string(),
                 type_id: bind_type,
                 is_mut: b_mut,
                 span: Span::default(),
@@ -3471,7 +3026,7 @@ impl Monomorphizer {
                 };
                 iter_stmts.push(TirStmt::new(
                     TirStmtKind::Let {
-                        name: b_name.clone(),
+                        name: b_name.to_string(),
                         local_index: iter_binding,
                         is_mut: b_mut,
                         type_id: bind_type,
@@ -3482,202 +3037,24 @@ impl Monomorphizer {
                 ));
             }
 
-            // Clone the body and substitute types with per-element substitution.
-            // Override the TypePack → elem_type (instead of TypePack → tuple type)
             let mut elem_body = body.clone();
-            if let Some(pack_idx) = pack_index {
-                // The pack's own tuple, for types in the body that spell the
-                // whole pack (`[..T]`) rather than the element the loop binds.
-                let pack_tuple = self.pack_source_tuple(pack_idx, substitution);
-
-                if destruct_count > 0 {
-                    // Destructured zip patterns only arise from `for [a, b] of
-                    // x.zip(y)`, whose iterable is a tuple *value*, never a
-                    // reference — so `by_ref` and this branch are mutually
-                    // exclusive. The branch rebuilds the destructure with
-                    // non-reference field types, which would be wrong for a
-                    // `&T_k` binding; assert the combination never reaches here.
-                    // `.enumerate()` is exempt: its pair fields are read off
-                    // `bind_type`, which already carries the `&`.
-                    assert!(
-                        !by_ref || is_enumerate,
-                        "by-reference variadic for-of with a destructured zip binding is unsupported"
-                    );
-                    // For destructured zip patterns, substitute_type's Tuple splicing
-                    // corrupts the pair type Tuple([TypePack, TypePack]) → Tuple([T0,T1,...,T0,T1,...]).
-                    // Instead, generate fresh destructured Let stmts with correct field types
-                    // from elem_type, and only substitute the remaining user body stmts.
-                    //
-                    // `.enumerate()`'s fields come from the synthesized pair.
-                    let pair_fields = if is_enumerate {
-                        type_table
-                            .as_tuple(bind_type)
-                            .unwrap_or_else(|| vec![TypeTable::I32, elem_type])
-                    } else {
-                        type_table.elem_types_or_self(elem_type)
+            self.substitute_types_in_block(
+                &mut elem_body,
+                elem_substitution,
+                type_table,
+                local_count,
+                locals,
+            );
+            // Each part binding is the one reader of its field.
+            for stmt in &mut elem_body.stmts[..destructured] {
+                let (field, value, storage) = Self::part_binding(stmt);
+                if inline_enumerate_pair {
+                    *value = match field {
+                        0 => index_literal.clone(),
+                        _ => elem_bind_value.clone(),
                     };
-
-                    // The body_pack_type is the individual field type (e.g., [i32, i32] → i32).
-                    // For non-tuple field types this is just the field type itself.
-                    //
-                    // Under `.enumerate()` the binding is the mapped element,
-                    // but the body's own pack positions still mean the source
-                    // element — `[..Option<F>]` binds `Option<F_k>` and spells
-                    // `F` as `F_k`.
-                    let body_pack_type = if is_enumerate {
-                        mapped_source_elems
-                            .as_ref()
-                            .and_then(|es| es.get(i).copied())
-                            .unwrap_or(elem_type)
-                    } else {
-                        pair_fields[0]
-                    };
-
-                    // Replace the destructured stmts with fresh ones that have correct types.
-                    let mut fresh_destruct_stmts = Vec::with_capacity(destruct_count);
-                    let mut pinned: Vec<(u32, TypeId)> = Vec::new();
-                    for (j, orig_stmt) in elem_body.stmts[..destruct_count].iter().enumerate() {
-                        if let TirStmtKind::Let {
-                            name,
-                            local_index,
-                            is_mut,
-                            value: Some(orig_value),
-                            ..
-                        } = &orig_stmt.kind
-                        {
-                            // The field a sub-binding reads is its pattern
-                            // position, which the template recorded; a wildcard
-                            // makes it differ from its position in the list.
-                            let field_index = match &orig_value.kind {
-                                TirExprKind::FieldAccess { field_index, .. } => *field_index,
-                                _ => j as u32,
-                            };
-                            let field_type = pair_fields
-                                .get(field_index as usize)
-                                .copied()
-                                .unwrap_or(body_pack_type);
-                            // The `locals` entry is left to
-                            // `reconcile_unrolled_body_locals`: writing it here
-                            // would let the last iteration's type clobber the
-                            // slot the first one still holds.
-                            let field_value = if inline_enumerate_pair {
-                                if field_index == 0 {
-                                    index_literal.clone()
-                                } else {
-                                    elem_bind_value.clone()
-                                }
-                            } else {
-                                let binding_ref = TirExpr::new(
-                                    TirExprKind::Local {
-                                        index: binding_local_idx,
-                                        name: b_name.clone(),
-                                    },
-                                    bind_type,
-                                    span,
-                                );
-                                let name = field_index.to_string();
-                                field_access(
-                                    binding_ref,
-                                    field_index,
-                                    name,
-                                    field_type,
-                                    span,
-                                    type_table,
-                                )
-                            };
-                            pinned.push((*local_index, field_type));
-                            fresh_destruct_stmts.push(TirStmt::new(
-                                TirStmtKind::Let {
-                                    name: name.clone(),
-                                    local_index: *local_index,
-                                    is_mut: *is_mut,
-                                    type_id: field_type,
-                                    value: Some(field_value),
-                                    storage: LetStorage::Taken,
-                                },
-                                span,
-                            ));
-                        }
-                    }
-
-                    // Extract only the user body stmts (after destructuring)
-                    let user_stmts: Vec<TirStmt> =
-                        elem_body.stmts.drain(destruct_count..).collect();
-                    let mut user_body = TirBlock::new(user_stmts, span);
-
-                    // Decide this element's bindings before the body is
-                    // substituted: a nested unroll over the same pack
-                    // substitutes it again with *its* element, and a use of
-                    // this binding would follow it.
-                    for (local, ty) in &pinned {
-                        self.pin_binding_types(&mut user_body, *local, *ty, type_table);
-                    }
-
-                    // Substitute user body with field type (not pair type)
-                    let mut elem_substitution = substitution.clone();
-                    elem_substitution.insert(pack_idx, body_pack_type);
-                    elem_substitution.insert(pack_idx.walk_slot(walk), body_pack_type);
-                    let displaced = pack_tuple.map(|t| self.bind_pack_splice(pack_idx, t));
-                    self.substitute_types_in_block(
-                        &mut user_body,
-                        &elem_substitution,
-                        type_table,
-                        local_count,
-                        locals,
-                    );
-                    if let Some(previous) = displaced {
-                        self.restore_pack_splice(pack_idx, previous);
-                    }
-
-                    // Reassemble: fresh destructured stmts + substituted user body
-                    elem_body.stmts = fresh_destruct_stmts;
-                    elem_body.stmts.extend(user_body.stmts);
-                } else {
-                    let mut elem_substitution = substitution.clone();
-                    let override_ty = mapped_source_elems
-                        .as_ref()
-                        .and_then(|es| es.get(i).copied())
-                        .unwrap_or(elem_type);
-                    elem_substitution.insert(pack_idx, override_ty);
-                    elem_substitution.insert(pack_idx.walk_slot(walk), override_ty);
-                    self.pin_binding_types(
-                        &mut elem_body,
-                        binding_local_idx,
-                        bind_type,
-                        type_table,
-                    );
-                    let displaced = pack_tuple.map(|t| self.bind_pack_splice(pack_idx, t));
-                    self.substitute_types_in_block(
-                        &mut elem_body,
-                        &elem_substitution,
-                        type_table,
-                        local_count,
-                        locals,
-                    );
-                    if let Some(previous) = displaced {
-                        self.restore_pack_splice(pack_idx, previous);
-                    }
                 }
-            } else {
-                // Fallback: no TypePack index in the substitution. A
-                // `VariadicForOf` is only built for a tuple that contains a
-                // TypePack, so `pack_index` is `Some` whenever this node
-                // exists; this arm is defensive. It rewrites the binding to
-                // the bare `elem_type`, so a `&T_k` (by_ref) binding could not
-                // be reconstructed here — assert the combination is unreachable.
-                assert!(
-                    !by_ref,
-                    "by-reference variadic for-of reached the no-TypePack fallback"
-                );
-                // Substitute with original and rewrite manually
-                self.substitute_types_in_block(
-                    &mut elem_body,
-                    substitution,
-                    type_table,
-                    local_count,
-                    locals,
-                );
-                self.pin_binding_types(&mut elem_body, binding_local_idx, elem_type, type_table);
+                *storage = LetStorage::Taken;
             }
             // Fold `t[i]` against this element's position before the body's
             // method calls are typed: the fold turns a tuple `Index` — which
@@ -3707,28 +3084,78 @@ impl Monomorphizer {
             self.reconcile_unrolled_body_locals(&mut elem_body, local_count, locals);
 
             iter_stmts.extend(elem_body.stmts);
-
-            let label = minted_name(&minted_what("tuple_iter", uid), i);
-            outer_stmts.push(TirStmt::new(
-                TirStmtKind::LabeledBlock {
-                    label,
-                    block: TirBlock::new(iter_stmts, span),
-                },
-                span,
-            ));
+            steps.push(TirBlock::new(iter_stmts, span));
         }
+        Unrolled { temp, steps }
+    }
 
-        let outer_label = minted_name("tuple_for_of", uid);
-        TirStmt {
-            source: stmt.source,
-            ..TirStmt::new(
-                TirStmtKind::LabeledBlock {
-                    label: outer_label,
-                    block: TirBlock::new(outer_stmts, span),
-                },
-                span,
-            )
+    /// What each step of the walk numbered `walk` over `iterable` substitutes:
+    /// `substitution`, with the walk's element filled.
+    fn step_substitutions(
+        &self,
+        iterable: TypeId,
+        walk: u32,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeArgMap> {
+        let walked = type_table
+            .pack_walk(iterable, walk)
+            .expect("a variadic walk is over a tuple holding a pack")
+            .expect("the elaborator reported a position the element does not fit");
+        let slot = type_table.declared_param(walked.pack).walk_slot(walk);
+        let mut steps = Vec::new();
+        for part in walked.parts {
+            let runs = if type_table.is_type_pack(part.held) {
+                let held_slot = type_table.declared_param(part.held).walk_slot(walk);
+                self.pack_run(part.held, substitution, type_table)
+                    .into_iter()
+                    .map(|element| {
+                        let mut at = substitution.clone();
+                        at.insert(held_slot, element);
+                        at
+                    })
+                    .collect()
+            } else {
+                vec![substitution.clone()]
+            };
+            for at in runs {
+                let mut filled = substitution.clone();
+                if let Some(step) = part.step {
+                    filled.insert(slot, self.substitute_type(step, &at, type_table));
+                }
+                steps.push(filled);
+            }
         }
+        steps
+    }
+
+    /// The elements of the list the pack `pack` is, or maps.
+    fn pack_run(
+        &self,
+        pack: TypeId,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeId> {
+        let plain = type_table.plain_pack(pack);
+        let whole = self.substitute_type(plain, substitution, type_table);
+        type_table.elem_types_or_self(whole)
+    }
+
+    /// The field a leading `let` of an unroll body reads of the element it
+    /// destructures, the read, and the binding's storage.
+    fn part_binding(stmt: &mut TirStmt) -> (u32, &mut TirExpr, &mut LetStorage) {
+        let TirStmtKind::Let {
+            value: Some(value),
+            storage,
+            ..
+        } = &mut stmt.kind
+        else {
+            unreachable!("a destructured element's parts are each a `let`")
+        };
+        let TirExprKind::FieldAccess { field_index, .. } = value.kind else {
+            unreachable!("a part of a destructured element is read as a field")
+        };
+        (field_index, value, storage)
     }
 
     /// Reconcile one unrolled iteration's locals against those already emitted,
@@ -3769,15 +3196,6 @@ impl Monomorphizer {
         }
     }
 
-    /// Whether a destructure template binds a field other than the
-    /// `.enumerate()` index — i.e. whether the unroll reads the element at all.
-    fn binds_element_field(destructure: &[TirStmt]) -> bool {
-        destructure.iter().any(|s| {
-            matches!(&s.kind, TirStmtKind::Let { value: Some(value), .. }
-                if matches!(&value.kind, TirExprKind::FieldAccess { field_index, .. } if *field_index != 0))
-        })
-    }
-
     /// Whether evaluating `expr` is observable. Only a place rooted at a local
     /// qualifies, so dropping an unread iterable changes nothing.
     fn is_pure_place(expr: &TirExpr) -> bool {
@@ -3785,25 +3203,6 @@ impl Monomorphizer {
             base_through(expr, |step| step == Step::Field || step.is_reference()).kind,
             TirExprKind::Local { .. }
         )
-    }
-
-    /// How many leading `let`s of an unroll body read a field of `binding` —
-    /// the destructured sub-bindings a `for let [a, b] of …` pattern lowered to.
-    fn destructure_prefix_len(body: &TirBlock, binding: u32) -> usize {
-        body.stmts
-            .iter()
-            .take_while(|s| {
-                if let TirStmtKind::Let {
-                    value: Some(value), ..
-                } = &s.kind
-                    && let TirExprKind::FieldAccess { expr: inner, .. } = &value.kind
-                    && let TirExprKind::Local { index, .. } = &inner.kind
-                {
-                    return *index == binding;
-                }
-                false
-            })
-            .count()
     }
 
     /// Unroll `[for let v of tuple { expr }]` into the tuple literal it denotes,
@@ -3832,267 +3231,58 @@ impl Monomorphizer {
             unique_id,
             is_enumerate,
             walk,
-        } = &mut expr.kind
+        } = &expr.kind
         else {
-            unreachable!()
+            unreachable!("the caller hands over a tuple comprehension")
         };
-        let is_enumerate = *is_enumerate;
-        let walk = *walk;
         let uid = *unique_id;
-        let binding_local_idx = *binding_local;
-        let b_name = binding_name.clone();
-        let template_destructure = destructure.clone();
-        let template_body = body.clone();
-        let inline_enumerate_pair = is_enumerate && !template_destructure.is_empty();
-        let temp_read = !inline_enumerate_pair || Self::binds_element_field(&template_destructure);
-
-        let (pack_index, pack_mapped) = type_table
-            .as_tuple_through_ref(iterable.type_id)
-            .and_then(|(elems, _)| {
-                elems.iter().find_map(|&e| match type_table.get(e) {
-                    ResolvedType::TypePack {
-                        id, mapped_elem, ..
-                    } => Some((Some(*id), mapped_elem.is_some())),
-                    _ => None,
-                })
-            })
-            .unwrap_or((None, false));
-
-        let mut source = iterable.as_ref().clone();
-        self.substitute_types_in_expr(&mut source, substitution, type_table, local_count, locals);
-        let source_type = source.type_id;
-        let (elements, _) = type_table
-            .as_tuple_through_ref(source_type)
-            .unwrap_or_else(|| {
-                panic!(
-                    "tuple comprehension: expected a concrete tuple after substitution, got {:?}",
-                    type_table.get(source_type)
-                )
-            });
-
-        // A mapped pack binds the mapped element, but the body's own pack
-        // positions substitute from the source element `P_k`.
-        let mapped_source_elems: Option<Vec<TypeId>> = if pack_mapped {
-            pack_index
-                .and_then(|idx| self.pack_source_tuple(idx, substitution))
-                .and_then(|t| type_table.as_tuple(t))
-        } else {
-            None
-        };
-        let pack_tuple = pack_index.and_then(|idx| self.pack_source_tuple(idx, substitution));
-
-        // Private to this unroll, one reader per field — so each element binding
-        // moves its field out (`LetStorage::Taken`) rather than deep-copying it.
-        let temp_name = minted_name("comp", uid);
-        let temp_local = *local_count;
-        *local_count += 1;
-        locals.push(TirLocal {
-            name: temp_name.clone(),
-            type_id: source_type,
-            is_mut: false,
-            span: Span::default(),
-        });
-
-        let mut result_elements = Vec::with_capacity(elements.len());
-        for (i, &elem_type) in elements.iter().enumerate() {
-            let element_label = minted_name(&minted_what("comp", uid), i);
-            let mut stmts = Vec::new();
-
-            let source = TirExpr::new(
-                TirExprKind::Local {
-                    index: temp_local,
-                    name: temp_name.clone(),
-                },
-                source_type,
-                span,
-            );
-            let field = field_access(source, i as u32, i.to_string(), elem_type, span, type_table);
-            let index_literal = TirExpr::new(
-                TirExprKind::IntLiteral {
-                    value: i as u64,
-                    repr: i.to_string(),
-                },
-                TypeTable::I32,
-                span,
-            );
-            let bind_type = if is_enumerate {
-                type_table.make_tuple(vec![TypeTable::I32, elem_type])
-            } else {
-                elem_type
-            };
-
-            let iter_binding = *local_count;
-            *local_count += 1;
-            locals.push(TirLocal {
-                name: b_name.clone(),
-                type_id: bind_type,
+        let mut stmts = destructure.clone();
+        stmts.push(TirStmt::new(TirStmtKind::Expr(body.as_ref().clone()), span));
+        let unrolled = self.unroll_walk(
+            UnrolledWalk {
+                iterable: iterable.as_ref().clone(),
+                temp_name: minted_name("comp", uid),
+                binding_name,
+                binding_local: *binding_local,
                 is_mut: false,
-                span: Span::default(),
-            });
-            if !inline_enumerate_pair {
-                let bind_value = if is_enumerate {
-                    TirExpr::new(
-                        TirExprKind::TupleLiteral {
-                            elements: vec![index_literal.clone(), field.clone()],
-                        },
-                        bind_type,
-                        span,
-                    )
-                } else {
-                    field.clone()
+                body: TirBlock::new(stmts, span),
+                destructured: destructure.len(),
+                by_ref: false,
+                is_enumerate: *is_enumerate,
+                walk: *walk,
+                moves: false,
+                span,
+            },
+            substitution,
+            type_table,
+            local_count,
+            locals,
+        );
+        let result_elements: Vec<TirExpr> = (unrolled.steps.into_iter().enumerate())
+            .map(|(i, mut block)| {
+                let label = minted_name(&minted_what("comp", uid), i);
+                let Some(TirStmtKind::Expr(value)) = block.stmts.pop().map(|stmt| stmt.kind) else {
+                    unreachable!("a comprehension's step ends in its value")
                 };
-                stmts.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: b_name.clone(),
-                        local_index: iter_binding,
-                        is_mut: false,
-                        type_id: bind_type,
-                        value: Some(bind_value),
-                        storage: LetStorage::Taken,
-                    },
-                    span,
-                ));
-            }
-
-            // The destructure reads off the concrete binding, so it is rebuilt
-            // rather than substituted: splicing the pack through the pair type
-            // would widen `[i32, ..T]` into the whole tuple.
-            let pair_fields = type_table.elem_types_or_self(bind_type);
-            // `index_local` is the sub-binding that reads field 0 — the
-            // `.enumerate()` index — which a wildcard (`[_, v]`) leaves absent.
-            let mut index_local: Option<u32> = None;
-            let mut sub_locals: Vec<(u32, u32)> = Vec::new();
-            let mut pinned: Vec<(u32, TypeId)> = Vec::new();
-            for (j, template) in template_destructure.iter().enumerate() {
-                let TirStmtKind::Let {
-                    name,
-                    local_index,
-                    value: Some(value),
-                    ..
-                } = &template.kind
-                else {
-                    continue;
-                };
-                // The field a sub-binding reads is its pattern position, which
-                // the template recorded; a wildcard makes it differ from this
-                // statement's position in the destructure list.
-                let field_index = match &value.kind {
-                    TirExprKind::FieldAccess { field_index, .. } => *field_index,
-                    _ => j as u32,
-                };
-                let field_type = pair_fields
-                    .get(field_index as usize)
-                    .copied()
-                    .unwrap_or(elem_type);
-                let sub_local = *local_count;
-                *local_count += 1;
-                locals.push(TirLocal {
-                    name: name.clone(),
-                    type_id: field_type,
-                    is_mut: false,
-                    span: Span::default(),
-                });
-                sub_locals.push((*local_index, sub_local));
-                pinned.push((*local_index, field_type));
-                if field_index == 0 {
-                    index_local = Some(sub_local);
-                }
-                stmts.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: name.clone(),
-                        local_index: sub_local,
-                        is_mut: false,
-                        type_id: field_type,
-                        value: Some(if inline_enumerate_pair {
-                            if field_index == 0 {
-                                index_literal.clone()
-                            } else {
-                                field.clone()
-                            }
-                        } else {
-                            let binding = TirExpr::new(
-                                TirExprKind::Local {
-                                    index: iter_binding,
-                                    name: b_name.clone(),
-                                },
-                                bind_type,
-                                span,
-                            );
-                            let name = field_index.to_string();
-                            field_access(binding, field_index, name, field_type, span, type_table)
-                        }),
-                        storage: LetStorage::Taken,
-                    },
-                    span,
-                ));
-            }
-
-            let mut elem_body = TirBlock::new(
-                vec![TirStmt::new(
+                let result_type = value.type_id;
+                block.stmts.push(TirStmt::new(
                     TirStmtKind::Break {
-                        label: Some(element_label.clone()),
-                        value: Some(template_body.as_ref().clone()),
+                        label: Some(label.clone()),
+                        value: Some(value),
                     },
                     span,
-                )],
-                span,
-            );
-            if let Some(pack_idx) = pack_index {
-                let mut elem_substitution = substitution.clone();
-                let source_elem = mapped_source_elems
-                    .as_ref()
-                    .and_then(|es| es.get(i).copied())
-                    .unwrap_or(elem_type);
-                elem_substitution.insert(pack_idx, source_elem);
-                elem_substitution.insert(pack_idx.walk_slot(walk), source_elem);
-                // Decide this element's bindings before substituting, so a
-                // nested unroll over the same pack cannot re-map a use of them.
-                self.pin_binding_types(&mut elem_body, binding_local_idx, bind_type, type_table);
-                for (local, ty) in &pinned {
-                    self.pin_binding_types(&mut elem_body, *local, *ty, type_table);
-                }
-                let displaced = pack_tuple.map(|t| self.bind_pack_splice(pack_idx, t));
-                self.substitute_types_in_block(
-                    &mut elem_body,
-                    &elem_substitution,
-                    type_table,
-                    local_count,
-                    locals,
-                );
-                if let Some(previous) = displaced {
-                    self.restore_pack_splice(pack_idx, previous);
-                }
-            }
-
-            for s in &mut elem_body.stmts {
-                Self::rewrite_local_index_in_stmt(s, binding_local_idx, iter_binding);
-                for &(template_local, sub_local) in &sub_locals {
-                    Self::rewrite_local_index_in_stmt(s, template_local, sub_local);
-                }
-            }
-            if is_enumerate && let Some(index_local) = index_local {
-                EnumerateSubscriptRewriter {
-                    index_local,
-                    element: i as u32,
-                    type_table,
-                }
-                .visit_block(&mut elem_body);
-            }
-            self.infer_method_call_type_args(&mut elem_body, type_table, iter_binding);
-            self.reconcile_unrolled_body_locals(&mut elem_body, local_count, locals);
-
-            let element_result_type = Self::break_value_type(&elem_body).unwrap_or(elem_type);
-            stmts.extend(elem_body.stmts);
-            result_elements.push(TirExpr::new(
-                TirExprKind::LabeledBlock {
-                    label: element_label,
-                    block: TirBlock::new(stmts, span),
-                    result_type: element_result_type,
-                },
-                element_result_type,
-                span,
-            ));
-        }
+                ));
+                TirExpr::new(
+                    TirExprKind::LabeledBlock {
+                        label,
+                        block,
+                        result_type,
+                    },
+                    result_type,
+                    span,
+                )
+            })
+            .collect();
 
         let outer_label = minted_name(&minted_what("comp", uid), "result");
         let tuple = TirExpr::new(
@@ -4102,20 +3292,7 @@ impl Monomorphizer {
             result_type,
             span,
         );
-        let mut block_stmts = Vec::with_capacity(2);
-        if temp_read || !Self::is_pure_place(&source) {
-            block_stmts.push(TirStmt::new(
-                TirStmtKind::Let {
-                    name: temp_name,
-                    local_index: temp_local,
-                    is_mut: false,
-                    type_id: source_type,
-                    value: Some(source),
-                    storage: LetStorage::Planned,
-                },
-                span,
-            ));
-        }
+        let mut block_stmts: Vec<TirStmt> = unrolled.temp.into_iter().collect();
         block_stmts.push(TirStmt::new(
             TirStmtKind::Break {
                 label: Some(outer_label.clone()),
@@ -4132,28 +3309,6 @@ impl Monomorphizer {
             result_type,
             span,
         ));
-    }
-
-    /// The whole tuple a pack stands for. An enclosing unroll pins
-    /// `substitution[pack]` to the single element it walks, so a nested unroll
-    /// over the same pack reads the splice binding — which holds the tuple for
-    /// exactly that span — the same way a `[..T]` splice position does.
-    fn pack_source_tuple(&self, pack: TypeParamId, substitution: &TypeArgMap) -> Option<TypeId> {
-        self.pack_splice_bindings
-            .borrow()
-            .get(&pack)
-            .copied()
-            .or_else(|| substitution.get(&pack).copied())
-    }
-
-    /// The type of the value a single-`break` block yields.
-    fn break_value_type(block: &TirBlock) -> Option<TypeId> {
-        block.stmts.iter().find_map(|s| match &s.kind {
-            TirStmtKind::Break {
-                value: Some(value), ..
-            } => Some(value.type_id),
-            _ => None,
-        })
     }
 
     /// After variadic for-of expansion, method calls that had inferred type params
@@ -4176,27 +3331,6 @@ impl Monomorphizer {
         .visit_block(block);
     }
 
-    /// Pin the uses of one unrolled binding to its concrete element type.
-    ///
-    /// A nested unroll over the same pack substitutes this body again with
-    /// *its* element, and the substitution is type-directed — it cannot tell an
-    /// enclosing binding's use from its own. Deciding the enclosing one first
-    /// takes it out of reach.
-    fn pin_binding_types(
-        &self,
-        block: &mut TirBlock,
-        binding_local: u32,
-        elem_type: TypeId,
-        type_table: &mut TypeTable,
-    ) {
-        BindingTypePinner {
-            binding_local,
-            elem_type,
-            type_table,
-        }
-        .visit_block(block);
-    }
-
     fn rewrite_local_index_in_stmt(stmt: &mut TirStmt, old_idx: u32, new_idx: u32) {
         LocalIndexRewriter { old_idx, new_idx }.visit_stmt(stmt);
     }
@@ -4213,26 +3347,21 @@ fn try_lower_comparison(
     type_table: &mut TypeTable,
 ) -> Option<TirExprKind> {
     let operand_type = type_table.get(left.type_id);
-    let (impl_type_args, type_module_source): (Vec<FqTypeName>, Option<ModuleSource>) =
-        match operand_type {
-            ResolvedType::Struct { .. } => (
-                vec![],
-                type_table.nominal_head(left.type_id).map(|(_, m)| m),
-            ),
-            // Tuple Eq/Ord are provided by variadic impls in core:prelude/tuple.wado
-            // and already lowered to method calls by the elaborator.
-            ResolvedType::Tuple(_) => return None,
-            ResolvedType::Variant { def, type_args } => {
-                // Must match the struct-name form
-                // `method_instantiation_name_inner` writes into `MethodInfo`.
-                let args: Vec<FqTypeName> = type_args
-                    .iter()
-                    .map(|&t| type_table.fq_type_name(t))
-                    .collect();
-                (args, Some(type_table.def_module(*def).clone()))
-            }
-            _ => return None,
-        };
+    let impl_type_args: Vec<FqTypeName> = match operand_type {
+        ResolvedType::Struct { .. } => vec![],
+        // Tuple Eq/Ord are provided by variadic impls in core:prelude/tuple.wado
+        // and already lowered to method calls by the elaborator.
+        ResolvedType::Tuple(_) => return None,
+        // The form `method_at_instance` names the instance in.
+        ResolvedType::Variant { type_args, .. } => type_args
+            .iter()
+            .map(|&t| type_table.fq_type_name(t))
+            .collect(),
+        _ => return None,
+    };
+    let operand_module = type_table
+        .impl_home(left.type_id)
+        .expect("a struct or a variant is declared in a module");
     let base_struct_name = type_table.fq_base_type_name(left.type_id);
     let eq_trait = type_table.compiler_trait_fq(CompilerItem::Eq);
     let ord_trait = type_table.compiler_trait_fq(CompilerItem::Ord);
@@ -4249,38 +3378,21 @@ fn try_lower_comparison(
         )
     };
 
-    let resolve_module = |info: &LocalMethodName, type_mod: Option<ModuleSource>| -> ModuleSource {
-        // A generic impl's instance lives in the receiver's module, which
-        // `try_lower_comparison` has already required the operand to have.
-        trait_env
-            .concrete_impl_module_of(info, type_mod.as_ref())
-            .cloned()
-            .or(type_mod)
-            .unwrap_or_else(|| {
-                panic!(
-                    "comparison-lowering `resolve_module`: operand type \
-                     for `{}` has no defining module — `try_lower_comparison` \
-                     should have returned None before reaching this point",
-                    info.to_mangled_name()
-                )
-            })
-    };
-
     // `left.method(&right)` for the trait method `name` of `trait_fq`.
     let operator_call = |trait_fq, name: &str, tt: &mut TypeTable| -> TirExprKind {
         let receiver = make_ref(left, tt);
         let arg_ref = make_ref(right, tt);
         let method_info = LocalMethodName::new(base_struct_name, Some(trait_fq), name.to_string())
             .with_struct_type_args(&impl_type_args);
-        let method_module = resolve_module(&method_info, type_module_source);
         let template =
-            trait_call_template(trait_env, &method_info, left.type_id, &method_module, tt);
+            trait_call_template(trait_env, &method_info, left.type_id, &operand_module, tt)
+                .expect("an operand past monomorphization awaits no substitution");
         TirExprKind::method_call(
             receiver,
             FunctionRef {
-                module_source: method_module,
+                module_source: template.home(tt.defs()),
                 name: method_info.to_mangled_name(),
-                template,
+                template: Some(template),
                 monomorph_info: None,
                 method_info: Some(method_info),
             },
@@ -4448,15 +3560,17 @@ pub(super) fn instance_substitution(
     // `InstantiationKey` leaves `method_info` out of its equality and hash,
     // so two keys differing only there share one entry.
     let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
-    let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
+    // A block whose trait reference sets a slot is keyed by every slot.
+    let keyed_by_slot =
+        (generic.impl_origin).is_some_and(|block| type_table.impl_trait_sets_params(block));
+    let one_arg_per_param = keyed_by_slot || receiver.is_some_and(Receiver::is_declared_type);
     // A target writing its positions is keyed by them, read structurally: a
     // slot nested in one (`T` in `Pair<List<T>, i32>` or `[u8, List<T>]`) is
-    // no key position. A block whose trait reference sets a slot is keyed by
-    // every slot.
+    // no key position.
     if !generic.impl_type_params.is_empty()
         && let Some(block) = generic.impl_origin
         && (one_arg_per_param || !type_table.impl_target_args(block).is_empty())
-        && !type_table.impl_trait_sets_params(block)
+        && !keyed_by_slot
     {
         substitution = type_table
             .solver()

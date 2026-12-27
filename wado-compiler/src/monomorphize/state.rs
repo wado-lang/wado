@@ -11,12 +11,12 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::monomorphize::{Pool, Templates};
 use crate::name::{
-    FqTraitName, FqTypeName, LocalMethodName, MethodName, mangle_effect_args, mangle_generic_name,
+    FqTraitName, FqTypeName, LocalMethodName, mangle_effect_args, mangle_generic_name,
 };
 use crate::synthesis::template::written_impl_at;
 use crate::tir::{
-    EffectRows, FunctionRef, InstantiationKey, ResolvedType, TemplateId, TirFunction, TirTypeParam,
-    TypeArgMap, TypeId, TypeParamId,
+    EffectRows, FunctionRef, InstantiationKey, ResolvedType, TemplateId, TirFunction, TypeId,
+    TypeParamId,
 };
 use crate::token::Span;
 use crate::type_table::{AnonStructId, TypeTable};
@@ -82,53 +82,6 @@ pub(super) struct FuncInstState {
     pub concrete_names: IndexMap<ModuleSource, IndexSet<String>>,
 }
 
-impl FuncInstState {
-    /// The module owning the impl behind `info`, restricted to fully concrete
-    /// impls. Mono needs this rather than the broader
-    /// [`TraitEnv::impl_module_for`] because a generic impl's post-substitution
-    /// function is materialised in the *receiver's* module. Keyed by the
-    /// post-substitution `struct_name`, which a concrete impl keys on too.
-    pub fn impl_module(
-        &self,
-        info: &LocalMethodName,
-        type_module: Option<&ModuleSource>,
-    ) -> Option<ModuleSource> {
-        self.trait_env
-            .concrete_impl_module_of(info, type_module)
-            .cloned()
-    }
-
-    /// Whether a concrete (non-generic) impl block defines `info`.
-    pub fn has_impl(&self, info: &LocalMethodName) -> bool {
-        self.impl_module(info, None).is_some()
-    }
-
-    /// Module of a non-blanket impl, generic ones included, defining `info` on
-    /// `instance`; `None` where the head writes impls of the trait but the order
-    /// selects none of them for `instance` itself.
-    pub fn generic_or_concrete_impl_module(
-        &self,
-        info: &LocalMethodName,
-        type_module: Option<&ModuleSource>,
-        instance: TypeId,
-        type_table: &TypeTable,
-    ) -> Option<ModuleSource> {
-        if let Some(trait_name) = &info.trait_name {
-            let instance = type_table.peel_spelled_refs(instance);
-            if self.trait_env.has_any_methodful_impl_by_receiver(
-                &type_table.impl_receiver_key(instance),
-                trait_name.called_decl(),
-            ) && !written_impl_at(&self.trait_env, trait_name, instance, type_table)
-            {
-                return None;
-            }
-        }
-        self.trait_env
-            .any_impl_module_of(info, type_module)
-            .cloned()
-    }
-}
-
 /// Collects generic instantiations and generates concrete types. A callee's
 /// module is never the current one: each `FunctionRef::module_source` names
 /// its own (issue #1110).
@@ -145,9 +98,6 @@ pub(super) struct Monomorphizer {
     /// The row each effect parameter of the impl being instantiated stands for
     /// at this instance.
     pub current_effect_rows: EffectRows,
-    /// Each pack's whole tuple while one unrolled element is substituted, for
-    /// a `[..T]` spelling that still means the whole.
-    pub pack_splice_bindings: RefCell<TypeArgMap>,
     /// Template local slots an unrolled copy already holds; shared, since a
     /// nested unroll competes for the same slots. Cleared per instantiation.
     pub unrolled_local_claims: RefCell<IndexSet<u32>>,
@@ -235,7 +185,6 @@ impl Monomorphizer {
             current_impl_type_params: Vec::new(),
             current_impl_receiver: None,
             current_effect_rows: IndexMap::default(),
-            pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
             expanding: Vec::new(),
             outgrown: None,
@@ -248,25 +197,6 @@ impl Monomorphizer {
     /// taken slot means a previous copy holds it and this one must reallocate.
     pub fn claim_unrolled_local(&self, local: u32) -> bool {
         self.unrolled_local_claims.borrow_mut().insert(local)
-    }
-
-    /// Bind `pack`'s splice positions to `tuple` for the duration of one
-    /// unrolled element body, returning the binding it displaced so a nested
-    /// variadic for-of restores it (see [`Self::pack_splice_bindings`]).
-    pub fn bind_pack_splice(&self, pack: TypeParamId, tuple: TypeId) -> Option<TypeId> {
-        self.pack_splice_bindings.borrow_mut().insert(pack, tuple)
-    }
-
-    pub fn restore_pack_splice(&self, pack: TypeParamId, previous: Option<TypeId>) {
-        let mut bindings = self.pack_splice_bindings.borrow_mut();
-        match previous {
-            Some(tuple) => {
-                bindings.insert(pack, tuple);
-            }
-            None => {
-                bindings.shift_remove(&pack);
-            }
-        }
     }
 
     /// Queue a struct instantiation if not already queued. Returns true if newly queued.
@@ -288,35 +218,12 @@ impl Monomorphizer {
     /// occupies this instantiation's name, so queueing the template would both
     /// shadow that impl and collide with it in the module namespace.
     ///
-    /// Only a template carrying impl-level arguments has such a rival. A
-    /// concrete impl's own generic method carries none, so it still reaches its
-    /// instantiations even though its base name is what sits in
-    /// `concrete_names` — and that base is what a method-generic template is
-    /// compared against, the two differing only by the trailing method args.
-    fn concrete_impl_owns_name(
-        &self,
-        key: &InstantiationKey,
-        mangled_name: &str,
-        type_table: &TypeTable,
-    ) -> bool {
-        if key.impl_type_args.is_empty() {
-            return false;
-        }
-        let Some(names) = self.functions.concrete_names.get(&key.module_source) else {
-            return false;
-        };
-        if names.contains(mangled_name) {
-            return true;
-        }
-        if key.method_type_args.is_empty() {
-            return false;
-        }
-        let base_key = InstantiationKey {
-            def: None,
-            method_type_args: Vec::new(),
-            ..key.clone()
-        };
-        names.contains(&self.method_instantiation_name(&base_key, type_table))
+    /// Only a template carrying impl-level arguments has such a rival.
+    fn concrete_impl_owns_name(&self, key: &InstantiationKey, mangled_name: &str) -> bool {
+        !key.impl_type_args.is_empty()
+            && (self.functions.concrete_names)
+                .get(&key.module_source)
+                .is_some_and(|names| names.contains(mangled_name))
     }
 
     /// Queue a function instantiation unless its body already is. A body is its
@@ -333,7 +240,7 @@ impl Monomorphizer {
             return false;
         }
         assert!(
-            !self.concrete_impl_owns_name(&key, &mangled_name, type_table),
+            !self.concrete_impl_owns_name(&key, &mangled_name),
             "`{mangled_name}` instantiates a generic block where a written impl answers"
         );
         // The module is part of an instance's identity: `&List<T>`'s and
@@ -426,88 +333,15 @@ impl Monomorphizer {
         key: &InstantiationKey,
         type_table: &TypeTable,
     ) -> String {
-        // For free functions, all type args are method-level.
-        // For fallback from method_instantiation_name_inner (no method_info),
-        // combine both for backwards-compatible naming.
-        let mut args: Vec<String> = key
-            .impl_type_args
-            .iter()
-            .map(|t| type_table.mangle_type_arg_for_generic(*t))
+        let args: Vec<String> = (key.impl_type_args.iter())
+            .chain(&key.method_type_args)
+            .map(|&t| type_table.mangle_type_arg_for_generic(t))
             .collect();
-        args.extend(
-            key.method_type_args
-                .iter()
-                .map(|t| type_table.mangle_type_arg_for_generic(*t)),
-        );
         mangle_effect_args(mangle_generic_name(&key.name, &args), &key.effect_args)
     }
 
-    /// Generate instantiated method name
-    /// Format: `StructWithImplArgs::methodWithMethodArgs`
-    /// e.g., `Container::transform` with `[i32, i64]` -> `"Container<i32>::transform<i64>"`
-    pub fn method_instantiation_name(
-        &self,
-        key: &InstantiationKey,
-        type_table: &TypeTable,
-    ) -> String {
-        self.method_instantiation_name_inner(key, type_table, &[])
-    }
-
-    pub fn method_instantiation_name_inner(
-        &self,
-        key: &InstantiationKey,
-        type_table: &TypeTable,
-        impl_type_params: &[TirTypeParam],
-    ) -> String {
-        // Use method_info metadata instead of parsing key.name
-        let Some(ref method_info) = key.method_info else {
-            // Fallback to regular function naming if no method_info
-            return self.function_instantiation_name(key, type_table);
-        };
-
-        // A blanket impl's receiver IS one of its type params (e.g. "I").
-        let is_blanket = method_info
-            .receiver()
-            .is_declared_binder_of(impl_type_params.iter().map(|p| p.name.as_str()));
-
-        let impl_arg_names: Vec<String> = key
-            .impl_type_args
-            .iter()
-            .map(|&t| type_table.mangle_type_arg_for_generic(t))
-            .collect();
-
-        let receiver = if is_blanket && !impl_arg_names.is_empty() {
-            // Replace struct name entirely: "I" → "StrCharIter"
-            impl_arg_names[0].clone()
-        } else if impl_arg_names.is_empty() {
-            method_info.struct_name()
-        } else {
-            // Normal: append type args: "List" → "List<i32>"
-            method_info.receiver().mangle(&impl_arg_names)
-        };
-        let mangled_struct =
-            MethodName::format_struct_with_trait(&receiver, method_info.trait_name.as_ref());
-
-        // Build method name: transform<i64> (using method type args)
-        let method_arg_names: Vec<String> = key
-            .method_type_args
-            .iter()
-            .map(|t| type_table.mangle_type_arg_for_generic(*t))
-            .collect();
-        let mangled_method =
-            MethodName::format_method_with_args(&method_info.method_name, &method_arg_names);
-
-        mangle_effect_args(
-            MethodName::join_struct_method(&mangled_struct, &mangled_method),
-            &key.effect_args,
-        )
-    }
-
     /// The newtype's own name when `type_id` peels to one that answers this call
-    /// with its *own* impl, else `None`. Unlike
-    /// [`Self::get_struct_name_from_type`], which peels newtypes transparently,
-    /// this preserves the identity where the newtype overrides the method, so the
-    /// collect path queues `ByteList^Trait::method` to match the rewrite.
+    /// with its *own* impl, else `None`.
     pub fn newtype_own_struct_name_with_impl(
         &self,
         type_id: TypeId,
@@ -542,55 +376,48 @@ impl Monomorphizer {
             &info.method_name,
             info.trait_name.as_ref(),
         );
-        // Against the *base* receiver: `newtype_own_name` answers a declaration
-        // (`MyArray`), while `struct_name` is an instantiation (`MyArray<i32>`).
-        // Comparing those two never matched for a generic newtype, so the guard
-        // never fired and the receiver was peeled to the base it inherits from.
+        // Against the *base* receiver: `own` is a declaration (`MyArray`), and
+        // `struct_name` an instantiation (`MyArray<i32>`).
         own.as_ref() == Some(&info.fq_base_struct_name())
     }
 
     /// A generic newtype answers under its own head for what its own impl
     /// declares, under its base for what it inherits.
-    pub fn struct_info_for_method(
+    pub fn receiver_args_for_method(
         &self,
         type_id: TypeId,
         type_table: &TypeTable,
         method_name: &str,
         trait_name: Option<&FqTraitName>,
-    ) -> Option<(String, Vec<TypeId>)> {
+    ) -> Option<Vec<TypeId>> {
         let own = self
             .newtype_own_struct_name_with_impl(type_id, type_table, method_name, trait_name)
             .is_some();
-        self.struct_info(type_id, type_table, own)
+        receiver_args(type_id, type_table, own)
     }
+}
 
-    /// Without `own_newtype` every newtype level is transparent.
-    fn struct_info(
-        &self,
-        type_id: TypeId,
-        type_table: &TypeTable,
-        own_newtype: bool,
-    ) -> Option<(String, Vec<TypeId>)> {
-        // Generic containers share their dispatch name with the call sites.
-        if let Some(info) = type_table.generic_dispatch_components(type_id) {
-            return Some(info);
+/// The type arguments an impl on `type_id`'s head is keyed by. Without
+/// `own_newtype` every newtype level is transparent.
+fn receiver_args(
+    type_id: TypeId,
+    type_table: &TypeTable,
+    own_newtype: bool,
+) -> Option<Vec<TypeId>> {
+    if let Some(args) = type_table.nominal_type_args(type_id) {
+        return Some(args);
+    }
+    match type_table.get(type_id) {
+        ResolvedType::Struct { type_args, .. } => Some(type_args.clone()),
+        ResolvedType::Newtype { type_args, .. } if own_newtype && !type_args.is_empty() => {
+            Some(type_args.clone())
         }
-        match type_table.get(type_id) {
-            ResolvedType::Struct { def, type_args } => {
-                Some((type_table.struct_head_mangled_name(*def), type_args.clone()))
-            }
-            ResolvedType::Newtype { def, type_args, .. }
-                if own_newtype && !type_args.is_empty() =>
-            {
-                Some((type_table.decl_mangled_name(*def), type_args.clone()))
-            }
-            ResolvedType::Newtype { base_type, .. } => {
-                self.struct_info(*base_type, type_table, own_newtype)
-            }
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
-                self.struct_info(*inner, type_table, own_newtype)
-            }
-            _ => None,
+        ResolvedType::Newtype { base_type, .. } => {
+            receiver_args(*base_type, type_table, own_newtype)
         }
+        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
+            receiver_args(*inner, type_table, own_newtype)
+        }
+        _ => None,
     }
 }

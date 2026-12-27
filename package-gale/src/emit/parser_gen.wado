@@ -34,6 +34,7 @@ use {
     EmitContext,
     GROUP_ENDS_HANDLE,
     SCAN_MEMO_HANDLE,
+    TOKENS_HANDLE,
     scan_fn_name,
 } from "./emit_context.wado";
 use { MetPredicate } from "../predicate_render.wado";
@@ -350,7 +351,10 @@ fn lr_cont_holds_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice = String>(
 
 /// A scan call's arguments up to what `add_scan_state_params` declares.
 fn scan_state_call_args<S: AsStrSlice>(pos: S, ctx: &EmitContext) -> List<String> {
-    let mut args: List<String> = ["tokens", pos.to_string()];
+    let mut args = [
+        ctx.scanned_tokens_arg(),
+        pos.to_string(),
+    ] as List<String>;
     args.extend(&ctx.scan_state_args());
     return args;
 }
@@ -375,9 +379,9 @@ fn ensure_alt_scan_fn(w: &mut CodeWriter, lowered_rule: &Rule, alt_index: i32, c
     if ctx.cursor.alt_scan_fn(alt_index) matches { Some(_) } {
         return;
     }
-    assert rule_alt_body(lowered_rule, alt_index).unwrap().scannable, "a scan helper covers its whole alternative";
-    let scan_body = rule_alt_scan_body(lowered_rule, alt_index).unwrap();
-    gen_alt_scan_fn(w, `scan_${rule_header(lowered_rule).name}__alt_${alt_index}`, scan_body, alt_index, ctx);
+    assert rule_alt_body(lowered_rule, alt_index).scannable, "a scan helper covers its whole alternative";
+    let name = `scan_${rule_header(lowered_rule).name}__alt_${alt_index}`;
+    gen_alt_scan_fn(w, name, &rule_alt_scan_body(lowered_rule, alt_index), alt_index, ctx);
 }
 
 /// The one emitter of a whole-alternative scan function, which both the scan
@@ -501,7 +505,7 @@ fn add_scan_params(f: &mut FnSpec, ctx: &EmitContext, walker: bool = false) {
 
 /// The token kinds, the position, and the parser state `scan_state_args` passes.
 fn add_scan_state_params(f: &mut FnSpec, ctx: &EmitContext) {
-    f.add_param({ name: "tokens", type: "&Array<TokenKind>" });
+    f.add_param({ name: TOKENS_HANDLE, type: "&Array<TokenKind>" });
     f.add_param({ name: "pos", type: "i32" });
     if ctx.settings.emit_scan_gate() {
         f.add_param({ name: SCAN_GATE_HANDLE, type: `&mut ${SCAN_GATE_TYPE}` });
@@ -554,7 +558,7 @@ fn lr_continuation_of(lowered_rule: &Rule) -> List<i32> {
 }
 
 fn gen_scan_function(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let header = &rule_header(lowered_rule);
+    let header = rule_header(lowered_rule);
     let name = scan_fn_name(&header.name);
     assert !(lowered_rule matches { LeftRecursive(_) } && header.scan_gate_scope matches { Some(_) }), "`runnable_gate_scope` drops a left-recursive rule's scope, which no wrapper could carry";
     if let Some(scope) = &header.scan_gate_scope {
@@ -614,7 +618,7 @@ fn scan_element_can_match_empty(se: &ScanElement, ctx: &EmitContext) -> bool {
         } else {
             true;
         },
-        Group(ge) => ge.lenient || ge.alts.iter_ref().any(&|alt| scan_body_can_match_empty(&alt.elements, ctx)),
+        Group(ge) => ge.lenient || ge.alts.into_iter().any(&|alt| scan_body_can_match_empty(&alt.elements, ctx)),
         OptionalLookahead(_) => true,
     };
 }
@@ -622,7 +626,7 @@ fn scan_element_can_match_empty(se: &ScanElement, ctx: &EmitContext) -> bool {
 /// A rule's scan function. A left-recursive rule's is the family
 /// `gen_scan_lr_functions` emits; every other shape gets one `scan_<rule>`.
 fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
-    let header = &rule_header(lowered_rule);
+    let header = rule_header(lowered_rule);
     if let LeftRecursive(l) = lowered_rule {
         // ATN-class LR rule: route the scan loop through
         // `atn_lr_loop_decision` (the rule's ATN loop-entry); every scan
@@ -678,7 +682,7 @@ fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rul
         &f,
         &mut |w| {
             if let Simple(s) = lowered_rule {
-                let scan_body = &s.scan_body;
+                let scan_body = s.scan_body;
                 // A rule that cannot derive the empty string must not report a
                 // zero-token match. Its body's mandatory group scans `lenient` by
                 // default, so a gate miss rewinds to the entry position and the rule
@@ -691,7 +695,7 @@ fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rul
                     w.line("let scan_start = pos;");
                 }
                 w.line("let mut pos = pos;");
-                gen_scan_body_walk(w, scan_body, ctx);
+                gen_scan_body_walk(w, &scan_body, ctx);
                 if non_nullable {
                     w.line("if pos == scan_start { return -1; }");
                 }
@@ -909,11 +913,11 @@ fn gen_scan_memo_wrapper<S: AsStrSlice, S1: AsStrSlice>(
             // Past the edge no predicate is answered, so which edge it was is no part of
             // the key.
             let edges = ctx.settings.scan_answers_predicates;
-            let edge_field = &ctx.settings.scan_edge_field;
-            let edge = `${SCAN_GATE_HANDLE}.${*edge_field}`;
+            let edge_field = ctx.settings.scan_edge_field;
+            let edge = `${SCAN_GATE_HANDLE}.${edge_field}`;
             if edges {
                 w.line(
-                    `let memo_gate = if ${edge} == pos { ${gate} } else { ${SCAN_GATE_TYPE} { ..${gate}, ${*edge_field}: -1 } };`,
+                    `let memo_gate = if ${edge} == pos { ${gate} } else { ${SCAN_GATE_TYPE} { ..${gate}, ${edge_field}: -1 } };`,
                 );
                 w.line(`let memo_at = ${SCAN_MEMO_HANDLE}.find(${key}, &memo_gate);`);
             } else {
@@ -978,7 +982,7 @@ fn gen_scan_lr_suffix_helpers<S: AsStrSlice>(
     // call to an undefined `scan_X_lr_N` (the static/ATN-class predicates for
     // `valid_lr_alts` differ; this stays correct for both).
     for let vi of valid_lr_alts {
-        let lr_alt = &lr_alts[*vi];
+        let lr_alt = lr_alts[*vi];
         let lr_idx = lr_alt.alt_index;
         let suffix_fn = `${fn_name}_lr_${lr_idx}`;
 
@@ -1013,8 +1017,8 @@ fn gen_lr_cont_fns<S: AsStrSlice>(
         // An atom's walk calls its groups' scans with `lr_cont`, which a
         // suffix's does not, so the rest takes it the way its walk does.
         let [body, in_atom] = match rests[i].body {
-            Atom(a) => [&atom_scan_alts[a], true],
-            Suffix(s) => [&lr_alts[s].scan_suffix, false],
+            Atom(a) => [atom_scan_alts[a], true],
+            Suffix(s) => [lr_alts[s].scan_suffix, false],
         };
         let was_in_atom = ctx.cursor.set_lr_cont_in_atom(in_atom);
         let mut f = scan_fn_spec(lr_cont_rest_fn(&fn_name, i), ctx);
@@ -1023,7 +1027,7 @@ fn gen_lr_cont_fns<S: AsStrSlice>(
         }
         // A gate ahead of the operand already ran in the parse that reached it.
         let from = rests[i].from;
-        let gates: List<ScanGate> = body.gates.iter_ref().filter(|g| g.before_index >= from).map(|g| *g).collect();
+        let gates: List<ScanGate> = body.gates.into_iter().filter(|g| g.before_index >= from).collect();
         emit_fn(w, ctx, &f, &mut |w| {
             w.line("let mut pos = pos;");
             gen_scan_op_elements(w, &body.elements, from, body.elements.len(), ctx, "return -1;", &gates);
@@ -1091,11 +1095,11 @@ fn gen_lr_suffix_dispatch_atn<S: AsStrSlice>(
     ctx: &mut EmitContext,
     decision: i32,
 ) {
-    let valid = &lr_dispatch.valid_lr_alts;
+    let valid = lr_dispatch.valid_lr_alts;
     w.begin("loop");
     w.line(`let _atn_alt = ${lr_decision_call(ctx, decision, PickSide::Scan)};`);
     for let mut i = 0; i < valid.len(); i += 1 {
-        let lr = &lr_alts[valid[i]];
+        let lr = lr_alts[valid[i]];
         let suffix_call = `${fn_name}_lr_${lr.alt_index}(tokens, pos${scan_trailing_args(ctx)})`;
         open_chain_arm(w, i > 0, `_atn_alt == ${i}`);
         if scan_body_can_match_empty(&lr.scan_suffix.elements, ctx) {
@@ -1385,19 +1389,19 @@ fn emit_lr_group_chain(
     let suffix_first_sets = lr_suffix_first_sets(lr_alts, lr_dispatch);
     let mut nc: List<[String, i32]> = [];
     for let mut i = 0; i < lr_dispatch.groups.len(); i += 1 {
-        let group = &lr_dispatch.groups[i];
-        let union_first = slot_first_union(group, &suffix_first_sets);
+        let group = lr_dispatch.groups[i];
+        let union_first = slot_first_union(&group, &suffix_first_sets);
         open_chain_arm(w, i > 0, &ctx.admits_check_str(&admits_or_everything(&union_first), &site.kind_expr));
         if group.len() == 1 {
-            let lr = &lr_alts[lr_dispatch.valid_lr_alts[group[0]]];
-            emit_lr_overlap_branch(w, site, lr, ctx, &mut nc, mid_operand_gated, &NO_PREBOUND, &union_first);
+            let lr = lr_alts[lr_dispatch.valid_lr_alts[group[0]]];
+            emit_lr_overlap_branch(w, site, &lr, ctx, &mut nc, mid_operand_gated, &NO_PREBOUND, &union_first);
         } else {
             emit_lr_overlap(
                 w,
                 site,
                 lr_alts,
                 lr_dispatch,
-                group,
+                &group,
                 &suffix_first_sets,
                 ctx,
                 &mut nc,
@@ -1447,8 +1451,8 @@ fn emit_lr_overlap(
             begin_lr_arm(w, site, &unshared, chained, ctx);
         }
         chained = true;
-        let lr = &lr_alts[lr_dispatch.valid_lr_alts[group[k]]];
-        emit_lr_overlap_branch(w, site, lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &unshared);
+        let lr = lr_alts[lr_dispatch.valid_lr_alts[group[k]]];
+        emit_lr_overlap_branch(w, site, &lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &unshared);
         for let tk of &unshared {
             bits_set(&mut emitted, *tk);
         }
@@ -1502,14 +1506,14 @@ fn emit_lr_overlap(
                 ),
             ]);
         }
-        let reads_second = plans.iter_ref().any(&|p: &[i32, LrSubPlan]| p.1 matches { SecondToken(_) });
+        let reads_second = plans.into_iter().any(&|p: [i32, LrSubPlan]| p.1 matches { SecondToken(_) });
         if !site.second_init.is_empty() && reads_second {
             w.line(`let ${site.second_expr} = ${site.second_init};`);
         }
         // Bind every fallback scan ahead of the chain, so the branch it guards
         // reuses the answer instead of re-running it. Each is a candidate scan
         // and starts from the dispatch's own gate, not the previous one's end.
-        if plans.iter_ref().any(&|p: &[i32, LrSubPlan]| p.1 matches { Prebound(_) }) {
+        if plans.into_iter().any(&|p: [i32, LrSubPlan]| p.1 matches { Prebound(_) }) {
             let origin = gen_lr_candidates_begin(w, ctx, lr_site_is_parse(site), &dedup_name("lr_pre", nc));
             let mut first_candidate = true;
             for let p of &plans {
@@ -1541,28 +1545,28 @@ fn emit_lr_overlap(
             if !suffix_first_sets[group[k]].contains(shared_tk) {
                 continue;
             }
-            let lr = &lr_alts[lr_dispatch.valid_lr_alts[group[k]]];
+            let lr = lr_alts[lr_dispatch.valid_lr_alts[group[k]]];
             let arm_token: List<i32> = [*shared_tk];
             if k == last_k {
                 if sub_first {
-                    emit_lr_overlap_branch(w, site, lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
+                    emit_lr_overlap_branch(w, site, &lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
                 } else {
                     w.else_begin("else");
-                    emit_lr_overlap_branch(w, site, lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
+                    emit_lr_overlap_branch(w, site, &lr, ctx, nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
                     w.end();
                 }
             } else {
-                let plan = &plans.iter_ref().find(&|p: &[i32, LrSubPlan]| p.0 == k).unwrap().1;
-                open_chain_arm(w, !sub_first, &lr_sub_plan_condition(plan));
+                let plan = plans.into_iter().find(&|p: [i32, LrSubPlan]| p.0 == k).unwrap().1;
+                open_chain_arm(w, !sub_first, &lr_sub_plan_condition(&plan));
                 sub_first = false;
                 emit_lr_overlap_branch(
                     w,
                     site,
-                    lr,
+                    &lr,
                     ctx,
                     nc,
                     mid_operand_gated,
-                    &lr_sub_plan_prebound(plan),
+                    &lr_sub_plan_prebound(&plan),
                     &arm_token,
                 );
             }
@@ -1584,7 +1588,7 @@ fn gen_scan_pick<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &m
 /// The scan function of every alternative a contested overlap group chooses
 /// between, emitted before the scan that calls them.
 fn gen_group_alt_scan_fns(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let decision = &rule_decision(lowered_rule);
+    let decision = rule_decision(lowered_rule);
     for let group of &decision.groups {
         if group.len() < 2 {
             continue;
@@ -1811,12 +1815,12 @@ fn gen_scan_op_element<S: AsStrSlice>(
             w.line(`if pos < 0 { ${fail_stmt} }`);
         },
         _::Wildcard => {
-            w.line(`if pos >= tokens.len() || tokens[pos] == TokenKind::EOF { ${fail_stmt} }`);
+            w.line(`if ${scan_at_eof(ctx)} { ${fail_stmt} }`);
             w.line("pos += 1;");
         },
         Excluded(e) => {
             let check = excluded_token_check(&e.kinds, ctx);
-            w.line(`if pos >= tokens.len() || tokens[pos] == TokenKind::EOF || ${check} { ${fail_stmt} }`);
+            w.line(`if ${scan_at_eof(ctx)} || ${check} { ${fail_stmt} }`);
             w.line("pos += 1;");
         },
         Repeat(re) => gen_scan_op_repeat(w, re, ctx, fail_stmt, known),
@@ -1875,9 +1879,15 @@ fn gen_scan_rule_call(w: &mut CodeWriter, rc: &ScanRuleCallElement, ctx: &mut Em
 fn excluded_token_check(kinds: &List<i32>, ctx: &EmitContext) -> String {
     let mut parts: List<String> = [];
     for let k of kinds {
-        parts.push(`tokens[pos] == ${ctx.vocabulary.token_name(*k)}`);
+        parts.push(`${ctx.scanned_tokens()}[pos] == ${ctx.vocabulary.token_name(*k)}`);
     }
     return parts.join(" || ");
+}
+
+/// Whether a scan at `pos` has no token left to take.
+fn scan_at_eof(ctx: &EmitContext) -> String {
+    let tokens = ctx.scanned_tokens();
+    return `pos >= ${tokens}.len() || ${tokens}[pos] == TokenKind::EOF`;
 }
 
 /// Op-driven scan emitter where failure sets `pos = -1` rather than
@@ -1894,13 +1904,11 @@ fn gen_scan_op_element_assign(w: &mut CodeWriter, se: &ScanElement, ctx: &mut Em
             gen_scan_rule_call(w, rc, ctx);
         },
         _::Wildcard => {
-            w.line("if pos >= tokens.len() || tokens[pos] == TokenKind::EOF { pos = -1; } else { pos += 1; }");
+            w.line(`if ${scan_at_eof(ctx)} { pos = -1; } else { pos += 1; }`);
         },
         Excluded(e) => {
             let check = excluded_token_check(&e.kinds, ctx);
-            w.line(
-                `if pos >= tokens.len() || tokens[pos] == TokenKind::EOF || ${check} { pos = -1; } else { pos += 1; }`,
-            );
+            w.line(`if ${scan_at_eof(ctx)} || ${check} { pos = -1; } else { pos += 1; }`);
         },
         Group(ge) => {
             // Group inside a repeat body — emit strict scan so a
@@ -2043,8 +2051,9 @@ fn scan_repeat_guard_excluding<S: AsStrSlice>(
 ) -> String
     contract !admits_is_untestable(admits), "a repeat whose body matches nothing has no iteration to guard"
 {
-    let mut parts: List<String> = ["pos < tokens.len()"];
-    let admitted = admits_check_excluding(admits, excluded, "tokens[pos]", ctx);
+    let tokens = ctx.scanned_tokens();
+    let mut parts: List<String> = [`pos < ${tokens}.len()`];
+    let admitted = admits_check_excluding(admits, excluded, `${tokens}[pos]`, ctx);
     if admitted != "true" {
         parts.push(admitted);
     }
@@ -2168,8 +2177,8 @@ fn gen_scan_op_repeat<S: AsStrSlice>(
                 ctx,
                 &re.exit,
                 &re.after_iteration,
-                "tokens",
-                "tokens",
+                &ctx.scanned_tokens_arg(),
+                &ctx.scanned_tokens(),
                 "pos",
             )}`;
         }
@@ -2194,15 +2203,16 @@ fn gen_scan_op_repeat<S: AsStrSlice>(
     let yields_unless_viable = !re.atn_decides && !re.non_greedy && re.gate_caller_follow && re.body_scannable;
     let walks_iteration = !scan_iteration_is_proven_token(re, &loop_admits);
     let guard = if re.atn_decides {
-        atn_scan_enters(ctx, re.atn_decision, re.non_greedy, &re.atn_asked_kinds, `(${kind_at("tokens", "pos")})`);
+        let kind = `(${kind_at(&ctx.scanned_tokens(), "pos")})`;
+        atn_scan_enters(ctx, re.atn_decision, re.non_greedy, &re.atn_asked_kinds, &kind);
     } else if re.non_greedy {
         non_greedy_static_enters(
             &loop_admits,
             &re.body_second_position_first,
             &re.caller_follow_first,
             &re.caller_follow_second,
-            `(${kind_at("tokens", "pos")})`,
-            `(${kind_at("tokens", "pos + 1")})`,
+            `(${kind_at(&ctx.scanned_tokens(), "pos")})`,
+            `(${kind_at(&ctx.scanned_tokens(), "pos + 1")})`,
             ctx,
         );
     } else if !yields_unless_viable {
@@ -2214,8 +2224,8 @@ fn gen_scan_op_repeat<S: AsStrSlice>(
             ctx,
             &re.exit,
             &re.after_iteration,
-            "tokens",
-            "tokens",
+            &ctx.scanned_tokens_arg(),
+            &ctx.scanned_tokens(),
             "pos",
         )}`;
     };
@@ -2227,8 +2237,9 @@ fn gen_scan_op_repeat<S: AsStrSlice>(
     // The scan's twin of `gen_caller_follow_gate`, once the iteration it
     // walked from `sp` has an end to ask about.
     if yields_unless_viable && walks_iteration {
-        let resumes = continuation_resumes_at(ctx, &re.after_iteration, "tokens", "tokens", "pos");
-        let yielded = repeat_continuation_yields(ctx, &re.exit, "tokens", "sp");
+        let tokens = ctx.scanned_tokens_arg();
+        let resumes = continuation_resumes_at(ctx, &re.after_iteration, &tokens, &ctx.scanned_tokens(), "pos");
+        let yielded = repeat_continuation_yields(ctx, &re.exit, &tokens, "sp");
         gen_scan_rewind_break(w, ctx, "sp", `${yielded} && !${resumes}`);
     }
     w.end();
@@ -2242,7 +2253,7 @@ fn scan_exit_yield_gate(re: &ScanRepeatElement, ctx: &mut EmitContext) -> String
     if !re.gate_caller_follow {
         return String::new();
     }
-    return repeat_continuation_yields(ctx, &re.exit, "tokens", "pos");
+    return repeat_continuation_yields(ctx, &re.exit, &ctx.scanned_tokens_arg(), "pos");
 }
 
 /// The scan's twin of `enters_while_viable`, for a body longer than the one
@@ -2264,8 +2275,9 @@ fn gen_scan_yield_unless_resumed<S: AsStrSlice>(
     start: S,
     ctx: &mut EmitContext,
 ) {
-    let resumes = continuation_resumes_at(ctx, &re.after_iteration, "tokens", "tokens", "pos");
-    let yielded = repeat_continuation_yields(ctx, &re.exit, "tokens", &start);
+    let tokens = ctx.scanned_tokens_arg();
+    let resumes = continuation_resumes_at(ctx, &re.after_iteration, &tokens, &ctx.scanned_tokens(), "pos");
+    let yielded = repeat_continuation_yields(ctx, &re.exit, &tokens, &start);
     w.begin(`if pos != ${start} && ${yielded} && !${resumes}`);
     gen_scan_rewind(w, ctx, &start);
     w.end();
@@ -2328,7 +2340,7 @@ fn gen_scan_reserve(w: &mut CodeWriter, duties: &IterationDuties, loop_admits: &
         return;
     }
     let gc = ctx.cursor.next_scan_id();
-    open_reserve_decides(w, `rk_${gc}`, "tokens", "pos", loop_admits, ctx);
+    open_reserve_decides(w, `rk_${gc}`, &ctx.scanned_tokens(), "pos", loop_admits, ctx);
     gen_reserve_walk(w, &duties.reserve_scan, `rs_${gc}`, `rs_${gc}_ok`, `rsv_${gc}`, ctx);
     gen_scan_rewind_break(w, ctx, "sp", `!rs_${gc}_ok`);
     w.end();
@@ -2351,12 +2363,12 @@ fn gen_scan_op_group<S: AsStrSlice>(
         return;
     }
     if ge.alts.len() == 1 {
-        let alt = &ge.alts[0];
-        let elements = &alt.elements;
+        let alt = ge.alts[0];
+        let elements = alt.elements;
         if !scan_group_can_fail(ge, known, ctx) {
             gen_scan_op_elements(
                 w,
-                elements,
+                &elements,
                 0,
                 elements.len(),
                 ctx,
@@ -2380,7 +2392,7 @@ fn gen_scan_op_group<S: AsStrSlice>(
         }
         w.begin(`${done}:`);
         w.begin(`${body}:`);
-        gen_scan_op_elements_in_block(w, elements, 0, elements.len(), ctx, &body, &alt.gates, &alt.gate_cond, known);
+        gen_scan_op_elements_in_block(w, &elements, 0, elements.len(), ctx, &body, &alt.gates, &alt.gate_cond, known);
         w.line(`break ${done};`);
         w.end();
         if lenient {
@@ -2392,7 +2404,7 @@ fn gen_scan_op_group<S: AsStrSlice>(
         return;
     }
     let branches = scan_decision_branches(ge);
-    if branches.iter_ref().all(&|b| b.alts.len() == 1) {
+    if branches.into_iter().all(&|b| b.alts.len() == 1) {
         gen_scan_group_decided(w, ge, &branches, ctx, fail_stmt, lenient);
         return;
     }
@@ -2402,7 +2414,7 @@ fn gen_scan_op_group<S: AsStrSlice>(
     let kind_var = `sgk_${gc}`;
     gen_scan_mark(w, ctx, &gp_var);
     if decision_reads_lookahead(&branches) {
-        gen_kind_read(w, &kind_var, "tokens", "pos");
+        gen_kind_read(w, &kind_var, &ctx.scanned_tokens(), "pos");
     }
     w.line(`let mut ${best_var} = -1;`);
     // The gate travels with `best`: the arms run after the winning one and each
@@ -2427,7 +2439,7 @@ fn gen_scan_op_group<S: AsStrSlice>(
             }
             gen_scan_rewind(&mut body, ctx, &gp_var);
             let commit = scan_gate_best_commit(ctx, &best_var, `pos > ${best_var}`, "pos");
-            let alt = &ge.alts[*ai];
+            let alt = ge.alts[*ai];
             let _ = gen_scan_labeled_walk(
                 &mut body,
                 `sg_${gc}_${*ai}`,
@@ -2489,13 +2501,13 @@ fn gen_scan_group_decided<S: AsStrSlice>(
     }
     w.begin(`${done}:`);
     if decision_reads_lookahead(branches) {
-        gen_kind_read(w, &kind_var, "tokens", "pos");
+        gen_kind_read(w, &kind_var, &ctx.scanned_tokens(), "pos");
     }
     let mut bodies: List<CodeWriter> = [];
     for let mut i = 0; i < branches.len(); i += 1 {
         let mut body = CodeWriter::with_capacity(256);
         let ai = branches[i].alts[0];
-        let alt = &ge.alts[ai];
+        let alt = ge.alts[ai];
         let _ = gen_scan_labeled_walk(
             &mut body,
             `sg_${gc}_${ai}`,
@@ -2552,7 +2564,7 @@ fn scan_advance(kinds: &List<i32>, ctx: &mut EmitContext) -> String {
     if kinds.len() == 1 {
         return "";
     }
-    return "if tokens[pos] != TokenKind::EOF { pos += 1; }";
+    return `if ${ctx.scanned_tokens()}[pos] != TokenKind::EOF { pos += 1; }`;
 }
 
 /// One token out of `kinds`: a single set test rather than an arm per token.
@@ -2569,10 +2581,12 @@ fn gen_scan_token_set<S: AsStrSlice>(
         return;
     }
     if lenient {
-        w.line(`if pos < tokens.len() && ${ctx.kind_check_str(kinds, "tokens[pos]")} { ${scan_advance(kinds, ctx)} }`);
+        let tokens = ctx.scanned_tokens();
+        let check = ctx.kind_check_str(kinds, `${tokens}[pos]`);
+        w.line(`if pos < ${tokens}.len() && ${check} { ${scan_advance(kinds, ctx)} }`);
         return;
     }
-    w.line(`if pos >= tokens.len() || ${ctx.kind_negate_check_str(kinds, "tokens[pos]")} { ${fail_stmt} }`);
+    w.line(`if ${scan_refuses(kinds, ctx)} { ${fail_stmt} }`);
     let advance = scan_advance(kinds, ctx);
     if !advance.is_empty() {
         w.line(advance);
@@ -2585,12 +2599,13 @@ fn gen_scan_token_set_assign(w: &mut CodeWriter, kinds: &List<i32>, ctx: &mut Em
         w.line("pos += 1;");
         return;
     }
-    w.line(
-        `if pos >= tokens.len() || ${ctx.kind_negate_check_str(kinds, "tokens[pos]")} { pos = -1; } else { ${scan_advance(
-            kinds,
-            ctx,
-        )} }`,
-    );
+    w.line(`if ${scan_refuses(kinds, ctx)} { pos = -1; } else { ${scan_advance(kinds, ctx)} }`);
+}
+
+/// Whether a scan finds none of `kinds` at `pos`.
+fn scan_refuses(kinds: &List<i32>, ctx: &mut EmitContext) -> String {
+    let tokens = ctx.scanned_tokens();
+    return `pos >= ${tokens}.len() || ${ctx.kind_negate_check_str(kinds, `${tokens}[pos]`)}`;
 }
 
 /// Whether `gen_scan_op_group` under `known` emits the failure it was handed.
@@ -2611,7 +2626,7 @@ fn scan_body_is_gated(body: &ScanBody) -> bool {
 /// Whether a scan's gates can reject the walk: the alt-initial gate, or a
 /// predicate the scan answers past the left edge.
 fn scan_gates_can_fail(gates: &List<ScanGate>, gate_cond: &String) -> bool {
-    return !gate_cond.is_empty() || gates.iter_ref().any(&|g| g.step matches { Check(_) });
+    return !gate_cond.is_empty() || gates.into_iter().any(&|g| g.step matches { Check(_) });
 }
 
 /// Op-driven scan emitter for `ScanElement::OptionalLookahead` —
@@ -2635,17 +2650,17 @@ fn gen_scan_op_optional_lookahead(w: &mut CodeWriter, ole: &ScanOptionalLookahea
     }
     w.begin(`${chain_done}:`);
     for let mut si = 0; si < ole.sigs.len(); si += 1 {
-        let sig = &ole.sigs[si];
+        let sig = ole.sigs[si];
         assert !sig.is_empty(), "gen_scan_op_optional_lookahead: lower drops those";
-        w.begin(`if ${gen_scan_lookahead_condition(ctx, sig)}`);
+        w.begin(`if ${gen_scan_lookahead_condition(ctx, &sig)}`);
         // A failed shape rewinds: leaving a callee's `-1` in `pos` mis-scans
         // the elements after it and traps their `pos < tokens.len()` guard.
         let gc = ctx.cursor.next_scan_id();
         let body = `sol_${gc}`;
-        let shape = &ole.bodies[si];
-        let elements = &shape.elements;
-        if !scan_body_is_gated(shape) && !scan_elements_can_fail(elements, 0, sig, ctx) {
-            gen_scan_op_elements(w, elements, 0, elements.len(), ctx, "", &shape.gates, &shape.gate_cond, sig);
+        let shape = ole.bodies[si];
+        let elements = shape.elements;
+        if !scan_body_is_gated(&shape) && !scan_elements_can_fail(&elements, 0, &sig, ctx) {
+            gen_scan_op_elements(w, &elements, 0, elements.len(), ctx, "", &shape.gates, &shape.gate_cond, &sig);
             w.line(`break ${chain_done};`);
             w.end();
             continue;
@@ -2655,14 +2670,14 @@ fn gen_scan_op_optional_lookahead(w: &mut CodeWriter, ole: &ScanOptionalLookahea
         w.begin(`${body}:`);
         gen_scan_op_elements_in_block(
             w,
-            elements,
+            &elements,
             0,
             elements.len(),
             ctx,
             &body,
             &shape.gates,
             &shape.gate_cond,
-            sig,
+            &sig,
         );
         w.line(`break ${chain_done};`);
         w.end();
@@ -2701,13 +2716,13 @@ fn gen_scan_op_elements<S: AsStrSlice>(
         if i == end {
             break;
         }
-        let se = &scan_elems[i];
-        let proven = scan_element_is_proven(se, &k, ctx);
+        let se = scan_elems[i];
+        let proven = scan_element_is_proven(&se, &k, ctx);
         if proven {
             proven_run += 1;
         } else {
             flush_proven_run(w, &mut proven_run);
-            if gates.is_empty() && let Some(re) = optional_scanning_rest(se, scan_elems, i + 1, end, ctx) {
+            if gates.is_empty() && let Some(re) = optional_scanning_rest(&se, scan_elems, i + 1, end, ctx) {
                 let cont_done = `cont_done_${ctx.cursor.next_scan_id()}`;
                 w.line(`let mut ${cont_done} = false;`);
                 gen_scan_optional_continuation(w, &re, ctx, &cont_done);
@@ -2716,9 +2731,9 @@ fn gen_scan_op_elements<S: AsStrSlice>(
                 w.end();
                 return;
             }
-            gen_scan_op_element(w, se, ctx, fail_stmt, &k);
+            gen_scan_op_element(w, &se, ctx, fail_stmt, &k);
         }
-        k = known_after(se, &k, ctx);
+        k = known_after(&se, &k, ctx);
     }
     flush_proven_run(w, &mut proven_run);
 }
@@ -2788,9 +2803,8 @@ fn gen_scan_gate_check<S: AsStrSlice, S1: AsStrSlice>(
     w.line(`if ${negate_cond(ctx.scan_gate_cond(gate_cond))} { ${fail_stmt} }`);
 }
 
-/// Enter an inlined scan from parse context: the parser's tokens, where the
-/// walk starts, and the gate it starts under. The whole prologue, not three
-/// lines a site repeats.
+/// Enter an inlined scan from parse context: where the walk starts, and the
+/// gate it starts under.
 ///
 /// `from` is both, since a walk starts where its gate was taken: at the parse
 /// position under the parser's gate, or at a position an earlier scan committed
@@ -2801,7 +2815,6 @@ fn gen_scan_entry(w: &mut CodeWriter, ctx: &EmitContext, from: &ScanOrigin) {
         _::Parser => String::from("p.pos"),
         Entry(slot) => *slot,
     };
-    w.line("let tokens = &p.kinds;");
     w.line(`let mut pos: i32 = ${at};`);
 }
 
@@ -2866,7 +2879,7 @@ fn gen_scan_op_elements_in_block<S: AsStrSlice>(
 }
 
 fn gen_parse_fn(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let header = &rule_header(lowered_rule);
+    let header = rule_header(lowered_rule);
     ctx.enter_rule(ctx.rule_index_named(&header.name));
     // The canonical name every other rule (and the public input entry)
     // calls. We emit the rule body under `<canonical>__inner` and wrap it
@@ -3013,10 +3026,15 @@ fn gen_rule_entry_wrapper<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 /// single AltBody whose `fields` drives the struct-literal field
 /// assignments emitted after the alt body.
 fn gen_parse_fn_simple_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S) {
-    let header = &rule_header(lowered_rule);
+    let header = rule_header(lowered_rule);
     gen_visibility_comment(w, &header.visibility);
-    let body = rule_alt_body(lowered_rule, 0).unwrap();
-    emit_rule_inner_fn(w, header, ctx, fn_name, &mut |w| gen_alt_body(w, header, body, 0, &header.after_action, ctx));
+    emit_rule_inner_fn(
+        w,
+        &header,
+        ctx,
+        fn_name,
+        &mut |w| gen_alt_body(w, &header, &rule_alt_body(lowered_rule, 0), 0, &header.after_action, ctx),
+    );
     w.blank();
 }
 
@@ -3117,20 +3135,20 @@ fn gen_parse_fn_single_token<S: AsStrSlice>(
 fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext, fn_name: S)
     contract !lowered_rule matches { Simple(_) }, "`gen_parse_fn` emits a `Simple` rule apart"
 {
-    let header = &rule_header(lowered_rule);
+    let header = rule_header(lowered_rule);
     // Rules whose alts are all a single token (e.g. SQLite's 122-keyword
     // `keyword`) use a compact `{ span, token }` struct (see
     // `gen_multi_alt_cst`), built once rather than per alternative.
     if let Some(alt_kinds) = &header.single_token_alts
         && !rule_has_emittable_actions(ctx)
         && !ctx.current_rule_emits_vals() {
-        gen_parse_fn_single_token(w, header, alt_kinds, ctx, fn_name);
+        gen_parse_fn_single_token(w, &header, alt_kinds, ctx, fn_name);
         return;
     }
 
     gen_visibility_comment(w, &header.visibility);
 
-    let decision = &rule_decision(lowered_rule);
+    let decision = rule_decision(lowered_rule);
     mark_gated_predicates(lowered_rule, ctx);
     let was_in_atom = ctx.cursor.set_lr_cont_in_atom(lr_mid_operand_gated(lowered_rule));
 
@@ -3153,12 +3171,18 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
                         add_seeded_vals_param(&mut f, ctx);
                     }
                     f.set_prunable();
-                    let body = rule_alt_body(lowered_rule, alt_index).unwrap();
                     emit_seeded_alt_fn(
                         w,
                         &mut f,
                         ctx,
-                        &mut |w| gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx),
+                        &mut |w| gen_alt_body(
+                            w,
+                            &header,
+                            &rule_alt_body(lowered_rule, alt_index),
+                            alt_index,
+                            &NO_AFTER,
+                            ctx,
+                        ),
                     );
                     w.blank();
 
@@ -3198,7 +3222,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
         assert !l.loop_checked || h_loop_dec >= 0, "a checked loop marked the grammar as needing the ATN, which builds every LR rule's loop entry";
         gen_lr_fn(
             w,
-            header,
+            &header,
             &l.lr_alts,
             &l.lr_dispatch,
             ctx,
@@ -3213,7 +3237,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
         // no-viable path returns past it, as ANTLR4 skips `@after` on error.
         let after = if ctx.settings.emit_actions { header.after_action } else { null };
         let emits_vals = ctx.current_rule_emits_vals();
-        emit_rule_inner_fn(w, header, ctx, fn_name, &mut |w| {
+        emit_rule_inner_fn(w, &header, ctx, fn_name, &mut |w| {
             gen_rule_entry_sync(w, ctx);
             if after matches { Some(_) } {
                 w.begin(if emits_vals { "vals = alt_done:" } else { "alt_done:" });
@@ -3271,10 +3295,17 @@ fn gen_picked_rule_alt(
     ctx: &mut EmitContext,
     proven_first: &List<i32>,
 ) {
-    let header = &rule_header(lowered_rule);
-    let body = rule_alt_body(lowered_rule, alt_index).unwrap();
-    gen_trace_pick(w, header, alt_index, ctx);
-    gen_alt_body(w, header, body, alt_index, &NO_AFTER, ctx, proven_first);
+    let header = rule_header(lowered_rule);
+    gen_trace_pick(w, &header, alt_index, ctx);
+    gen_alt_body(
+        w,
+        &header,
+        &rule_alt_body(lowered_rule, alt_index),
+        alt_index,
+        &NO_AFTER,
+        ctx,
+        proven_first,
+    );
 }
 
 /// The one rule-level alternative body, wherever the alternative is emitted:
@@ -3316,10 +3347,10 @@ fn gen_rule_pick<S: AsStrSlice>(
 }
 
 fn gen_multi_alt_body(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, ctx: &mut EmitContext) {
-    let decision = &rule_decision(lowered_rule);
-    let non_lr_indices = &decision.non_lr_indices;
-    let all_pos_sets = &decision.position_first_sets;
-    let depth = find_needed_depth(all_pos_sets);
+    let decision = rule_decision(lowered_rule);
+    let non_lr_indices = decision.non_lr_indices;
+    let all_pos_sets = decision.position_first_sets;
+    let depth = find_needed_depth(&all_pos_sets);
 
     emit_pick_kind_read(w, side);
 
@@ -3337,18 +3368,18 @@ fn gen_multi_alt_body(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, c
     }
 
     let order = arms_fallback_last(&untestable);
-    let cond_depths: List<i32> = all_pos_sets.iter_ref().map(|s| i32::min(depth, s.len())).collect();
+    let cond_depths: List<i32> = all_pos_sets.into_iter().map(|s| i32::min(depth, s.len())).collect();
     // Each arm then tests the first token alone, so arms running the same code
     // are one arm.
-    if order.iter_ref().all(&|i| cond_depths[*i] == 1) {
+    if order.into_iter().all(&|i| cond_depths[i] == 1) {
         let mut arms: List<DecisionBranch> = [];
         let mut bodies: List<CodeWriter> = [];
         for let i of &order {
-            let first = &all_pos_sets[*i][0];
+            let first = all_pos_sets[*i][0];
             let mut body = CodeWriter::with_capacity(256);
-            gen_pick_alt(&mut body, side, lowered_rule, non_lr_indices[*i], ctx, first);
+            gen_pick_alt(&mut body, side, lowered_rule, non_lr_indices[*i], ctx, &first);
             arms.push(DecisionBranch {
-                test: admits_kinds_of(first),
+                test: admits_kinds_of(&first),
                 gate: and_gate(all_gate_conds[*i]),
                 alts: [],
             });
@@ -3363,15 +3394,15 @@ fn gen_multi_alt_body(w: &mut CodeWriter, side: PickSide, lowered_rule: &Rule, c
     for let i of &order {
         let alt_index = non_lr_indices[*i];
 
-        let pos_sets = &all_pos_sets[*i];
+        let pos_sets = all_pos_sets[*i];
         let cond_depth = cond_depths[*i];
 
         let gate = all_gate_conds[*i];
         let proven_first: List<i32> = if cond_depth > 0 { pos_sets[0] } else { [] };
         if cond_depth > 0 {
             let cond = match side {
-                _::Parse => build_lookahead_condition(ctx, pos_sets, cond_depth),
-                _::Scan => build_scan_lookahead_condition(ctx, pos_sets, cond_depth),
+                _::Parse => build_lookahead_condition(ctx, &pos_sets, cond_depth),
+                _::Scan => build_scan_lookahead_condition(ctx, &pos_sets, cond_depth),
             };
             w.begin(`if ${cond}${and_gate(gate)}`);
         } else if gate.is_empty() {
@@ -3449,7 +3480,7 @@ fn gen_alt_elements(
 /// alternative ending here bound it (`RuleCaptures.labels`).
 fn leave_after_labels(w: &mut CodeWriter, ctx: &EmitContext) {
     for let label of &ctx.plan.rule_captures(&ctx.current_rule_name()).labels {
-        let Some(b) = ctx.cursor.alt_bindings().iter_ref().find(&|b| b.binds(label.is_token, &label.base)) else {
+        let Some(b) = ctx.cursor.alt_bindings().into_iter().find(&|b| b.binds(label.is_token, &label.base)) else {
             continue;
         };
         let value = match b.reach {
@@ -3467,7 +3498,7 @@ fn leave_after_labels(w: &mut CodeWriter, ctx: &EmitContext) {
 /// each alternative left its labels in.
 fn after_label_bindings(ctx: &EmitContext) -> List<AltBinding> {
     return ctx.plan.rule_captures(&ctx.current_rule_name()).labels
-        .iter_ref()
+        .into_iter()
         .map(|label| AltBinding {
             is_token: label.is_token,
             base: label.base,
@@ -3628,13 +3659,13 @@ fn element_proven_first(actions: &List<AltAction>, proven_first: &List<i32>, fir
 }
 
 fn has_action_before(actions: &List<AltAction>, index: i32) -> bool {
-    return actions.iter_ref().any(&|a| a.before_index == index);
+    return actions.into_iter().any(&|a| a.before_index == index);
 }
 
 /// Whether a test that proved the token is one of `proven` also proves it is
 /// one of `kinds`. Nothing proven proves nothing.
 fn proves(proven: &List<i32>, kinds: &List<i32>) -> bool {
-    return !proven.is_empty() && proven.iter_ref().all(&|k| kinds.contains(k));
+    return !proven.is_empty() && proven.into_iter().all(&|k| kinds.contains(&k));
 }
 
 /// A token leaf whose kind the enclosing dispatch has already tested.
@@ -3765,7 +3796,7 @@ fn gen_op(
     ctx: &mut EmitContext,
     nc: &mut List<[String, i32]>,
     proven: &List<i32> = &NO_KINDS,
-    group_follow: Option<&List<i32>> = null,
+    group_follow: &Option<List<i32>> = &null,
 ) {
     match op {
         Repeat(r) => {
@@ -3821,7 +3852,7 @@ fn gen_ops_with_actions(
     ctx: &mut EmitContext,
     nc: &mut List<[String, i32]>,
     proven: &List<i32>,
-    group_follow: Option<&List<i32>> = null,
+    group_follow: &Option<List<i32>> = &null,
 ) {
     let first_proven = element_proven_first(actions, proven, first_index);
     for let mut i = 0; i < ops.len(); i += 1 {
@@ -3892,7 +3923,7 @@ fn gen_lr_fn<S: AsStrSlice>(
                 let mut_kw = if entry_needs_mut { "mut " } else { "" };
                 w.line(`let ${mut_kw}vals = ${vals_struct_name(&ctx.current_rule_attrs())} {};`);
             }
-            let left_operand_text = lr_alts.iter_ref().any(&|a| ctx.captures_span(&a.prefix_self_ref.name));
+            let left_operand_text = lr_alts.into_iter().any(&|a| ctx.captures_span(&a.prefix_self_ref.name));
             emit_span_capture(w, ctx, left_operand_text);
             if ctx.settings.emit_actions {
                 emit_attr_inits(w, ctx);
@@ -3963,7 +3994,7 @@ fn gen_lr_fn<S: AsStrSlice>(
             );
             w.end();
             if loop_dec >= 0 {
-                let exit_edge = lr_alts.iter_ref().filter(|a| a.loop_edge >= 0).count();
+                let exit_edge = lr_alts.into_iter().filter(|a| a.loop_edge >= 0).count();
                 gen_lr_loop_check(w, loop_dec, ctx, LrCheckAt::Exit, exit_edge);
             }
             emit_lr_after_return(w, rule, emits_vals, ctx);
@@ -4014,7 +4045,7 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
     rk: S,
     decision: i32,
 ) {
-    let valid = &lr_dispatch.valid_lr_alts;
+    let valid = lr_dispatch.valid_lr_alts;
     let labeled = rule.alts_labeled();
     let mut nc: List<[String, i32]> = [];
     w.begin("loop");
@@ -4022,7 +4053,7 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
     w.line(`let _atn_alt = ${lr_decision_call(ctx, decision, PickSide::Parse)};`);
     w.line("let _lr_pos0 = p.pos;");
     for let mut i = 0; i < valid.len(); i += 1 {
-        let lr = &lr_alts[valid[i]];
+        let lr = lr_alts[valid[i]];
         open_chain_arm(w, i > 0, `_atn_alt == ${i}`);
         if scan_body_can_match_empty(&lr.scan_suffix.elements, ctx) {
             gen_scan_gate_from(w, ctx, &ScanOrigin::Parser);
@@ -4030,7 +4061,7 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
                 `if ${ctx.scan_fn_of(&rule.name)}_lr_${lr.alt_index}(&p.kinds, p.pos${scan_trailing_args(ctx)}) == p.pos { break; }`,
             );
         }
-        emit_lr_branch_body(w, lr, rk, labeled, ctx, &mut nc, &lr.suffix_first);
+        emit_lr_branch_body(w, &lr, rk, labeled, ctx, &mut nc, &lr.suffix_first);
     }
     close_chain_with_break(w, valid.len());
     // Single-token insertion can complete a suffix without consuming.
@@ -4114,7 +4145,15 @@ fn gen_lr_loop_check(w: &mut CodeWriter, decision: i32, ctx: &mut EmitContext, a
     let met = ctx.decisions.at_lr_loop(ctx.cursor.current_rule_index());
     ctx.cursor.note_ref(&ATN_VERIFIED);
     if met.is_empty() {
-        let call = atn_verified_call(decision, AtnPicker::LrLoop, ctx.atn_arg(), "&p.kinds", pos, "min_prec", `${edge}`);
+        let call = atn_verified_call(
+            decision,
+            AtnPicker::LrLoop,
+            ctx.atn_read_arg(),
+            "&p.kinds",
+            pos,
+            "min_prec",
+            `${edge}`,
+        );
         gen_verified_check(w, "", [call]);
     } else if at matches { _::IterationStart } {
         gen_verified_check(w, "", [
@@ -4167,15 +4206,15 @@ fn emit_lr_branch_body<S: AsStrSlice>(
     // stands at surface position `i + 1`. The alt-initial gate (`before == 0`)
     // is never reached here — it is an LR loop-entry decision, not a suffix
     // action.
-    let actions = &lr.suffix.actions;
-    let ops = &lr.suffix.ops;
+    let actions = lr.suffix.actions;
+    let ops = lr.suffix.ops;
     // The suffix ops give the right operand's binding; the stripped leading
     // self-ref (`$l`) falls back to `prefix_self_ref.name`, which is exactly
     // the `let {name} = _lr_acc;` bound above. A label the right operand
     // rebinds holds the left operand until then.
     let left_operand: Option<String> = if emits_vals { Option::Some(lr.prefix_self_ref.name) } else { null };
     let outer = enter_alt_label_scope(w, &lr.suffix, ctx, left_operand);
-    gen_ops_with_actions(w, ops, actions, 1, ctx, nc, proven_first);
+    gen_ops_with_actions(w, &ops, &actions, 1, ctx, nc, proven_first);
     leave_after_labels(w, ctx);
     ctx.cursor.set_alt_bindings(outer);
     w.line("p.b.finish_node(p.last_end());");
@@ -4267,14 +4306,14 @@ fn emit_continuation_verdict<S: AsStrSlice>(
         return;
     }
     if ctx.current_rule_reads_follow() {
-        w.line(`if ${follow_admits_call("tokens", "pos")} { ${verdict} = true; }`);
+        w.line(`if ${follow_admits_call(&ctx.scanned_tokens_arg(), "pos")} { ${verdict} = true; }`);
         return;
     }
     if caller_follow_kinds.is_empty() {
         w.line(`${verdict} = true;`);
         return;
     }
-    w.line("let cont_kind = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };");
+    gen_kind_read(w, "cont_kind", &ctx.scanned_tokens(), "pos");
     w.line(`if ${ctx.kind_check_str(caller_follow_kinds, "cont_kind")} { ${verdict} = true; }`);
 }
 
@@ -4290,7 +4329,7 @@ fn repeat_is_scan_guarded(r: &RepeatOp, ctx: &mut EmitContext) -> bool {
     let body_scans_to_decide = match &r.body {
         Group(g) => group_dispatches(g)
             && group_atn(g, ctx) matches { _::Unasked }
-            && group_partition(g).1.iter_ref().any(&|b| b.alts.len() > 1),
+            && group_partition(g).1.into_iter().any(&|b| b.alts.len() > 1),
         _ => false,
     };
     return r.body_scannable && (overlaps_follow || body_scans_to_decide || !r.duties.is_empty());
@@ -4309,8 +4348,8 @@ fn begin_simulated_loop(
     if stops_on_recovery {
         w.line("if p.recovering { break; }");
     }
-    let asked = if r.non_greedy { &r.atn_asked_kinds } else { &NO_KINDS };
-    let enters = atn_parse_enters(w, ctx, r.atn_decision, r.non_greedy, asked);
+    let asked = if r.non_greedy { r.atn_asked_kinds } else { NO_KINDS };
+    let enters = atn_parse_enters(w, ctx, r.atn_decision, r.non_greedy, &asked);
     let simulated = simulated_enters(w, r, enters, ctx, nc);
     w.line(`if ${negate_cond(&simulated)} { break; }`);
 }
@@ -4378,7 +4417,6 @@ fn gen_shape_entry_conditions(
 /// ```
 /// let mut <pos_prefix>_N: i32 = -1;
 /// <label_prefix>_N: {
-///     let tokens = &p.kinds;
 ///     let mut pos: i32 = p.pos;
 ///     /* the scan; on fail: break <label_prefix>_N; */
 ///     <pos_prefix>_N = pos;
@@ -4419,17 +4457,17 @@ fn gen_op_inner_for_storable_repeat(
     decided: Option<String> = null,
     proven: &List<i32> = &NO_KINDS,
 ) {
-    let entry = open_group_entry(w, body_group(&rep_op.body), ctx, entry);
+    let entry = open_group_entry(w, &body_group(&rep_op.body), ctx, entry);
     assert proven.is_empty() || entry matches { _::Guaranteed }, "only an entry that emits nothing keeps what its guard proved";
     match rep_op.body_shape {
         _::LeafRuleCall | _::LeafOther => gen_op_leaf(w, &rep_op.body, ctx, name_counts, proven),
         _::StorableGroup => {
-            let Group(g_op) = &rep_op.body else {
+            let Group(g_op) = rep_op.body else {
                 unreachable();
             };
             gen_group_shape(
                 w,
-                g_op,
+                &g_op,
                 entry,
                 ctx,
                 name_counts,
@@ -4437,7 +4475,7 @@ fn gen_op_inner_for_storable_repeat(
                 decided,
                 proven,
                 group_atn(
-                    g_op,
+                    &g_op,
                     ctx,
                 ),
             );
@@ -4457,9 +4495,9 @@ fn gen_op_opt_scan_guard_for_group(
     name_counts: &mut List<[String, i32]>,
 ) -> String {
     let [scan_pos_var, scan_label] = open_scan_block(w, ctx, name_counts, "opt_scan_pos", "opt_scan");
-    let scan_group = &g_op.scan_group;
+    let scan_group = g_op.scan_group;
     if scan_group.alts.len() == 1 {
-        let body = &scan_group.alts[0];
+        let body = scan_group.alts[0];
         gen_scan_op_elements_in_block(
             w,
             &body.elements,
@@ -4471,7 +4509,7 @@ fn gen_op_opt_scan_guard_for_group(
             &body.gate_cond,
         );
     } else {
-        gen_scan_op_group(w, scan_group, ctx, `break ${scan_label};`, scan_group.lenient);
+        gen_scan_op_group(w, &scan_group, ctx, `break ${scan_label};`, scan_group.lenient);
     }
     close_scan_block(w, &scan_pos_var);
     return scan_pos_var;
@@ -4487,21 +4525,20 @@ fn gen_op_repeat_optional_group(
     ctx: &mut EmitContext,
     name_counts: &mut List<[String, i32]>,
 ) {
-    let Group(g_op) = &rep_op.body else {
+    let Group(g_op) = rep_op.body else {
         unreachable();
     };
     let _ = dedup_name(&rep_op.field, name_counts);
-    let opt = OptionalGroup { rep_op, g_op };
 
     if optional_asks_simulator(rep_op.non_greedy, rep_op.atn_decides, rep_op.gate_caller_follow, ctx) {
         let enters = atn_parse_enters(w, ctx, rep_op.atn_decision, rep_op.non_greedy);
         let simulated = simulated_enters(w, rep_op, enters, ctx, name_counts, StaticPath::Group);
-        opt.gen_present(w, ctx, &simulated);
+        gen_optional_group_present(w, rep_op, &g_op, ctx, &simulated);
         return;
     }
     if optional_continuation_decides(rep_op, ctx) {
         let verdict = gen_optional_continuation_verdict(w, rep_op, ctx, name_counts);
-        opt.gen_present(w, ctx, &verdict);
+        gen_optional_group_present(w, rep_op, &g_op, ctx, &verdict);
         return;
     }
     let follow_gate = rep_op.gate_caller_follow;
@@ -4509,27 +4546,27 @@ fn gen_op_repeat_optional_group(
         OptionalLookahead(s) => {
             let lookahead = gen_lookahead_condition(ctx, &s.sig);
             let enters = optional_entry_yielding(w, rep_op, lookahead, null, follow_gate, ctx, name_counts);
-            opt.gen_present(w, ctx, &enters, &optional_proven_first(rep_op));
+            gen_optional_group_present(w, rep_op, &g_op, ctx, &enters, &optional_proven_first(rep_op));
         },
         OptionalShapeLookahead(s) => {
             assert rep_op.body_shape matches { _::StorableGroup }, "a shape needs a nested optional, and `canon_repeat` folds `(X?)?` to `X?`";
-            gen_op_optional_with_shape_lookahead_storable(w, rep_op, g_op, s, ctx, name_counts, follow_gate);
+            gen_op_optional_with_shape_lookahead_storable(w, rep_op, &g_op, s, ctx, name_counts, follow_gate);
         },
         _::OptionalScanGuard => {
-            if let Some(decision) = group_alt_decision(g_op, ctx) {
+            if let Some(decision) = group_alt_decision(&g_op, ctx) {
                 // One answer, one set of scans.
                 let [winner, enters] = gen_decided_optional_group(
                     w,
                     rep_op,
                     &decision.branches,
-                    g_op,
+                    &g_op,
                     ctx,
                     name_counts,
                     follow_gate,
                 );
                 gen_op_storable_optional_body(w, rep_op, ctx, &enters, Option::Some(winner));
             } else {
-                let scan_pos_var = gen_op_opt_scan_guard_for_group(w, g_op, ctx, name_counts);
+                let scan_pos_var = gen_op_opt_scan_guard_for_group(w, &g_op, ctx, name_counts);
                 let enters = optional_entry_yielding(
                     w,
                     rep_op,
@@ -4539,7 +4576,7 @@ fn gen_op_repeat_optional_group(
                     ctx,
                     name_counts,
                 );
-                opt.gen_present(w, ctx, &enters);
+                gen_optional_group_present(w, rep_op, &g_op, ctx, &enters);
             }
         },
         _::Plain => {
@@ -4552,7 +4589,7 @@ fn gen_op_repeat_optional_group(
                 ctx,
                 name_counts,
             );
-            opt.gen_present(w, ctx, &enters, &optional_proven_first(rep_op));
+            gen_optional_group_present(w, rep_op, &g_op, ctx, &enters, &optional_proven_first(rep_op));
         },
         NonGreedy(_) => unreachable(),
     }
@@ -4576,31 +4613,24 @@ fn gen_decided_optional_group(
     return [winner, enters];
 }
 
-/// A `?` over a group body.
-struct OptionalGroup {
+/// `if <cond> { <the body once> }` for `rep_op`, a `?` over the group `g_op`.
+fn gen_optional_group_present<S: AsStrSlice>(
+    w: &mut CodeWriter,
     rep_op: &RepeatOp,
     g_op: &GroupOp,
-}
-
-impl OptionalGroup {
-    /// `if <cond> { <the body once> }`.
-    fn gen_present<S: AsStrSlice>(
-        &self,
-        w: &mut CodeWriter,
-        ctx: &mut EmitContext,
-        cond: S,
-        proven: &List<i32> = &NO_KINDS,
-    ) {
-        match self.rep_op.body_shape {
-            _::TransparentGroup => gen_op_transparent_optional_with_cond(w, self.g_op, ctx, cond, proven),
-            _::LeafRuleCall | _::LeafOther | _::StorableGroup => gen_op_storable_optional_with_first(
-                w,
-                self.rep_op,
-                ctx,
-                cond,
-                proven,
-            ),
-        }
+    ctx: &mut EmitContext,
+    cond: S,
+    proven: &List<i32> = &NO_KINDS,
+) {
+    match rep_op.body_shape {
+        _::TransparentGroup => gen_op_transparent_optional_with_cond(w, g_op, ctx, cond, proven),
+        _::LeafRuleCall | _::LeafOther | _::StorableGroup => gen_op_storable_optional_with_first(
+            w,
+            rep_op,
+            ctx,
+            cond,
+            proven,
+        ),
     }
 }
 
@@ -4692,7 +4722,7 @@ fn gen_op_storable_optional_with_first<S: AsStrSlice>(
     cond: S,
     proven: &List<i32> = &NO_KINDS,
 ) {
-    let entry = optional_entry_test(cond, body_group(&rep_op.body), ctx);
+    let entry = optional_entry_test(cond, &body_group(&rep_op.body), ctx);
     gen_op_storable_optional_body(w, rep_op, ctx, &entry, null, proven);
 }
 
@@ -4743,8 +4773,8 @@ fn gen_op_transparent_optional_with_cond<S: AsStrSlice>(
     cond: S,
     proven_first: &List<i32> = &NO_KINDS,
 ) {
-    let body = &g_op.alts[0];
-    w.begin(`if ${optional_entry_test(cond, Option::Some(g_op), ctx)}`);
+    let body = g_op.alts[0];
+    w.begin(`if ${optional_entry_test(cond, &Option::Some(*g_op), ctx)}`);
     let mut nc: List<[String, i32]> = [];
     let outer_choice = ctx.cursor.enter_group_body(false);
     gen_ops_with_actions(w, &body.ops, &body.actions, 0, ctx, &mut nc, proven_first);
@@ -4796,7 +4826,7 @@ fn prequel_expected_names<S: AsStrSlice>(rule_name: S, at_entry: bool, ctx: &mut
     if !at_entry {
         return ctx.vocabulary.render_expected(&follow);
     }
-    let rule = &ctx.rule_named(rule_name);
+    let rule = ctx.rule_named(rule_name);
     if rule.nullable {
         return ctx.vocabulary.render_expected(&union_kind_arrays(&rule.first, &follow));
     }
@@ -4808,14 +4838,14 @@ fn prequel_expected_names<S: AsStrSlice>(rule_name: S, at_entry: bool, ctx: &mut
 /// (`group_gate`). A branch's gate is already empty where actions do not
 /// execute, so an inert grammar stays byte-identical without asking again.
 fn any_alt_gated(branches: &List<DecisionBranch>) -> bool {
-    return branches.iter_ref().any(&|b: &DecisionBranch| !b.gate.is_empty());
+    return branches.into_iter().any(&|b: DecisionBranch| !b.gate.is_empty());
 }
 
 /// A repeat's group body, or `null` when the body is not a group (a leaf or a
 /// rule call has no per-alternative gate).
-fn body_group(body: &Op) -> Option<&GroupOp> {
+fn body_group(body: &Op) -> Option<GroupOp> {
     return match body {
-        Group(g) => Option::Some(g),
+        Group(g) => Option::Some(*g),
         ListLabel(ll) => body_group(&ll.inner),
         _ => null,
     };
@@ -4842,7 +4872,7 @@ fn group_admits(g: &GroupOp, ctx: &mut EmitContext) -> GroupAdmits {
     // An unconditional branch makes the disjunction `true`, absorbing the gates
     // beside it: they are rendered but answer nothing, so they stay unmarked and
     // the body keeps its inline guard.
-    let absorbed = branches.iter_ref().any(&|b: &DecisionBranch| admits_tests_nothing(&b.test) && b.gate.is_empty());
+    let absorbed = branches.into_iter().any(&|b: DecisionBranch| admits_tests_nothing(&b.test) && b.gate.is_empty());
     if !absorbed {
         for let b of &branches {
             if b.alts.len() == 1 && !b.gate.is_empty() {
@@ -4878,7 +4908,7 @@ fn looped() -> GroupEntry {
 /// The test an optional enters its body on: what its strategy proved, and what
 /// the body's dispatch will accept. Building one any other way is how an
 /// optional comes to admit a token its gated body then has no arm for.
-fn optional_entry_test<S: AsStrSlice>(own: S, group: Option<&GroupOp>, ctx: &mut EmitContext) -> String {
+fn optional_entry_test<S: AsStrSlice>(own: S, group: &Option<GroupOp>, ctx: &mut EmitContext) -> String {
     if let Some(g) = group && let Some(gate) = group_entry_condition(g, ctx) {
         return `${and_operand(own)} && ${and_operand(gate)}`;
     }
@@ -4889,7 +4919,7 @@ fn optional_entry_test<S: AsStrSlice>(own: S, group: Option<&GroupOp>, ctx: &mut
 /// left for the dispatch. A loop's gate break, its unscanned first iteration's
 /// report, and the flag both read all belong here — the site that decides it is
 /// a loop cannot also forget to guard it.
-fn open_group_entry(w: &mut CodeWriter, group: Option<&GroupOp>, ctx: &mut EmitContext, entry: GroupEntry) -> GroupEntry {
+fn open_group_entry(w: &mut CodeWriter, group: &Option<GroupOp>, ctx: &mut EmitContext, entry: GroupEntry) -> GroupEntry {
     let plus_flag = match &entry {
         Looped(flag) => *flag,
         _ => {
@@ -4993,7 +5023,7 @@ fn gen_op_optional_with_shape_lookahead_storable(
     gate_caller_follow: bool,
 ) {
     assert g_op.shape matches { SingleAlt(_) }, "shape lookahead is only valid on SingleAlt Group inners";
-    let body = &g_op.alts[0];
+    let body = g_op.alts[0];
     // the present elements append to the builder, so the
     // `Option<T>` shape selection collapses to a plain `if cond { … } else if
     // … ` statement — no struct, no absent-field decls, no `null` else.
@@ -5003,7 +5033,7 @@ fn gen_op_optional_with_shape_lookahead_storable(
     let gate = alt_gate_and_suffix(&body.actions, ctx);
     let outer_choice = ctx.cursor.enter_group_body(false);
     for let mut ei = 0; ei < s.shapes.len(); ei += 1 {
-        let entry = &s.shapes[ei];
+        let entry = s.shapes[ei];
         open_chain_arm(w, ei > 0, `${conditions[ei]}${gate}`);
         let mut nc: List<[String, i32]> = [];
         for let mut i = 0; i < body.ops.len(); i += 1 {
@@ -5079,7 +5109,7 @@ fn gen_group_entered(
     if entry matches { _::Required } {
         gen_decision_sync(w, ctx, ctx.plan.decision_entry_expect(g_op.atn_decision), "sync_alts", proven);
     }
-    let entry = open_group_entry(w, Option::Some(g_op), ctx, entry);
+    let entry = open_group_entry(w, &Option::Some(*g_op), ctx, entry);
     gen_group_shape(w, g_op, entry, ctx, name_counts, &NO_KINDS, decided, proven, group_atn(g_op, ctx));
 }
 
@@ -5141,7 +5171,7 @@ fn gen_body_walk(
     outer_follow: &List<i32>,
     proven: &List<i32>,
 ) {
-    gen_ops_with_actions(w, &body.ops, &body.actions, 0, ctx, name_counts, proven, Option::Some(outer_follow));
+    gen_ops_with_actions(w, &body.ops, &body.actions, 0, ctx, name_counts, proven, &Option::Some(*outer_follow));
 }
 
 /// Token-only group emit (`(K_A | K_B | …)`): `lower` matched the
@@ -5307,10 +5337,10 @@ fn gen_repeat_iteration(
             proven,
         ),
         _::Transparent => {
-            let Group(g_op) = &rep_op.body else {
+            let Group(g_op) = rep_op.body else {
                 unreachable();
             };
-            gen_group_entered(w, g_op, entry, ctx, &mut nc, decided, proven);
+            gen_group_entered(w, &g_op, entry, ctx, &mut nc, decided, proven);
         },
     }
 }
@@ -5775,7 +5805,7 @@ fn gen_repeat_shadow<S: AsStrSlice>(
     nc: &mut List<[String, i32]>,
     path: &StaticPath,
 ) {
-    let Some(s) = &r.shadow else {
+    let Some(s) = r.shadow else {
         return;
     };
     let static_view = RepeatOp {
@@ -5868,7 +5898,7 @@ fn gen_group_optional_static_enters(
     ctx: &mut EmitContext,
     nc: &mut List<[String, i32]>,
 ) -> String {
-    let Group(g_op) = &r.body else {
+    let Group(g_op) = r.body else {
         unreachable();
     };
     let follow_gate = r.gate_caller_follow;
@@ -5879,17 +5909,17 @@ fn gen_group_optional_static_enters(
         },
         OptionalShapeLookahead(s) => any_shape_enters(w, r, s, ctx, nc, follow_gate),
         _::OptionalScanGuard => {
-            if let Some(decision) = group_alt_decision(g_op, ctx) {
-                let [_, enters] = gen_decided_optional_group(w, r, &decision.branches, g_op, ctx, nc, follow_gate);
+            if let Some(decision) = group_alt_decision(&g_op, ctx) {
+                let [_, enters] = gen_decided_optional_group(w, r, &decision.branches, &g_op, ctx, nc, follow_gate);
                 return enters;
             }
-            let scan_pos = gen_op_opt_scan_guard_for_group(w, g_op, ctx, nc);
+            let scan_pos = gen_op_opt_scan_guard_for_group(w, &g_op, ctx, nc);
             optional_entry_yielding(w, r, `${scan_pos} >= 0`, Option::Some(scan_pos), follow_gate, ctx, nc);
         },
         _::Plain => optional_entry_yielding(w, r, body_guard_cond(r, ctx), null, follow_gate, ctx, nc),
         NonGreedy(_) => unreachable(),
     };
-    return optional_entry_test(own, body_group(&r.body), ctx);
+    return optional_entry_test(own, &body_group(&r.body), ctx);
 }
 
 /// Whether any shape of `s` enters here.
@@ -5991,14 +6021,14 @@ fn begin_plus_flag(w: &mut CodeWriter, name_counts: &mut List<[String, i32]>) ->
 /// body admits more: gating on any lookahead can record a spurious deeper error
 /// that hijacks the reported position.
 fn rep_probe(rep_op: &RepeatOp, ctx: &mut EmitContext) -> Option<[String, String]> {
-    let RuleCall(r) = &rep_op.body else {
+    let RuleCall(r) = rep_op.body else {
         return null;
     };
-    let loop_first = &admits_enumerated(&rep_op.body_admits);
+    let loop_first = admits_enumerated(&rep_op.body_admits);
     assert !loop_first.is_empty(), "a scan-guarded loop's body is scannable, and a scannable rule call starts somewhere";
     return Option::Some([
-        `_parse_${r.target_name}(${parse_call_args(r, ctx).join(", ")})`,
-        ctx.first_check_str(loop_first),
+        `_parse_${r.target_name}(${parse_call_args(&r, ctx).join(", ")})`,
+        ctx.first_check_str(&loop_first),
     ]);
 }
 
@@ -6513,16 +6543,16 @@ fn non_greedy_static_enters<S: AsStrSlice, S1: AsStrSlice>(
     ctx: &mut EmitContext,
 ) -> String {
     assert !admits_tests_nothing(body_admits), "a body taking every token exits by the simulator, and `check_epsilon_closure` rejects one taking none";
-    let raw_first = &admits_kinds(body_admits);
-    if non_greedy_static_undecided(raw_first, follow_first, body_second, follow_second) {
+    let raw_first = admits_kinds(body_admits);
+    if non_greedy_static_undecided(&raw_first, follow_first, body_second, follow_second) {
         return "false";
     }
-    let continue_first = subtract_sets(raw_first, follow_first);
+    let continue_first = subtract_sets(&raw_first, follow_first);
     if !continue_first.is_empty() {
         return ctx.kind_check_str(&continue_first, at0);
     }
     let second_continue = subtract_sets(body_second, follow_second);
-    return `${and_operand(ctx.kind_check_str(raw_first, at0))} && ${and_operand(ctx.kind_check_str(
+    return `${and_operand(ctx.kind_check_str(&raw_first, at0))} && ${and_operand(ctx.kind_check_str(
         &second_continue,
         at1,
     ))}`;
@@ -6539,7 +6569,7 @@ fn gen_rep_scan_guard(
     ctx: &mut EmitContext,
     name_counts: &mut List<[String, i32]>,
 ) -> String {
-    let reserve = &duties.reserve_scan;
+    let reserve = duties.reserve_scan;
     return gen_scan_guard_with_prefix(
         w,
         scan_inner,
@@ -6548,7 +6578,7 @@ fn gen_rep_scan_guard(
         "rep_scan_pos",
         "rep_scan",
         true,
-        reserve,
+        &reserve,
         body_admits,
     );
 }
@@ -6604,7 +6634,7 @@ fn gen_reserve_check<S: AsStrSlice, S1: AsStrSlice>(
     let ok = dedup_name(`${body_end}_ok`, name_counts);
     let label = dedup_name(`${body_end}_scan`, name_counts);
     let kind = dedup_name(`${body_end}_kind`, name_counts);
-    open_reserve_decides(w, &kind, "tokens", "pos", body_admits, ctx);
+    open_reserve_decides(w, &kind, &ctx.scanned_tokens(), "pos", body_admits, ctx);
     gen_reserve_walk(w, reserve, body_end, &ok, &label, ctx);
     w.line(`if !${ok} { ${fail} }`);
     w.end();
@@ -6720,7 +6750,7 @@ fn gen_scan_winner_round<S: AsStrSlice, S1: AsStrSlice>(
     let order = sorted_group.sorted();
     for let ai of &order {
         let ai = *ai;
-        let sb = &scan_alts[ai];
+        let sb = scan_alts[ai];
         if sb.elements.is_empty() {
             // An empty alternative ends where the parse is, under its gate.
             let epsilon = "p.pos";
@@ -6733,7 +6763,7 @@ fn gen_scan_winner_round<S: AsStrSlice, S1: AsStrSlice>(
             let end_var = dedup_name("gd_end", name_counts);
             w.line(`let mut ${end_var}: i32 = -1;`);
             gen_scan_gate_save(w, ctx, &end_var, /*mutable=*/ true);
-            gen_scan_alt_end(w, sb, &end_var, ctx, name_counts);
+            gen_scan_alt_end(w, &sb, &end_var, ctx, name_counts);
             emit_argmax_commit(w, best_var, winner_var, &end_var, ai, &ScanOrigin::Entry(end_var), ctx);
             if unless_lost {
                 w.end();
@@ -6884,11 +6914,11 @@ fn gen_group_decide(
     };
     for let mut i = 0; i < branches.len(); i += 1 {
         open_decision_branch(w, branches, i, &kind_expr, ctx);
-        let alts = &branches[i].alts;
+        let alts = branches[i].alts;
         if alts.len() == 1 {
             gen_decision_measure(w, alts[0], scan_alts, ctx, name_counts, &winner_var, &best_var);
         } else {
-            gen_scan_winner_round(w, alts, scan_alts, ctx, name_counts, &winner_var, &best_var);
+            gen_scan_winner_round(w, &alts, scan_alts, ctx, name_counts, &winner_var, &best_var);
         }
     }
     close_decision_chain(w, branches);
@@ -6910,7 +6940,7 @@ fn gen_decision_measure<S: AsStrSlice, S1: AsStrSlice>(
     best_var: S1,
 ) {
     w.line(`${winner_var} = ${alt_index};`);
-    let sb = &scan_alts[alt_index];
+    let sb = scan_alts[alt_index];
     if sb.elements.is_empty() {
         // An empty alternative walks nowhere, so it ends where the parse is and
         // under the parse's own gate.
@@ -6918,7 +6948,7 @@ fn gen_decision_measure<S: AsStrSlice, S1: AsStrSlice>(
         gen_scan_commit(w, ctx, best_var, "p.pos");
         return;
     }
-    gen_scan_alt_end(w, sb, best_var, ctx, name_counts);
+    gen_scan_alt_end(w, &sb, best_var, ctx, name_counts);
 }
 
 /// Scan one alternative's body from the parse position into `end_var`, which
@@ -6957,7 +6987,7 @@ fn decision_is_unconditional(branches: &List<DecisionBranch>) -> bool
 
 /// Whether any branch's test reads the lookahead, so binding it is not dead.
 fn decision_reads_lookahead(branches: &List<DecisionBranch>) -> bool {
-    return branches.iter_ref().any(&|b: &DecisionBranch| b.test matches { Kinds(_) });
+    return branches.into_iter().any(&|b: DecisionBranch| b.test matches { Kinds(_) });
 }
 
 fn open_decision_branch<S: AsStrSlice>(
@@ -7227,11 +7257,11 @@ fn group_gate(group: &List<i32>, alts: &List<AltBody>, ctx: &mut EmitContext, an
     if group.len() != 1 {
         return String::new();
     }
-    let actions = &alts[group[0]].actions;
+    let actions = alts[group[0]].actions;
     if answers_gates {
-        return alt_gate_and_suffix(actions, ctx);
+        return alt_gate_and_suffix(&actions, ctx);
     }
-    return alt_gate_suffix_unanswered(actions, ctx);
+    return alt_gate_suffix_unanswered(&actions, ctx);
 }
 
 /// The order a branch emits its alternatives in: mandatory-heavy first, so the
@@ -7240,7 +7270,7 @@ fn group_gate(group: &List<i32>, alts: &List<AltBody>, ctx: &mut EmitContext, an
 fn branch_emit_order(group: &List<i32>, alts: &List<AltBody>) -> List<i32> {
     let mut order = group.sorted();
     if order.len() > 1 {
-        sort_by_match_rank(&mut order, &alts.iter_ref().map(|a| a.match_rank).collect());
+        sort_by_match_rank(&mut order, &alts.into_iter().map(|a| a.match_rank).collect());
     }
     return order;
 }
@@ -7289,7 +7319,7 @@ fn gen_group_branch_body(
         return;
     }
     assert group_all_scannable(&sorted_group, g_op_alts);
-    let refusable = sorted_group.iter_ref().any(&|i| scan_body_is_gated(&g_op_scan_alts[*i]));
+    let refusable = sorted_group.into_iter().any(&|i| scan_body_is_gated(&g_op_scan_alts[i]));
     let winner = gen_scan_winner_tournament(
         w,
         &sorted_group,
@@ -7321,7 +7351,7 @@ fn lr_decision_call(ctx: &mut EmitContext, decision: i32, side: PickSide) -> Str
         let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
         return atn_gated_predict_call(decision, &gates, side, ctx, GatedDfa::Skip);
     }
-    let [tokens, pos] = pick_reads(side);
+    let [tokens, pos] = pick_reads(side, ctx);
     let decide = lr_decide_fn_name(decision);
     ctx.cursor.note_ref(&decide);
     let follow = if ctx.current_rule_reads_follow() { `, ${FOLLOW_PARAM}` } else { "" };
@@ -7343,9 +7373,9 @@ fn verified_pick<S: AsStrSlice>(
     if !ctx.settings.prediction.verifies() || side matches { _::Scan } {
         return call;
     }
-    let [tokens, pos] = pick_reads(side);
+    let [tokens, pos] = pick_reads(side, ctx);
     ctx.cursor.note_ref(&ATN_VERIFIED);
-    return atn_verified_call(decision, picker, ctx.atn_arg(), tokens, pos, prec, call);
+    return atn_verified_call(decision, picker, ctx.atn_read_arg(), tokens, pos, prec, call);
 }
 
 /// The simulator's pick at decision `atn_dec`, from where `side` reads. It
@@ -7378,7 +7408,7 @@ fn atn_gated_predict_call(
 ) -> String
     contract ctx.current_rule_asks_simulator(), "a scan call pushes a return state only toward a rule marked as asking the simulator"
 {
-    let [tokens, pos] = pick_reads(side);
+    let [tokens, pos] = pick_reads(side, ctx);
     let prec = atn_prec_arg(ctx);
     if gates.is_empty() {
         let decide = sll_decide_fn_name(atn_dec);
@@ -7402,7 +7432,7 @@ fn atn_gated_predict_call(
 /// DFA settles only an alternative no predicate guards, which a false answer
 /// cannot unseat, and asking would run a predicate exact never runs.
 fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &String, ctx: &mut EmitContext) -> String {
-    let [tokens, pos] = pick_reads(side);
+    let [tokens, pos] = pick_reads(side, ctx);
     let decide = sll_gated_fn_name(atn_dec);
     ctx.cursor.note_ref(&decide);
     let call = `${decide}(${ctx.dfa_args(tokens, pos)})`;
@@ -7410,7 +7440,7 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
         return call;
     }
     ctx.cursor.note_ref(&ATN_VERIFIED);
-    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, &${ctx.atn_path()}.stack, ${tokens}, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_labels(
+    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, ${ctx.atn_read_arg()}, ${tokens}, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_labels(
         gates,
     )}, &mut |_pred| true)`;
     return atn_verified_known_call(atn_dec, pos, walk, call);
@@ -7419,14 +7449,14 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
 /// The arguments `met, own, ask` that hand the simulator the verdicts `gates`
 /// render.
 fn atn_gate_args(gates: &List<AtnGate>) -> String {
-    let arms = gates.iter_ref().map(|g| `${g.label} => ${g.cond}, `).collect().join("");
+    let arms = gates.into_iter().map(|g| `${g.label} => ${g.cond}, `).collect().join("");
     return `${atn_gate_labels(gates)}, &mut |_pred| match _pred { ${arms}_ => unreachable() }`;
 }
 
 /// The arguments `met, own` of `atn_gate_args`.
 fn atn_gate_labels(gates: &List<AtnGate>) -> String {
-    let met = gates.iter_ref().map(|g| `${g.label}`).collect().join(", ");
-    let own = gates.iter_ref().filter(|g| g.own_invocation).map(|g| `${g.label}`).collect().join(", ");
+    let met = gates.into_iter().map(|g| `${g.label}`).collect().join(", ");
+    let own = gates.into_iter().filter(|g| g.own_invocation).map(|g| `${g.label}`).collect().join(", ");
     return `&[${met}], &[${own}]`;
 }
 
@@ -7435,7 +7465,7 @@ fn atn_gate_labels(gates: &List<AtnGate>) -> String {
 fn atn_gated_verdict<S: AsStrSlice>(decision: i32, met: &List<MetPredicate>, pos: S, ctx: &mut EmitContext) -> String {
     let gates = atn_decision_gates(met, ctx, false);
     let prec = atn_prec_arg(ctx);
-    return `atn_predict_walk(&ATN_SIM, ${decision}, &${ctx.atn_path()}.stack, &p.kinds, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_args(
+    return `atn_predict_walk(&ATN_SIM, ${decision}, ${ctx.atn_read_arg()}, &p.kinds, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_args(
         &gates,
     )})`;
 }
@@ -7504,7 +7534,7 @@ fn gen_general_alt_parse_and_store(
 fn group_all_scannable(sorted_group: &List<i32>, alts: &List<AltBody>) -> bool {
     // An empty alternative scans, to zero: `gen_scan_winner_round` measures it
     // as epsilon, so it wins only where nothing longer does.
-    return sorted_group.iter_ref().all(&|idx| alts[*idx].scannable);
+    return sorted_group.into_iter().all(&|idx| alts[idx].scannable);
 }
 
 /// Pick how a candidate separates itself, preferring the second token.
@@ -7749,7 +7779,7 @@ fn emit_scan_tournament<S: AsStrSlice, S1: AsStrSlice>(
     // runs its last alternative untested, which holds only while some
     // alternative always matches.
     let guard_pick = fall_through_on_no_match
-        || sorted_indices.iter_ref().any(&|idx| ctx.alt_has_gate(&rule_alt_actions(rule, *idx)));
+        || sorted_indices.into_iter().any(&|idx| ctx.alt_has_gate(&rule_alt_actions(rule, idx)));
     let fallback = if guard_pick || ctx.settings.trace { -1 } else { sorted_indices[sorted_indices.len() - 1] };
     emit_scan_tournament_winner(w, sorted_indices, rule, &rule_display, ctx, fallback);
     if guard_pick {
@@ -7772,7 +7802,6 @@ fn emit_scan_tournament_winner<S: AsStrSlice>(
     ctx: &mut EmitContext,
     fallback: i32,
 ) {
-    w.line("let _sd_tokens = &p.kinds;");
     w.line("let _sd_pos = p.pos;");
     let mut others: List<String> = [];
     for let mut i = 0; i < sorted_indices.len(); i += 1 {
@@ -7784,7 +7813,7 @@ fn emit_scan_tournament_winner<S: AsStrSlice>(
         gen_scan_gate_from(w, ctx, &ScanOrigin::Parser);
         // Without the caller follow, a trailing token the helper's
         // `follow_yields` gate rejects still counts toward the score.
-        let scan = alt_scan_call(idx, ctx, "_sd_tokens", "_sd_pos", CallForm::Bind(`let _sd_p_${idx} = `));
+        let scan = alt_scan_call(idx, ctx, "&p.kinds", "_sd_pos", CallForm::Bind(`let _sd_p_${idx} = `));
         // An alt-initial predicate says whether the alternative exists at all,
         // and a scan is a pure token function that cannot ask one. Evaluate it
         // here, where the parser is in scope, and score a refused alternative as
@@ -7800,7 +7829,7 @@ fn emit_scan_tournament_winner<S: AsStrSlice>(
     if fallback >= 0 {
         assert !others.is_empty(), "a tournament has a candidate besides its fallback";
         gen_scan_gate_from(w, ctx, &ScanOrigin::Parser);
-        let scan = alt_scan_call(fallback, ctx, "_sd_tokens", "_sd_pos", CallForm::Return);
+        let scan = alt_scan_call(fallback, ctx, "&p.kinds", "_sd_pos", CallForm::Return);
         ctx.cursor.note_ref(&scan.callee);
         w.line(
             `let _sd_p_${fallback} = if ${others.join(" || ")} { ${scan.callee}(${scan.args.join(", ")}) } else { -1 };`,
@@ -7870,17 +7899,17 @@ fn gen_shadow_block<S: AsStrSlice>(w: &mut CodeWriter, guard: S, body: CodeWrite
 /// checks the gate itself. Either way its predicate is marked gated, so the
 /// body drops its inline guard; only a gate the tournament writes is rendered.
 fn tournament_gate(rule: &Rule, idx: i32, ctx: &mut EmitContext) -> Option<String> {
-    let actions = &rule_alt_actions(rule, idx);
-    if !ctx.alt_has_gate(actions) {
+    let actions = rule_alt_actions(rule, idx);
+    if !ctx.alt_has_gate(&actions) {
         return null;
     }
     // The scan helper tests the gate itself, against a scan gate seeded from
     // the parser's.
-    if !rule_alt_scan_body(rule, idx).unwrap().gate_cond.is_empty() {
-        mark_alt_gate_answered(actions, ctx);
+    if !rule_alt_scan_body(rule, idx).gate_cond.is_empty() {
+        mark_alt_gate_answered(&actions, ctx);
         return null;
     }
-    return Option::Some(alt_gate_condition(actions, ctx));
+    return Option::Some(alt_gate_condition(&actions, ctx));
 }
 
 fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
@@ -7918,7 +7947,7 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
             gen_prediction_code_inner(w, side, &c.child, fn_name, rule, ctx, next_skip, rule_display, &NO_KINDS, read);
         },
         Ambiguous(a) => {
-            let sorted_indices = &a.tournament;
+            let sorted_indices = a.tournament;
             if ambiguous_group_predicate_gated(a, rule, ctx) {
                 gen_predicate_gated_pick(w, side, &a.alts, rule, fn_name, ctx, rule_display);
                 return;
@@ -7926,28 +7955,28 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
             if ctx.ambiguous_routes_via_atn() {
                 let in_scan = side matches { _::Scan };
                 assert !in_scan || ctx.plan.needs_atn, "a scan picks through the ATN only where every scan takes its state by `&mut`";
-                let numbers = rule_decision(rule).slots_of(sorted_indices);
+                let numbers = rule_decision(rule).slots_of(&sorted_indices);
                 let rule_index = ctx.cursor.current_rule_index();
                 let met = ctx.decisions.at_rule(rule_index);
                 let dec = ctx.plan.atn_rule_body_decision(rule_index);
                 let gates = atn_decision_gates(&met, ctx, side matches { _::Scan });
                 w.line(`let _atn_alt = ${atn_gated_predict_call(dec, &gates, side, ctx, GatedDfa::First)};`);
                 if side matches { _::Parse } && ctx.settings.prediction.verifies() {
-                    gen_tournament_shadow(w, dec, sorted_indices, &numbers, rule, rule_display, ctx);
+                    gen_tournament_shadow(w, dec, &sorted_indices, &numbers, rule, rule_display, ctx);
                 }
                 w.begin("if _atn_alt < 0");
                 emit_no_viable_pick(w, side, ctx);
                 w.end();
-                emit_index_pick_dispatch(w, side, "_atn_alt", sorted_indices, fn_name, rule_display, ctx, &numbers);
+                emit_index_pick_dispatch(w, side, "_atn_alt", &sorted_indices, fn_name, rule_display, ctx, &numbers);
                 return;
             }
             match side {
-                _::Parse => emit_scan_tournament(w, sorted_indices, rule, fn_name, rule_display, ctx),
-                _::Scan => emit_scan_side_tournament(w, sorted_indices, ctx, false),
+                _::Parse => emit_scan_tournament(w, &sorted_indices, rule, fn_name, rule_display, ctx),
+                _::Scan => emit_scan_side_tournament(w, &sorted_indices, ctx, false),
             }
         },
         Dispatch(d) => {
-            let fallback = &d.fallback;
+            let fallback = d.fallback;
             if d.depth == 0
                 && skip == 0
                 && d.branches.len() == 1
@@ -8000,14 +8029,14 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                 match side {
                     _::Parse => emit_scan_tournament(
                         w,
-                        fallback,
+                        &fallback,
                         rule,
                         fn_name,
                         rule_display,
                         ctx,
                         /*fall_through_on_no_match=*/ true,
                     ),
-                    _::Scan => emit_scan_side_tournament(w, fallback, ctx, true),
+                    _::Scan => emit_scan_side_tournament(w, &fallback, ctx, true),
                 }
             }
             w.end();
@@ -8022,12 +8051,13 @@ enum PickSide {
     Scan,
 }
 
-/// The token array and the position a pick on `side` reads.
-fn pick_reads(side: PickSide) -> [String, String] {
-    return match side {
-        _::Parse => ["&p.kinds", "p.pos"],
-        _::Scan => ["tokens", "pos"],
+/// The token array and the position a pick on `side` reads, as arguments.
+fn pick_reads(side: PickSide, ctx: &EmitContext) -> [String, String] {
+    let pos = match side {
+        _::Parse => "p.pos",
+        _::Scan => "pos",
     };
+    return [ctx.scanned_tokens_arg(), pos];
 }
 
 global NO_READS: List<i32> = [];
@@ -8085,8 +8115,8 @@ fn gen_multi_alt_body_alt<S: AsStrSlice>(
     ctx: &mut EmitContext,
     fn_name: S,
 ) {
-    let decision = &rule_decision(lowered_rule);
-    let non_lr_indices = &decision.non_lr_indices;
+    let decision = rule_decision(lowered_rule);
+    let non_lr_indices = decision.non_lr_indices;
     emit_pick_kind_read(w, side);
 
     // The arms are independent `if`s that return, so an undecidable one goes
@@ -8103,7 +8133,7 @@ fn gen_multi_alt_body_alt<S: AsStrSlice>(
 
     for let slot of &arms_fallback_last(&untestable) {
         let g = *slot;
-        let group = &decision.groups[g];
+        let group = decision.groups[g];
         let gate = if group.len() == 1 {
             and_gate(side_gate(side, lowered_rule, non_lr_indices[group[0]], ctx));
         } else {
@@ -8147,7 +8177,7 @@ fn gen_multi_alt_body_alt<S: AsStrSlice>(
 fn side_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &mut EmitContext) -> String {
     return match side {
         _::Parse => alt_gate_condition(&rule_alt_actions(rule, idx), ctx),
-        _::Scan => rule_alt_scan_body(rule, idx).unwrap().gate_cond,
+        _::Scan => rule_alt_scan_body(rule, idx).gate_cond,
     };
 }
 
@@ -8156,7 +8186,7 @@ fn side_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &mut EmitContext) -> St
 fn side_has_gate(side: PickSide, rule: &Rule, idx: i32, ctx: &EmitContext) -> bool {
     return match side {
         _::Parse => ctx.alt_has_gate(&rule_alt_actions(rule, idx)),
-        _::Scan => !rule_alt_scan_body(rule, idx).unwrap().gate_cond.is_empty(),
+        _::Scan => !rule_alt_scan_body(rule, idx).gate_cond.is_empty(),
     };
 }
 
@@ -8180,8 +8210,8 @@ fn gen_pick_alt(
     match side {
         _::Parse => gen_picked_rule_alt(w, lowered_rule, alt_index, ctx, proven_first),
         _::Scan => {
-            let body = rule_alt_scan_body(lowered_rule, alt_index).unwrap();
-            if gen_scan_alt_in_place(w, alt_index, body, &known_at_start(proven_first), ctx) {
+            let known = known_at_start(proven_first);
+            if gen_scan_alt_in_place(w, alt_index, &rule_alt_scan_body(lowered_rule, alt_index), &known, ctx) {
                 w.line("return -1;");
             }
         },

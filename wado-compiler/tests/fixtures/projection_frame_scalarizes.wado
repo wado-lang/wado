@@ -2,7 +2,7 @@
 // the call is inlined: a scalar element is lent out of the list and stored
 // back with neither a frame nor, where the write is in place, a cell.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 fn bump(n: &mut i32) {
     *n = builtin::black_box(*n + 1);
@@ -24,7 +24,7 @@ export fn run() {
         xs.push(i);
     }
     lent_to_each(&mut xs);
-    log_stdout(`${xs[0]} ${xs[9]}`);
+    debug_println(`${xs[0]} ${xs[9]}`);
 }
 
 __DATA__

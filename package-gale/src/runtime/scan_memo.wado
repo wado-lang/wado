@@ -22,7 +22,7 @@ impl<G: Eq> ScanMemo<G> {
     internal fn find(&self, rule: i32, pos: i32, min_prec: i32, follow: i64, cont: i64, gate: &G) -> i32 {
         let mut at = self.heads[pos];
         while at >= 0 {
-            let e = &self.entries[at];
+            let e = self.entries[at];
             if e.rule == rule && e.min_prec == min_prec && e.follow == follow && e.cont == cont && e.gate_in == *gate {
                 return at;
             }

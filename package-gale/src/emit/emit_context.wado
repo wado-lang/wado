@@ -42,6 +42,25 @@ internal global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
 /// parameter a scan function takes it through.
 internal global SCAN_MEMO_HANDLE: String = "memo";
 
+/// The token kinds: the parameter a scan function takes them through, and the
+/// parser's field.
+internal global TOKENS_HANDLE: String = "tokens";
+global TOKENS_FIELD: String = "kinds";
+
+/// The helper in `fns` testing membership of `canonical`, defined if new.
+fn intern_kind_set(fns: &mut CodeWriter, canonical: &List<i32>, vocabulary: &TokenVocabulary) -> String {
+    return fns.intern_fn(`${*canonical:?}`, "_kind_set_", &mut |w, name| {
+        let mut f = FnSpec::new(name);
+        f.add_param({ name: "k", type: "TokenKind" });
+        f.set_return_type("bool");
+        f.set_prunable();
+        f.emit(w, &mut |w| w.line(
+            `return k matches { ${constant_patterns(&vocabulary.token_names_of(canonical))} };`,
+        ));
+        w.blank();
+    });
+}
+
 /// `scan_<rule>`, the name of the rule `rule`'s scan function where it is
 /// defined. A call takes the name from `EmitContext::scan_fn_of`.
 internal fn scan_fn_name<S: AsStrSlice>(rule: S) -> String {
@@ -194,8 +213,8 @@ impl EmitCursor {
     }
 
     /// The alternative's shared local for a label, where it has one.
-    pub fn shared_label<S: AsStrSlice>(&self, is_token: bool, base: S) -> Option<&AltBinding> {
-        return self.alt_bindings.iter_ref().find(&|b| b.reach matches { _::Shared } && b.binds(is_token, &base));
+    pub fn shared_label<S: AsStrSlice>(&self, is_token: bool, base: S) -> Option<AltBinding> {
+        return self.alt_bindings.into_iter().find(&|b| b.reach matches { _::Shared } && b.binds(is_token, &base));
     }
 
     /// The rendered expected-token set the action about to be emitted would see.
@@ -433,11 +452,11 @@ impl EmitContext {
     /// Whether a `*` / `+` at decision `site` may exit on a token in `kinds`,
     /// inside its rule or past its end. True where either is unknown.
     pub fn loop_exit_admits_any(&self, site: i32, kinds: &List<i32>) -> bool {
-        let exits = &self.plan.recovery_sets().decision_exit;
+        let exits = self.plan.recovery_sets().decision_exit;
         if site < 0 || site >= exits.len() {
             return true;
         }
-        let Some(exit) = &exits[site] else {
+        let Some(exit) = exits[site] else {
             return true;
         };
         if sets_overlap(&exit.kinds, kinds) {
@@ -530,13 +549,13 @@ impl EmitContext {
         if self.scan_reaches_simulator(name) || self.plan.rule_reads_follow(name) {
             return null;
         }
-        let Some(target) = &self.rule_named(name).forwards_to else {
+        let Some(target) = self.rule_named(name).forwards_to else {
             return null;
         };
-        if self.plan.rule_reads_follow(target) || self.plan.rule_takes_min_prec_arg(target) {
+        if self.plan.rule_reads_follow(&target) || self.plan.rule_takes_min_prec_arg(&target) {
             return null;
         }
-        return Option::Some(*target);
+        return Option::Some(target);
     }
 
     /// The kinds a rule matches when its scan is one token test, or `null`.
@@ -584,10 +603,24 @@ impl EmitContext {
         return self.state_arg(ATN_HANDLE, ATN_HANDLE);
     }
 
+    /// The ATN predictor as an argument that only reads it.
+    pub fn atn_read_arg(&self) -> String {
+        return self.state_read_arg(ATN_HANDLE, ATN_HANDLE);
+    }
+
+    /// The token kinds a scan reads, as a place.
+    pub fn scanned_tokens(&self) -> String {
+        return self.state_path(TOKENS_HANDLE, TOKENS_FIELD);
+    }
+
+    /// The token kinds a scan reads, as an argument.
+    pub fn scanned_tokens_arg(&self) -> String {
+        return self.state_read_arg(TOKENS_HANDLE, TOKENS_FIELD);
+    }
+
     /// Where each bracket group's opener closes, as an argument.
     fn group_ends_arg(&self) -> String {
-        let path = self.state_path(GROUP_ENDS_HANDLE, GROUP_ENDS_HANDLE);
-        return if self.cursor.in_scan_fn() { path } else { `&${path}` };
+        return self.state_read_arg(GROUP_ENDS_HANDLE, GROUP_ENDS_HANDLE);
     }
 
     /// What a lookahead DFA reads from `tokens` at `pos`, as its arguments: the
@@ -613,6 +646,12 @@ impl EmitContext {
     fn state_arg<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
         let path = self.state_path(handle, field);
         return if self.cursor.in_scan_fn() { path } else { `&mut ${path}` };
+    }
+
+    /// `state_arg` for a callee that only reads the state.
+    fn state_read_arg<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
+        let path = self.state_path(handle, field);
+        return if self.cursor.in_scan_fn() { path } else { `&${path}` };
     }
 
     /// The trailing arguments of a scan call for the parser state it refers to:
@@ -707,17 +746,7 @@ impl EmitContext {
         contract !self.kind_set_fns_taken, "a kind-set helper defined after take_kind_set_fns is never placed"
     {
         let canonical = self.vocabulary.canonical_ids(tokens);
-        let vocabulary = &self.vocabulary;
-        let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", &mut |w, name| {
-            let mut f = FnSpec::new(name);
-            f.add_param({ name: "k", type: "TokenKind" });
-            f.set_return_type("bool");
-            f.set_prunable();
-            f.emit(w, &mut |w| w.line(
-                `return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`,
-            ));
-            w.blank();
-        });
+        let helper = intern_kind_set(&mut self.kind_set_fns, &canonical, &self.vocabulary);
         return self.cursor.noted(helper);
     }
 

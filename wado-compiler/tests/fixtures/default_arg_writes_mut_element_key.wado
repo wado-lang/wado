@@ -2,7 +2,7 @@
 // selects its element before a default that writes `i` runs, whether the
 // element is held for the call and stored back or borrowed in place.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 struct P {
     v: i32,
@@ -25,11 +25,11 @@ export fn run() {
     let mut xs: List<i32> = [0, 0];
     let mut i = 0;
     set_held(&mut xs[i], &mut i);
-    log_stdout(`held ${xs[0]} ${xs[1]} ${i}`);
+    debug_println(`held ${xs[0]} ${xs[1]} ${i}`);
     let mut ps: List<P> = [P { v: 0 }, P { v: 0 }];
     let mut j = 0;
     set_in_place(&mut ps[j], &mut j);
-    log_stdout(`in place ${ps[0].v} ${ps[1].v} ${j}`);
+    debug_println(`in place ${ps[0].v} ${ps[1].v} ${j}`);
 }
 
 __DATA__

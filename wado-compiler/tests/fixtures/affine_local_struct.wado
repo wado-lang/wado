@@ -1,6 +1,6 @@
 // A function-local `affine struct` moves and drops as a module-level one does.
 
-use { log_stdout, println, Stdout } from "core:cli";
+use { debug_println, println, Stdout } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -8,7 +8,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 

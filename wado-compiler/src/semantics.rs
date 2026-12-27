@@ -1910,6 +1910,11 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         (analyzer.into_symbols(), ok)
     };
     if analyze_ok {
+        for item in (load_result.modules.values_mut()).flat_map(|module| &mut module.items) {
+            if let Item::Impl(block) = item {
+                block.spell_out_bare_packs();
+            }
+        }
         write_out_markers(&mut load_result.modules, &symbols);
     }
 

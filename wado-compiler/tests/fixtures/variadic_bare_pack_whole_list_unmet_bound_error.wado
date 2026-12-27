@@ -1,0 +1,18 @@
+// The elements' bound says nothing of the tuple, which no impl covers. It is
+// reported where it is written, though nothing calls either function.
+fn called<..F: Default>(_t: [..F]) {
+    let _d = F::default();
+}
+
+fn passed<..F: Default>(_t: [..F]) {
+    let _d = one::<F>();
+}
+
+fn one<T: Default>() -> T {
+    return T::default();
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":4:14: analysis error: unknown function '[..F]::default'; 8:14: type '[..F]' does not implement trait 'Default' required by bound on 'T'"}

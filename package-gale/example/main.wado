@@ -19,13 +19,13 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit) {
         usage();
         exit(1);
     }
-    let command = &arguments[0];
-    let expr = &arguments[1];
-    let result = match *command {
-        "arith" => eval_arith(expr),
-        "logic" => eval_logic(expr),
+    let command = arguments[0];
+    let expr = arguments[1];
+    let result = match command {
+        "arith" => eval_arith(&expr),
+        "logic" => eval_logic(&expr),
         _ => {
-            eprintln(`unknown subcommand: ${*command}`);
+            eprintln(`unknown subcommand: ${command}`);
             usage();
             exit(1);
         },

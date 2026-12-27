@@ -39,7 +39,7 @@ use { HashMap } from "core:collections";
 use { decode } from "core:base64";
 use { Serialize } from "core:serde";
 use { Url } from "core:url";
-use { log_stderr } from "core:cli";
+use log from "core:log";
 use { MonotonicClock } from "wasi:clocks";
 use { Router, PathParams } from "core:router";
 use json from "core:json";
@@ -460,13 +460,13 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
         .unwrap();
     (move trailers_tx).write(Result::Ok(Option::Some(move trailers)));
 
-    log_stderr(json::to_string(&AccessLog {
+    log::info("request", AccessLog {
         method: method_name(method),
         path: url.path,
         user_agent,
         status: resp.status,
         duration_us: elapsed as u64 / 1000,
-    }).unwrap());
+    });
 }
 
 test "a request body is decoded from each coding, last applied first" {

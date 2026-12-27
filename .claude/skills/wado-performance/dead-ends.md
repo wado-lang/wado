@@ -18,6 +18,29 @@ wado dump -O2 benchmark/json_catalog/json_catalog.wado    # before/after: diff t
 for i in 1 2 3; do mise run json-catalog; done           # before and after
 ```
 
+## Searching a `String` for a literal with SIMD (2026-12-27)
+
+`v128.load` reads linear memory and a `String` is a GC array, so the text is
+copied first, eight bytes to a store (`text.as_bytes().lowered()`). The SIMD
+loop compares two bytes of the needle at sixteen places at once. Best of eight
+alternating rounds over `package-re/benchmark/input.txt` (65676 bytes), in GB/s,
+each arm counting every match:
+
+| Needle                   | `StrSlice::find` | SIMD, copied already | SIMD and the copy | Pair window |
+| ------------------------ | ---------------- | -------------------- | ----------------- | ----------- |
+| `Sherlock Holmes`        | 1.33             | 3.98                 | 1.19              | 1.93        |
+| `Sherlock Holmez` (none) | 1.30             | 8.75                 | 1.32              | 2.26        |
+| `://`                    | 1.32             | 6.73                 | 1.31              | 0.33        |
+
+The copy alone costs what the byte loop does. It also reads the whole text, where a
+search may stop at an early match. Testing four bytes to a turn of the byte loop
+measured flat. What did pay is reading fewer bytes: the pair window looks at the
+two bytes at the end of a needle-long window and moves by a table, and
+`package-re/src/window.wado` is that. It loses on a short needle.
+
+Generalizes: on a GC array, skip bytes rather than widen the loop. SIMD pays
+only for text already in linear memory, or read several times after one copy.
+
 ## Reusing a lent array's load inside the optimization loop (2026-12-24)
 
 `nir/load_reuse` binds the array in `array_set(&mut buf.repr, i, b)`, so that

@@ -25,7 +25,7 @@ type "functype//./affine_temporary_field_read_dropped.wado/$cm_export__run" = fn
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(9)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(10)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(10)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(11)
 
@@ -77,7 +77,7 @@ fn "./affine_temporary_field_read_dropped.wado/$cm_export__run"() {
     let line_26: ref Array<u8>;
     let $cm_pair_7_15: i64;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_temporary_field_read_dropped.wado::$const_obj_3).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_temporary_field_read_dropped.wado::$const_obj_3).repr, $mv_arg_1.used);
     $sroa_$pattern_temp_0_0_28_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_15("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_37 = builtin::i32_wrap_i64($cm_pair_7_15 >> 32_i64);
     $sroa_$pattern_temp_0_0_28_36 = "./affine_temporary_field_read_dropped.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_36);
@@ -86,7 +86,7 @@ fn "./affine_temporary_field_read_dropped.wado/$cm_export__run"() {
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29_37, line_26, 4);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_37);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_36);
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_temporary_field_read_dropped.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_temporary_field_read_dropped.wado::$const_obj_1).repr, $mv_arg_1.used);
     $sroa_$pattern_temp_0_0_28_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_15("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_37 = builtin::i32_wrap_i64($cm_pair_7_15 >> 32_i64);
     $sroa_$pattern_temp_0_0_28_36 = "./affine_temporary_field_read_dropped.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_36);
@@ -136,7 +136,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;

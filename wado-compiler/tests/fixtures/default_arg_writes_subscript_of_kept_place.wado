@@ -1,7 +1,7 @@
 // A place a call keeps where it is written reads each subscript there, before
 // a default the call fills in writes the local the subscript names.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 struct P {
     v: i32,
@@ -26,11 +26,11 @@ export fn run() {
     let mut ps: List<P> = [P { v: 0 }, P { v: 0 }];
     let mut j = 0;
     set_field(&mut ps[j].v, &mut j);
-    log_stdout(`argument ${ps[0].v} ${ps[1].v} ${j}`);
+    debug_println(`argument ${ps[0].v} ${ps[1].v} ${j}`);
     let mut qs: List<P> = [P { v: 0 }, P { v: 0 }];
     let mut k = 0;
     qs[k].set_later(&mut k);
-    log_stdout(`receiver ${qs[0].v} ${qs[1].v} ${k}`);
+    debug_println(`receiver ${qs[0].v} ${qs[1].v} ${k}`);
 }
 
 __DATA__
