@@ -284,6 +284,29 @@ pub fn rt_call(
     free_call(func, args, result_type, span)
 }
 
+/// [`rt_call`] of a generic `item`, instantiated at `type_args`.
+pub fn generic_rt_call(
+    type_table: &TypeTable,
+    item: CompilerItem,
+    type_args: Vec<TypeId>,
+    args: Vec<TirExpr>,
+    result_type: TypeId,
+    span: Span,
+) -> TirExpr {
+    let mut call = rt_call(type_table, item, args, result_type, span);
+    let TirExprKind::Call {
+        func,
+        type_args: instantiated,
+        ..
+    } = &mut call.kind
+    else {
+        unreachable!("`rt_call` builds a call");
+    };
+    func.template = Some(type_table.compiler_items().require_template(item));
+    *instantiated = type_args;
+    call
+}
+
 /// Wrap an `Ord::cmp` call into a `bool` by comparing the returned `Ordering`
 /// variant against the one that makes the operator true: `<` → `cmp == Less`,
 /// `>` → `cmp == Greater`, `<=` → `cmp != Greater`, `>=` → `cmp != Less`.

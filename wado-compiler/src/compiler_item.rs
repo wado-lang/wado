@@ -731,6 +731,10 @@ pub enum CompilerItem {
     AssertFailed,
     /// `core:rt::assert_slot`.
     AssertSlot,
+    /// `core:rt::inspect_slot`.
+    InspectSlot,
+    /// `core:rt::inspect_slot_value`.
+    InspectSlotValue,
     /// `core:rt::log_stdout`.
     LogStdout,
     /// `core:rt::log_stderr`.
@@ -1080,6 +1084,8 @@ impl CompilerItem {
         Self::FormatterWriteStr,
         Self::AssertFailed,
         Self::AssertSlot,
+        Self::InspectSlot,
+        Self::InspectSlotValue,
         Self::LogStdout,
         Self::LogStderr,
         Self::WorkerEntryIndex,
@@ -1344,6 +1350,8 @@ impl CompilerItem {
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
             Self::AssertSlot => "assert_slot",
+            Self::InspectSlot => "inspect_slot",
+            Self::InspectSlotValue => "inspect_slot_value",
             Self::LogStdout => "log_stdout",
             Self::LogStderr => "log_stderr",
             Self::WorkerEntryIndex => "worker_entry_index",
@@ -1475,6 +1483,8 @@ impl CompilerItem {
             // carries the CM ABI helpers the binding synthesis calls.
             | Self::AssertFailed
             | Self::AssertSlot
+            | Self::InspectSlot
+            | Self::InspectSlotValue
             | Self::LogStdout
             | Self::LogStderr
             | Self::I64Add128Soft
@@ -1840,6 +1850,8 @@ impl CompilerItem {
             }
             Self::AssertFailed
             | Self::AssertSlot
+            | Self::InspectSlot
+            | Self::InspectSlotValue
             | Self::LogStdout
             | Self::LogStderr
             | Self::WorkerEntryIndex

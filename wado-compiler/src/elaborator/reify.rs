@@ -79,7 +79,6 @@ use crate::elaborator::vouched::Contracts;
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
 };
-use crate::format_spec::FormatKind;
 use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
@@ -94,8 +93,8 @@ use crate::rarity::Mark;
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
-    handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr, not_expr,
-    ord_bool_from_cmp, ref_expr, rt_call,
+    generic_rt_call, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
+    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
@@ -3409,30 +3408,16 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `value` as the one hole of a template: its text under `spec`.
-    fn reify_hole(
-        &mut self,
-        value: TirExpr,
-        spec: Option<String>,
-        span: Span,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let mut pieces = TemplatePieces::default();
-        pieces.hole(value, spec);
-        self.reify_string_format(pieces, span, ctx)
-    }
-
     /// The text a slot's `value` reports: its `Inspect`, or `<moved>` where a
     /// move emptied the place. A variant spends null on a case of its own, so
     /// only a struct or a resource is told apart.
     fn assert_slot_rendering(
-        &mut self,
+        &self,
         value: TirExpr,
         string_type: TypeId,
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let inspect_spec = FormatKind::Inspect.as_char().map(String::from);
         let can_be_moved = self.tysys.carries_affine(value.type_id) && {
             let tt = self.tysys.type_table.borrow();
             let head = tt.representation_head(value.type_id);
@@ -3440,11 +3425,11 @@ impl<'a> Reify<'a> {
                 .is_none_or(|def| tt.variant_template_cases(def).is_none())
         };
         if !can_be_moved {
-            return self.reify_hole(value, inspect_spec, span, ctx);
+            return self.inspect_slot(value, string_type, span, ctx);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
         let moved = builtin_call("is_moved", vec![value.clone()], TypeTable::BOOL);
-        let inspected = self.reify_hole(value, inspect_spec, span, ctx);
+        let inspected = self.inspect_slot(value, string_type, span, ctx);
         string(TirExprKind::If {
             condition: Box::new(moved),
             then_branch: TirBlock::new(
@@ -3459,6 +3444,36 @@ impl<'a> Reify<'a> {
                 span,
             ))),
         })
+    }
+
+    /// The `Inspect` text of `value`, which is read where it lies.
+    fn inspect_slot(
+        &self,
+        value: TirExpr,
+        string_type: TypeId,
+        span: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirExpr {
+        let ty = value.type_id;
+        let by_ref =
+            self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
+        let (item, arg) = if by_ref {
+            if let TirExprKind::Local { index, .. } = &value.kind {
+                ctx.address_taken_locals.insert(*index);
+            }
+            let ref_type = self.tysys.type_table.borrow_mut().make_ref(ty);
+            (CompilerItem::InspectSlot, ref_expr(value, ref_type, span))
+        } else {
+            (CompilerItem::InspectSlotValue, value)
+        };
+        generic_rt_call(
+            &self.tysys.type_table.borrow(),
+            item,
+            vec![ty],
+            vec![arg],
+            string_type,
+            span,
+        )
     }
 
     /// Reify `assert cond[, msg];` into the power-assert expansion, from the
@@ -3607,8 +3622,9 @@ impl<'a> Reify<'a> {
         }
         if let Some(msg) = &assert_stmt.message {
             report.text(": ");
-            let msg_tir = self.reify_expr(msg, ctx, None);
-            report.slot(self.reify_hole(msg_tir, None, span, ctx));
+            let mut pieces = TemplatePieces::default();
+            pieces.hole(self.reify_expr(msg, ctx, None), None);
+            report.slot(self.reify_string_format(pieces, span, ctx));
         }
 
         let condition_source = info.as_ref().map_or_else(

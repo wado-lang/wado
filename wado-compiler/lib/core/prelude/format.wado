@@ -470,8 +470,14 @@ fn inspect_text<S: AsStrSlice>(f: &mut Formatter, text: S) {
             let code = c as i32;
             if code < 0x20 || code == 0x7f {
                 // Control char with no named escape: `\u{HEX}`, never raw.
+                // Its two digits are written here, since a `:x` hole would put
+                // the whole radix formatter behind every `Inspect` of a text.
                 f.write_str("\\u{");
-                f.write_str(`${code:x}`);
+                if code >= 0x10 {
+                    f.write_char((b'0' + code / 0x10) as u8 as char);
+                }
+                let low = code % 0x10;
+                f.write_char((if low < 10 { b'0' + low } else { b'a' + low - 10 }) as u8 as char);
                 f.write_char('}');
             } else {
                 f.write_char(c);

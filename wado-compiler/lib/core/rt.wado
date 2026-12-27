@@ -13,7 +13,7 @@ use { List } from "core:prelude/list.wado";
 use { Formatter } from "core:prelude/format.wado";
 use { u64_bit_len } from "core:prelude/fpfmt.wado";
 use { i128, u128 } from "core:prelude/int128.wado";
-use { From } from "core:prelude/traits.wado";
+use { From, Inspect } from "core:prelude/traits.wado";
 use { Option, Result } from "core:prelude/option.wado";
 use {
     CopyResult,
@@ -194,6 +194,26 @@ internal fn assert_slot(text: String, slot: String, after: String) -> String {
     out.push_str(&text);
     out.push_str(&slot);
     out.push_str(&after);
+    return out;
+}
+
+/// What an assertion failure's report quotes of `value`, a slot a `&` lends
+/// without a copy. A template would say the same, at the cost of a type and
+/// its functions per type quoted.
+#[compiler_item("inspect_slot")]
+#[coverage(off)]
+internal fn inspect_slot<affine T: Inspect>(value: &T) -> String {
+    let mut out = "";
+    value.inspect(&mut Formatter::new(&mut out));
+    return out;
+}
+
+/// `inspect_slot` of a value whose `&` would be a copy in a box of its own.
+#[compiler_item("inspect_slot_value")]
+#[coverage(off)]
+internal fn inspect_slot_value<T: Inspect>(value: T) -> String {
+    let mut out = "";
+    value.inspect(&mut Formatter::new(&mut out));
     return out;
 }
 
