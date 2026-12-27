@@ -25,6 +25,7 @@ use crate::tir::{
     TypeId, solve_row,
 };
 use crate::token::Span;
+use crate::trait_solver::Generality;
 use crate::type_table::{TypeSet, TypeTable};
 
 use crate::ast::{
@@ -921,6 +922,7 @@ type ImplKey = (FqTypeName, DefId);
 /// arguments as written, rows included: an effect parameter of the impl is
 /// the row the receiver's argument has where the target writes it.
 struct ImplEffects {
+    precedence: Precedence,
     declared: Vec<EffectRef>,
     target_args: Vec<FqTypeName>,
     /// The impl's bounded parameters, whose impls fill its effect parameter.
@@ -1036,6 +1038,7 @@ struct ReceiverBound {
 /// `impl<T: B> Trait for T`, a function type, or a reference to either. A type
 /// takes it by its shape rather than by its name.
 struct BlanketImpl {
+    precedence: Precedence,
     /// The references the target writes, outermost first.
     references: Vec<RefKind>,
     /// The function type the target is ([`function_target`]).
@@ -1045,6 +1048,30 @@ struct BlanketImpl {
     /// The traits bounding the target parameter, each of which brings what the
     /// type's impl of it does.
     bounds: Vec<DefId>,
+}
+
+/// What selection between two impls answering for one type reads.
+struct Precedence {
+    /// The trait, with the arguments the impl gives it.
+    trait_name: FqTraitName,
+    /// How much of the general case the target covers, past its references for
+    /// a [`BlanketImpl`].
+    generality: Generality,
+    /// Whether a bound of the impl's may keep it from a type its target meets.
+    bounded: bool,
+}
+
+impl Precedence {
+    /// Whether `other` is selected over this impl for being more specific.
+    fn yields_to(&self, other: &Self) -> bool {
+        other.generality < self.generality && other.answers_in_place_of(self)
+    }
+
+    /// Whether this impl, its target met, surely answers what `other` would.
+    /// Impls giving the trait different arguments answer apart.
+    fn answers_in_place_of(&self, other: &Self) -> bool {
+        !self.bounded && self.trait_name == other.trait_name
+    }
 }
 
 /// A blanket impl that answers for a type argument.
@@ -1235,7 +1262,7 @@ pub(crate) struct OwnedEffectData {
     receiver_methods: IndexSet<AstId>,
     /// Every effect an impl's methods declare, for resolving a trait head's
     /// effect hole against the type a call instantiates it with.
-    impl_effects: IndexMap<ImplKey, ImplEffects>,
+    impl_effects: IndexMap<ImplKey, Vec<ImplEffects>>,
     /// Each trait's blanket impls.
     blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block. What a
@@ -1377,7 +1404,7 @@ impl OwnedEffectData {
         let mut receiver_bounds_by_method: IndexMap<AstId, Rc<[ReceiverBound]>> =
             IndexMap::default();
         let receiver_methods = receiver_methods(modules);
-        let mut impl_effects: IndexMap<ImplKey, ImplEffects> = IndexMap::default();
+        let mut impl_effects: IndexMap<ImplKey, Vec<ImplEffects>> = IndexMap::default();
         let mut blanket_impls: IndexMap<DefId, Vec<BlanketImpl>> = IndexMap::default();
         let mut block_effects: IndexMap<DefId, IndexSet<EffectRef>> = IndexMap::default();
         let mut forwarding_blocks: IndexSet<DefId> = IndexSet::default();
@@ -1431,12 +1458,27 @@ impl OwnedEffectData {
                         };
                         if let Some(facts) = facts
                             && let Some(trait_name) = &facts.trait_name
-                            && let Some((_, trait_key)) = impl_key(&facts.struct_name, trait_name)
+                            && let Some(key) = impl_key(&facts.struct_name, trait_name)
                         {
                             let def = defs.def_at(block.id);
                             let is_parameter =
                                 matches!(facts.struct_name.head(), TypeHead::Binder { .. });
                             let function = function_target(types, def);
+                            let target = types.fq_type_name(types.impl_target_whole(def));
+                            let precedence = Precedence {
+                                trait_name: trait_name.clone(),
+                                generality: if is_parameter {
+                                    Generality::Any
+                                } else if target.mentions_binder() {
+                                    Generality::Head
+                                } else {
+                                    Generality::Exact
+                                },
+                                bounded: bound_traits_per_slot(&block.type_params, resolutions)
+                                    .iter()
+                                    .any(|traits| !traits.is_empty()),
+                            };
+                            let declared = brought_to_head(key.1);
                             if is_parameter || function.is_some() {
                                 // A function type's bounded parameters stand in
                                 // its signature, so none bounds the target.
@@ -1445,32 +1487,20 @@ impl OwnedEffectData {
                                     .filter(|_| is_parameter)
                                     .flat_map(|bound| bound.traits.iter().copied())
                                     .collect();
-                                let target = types.fq_type_name(types.impl_target_whole(def));
-                                blanket_impls
-                                    .entry(trait_key)
-                                    .or_default()
-                                    .push(BlanketImpl {
-                                        references: target.references().to_vec(),
-                                        function,
-                                        declared: brought_to_head(trait_key),
-                                        bounds,
-                                    });
-                            }
-                        }
-                        if let Some(key) = facts.and_then(|facts| {
-                            let trait_name = facts.trait_name.as_ref()?;
-                            impl_key(&facts.struct_name, trait_name)
-                        }) {
-                            let brought = brought_to_head(key.1);
-                            let entry = impl_effects.entry(key).or_insert_with(|| ImplEffects {
-                                declared: Vec::new(),
-                                target_args: spelled_target_args(types, defs.def_at(block.id)),
-                                bounds: Rc::clone(&bounds),
-                            });
-                            for effect in brought {
-                                if !entry.declared.contains(&effect) {
-                                    entry.declared.push(effect);
-                                }
+                                blanket_impls.entry(key.1).or_default().push(BlanketImpl {
+                                    precedence,
+                                    references: target.references().to_vec(),
+                                    function,
+                                    declared,
+                                    bounds,
+                                });
+                            } else {
+                                impl_effects.entry(key).or_default().push(ImplEffects {
+                                    precedence,
+                                    declared,
+                                    target_args: spelled_target_args(types, def),
+                                    bounds: Rc::clone(&bounds),
+                                });
                             }
                         }
                         let def = defs.def_at(block.id);
@@ -1626,7 +1656,7 @@ struct EffectIndex<'a> {
     /// The methods declaring `self`.
     receiver_methods: &'a IndexSet<AstId>,
     /// Every effect one impl's methods declare.
-    impl_effects: &'a IndexMap<ImplKey, ImplEffects>,
+    impl_effects: &'a IndexMap<ImplKey, Vec<ImplEffects>>,
     blanket_impls: &'a IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block.
     block_effects: &'a IndexMap<DefId, IndexSet<EffectRef>>,
@@ -2952,15 +2982,16 @@ impl EffectIndex<'_> {
     /// `arg` lists the argument's spellings ([`Self::spellings`]); the first
     /// with an impl of the trait answers. An `impl<T: B> Trait for &T` answers
     /// besides: which of the two a reference selects turns on bounds no impl
-    /// block states (`RefMut`), so both count.
+    /// block states (`RefMut`), so both count. So do an impl whose own bounds
+    /// may fail and the more general one it would be selected over.
     fn bring(&self, traits: &[DefId], arg: &[TypeArg<'_>], brought: &mut Brought) {
         let reached = traits
             .iter()
             .flat_map(|key| iter::once(key).chain(self.supertraits.get(key).into_iter().flatten()));
         for key in reached.filter(|key| self.open_traits.contains(*key)) {
             brought.determined = true;
-            let own = self.own_impl(*key, arg);
-            if let Some((args, entry)) = own {
+            let own = self.own_impls(*key, arg);
+            for (args, entry) in &own {
                 brought.effects.extend(self.close_over_args(
                     &entry.declared,
                     &entry.bounds,
@@ -2970,9 +3001,14 @@ impl EffectIndex<'_> {
                     UnfilledParam::Keep,
                 ));
             }
-            let mut answered = own.is_some();
+            let mut answered = !own.is_empty();
             for answer in self.blankets_for(*key, arg, &mut IndexSet::default()) {
-                if own.is_some() && answer.blanket.references.is_empty() {
+                let precedence = &answer.blanket.precedence;
+                if answer.blanket.references.is_empty()
+                    && own
+                        .iter()
+                        .any(|(_, entry)| entry.precedence.answers_in_place_of(precedence))
+                {
                     continue;
                 }
                 answered = true;
@@ -2987,24 +3023,45 @@ impl EffectIndex<'_> {
         }
     }
 
-    /// The impl of `trait_key` that names a spelling of `arg` outright, with
-    /// that spelling's arguments. A function type is told by its shape instead
-    /// ([`Self::blankets_for`]).
-    fn own_impl<'b>(
+    /// The impls of `trait_key` selected for the first spelling of `arg` whose
+    /// declaration one names, each with that spelling's arguments. A function
+    /// type is told by its shape instead ([`Self::blankets_for`]).
+    fn own_impls<'b>(
         &'b self,
         trait_key: DefId,
         arg: &[TypeArg<'b>],
-    ) -> Option<(&'b [FqTypeName], &'b ImplEffects)> {
+    ) -> Vec<(&'b [FqTypeName], &'b ImplEffects)> {
         arg.iter()
-            .filter(|(head, _)| !is_function(head))
-            .find_map(|(head, args)| {
-                Some((*args, self.impl_effects.get(&(head.clone(), trait_key))?))
+            .filter_map(|(head, args)| {
+                let held = head.clone().with_args(args.to_vec());
+                let found: Vec<&ImplEffects> = self
+                    .impl_effects
+                    .get(&(head.clone(), trait_key))?
+                    .iter()
+                    .filter(|entry| {
+                        let target = head.clone().with_args(entry.target_args.clone());
+                        target.unifies_with(&held)
+                    })
+                    .collect();
+                let selected: Vec<_> = found
+                    .iter()
+                    .filter(|entry| {
+                        !found
+                            .iter()
+                            .any(|other| entry.precedence.yields_to(&other.precedence))
+                    })
+                    .map(|&entry| (*args, entry))
+                    .collect();
+                (!selected.is_empty()).then_some(selected)
             })
+            .next()
+            .unwrap_or_default()
     }
 
-    /// The blanket impls of `trait_key` that answer for `arg`. A type parameter
-    /// behind a reference may hold any bound. `asked` lists the traits already
-    /// being asked about.
+    /// The blanket impls of `trait_key` selected for `arg`, those behind
+    /// different references each on their own. A type parameter behind a
+    /// reference may hold any bound. `asked` lists the traits already being
+    /// asked about.
     fn blankets_for<'b>(
         &'b self,
         trait_key: DefId,
@@ -3015,7 +3072,7 @@ impl EffectIndex<'_> {
             return Vec::new();
         }
         let blankets = self.blanket_impls.get(&trait_key).into_iter().flatten();
-        let answers = blankets
+        let mut answers: Vec<BlanketAnswer<'b>> = blankets
             .filter_map(|blanket| {
                 let depth = blanket.references.len();
                 // A `&mut` takes an impl on a `&`.
@@ -3044,7 +3101,7 @@ impl EffectIndex<'_> {
                         return depth > 0;
                     }
                     !self.open_traits.contains(bound)
-                        || self.own_impl(*bound, held).is_some()
+                        || !self.own_impls(*bound, held).is_empty()
                         || !self.blankets_for(*bound, held, asked).is_empty()
                 });
                 answers.then_some(BlanketAnswer {
@@ -3055,6 +3112,13 @@ impl EffectIndex<'_> {
             })
             .collect();
         asked.swap_remove(&trait_key);
+        let found: Vec<&BlanketImpl> = answers.iter().map(|answer| answer.blanket).collect();
+        answers.retain(|answer| {
+            !found.iter().any(|other| {
+                answer.blanket.references == other.references
+                    && answer.blanket.precedence.yields_to(&other.precedence)
+            })
+        });
         answers
     }
 

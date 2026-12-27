@@ -950,6 +950,19 @@ impl FqTypeName {
     /// row.
     #[must_use]
     pub fn unifies_with(&self, other: &FqTypeName) -> bool {
+        let mut stands = Vec::new();
+        self.meets(other, &mut stands)
+            && stands.iter().enumerate().all(|(i, (open, name))| {
+                stands[..i]
+                    .iter()
+                    .filter(|(earlier, _)| earlier == open)
+                    .all(|(_, earlier)| earlier.meets(name, &mut Vec::new()))
+            })
+    }
+
+    /// [`Self::unifies_with`], each binder and projection read on its own: what
+    /// each occurrence stands for is added to `stands`.
+    fn meets(&self, other: &FqTypeName, stands: &mut Vec<(FqTypeName, FqTypeName)>) -> bool {
         let open = |name: &FqTypeName| match &name.head {
             TypeHead::Binder { owner, .. } => !owner.as_ref().is_some_and(BinderOwner::is_family),
             TypeHead::Projection(_) => true,
@@ -961,11 +974,22 @@ impl FqTypeName {
             | TypeHead::Tuple
             | TypeHead::Function { .. } => false,
         };
+        let mut stand = |open: &FqTypeName, name: &FqTypeName| {
+            let Some(rest) = name.reference.strip_prefix(open.reference.as_slice()) else {
+                return false;
+            };
+            let unreferenced = |reference: &[RefKind], name: &FqTypeName| FqTypeName {
+                reference: reference.to_vec(),
+                ..name.clone()
+            };
+            stands.push((unreferenced(&[], open), unreferenced(rest, name)));
+            true
+        };
         if open(self) {
-            return other.reference.starts_with(&self.reference);
+            return stand(self, other);
         }
         if open(other) {
-            return self.reference.starts_with(&other.reference);
+            return stand(other, self);
         }
         if self.reference != other.reference {
             return false;
@@ -984,7 +1008,7 @@ impl FqTypeName {
                 && signature
                     .iter()
                     .zip(other_signature)
-                    .all(|(a, b)| a.unifies_with(b));
+                    .all(|(a, b)| a.meets(b, stands));
         }
         if self.head != other.head {
             return false;
@@ -1001,7 +1025,7 @@ impl FqTypeName {
                         .args
                         .iter()
                         .zip(&other.args)
-                        .all(|(a, b)| a.unifies_with(b));
+                        .all(|(a, b)| a.meets(b, stands));
             }
         };
         let after = spread_side.args.len() - at - 1;
@@ -1009,11 +1033,11 @@ impl FqTypeName {
             && spread_side.args[..at]
                 .iter()
                 .zip(&plain.args[..at])
-                .all(|(a, b)| a.unifies_with(b))
+                .all(|(a, b)| a.meets(b, stands))
             && spread_side.args[at + 1..]
                 .iter()
                 .zip(&plain.args[plain.args.len() - after..])
-                .all(|(a, b)| a.unifies_with(b))
+                .all(|(a, b)| a.meets(b, stands))
     }
 
     /// What this projects off, `None` for any other shape.
