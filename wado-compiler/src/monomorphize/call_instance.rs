@@ -382,10 +382,10 @@ pub(super) fn open_slots(
     let filled = type_table
         .solver()
         .impl_slots(type_table, None, block, receiver_args);
-    type_table
-        .impl_trait_arg_slots(block)
+    template
+        .impl_type_params
         .iter()
-        .any(|slot| !filled.contains_key(slot))
+        .any(|param| !filled.contains_key(&param.id))
         .then_some(filled)
 }
 

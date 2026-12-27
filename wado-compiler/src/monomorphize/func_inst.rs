@@ -2878,9 +2878,10 @@ impl Monomorphizer {
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
     /// at this instance. `None` where `receiver`, as the caller reads its impl
-    /// arguments off it, shows every slot. A block written on a reference is
-    /// matched at that reference to `receiver`'s referent, however many
-    /// references the dispatch went through.
+    /// arguments off it, shows every slot, and for a value blanket, whose key
+    /// [`blanket_impl_args`] reads. A block written on a reference is matched
+    /// at that reference to `receiver`'s referent, however many references the
+    /// dispatch went through.
     fn trait_bound_slots(
         &self,
         template: &TemplateId,
@@ -2889,6 +2890,10 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<Vec<TypeId>> {
         let block = template.block()?;
+        let blanket = self.functions.trait_env.blanket_of_block(block);
+        if blanket.is_some_and(|blanket| blanket.receiver == BlanketReceiver::Value) {
+            return None;
+        }
         let template = self.functions.templates.get(template)?.borrow();
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_spelled_refs(receiver);

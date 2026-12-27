@@ -1499,7 +1499,7 @@ passed as an argument starts none, so `[..wrap(T::make())]` is not one.
 An expansion covers the whole pack, even inside a
 [walk over it](./spec-control-flow.md#tuple-for-of-compile-time-expansion),
 where a bare `T` names one element. Outside every walk, a bare `T` names the
-whole list as one type.
+whole list as one type, so `impl<..T> Holder<T>` is `impl<..T> Holder<[..T]>`.
 
 <!-- {"fixture":"spec_functions_type_packs.wado"} -->
 
