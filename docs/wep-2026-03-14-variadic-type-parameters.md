@@ -474,10 +474,6 @@ Monomorphization substitutes the concrete types and unrolls the walks.
   the call, before a type settled after it can answer: `[3, mk(1)]` beside a
   `match` arm typed `[i32, Good, Good]` is refused, where a scalar slot waits
   for that arm.
-- Outside every walk, a bare pack names the whole list, yet a static call or a
-  type argument naming one is judged by the bounds of its elements. So
-  `F::default()` under `..F: Default` is accepted where it is written, and the
-  tuple lacking `Default` is reported only for an instance.
 - A pack that only a two-pack tuple names is reported as uninferred
   (`split([])` with `fn split<..A, ..B>(t: [..A, ..B])`), where its default,
   the empty pack, fills it.

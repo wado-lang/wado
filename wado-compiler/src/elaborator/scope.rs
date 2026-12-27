@@ -757,9 +757,17 @@ impl TraitContext {
         self.walked_elements.clear();
     }
 
-    /// What the name of a binder standing for `ty` means written alone.
-    pub(super) fn named_alone(&self, ty: TypeId) -> TypeId {
-        self.walked_elements.get(&ty).copied().unwrap_or(ty)
+    /// What the name of a binder standing for `ty` means written alone: for a
+    /// pack, the element its innermost walk binds, else its whole list.
+    pub(super) fn named_alone(&self, table: &mut TypeTable, ty: TypeId) -> TypeId {
+        if let Some(&element) = self.walked_elements.get(&ty) {
+            return element;
+        }
+        if table.is_type_pack(ty) {
+            table.make_tuple(vec![ty])
+        } else {
+            ty
+        }
     }
 }
 

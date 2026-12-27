@@ -458,7 +458,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let binder = self
             .projected_binder(namespaced)
             .expect("`projects` reached the binder");
-        trait_ctx.named_alone(binder.type_id)
+        let mut table = self.tysys.type_table.borrow_mut();
+        trait_ctx.named_alone(&mut table, binder.type_id)
     }
 
     /// The binder `namespaced`'s namespace reaches at its own site, not by its
@@ -651,7 +652,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let binder = *self
             .projected_binder(namespaced)
             .expect("`projects` reached the binder");
-        let named = (self.annotate_ctx.trait_ctx).named_alone(binder.type_id);
+        let named = (self.annotate_ctx.trait_ctx)
+            .named_alone(&mut self.tysys.type_table.borrow_mut(), binder.type_id);
         let of = if named == binder.type_id {
             BoundsOf::Binder(binder.key())
         } else {
@@ -1045,7 +1047,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         if let Some(type_id) = site.and_then(|site| self.binder_at(site, name)) {
-            return self.annotate_ctx.trait_ctx.named_alone(type_id);
+            let mut table = self.tysys.type_table.borrow_mut();
+            return (self.annotate_ctx.trait_ctx).named_alone(&mut table, type_id);
         }
 
         if let Some(def) = self.decl_key_at(site) {

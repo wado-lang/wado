@@ -1174,7 +1174,7 @@ impl TypeSystem {
             ctx.trait_ctx
                 .binder_at(&self.resolutions, ident.segments[0].id, prefix)
         {
-            let type_id = ctx.trait_ctx.named_alone(type_id);
+            let type_id = (ctx.trait_ctx).named_alone(&mut self.type_table.borrow_mut(), type_id);
             return self.callee_ident_for_type_param(prefix, suffix, type_id);
         }
 
@@ -1962,6 +1962,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> CalleeReceivers {
         let effective_name = callee_kind.effective_name();
         let rewritten_prefix_type = callee_kind.rewritten_receiver();
+        // A bare pack's name does not say whether it means the list or one
+        // element, so the list is spelled.
+        let tuple = rewritten_prefix_type
+            .filter(|&ty| self.tysys.type_table.borrow().is_tuple(ty))
+            .map(|ty| self.tysys.type_id_to_string(ty));
         let prefix_receiver = if !effective_name.contains("::") {
             None
         } else if let Some(ty) = rewritten_prefix_type {
@@ -1971,9 +1976,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .receiver_segment()
                 .and_then(|segment| self.receiver_at(segment))
         }
-        .map(|receiver| match ident.name.rsplit_once("::") {
-            Some((written, _)) => receiver.written_as(written),
-            None => receiver,
+        .map(|receiver| match (tuple, ident.name.rsplit_once("::")) {
+            (Some(tuple), _) => receiver.written_as(&tuple),
+            (None, Some((written, _))) => receiver.written_as(written),
+            (None, None) => receiver,
         });
         let namespaced = || {
             let (ns, rest) = effective_name.split_once("::")?;

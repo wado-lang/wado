@@ -1655,10 +1655,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let block = self.tysys.block_of(&method_ref);
         let mut return_type = resolution.return_type;
         let mut callee_params = resolution.params;
+        let elements = self.tysys.type_table.borrow().as_tuple(link_type);
         let instance_args = self.static_instance_args(
             block,
             impl_type_args,
-            impl_type_args,
+            elements.as_deref().unwrap_or(impl_type_args),
             &mut callee_params.param_types,
             args,
             &mut return_type,

@@ -1726,13 +1726,12 @@ impl Monomorphizer {
                                 &resolved_module,
                                 type_table,
                             );
-                            let impl_type_arg_tids = type_table
-                                .generic_type_args(concrete_type_id)
-                                .unwrap_or_default();
+                            let impl_type_arg_tids = type_table.generic_type_args(concrete_type_id);
                             // A generic-instance receiver
                             // (`List<i32>^Default::default`) must queue its impl
                             // instantiation even with no method type args of its
-                            // own — they are impl-level. A non-generic receiver
+                            // own — they are impl-level. So must an empty tuple,
+                            // whose list of them is empty. A non-generic receiver
                             // (`i32^Default::default`) is a direct function,
                             // unless it dispatches through a blanket impl (see
                             // below).
@@ -1762,7 +1761,7 @@ impl Monomorphizer {
                                     is_blanket: true,
                                 })
                             } else if method_type_arg_tids.is_empty()
-                                && impl_type_arg_tids.is_empty()
+                                && impl_type_arg_tids.is_none()
                             {
                                 None
                             } else {
@@ -1774,7 +1773,7 @@ impl Monomorphizer {
                                 let generic_name = base_info.to_mangled_name();
                                 Some(MonomorphInfo {
                                     generic_name,
-                                    impl_type_args: impl_type_arg_tids,
+                                    impl_type_args: impl_type_arg_tids.unwrap_or_default(),
                                     method_type_args: method_type_arg_tids,
                                     is_blanket: false,
                                 })
