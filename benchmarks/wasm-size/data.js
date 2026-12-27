@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798358323118,
+  "lastUpdate": 1798359635335,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102929,6 +102929,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d28291ca9a95d945941879c67e59bfad3bab0bd3"
         },
         "date": 1798358322070,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d938ba165c44ee94e22e093dd493427b99730bc",
+          "message": "Merge pull request #3300 from wado-lang/gfx/gracious-meitner-miqgfy\n\nfix(compiler): report an ambiguous subscript instead of silently running one of its impls",
+          "timestamp": "2026-12-27T16:44:15+09:00",
+          "tree_id": "6ed23d0a33ab59b3ece9ac194b8590d7e149a7c3",
+          "url": "https://github.com/wado-lang/wado/commit/0d938ba165c44ee94e22e093dd493427b99730bc"
+        },
+        "date": 1798359634035,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
