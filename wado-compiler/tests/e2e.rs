@@ -200,8 +200,10 @@ struct TestSpec {
     #[serde(default)]
     compile_errors_contains: Vec<String>,
 
-    /// Substrings no error diagnostic may contain. One fault is one
-    /// diagnostic, so this pins the follow-on a recovery path used to add.
+    /// Substrings no error diagnostic may contain, each read as
+    /// `compile_errors_contains` reads it, so one may name a position. One
+    /// fault is one diagnostic, so this pins the follow-on a recovery path used
+    /// to add.
     #[serde(default)]
     compile_errors_not_contains: Vec<String>,
 
@@ -1478,7 +1480,7 @@ fn run_with_allocator(
 
     for unexpected in &spec.compile_errors_not_contains {
         assert!(
-            !errors.iter().any(|e| e.message.contains(unexpected)),
+            !error_reports.iter().any(|report| report.begins(unexpected)),
             "[{test_id}] error must not contain {unexpected:?}\n  errors: {}",
             error_text()
         );
