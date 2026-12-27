@@ -271,7 +271,7 @@ impl Validator {
     {
         let [mut c, root] = Compiler::rooted(set, uri, options)?;
         c.resolve_reached()?;
-        return Result::Ok(Compiler::into_validator(c, root));
+        return Result::Ok(Compiler::into_validator(move c, root));
     }
 
     /// The document `set` holds under `uri` compiled, its references resolved
@@ -287,7 +287,7 @@ impl Validator {
     {
         let [mut c, root] = Compiler::rooted(set, uri, options)?;
         set.load_into(&mut c, fetch)?;
-        return Result::Ok(Compiler::into_validator(c, root));
+        return Result::Ok(Compiler::into_validator(move c, root));
     }
 
     /// Every keyword `instance` fails, once for each value failing it, or `Ok`
@@ -303,11 +303,14 @@ impl Validator {
     }
 
     fn eval(&self, i: i32, inst: &Node, ip: &String, run: &mut Run) -> Evaluated {
-        let n = self.nodes[i];
+        return self.eval_at(&self.nodes[i], inst, ip, run);
+    }
+
+    fn eval_at(&self, n: &Compiled, inst: &Node, ip: &String, run: &mut Run) -> Evaluated {
         let mut out = Evaluated {};
         if let Some(admits) = n.always {
             if !admits {
-                run.fail(ip, &n, "", "no value is valid against `false`");
+                run.fail(ip, n, "", "no value is valid against `false`");
             }
             return out;
         }
@@ -316,16 +319,16 @@ impl Validator {
             run.scope.push(n.owner);
         }
         if let Some(t) = n.reference {
-            self.follow(&n, "$ref", t, inst, ip, run, &mut out);
+            self.follow(n, "$ref", t, inst, ip, run, &mut out);
         }
         if let Some(d) = &n.dynamic_ref {
-            self.follow(&n, "$dynamicRef", self.dynamic_target(d, &run.scope), inst, ip, run, &mut out);
+            self.follow(n, "$dynamicRef", self.dynamic_target(d, &run.scope), inst, ip, run, &mut out);
         }
-        self.assert_value(&n, inst, ip, run);
-        self.apply_logic(&n, inst, ip, run, &mut out);
+        self.assert_value(n, inst, ip, run);
+        self.apply_logic(n, inst, ip, run, &mut out);
         match inst.kind() {
-            _::Array => self.eval_array(&n, inst, ip, run, &mut out),
-            _::Object => self.eval_object(&n, inst, ip, run, &mut out),
+            _::Array => self.eval_array(n, inst, ip, run, &mut out),
+            _::Object => self.eval_object(n, inst, ip, run, &mut out),
             _::Null | _::Bool | _::Number | _::String => {
             },
         }
@@ -891,7 +894,7 @@ impl Compiler {
         c.load(uri)?;
         let root = c.documents.get_str(&`${*uri}`).unwrap();
         c.reach(c.node_document[root]);
-        return Result::Ok([c, root]);
+        return Result::Ok([move c, root]);
     }
 
     /// Adds the supplied document retrieved from `uri`, answering whether one
@@ -966,9 +969,9 @@ impl Compiler {
         }
         let mut holder = Option::Some(r);
         while let Some(h) = holder {
-            let res = self.resources[h];
-            self.claim(`${res.uri}#${at.substr_bytes(res.at.len(), at.len())}`, i, &identified_at)?;
-            holder = res.parent;
+            let from = self.resources[h].at.len();
+            self.claim(`${self.resources[h].uri}#${at.substr_bytes(from, at.len())}`, i, &identified_at)?;
+            holder = self.resources[h].parent;
         }
         let mut node = Compiled { source: self.source, at, owner: r };
         self.nodes.push(node);
@@ -1050,7 +1053,7 @@ impl Compiler {
         for let [_, d] of self.add_map(&o.defs, `${at}/$defs`, &uri, r)?.entries() {
             self.defs.push(*d);
         }
-        self.nodes[i] = node;
+        self.nodes[i] = move node;
         return Result::Ok(i);
     }
 

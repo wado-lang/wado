@@ -99,7 +99,8 @@ use crate::synthesis::common::{
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeParamId, agree_branch_types, reinterpret,
+    TirParam, TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
+    impl_slot_end, reinterpret,
 };
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
@@ -11142,18 +11143,45 @@ fn call_with_params(
     type_table: &mut TypeTable,
 ) -> TirExpr {
     let span = callee.span;
-    let type_args: Vec<TypeId> = func
-        .type_params
+    let mut as_args = |params: &[TirTypeParam]| -> Vec<TypeId> {
+        params
+            .iter()
+            .map(|param| {
+                type_table.make_declared_param(
+                    param.id.owner,
+                    param.name.clone(),
+                    param.id.index,
+                    param.is_pack,
+                )
+            })
+            .collect()
+    };
+    let type_args = as_args(&func.type_params);
+    let own_slots: TypeArgMap = func
+        .impl_type_params
         .iter()
-        .map(|param| {
-            type_table.make_declared_param(
-                param.id.owner,
-                param.name.clone(),
-                param.id.index,
-                param.is_pack,
-            )
-        })
+        .map(|param| param.id)
+        .zip(as_args(&func.impl_type_params))
         .collect();
+    let mut target = FunctionRef::from_resolved(callee, callee.module_source.clone());
+    // The receiver shows no parameter only the trait reference names, so the
+    // call records every slot.
+    if let Some(block) = func.impl_origin
+        && type_table.impl_trait_sets_params(block)
+    {
+        let slots = impl_args_in_slot_order(
+            block,
+            impl_slot_end(&func.impl_type_params),
+            &own_slots,
+            type_table.impl_target_args(block),
+        );
+        target.monomorph_info = Some(MonomorphInfo {
+            generic_name: callee.name.clone(),
+            impl_type_args: slots.expect("a slot is a parameter's or the target writes it"),
+            method_type_args: type_args.clone(),
+            is_blanket: false,
+        });
+    }
     assert_eq!(func.type_params.len(), callee.type_params.len());
     assert_eq!(func.params.len(), callee.params.len());
     let args = func
@@ -11173,10 +11201,7 @@ fn call_with_params(
         .collect();
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef::from_resolved(
-                callee,
-                callee.module_source.clone(),
-            )),
+            func: Box::new(target),
             type_args,
             args: CallArgs::free(args),
         },

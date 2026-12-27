@@ -1,0 +1,43 @@
+// A variant whose payloads its type argument projects holds no reference, so a
+// field holding one is taken as any other is.
+
+struct Cells<E> {
+    data: List<E>,
+}
+
+trait Store with () {
+    type Of<E>;
+}
+
+struct Heap {}
+
+impl Store for Heap {
+    type Of<E> = Cells<E>;
+}
+
+variant Any<S: Store> {
+    Whole(S::Of<i32>),
+    Real(S::Of<f32>),
+}
+
+struct Kept<S: Store> {
+    held: Option<List<Any<S>>>,
+}
+
+impl<S: Store> Kept<S> {
+    fn count(&mut self, make: &fn() -> List<Any<S>>) -> i32 {
+        let held = match self.held.take() {
+            Some(held) => held,
+            null => make(),
+        };
+        let n = held.len();
+        self.held = Option::Some(held);
+        return n;
+    }
+}
+
+test "a field of projected payloads is taken and put back" {
+    let mut kept: Kept<Heap> = Kept { held: null };
+    assert kept.count(&|| [Any::Whole(Cells { data: [1] })]) == 1;
+    assert kept.count(&|| []) == 1;
+}

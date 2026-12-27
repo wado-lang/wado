@@ -3175,7 +3175,15 @@ impl FunctionTranslator<'_, '_> {
             ExprKind::Binary { op, left, right } => {
                 let (op, left, right) = (*op, *left, *right);
                 let l = self.translate_operand(left);
-                let r = self.translate_operand(right);
+                let r = if matches!(op, NirBinaryOp::And | NirBinaryOp::Or) {
+                    // `emit_binary_wir` puts it inside an `If`.
+                    self.label_stack.push(LabelEntry::ANONYMOUS);
+                    let r = self.translate_operand(right);
+                    self.label_stack.pop();
+                    r
+                } else {
+                    self.translate_operand(right)
+                };
                 let operand_tys = [self.operand_type_id(left), self.operand_type_id(right)];
                 self.emit_binary_wir(op, l, r, operand_tys)
             }

@@ -275,6 +275,10 @@ struct CallStart {
     handed: usize,
     opaque_writes: usize,
     beyond_handed_writes: usize,
+    /// The call's own entry in [`Analyzer::opaque_writes`], once noted. It
+    /// covers every argument, so a check of one argument passes over it and
+    /// reads what the others handed on.
+    noted: Option<usize>,
 }
 
 /// What may be written while a callee holds an argument.
@@ -767,18 +771,18 @@ impl<'a> Analyzer<'a> {
         position: u32,
         live: &IndexSet<u32>,
     ) {
-        let handed = self.points_to.handed(arg);
-        let writes = self.mod_ref.writes(&func.module_source, &func.name);
-        let owner = field_owner(handle.type_id, self.type_table);
-        let Names::Place(path) = self.resolver.names(handle) else {
-            self.record_write(handle, Lands::Reach(handed), false, live);
+        let lands = self.call_lands(func, arg, position);
+        let (Names::Place(path), Lands::Place(_)) = (self.resolver.names(handle), lands) else {
+            self.record_write(
+                handle,
+                Lands::Reach(self.points_to.handed(arg)),
+                false,
+                live,
+            );
             return;
         };
-        if writes.is_opaque() || !writes.re_rootable_at(position, owner) {
-            self.record_write(handle, Lands::Reach(handed), false, live);
-            return;
-        }
-        let lands = Lands::Place(handed);
+        let writes = self.mod_ref.writes(&func.module_source, &func.name);
+        let owner = field_owner(handle.type_id, self.type_table);
         for field in writes.fields_of(position, owner) {
             let mut written = path.clone();
             written.selectors.push(Selector::Field {
@@ -795,8 +799,28 @@ impl<'a> Analyzer<'a> {
         }
     }
 
+    /// Where a call of `func` writes through its argument `arg`: in what `arg`
+    /// refers to where every write is one of its own fields, else anywhere it
+    /// reaches.
+    fn call_lands(&self, func: &FunctionRef, arg: &TirExpr, position: u32) -> Lands<'a> {
+        let handed = self.points_to.handed(arg);
+        let writes = self.mod_ref.writes(&func.module_source, &func.name);
+        let owner = field_owner(arg.type_id, self.type_table);
+        if writes.is_opaque() || !writes.re_rootable_at(position, owner) {
+            Lands::Reach(handed)
+        } else {
+            Lands::Place(handed)
+        }
+    }
+
     /// The locations a write `lands` in.
     fn landed(&self, lands: Lands<'_>) -> IndexSet<u32> {
+        self.landed_beside(lands, false)
+    }
+
+    /// [`Self::landed`], for a reader that consults what the globals reach as
+    /// well where `beyond_handed`.
+    fn landed_beside(&self, lands: Lands<'_>, beyond_handed: bool) -> IndexSet<u32> {
         match lands {
             Lands::Local(local) => [self
                 .points_to
@@ -805,7 +829,7 @@ impl<'a> Analyzer<'a> {
             .into_iter()
             .collect(),
             Lands::Place(set) => set.iter().collect(),
-            Lands::Reach(set) => self.points_to.reach_written(set.iter(), false),
+            Lands::Reach(set) => self.points_to.reach_written(set.iter(), beyond_handed),
         }
     }
 
@@ -1660,9 +1684,9 @@ struct Analyzer<'a> {
     match_sources: Vec<(u32, TirExpr)>,
     /// Resolved once the alias chains are complete.
     pending_writes: Vec<WriteCheck<'a>>,
-    /// What every value handed to a call reaches, in walk order, so a check
-    /// reads what the later arguments handed on.
-    handed: Vec<Locations<'a>>,
+    /// Where a call may write through every value handed to it, in walk order,
+    /// so a check reads what the later arguments handed on.
+    handed: Vec<Lands<'a>>,
     /// How many writes walked so far may land beyond what calls are handed,
     /// a call's or one to storage no local names, so a check sees whether one
     /// ran while the callee held its argument.
@@ -2762,19 +2786,23 @@ impl<'a> Analyzer<'a> {
     /// What a call's evaluation may write from `since` on, the value handed at
     /// `own` aside.
     fn written_since(&self, since: CallStart, own: usize) -> CallWrites {
-        let mut sources: Vec<u32> = Vec::new();
-        for (i, handed) in self.handed[since.handed..].iter().enumerate() {
-            if since.handed + i != own {
-                sources.extend(handed.iter());
-            }
-        }
         let beyond_handed = self.beyond_handed_writes > since.beyond_handed_writes;
-        let mut written = self.points_to.reach_written(sources, beyond_handed);
-        for m in &self.mutations[since.mutations..] {
-            written.extend(self.landed(m.lands));
-        }
-        for (opaque, _) in &self.opaque_writes[since.opaque_writes..] {
-            written.extend(opaque.locations.iter().copied());
+        let handed = self
+            .handed
+            .iter()
+            .enumerate()
+            .skip(since.handed)
+            .filter(|(i, _)| *i != own)
+            .map(|(_, lands)| *lands);
+        let recorded = self.mutations[since.mutations..].iter().map(|m| m.lands);
+        let mut written: IndexSet<u32> = handed
+            .chain(recorded)
+            .flat_map(|lands| self.landed_beside(lands, beyond_handed))
+            .collect();
+        for i in since.opaque_writes..self.opaque_writes.len() {
+            if since.noted != Some(i) {
+                written.extend(self.opaque_writes[i].0.locations.iter().copied());
+            }
         }
         CallWrites {
             locations: written,
@@ -2790,6 +2818,7 @@ impl<'a> Analyzer<'a> {
             handed: self.handed.len(),
             opaque_writes: self.opaque_writes.len(),
             beyond_handed_writes: self.beyond_handed_writes,
+            noted: None,
         };
         self.beyond_handed_writes += usize::from(beyond_handed);
         start
@@ -2800,28 +2829,29 @@ impl<'a> Analyzer<'a> {
     /// `recorded` names, whose writes are recorded as mutations by path.
     fn note_call_writes(
         &mut self,
-        start: CallStart,
+        start: &mut CallStart,
         recorded: impl Fn(usize) -> bool,
         live: &IndexSet<u32>,
     ) {
-        let sources: Vec<u32> = self.handed[start.handed..]
+        let beyond_handed = self.beyond_handed_writes > start.beyond_handed_writes;
+        let locations = self.handed[start.handed..]
             .iter()
             .enumerate()
             .filter(|(i, _)| !recorded(*i))
-            .flat_map(|(_, handed)| handed.iter())
+            .flat_map(|(_, lands)| self.landed_beside(*lands, beyond_handed))
             .collect();
-        let beyond_handed = self.beyond_handed_writes > start.beyond_handed_writes;
         let written = CallWrites {
-            locations: self.points_to.reach_written(sources, beyond_handed),
+            locations,
             beyond_handed,
         };
+        start.noted = Some(self.opaque_writes.len());
         self.opaque_writes.push((written, live.clone()));
     }
 
-    /// Note what `args` hand a call.
+    /// Note what `args` hand a call of a callee that may write all they reach.
     fn hand(&mut self, args: &[&TirExpr]) {
         for arg in args {
-            self.handed.push(self.points_to.handed(arg));
+            self.handed.push(Lands::Reach(self.points_to.handed(arg)));
         }
     }
 
@@ -3480,7 +3510,7 @@ impl<'a> Analyzer<'a> {
         let mutated_receiver = receiver.filter(|_| self.mutates_receiver(func));
         let exprs: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
         // A call that never returns writes nothing anyone reads after.
-        let start = self.start_call(
+        let mut start = self.start_call(
             !self.type_table.is_never(call.type_id)
                 && self.mod_ref.writes_beyond_handed(func, self.builtins),
         );
@@ -3489,7 +3519,18 @@ impl<'a> Analyzer<'a> {
         // through rather than a value it takes.
         let ref_receiver = receiver.is_some() && takes_self_by_ref;
         if record {
-            self.hand(&exprs);
+            for (pos, arg) in exprs.iter().enumerate() {
+                // The callee owns a value handed whole, so what it writes
+                // there says nothing of what the value refers to.
+                let by_ref =
+                    pos == 0 && ref_receiver || self.type_table.is_spelled_reference(arg.type_id);
+                let lands = if by_ref {
+                    self.call_lands(func, arg, pos as u32)
+                } else {
+                    Lands::Reach(self.points_to.handed(arg))
+                };
+                self.handed.push(lands);
+            }
             if let Some(receiver) = mutated_receiver {
                 let start = self.mutations.len();
                 self.record_call_mutation(func, receiver, receiver, 0, live);
@@ -3499,7 +3540,7 @@ impl<'a> Analyzer<'a> {
             // and the branch above a mutated receiver's.
             let receiver_recorded = mutated_receiver.is_some();
             self.note_call_writes(
-                start,
+                &mut start,
                 |i| {
                     if i == 0 && (receiver_recorded || ref_receiver) {
                         return receiver_recorded;
@@ -3619,11 +3660,11 @@ impl<'a> Analyzer<'a> {
                 self.walk_named_call(expr, (func, args), HandedOn::Result, live, record);
             }
             TirExprKind::CmRawCall { args, .. } => {
-                let start = self.start_call(true);
+                let mut start = self.start_call(true);
                 let exprs: Vec<&TirExpr> = args.iter().collect();
                 if record {
                     self.hand(&exprs);
-                    self.note_call_writes(start, |_| false, live);
+                    self.note_call_writes(&mut start, |_| false, live);
                 }
                 self.hold_loans(&exprs, live);
                 for arg in args.iter().rev() {
@@ -3633,13 +3674,13 @@ impl<'a> Analyzer<'a> {
             TirExprKind::IndirectCall { callee, args } => {
                 let result = self.result_kept.take().unwrap_or(Kept::Frame);
                 let exprs: Vec<&TirExpr> = args.iter().collect();
-                let start = self.start_call(true);
+                let mut start = self.start_call(true);
                 self.hold_loans(&exprs, live);
                 let kept = if record {
                     // The closure called hands on what it captured.
                     self.hand(&[&**callee]);
                     self.hand(&exprs);
-                    self.note_call_writes(start, |_| false, live);
+                    self.note_call_writes(&mut start, |_| false, live);
                     let retained = self.functor_rows.retained(callee, args.len());
                     self.kept_through(&retained, &exprs, &result, None)
                 } else {

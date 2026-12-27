@@ -1,0 +1,49 @@
+// `&self.title` borrows a value of its own, which holds a cell its callee
+// could write through. That write leaves the borrowed value as it is, so the
+// call takes no copy of it.
+
+use { println, Stdout } from "core:cli";
+
+struct Title {
+    text: String,
+    reads: Shared<i32>,
+}
+
+struct Page {
+    title: Option<Title>,
+}
+
+struct Total {
+    n: i32,
+}
+
+impl Total {
+    fn add(&mut self, title: &Option<Title>) {
+        if let Some(t) = title {
+            t.reads.value += 1;
+            self.n += t.text.len();
+        }
+    }
+}
+
+impl Page {
+    fn measure(&self, total: &mut Total) {
+        total.add(&self.title);
+    }
+}
+
+export fn run() with Stdout {
+    let reads = Shared::new(0);
+    let page = Page { title: Option::Some(Title { text: "wado", reads }) };
+    let mut total = Total { n: 0 };
+    page.measure(&mut total);
+    page.measure(&mut total);
+    println(`${total.n} ${reads.value}`);
+}
+
+__DATA__
+{
+    "wir_pass": {"O0": ["lower/value_copy/confined"]},
+    "stdout": "8 2\n",
+    "wir_not_expect:O0": ["$value_copy$"]
+}

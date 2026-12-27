@@ -188,6 +188,9 @@ pub struct TypeTable {
     /// index, payload TypeId)`. Payload ids are in the declaring template's
     /// terms; unit cases use `TypeTable::UNIT`.
     variant_case_index: IndexMap<DefId, Vec<(String, u32, TypeId)>>,
+    /// The payloads of each closed instance of a generic variant, by the
+    /// variant and its arguments.
+    variant_payload_index: IndexMap<(DefId, Vec<TypeId>), Vec<TypeId>>,
     /// The field types of every struct the plan phase lowers, by struct and
     /// instance arguments; a declared template's (no arguments) in its own
     /// terms.
@@ -376,6 +379,7 @@ impl TypeTable {
             bound_driven_synth_requests: IndexSet::default(),
             impl_targets: IndexMap::default(),
             variant_case_index: IndexMap::default(),
+            variant_payload_index: IndexMap::default(),
             struct_field_index: IndexMap::default(),
             anon_structs: Vec::new(),
             anon_struct_index: IndexMap::default(),
@@ -2735,14 +2739,47 @@ impl TypeTable {
         self.variant_case_index.get(&def).map(Vec::as_slice)
     }
 
-    /// The payloads of variant `def` applied to `type_args`, a payload that is
-    /// one of its parameters read as the argument there. A declaration's own
-    /// (no arguments) keep its parameters.
+    /// Record the payloads of every closed instance of a generic variant whose
+    /// cases are registered.
+    pub fn register_variant_payloads(&mut self) {
+        let instances: Vec<(DefId, Vec<TypeId>)> = self
+            .iter_type_ids()
+            .filter_map(|id| match self.get(id) {
+                ResolvedType::Variant { def, type_args }
+                    if !type_args.is_empty()
+                        && !type_args.iter().any(|&arg| self.contains_type_param(arg)) =>
+                {
+                    Some((*def, type_args.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        for (def, type_args) in instances {
+            let Some(cases) = self.variant_template_cases(def) else {
+                continue;
+            };
+            let templates: Vec<TypeId> = cases.iter().map(|&(_, _, payload)| payload).collect();
+            let payloads = templates
+                .into_iter()
+                .map(|payload| self.substitute_positional(payload, def, &type_args))
+                .collect();
+            self.variant_payload_index
+                .insert((def, type_args), payloads);
+        }
+    }
+
+    /// The payloads of variant `def` applied to `type_args`. One interned since
+    /// [`Self::register_variant_payloads`] ran reads only a payload that is a
+    /// parameter as the argument there, and a declaration's own (no arguments)
+    /// keep its parameters.
     pub fn variant_instance_payloads(
         &self,
         def: DefId,
         type_args: &[TypeId],
     ) -> Option<Vec<TypeId>> {
+        if let Some(payloads) = self.variant_payload_index.get(&(def, type_args.to_vec())) {
+            return Some(payloads.clone());
+        }
         let cases = self.variant_template_cases(def)?;
         Some(
             cases
@@ -5493,6 +5530,12 @@ impl TypeTable {
             *payload = self.erase_type(*payload);
         }
         self.variant_case_index = cases;
+        let payloads = std::mem::take(&mut self.variant_payload_index);
+        for ((def, args), types) in payloads {
+            let args = args.iter().map(|&arg| self.erase_type(arg)).collect();
+            let types = types.iter().map(|&ty| self.erase_type(ty)).collect();
+            self.variant_payload_index.insert((def, args), types);
+        }
         // A shape keeps its id, so its struct keeps its declaration; two that
         // erase alike stay two structs, as two declarations would.
         let mut shapes = std::mem::take(&mut self.anon_structs);

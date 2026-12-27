@@ -1070,8 +1070,8 @@ impl Monomorphizer {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
         let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
             panic!(
-                "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
-                key.impl_type_args
+                "instance `{mangled_name}` leaves one of the impl parameters {:?} of {:?} unbound: {:?}",
+                generic.impl_type_params, generic.impl_origin, key.impl_type_args
             )
         });
 
@@ -2834,14 +2834,14 @@ impl Monomorphizer {
         new_info.trait_type_args = self.trait_args_at_instance(&info, substitution, type_table);
         let new_func_name = new_info.to_mangled_name();
 
-        if new_func_name == old_func_name {
-            // A slot the trait reference sets shows in no name, only in the
-            // arguments the call recorded.
-            if let Some(mi) = &mut method_func.monomorph_info {
-                for arg in &mut mi.impl_type_args {
-                    *arg = self.substitute_type(*arg, substitution, type_table);
-                }
+        // A slot the trait reference sets shows in no name, only in the
+        // arguments the call recorded.
+        if let Some(mi) = &mut method_func.monomorph_info {
+            for arg in &mut mi.impl_type_args {
+                *arg = self.substitute_type(*arg, substitution, type_table);
             }
+        }
+        if new_func_name == old_func_name {
             return;
         }
 

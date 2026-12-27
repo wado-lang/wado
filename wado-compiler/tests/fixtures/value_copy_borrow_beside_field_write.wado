@@ -1,0 +1,47 @@
+// `log.note(&self.title)` writes one field of `log`, so the title it borrows is
+// not copied, though another field of `log` is a cell the title holds too.
+
+use { println, Stdout } from "core:cli";
+
+struct Title {
+    text: String,
+    seen: Shared<i32>,
+}
+
+struct Page {
+    title: Option<Title>,
+}
+
+struct Log {
+    seen: Shared<i32>,
+    count: Option<i32> = null,
+}
+
+impl Log {
+    fn note(&mut self, title: &Option<Title>) {
+        if let Some(t) = title {
+            self.count = Option::Some(t.text.len() + self.seen.value);
+        }
+    }
+}
+
+impl Page {
+    fn log(&self, log: &mut Log) {
+        log.note(&self.title);
+    }
+}
+
+export fn run() with Stdout {
+    let seen = Shared::new(4);
+    let page = Page { title: Option::Some(Title { text: "wado", seen }) };
+    let mut log = Log { seen };
+    page.log(&mut log);
+    println(`${log.count.unwrap()}`);
+}
+
+__DATA__
+{
+    "wir_pass": {"O0": ["lower/value_copy/confined"]},
+    "stdout": "8\n",
+    "wir_not_expect:O0": ["$value_copy$"]
+}

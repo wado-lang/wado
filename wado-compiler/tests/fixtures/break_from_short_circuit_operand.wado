@@ -1,0 +1,46 @@
+// The right operand of `&&` and `||` runs inside an `if`, which a break out of
+// that operand leaves on its way.
+
+fn checked(n: i32) -> Result<i32, String> {
+    if n < 0 {
+        return Result::Err(`${n} is negative`);
+    }
+    return Result::Ok(n);
+}
+
+fn both(a: i32, b: i32) -> String {
+    return search: {
+        let held = a > 0 && inner: {
+            match checked(b) {
+                Ok(v) => v,
+                Err(e) => {
+                    break search: e;
+                },
+            }
+        } != 0;
+        `${held}`
+    };
+}
+
+fn either(a: i32, b: i32) -> String {
+    return search: {
+        let held = a > 0 || inner: {
+            match checked(b) {
+                Ok(v) => v,
+                Err(e) => {
+                    break search: e;
+                },
+            }
+        } != 0;
+        `${held}`
+    };
+}
+
+test "a break leaves the `if` of a short-circuit operand" {
+    assert both(1, -1) == "-1 is negative";
+    assert both(0, -1) == "false";
+    assert both(1, 2) == "true";
+    assert either(0, -1) == "-1 is negative";
+    assert either(1, -1) == "true";
+    assert either(0, 0) == "false";
+}

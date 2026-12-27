@@ -377,6 +377,7 @@ pub fn register_type_templates(flat: &FlatPackage) {
             .collect();
         type_table.register_variant_cases(variant.def, cases);
     }
+    type_table.register_variant_payloads();
     for s in &flat.structs {
         let fields = s.fields.iter().map(|f| f.type_id).collect();
         type_table.register_struct_fields(s.def, s.type_args.clone(), fields);
