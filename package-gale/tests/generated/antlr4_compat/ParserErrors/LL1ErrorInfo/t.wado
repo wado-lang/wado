@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1038,7 +1038,7 @@ impl Lexer {
     }
 }
 
-fn try_AND(src: &StrSlice, start: i32) -> i32 {
+fn try_AND(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'a' { return -1; }
     pos += 1;
@@ -1049,7 +1049,7 @@ fn try_AND(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_DOG(src: &StrSlice, start: i32) -> i32 {
+fn try_DOG(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'd' { return -1; }
     pos += 1;
@@ -1060,7 +1060,7 @@ fn try_DOG(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_CAT(src: &StrSlice, start: i32) -> i32 {
+fn try_CAT(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'c' { return -1; }
     pos += 1;
@@ -1071,7 +1071,7 @@ fn try_CAT(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_HARDWARE(src: &StrSlice, start: i32) -> i32 {
+fn try_HARDWARE(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'h' { return -1; }
     pos += 1;
@@ -1092,7 +1092,7 @@ fn try_HARDWARE(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_SOFTWARE(src: &StrSlice, start: i32) -> i32 {
+fn try_SOFTWARE(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b's' { return -1; }
     pos += 1;
@@ -1113,7 +1113,7 @@ fn try_SOFTWARE(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b' ' { return -1; }
     pos += 1;
@@ -1132,14 +1132,14 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             'a' => {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'n' => {
-                        end = try_AND(&lexer.src, start);
+                        end = try_AND(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::AND; }
                     },
                     _ => {
@@ -1150,7 +1150,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'a' => {
-                        end = try_CAT(&lexer.src, start);
+                        end = try_CAT(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::CAT; }
                     },
                     _ => {
@@ -1161,7 +1161,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'o' => {
-                        end = try_DOG(&lexer.src, start);
+                        end = try_DOG(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::DOG; }
                     },
                     _ => {
@@ -1172,7 +1172,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'a' => {
-                        end = try_HARDWARE(&lexer.src, start);
+                        end = try_HARDWARE(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::HARDWARE; }
                     },
                     _ => {
@@ -1183,7 +1183,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'o' => {
-                        end = try_SOFTWARE(&lexer.src, start);
+                        end = try_SOFTWARE(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::SOFTWARE; }
                     },
                     _ => {

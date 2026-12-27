@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1069,7 +1069,7 @@ impl Lexer {
 }
 
 fn apply_I_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() { return; }
     if !(vouched src.byte_at(pos) matches { b'0'..=b'9' }) { return; }
@@ -1091,7 +1091,7 @@ fn apply_I_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_ENUM_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     let mut deferred_actions: List<[i32, i32]> = [];
     let la_start_0 = pos;
@@ -1104,7 +1104,7 @@ fn apply_ENUM_actions(lx: &mut Lexer, start: i32, end: i32) {
         let mut la_tot_1: i32 = -1;
         let peek_save_2 = pos;
         peek_2: {
-            if !(span_text(src, start, pos) == "enum") { break peek_2; }
+            if !(span_text(&src, start, pos) == "enum") { break peek_2; }
             la_tot_1 = pos;
         }
         pos = peek_save_2;
@@ -1145,7 +1145,7 @@ fn apply_ENUM_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_ID_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() { return; }
     if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return; }
@@ -1163,10 +1163,10 @@ fn apply_ID_actions(lx: &mut Lexer, start: i32, end: i32) {
         pos = rep_saved_0;
         break;
     }
-    lx.emit(`ID ${span_text(src, start, pos)}\n`);
+    lx.emit(`ID ${span_text(&src, start, pos)}\n`);
 }
 
-fn try_I(src: &StrSlice, start: i32) -> i32 {
+fn try_I(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'0'..=b'9' }) { return -1; }
@@ -1183,7 +1183,7 @@ fn try_I(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_ENUM(src: &StrSlice, start: i32) -> i32 {
+fn try_ENUM(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     let mut la_end_0: i32 = -1;
     if pos >= src.len() { return -1; }
@@ -1193,7 +1193,7 @@ fn try_ENUM(src: &StrSlice, start: i32) -> i32 {
         let mut la_tot_1: i32 = -1;
         let peek_save_2 = pos;
         peek_2: {
-            if !(span_text(src, start, pos) == "enum") { break peek_2; }
+            if !(span_text(&src, start, pos) == "enum") { break peek_2; }
             la_tot_1 = pos;
         }
         pos = peek_save_2;
@@ -1217,7 +1217,7 @@ fn try_ENUM(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_ID(src: &StrSlice, start: i32) -> i32 {
+fn try_ID(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
@@ -1234,7 +1234,7 @@ fn try_ID(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'\x0a' | b' ' }) { return -1; }
@@ -1259,17 +1259,17 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let mut best_channel: i32 = 0;
         match first_char {
             '\n' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; best_more = false; best_channel = 0; best_act = -1; }
             },
             '0'..='9' => {
-                end = try_I(&lexer.src, start);
+                end = try_I(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::I; best_more = false; best_channel = 0; best_act = 0; }
             },
             'a'..='z' => {
-                end = try_ENUM(&lexer.src, start);
+                end = try_ENUM(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::ENUM; best_more = false; best_channel = 0; best_act = 1; }
-                end = try_ID(&lexer.src, start);
+                end = try_ID(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::ID; best_more = false; best_channel = 0; best_act = 2; }
             },
             _ => {},

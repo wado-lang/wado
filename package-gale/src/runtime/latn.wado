@@ -132,22 +132,21 @@ internal fn latn_match(sim: &AtnSim, start_rule: i32, src: &StrSlice, start: i32
     let mut best = -1;
     let mut stacks = Interner::<LatnFrame>::new();
     let mut open: List<i32> = [];
-    let visited = &mut LATN_VISITED;
-    visited.cover(sim.state_kind.len());
-    visited.next_step();
+    LATN_VISITED.cover(sim.state_kind.len());
+    LATN_VISITED.next_step();
     let mut clist: List<LThread> = [];
-    latn_closure(sim, &mut stacks, &mut clist, visited, sim.rule_start[start_rule], -1, &mut open);
+    latn_closure(sim, &mut stacks, &mut clist, &mut LATN_VISITED, sim.rule_start[start_rule], -1, &mut open);
 
     let mut nlist: List<LThread> = [];
     let mut pos = start;
     loop {
         let cur = if pos < src.len() { char_at(src, pos) as i32 } else { -1 };
         nlist.clear();
-        visited.next_step();
+        LATN_VISITED.next_step();
         let mut i = 0;
         let mut stop = false;
         while i < clist.len() && !stop {
-            let th = &clist[i];
+            let th = clist[i];
             if th.accept {
                 best = pos;
                 stop = !longest;
@@ -171,7 +170,7 @@ internal fn latn_match(sim: &AtnSim, start_rule: i32, src: &StrSlice, start: i32
                             sim,
                             &mut stacks,
                             &mut nlist,
-                            visited,
+                            &mut LATN_VISITED,
                             sim.tr_target[idx],
                             th.stack,
                             &mut open,

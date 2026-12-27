@@ -202,9 +202,7 @@ fn compute_rule_follow<S: AsStrSlice>(
 
     for let mut ri = 0; ri < plans.len(); ri += 1 {
         for let c of &plans[ri] {
-            let callee = &mut env[c.callee];
-            let _ = bits_union_into(&mut callee.bits, &c.bits);
-            callee.open = callee.open || c.open;
+            let _ = env[c.callee].merge(&FollowBits { bits: c.bits, closed: false, open: c.open });
         }
     }
 
@@ -215,16 +213,7 @@ fn compute_rule_follow<S: AsStrSlice>(
             // against the pass-entry value.
             let caller_follow = env[ri];
             for let c of &plans[ri] {
-                if !c.inherits_outer {
-                    continue;
-                }
-                let callee = &mut env[c.callee];
-                let new_closed = callee.closed || caller_follow.closed;
-                let new_open = callee.open || caller_follow.open;
-                let bits_changed = bits_union_into(&mut callee.bits, &caller_follow.bits);
-                if bits_changed || new_closed != callee.closed || new_open != callee.open {
-                    callee.closed = new_closed;
-                    callee.open = new_open;
+                if c.inherits_outer && env[c.callee].merge(&caller_follow) {
                     changed = true;
                 }
             }
@@ -336,6 +325,17 @@ struct FollowBits {
     bits: List<u64>,
     closed: bool,
     open: bool,
+}
+
+impl FollowBits {
+    /// Add what `other` holds, answering whether that changed anything.
+    fn merge(&mut self, other: &FollowBits) -> bool {
+        let grew = bits_union_into(&mut self.bits, &other.bits);
+        let flagged = other.closed && !self.closed || other.open && !self.open;
+        self.closed = self.closed || other.closed;
+        self.open = self.open || other.open;
+        return grew || flagged;
+    }
 }
 
 /// Set into `bits` the FIRST set of `elements[start..]`, computed directly as

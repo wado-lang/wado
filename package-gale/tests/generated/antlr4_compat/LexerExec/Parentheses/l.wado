@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1035,7 +1035,7 @@ impl Lexer {
     }
 }
 
-fn try_START_BLOCK(src: &StrSlice, start: i32) -> i32 {
+fn try_START_BLOCK(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'-' { return -1; }
     pos += 1;
@@ -1050,7 +1050,7 @@ fn try_START_BLOCK(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_ID(src: &StrSlice, start: i32) -> i32 {
+fn try_ID(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     pos = frag_LETTER(src, pos);
     if pos < 0 { return -1; }
@@ -1075,14 +1075,14 @@ fn try_ID(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_SEPARATOR(src: &StrSlice, start: i32) -> i32 {
+fn try_SEPARATOR(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'!' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn frag_LETTER(src: &StrSlice, start: i32) -> i32 {
+fn frag_LETTER(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     let alts_saved_0 = pos;
     alts_done_0: {
@@ -1103,7 +1103,7 @@ fn frag_LETTER(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn frag_L_A(src: &StrSlice, start: i32) -> i32 {
+fn frag_L_A(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'.' { return -1; }
     pos += 1;
@@ -1112,7 +1112,7 @@ fn frag_L_A(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn frag_L_K(src: &StrSlice, start: i32) -> i32 {
+fn frag_L_K(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'-' { return -1; }
     pos += 1;
@@ -1135,20 +1135,20 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             '!' => {
-                end = try_SEPARATOR(&lexer.src, start);
+                end = try_SEPARATOR(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::SEPARATOR; }
             },
             '-' => {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     '-' => {
-                        end = try_ID(&lexer.src, start);
+                        end = try_ID(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::ID; }
                     },
                     '.' => {
-                        end = try_START_BLOCK(&lexer.src, start);
+                        end = try_START_BLOCK(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::START_BLOCK; }
-                        end = try_ID(&lexer.src, start);
+                        end = try_ID(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::ID; }
                     },
                     _ => {
@@ -1159,7 +1159,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     '-' | '.' => {
-                        end = try_ID(&lexer.src, start);
+                        end = try_ID(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::ID; }
                     },
                     _ => {

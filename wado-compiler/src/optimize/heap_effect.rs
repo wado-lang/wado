@@ -896,9 +896,9 @@ impl HeapEffects<'_> {
         holds_reference(tt, *element) && (!copied || self.copy_shares(*element))
     }
 
-    /// Whether a value copy of `ty` may hold an object its source holds: one
-    /// it hands on as is, such as a reference's referent, a closure's
-    /// environment or an affine value.
+    /// Whether a value copy of `ty` may hold a writable object its source
+    /// holds: one it hands on as is, such as a reference's referent, a
+    /// closure's environment or an affine value.
     fn copy_shares(&self, ty: TypeId) -> bool {
         *self.cache.copy_shares_memo[ty.0 as usize]
             .get_or_init(|| self.copy_shares_walk(ty, &mut IndexSet::default()))
@@ -910,7 +910,9 @@ impl HeapEffects<'_> {
         if !holds_reference(tt, ty) {
             return false;
         }
-        if !needs_value_copy(ty, tt) {
+        // A variant of scalars is handed on as it is, but nothing writes it in
+        // place, so its payloads say what sharing it lets a write reach.
+        if !matches!(tt.get(ty), ResolvedType::Variant { .. }) && !needs_value_copy(ty, tt) {
             return true;
         }
         if !seen.insert(ty) {

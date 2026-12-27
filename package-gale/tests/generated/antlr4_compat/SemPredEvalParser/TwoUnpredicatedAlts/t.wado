@@ -396,18 +396,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -589,7 +589,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -602,7 +602,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1240,8 +1240,10 @@ global ATN_ASK_KINDS: i64 = 3;
 global ATN_UNFOLD_BUDGET: i32 = 64;
 
 internal global mut ATN_DFA: AtnDfa = AtnDfa::new();
+global mut ATN_STREAMS_READ: i32 = 0;
 
 internal struct AtnPredictor {
+    stream: i32,
     internal stack: List<i32>,
     floor: i32,
     reach: i32,
@@ -1257,7 +1259,9 @@ internal struct AtnFloor {
 
 impl AtnPredictor {
     internal fn new() -> AtnPredictor {
+        ATN_STREAMS_READ += 1;
         return AtnPredictor {
+            stream: ATN_STREAMS_READ,
             stack: [],
             floor: 0,
             reach: 0,
@@ -1323,6 +1327,7 @@ impl AtnPredictor {
         let mut preds = AtnPreds { met: *met, own: *own, failed: [] };
         let mut asked: List<i32> = [];
         let mut floor = self.floor;
+        ATN_DFA.summaries.enter_stream(self.stream);
         loop {
             let [alt, _] = atn_predict_above(
                 &mut ATN_DFA,
@@ -1524,7 +1529,7 @@ fn atn_merge_edges(
     below_b: &mut fn(i32) -> i32,
     merge_below: &mut fn(i32, i32) -> i32,
 ) {
-    let edges = &nodes.keys;
+    let edges = nodes.keys;
     let sa = nodes.start[a];
     let na = nodes.len[a];
     let sb = nodes.start[b];
@@ -2693,17 +2698,15 @@ impl AtnClosureCache {
 }
 
 fn atn_expand(sim: &AtnSim, arena: &mut CtxArena, cur: &AtnConfig, scratch: &mut ClosureScratch, preds: &AtnPreds) {
-    let work = &mut scratch.work;
-    let rset = &mut scratch.rset;
     if cur.state == ATN_ACCEPT_EOF || atn_state_consumes(sim, cur.state) {
-        rset.add(arena, cur.state, atn_settled_alt(cur.alt), cur.pr, cur.pctx, cur.guard);
+        scratch.rset.add(arena, cur.state, atn_settled_alt(cur.alt), cur.pr, cur.pctx, cur.guard);
         return;
     }
     if sim.state_kind[cur.state] == ATN_RULE_STOP {
         atn_pop(sim, arena, cur, scratch);
         return;
     }
-    let pctx = atn_collapse_into_caller_loop(sim, arena, cur, work, &mut scratch.hidden_alts);
+    let pctx = atn_collapse_into_caller_loop(sim, arena, cur, &mut scratch.work, &mut scratch.hidden_alts);
     if pctx < 0 {
         return;
     }
@@ -2713,10 +2716,15 @@ fn atn_expand(sim: &AtnSim, arena: &mut CtxArena, cur: &AtnConfig, scratch: &mut
         let k = sim.tr_kind[start + j];
         let target = sim.tr_target[start + j];
         if k == ATN_TR_EPSILON {
-            work.push(atn_past_edge(arena, &AtnConfig { ..*cur, state: target, pctx }, sim.tr_label[start + j], preds));
+            scratch.work.push(atn_past_edge(
+                arena,
+                &AtnConfig { ..*cur, state: target, pctx },
+                sim.tr_label[start + j],
+                preds,
+            ));
         } else if k == ATN_TR_PRECEDENCE {
             if sim.tr_prec[start + j] >= cur.pr {
-                work.push(AtnConfig { ..*cur, state: target, pctx });
+                scratch.work.push(AtnConfig { ..*cur, state: target, pctx });
             }
         } else if k == ATN_TR_RULE {
             if target < 0 {
@@ -2727,7 +2735,7 @@ fn atn_expand(sim: &AtnSim, arena: &mut CtxArena, cur: &AtnConfig, scratch: &mut
                 continue;
             }
             let npctx = arena.push(sim.tr_follow[start + j], cur.pr, pctx);
-            work.push(AtnConfig { ..*cur, state: target, pctx: npctx, pr: sim.tr_prec[start + j] });
+            scratch.work.push(AtnConfig { ..*cur, state: target, pctx: npctx, pr: sim.tr_prec[start + j] });
         }
     }
 }
@@ -2881,7 +2889,7 @@ fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: TokenKind, eof: Toke
             }
         }
     }
-    if out.iter_ref().any(&|c| sim.state_kind[c.state] != ATN_RULE_STOP) {
+    if out.into_iter().any(&|c| sim.state_kind[c.state] != ATN_RULE_STOP) {
         return out;
     }
     for let c of ended {
@@ -2950,7 +2958,7 @@ fn atn_finished_alt(arena: &mut CtxArena, configs: &List<AtnConfig>) -> i32 {
 
 fn atn_one_alt(sorted_alts: &List<i32>) -> bool {
     let a = sorted_alts[0] % ATN_FAILED_ALT;
-    return sorted_alts.iter_ref().all(&|b| *b % ATN_FAILED_ALT == a);
+    return sorted_alts.into_iter().all(&|b| b % ATN_FAILED_ALT == a);
 }
 
 fn atn_min_alt_covers_rest(arena: &mut CtxArena, configs: &List<AtnConfig>, min_alt: i32) -> bool {
@@ -3096,7 +3104,7 @@ fn atn_predict_above<effect E>(
 fn atn_predict_walk<effect E>(
     sim: &AtnSim,
     decision: i32,
-    rule_stack: &List<i32>,
+    atn: &AtnPredictor,
     tokens: &Array<TokenKind>,
     start_pos: i32,
     eof: TokenKind,
@@ -3106,11 +3114,12 @@ fn atn_predict_walk<effect E>(
     ask: &mut fn(i32) -> bool with E,
 ) -> [i32, bool] with E {
     let mut preds = AtnPreds { met: *met, own: *own, failed: [] };
+    ATN_DFA.summaries.enter_stream(atn.stream);
     return atn_predict_above(
         &mut ATN_DFA,
         sim,
         decision,
-        rule_stack,
+        &atn.stack,
         0,
         tokens,
         start_pos,
@@ -3136,7 +3145,6 @@ fn atn_walk(
     held: &mut List<i32>,
 ) -> [i32, bool] {
     dfa.make_room(sim);
-    dfa.summaries.enter_tokens(tokens);
     let caller = dfa.enter_caller_stack(sim, rule_stack, floor);
     dfa.arena.open_budget();
     let mut s = dfa.start_state(sim, decision, caller, min_prec, &AtnPreds { ..*preds, origin: caller });
@@ -3218,7 +3226,7 @@ struct AtnSummaries {
     class_guard: List<i32>,
     class_base: List<i32>,
     jumps: AtnKeyMap,
-    tokens: Option<&Array<TokenKind>>,
+    stream: i32,
     index: AtnKeyMap,
     reached: List<i32>,
     state: List<i32>,
@@ -3233,21 +3241,36 @@ impl AtnSummaries {
             class_guard: [],
             class_base: [],
             jumps: AtnKeyMap::new(),
-            tokens: null,
+            stream: 0,
             index: AtnKeyMap::new(),
             reached: [],
             state: [],
         };
     }
 
-    fn enter_tokens(&mut self, tokens: &Array<TokenKind>) {
-        if let Some(known) = self.tokens && ref_eq(known, tokens) {
+    fn enter_stream(&mut self, stream: i32) {
+        if self.stream == stream {
             return;
         }
-        self.tokens = Some(tokens);
+        self.stream = stream;
         self.index.clear();
         self.reached.clear();
         self.state.clear();
+    }
+
+    fn join_class(&mut self, arena: &CtxArena, c: &AtnConfig, from: i32) -> i32 {
+        let mut k = from;
+        while k < self.class_alt.len() && (self.class_alt[k] != c.alt || self.class_guard[k] != c.guard) {
+            k += 1;
+        }
+        if k == self.class_alt.len() {
+            self.class_alt.push(c.alt);
+            self.class_guard.push(c.guard);
+            self.class_base.push(c.pctx);
+        } else {
+            self.class_base[k] = arena.meet(self.class_base[k], c.pctx);
+        }
+        return k;
     }
 
     fn drop_classes(&mut self, from: i32) {
@@ -3356,17 +3379,15 @@ impl AtnDfa {
     }
 
     fn bound_env(&mut self) -> i32 {
-        let envs = &mut self.steps.envs;
-        let from = envs.keys.len();
-        envs.keys.extend(&self.arena.env);
-        self.shown_env = envs.intern(from);
+        let from = self.steps.envs.keys.len();
+        self.steps.envs.keys.extend(&self.arena.env);
+        self.shown_env = self.steps.envs.intern(from);
         return self.shown_env;
     }
 
     fn show_env(&mut self, env: i32) {
         if env != self.shown_env {
-            let envs = &self.steps.envs;
-            self.arena.enter_reals(&envs.keys, envs.start[env], envs.len[env]);
+            self.arena.enter_reals(&self.steps.envs.keys, self.steps.envs.start[env], self.steps.envs.len[env]);
             self.shown_env = env;
         }
     }
@@ -3530,34 +3551,23 @@ impl AtnDfa {
     }
 
     fn summary_of(&mut self, sim: &AtnSim, moved: &List<AtnConfig>) -> i32 {
-        let sums = &mut self.summaries;
-        let classes_from = sums.class_alt.len();
+        let classes_from = self.summaries.class_alt.len();
         let mut class_of: List<i32> = [];
         for let c of moved {
             if c.state == ATN_ACCEPT_EOF || sim.state_kind[c.state] == ATN_RULE_STOP {
-                sums.drop_classes(classes_from);
+                self.summaries.drop_classes(classes_from);
                 return -1;
             }
-            let mut k = classes_from;
-            while k < sums.class_alt.len() && (sums.class_alt[k] != c.alt || sums.class_guard[k] != c.guard) {
-                k += 1;
-            }
-            if k == sums.class_alt.len() {
-                sums.class_alt.push(c.alt);
-                sums.class_guard.push(c.guard);
-                sums.class_base.push(c.pctx);
-            } else {
-                sums.class_base[k] = self.arena.meet(sums.class_base[k], c.pctx);
-                if sums.class_base[k] < 0 {
-                    sums.drop_classes(classes_from);
-                    return -1;
-                }
+            let k = self.summaries.join_class(&self.arena, c, classes_from);
+            if self.summaries.class_base[k] < 0 {
+                self.summaries.drop_classes(classes_from);
+                return -1;
             }
             class_of.push(k);
         }
         let mut first: List<i64> = [];
-        for let mut k = classes_from; k < sums.class_alt.len(); k += 1 {
-            let base = sums.class_base[k];
+        for let mut k = classes_from; k < self.summaries.class_alt.len(); k += 1 {
+            let base = self.summaries.class_base[k];
             let mut entries: List<i64> = [];
             if base > CTX_SUMMARY {
                 for let mut i = 0; i < moved.len(); i += 1 {
@@ -3569,13 +3579,13 @@ impl AtnDfa {
                 entries.sort();
             }
             if k > classes_from && entries != first {
-                sums.drop_classes(classes_from);
+                self.summaries.drop_classes(classes_from);
                 return -1;
             }
             first = entries;
         }
         if first.is_empty() {
-            sums.drop_classes(classes_from);
+            self.summaries.drop_classes(classes_from);
             return -1;
         }
         let from = self.seeds.keys.len();
@@ -3707,10 +3717,10 @@ impl AtnDfa {
         let verdict = self.verdict_of(sim, &configs, alts);
         self.state_verdict.push(verdict);
         self.state_exits.push(
-            configs.iter_ref().any(&|c| c.pctx == CTX_SUMMARY && sim.state_kind[c.state] == ATN_RULE_STOP),
+            configs.into_iter().any(&|c| c.pctx == CTX_SUMMARY && sim.state_kind[c.state] == ATN_RULE_STOP),
         );
         self.state_reads_below.push(self.arena.read_below_summary);
-        self.state_guarded.push(configs.iter_ref().any(&atn_holds_guard));
+        self.state_guarded.push(configs.into_iter().any(&|c| atn_holds_guard(&c)));
         self.state_config_from.push(self.config_fields.len());
         for let c of &configs {
             atn_push_config(&mut self.config_fields, c);
@@ -3768,7 +3778,7 @@ impl Lexer {
     }
 }
 
-fn try_ID(src: &StrSlice, start: i32) -> i32 {
+fn try_ID(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
@@ -3785,7 +3795,7 @@ fn try_ID(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_INT(src: &StrSlice, start: i32) -> i32 {
+fn try_INT(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'0'..=b'9' }) { return -1; }
@@ -3802,7 +3812,7 @@ fn try_INT(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'\x0a' | b' ' }) { return -1; }
@@ -3810,7 +3820,7 @@ fn try_WS(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_lit_SEMI(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_SEMI(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b';' { return -1; }
     return start + 1;
 }
@@ -3827,19 +3837,19 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             '\n' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             '0'..='9' => {
-                end = try_INT(&lexer.src, start);
+                end = try_INT(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::INT; }
             },
             ';' => {
-                end = try_lit_SEMI(&lexer.src, start);
+                end = try_lit_SEMI(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_SEMI; }
             },
             'a'..='z' => {
-                end = try_ID(&lexer.src, start);
+                end = try_ID(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::ID; }
             },
             _ => {},

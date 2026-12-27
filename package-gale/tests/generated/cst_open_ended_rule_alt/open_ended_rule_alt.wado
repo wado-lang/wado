@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1038,42 +1038,42 @@ impl Lexer {
     }
 }
 
-fn try_A(src: &StrSlice, start: i32) -> i32 {
+fn try_A(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'a' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_B(src: &StrSlice, start: i32) -> i32 {
+fn try_B(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'b' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_C(src: &StrSlice, start: i32) -> i32 {
+fn try_C(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'c' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_D(src: &StrSlice, start: i32) -> i32 {
+fn try_D(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'd' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_E(src: &StrSlice, start: i32) -> i32 {
+fn try_E(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'e' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b' ' | b'\x09' | b'\x0d' | b'\x0a' }) { return -1; }
@@ -1102,27 +1102,27 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             '\t' | '\n' | '\r' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             'a' => {
-                end = try_A(&lexer.src, start);
+                end = try_A(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::A; }
             },
             'b' => {
-                end = try_B(&lexer.src, start);
+                end = try_B(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::B; }
             },
             'c' => {
-                end = try_C(&lexer.src, start);
+                end = try_C(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::C; }
             },
             'd' => {
-                end = try_D(&lexer.src, start);
+                end = try_D(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::D; }
             },
             'e' => {
-                end = try_E(&lexer.src, start);
+                end = try_E(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::E; }
             },
             _ => {},
@@ -1520,15 +1520,14 @@ fn _parse_r__inner_alt_0(p: &mut Parser) {
     let mut opt_enter: bool = false;
     if p.peek_kind() == TokenKind::A {
         opt_enter_scan: {
-            let tokens = &p.kinds;
             let mut pos: i32 = p.pos;
-            if pos >= tokens.len() || tokens[pos] != TokenKind::A { break opt_enter_scan; }
+            if pos >= p.kinds.len() || p.kinds[pos] != TokenKind::A { break opt_enter_scan; }
             pos += 1;
-            if pos >= tokens.len() || tokens[pos] == TokenKind::EOF { break opt_enter_scan; }
+            if pos >= p.kinds.len() || p.kinds[pos] == TokenKind::EOF { break opt_enter_scan; }
             pos += 1;
-            if pos >= tokens.len() || tokens[pos] != TokenKind::C { break opt_enter_scan; }
+            if pos >= p.kinds.len() || p.kinds[pos] != TokenKind::C { break opt_enter_scan; }
             pos += 1;
-            let cont_kind = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };
+            let cont_kind = if pos < p.kinds.len() { p.kinds[pos] } else { TokenKind::EOF };
             if cont_kind == TokenKind::EOF { opt_enter = true; }
         }
     }
@@ -1618,11 +1617,10 @@ fn _parse_r__inner(p: &mut Parser) {
             } else if p.peek_at(1) == TokenKind::E {
                 return _parse_r__inner_alt_2(p);
             } else {
-                let _sd_tokens = &p.kinds;
                 let _sd_pos = p.pos;
-                let _sd_p_1 = scan_r__alt_1(_sd_tokens, _sd_pos);
-                let _sd_p_2 = scan_r__alt_2(_sd_tokens, _sd_pos);
-                let _sd_p_0 = scan_r__alt_0(_sd_tokens, _sd_pos);
+                let _sd_p_1 = scan_r__alt_1(&p.kinds, _sd_pos);
+                let _sd_p_2 = scan_r__alt_2(&p.kinds, _sd_pos);
+                let _sd_p_0 = scan_r__alt_0(&p.kinds, _sd_pos);
                 let mut _sd_best_i: i32 = -1;
                 let mut _sd_best_p: i32 = -1;
                 if _sd_p_0 > _sd_best_p {
@@ -1648,11 +1646,10 @@ fn _parse_r__inner(p: &mut Parser) {
                 }
             }
         } else {
-            let _sd_tokens = &p.kinds;
             let _sd_pos = p.pos;
-            let _sd_p_1 = scan_r__alt_1(_sd_tokens, _sd_pos);
-            let _sd_p_2 = scan_r__alt_2(_sd_tokens, _sd_pos);
-            let _sd_p_0 = scan_r__alt_0(_sd_tokens, _sd_pos);
+            let _sd_p_1 = scan_r__alt_1(&p.kinds, _sd_pos);
+            let _sd_p_2 = scan_r__alt_2(&p.kinds, _sd_pos);
+            let _sd_p_0 = scan_r__alt_0(&p.kinds, _sd_pos);
             let mut _sd_best_i: i32 = -1;
             let mut _sd_best_p: i32 = -1;
             if _sd_p_0 > _sd_best_p {

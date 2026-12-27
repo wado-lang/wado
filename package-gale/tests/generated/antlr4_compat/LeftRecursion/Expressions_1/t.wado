@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1035,7 +1035,7 @@ impl<G: Eq> ScanMemo<G> {
     internal fn find(&self, rule: i32, pos: i32, min_prec: i32, follow: i64, cont: i64, gate: &G) -> i32 {
         let mut at = self.heads[pos];
         while at >= 0 {
-            let e = &self.entries[at];
+            let e = self.entries[at];
             if e.rule == rule && e.min_prec == min_prec && e.follow == follow && e.cont == cont && e.gate_in == *gate {
                 return at;
             }
@@ -1096,7 +1096,7 @@ impl Lexer {
     }
 }
 
-fn try_ID(src: &StrSlice, start: i32) -> i32 {
+fn try_ID(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
@@ -1113,7 +1113,7 @@ fn try_ID(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_INT(src: &StrSlice, start: i32) -> i32 {
+fn try_INT(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'0'..=b'9' }) { return -1; }
@@ -1130,7 +1130,7 @@ fn try_INT(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'\x0a' | b' ' }) { return -1; }
@@ -1138,27 +1138,27 @@ fn try_WS(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_lit_DOT(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_DOT(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'.' { return -1; }
     return start + 1;
 }
 
-fn try_lit_this(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_this(src: StrSlice, start: i32) -> i32 {
     if start + 4 > src.len() || vouched src.byte_at(start) != b't' || vouched src.byte_at(start + 1) != b'h' || vouched src.byte_at(start + 2) != b'i' || vouched src.byte_at(start + 3) != b's' { return -1; }
     return start + 4;
 }
 
-fn try_lit_MINUS(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_MINUS(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'-' { return -1; }
     return start + 1;
 }
 
-fn try_lit_STAR(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_STAR(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'*' { return -1; }
     return start + 1;
 }
 
-fn try_lit_PLUS(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_PLUS(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'+' { return -1; }
     return start + 1;
 }
@@ -1175,44 +1175,44 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             '\n' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             '*' => {
-                end = try_lit_STAR(&lexer.src, start);
+                end = try_lit_STAR(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_STAR; }
             },
             '+' => {
-                end = try_lit_PLUS(&lexer.src, start);
+                end = try_lit_PLUS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_PLUS; }
             },
             '-' => {
-                end = try_lit_MINUS(&lexer.src, start);
+                end = try_lit_MINUS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_MINUS; }
             },
             '.' => {
-                end = try_lit_DOT(&lexer.src, start);
+                end = try_lit_DOT(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_DOT; }
             },
             '0'..='9' => {
-                end = try_INT(&lexer.src, start);
+                end = try_INT(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::INT; }
             },
             'a'..='s' | 'u'..='z' => {
-                end = try_ID(&lexer.src, start);
+                end = try_ID(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::ID; }
             },
             't' => {
                 let second_char = char_after(&lexer.src, start);
                 match second_char {
                     'h' => {
-                        end = try_lit_this(&lexer.src, start);
+                        end = try_lit_this(lexer.src, start);
                         if end > best_end { best_end = end; best_kind = TokenKind::LIT_this; }
                     },
                     _ => {
                     },
                 }
-                end = try_ID(&lexer.src, start);
+                end = try_ID(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::ID; }
             },
             _ => {},

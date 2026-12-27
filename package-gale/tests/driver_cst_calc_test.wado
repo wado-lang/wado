@@ -39,7 +39,7 @@ test "fail-soft: a syntax error yields a tree plus one diagnostic" {
     let result = calc::parse("1 +");
     assert result.has_errors();
     assert result.diagnostics.len() == 1;
-    let d = &result.diagnostics[0];
+    let d = result.diagnostics[0];
     assert d.line == 1 && d.col == 3;
     assert d.is_error();
 }

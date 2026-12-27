@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1040,21 +1040,21 @@ impl Lexer {
     }
 }
 
-fn try_A(src: &StrSlice, start: i32) -> i32 {
+fn try_A(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'a' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_B(src: &StrSlice, start: i32) -> i32 {
+fn try_B(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'b' { return -1; }
     pos += 1;
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b' ' | b'\x09' | b'\x0d' | b'\x0a' }) { return -1; }
@@ -1071,27 +1071,27 @@ fn try_WS(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_lit_p(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_p(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'p' { return -1; }
     return start + 1;
 }
 
-fn try_lit_q(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_q(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'q' { return -1; }
     return start + 1;
 }
 
-fn try_lit_r(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_r(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'r' { return -1; }
     return start + 1;
 }
 
-fn try_lit_s(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_s(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b's' { return -1; }
     return start + 1;
 }
 
-fn try_lit_t(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_t(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b't' { return -1; }
     return start + 1;
 }
@@ -1108,35 +1108,35 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             '\t' | '\n' | '\r' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             'a' => {
-                end = try_A(&lexer.src, start);
+                end = try_A(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::A; }
             },
             'b' => {
-                end = try_B(&lexer.src, start);
+                end = try_B(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::B; }
             },
             'p' => {
-                end = try_lit_p(&lexer.src, start);
+                end = try_lit_p(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_p; }
             },
             'q' => {
-                end = try_lit_q(&lexer.src, start);
+                end = try_lit_q(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_q; }
             },
             'r' => {
-                end = try_lit_r(&lexer.src, start);
+                end = try_lit_r(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_r; }
             },
             's' => {
-                end = try_lit_s(&lexer.src, start);
+                end = try_lit_s(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_s; }
             },
             't' => {
-                end = try_lit_t(&lexer.src, start);
+                end = try_lit_t(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_t; }
             },
             _ => {},

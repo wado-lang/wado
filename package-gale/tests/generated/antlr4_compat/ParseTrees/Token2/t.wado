@@ -394,18 +394,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -587,7 +587,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -600,7 +600,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1034,12 +1034,12 @@ impl Lexer {
     }
 }
 
-fn try_lit_x(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_x(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'x' { return -1; }
     return start + 1;
 }
 
-fn try_lit_y(src: &StrSlice, start: i32) -> i32 {
+fn try_lit_y(src: StrSlice, start: i32) -> i32 {
     if start + 1 > src.len() || vouched src.byte_at(start) != b'y' { return -1; }
     return start + 1;
 }
@@ -1056,11 +1056,11 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             'x' => {
-                end = try_lit_x(&lexer.src, start);
+                end = try_lit_x(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_x; }
             },
             'y' => {
-                end = try_lit_y(&lexer.src, start);
+                end = try_lit_y(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::LIT_y; }
             },
             _ => {},

@@ -51,7 +51,7 @@ internal struct ResolvedAttr {
 /// Every label and element reference of `rule`, as a decision ahead of its
 /// alternatives finds them.
 internal fn unmatched_bindings(rule: &RuleAttrs) -> List<AltBinding> {
-    let env = &rule.env;
+    let env = rule.env;
     let mut out: List<AltBinding> = [];
     let mut push = |is_token: bool, name: &String, ref_name: &String| {
         let base = escape_ident(&to_snake_case(name));

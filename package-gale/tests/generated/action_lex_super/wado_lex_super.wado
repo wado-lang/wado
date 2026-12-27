@@ -398,18 +398,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -591,7 +591,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -604,7 +604,7 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
+        let cst = self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
@@ -1017,7 +1017,7 @@ fn emit_lexer_token(
 }
 
 pub struct LexerView {
-    src: &StrSlice,
+    src: StrSlice,
     start: i32,
     pos: i32,
 }
@@ -1041,7 +1041,7 @@ impl LexerView {
     }
 
     pub fn text(&self) -> String {
-        return span_text(self.src, self.start, self.pos);
+        return span_text(&self.src, self.start, self.pos);
     }
 
     pub fn start(&self) -> i32 {
@@ -1056,7 +1056,7 @@ impl LexerView {
         if i < 0 || i >= self.src.len() {
             return -1;
         }
-        return char_at(self.src, i) as i32;
+        return char_at(&self.src, i) as i32;
     }
 
     pub fn input_len(&self) -> i32 {
@@ -1097,7 +1097,7 @@ impl Lexer {
     }
 }
 
-fn try_KW(src: &StrSlice, start: i32) -> i32 with SlBase {
+fn try_KW(src: StrSlice, start: i32) -> i32 with SlBase {
     let mut pos = start;
     if !( SlBase::enabled(LexerView { src, start, pos }) ) { return -1; }
     if pos >= src.len() { return -1; }
@@ -1115,7 +1115,7 @@ fn try_KW(src: &StrSlice, start: i32) -> i32 with SlBase {
     return pos;
 }
 
-fn try_ID(src: &StrSlice, start: i32) -> i32 {
+fn try_ID(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
@@ -1132,7 +1132,7 @@ fn try_ID(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn try_WS(src: &StrSlice, start: i32) -> i32 {
+fn try_WS(src: StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b' ' | b'\x09' | b'\x0d' | b'\x0a' }) { return -1; }
@@ -1161,13 +1161,13 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream with SlBase {
         let first_char = char_at(&lexer.src, start);
         match first_char {
             '\t' | '\n' | '\r' | ' ' => {
-                end = try_WS(&lexer.src, start);
+                end = try_WS(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             'a'..='z' => {
-                end = try_KW(&lexer.src, start);
+                end = try_KW(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::KW; }
-                end = try_ID(&lexer.src, start);
+                end = try_ID(lexer.src, start);
                 if end > best_end { best_end = end; best_kind = TokenKind::ID; }
             },
             _ => {},
@@ -1181,7 +1181,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream with SlBase {
             let tok_start = start;
             let is_skip = best_kind matches { == TokenKind::WS };
             if !is_skip {
-                best_kind = SlBase::emit(LexerView { src: &lexer.src, start: tok_start, pos: best_end }, best_kind, 0);
+                best_kind = SlBase::emit(LexerView { src: lexer.src, start: tok_start, pos: best_end }, best_kind, 0);
             }
             if is_skip {
                 ts.push_trivia(best_kind, tok_start, best_end, 0);
