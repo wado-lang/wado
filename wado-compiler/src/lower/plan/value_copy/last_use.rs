@@ -14,15 +14,14 @@ use super::reach::StorageReach;
 use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
 use crate::call_args::CallArgs;
-use crate::compiler_item::CompilerItem;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::field_owner;
 use crate::lower::plan::value_copy::{ValueCopyPlan, analyze, modref, place};
 use crate::module_source::ModuleSource;
 use crate::tir;
 use crate::tir::{
-    BuiltinDeclarations, CallArg, FunctionRef, LetStorage, TemplateId, TirBlock, TirExpr,
-    TirExprKind, TirFunction, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    BuiltinDeclarations, CallArg, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
     capture_source_locals, for_each_binding,
 };
 use crate::tir_place::{
@@ -162,6 +161,7 @@ pub fn analyze_ownership(
         reach,
         returns_owned: &plan.returns_owned,
         list_element_assigns: &plan.list_element_assigns,
+        capacity_reads: &plan.capacity_reads,
     };
     let mut live = IndexSet::default();
     a.walk_block(body, &mut live, true);
@@ -618,7 +618,7 @@ impl<'a> Analyzer<'a> {
             at_write: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             landed: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             at_opaque_write: self.opaque_writes.iter().map(|_| OnceCell::new()).collect(),
-            capacity_observed: capacity_observed_locals(body, self.type_table),
+            capacity_observed: capacity_observed_locals(body, self.capacity_reads),
             // What each consumed root's storage reaches, computed once per root
             // rather than once per `share_sources` entry rooted there.
             consumed_reach: self
@@ -1711,6 +1711,7 @@ struct Analyzer<'a> {
     reach: &'a StorageReach<'a>,
     returns_owned: &'a FuncKeySet,
     list_element_assigns: &'a FuncKeySet,
+    capacity_reads: &'a FuncKeySet,
 }
 
 /// What goes on from a call to the form that reads it.
@@ -3893,15 +3894,17 @@ fn referenced_place(expr: &TirExpr) -> Option<(TirUnaryOp, &TirExpr)> {
 /// Locals `.capacity()` is called on directly: a `List` / `String` copy
 /// right-sizes its backing storage, so only a binding whose own capacity is
 /// read needs that right-sizing — one that is not can safely alias instead.
-fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet<u32> {
-    struct Scan {
-        capacity: [TemplateId; 2],
+fn capacity_observed_locals(body: &TirBlock, capacity_reads: &FuncKeySet) -> IndexSet<u32> {
+    struct Scan<'a> {
+        capacity_reads: &'a FuncKeySet,
         found: IndexSet<u32>,
     }
-    impl TirRefVisitor for Scan {
+    impl TirRefVisitor for Scan<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Call { func, args, .. } = &expr.kind
-                && self.capacity.iter().any(|item| func.instantiates(item))
+                && self
+                    .capacity_reads
+                    .contains(&func.module_source, &func.name)
                 && let Some(index) = root_local(&args[0].expr)
             {
                 self.found.insert(index);
@@ -3909,10 +3912,8 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
             self.walk_expr(expr);
         }
     }
-    let items = type_table.compiler_items();
     let mut scan = Scan {
-        capacity: [CompilerItem::ListCapacity, CompilerItem::StringCapacity]
-            .map(|item| items.require_template(item)),
+        capacity_reads,
         found: IndexSet::default(),
     };
     scan.visit_block(body);
