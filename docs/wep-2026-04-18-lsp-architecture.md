@@ -109,7 +109,7 @@ A `vscode.workspace.createFileSystemWatcher` on the bundled `wado-lsp.wasm` path
 Two complementary paths share the same server implementation:
 
 - Native override (primary). Set `wado.serverPath` to a local build. `cargo watch -x 'build --bin wado-lsp'` rebuilds in a few seconds on edit; `wado.restartLanguageServer` or an auto-restart hook reloads the LSP. `eprintln!` appears in the "Wado Language Server" output channel; `gdb`/`lldb` can attach to the subprocess.
-- Wasm hot-reload (secondary). `mise run watch-wado-lsp-wasm` rebuilds and copies `wado_lsp.wasm` into `wado-vscode/out/` on change. The `FileSystemWatcher` described above triggers `client.restart()` automatically. No keystrokes. Incremental rebuild takes 40–60 seconds.
+- Wasm hot-reload (secondary). A watch task rebuilds and copies `wado_lsp.wasm` into `wado-vscode/out/` on change. The `FileSystemWatcher` described above triggers `client.restart()` automatically. No keystrokes. Incremental rebuild takes 40–60 seconds.
 
 Both workflows use the exact same server implementation, so observed behavior does not diverge between paths.
 
@@ -149,7 +149,7 @@ This WEP does not design the browser playground integration. It requires only th
 - [x] Add `wasm32-wasip1` and `wasm32-wasip2` to `rust-toolchain.toml` targets.
 - [x] Move the stdio LSP server from `wado-cli` to `wado-lsp`. Add `[[bin]] wado-lsp`. Delete `wado-cli/src/lsp_adapter.rs` and `wado-cli/src/lsp_rpc.rs`. Reduce `wado-cli/src/lsp.rs` to a delegation call.
 - [x] Move `FilesystemCompilerHost` to `wado-lsp`. Wire `wado-cli` to re-export or wrap it.
-- [x] Add `mise` tasks `build-wado-lsp-wasm` and `watch-wado-lsp-wasm` (target `wasm32-wasip1`).
+- [x] Add `mise` tasks that build and watch `wado_lsp.wasm` (target `wasm32-wasip1`).
 - [x] Add a CI job that builds the Wasm artifact and runs the `wado-vscode` test suite.
 - [x] Implement the VS Code LSP client in `wado-vscode` with both subprocess and Wasm paths, the `wado.serverPath` setting, the `wado.restartLanguageServer` command, and the `FileSystemWatcher` auto-restart.
 - [x] Add an end-to-end test that drives the Wasm build through an `initialize` / `didOpen` / `publishDiagnostics` exchange.

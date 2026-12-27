@@ -2373,20 +2373,59 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
         ctx: &FunctionContext,
     ) -> Option<ResolvedTraitMethod> {
+        let mut probe = ArgProbe::new(std::slice::from_ref(&index.index), ctx, None);
+        let key = ArgSource::Exprs(&mut probe);
+        self.index_method_in_bounds(operand, container, item, key, index.span)
+    }
+
+    /// The dispatch lending the element of `container` at an `i32` through
+    /// `item`, `Index` or `IndexMut`, as a bound declares it. `None` where no
+    /// bound does.
+    pub(super) fn lend_through_bounds(
+        &mut self,
+        container: TypeId,
+        item: CompilerItem,
+        span: Span,
+    ) -> Option<OperatorDispatch> {
+        let operand = self.bounded_operand(container)?;
+        let key = ArgSource::Classes {
+            classes: vec![ArgClass::Exact(TypeTable::I32)],
+            expected: None,
+        };
+        let resolved = self.index_method_in_bounds(&operand, container, item, key, span)?;
+        // A lone bound is selected whatever its key.
+        if resolved.param_types != [TypeTable::I32] {
+            return None;
+        }
+        Some(OperatorDispatch {
+            function_ref: self.operator_impl_function(&resolved, container),
+            method_def: resolved.method_def,
+            self_kind: resolved.self_kind,
+            arg_ref_wraps: vec![false],
+            return_type: self.tysys.lent_element(item, resolved.return_type),
+        })
+    }
+
+    /// `item`'s method as the bound on `container` that `key` selects types it.
+    fn index_method_in_bounds(
+        &mut self,
+        operand: &BoundedOperand,
+        container: TypeId,
+        item: CompilerItem,
+        key: ArgSource<'_, '_>,
+        span: Span,
+    ) -> Option<ResolvedTraitMethod> {
         let method_name = self.tysys.operator_method_name(item);
         let required = self.tysys.required_compiler_trait(item);
-        let (found_trait, info) = {
-            let mut probe = ArgProbe::new(std::slice::from_ref(&index.index), ctx, None);
-            self.find_method_in_trait_bounds(
-                None,
-                false,
-                &method_name,
-                container,
-                index.span,
-                required.as_ref(),
-                ArgSource::Exprs(&mut probe),
-            )?
-        };
+        let (found_trait, info) = self.find_method_in_trait_bounds(
+            None,
+            false,
+            &method_name,
+            container,
+            span,
+            required.as_ref(),
+            key,
+        )?;
         let return_type = self.operator_output_type(container, &found_trait, info.return_type);
         let mut resolved = ResolvedTraitMethod::through_bound(
             operand.receiver.clone(),

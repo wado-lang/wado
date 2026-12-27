@@ -115,6 +115,7 @@ endpoint, which is another `HttpClient`. That is policy above the client.
   reported once the response body ends: the future that reports it resolves
   only when the connection is done with, which the response holds open until
   its body is read.
+- A body longer than a whole read allowed.
 - A body, header value or event that could not be decoded: not UTF-8 for
   `text()`, `header()` or `events()`, or not the type for `json()`.
 
@@ -132,6 +133,12 @@ The response body is read in one of three ways:
 - whole: `bytes()`, `text()`, `json()`, each taking `&mut self`;
 - as chunks: `body()`, an iterator of `Result<ByteList, HttpError>`;
 - as events: `events()`, an iterator of `Result<SseEvent, HttpError>`.
+
+A whole read holds the body in memory, so each takes `max_bytes` and fails with
+`BodyTooLarge` once the body passes it, leaving the rest unread. The default is
+`i32::MAX`, as `max_output` is in `core:deflate`: the right limit depends on the
+server and the endpoint, and a smaller one would fail a large but legitimate
+body. `body()` and `events()` take none, since they hold no whole body.
 
 A whole read uses up the body, not the response, as Fetch's `bodyUsed` does,
 and a second read is a contract violation. `body()` and `events()` take the

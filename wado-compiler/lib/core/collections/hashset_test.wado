@@ -52,3 +52,13 @@ test "shrink_to_fit keeps the elements" {
     assert set.contains(49);
     assert set.insert(0);
 }
+
+test "reserve keeps the elements" {
+    let mut set = HashSet::<i32>::with_capacity(4);
+    set.insert(1);
+    set.reserve(100);
+    for let i of 0..<200 {
+        assert set.insert(i) == (i != 1);
+    }
+    assert set.len() == 200;
+}

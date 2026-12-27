@@ -1,5 +1,5 @@
-// A by-reference `for` over a `List` of a boxable element allocates nothing
-// per iteration.
+// A `for` over the references `iter_ref()` yields to a boxable element
+// allocates nothing per iteration.
 //
 // `&variant` lowers to a cell, which SROA splits into the element it holds.
 struct Inner { name: String, ids: List<i32> }
@@ -8,7 +8,7 @@ variant Node { Leaf(Inner), Pair([Inner, Inner]) }
 #[inline(never)]
 fn count(nodes: &List<Node>) -> i32 {
     let mut n = 0;
-    for let node of nodes {
+    for let node of nodes.iter_ref() {
         match node {
             Node::Leaf(i) => n += i.ids.len(),
             Node::Pair([a, b]) => n += a.ids.len() + b.ids.len(),

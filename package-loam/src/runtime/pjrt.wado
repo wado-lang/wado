@@ -519,7 +519,7 @@ impl Backend for PjrtBackend {
         }
         let mut slots: List<i32> = [];
         let mut currents: List<i32> = [];
-        for let a of arguments.into_iter().chain(weights.into_iter()) {
+        for let a of arguments.iter_ref().chain(weights.iter_ref()) {
             let slot = self.on_device(a);
             slots.push(slot);
         }

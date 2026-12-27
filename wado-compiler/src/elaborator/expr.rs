@@ -8,7 +8,7 @@ use crate::ast::{self, AstId, Condition, Expr, IfExpr, LabeledBlockExpr, Literal
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, RefKind, mangle_generic_name, split_local_method};
+use crate::name::{RefKind, mangle_generic_name, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -29,8 +29,8 @@ use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::type_resolution::ArgList;
 use super::typecheck::{
-    Dereference, MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition,
-    check_assignable, meetings,
+    Dereference, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable,
+    equations,
 };
 use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
@@ -54,7 +54,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-use crate::tir::StructDef;
+use crate::tir::{StructDef, TraitRef};
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
@@ -4853,15 +4853,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// type the literal's site expects is no party to that: it fills the same
     /// variable, and what a field says against it is the site's to report.
     fn meet_struct_field(&mut self, value: TypeId, declared: TypeId, span: Span) {
-        let mut met = Meetings::default();
-        meetings(
+        let met = equations(
             value,
             declared,
-            &self.tysys.type_table.borrow(),
+            &mut self.tysys.type_table.borrow_mut(),
             MeetRules::PLAIN,
-            &mut met,
         );
-        for (value, slot) in met.pairs {
+        for (value, slot) in met {
             let first = self.apply_infer_holes(slot);
             let disagrees = {
                 let table = self.tysys.type_table.borrow();
@@ -5019,8 +5017,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let (source, is_enumerate) = util::split_enumerate(&comp.iterable);
         let iterable_type = self.resolve_expr(source, ctx, None);
-        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, ctx.pack_walks)
-        else {
+        let walk = ctx.pack_walks;
+        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, walk) else {
             let type_name = self.tysys.type_table.borrow().name(iterable_type);
             let _ = self.emit(TypeError::InvalidPattern {
                 message: format!(
@@ -5056,7 +5054,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return iterable_type;
         }
         let mut type_table = self.tysys.type_table.borrow_mut();
-        let mapped = type_table.map_pack(pack, body_type);
+        let mapped = type_table.map_pack_by_step(pack, walk, body_type);
         type_table.make_tuple(vec![mapped])
     }
 
@@ -5411,12 +5409,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
-            let from = self.tysys.type_table.borrow().from_trait_fq(inner_err_type);
+            let from = self
+                .tysys
+                .type_table
+                .borrow()
+                .from_trait_ref(inner_err_type);
             if self
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, outer_err_type, &from)
             {
-                self.resolve_from_call(outer_err_type, inner_err_type, &from, qm_id);
+                self.resolve_from_call(outer_err_type, inner_err_type, qm_id);
             } else {
                 let (outer, inner) = {
                     let tt = self.tysys.type_table.borrow();
@@ -5447,10 +5449,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         target_type: TypeId,
         from_type: TypeId,
-        from: &FqTraitName,
         qm_id: AstId,
     ) {
         let tt = self.tysys.type_table.borrow();
+        let from = tt.from_trait_ref(from_type);
         // Reify reads the names below back as written, so an unsolved type
         // would mangle into a callee no monomorphization produces.
         assert!(
@@ -5461,7 +5463,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .then(|| tt.fq_type_name(target_type));
         drop(tt);
 
-        let (impl_def, module_source) = self.find_from_impl(target_type, from);
+        let (impl_def, module_source) = self.find_from_impl(target_type, &from);
         let target_receiver = match (impl_def, param_binder) {
             (Some(def), _) => {
                 self.impl_receiver(&self.tysys.trait_env.impl_headers[&def], target_type)
@@ -5483,7 +5485,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     &self.tysys.resolutions,
                 )
                 .expect("a `From` impl names its trait"),
-            None => from.clone(),
+            None => self.tysys.type_table.borrow().trait_ref_name(&from),
         };
         // A generic block's function is instantiated at what the target binds,
         // and at every slot where the source the trait reference names settles
@@ -5537,7 +5539,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn find_from_impl(
         &self,
         target_type: TypeId,
-        from: &FqTraitName,
+        from: &TraitRef,
     ) -> (Option<DefId>, ModuleSource) {
         let keys =
             self.tysys
