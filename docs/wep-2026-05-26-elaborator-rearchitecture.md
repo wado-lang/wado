@@ -812,7 +812,7 @@ never translates it and `optimize` never walks it. On the Gale generator at
 
 | Functions after monomorphization | Pruned | `lower`, pruned / unpruned | `optimize`, pruned / unpruned |
 | -------------------------------: | -----: | -------------------------: | ----------------------------: |
-|                            27389 |  13787 |                       0.90 |                          0.93 |
+|                            24566 |  11628 |                       0.88 |                          0.95 |
 
 ```sh
 WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
@@ -859,11 +859,16 @@ The two checks answer different questions and both are needed.
 reached, which is how to size a root set. Comparing the output bytes of every
 fixture compiled both ways is the correctness check: no fixture may differ, or
 fail in one arm alone. Some fixtures fail to compile under `--world test` either
-way, so compare the arms rather than count failures. Two differences are not
-defects. A larger program can differ in the serial of a `$Closure_N` name:
-`lower` hands those out in translation order, so a smaller population renumbers
-them, and the code around them is the same. At `-O0`, a type only a pruned
-function names is no longer declared, which renumbers the types after it.
+way, so compare the arms rather than count failures. Some differences are not
+defects, since the code each function holds is the same:
+
+- `lower` numbers `$Closure_N` and orders the `$value_copy$` helpers as it meets
+  them, so a smaller population renumbers the one and reorders the other.
+- At `-O0`, a function or a type only a pruned function names is gone from the
+  output.
+- At `-O0`, one unused type can appear. Every instance of a bodiless builtin such
+  as `array_clone` shares one declaration, which keeps alive the type arguments
+  of the first instance `lower` meets.
 
 ### Naming
 
@@ -1411,8 +1416,8 @@ shadowing assertion compares bare names across modules, calling `core:builtin`'s
 `unreachable` a shadow of `core:rt`'s. It reports the audit's own progress as a
 defect until it compares identities.
 
-`WADO_TRACE=prelower_reach` on `export fn run() {}` reports 1587 functions
-after monomorphization, 1226 of them bodied, of which the roots reach 335.
+`WADO_TRACE=prelower_reach` on `export fn run() {}` reports 1548 functions
+after monomorphization, 1183 of them bodied, of which the roots reach 198.
 
 ### An argument check is a lookup away from being skipped
 
