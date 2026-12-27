@@ -45,6 +45,15 @@ impl Decomposed {
         return self.elements[index] matches { Some(e) && !e.is_float() };
     }
 
+    /// Operand `index`, which the node cannot do without. It comes after one the
+    /// node may leave out, so a function's `needed` does not count it.
+    internal fn required(&self, index: i32) -> Result<String, String> {
+        if !self.node.has_operand(index) {
+            return Result::Err(`${self.node.site()}: is given no operand ${index}, which it needs`);
+        }
+        return Result::Ok(self.node.inputs[index]);
+    }
+
     /// Operand `index`'s element, which the body must be written for.
     internal fn element_of(&self, index: i32) -> Result<ElementKind, String> {
         let input = self.node.inputs[index];
@@ -418,6 +427,19 @@ impl FunctionBody {
     /// An int64 constant of `values`.
     internal fn ints(&mut self, values: List<i64>) -> String {
         return self.node(_::Constant, [], [ints_holder("value_ints", &values)]);
+    }
+
+    /// A constant list of `values` in the element the body computes in, which
+    /// `computes_in` has set.
+    internal fn floats(&mut self, values: List<f32>) -> String {
+        let written = self.node(_::Constant, [], [
+            Attr {
+                name: "value_floats",
+                values: values.into_iter().map(|v| `${v}`).collect(),
+                is_list: true,
+            },
+        ]);
+        return self.cast(written);
     }
 
     /// `alpha * x` where `x < 0`, and `x` elsewhere.

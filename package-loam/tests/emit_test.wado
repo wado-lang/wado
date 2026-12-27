@@ -347,3 +347,15 @@ test "decode refuses a graph with no cache" {
         "no cache",
     );
 }
+
+test "a GroupQueryAttention that names only a present builds" {
+    let built = generate(
+        `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV)
+        => (float[1, 1, 4, 8] Y) {
+        L = Constant<value_ints = [3]>()
+        T = Constant<value_ints = [4]>()
+        "", Y = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
+    }`,
+    );
+    assert built matches { Ok(_) };
+}

@@ -2837,9 +2837,8 @@ fn attention_call(
     let shapes = &checked.shapes;
     let given = AttentionOperands::of(&operation.operands);
     let [query, key, value] = [given.query, given.key, given.value];
-    let output = operation.results[0];
     let present_tensor = named_present(operation).unwrap();
-    let element = checked.elements[output];
+    let element = checked.elements[present_tensor];
     let q = shapes[query];
     let present = shapes[present_tensor];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
@@ -2936,14 +2935,11 @@ fn attention_call(
     ] as List<String>;
     turbofish.extend(&bias_axes);
     turbofish.push(sink_heads);
-    let mut bound: List<String> = operation.results
+    // The composite computes every output, so an unnamed one is dropped.
+    let bound: List<String> = operation.results
         .into_iter()
         .map(|r| if r == "" { "_" } else { names.get(&r) })
         .collect();
-    // The composite computes every output, so an unnamed one is dropped.
-    while bound.len() < 3 {
-        bound.push("_");
-    }
     lines.push(
         `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(
             ", ",
