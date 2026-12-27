@@ -234,6 +234,6 @@ so it is the same whether the walk reached the file or a path argument named it.
 One `.` for the whole invocation made a test's result depend on where
 `wado test` was started. `package-loam`'s command-line tests read
 `conformance/branch.onnxtext` and passed when run inside the package, then
-failed under `mise run test-wado`, which starts at the repository root.
+failed under the run of every package, which starts at the repository root.
 `#include_str` sidesteps that for a file known at compile time, but not for one
 a test writes and reads back, such as a scratch directory under `target/`.

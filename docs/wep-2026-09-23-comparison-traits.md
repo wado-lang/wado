@@ -320,7 +320,7 @@ loops:
 | `sort()` on a `List<f64>`                       | 39.6 ms  | 38.7 ms  | within noise |
 | `sort()` on a `List<f32>` holding the same data | 35.8 ms  | 37.5 ms  | within noise |
 
-Every Wado row of the benchmark suite (`mise run all-wado`) stayed within noise.
+Every Wado row of the benchmark suite stayed within noise.
 
 `f32::max` costs more than a comparison. It was one `f32.max` instruction and is
 now a comparison and a `select`. wasmtime compiles a float `select` to a

@@ -187,7 +187,7 @@ which callees to clone or which parameters to drop, stay sequential.
   memo hit rate on `package-gale` is measured.
 - [x] Adopt the sweep semantics in `run_gated`, still sequential, with reads of
   other functions served from the sweep-start copies. Done when the tests and
-  `test-wado` pass and no `benchmark/` row is more than 5% slower.
+  the Wado packages' tests pass and no `benchmark/` row is more than 5% slower.
 - [x] Add the executor and the thread-count option, and run the per-function
   loop passes in parallel. Done when `package-gale`'s loop time is measured
   against the sequential sweep.
@@ -216,4 +216,4 @@ which callees to clone or which parameters to drop, stay sequential.
 - The frontend and the backend stay sequential.
 - A sweep clones the callees the interpreter may read, and a clone keeps every
   part its function's visit rewrites alive twice until the sweep ends.
-  `test-wado` peaks near 16 GB.
+  The Wado packages' test run peaks near 16 GB.
