@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798384920818,
+  "lastUpdate": 1798391714413,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103345,6 +103345,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 345593,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12c10ccf2e6bd07fc0f86bd53acadc610fc90589",
+          "message": "Merge pull request #3305 from wado-lang/gfx/e2e-speed\n\nperf(compiler): compile small programs with asserts in 7-8% fewer instructions, into 19-29% smaller Wasm",
+          "timestamp": "2026-12-28T01:58:07+09:00",
+          "tree_id": "9b7c78c54f7d31e50f93e20cbb21b702fea537ea",
+          "url": "https://github.com/wado-lang/wado/commit/12c10ccf2e6bd07fc0f86bd53acadc610fc90589"
+        },
+        "date": 1798391713690,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 345590,
             "unit": "bytes"
           }
         ]
