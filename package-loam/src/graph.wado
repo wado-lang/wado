@@ -600,7 +600,7 @@ internal fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Optio
     let Some(values) = declared.default else {
         return null;
     };
-    return Option::Some(default_holder(declared, values));
+    return Option::Some(default_holder(&declared, values));
 }
 
 /// The attribute that holds `declared`'s default `values`.
@@ -637,7 +637,7 @@ impl ReadAtBuild {
     /// `Identity` is reached once what reads its output has been.
     fn add(&mut self, nodes: &List<Node>) {
         for let back of 1..=nodes.len() {
-            let n = &nodes[nodes.len() - back];
+            let n = nodes[nodes.len() - back];
             let hands_on = n.op matches { _::Identity } && n.has_operand(0) && n.has_output(0);
             if hands_on && self.shaping.contains(n.outputs[0]) {
                 self.shaping.insert(n.inputs[0]);

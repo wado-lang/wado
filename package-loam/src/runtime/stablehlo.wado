@@ -24,7 +24,7 @@ use { Data, Recorded, RecordedNode, Region, Repeat, carried_starts } from "./rec
 /// composite has no StableHLO operation: `Recorder::decomposing` records one as
 /// the operations it is made of.
 pub fn module_of(recorded: &Recorded, halved: &HashSet<i32>) -> String {
-    let mut w = Writer { recorded, halved, text: "", names: HashMap::new() };
+    let mut w = Writer { recorded: *recorded, halved: *halved, text: "", names: HashMap::new() };
     w.module();
     return w.text;
 }
@@ -101,13 +101,13 @@ pub fn in_place(recorded: &Recorded) -> List<[i32, i32]> {
         while let Some(start) = starts.get(source) {
             source = start;
         }
-        let Parameter(parameter) = &recorded.nodes[source].op else {
+        let Parameter(parameter) = recorded.nodes[source].op else {
             continue;
         };
         let updated = relabeled_from(recorded, &looped, present);
         for let [result, id] of recorded.body.results.into_iter().enumerate() {
             if relabeled_from(recorded, &looped, id) == updated {
-                pairs.push([*parameter, result]);
+                pairs.push([parameter, result]);
             }
         }
     }
@@ -118,7 +118,7 @@ pub fn in_place(recorded: &Recorded) -> List<[i32, i32]> {
 /// and reshapes that move no axis, which a decomposed attention and a generated
 /// pass write to relabel axes.
 fn relabeled_from(recorded: &Recorded, looped: &HashSet<i32>, id: i32) -> i32 {
-    let node = &recorded.nodes[id];
+    let node = recorded.nodes[id];
     let relabels = looped.contains(id)
         || node.op matches { _::Reshape } && recorded.nodes[node.operands[0]].extents == node.extents;
     return if relabels { relabeled_from(recorded, looped, node.operands[0]) } else { id };
@@ -269,8 +269,8 @@ fn scalar_selected(result: String, kind: ElementKind, pick: String, a: String, b
 }
 
 struct Writer {
-    recorded: &Recorded,
-    halved: &HashSet<i32>,
+    recorded: Recorded,
+    halved: HashSet<i32>,
     text: String,
     /// The name of each node that is not `%` and its id: a parameter's, a
     /// branch result's, and a yielded node's, which is its operand's.
@@ -286,7 +286,7 @@ impl Writer {
     }
 
     fn type_at(&self, id: i32) -> String {
-        let node = &self.recorded.nodes[id];
+        let node = self.recorded.nodes[id];
         return type_of(node.kind, &node.extents);
     }
 
@@ -324,7 +324,7 @@ impl Writer {
         let mut parameters = List::<String>::filled(self.recorded.parameters, "");
         let mut widened = "";
         let mut aliases = HashMap::<i32, i32>::new();
-        for let [parameter, result] of in_place(self.recorded) {
+        for let [parameter, result] of in_place(&self.recorded) {
             aliases[parameter] = result;
         }
         for let id of 0..<self.recorded.nodes.len() {
@@ -614,7 +614,7 @@ impl Writer {
     fn arg_max(&mut self, id: i32, node: &RecordedNode, axis: i32) {
         let n = node_name(id);
         let operand = node.operands[0];
-        let extents = &self.recorded.nodes[operand].extents;
+        let extents = self.recorded.nodes[operand].extents;
         let mut compared = self.name(operand);
         let mut values = self.type_at(operand);
         if !self.recorded.nodes[operand].kind matches { _::F32 } {
@@ -622,10 +622,10 @@ impl Writer {
             compared = `${n}y`;
             values = self.widened(compared, operand, ElementKind::F32);
         }
-        let indices = type_of(ElementKind::I64, extents);
+        let indices = type_of(ElementKind::I64, &extents);
         let f = "tensor<f32>";
         let i = "tensor<i64>";
-        let lanes = reduced_extents(extents, &[axis]);
+        let lanes = reduced_extents(&extents, &[axis]);
         let best_value = type_of(ElementKind::F32, &lanes);
         let best_index = type_of(ElementKind::I64, &lanes);
         self.text.push_str(`${n}k = "stablehlo.iota"() {iota_dimension = ${axis} : i64} : () -> ${indices}\n`);

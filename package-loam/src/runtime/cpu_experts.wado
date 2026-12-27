@@ -41,10 +41,16 @@ pub affine struct HostExperts {
 impl HostExperts {
     /// `experts`, each slice along its first axis one expert's.
     pub fn of(experts: &HostWeight) -> HostExperts {
-        let bytes = &experts.bytes();
-        let mut stored = LinearArray64::<u8>::filled(bytes.len() as i64, 0);
-        stored.copy_from(0, bytes, 0, bytes.len());
-        return HostExperts { kind: experts.kind, extents: experts.extents, stored: move stored };
+        let size = experts.bytes().len();
+        let mut stored = LinearArray64::<u8>::filled(size as i64, 0);
+        stored.copy_from(0, &experts.bytes(), 0, size);
+        return HostExperts::stored(experts.kind, experts.extents, move stored);
+    }
+
+    /// Experts of `extents`, the first how many, whose elements of `kind` are
+    /// stored as `stored`.
+    pub fn stored(kind: ElementKind, extents: List<i32>, stored: LinearArray64<u8>) -> HostExperts {
+        return HostExperts { kind, extents, stored: move stored };
     }
 
     pub fn bytes(&self) -> &LinearArray64<u8> {
@@ -198,7 +204,10 @@ impl ExpertsOnHost {
         if self.holds_whole() {
             let up = self.projection(up_at, up_shape, layer);
             let down = self.projection(down_at, down_shape, layer);
-            return (0..<picks.len()).into_iter().map(|i| expert_row(&up, &down, picks[i], &rows[i], experts)).collect();
+            return (0..<picks.len())
+                .into_iter()
+                .map(|i| expert_row(&self.held, &up, &down, picks[i], &rows[i], experts))
+                .collect();
         }
         let width = rows[0].len();
         let mut values = LinearArray::<u8>::filled(4 * width * rows.len(), 0);
@@ -273,8 +282,7 @@ impl ExpertsOnHost {
         let mut w = 0;
         for let call of move pending {
             let answer = (move call).wait().unwrap();
-            let shared = &answer.buffers[0];
-            let part = shared.read_linear(0, shared.len() as i32);
+            let part = answer.buffers[0].read_linear(0, answer.buffers[0].len() as i32);
             let [first, count] = rows_of(shape.rows, self.workers.len(), w);
             let [start, share] = [first / per_value, count / per_value];
             for let i of 0..<rows {
@@ -288,19 +296,11 @@ impl ExpertsOnHost {
     /// A projection of every expert of `layer`, as held at `at` among the
     /// layer's weights.
     fn projection(&self, at: &ProjectionPlaces, shape: ProjectionShape, layer: HostLayer) -> HostProjection {
-        let scales = &self.of(layer, at.scales);
         return HostProjection {
-            packed: &self.of(layer, at.packed).bytes(),
-            scales: &scales.bytes(),
-            bias: match at.bias {
-                Some(b) => Option::Some(&self.of(layer, b).bytes()),
-                null => null,
-            },
-            zero_points: match at.zero_points {
-                Some(z) => Option::Some(&self.of(layer, z).bytes()),
-                null => null,
-            },
-            kind: scales.kind,
+            packed: self.at_of(layer, at.packed),
+            scales: self.at_of(layer, at.scales),
+            bias: at.bias.map(&|b| self.at_of(layer, b)),
+            zero_points: at.zero_points.map(&|z| self.at_of(layer, z)),
             shape,
         };
     }
@@ -317,28 +317,34 @@ impl ExpertsOnHost {
     }
 
     pub fn of(&self, layer: HostLayer, place: i32) -> &HostExperts {
+        yield &self.held[self.at_of(layer, place)];
+    }
+
+    /// Where `held` has the weight at `place` of `layer`.
+    fn at_of(&self, layer: HostLayer, place: i32) -> i32 {
         let Some(at) = self.at.get(HeldAt { layer, place }) else {
             panic(`no weight is held at place ${place} for host step ${layer.step}`);
         };
-        yield &self.held[at];
+        return at;
     }
 }
 
-/// One projection of every expert of a layer, each of its weights as a
-/// checkpoint stores it, the scales and bias floats of `kind`, and one
-/// expert's shape.
+/// One projection of every expert of a layer: where each of its weights is
+/// among the weights held, the bias of the scales' kind, and one expert's
+/// shape.
 pub struct HostProjection {
-    pub packed: &LinearArray64<u8>,
-    pub scales: &LinearArray64<u8>,
-    pub bias: Option<&LinearArray64<u8>>,
-    pub zero_points: Option<&LinearArray64<u8>>,
-    pub kind: ElementKind,
+    pub packed: i32,
+    pub scales: i32,
+    pub bias: Option<i32>,
+    pub zero_points: Option<i32>,
     pub shape: ProjectionShape,
 }
 
 /// Expert `expert`'s output for the row `x`, of the hidden width: `up`'s
-/// product, the SwiGLU of each gate and up pair, then `down`'s product.
+/// product, the SwiGLU of each gate and up pair, then `down`'s product. `held`
+/// has the weights of both.
 pub fn expert_row(
+    held: &List<HostExperts>,
     up: &HostProjection,
     down: &HostProjection,
     expert: i32,
@@ -347,13 +353,13 @@ pub fn expert_row(
 ) -> List<f32>
     contract computes_on_host(&experts.quantized)
 {
-    return product(down, expert, &QuantizedRow::of(&gated(up, expert, &QuantizedRow::of(x), experts)));
+    return product(held, down, expert, &QuantizedRow::of(&gated(held, up, expert, &QuantizedRow::of(x), experts)));
 }
 
 /// Expert `expert`'s SwiGLU of each gate and up pair of `up`'s product with
 /// `x`.
-fn gated(up: &HostProjection, expert: i32, x: &QuantizedRow, experts: &Experts) -> List<f32> {
-    let h = product(up, expert, x);
+fn gated(held: &List<HostExperts>, up: &HostProjection, expert: i32, x: &QuantizedRow, experts: &Experts) -> List<f32> {
+    let h = product(held, up, expert, x);
     let inner = up.shape.rows / 2;
     let mut out = List::<f32>::filled(inner, 0.0);
     for let i of 0..<inner {
@@ -427,8 +433,8 @@ fn answered(request: Message) -> Message with SharedBytes {
             encode(&0).unwrap();
         },
         Work(w) => {
-            let rows = &request.buffers[0];
-            let out = LinearArray::from_slice(&HELD.computed(&w, &rows.read_linear(0, rows.len() as i32))).cast::<u8>();
+            let rows = request.buffers[0].read_linear(0, request.buffers[0].len() as i32);
+            let out = LinearArray::from_slice(&HELD.computed(&w, &rows)).cast::<u8>();
             Message {
                 bytes: [],
                 buffers: [SharedBytes::new(&out)],
@@ -466,8 +472,8 @@ impl ExpertsOnHost {
         for let i of 0..<work.picks.len() {
             let x = QuantizedRow::read(rows, i * each, work.width);
             out.extend(&match work.stage {
-                _::Gated => gated(&p, work.picks[i], &x, &work.experts),
-                _::Down => product(&p, work.picks[i], &x),
+                _::Gated => gated(&self.held, &p, work.picks[i], &x, &work.experts),
+                _::Down => product(&self.held, &p, work.picks[i], &x),
             });
         }
         return out;
@@ -639,8 +645,9 @@ fn row_bytes(width: i32) -> i32 {
 /// Each row of expert `expert`'s weight in `p` times `x`, plus its bias. Four
 /// rows run together, a lane each: a block's integer sums are exact, so each
 /// row's offset, conversion and scale take one vector for the four.
-fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
-    let shape = &p.shape;
+fn product(held: &List<HostExperts>, p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
+    let shape = p.shape;
+    let kind = held[p.scales].kind;
     assert shape.blob == BLOB && shape.blocks == x.blocks, "the row spans the weight's blocks";
     assert shape.rows % ROWS_AT_ONCE == 0, "a projection's rows come in fours";
     let blocks = shape.blocks as i64;
@@ -655,7 +662,7 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
     }
     for let mut r = 0; r < shape.rows; r += ROWS_AT_ONCE {
         let row = expert as i64 * shape.rows as i64 + r as i64;
-        laid_by_block(p, row, &mut scales, &mut zeros);
+        laid_by_block(held, p, row, &mut scales, &mut zeros);
         let mut s = f32x4::splat(0.0);
         for let b of 0..<shape.blocks {
             let at = BLOCK * b;
@@ -665,10 +672,10 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
             ];
             let block = row * blocks + b as i64;
             let sums = row_sums(
-                block_dot(p, block, x_evens, x_odds),
-                block_dot(p, block + blocks, x_evens, x_odds),
-                block_dot(p, block + 2 * blocks, x_evens, x_odds),
-                block_dot(p, block + 3 * blocks, x_evens, x_odds),
+                block_dot(&held[p.packed].bytes(), block, x_evens, x_odds),
+                block_dot(&held[p.packed].bytes(), block + blocks, x_evens, x_odds),
+                block_dot(&held[p.packed].bytes(), block + 2 * blocks, x_evens, x_odds),
+                block_dot(&held[p.packed].bytes(), block + 3 * blocks, x_evens, x_odds),
             );
             let offsets = i32x4::splat(x.sum(b)) * vouched zeros.load_at::<v128>(16 * b) as i32x4;
             let scale = vouched scales.load_at::<v128>(16 * b) as f32x4 * f32x4::splat(x.scale(b));
@@ -677,7 +684,7 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
         for let n of 0..<ROWS_AT_ONCE {
             let mut value = s.extract_lane(n);
             if let Some(bias) = p.bias {
-                value += value_at(p.kind, bias, row + n as i64);
+                value += value_at(kind, &held[bias].bytes(), row + n as i64);
             }
             out[r + n] = value;
         }
@@ -688,12 +695,13 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
 /// The rows a product runs together, a lane each.
 global ROWS_AT_ONCE: i32 = 4;
 
-/// Block `block` of `p`'s weight times the block of activations whose values
-/// at even and odd places `x_evens` and `x_odds` hold: lanes that sum to it.
-fn block_dot(p: &HostProjection, block: i64, x_evens: i8x16, x_odds: i8x16) -> i32x4 {
-    let packed = vouched p.packed.load_at::<v128>(BLOB as i64 * block) as u8x16;
-    let evens = (packed & u8x16::splat(15)) as i16x8;
-    let odds = (packed >> 4) as i16x8;
+/// Block `block` of the weight `packed` times the block of activations whose
+/// values at even and odd places `x_evens` and `x_odds` hold: lanes that sum to
+/// it.
+fn block_dot(packed: &LinearArray64<u8>, block: i64, x_evens: i8x16, x_odds: i8x16) -> i32x4 {
+    let pairs = vouched packed.load_at::<v128>(BLOB as i64 * block) as u8x16;
+    let evens = (pairs & u8x16::splat(15)) as i16x8;
+    let odds = (pairs >> 4) as i16x8;
     // Each lane sums 4 products of at most 127 · 15, which an i16 holds, so
     // the sums widen to i32 only once.
     let sum = (x_evens as i16x8).relaxed_dot_i8x16_i7x16_s(&evens) + (x_odds as i16x8).relaxed_dot_i8x16_i7x16_s(&odds);
@@ -710,13 +718,20 @@ fn row_sums(a: i32x4, b: i32x4, c: i32x4, d: i32x4) -> i32x4 {
 /// The scales of the four rows of `p` from `row`, as f32, and their zero
 /// points where `p` has them, into `scales` and `zeros`: a lane a row, 16
 /// bytes a block.
-fn laid_by_block(p: &HostProjection, row: i64, scales: &mut LinearArray<u8>, zeros: &mut LinearArray<u8>) {
-    let shape = &p.shape;
+fn laid_by_block(
+    held: &List<HostExperts>,
+    p: &HostProjection,
+    row: i64,
+    scales: &mut LinearArray<u8>,
+    zeros: &mut LinearArray<u8>,
+) {
+    let shape = p.shape;
+    let kind = held[p.scales].kind;
     let blocks = shape.blocks;
     let first = row * blocks as i64;
     let mut b = 0;
     while b + 4 <= blocks {
-        let [r0, r1, r2, r3] = four_by_four_scales(p, first + b as i64, blocks as i64);
+        let [r0, r1, r2, r3] = four_by_four_scales(kind, &held[p.scales].bytes(), first + b as i64, blocks as i64);
         let [low01, high01, low23, high23] = [
             interleaved_low(r0, r1),
             interleaved_high(r0, r1),
@@ -732,27 +747,32 @@ fn laid_by_block(p: &HostProjection, row: i64, scales: &mut LinearArray<u8>, zer
     for let tail of b..<blocks {
         for let n of 0..<ROWS_AT_ONCE {
             let at = first + (n * blocks + tail) as i64;
-            vouched scales.store_at::<f32>(16 * tail + 4 * n, value_at(p.kind, p.scales, at));
+            vouched scales.store_at::<f32>(16 * tail + 4 * n, value_at(kind, &held[p.scales].bytes(), at));
         }
     }
     if let Some(z) = p.zero_points {
         for let at of 0..<blocks {
             for let n of 0..<ROWS_AT_ONCE {
-                vouched zeros.store_at::<i32>(16 * at + 4 * n, zero_point(z, shape.zero_bytes, row + n as i64, at));
+                let zero = zero_point(&held[z].bytes(), shape.zero_bytes, row + n as i64, at);
+                vouched zeros.store_at::<i32>(16 * at + 4 * n, zero);
             }
         }
     }
 }
 
-/// Four of `p`'s scales from the `first`, as f32, and the four `stride` past
-/// each of them.
-fn four_by_four_scales(p: &HostProjection, first: i64, stride: i64) -> [i32x4, i32x4, i32x4, i32x4] {
-    let width = p.kind.width() as i64;
+/// Four of the scales `s`, of `kind`, from the `first`, as f32, and the four
+/// `stride` past each of them.
+fn four_by_four_scales(
+    kind: ElementKind,
+    s: &LinearArray64<u8>,
+    first: i64,
+    stride: i64,
+) -> [i32x4, i32x4, i32x4, i32x4] {
+    let width = kind.width() as i64;
     let [a, b, c, d] = [
         width * first, width * (first + stride), width * (first + 2 * stride), width * (first + 3 * stride),
     ];
-    let s = p.scales;
-    return match p.kind {
+    return match kind {
         _::F32 => [
             vouched s.load_at::<v128>(a) as i32x4,
             vouched s.load_at::<v128>(b) as i32x4,

@@ -212,12 +212,12 @@ pub fn weights_of(indexes: List<[String, ByteList]>, files: List<CheckpointFile>
 /// The module `model`'s `compute` runs in, importing its runtime from the
 /// package spec `runtime`, once `model` is checked against `weights`.
 pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
-    let graph = &model.graph;
-    let shapes = &model.checked.shapes;
+    let graph = model.graph;
+    let shapes = model.checked.shapes;
     // Emitting first refuses an element type no tensor holds, which the checks
     // below take as given.
     let emit_with = |weights_from: Placement| emit(
-        graph,
+        &graph,
         &model.checked,
         runtime,
         weights_from,
@@ -244,15 +244,15 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
         File(file) => {
             let generated = emit_with(Placement::File(file_name_of(&file.path)))?;
             let checkpoint = header_of(file.header).map_err(&|e| at(&file.path, &e))?;
-            check_checkpoint(graph, shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
+            check_checkpoint(&graph, &shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
             Result::Ok(generated);
         },
         Shards(sharded) => {
             let index_path = sharded.index_path;
             let index = read_index(&text_of(&index_path, sharded.index)?).map_err(&|e| at(&index_path, &e))?;
-            let placed = placement(graph, &index).map_err(&|e| at(&index_path, &e))?;
+            let placed = placement(&graph, &index).map_err(&|e| at(&index_path, &e))?;
             let generated = emit_with(Placement::Shards(placed))?;
-            check_shards(graph, shapes, &index_path, &index, &placed, sharded.shards).map_err(
+            check_shards(&graph, &shapes, &index_path, &index, &placed, sharded.shards).map_err(
                 &|r| at(&r.path, &r.reason),
             )?;
             Result::Ok(generated);

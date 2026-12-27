@@ -356,10 +356,12 @@ impl PjrtBackend {
     }
 
     fn buffer_at(&self, slot: i32) -> &Buffer {
-        let Some(buffer) = &self.buffers[self.current(slot)] else {
-            unreachable();
-        };
-        yield buffer;
+        match &self.buffers[self.current(slot)] {
+            Some(buffer) => {
+                yield buffer;
+            },
+            null => unreachable(),
+        }
     }
 
     fn host<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> Tensor<E, Axes> with PjrtHost {
@@ -455,10 +457,10 @@ impl Backend for PjrtBackend {
         &mut self,
         recorded: Recorded,
         weights: &List<Any<PjrtBackend>>,
-        earlier: &List<&PjrtProgram>,
+        earlier: &List<PjrtProgram>,
     ) -> PjrtProgram with PjrtHost {
         let returned: List<Returned> = recorded.body.results.into_iter().map(|id| {
-            let node = &recorded.nodes[id];
+            let node = recorded.nodes[id];
             return Returned { kind: node.kind, extents: node.extents };
         }).collect();
         let first = recorded.parameters - weights.len();
@@ -519,8 +521,8 @@ impl Backend for PjrtBackend {
         }
         let mut slots: List<i32> = [];
         let mut currents: List<i32> = [];
-        for let a of arguments.iter_ref().chain(weights.iter_ref()) {
-            let slot = self.on_device(a);
+        for let a of arguments.into_iter().chain(weights.into_iter()) {
+            let slot = self.on_device(&a);
             slots.push(slot);
         }
         for let slot of slots {
@@ -548,7 +550,7 @@ impl Backend for PjrtBackend {
             let slot = self.stored(move result);
             self.pass.push(slot);
             result_slots.push(slot);
-            let returned = &program.returned[values.len()];
+            let returned = program.returned[values.len()];
             let on = self.device_buffer(slot, returned.extents, false);
             values.push(returned_at(returned.kind, on));
         }

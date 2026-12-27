@@ -54,15 +54,15 @@ fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<CpuBackend> {
 
 test "a recorded graph run on the CPU computes what the CPU computes as each operation is added" {
     let [x, ids] = mixed_inputs();
-    let cpu = &mut CpuBackend {};
-    let want = mixed(cpu, &CpuTensor::Value(x), &CpuTensor::Value(ids));
+    let mut cpu = CpuBackend {};
+    let want = mixed(&mut cpu, &CpuTensor::Value(x), &CpuTensor::Value(ids));
     let mut r = Recorder::new();
     let rx = r.parameter::<f32, [A, B]>(x.extents);
     let rids = r.parameter::<i64, [C]>(ids.extents);
     let got = mixed(&mut r, &rx, &rids);
     let recorded = r.finished([got.0.id, got.1.id, got.2.id, got.3.id, got.4.id, got.5.id]);
     assert recorded.nodes[got.0.id].extents == want.0.value().extents;
-    assert run(cpu, &recorded, &[
+    assert run(&mut cpu, &recorded, &[
         host_of(&x),
         host_of(&ids),
     ]) == [
@@ -94,12 +94,12 @@ test "an arg max records as one node, which a run computes as the backend's kern
 }
 
 test "every recorded elementwise operation computes the CPU's" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let [x, y] = elementwise_inputs();
-    let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
-    let want_angles = angles(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+    let want = elementwise(&mut cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+    let want_angles = angles(&mut cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
     let recorded = elementwise_pass(&mut Recorder::new());
-    assert run(cpu, &recorded, &[
+    assert run(&mut cpu, &recorded, &[
         host_of(&x),
         host_of(&y),
     ]) == [
@@ -109,7 +109,7 @@ test "every recorded elementwise operation computes the CPU's" {
 }
 
 test "a recorded graph over halves stores each result in its half, as the CPU does" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let [x, edges] = halved_inputs();
     let mut r = Recorder::new();
     let rx = r.parameter::<f32, [A, B]>(x.extents);
@@ -121,11 +121,11 @@ test "a recorded graph over halves stores each result in its half, as the CPU do
         CpuTensor::Value(x),
         CpuTensor::Value(edges),
     ];
-    let want_narrow = halved::<CpuBackend, f16>(cpu, &cx, &cedges);
-    let want_wide = halved::<CpuBackend, bf16>(cpu, &cx, &cedges);
+    let want_narrow = halved::<CpuBackend, f16>(&mut cpu, &cx, &cedges);
+    let want_wide = halved::<CpuBackend, bf16>(&mut cpu, &cx, &cedges);
     assert want_narrow.0.value().data != want_wide.0.value().data, "each half rounds its own way";
     assert want_narrow.2.value().data[4] == f32::INFINITY && want_wide.2.value().data[4] == 65536.0;
-    assert run(cpu, &recorded, &[
+    assert run(&mut cpu, &recorded, &[
         host_of(&x),
         host_of(&edges),
     ]) == [
@@ -140,27 +140,27 @@ test "a recorded graph over halves stores each result in its half, as the CPU do
 
 test "a recorded convolution and pooling compute the CPU's, an uploaded tensor a constant of the graph" {
     let x = windowed_input();
-    let cpu = &mut CpuBackend {};
-    let want = windowed(cpu, &CpuTensor::Value(x));
+    let mut cpu = CpuBackend {};
+    let want = windowed(&mut cpu, &CpuTensor::Value(x));
     let mut r = Recorder::new();
     let rx = r.parameter::<f32, [A, B, C]>(x.extents);
     let got = windowed(&mut r, &rx);
     let recorded = r.finished([got.id]);
     assert recorded.nodes[got.id].extents == want.value().extents;
-    assert run(cpu, &recorded, &[host_of(&x)]) == [any_of(&want)] as List<Any<CpuBackend>>;
+    assert run(&mut cpu, &recorded, &[host_of(&x)]) == [any_of(&want)] as List<Any<CpuBackend>>;
 }
 
 test "a recorded conditional runs the branch its predicate picks, the first branch's results naming those of either" {
     for let p of [true, false] as List<bool> {
         let [pred, x] = branching_inputs(p);
-        let cpu = &mut CpuBackend {};
-        let want = branching(cpu, &CpuTensor::Value(pred), &CpuTensor::Value(x));
+        let mut cpu = CpuBackend {};
+        let want = branching(&mut cpu, &CpuTensor::Value(pred), &CpuTensor::Value(x));
         let mut r = Recorder::new();
         let rpred = r.parameter::<bool, [C]>(pred.extents);
         let rx = r.parameter::<f32, [A]>(x.extents);
         let got = branching(&mut r, &rpred, &rx);
         let recorded = r.finished([got.id]);
-        assert run(cpu, &recorded, &[
+        assert run(&mut cpu, &recorded, &[
             host_of(&pred),
             host_of(&x),
         ]) == [any_of(&want)] as List<Any<CpuBackend>>;
@@ -170,15 +170,15 @@ test "a recorded conditional runs the branch its predicate picks, the first bran
 test "a recorded loop runs its body as many times as its count, reading what lies outside it" {
     for let times of [0, 1, 3] as List<i64> {
         let [count, x, ids] = repeating_inputs(times);
-        let cpu = &mut CpuBackend {};
-        let want = repeating(cpu, &CpuTensor::Value(count), &CpuTensor::Value(x), &CpuTensor::Value(ids));
+        let mut cpu = CpuBackend {};
+        let want = repeating(&mut cpu, &CpuTensor::Value(count), &CpuTensor::Value(x), &CpuTensor::Value(ids));
         let mut r = Recorder::new();
         let rcount = r.parameter::<i64, []>(count.extents);
         let rx = r.parameter::<f32, [A]>(x.extents);
         let rids = r.parameter::<i64, [A]>(ids.extents);
         let got = repeating(&mut r, &rcount, &rx, &rids);
         let recorded = r.finished([got.0.id, got.1.id]);
-        assert run(cpu, &recorded, &[
+        assert run(&mut cpu, &recorded, &[
             host_of(&count),
             host_of(&x),
             host_of(&ids),
@@ -260,9 +260,9 @@ test "a scan stacks what each step gives, after the states of the last" {
 test "a recorded scan run on the CPU computes what the CPU computes, of no step too" {
     for let steps of [0, 1, 3] as List<i32> {
         let [x, xs, ids] = scanning_inputs(steps);
-        let cpu = &mut CpuBackend {};
-        let want = scanning(cpu, &CpuTensor::Value(x), &CpuTensor::Value(xs), &CpuTensor::Value(ids));
-        assert run(cpu, &scanning_pass(&mut Recorder::new(), steps), &[
+        let mut cpu = CpuBackend {};
+        let want = scanning(&mut cpu, &CpuTensor::Value(x), &CpuTensor::Value(xs), &CpuTensor::Value(ids));
+        assert run(&mut cpu, &scanning_pass(&mut Recorder::new(), steps), &[
             host_of(&x),
             host_of(&xs),
             host_of(&ids),
@@ -286,7 +286,7 @@ test "a loop's body returns what it carries, at its extents" {
 
 #[expect_trap]
 test "a loop on CpuBackend holds its body to what it carries, as a recording does" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let count = CpuTensor::Value(Tensor::<i64, []> {
         data: [1],
         extents: [],
@@ -320,7 +320,7 @@ test "a recorded attention composite computes the CPU's, its presents the buffer
 }
 
 test "a recorded mixture of experts computes the CPU's, by its picks and by its experts" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     for let tokens of [1, 3] {
         let c = experts_case(tokens);
         let up = [
@@ -333,10 +333,10 @@ test "a recorded mixture of experts computes the CPU's, by its picks and by its 
             CpuTensor::Value(c.down.1),
             CpuTensor::Value(c.down.2),
         ];
-        let want = mixing(cpu, &CpuTensor::Value(c.x), &CpuTensor::Value(c.router), &up, &down);
+        let want = mixing(&mut cpu, &CpuTensor::Value(c.x), &CpuTensor::Value(c.router), &up, &down);
         let mut r = Recorder::new();
         let recorded = mixing_pass(&mut r, tokens);
-        assert run(cpu, &recorded, &mixing_arguments(cpu, tokens)) == [any_of(&want)] as List<Any<CpuBackend>>;
+        assert run(&mut cpu, &recorded, &mixing_arguments(&mut cpu, tokens)) == [any_of(&want)] as List<Any<CpuBackend>>;
     }
 }
 
@@ -355,7 +355,7 @@ test "a mixture of experts records a step's experts as one composite, and a prom
 
 test "a recorded quantized product and gather compute the CPU's, as composites and decomposed" {
     let case = quantized_case();
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let weight = [
         CpuTensor::Value(case.weight),
         CpuTensor::Value(case.scales),
@@ -365,7 +365,7 @@ test "a recorded quantized product and gather compute the CPU's, as composites a
         CpuTensor::Value(case.table),
         CpuTensor::Value(case.table_scales),
     ];
-    let want = quantizing(cpu, &CpuTensor::Value(case.a), &weight, &table, &CpuTensor::Value(case.ids));
+    let want = quantizing(&mut cpu, &CpuTensor::Value(case.a), &weight, &table, &CpuTensor::Value(case.ids));
     for let mut r of [
         Recorder::new(),
         Recorder::decomposing(),
@@ -381,7 +381,7 @@ test "a recorded quantized product and gather compute the CPU's, as composites a
             host_of(&case.table),
             host_of(&case.table_scales),
         ];
-        assert run(cpu, &recorded, &arguments) == [
+        assert run(&mut cpu, &recorded, &arguments) == [
             any_of(&want.0),
             any_of(&want.1),
         ] as List<Any<CpuBackend>>;
@@ -392,9 +392,9 @@ fn recorded_attention(case: &AttentionCase) {
     let [q, k, v] = case.inputs;
     let [past_k, past_v, length] = case.past;
     let [cos, sin] = case.rotation;
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let want = attending(
-        cpu,
+        &mut cpu,
         &[
             CpuTensor::Value(q),
             CpuTensor::Value(k),
@@ -445,7 +445,7 @@ fn recorded_attention(case: &AttentionCase) {
         host_of(&case.bias),
         host_of(&case.sinks),
     ];
-    assert run(cpu, &recorded, &arguments) == [
+    assert run(&mut cpu, &recorded, &arguments) == [
         any_of(&want.0),
         any_of(&want.1),
         any_of(&want.2),

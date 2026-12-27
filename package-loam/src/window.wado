@@ -36,13 +36,13 @@ pub fn window_over(
     let mut trailing: List<Poly> = [];
     let mut output: List<Poly> = [];
     for let i of 0..<spatial {
-        let x = &input[i];
+        let x = input[i];
         let stride = Poly::constant(strides[i] as i64);
         let reach = dilations[i] as i64 * (kernel[i] as i64 - 1) + 1;
         if mode == "SAME_UPPER" || mode == "SAME_LOWER" {
-            let out = Poly::ceil_div(x, &stride, &site);
+            let out = Poly::ceil_div(&x, &stride, &site);
             let last_start = times(&diff(&out, &Poly::constant(1)), &stride);
-            let covered = diff(&add(&last_start, &Poly::constant(reach)), x);
+            let covered = diff(&add(&last_start, &Poly::constant(reach)), &x);
             let total = Poly::max_of(&covered, &Poly::constant(0), &site);
             let half = Poly::floor_div(&total, &Poly::constant(2), &site);
             let before = if mode == "SAME_UPPER" { half } else { diff(&total, &half) };
@@ -58,7 +58,7 @@ pub fn window_over(
         } else {
             return Result::Err(AttrError { attr: "auto_pad", reason: `is ${mode}, which ONNX does not define` });
         };
-        let padded = add(x, &Poly::constant(before + after));
+        let padded = add(&x, &Poly::constant(before + after));
         let span = diff(&padded, &Poly::constant(reach));
         owe(
             owed,
@@ -74,7 +74,7 @@ pub fn window_over(
         if ceil {
             // A last window that would start in the trailing pad covers no
             // input, and ONNX drops it: once, where it starts there.
-            let starts = Poly::ceil_div(&add(x, &Poly::constant(before)), &stride, &site);
+            let starts = Poly::ceil_div(&add(&x, &Poly::constant(before)), &stride, &site);
             let dropped = Poly::clamped(&diff(&out, &starts), &Poly::constant(0), &Poly::constant(1), &site);
             out = diff(&out, &dropped);
         }

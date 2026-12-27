@@ -131,7 +131,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
 fn lifted_operands(operation: &CoreNode, lifted: &HashSet<String>) -> List<String> {
-    let operands = &operation.operands;
+    let operands = operation.operands;
     return graph_operands(operation)
         .into_iter()
         .filter(|i| i < operands.len())
@@ -209,11 +209,19 @@ fn lifted_read(lifted: &HashSet<String>, tensor: &String) -> Option<String> {
     return null;
 }
 
+/// Why a node cannot read `tensor` as a tensor: `Judge::literals` found it.
+fn literal_read(literals: &HashSet<String>, tensor: &String) -> Option<String> {
+    if literals.contains(*tensor) {
+        return Option::Some(`it reads ${*tensor}, folded from a valid length, which takes one for every row`);
+    }
+    return null;
+}
+
 impl Judge {
     /// Each node of `graph`, `lifted` the tensors each row's lengths computed,
     /// and what the scope returns, how `build` writes each joining `plan`.
-    /// `around` is the operation whose region it is, and `enclosing` the scopes
-    /// around it, whose folded tensors it may read.
+    /// `around` is the operation whose region it is, and `enclosing` what
+    /// `literals` found of the scopes around it.
     fn scope(
         &self,
         graph: &Graph<CoreNode>,
@@ -221,15 +229,14 @@ impl Judge {
         lifted: &mut HashSet<String>,
         plan: &mut RowScope,
         around: Option<[String, String]>,
-        enclosing: &List<&Checked>,
+        enclosing: &HashSet<String>,
     ) -> Result<(), RowRefusal> {
-        let mut scopes = *enclosing;
-        scopes.push(checked);
+        let literals = self.literals(checked, enclosing);
         for let operation of &graph.nodes {
-            let operands = &operation.operands;
+            let operands = operation.operands;
             for let i of graph_operands(operation) {
                 if operation.has_operand(i) {
-                    refused_at(operation, self.literal(&scopes, &operands[i]))?;
+                    refused_at(operation, literal_read(&literals, &operands[i]))?;
                 }
             }
             match lowering_of(operation, checked) {
@@ -239,7 +246,7 @@ impl Judge {
                     }
                 },
                 Branch(_) | Loop(_) => {
-                    for let tensor of *operands {
+                    for let tensor of operands {
                         refused_at(operation, lifted_read(lifted, &tensor))?;
                     }
                     let mut planned: List<RowScope> = [];
@@ -252,7 +259,7 @@ impl Judge {
                             &mut inner,
                             &mut region_plan,
                             Option::Some(named_at(operation)),
-                            &scopes,
+                            &literals,
                         )?;
                         for let vi of &region.graph.outputs {
                             if inner.contains(vi.name) {
@@ -273,7 +280,7 @@ impl Judge {
             }
         }
         for let vi of &graph.outputs {
-            if let Some(why) = self.literal(&scopes, &vi.name) {
+            if let Some(why) = literal_read(&literals, &vi.name) {
                 return Result::Err(RowRefusal { node: around, why });
             }
         }
@@ -343,18 +350,18 @@ impl Judge {
         };
     }
 
-    /// Why `tensor`, read as a tensor, cannot be spelled in any of `scopes`: a
-    /// folded tensor one of whose elements reads a valid length takes one for
-    /// every row.
-    fn literal(&self, scopes: &List<&Checked>, tensor: &String) -> Option<String> {
-        for let checked of *scopes {
-            if let Some(known) = checked.known.get(*tensor)
-                && checked.shapes.contains_key(*tensor)
+    /// The tensors that cannot be spelled in the scope `checked`, those that
+    /// cannot in the scopes around it, `enclosing`, included: a folded tensor
+    /// one of whose elements reads a valid length takes one for every row.
+    fn literals(&self, checked: &Checked, enclosing: &HashSet<String>) -> HashSet<String> {
+        let mut found = *enclosing;
+        for let [name, known] of checked.known.entries() {
+            if checked.shapes.contains_key(*name)
                 && known.elements matches { Symbolic(v) && v.into_iter().any(&|p| self.reads(&p)) } {
-                return Option::Some(`it reads ${*tensor}, folded from a valid length, which takes one for every row`);
+                found.insert(*name);
             }
         }
-        return null;
+        return found;
     }
 
     /// Why `operation`, an attention, refuses each row its own lengths.
@@ -363,7 +370,7 @@ impl Judge {
         if !read.is_empty() {
             return lifted_read(lifted, &read[0]);
         }
-        let shapes = &checked.shapes;
+        let shapes = checked.shapes;
         let q = shapes[operation.operands[0]];
         let operands = AttentionOperands::of(&operation.operands);
         if let Some([key_past, _]) = &operands.past
@@ -389,7 +396,7 @@ impl Judge {
         lifted: &mut HashSet<String>,
         plan: &mut RowScope,
     ) -> Option<String> {
-        let shapes = &checked.shapes;
+        let shapes = checked.shapes;
         let output = operation.results[0];
         let out = shapes[output];
         if op matches { _::Range } {
@@ -525,7 +532,7 @@ impl Judge {
         out: &Shape,
         checked: &Checked,
     ) -> Option<String> {
-        let shapes = &checked.shapes;
+        let shapes = checked.shapes;
         let left = shapes[operation.operands[0]];
         let last = left.rank() - 1;
         let right = shapes[operation.operands[1]];
@@ -576,8 +583,8 @@ impl Judge {
     /// Why a `Concat` cannot join its operands, each written after the valid
     /// length of the join so far, or into a past growing along its axis.
     fn joined(&self, operation: &CoreNode, axis: i32, checked: &Checked) -> Option<String> {
-        let shapes = &checked.shapes;
-        let parts = &operation.operands;
+        let shapes = checked.shapes;
+        let parts = operation.operands;
         let out = shapes[operation.results[0]];
         let past = shapes[parts[0]];
         let mut length = past.axes[axis].extent.poly();

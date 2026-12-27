@@ -56,7 +56,7 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
         let Some(t) = uses.maker(&operation.operands[1]) else {
             continue;
         };
-        let transpose = &graph.nodes[t];
+        let transpose = graph.nodes[t];
         let weight = transpose.operands[0];
         if transpose.op matches { Computed(Transpose(perm)) && perm == [1, 0] as List<i32> }
             && graph.initializers.into_iter().any(&|vi| vi.name == weight)
@@ -89,10 +89,10 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
             continue;
         }
         let mut walk = Walk {
-            graph,
-            checked,
-            claimed: &claimed,
-            uses: &uses,
+            graph: *graph,
+            checked: *checked,
+            claimed: claimed,
+            uses: uses,
             taken: [],
         };
         if let Some(attention) = walk.attention(at)
@@ -137,11 +137,11 @@ fn placement(graph: &Graph<CoreNode>, uses: &Uses, attention: &CoreNode, taken: 
 /// A walk over the parts of an attention from its softmax, which takes each
 /// node the composite computes.
 struct Walk {
-    graph: &Graph<CoreNode>,
-    checked: &Checked,
+    graph: Graph<CoreNode>,
+    checked: Checked,
     /// The parts of the attentions found before this one.
-    claimed: &HashSet<i32>,
-    uses: &Uses,
+    claimed: HashSet<i32>,
+    uses: Uses,
     taken: List<i32>,
 }
 
@@ -164,7 +164,7 @@ impl Walk {
 
     /// The attention the softmax at `softmax` is a part of.
     fn attention(&mut self, softmax: i32) -> Option<CoreNode> {
-        let scores = &self.operation(softmax);
+        let scores = self.operation(softmax);
         let Computed(Softmax(lane)) = scores.op else {
             unreachable();
         };
@@ -206,7 +206,7 @@ impl Walk {
         if value_heads != heads || value_width != width || !both_join || !joins_heads {
             return null;
         }
-        let shapes = &self.checked.shapes;
+        let shapes = self.checked.shapes;
         let total = shapes[present_value].axes[2].extent.poly();
         let [batch, new] = [
             shapes[query].axes[0].extent.poly(),
@@ -295,7 +295,7 @@ impl Walk {
         let mut name = *tensor;
         let mut passed: List<i32> = [];
         while let Some(at) = self.uses.maker(&name) {
-            if is_alias(&self.operation(at), self.checked) {
+            if is_alias(&self.operation(at), &self.checked) {
                 passed.push(at);
                 name = self.operation(at).operands[0];
                 continue;
@@ -315,7 +315,7 @@ impl Walk {
         let mut name = *tensor;
         loop {
             let at = self.uses.sole(&name)?;
-            if !is_alias(&self.operation(at), self.checked) {
+            if !is_alias(&self.operation(at), &self.checked) {
                 if !wanted(&self.operation(at)) {
                     return null;
                 }
@@ -397,7 +397,7 @@ impl Walk {
         let mut extents = HashMap::<i32, Poly>::new();
         let mut tensor = *mask;
         while let Some(cut) = self.taking(&tensor, |o| o.op matches { Computed(Slice(_)) }) {
-            let operation = &self.operation(cut);
+            let operation = self.operation(cut);
             let Computed(Slice(cuts)) = operation.op else {
                 unreachable();
             };
@@ -405,8 +405,8 @@ impl Walk {
                 if c.step != 1 || starts.contains_key(c.axis) {
                     return null;
                 }
-                starts[c.axis] = owed_presumed(&c.start, self.checked)?;
-                extents[c.axis] = owed_presumed(&c.extent.poly(), self.checked)?;
+                starts[c.axis] = owed_presumed(&c.start, &self.checked)?;
+                extents[c.axis] = owed_presumed(&c.extent.poly(), &self.checked)?;
             }
             tensor = operation.operands[0];
         }

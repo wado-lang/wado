@@ -16,7 +16,6 @@ struct Trickle {
 
 impl Stream<u8> for Trickle {
     fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
-        let _ = [this, into];
         let end = i32::min(self.content.len(), self.at + i32::min(max, 3));
         let items = self.content[self.at..<end].to_list() as List<u8>;
         self.at = end;
@@ -25,7 +24,6 @@ impl Stream<u8> for Trickle {
     }
 
     fn drop(&mut self, this: &Stream<u8>) {
-        let _ = this;
         resume ();
     }
 

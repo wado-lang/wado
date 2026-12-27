@@ -63,10 +63,10 @@ fn typed_tensor(t: &onnx::TensorProto) -> String {
 
 fn typed_value(vi: &onnx::ValueInfoProto) -> String {
     let name = vi.name.unwrap_or("");
-    let Some(ty) = &vi.type else {
+    let Some(ty) = vi.type else {
         return `${name}: no type`;
     };
-    let Some(TensorType(tensor)) = &ty.value else {
+    let Some(TensorType(tensor)) = ty.value else {
         return `${name}: not a tensor`;
     };
     let mut dims: List<String> = [];
@@ -206,7 +206,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
             exit(1);
         },
     };
-    let Some(graph) = &model.graph else {
+    let Some(graph) = model.graph else {
         eprintln(`${given[0]}: a model without a graph`);
         exit(1);
     };
@@ -222,7 +222,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     println(`functions ${model.functions.len()}`);
 
     let mut ops = HashMap::<String, Operator>::new();
-    count_nodes(graph, &mut ops);
+    count_nodes(&graph, &mut ops);
     let mut names: List<String> = [];
     for let [name, _] of ops.entries() {
         names.push(*name);

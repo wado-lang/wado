@@ -97,10 +97,10 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         println("no WebGPU adapter");
         return;
     };
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
 
     let [x, ids] = cases::mixed_inputs();
-    let want = cases::mixed(cpu, &cpu.upload(&x), &cpu.upload(&ids));
+    let want = cases::mixed(&mut cpu, &cpu.upload(&x), &cpu.upload(&ids));
     let got = cases::mixed(&mut gpu, &gpu.upload(&x), &gpu.upload(&ids));
     println(`mixed product ${apart(&mut gpu, &got.0, &want.0)}`);
     println(`mixed scattered ${apart(&mut gpu, &got.1, &want.1)}`);
@@ -111,7 +111,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     let [ex, ey] = cases::elementwise_inputs();
     let every = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
-    println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
+    println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(&mut cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
     // Compiled, each fold is a row kernel of the plan.
     let every_program = cases::compiled_from(&mut gpu, cases::elementwise_pass, &[], &[]);
     let [held_ex, held_ey] = [
@@ -125,9 +125,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     println(`compiled elementwise ${apart(
         &mut gpu,
         &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
-        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
+        &cases::elementwise(&mut cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
     )}`);
-    let want_angles = cases::angles(cpu, &cpu.upload(&ex), &cpu.upload(&ey));
+    let want_angles = cases::angles(&mut cpu, &cpu.upload(&ex), &cpu.upload(&ey));
     let got_angles = cases::angles(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
     println(`angles ${apart(&mut gpu, &got_angles, &want_angles)}`);
     println(`angles compiled ${apart(
@@ -166,8 +166,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         let in_bf16 = cases::halved::<WebGpuBackend, bf16>(device, &held_x, &held_edges);
         assert device.read_backs() == read_before_halves, "a half is computed on the device";
         for let [name, got_half, want_half] of [
-            ["f16", in_f16, cases::halved::<CpuBackend, f16>(cpu, &cpu_x, &cpu_edges)],
-            ["bf16", in_bf16, cases::halved::<CpuBackend, bf16>(cpu, &cpu_x, &cpu_edges)],
+            ["f16", in_f16, cases::halved::<CpuBackend, f16>(&mut cpu, &cpu_x, &cpu_edges)],
+            ["bf16", in_bf16, cases::halved::<CpuBackend, bf16>(&mut cpu, &cpu_x, &cpu_edges)],
         ] {
             println(`halved ${name}${words} product ${apart(device, &got_half.0, &want_half.0)}`);
             println(`halved ${name}${words} summed ${apart(device, &got_half.1, &want_half.1)}`);
@@ -178,9 +178,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // A gather of consecutive rows is a view of them, and dispatches nothing.
     let rows = rows_of::<[Rows, Run, Pair]>(1, 5);
     let cpu_rows = cpu.upload(&rows);
-    let from_one = full::<CpuBackend, i64, [Slots]>(cpu, 1, [1]);
+    let from_one = full::<CpuBackend, i64, [Slots]>(&mut cpu, 1, [1]);
     let gathered = strided_gather::<CpuBackend, f32, [Rows, Run, Pair], [Rows, Run, Pair]>(
-        cpu,
+        &mut cpu,
         &cpu_rows,
         1,
         &from_one,
@@ -205,11 +205,11 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // Rows of a mask a step apart are gathered on the device, as a causal
     // mask's are, read back by nothing.
-    let zero = full::<CpuBackend, f32, [Rows, Run, Pair]>(cpu, 0.0, [1, 5, 2]);
+    let zero = full::<CpuBackend, f32, [Rows, Run, Pair]>(&mut cpu, 0.0, [1, 5, 2]);
     let positive = cpu.compare(Comparison::Gt, &cpu_rows, &zero);
-    let from_zero = full::<CpuBackend, i64, [Slots]>(cpu, 0, [1]);
+    let from_zero = full::<CpuBackend, i64, [Slots]>(&mut cpu, 0, [1]);
     let picked = strided_gather::<CpuBackend, bool, [Rows, Run, Pair], [Rows, Run, Pair]>(
-        cpu,
+        &mut cpu,
         &positive,
         1,
         &from_zero,
@@ -250,7 +250,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         extents: [3],
     };
     let row_runs = strided_gather::<CpuBackend, f32, [Rows, Run, Pair], [Rows, Run, Pair]>(
-        cpu,
+        &mut cpu,
         &cpu.upload(&slotted),
         1,
         &cpu.upload(&starts),
@@ -347,7 +347,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // A routing kernel picks as the decomposition does: the first of tied
     // logits, and past a row's finite ones, the first left.
     for let normalized of [false, true] {
-        let on_cpu = cases::routed(cpu, normalized);
+        let on_cpu = cases::routed(&mut cpu, normalized);
         let on_gpu = cases::routed(&mut gpu, normalized);
         println(`routing gates, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.gates, &on_cpu.gates)}`);
         println(`routing picks, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.picks, &on_cpu.picks)}`);
@@ -369,9 +369,12 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     assert gpu.download(&bytes_joined).data == [1, 2, 3, 4, 5, 6, 7] as List<u8>;
 
     let w = cases::windowed_input();
-    println(`windowed ${apart(&mut gpu, &cases::windowed(&mut gpu, &gpu.upload(&w)), &cases::windowed(cpu, &cpu.upload(
-        &w,
-    )))}`);
+    println(`windowed ${apart(&mut gpu, &cases::windowed(&mut gpu, &gpu.upload(&w)), &cases::windowed(
+        &mut cpu,
+        &cpu.upload(
+            &w,
+        ),
+    ))}`);
 
     let [held_a, held_ids, want_quantized] = quantized_in::<f32>(&mut gpu, "");
     for let [words, device] of [
@@ -392,11 +395,11 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             extents: [1, 1],
         }),
         &QuantizedWeight {
-            packed: &gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+            packed: gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
                 data: padding,
                 extents: [1, 1, 16],
             }),
-            scales: &gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+            scales: gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
                 data: [10000.0],
                 extents: [1, 1],
             }),
@@ -423,11 +426,11 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
                 extents: [1, 32],
             }),
             &QuantizedWeight {
-                packed: &device.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+                packed: device.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
                     data: sevens,
                     extents: [3, 1, 16],
                 }),
-                scales: &device.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+                scales: device.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
                     data: [10000.0, f16::from_f32(3.0 / 16777216.0), 1.5],
                     extents: [3, 1],
                 }),
@@ -453,12 +456,12 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     println(`quantized kept product ${apart_from(&mut gpu, &kept_product, &want_quantized.0)}`);
     println(`quantized kept gather ${apart_from(&mut gpu, &kept_gather, &want_quantized.1)}`);
 
-    let [want_halves, want_bytes] = cases::written_pools(cpu);
+    let [want_halves, want_bytes] = cases::written_pools(&mut cpu);
     let [halves, bytes] = cases::written_pools(&mut gpu);
     let pooled_halves = typed::<WebGpuBackend, f16, Untyped>(&gpu, &halves);
     let pooled_bytes = typed::<WebGpuBackend, u8, Untyped>(&gpu, &bytes);
-    let cpu_halves = cpu.download(&typed::<CpuBackend, f16, Untyped>(cpu, &want_halves));
-    let cpu_bytes = cpu.download(&typed::<CpuBackend, u8, Untyped>(cpu, &want_bytes));
+    let cpu_halves = cpu.download(&typed::<CpuBackend, f16, Untyped>(&mut cpu, &want_halves));
+    let cpu_bytes = cpu.download(&typed::<CpuBackend, u8, Untyped>(&mut cpu, &want_bytes));
     println(`pool of halves ${apart(&mut gpu, &pooled_halves, &CpuTensor::Value(cpu_halves))}`);
     println(`pool of bytes ${apart(&mut gpu, &pooled_bytes, &CpuTensor::Value(cpu_bytes))}`);
     // A slot written in one pool leaves what was read back of another as read.
@@ -485,17 +488,17 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     };
     spread.spread_experts_over(2);
     for let stacking of cases::STACKINGS {
-        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, stacked);
-        let whole = stacked_apart(&mut gpu, cpu, "", stacking, &stacked, &resident);
+        let [resident, _] = cases::stacked_runs(&mut cpu, 8, stacking, stacked);
+        let whole = stacked_apart(&mut gpu, &mut cpu, "", stacking, &stacked, &resident);
         assert whole.hosted > 0, "a step of one token computes on the host the experts the pools lack";
-        let shared = stacked_apart(&mut spread, cpu, " by workers", stacking, &stacked, &resident);
+        let shared = stacked_apart(&mut spread, &mut cpu, " by workers", stacking, &stacked, &resident);
         assert shared.picked == whole.picked, "a pick read after its step answered is counted all the same";
         assert shared.hosted > 0, "workers compute the experts the pools lack";
     }
 
     // A quantized product computes what follows it in its own dispatch.
     let q = cases::quantized_case();
-    let then_want = cases::quantized_then(cpu, &cpu.upload(&q.a), &[
+    let then_want = cases::quantized_then(&mut cpu, &cpu.upload(&q.a), &[
         cpu.upload(&q.weight),
         cpu.upload(&q.scales),
         cpu.upload(&q.zero_points),
@@ -522,7 +525,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             cpu.upload(&layer.2),
         ]);
     }
-    let layer_want = cases::quantized_layer(cpu, &cpu.upload(&q.a), &cpu_layer_weights);
+    let layer_want = cases::quantized_layer(&mut cpu, &cpu.upload(&q.a), &cpu_layer_weights);
     let layer_weights = gpu.kept_weights(&cases::quantized_layer_pass, 1, 12, &cases::quantized_layer_weight).unwrap();
     let layer_program = cases::compiled_from(&mut gpu, cases::quantized_layer_pass, &layer_weights, &[]);
     let layer_from = gpu.dispatches();
@@ -550,7 +553,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         }
         let output = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &mixed[0]);
         let expected = cases::mixing(
-            cpu,
+            &mut cpu,
             &cpu.upload(&c.x),
             &cpu.upload(&c.router),
             &[
@@ -569,13 +572,13 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     for let p of [true, false] as List<bool> {
         let [pred, bx] = cases::branching_inputs(p);
-        let expected = cases::branching(cpu, &cpu.upload(&pred), &cpu.upload(&bx));
+        let expected = cases::branching(&mut cpu, &cpu.upload(&pred), &cpu.upload(&bx));
         let branched = cases::branching(&mut gpu, &gpu.upload(&pred), &gpu.upload(&bx));
         println(`branching ${p} ${apart(&mut gpu, &branched, &expected)}`);
     }
 
     let case = cases::attention_case();
-    let expected = attending_on_cpu(cpu, &case);
+    let expected = attending_on_cpu(&mut cpu, &case);
     let inputs = [
         gpu.upload(&case.inputs.0),
         gpu.upload(&case.inputs.1),
@@ -620,7 +623,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // Rows of different pasts in one buffer.
     let ragged = cases::attention_rows([1, 2]);
-    let ragged_want = attending_on_cpu(cpu, &ragged);
+    let ragged_want = attending_on_cpu(&mut cpu, &ragged);
     let ragged_from = gpu.dispatches();
     let ragged_got = cases::attending(
         &mut gpu,
@@ -665,7 +668,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // The normalization's weight and the folded epsilon in f32, and the
     // products' three in bf16: 2 * 4 + 4 + 3 * 6 * 2 bytes.
     assert gpu.kept_bytes() - kept == 48, "a weight only products read is kept in bf16";
-    let mut on_cpu = gated::Model::new(gated::Params::embedded(cpu));
+    let mut on_cpu = gated::Model::new(gated::Params::embedded(&mut cpu));
     for let [positions, programs, replays, groups] of [
         [5, 1, 0, 2],
         [6, 1, 2, 2],
@@ -691,7 +694,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         assert gpu.dispatches() - before == launched, "one dispatch for each launch the plan forms";
         assert gpu.replays() - replayed == replays;
         assert gpu.bind_groups() - grouped <= groups;
-        let reference = gated::compute(cpu, &input, &mut on_cpu);
+        let reference = gated::compute(&mut cpu, &input, &mut on_cpu);
         assert on_gpu.programs.len() == programs, "one program per shape class";
         println(`compiled gated ${positions} ${deviation(&on_device.data, &reference.data)}`);
     }
@@ -719,7 +722,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let before_f16 = gpu.kept_bytes();
     let mut f16_gpu = gated_f16::Model::new(gated_f16::Params::embedded(&mut gpu));
     assert gpu.kept_bytes() - before_f16 == 2 * 4 + 4 + (12 + 6) * 2, "a matrix of f16s is kept as f16s";
-    let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(cpu));
+    let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(&mut cpu));
     let mut f16_plain = gated_f16::Model::new(gated_f16::Params::embedded(&mut plain));
     for let positions of [3, 9] as List<i32> {
         let tokens = Tensor::<i64, [gated_f16::N, gated_f16::S]> {
@@ -728,7 +731,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         };
         let on_device = gated_f16::compute(&mut gpu, &tokens, &mut f16_gpu).converted::<f32>().data;
         let in_words = gated_f16::compute(&mut plain, &tokens, &mut f16_plain).converted::<f32>().data;
-        let reference = gated_f16::compute(cpu, &tokens, &mut f16_cpu).converted::<f32>().data;
+        let reference = gated_f16::compute(&mut cpu, &tokens, &mut f16_cpu).converted::<f32>().data;
         println(`compiled gated f16 ${positions} ${deviation(&on_device, &reference)}`);
         println(`compiled gated f16 in f32 words ${positions} ${deviation(&in_words, &reference)}`);
     }
@@ -736,7 +739,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // The three projections of one input are one product, by their weights
     // kept side by side.
     let mut projected_gpu = projected::Model::new(projected::Params::embedded(&mut gpu));
-    let mut projected_cpu = projected::Model::new(projected::Params::embedded(cpu));
+    let mut projected_cpu = projected::Model::new(projected::Params::embedded(&mut cpu));
     for let positions of [1, 3, 9] as List<i32> {
         let input = rows_of::<[projected::N, projected::S, projected::X2]>(1, positions);
         let before = gpu.dispatches();
@@ -748,7 +751,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         let copied = if positions > 1 { 1 } else { 0 };
         let normalized = if positions > 8 { 1 } else { 0 };
         assert gpu.dispatches() - before == 3 + copied + normalized, "products of one input are one dispatch";
-        let reference = projected::compute(cpu, &input, &mut projected_cpu);
+        let reference = projected::compute(&mut cpu, &input, &mut projected_cpu);
         println(`compiled projected ${positions} Y ${deviation(&on_device.Y.data, &reference.Y.data)}`);
         println(`compiled projected ${positions} K ${deviation(&on_device.K.data, &reference.K.data)}`);
         println(`compiled projected ${positions} Z ${deviation(&on_device.Z.data, &reference.Z.data)}`);
@@ -756,21 +759,21 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     // The second normalization's products launch one by one, after it.
     let mut shared_gpu = shared::Model::new(shared::Params::embedded(&mut gpu));
-    let mut shared_cpu = shared::Model::new(shared::Params::embedded(cpu));
+    let mut shared_cpu = shared::Model::new(shared::Params::embedded(&mut cpu));
     let input = rows_of::<[shared::N, shared::S, shared::X2]>(1, 1);
     let before = gpu.dispatches();
     let on_device = shared::compute(&mut gpu, &input, &mut shared_gpu);
     assert gpu.dispatches() - before == 4, "products whose weights lie apart launch apart";
-    let reference = shared::compute(cpu, &input, &mut shared_cpu);
+    let reference = shared::compute(&mut cpu, &input, &mut shared_cpu);
     println(`compiled shared P ${deviation(&on_device.P.data, &reference.P.data)}`);
     println(`compiled shared Q ${deviation(&on_device.Q.data, &reference.Q.data)}`);
     println(`compiled shared R ${deviation(&on_device.R.data, &reference.R.data)}`);
     println(`compiled shared T ${deviation(&on_device.T.data, &reference.T.data)}`);
 
     let mut attended_gpu = attended::Model::new(attended::Params::embedded(&mut gpu));
-    let mut attended_cpu = attended::Model::new(attended::Params::embedded(cpu));
+    let mut attended_cpu = attended::Model::new(attended::Params::embedded(&mut cpu));
     let mut cache_gpu = attended::Cache::empty(&mut gpu);
-    let mut cache_cpu = attended::Cache::empty(cpu);
+    let mut cache_cpu = attended::Cache::empty(&mut cpu);
     // A decode step appending to the cache in place replays the attention the
     // step before recorded at that capacity: the steps to 6 and 8 positions,
     // each the second at its capacity. The steps to 4, 5, 7 and 9 are the
@@ -812,7 +815,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             assert step_dispatches.unwrap_or(dispatched) == dispatched;
             step_dispatches = Option::Some(dispatched);
         }
-        let wanted = attended::compute(cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
+        let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
         println(`compiled attended ${total} ${deviation(&stepped.Y.data, &wanted.Y.data)}`);
         cache_gpu = stepped.cache;
         cache_cpu = wanted.cache;
@@ -821,9 +824,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // An `If` on an input: the prompt takes the branch without a past, each
     // step after it the one with, and each program records its branch alone.
     let mut merged_gpu = merged::Model::new(merged::Params::embedded(&mut gpu));
-    let mut merged_cpu = merged::Model::new(merged::Params::embedded(cpu));
+    let mut merged_cpu = merged::Model::new(merged::Params::embedded(&mut cpu));
     let mut past_gpu = merged::Cache::empty(&mut gpu);
-    let mut past_cpu = merged::Cache::empty(cpu);
+    let mut past_cpu = merged::Cache::empty(&mut cpu);
     let mut length = 0;
     for let tokens of [
         [1, 5, 42, 7],
@@ -843,7 +846,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             extents: [1],
         };
         let stepped = merged::compute(&mut gpu, &fresh, &mask, &branch, &past_gpu, &mut merged_gpu);
-        let wanted = merged::compute(cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
+        let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
         length += tokens.len();
         println(`compiled merged ${length} ${deviation(&stepped.logits.data, &wanted.logits.data)}`);
         past_gpu = stepped.cache;
@@ -852,7 +855,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
 
     for let times of [0, 1, 4] as List<i64> {
         let [count, xs, tallies] = cases::repeating_inputs(times);
-        let want_repeated = cases::repeating(cpu, &cpu.upload(&count), &cpu.upload(&xs), &cpu.upload(&tallies));
+        let want_repeated = cases::repeating(&mut cpu, &cpu.upload(&count), &cpu.upload(&xs), &cpu.upload(&tallies));
         let ran = cases::repeating(&mut gpu, &gpu.upload(&count), &gpu.upload(&xs), &gpu.upload(&tallies));
         println(`repeated ${times} carried ${apart(&mut gpu, &ran.0, &want_repeated.0)}`);
         println(`repeated ${times} tally ${apart(&mut gpu, &ran.1, &want_repeated.1)}`);
@@ -866,7 +869,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             Any::F32(gpu.relabeled::<f32, [cases::A, cases::B], Untyped>(&gpu.upload(&xs))),
             Any::I64(gpu.relabeled::<i64, [cases::A], Untyped>(&gpu.upload(&ids))),
         ], &[]);
-        let want_scanned = cases::scanning(cpu, &cpu.upload(&x), &cpu.upload(&xs), &cpu.upload(&ids));
+        let want_scanned = cases::scanning(&mut cpu, &cpu.upload(&x), &cpu.upload(&xs), &cpu.upload(&ids));
         let state = typed::<WebGpuBackend, f32, [cases::B]>(&gpu, &ran[0]);
         let sums = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &ran[1]);
         let doubled = typed::<WebGpuBackend, i64, [cases::A]>(&gpu, &ran[2]);
@@ -895,7 +898,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         ], &[]);
         let turned = typed::<WebGpuBackend, f32, [cases::A, cases::A]>(&gpu, &viewed[0]);
         println(`repeated view ${times} ${apart(&mut gpu, &turned, &cases::repeating_view(
-            cpu,
+            &mut cpu,
             &cpu.upload(&turns),
             &cpu.upload(&square),
         ))}`);
@@ -925,7 +928,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     );
     let looped_out = typed::<WebGpuBackend, f32, [cases::Bt, cases::St, cases::Qt]>(&gpu, &looped[0]);
     let looped_want = cases::repeating_attention(
-        cpu,
+        &mut cpu,
         &cpu.upload(&runs),
         &cpu.upload(&query),
         &cpu.upload(&key),
@@ -939,7 +942,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         data: [3.0e7, f32::NAN],
         extents: [2],
     };
-    let ones = full::<CpuBackend, i64, [cases::A]>(cpu, 1, [2]);
+    let ones = full::<CpuBackend, i64, [cases::A]>(&mut cpu, 1, [2]);
     let reckoned = cpu.binary(Binary::Add, &cpu.convert::<f32, i64, [cases::A]>(&cpu.upload(&wide)), &ones);
     let converted = gpu.binary(
         Binary::Add,
@@ -985,7 +988,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     assert 4 * (long_groups - short_groups) < long_dispatches - short_dispatches;
 
     for let [k, sampling] of samplers().into_iter().enumerate() {
-        let want_tokens = stepped_tokens(cpu, [2, 6, 1], 8, &sampling);
+        let want_tokens = stepped_tokens(&mut cpu, [2, 6, 1], 8, &sampling);
         let reads_before_decoding = gpu.read_backs();
         let whole = decoded_tokens(&mut gpu, [2, 6, 1], [7], &sampling);
         assert gpu.read_backs() - reads_before_decoding == 2, "the prompt's logits, then every step's tokens at once";
@@ -1007,9 +1010,9 @@ fn quantized_in<E: Float>(
     let a = q.a.converted::<E>();
     let scales = q.scales.converted::<E>();
     let table_scales = q.table_scales.converted::<E>();
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let computed = cases::quantizing::<CpuBackend, E>(
-        cpu,
+        &mut cpu,
         &CpuTensor::Value(a),
         &[
             CpuTensor::Value(q.weight),
@@ -1074,9 +1077,9 @@ fn attention_in<E: Float>(
     ];
     let bias = case.bias.converted::<E>();
     let sinks = case.sinks.converted::<E>();
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let computed = cases::attending::<CpuBackend, E>(
-        cpu,
+        &mut cpu,
         &[
             CpuTensor::Value(inputs.0),
             CpuTensor::Value(inputs.1),

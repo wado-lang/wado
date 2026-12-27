@@ -88,13 +88,13 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, .. } = model;
+    let Model { graph, checked, sources, cache, .. } = *model;
     return Report {
         graph: graph.name,
         opset: graph.opset,
-        scope: scope(graph, checked, sources),
-        padding: padding(graph, checked),
-        rows: match rows_judged(graph, checked, *cache) {
+        scope: scope(&graph, &checked, &sources),
+        padding: padding(&graph, &checked),
+        rows: match rows_judged(&graph, &checked, cache) {
             Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
             Ok(null) => null,
             Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
@@ -319,7 +319,7 @@ fn tensor_text(t: &TensorReport) -> String {
             `[${spelled.join(", ")}]`;
         },
     };
-    let Some(values) = &t.values else {
+    let Some(values) = t.values else {
         return `${t.element} ${shape}`;
     };
     let more = if t.more > 0 { `, … ${t.more} more` } else { "" };

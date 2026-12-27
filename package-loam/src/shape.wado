@@ -462,8 +462,8 @@ impl Shape {
     ) -> Result<Shape, AxisConflict>
         contract self.rank() >= 1 && rhs.rank() >= 1
     {
-        let right_k = &rhs.from_end(if rhs.rank() == 1 { 0 } else { 1 });
-        Shape::agree(&self.from_end(0), right_k, &op, owed, classes)?;
+        let right_k = rhs.from_end(if rhs.rank() == 1 { 0 } else { 1 });
+        Shape::agree(&self.from_end(0), &right_k, &op, owed, classes)?;
 
         let mut axes = Shape::broadcast(&self.batch_axes(), &rhs.batch_axes(), &op, owed, classes)?;
         if self.rank() >= 2 {

@@ -37,43 +37,43 @@ pub fn fold<Op>(
     if !elements_agree(op, &operands) {
         return Result::Ok(null);
     }
-    let x = &operands[0];
+    let x = operands[0];
     let found = match *op {
         Binary(kind) && !kind matches { _::Maximum | _::Minimum } => arithmetic(
             kind,
-            x,
+            &x,
             &operands[1],
             operation,
             counts,
         )?,
         Convert(to) => {
             if x.element() == to {
-                return Result::Ok(Option::Some(*x));
+                return Result::Ok(Option::Some(x));
             }
-            cast(x, to);
+            cast(&x, to);
         },
-        _::Range => range(x, &operands[1], &operands[2])?,
-        Fill(value) => constant_of_shape(&value, x)?,
+        _::Range => range(&x, &operands[1], &operands[2])?,
+        Fill(value) => constant_of_shape(&value, &x)?,
         // A symbolic extent leaves the run to check the count against it.
         Reshape(targets) => match statics(&targets) {
-            Some(extents) => Option::Some(Known { ..*x, extents }),
+            Some(extents) => Option::Some(Known { ..x, extents }),
             null => null,
         },
         Carry(carried) => Option::Some(Known {
-            ..*x,
+            ..x,
             extents: carried.into_iter().map(|c| if let Some(i) = c {
                 x.extents[i];
             } else {
                 1;
             }).collect(),
         }),
-        Compare(direction) => compared(direction, x, &operands[1])?,
-        _::Select => selected(x, &operands[1], &operands[2])?,
-        _::Expand => expand(x, &operands[1])?,
+        Compare(direction) => compared(direction, &x, &operands[1])?,
+        _::Select => selected(&x, &operands[1], &operands[2])?,
+        _::Expand => expand(&x, &operands[1])?,
         Concat(axis) => Option::Some(concat(&operands, axis)?),
-        Gather(axis) => gather(x, &operands[1], axis)?,
-        Slice(cuts) => slice(x, &cuts),
-        Unary(kind) => exactly(kind, x),
+        Gather(axis) => gather(&x, &operands[1], axis)?,
+        Slice(cuts) => slice(&x, &cuts),
+        Unary(kind) => exactly(kind, &x),
         Binary(_) | BitCast(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
     return Result::Ok(found.map(&|k| in_width(k, operation)));
@@ -293,7 +293,7 @@ pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
 
 /// The extents of `input` along `span`, symbolic where its extents are.
 pub fn shape_of(input: &String, span: &Span, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Known {
-    let extents: List<Poly> = match known.get_ref_str(input) {
+    let extents: List<Poly> = match known.get_str(input) {
         Some(k) => k.extents.into_iter().map(|e| Poly::constant(e as i64)).collect(),
         null => shapes[*input].polys(),
     };
@@ -406,7 +406,7 @@ fn squeezed(input: &List<Extent>, axes: Option<List<i64>>) -> Result<List<Option
 }
 
 fn concat(parts: &List<Known>, a: i32) -> Result<Known, String> {
-    let first = &parts[0];
+    let first = parts[0];
     let rank = first.extents.len();
     let outer = element_count(&first.extents[0..<a].to_list());
     let mut offsets: List<i32> = [];
@@ -435,7 +435,7 @@ fn concat(parts: &List<Known>, a: i32) -> Result<Known, String> {
     }
     let mut extents = first.extents;
     extents[a] = along;
-    return Result::Ok(Known { ..*first, extents, elements: picked(&joined_elements(parts)?, &picks) });
+    return Result::Ok(Known { ..first, extents, elements: picked(&joined_elements(parts)?, &picks) });
 }
 
 /// A `Slice`'s operands: one start, end, axis and step per axis it lists. A
@@ -1016,22 +1016,22 @@ fn pick<T>(values: &List<T>, at: &List<i32>) -> List<T> {
 fn joined_elements(parts: &List<Known>) -> Result<Elements, String> {
     let mut joined = parts[0].elements;
     for let i of 1..<parts.len() {
-        let more = &parts[i].elements;
-        if let Ints(a) = &mut joined && let Ints(b) = more {
+        let more = parts[i].elements;
+        if let Ints(a) = &mut joined && let Ints(b) = &more {
             a.extend(b);
             continue;
         }
-        if let Floats(a) = &mut joined && let Floats(b) = more {
+        if let Floats(a) = &mut joined && let Floats(b) = &more {
             a.extend(b);
             continue;
         }
-        if let Bools(a) = &mut joined && let Bools(b) = more {
+        if let Bools(a) = &mut joined && let Bools(b) = &more {
             a.extend(b);
             continue;
         }
         let [Some(l), Some(r)] = [
             integer_polys(&joined),
-            integer_polys(more),
+            integer_polys(&more),
         ] else {
             return Result::Err("the operands are not one element type");
         };

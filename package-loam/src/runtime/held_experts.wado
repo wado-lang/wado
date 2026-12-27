@@ -368,7 +368,7 @@ fn shared_runs(
     let mut runs: List<SharedRun> = [];
     let mut of_step = HashMap::<i32, [i32, i32]>::new();
     for let [at, plan] of plans.into_iter().enumerate() {
-        let shape = &shapes[at];
+        let shape = shapes[at];
         for let run of plan {
             if !run.shared() {
                 continue;
@@ -404,7 +404,7 @@ pub fn replayed(
     let mut after: List<List<i64>> = [];
     for let back of 1..=fetches.len() {
         let i = fetches.len() - back;
-        let f = &(*fetches)[i];
+        let f = (*fetches)[i];
         let mut next: List<i64> = [];
         for let e of f.experts {
             next.push(upcoming.get([f.step, e]).unwrap_or(i64::MAX));
@@ -413,32 +413,31 @@ pub fn replayed(
         after.push(next);
     }
     after.reverse();
-    let mut prompts = ExpertCounts {};
-    let mut steps = ExpertCounts {};
+    // What prompts counted, then what steps of one token did.
+    let mut counts: List<ExpertCounts> = [ExpertCounts {}, ExpertCounts {}];
     for let [i, f] of fetches.into_iter().enumerate() {
         for let [k, e] of f.experts.into_iter().enumerate() {
             upcoming[[f.step, e]] = after[i][k];
         }
-        let counts = if f.tokens > 1 { &mut prompts } else { &mut steps };
+        let of_pass = if f.tokens > 1 { 0 } else { 1 };
         let Some([r, layer]) = of_step.get(f.step) else {
             // A layer holding its own experts holds each it picks.
             for let _ of f.experts {
-                counts.counted([0, false], 0);
+                counts[of_pass].counted([0, false], 0);
             }
             continue;
         };
-        let shared = &mut runs[r];
-        let shape = &shapes[shared.layout];
-        let first = shared.run.first;
+        let shape = shapes[runs[r].layout];
+        let first = runs[r].run.first;
         let next_use = |key: i32| -> i64 {
             return upcoming.get([shape.steps[first + key / shape.experts], key % shape.experts]).unwrap_or(i64::MAX);
         };
         let most = most_filled(f.tokens, f.experts.len(), shape.experts, step_fills);
-        for let placed of shared.slots.placed(layer - first, &f.experts, next_use, most) {
-            counts.counted(placed, shape.slot_bytes);
+        for let placed of runs[r].slots.placed(layer - first, &f.experts, next_use, most) {
+            counts[of_pass].counted(placed, shape.slot_bytes);
         }
     }
-    return Result::Ok([prompts, steps]);
+    return Result::Ok([counts[0], counts[1]]);
 }
 
 /// The most of its misses a step of `tokens` picking `picked` of `experts`
@@ -581,7 +580,7 @@ impl HeldExperts {
                 if !run.shared() {
                     let experts: List<i32> = (0..<layout.experts).into_iter().collect();
                     written(g, source, &layout.layers[run.first], &experts, &experts, &mut pools);
-                } else if g.experts_on_host(&layout.quantized) matches { Some(_) } {
+                } else if g.computes_on_host(&layout.quantized) {
                     for let layer of run.first..<run.first + run.count {
                         let on_host = g.host_layer(&pools[0], layout.steps[layer]);
                         held_on_host(g, source, &layout.layers[layer], layout.experts, on_host);
@@ -600,8 +599,8 @@ impl HeldExperts {
 
     /// The host step `step`: the experts `read[0]` picks, each written into a
     /// slot of its run's pools unless one holds it already; then each expert's
-    /// slot, the picked experts in order, and how many they are. Where the
-    /// backend has [`Backend::experts_on_host`], a step of one token fills at
+    /// slot, the picked experts in order, and how many they are. Where
+    /// [`Backend::computes_on_host`] admits them, a step of one token fills at
     /// most [`Self::limit_step_fills`] slots from what the host holds whole,
     /// or only those no expert holds yet where workers hold the rows: the slot
     /// of each other expert the pools lack is -1. Any other slot is written
@@ -618,33 +617,29 @@ impl HeldExperts {
         let Some([r, layer]) = self.of_step.get(step) else {
             panic(`no shared pool's experts are fetched at host step ${step}`);
         };
-        let shared = &mut self.runs[r];
-        let layout = &self.layouts[shared.layout];
+        let layout = self.layouts[self.runs[r].layout];
+        let [first, count] = [self.runs[r].run.first, self.runs[r].run.count];
         let experts = layout.experts;
         let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
         let extents = g.extents_of(&read_picks);
         let tokens = extents[0];
         let by_picks = runs_picks(tokens * extents[1], experts);
-        let mut on_host = g.experts_on_host(&layout.quantized);
+        let on_host = g.computes_on_host(&layout.quantized);
+        let holds_whole = on_host && g.experts_on_host().holds_whole();
         // The host computes an expert only in a step of one token, so a longer
         // step reads its picks alone, not the rows the host would read too.
-        let host_may_compute = tokens == 1 && on_host matches { Some(_) };
+        let host_may_compute = tokens == 1 && on_host;
         // Workers' pools fill only slots no expert holds, so once every slot
         // holds one, which slot holds each expert stays: the step answers
         // without reading its picks, which the backend reads once it has
         // queued the products, for `settled` to count.
-        if host_may_compute
-            && by_picks
-            && !self.recording
-            && shared.slots.empty() == 0
-            && let Some(host) = &mut on_host
-            && !host.holds_whole() {
-            let host_layer = g.host_layer(&weights[layout.weights[shared.run.first][0]], step);
-            host.unread(host_layer);
+        if host_may_compute && by_picks && !self.recording && self.runs[r].slots.empty() == 0 && !holds_whole {
+            let host_layer = g.host_layer(&weights[layout.weights[first][0]], step);
+            g.experts_on_host().unread(host_layer);
             self.unread.insert(host_layer);
             let mut slot_of: List<i64> = [];
             for let e of 0..<experts {
-                slot_of.push(shared.slots.slot_of(layer - shared.run.first, e) as i64);
+                slot_of.push(self.runs[r].slots.slot_of(layer - first, e) as i64);
             }
             return slots_and_order(g, slot_of, [], experts, true);
         }
@@ -662,22 +657,23 @@ impl HeldExperts {
         }
         let mut slot_of = List::<i64>::filled(experts, -1);
         let slot_bytes = layout.slot_bytes();
-        let first = shared.run.first;
         let mut pools: List<Any<G>> = [];
         for let p of layout.weights[first] {
             pools.push(weights[p]);
         }
-        let step_fills = match &on_host {
-            Some(host) && host.holds_whole() => self.step_fills,
+        let step_fills = if holds_whole {
+            self.step_fills;
+        } else if on_host {
             // Workers hold only rows, so a fill reads the files: at 2 a step,
             // gpt-oss-20b's 32 tokens ran 0.57 times as fast as at none. A slot
             // no expert holds yet is filled all the same, which reads the files
             // once rather than each time an evicted expert returns.
-            Some(_) => shared.slots.empty(),
-            null => experts,
+            self.runs[r].slots.empty();
+        } else {
+            experts;
         };
         let most = most_filled(picks.extents[0], picked.len(), experts, step_fills);
-        let placed = shared.slots.placed(layer - first, &picked, |_| unreachable(), most);
+        let placed = self.runs[r].slots.placed(layer - first, &picked, |_| unreachable(), most);
         let mut loading: List<i32> = [];
         let mut into: List<i32> = [];
         for let [i, [slot, filled]] of placed.into_iter().enumerate() {
@@ -688,18 +684,18 @@ impl HeldExperts {
                 into.push(slot);
             }
         }
-        match move on_host {
-            Some(host) && host.holds_whole() => {
-                let on_host_layer = g.host_layer(&pools[0], step);
-                for let [i, expert] of loading.into_iter().enumerate() {
-                    for let w of 0..<pools.len() {
-                        g.written(&mut pools[w], into[i], host.of(on_host_layer, w).expert(expert));
-                    }
+        if holds_whole {
+            let host_layer = g.host_layer(&pools[0], step);
+            for let [i, expert] of loading.into_iter().enumerate() {
+                for let w of 0..<pools.len() {
+                    let row = g.experts_on_host().of(host_layer, w).expert(expert);
+                    g.written(&mut pools[w], into[i], move row);
                 }
-            },
-            _ => written(g, source, &layout.layers[layer], &loading, &into, &mut pools),
+            }
+        } else {
+            written(g, source, &layout.layers[layer], &loading, &into, &mut pools);
         }
-        for let l of first..<first + shared.run.count {
+        for let l of first..<first + count {
             for let [w, pool] of pools.into_iter().enumerate() {
                 weights[layout.weights[l][w]] = pool;
             }
@@ -715,17 +711,17 @@ impl HeldExperts {
         }
         // A backend holds one store, which each layout it computes for answers.
         for let layout of 0..<self.layouts.len() {
-            let Some(host) = g.experts_on_host(&self.layouts[layout].quantized) else {
+            if !g.computes_on_host(&self.layouts[layout].quantized) {
                 continue;
-            };
-            for let [host_layer, picks] of host.taken_seen(&|l| self.unread.contains(l)) {
+            }
+            for let [host_layer, picks] of g.experts_on_host().taken_seen(&|l| self.unread.contains(l)) {
                 let Some([r, layer]) = self.of_step.get(host_layer.step) else {
                     unreachable();
                 };
-                let shared = &mut self.runs[r];
+                let first = self.runs[r].run.first;
                 let picked: List<i32> = picks.into_iter().map(|e| e as i32).collect();
-                let slot_bytes = self.layouts[shared.layout].slot_bytes();
-                for let placed of shared.slots.placed(layer - shared.run.first, &picked, |_| unreachable(), 0) {
+                let slot_bytes = self.layouts[self.runs[r].layout].slot_bytes();
+                for let placed of self.runs[r].slots.placed(layer - first, &picked, |_| unreachable(), 0) {
                     self.counts.counted(placed, slot_bytes);
                 }
             }
@@ -783,7 +779,7 @@ fn written<affine G: Backend, affine Src: WeightSource>(
         let mut targets: List<[i32, i32]> = [];
         for let at of from..<i32::min(from + EXPERTS_AT_ONCE, experts.len()) {
             for let i of 0..<stored.len() {
-                let w = &stored[i];
+                let w = stored[i];
                 let size = w.slice_bytes();
                 let start = experts[at] * size;
                 match w.bytes {
@@ -791,7 +787,7 @@ fn written<affine G: Backend, affine Src: WeightSource>(
                         ranges.push([file, first + start, first + start + size]);
                         targets.push([slots[at], i]);
                     },
-                    Held(bytes) => write_slot(g, pools, w, i, slots[at], LinearArray::<u8>::of_bytes(
+                    Held(bytes) => write_slot(g, pools, &w, i, slots[at], LinearArray::<u8>::of_bytes(
                         &bytes,
                         start,
                         size,

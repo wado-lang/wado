@@ -86,10 +86,10 @@ impl Tokens {
     fn run(&self, body: &mut FunctionBody, initial: &String, asked: &Asked) -> Ran {
         let mut sequences: List<String> = [self.query, self.key, self.value];
         let mut given = |sequence: &Option<String>| -> Option<i32> {
-            let Some(s) = sequence else {
+            let Some(s) = *sequence else {
                 return null;
             };
-            sequences.push(*s);
+            sequences.push(s);
             return Option::Some(sequences.len() - 1);
         };
         let [kept, rate, row] = [
@@ -623,7 +623,7 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let initial = if node.has_operand(STATE) {
         body.permuted(&node.inputs[STATE], [0, 1, 3, 2]);
     } else {
-        let Ragged(requests) = &laid else {
+        let Ragged(requests) = laid else {
             unreachable();
         };
         let extents = body.joined([

@@ -283,61 +283,59 @@ internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         return Result::Err(`${site}: hashes ${given}, and Loam hashes int32 and int64`);
     }
     body.computes_in(ElementKind::I64);
-    let mut words = Words { body, low: "" };
-    words.low = words.body.whole(0xFFFF_FFFF);
-    let x = words.body.cast(node.inputs[0]);
-    let mut blocks = [words.held(&x)] as List<String>;
+    let words = Words { low: body.whole(0xFFFF_FFFF) };
+    let x = body.cast(node.inputs[0]);
+    let mut blocks = [words.held(body, &x)] as List<String>;
     if given matches { _::I64 } {
-        blocks.push(words.held(&words.shifted(&x, 32)));
+        blocks.push(words.held(body, &words.shifted(body, &x, 32)));
     }
-    let mut hash = words.body.whole(seed & 0xFFFF_FFFF);
+    let mut hash = body.whole(seed & 0xFFFF_FFFF);
     for let block of &blocks {
-        let k = words.rotated(&words.times(block, 0xCC9E_2D51), 15);
-        let mixed = words.rotated(&words.xor(&hash, &words.times(&k, 0x1B87_3593)), 13);
-        let next = words.body.binary(_::Add, &words.times(&mixed, 5), &words.body.whole(0xE654_6B64));
-        hash = words.held(&next);
+        let k = words.rotated(body, &words.times(body, block, 0xCC9E_2D51), 15);
+        let mixed = words.rotated(body, &words.xor(body, &hash, &words.times(body, &k, 0x1B87_3593)), 13);
+        let next = body.binary(_::Add, &words.times(body, &mixed, 5), &body.whole(0xE654_6B64));
+        hash = words.held(body, &next);
     }
-    hash = words.xor(&hash, &words.body.whole(4 * blocks.len() as i64));
+    hash = words.xor(body, &hash, &body.whole(4 * blocks.len() as i64));
     for let [by, factor] of [
         [16, 0x85EB_CA6B],
         [13, 0xC2B2_AE35],
     ] as List<[i64, i64]> {
-        hash = words.times(&words.xor(&hash, &words.shifted(&hash, by)), factor);
+        hash = words.times(body, &words.xor(body, &hash, &words.shifted(body, &hash, by)), factor);
     }
-    hash = words.xor(&hash, &words.shifted(&hash, 16));
+    hash = words.xor(body, &hash, &words.shifted(body, &hash, 16));
     body.output(body.cast_to(hash, ElementKind::I32), &node);
     return Result::Ok(());
 }
 
 /// Arithmetic on words of 32 bits, each held in an int64 that is not negative.
-affine struct Words {
-    body: &mut FunctionBody,
+struct Words {
     /// A word of ones.
     low: String,
 }
 
 impl Words {
     /// The low word of `x`.
-    fn held(&mut self, x: &String) -> String {
-        return self.body.binary(_::BitwiseAnd, x, &self.low);
+    fn held(&self, body: &mut FunctionBody, x: &String) -> String {
+        return body.binary(_::BitwiseAnd, x, &self.low);
     }
 
-    fn xor(&mut self, a: &String, b: &String) -> String {
-        return self.body.binary(_::BitwiseXor, a, b);
+    fn xor(&self, body: &mut FunctionBody, a: &String, b: &String) -> String {
+        return body.binary(_::BitwiseXor, a, b);
     }
 
-    fn times(&mut self, x: &String, factor: i64) -> String {
-        return self.held(&self.body.binary(_::Mul, x, &self.body.whole(factor)));
+    fn times(&self, body: &mut FunctionBody, x: &String, factor: i64) -> String {
+        return self.held(body, &body.binary(_::Mul, x, &body.whole(factor)));
     }
 
     /// `x` moved right by `by` bits.
-    fn shifted(&mut self, x: &String, by: i64) -> String {
-        return self.body.node(_::BitShift, [*x, self.body.whole(by)], [string_holder("direction", "RIGHT")]);
+    fn shifted(&self, body: &mut FunctionBody, x: &String, by: i64) -> String {
+        return body.node(_::BitShift, [*x, body.whole(by)], [string_holder("direction", "RIGHT")]);
     }
 
     /// `x`, a word, rotated left by `by` bits.
-    fn rotated(&mut self, x: &String, by: i64) -> String {
-        let high = self.times(x, 1 as i64 << by);
-        return self.body.binary(_::Add, &high, &self.shifted(x, 32 - by));
+    fn rotated(&self, body: &mut FunctionBody, x: &String, by: i64) -> String {
+        let high = self.times(body, x, 1 as i64 << by);
+        return body.binary(_::Add, &high, &self.shifted(body, x, 32 - by));
     }
 }

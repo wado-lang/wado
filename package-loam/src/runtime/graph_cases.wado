@@ -93,7 +93,7 @@ pub fn compiled_from<affine G: Backend>(
     g: &mut G,
     record: fn(&mut Recorder) -> Recorded with _,
     weights: &List<Any<G>>,
-    earlier: &List<&G::Program>,
+    earlier: &List<G::Program>,
 ) -> G::Program with _ {
     return g.compiled(record(&mut g.recorder()), weights, earlier);
 }
@@ -463,16 +463,16 @@ pub fn attending<affine G: Graph, E: Float = f32>(
 ) -> [G::Tensor<E, [Bt, St, Qt]>, G::Tensor<E, [Bt, Ht, Tt, Dt]>, G::Tensor<E, [Bt, Ht, Tt, Dt]>] with _ {
     return g.group_query_attention::<E, Bt, St, Qt, Kt, Ht, Pt, Tt, Dt, Pos, Half, Bt, Ht, St, Qt>(
         &AttentionInputs {
-            q: &inputs.0,
-            k: &inputs.1,
-            v: &inputs.2,
-            past_k: &past.0,
-            past_v: &past.1,
-            past_length: Option::Some(&past.2),
+            q: inputs.0,
+            k: inputs.1,
+            v: inputs.2,
+            past_k: past.0,
+            past_v: past.1,
+            past_length: Option::Some(past.2),
             reach: null,
-            rotary: Option::Some(Rotary { cos: &rotation.0, sin: &rotation.1 }),
-            bias: Option::Some(bias),
-            sinks: Option::Some(sinks),
+            rotary: Option::Some(Rotary { cos: rotation.0, sin: rotation.1 }),
+            bias: Option::Some(*bias),
+            sinks: Option::Some(*sinks),
         },
         options,
     );
@@ -611,11 +611,11 @@ pub fn quantizing<affine G: Graph, E: Float = f32>(
     let quantized = Quantized { bits: 4, block: 32 };
     let product = g.quantized_product::<E, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
         a,
-        &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
+        &QuantizedWeight { packed: weight.0, scales: weight.1, zero_points: Option::Some(weight.2) },
         &quantized,
     );
     let rows = g.quantized_gather::<E, Rows, Blob, [A], Blocks, Zeros, [A, B]>(
-        &QuantizedWeight { packed: &table.0, scales: &table.1, zero_points: null },
+        &QuantizedWeight { packed: table.0, scales: table.1, zero_points: null },
         ids,
         &quantized,
     );
@@ -694,12 +694,12 @@ pub fn mixing<affine G: Graph, E: Float = f32>(
         x,
         router,
         &ProjectionPools {
-            weight: QuantizedWeight { packed: &up.0, scales: &up.1, zero_points: null },
-            bias: Option::Some(&up.2),
+            weight: QuantizedWeight { packed: up.0, scales: up.1, zero_points: null },
+            bias: Option::Some(up.2),
         },
         &ProjectionPools {
-            weight: QuantizedWeight { packed: &down.0, scales: &down.1, zero_points: null },
-            bias: Option::Some(&down.2),
+            weight: QuantizedWeight { packed: down.0, scales: down.1, zero_points: null },
+            bias: Option::Some(down.2),
         },
         &Experts {
             k: 2,
@@ -729,9 +729,8 @@ fn stacked_experts(swapped: bool) -> [HashMap<String, ByteList>, List<List<Store
     let mut files = HashMap::<String, ByteList>::new();
     let mut layers: List<List<StoredExperts>> = [[], []];
     for let i of 0..<weights.len() {
-        let w = &weights[i];
-        let experts = w.extents[0];
-        let first = w.stored_bytes();
+        let experts = weights[i].extents[0];
+        let first = weights[i].stored_bytes();
         let size = first.len();
         let slice = size / experts;
         let mut stored = first;
@@ -744,8 +743,8 @@ fn stacked_experts(swapped: bool) -> [HashMap<String, ByteList>, List<List<Store
         for let layer of 0..<2 {
             layers[layer].push(StoredExperts {
                 bytes: ExpertBytes::File([file, if swapped { 1 - layer } else { layer } * size]),
-                kind: w.kind,
-                extents: w.extents[1..<w.extents.len()].to_list(),
+                kind: weights[i].kind,
+                extents: weights[i].extents[1..<weights[i].extents.len()].to_list(),
             });
         }
     }
@@ -943,7 +942,7 @@ pub fn quantized_then<affine G: Graph>(
 ) -> G::Tensor<f32, [A, C]> with _ {
     let product = g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
         a,
-        &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
+        &QuantizedWeight { packed: weight.0, scales: weight.1, zero_points: Option::Some(weight.2) },
         &Quantized { bits: 4, block: 32 },
     );
     let sums = g.reduce::<f32, [A, B], [A]>(a, Fold::Sum, [1]);
@@ -979,7 +978,7 @@ pub fn quantized_layer<affine G: Graph>(
     for let w of weights {
         products.push(g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
             a,
-            &QuantizedWeight { packed: &w.0, scales: &w.1, zero_points: Option::Some(&w.2) },
+            &QuantizedWeight { packed: w.0, scales: w.1, zero_points: Option::Some(w.2) },
             &quantized,
         ));
     }
@@ -1196,12 +1195,12 @@ pub fn repeating_attention<affine G: Graph>(
             let length = g.binary(Binary::Add, &first, step);
             let [out, present_k, present_v] = g.group_query_attention::<f32, Bt, St, Qt, Kt, Ht, Pt, Pt, Dt, Pos, Half, Bt, Ht, St, Qt>(
                 &AttentionInputs {
-                    q: &attended,
-                    k,
-                    v,
-                    past_k: &keys,
-                    past_v: &values,
-                    past_length: Option::Some(&shared(g, &length)),
+                    q: attended,
+                    k: *k,
+                    v: *v,
+                    past_k: keys,
+                    past_v: values,
+                    past_length: Option::Some(shared(g, &length)),
                     reach: null,
                     rotary: null,
                     bias: null,

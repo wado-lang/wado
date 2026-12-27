@@ -222,12 +222,12 @@ pub fn checked<affine Bk: Backend>(
     println(`loaded in ${seconds((MonotonicClock::now() - started) as u64):.1} s`);
     loaded.model.experts_mut().record_fetches();
     for let p of 0..<generate.len() {
-        let g = &generate[p];
+        let g = generate[p];
         let count = i32::min(steps, g.generated.len());
         let began = MonotonicClock::now();
         let [generated, logits] = loaded.continued(&g.ids, count);
         let took = seconds((MonotonicClock::now() - began) as u64);
-        reported(g, &generated, deviation(&logits, &expected, p));
+        reported(&g, &generated, deviation(&logits, &expected, p));
         println(`  ${took:.1} s for the prompt of ${g.ids.len()} and ${count} tokens`);
     }
     let counts = loaded.expert_counts();

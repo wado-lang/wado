@@ -3,7 +3,7 @@
 //! between two block-quantized products, the results weighed by the router's
 //! softmax.
 
-use { ElementKind, Float, element_count, optional } from "./tensor.wado";
+use { ElementKind, Float, element_count } from "./tensor.wado";
 use {
     Binary,
     Comparison,
@@ -76,7 +76,7 @@ pub struct ExpertPicks {
 /// axis its slots: the weight, and each expert's bias.
 pub struct ProjectionPools<affine G: Graph, E: Float, S, N, P, Blocks, Z> {
     pub weight: QuantizedWeight<G, E, [S, N, P], [S, N, Blocks], [S, N, Z]>,
-    pub bias: Option<&G::Tensor<E, [S, N]>>,
+    pub bias: Option<G::Tensor<E, [S, N]>>,
 }
 
 /// One of an expert's two products, each expert's tensors a row of the flat
@@ -138,7 +138,7 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
         projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down),
     ];
     let routing = routed::<G, E, T, X>(g, router, experts);
-    let held = held_experts(g, &routing, &rows, g.extents_of(up.weight.packed)[0], pool, experts);
+    let held = held_experts(g, &routing, &rows, g.extents_of(&up.weight.packed)[0], pool, experts);
     let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, experts);
     return g.reshape(&g.convert::<f32, E, [Picked, Hidden]>(&result), extents);
 }
@@ -443,21 +443,21 @@ fn projection_of<affine G: Graph, E: Float, S, N, P, Blocks, Z>(
     g: &mut G,
     pools: &ProjectionPools<G, E, S, N, P, Blocks, Z>,
 ) -> Projection<G, E> with _ {
-    let w = &pools.weight;
-    let weight = g.extents_of(w.packed);
+    let w = pools.weight;
+    let weight = g.extents_of(&w.packed);
     let [slots, rows, bytes] = [weight[0], weight[1], weight[2]];
-    let blocks = g.extents_of(w.scales)[2];
+    let blocks = g.extents_of(&w.scales)[2];
     assert bytes % blocks == 0, "a row's bytes are whole blocks";
     let flat = |extents: List<i32>| [slots, element_count(&extents) / slots] as List<i32>;
     return Projection {
-        packed: g.reshape(w.packed, [slots, rows * bytes]),
-        scales: g.reshape(w.scales, flat(g.extents_of(w.scales))),
+        packed: g.reshape(&w.packed, [slots, rows * bytes]),
+        scales: g.reshape(&w.scales, flat(g.extents_of(&w.scales))),
         bias: match pools.bias {
-            Some(b) => Option::Some(g.reshape(b, flat(g.extents_of(b)))),
+            Some(b) => Option::Some(g.reshape(&b, flat(g.extents_of(&b)))),
             null => null,
         },
         zero_points: match w.zero_points {
-            Some(z) => Option::Some(g.reshape(z, flat(g.extents_of(z)))),
+            Some(z) => Option::Some(g.reshape(&z, flat(g.extents_of(&z)))),
             null => null,
         },
         shape: ProjectionShape {
@@ -465,7 +465,7 @@ fn projection_of<affine G: Graph, E: Float, S, N, P, Blocks, Z>(
             blocks,
             blob: bytes / blocks,
             zero_bytes: match w.zero_points {
-                Some(z) => g.extents_of(z)[2],
+                Some(z) => g.extents_of(&z)[2],
                 null => 0,
             },
         },
@@ -494,7 +494,7 @@ fn projected<affine G: Graph, E: Float, C>(
     rows: &G::Tensor<f32, [Picked, C]>,
     quantized: &Quantized,
 ) -> G::Tensor<f32, [Picked, Width]> with _ {
-    let shape = &p.shape;
+    let shape = p.shape;
     let packed: G::Tensor<u8, [Width, Flat, Pair]> = g.reshape(
         &rows_at::<G, u8, ExpertSlots, Flat, One>(g, &p.packed, at),
         [shape.rows, shape.blocks, shape.blob],
@@ -511,14 +511,14 @@ fn projected<affine G: Graph, E: Float, C>(
     };
     let product = g.quantized_product::<f32, [Picked, C], Width, Flat, Pair, Pair, [Picked, Width]>(
         rows,
-        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: optional(&zero_points) },
+        &QuantizedWeight { packed, scales, zero_points },
         quantized,
     );
-    let Some(b) = &p.bias else {
+    let Some(b) = p.bias else {
         return product;
     };
     let extents = g.extents_of(&product);
-    let bias = g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(g, b, at));
+    let bias = g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(g, &b, at));
     return g.binary(Binary::Add, &product, &g.broadcast_in_dim(&bias, extents, [0, 1]));
 }
 

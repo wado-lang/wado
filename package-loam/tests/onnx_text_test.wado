@@ -11,7 +11,7 @@ use onnx from "../assets/grammar/Onnx.g4"
 fn parse_ok<S: AsStrSlice>(input: S) {
     let result = onnx::parse(input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         assert false, `${d:?}`;
     }
 }

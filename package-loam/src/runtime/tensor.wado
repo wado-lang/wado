@@ -38,14 +38,6 @@ pub fn checked_element_count(extents: &List<i32>) -> Option<i32> {
     return Option::Some(if empty { 0 } else { count });
 }
 
-/// A reference to what `t` holds, where it holds something.
-pub fn optional<T>(t: &Option<T>) -> Option<&T> {
-    return match t {
-        Some(held) => Option::Some(held),
-        null => null,
-    };
-}
-
 /// The elements a tensor of `extents` holds, which a list must be able to hold.
 pub fn element_count(extents: &List<i32>) -> i32 {
     let Some(count) = checked_element_count(extents) else {
@@ -184,14 +176,14 @@ pub fn matmul_broadcast<A, B, Out>(
     let b_carries = stretched_carries(&b_batch, &batch);
     let mut index = List::<i32>::filled(batch.len(), 0);
     let [mut at_a, mut at_b] = [0, 0];
-    let lhs_data = &a.data;
-    let rhs_data = &b.data;
+    let lhs_data = a.data;
+    let rhs_data = b.data;
     for let s of 0..<element_count(&batch) {
         let a_base = at_a * rows * inner;
         let b_base = at_b * inner * cols;
         let out_base = s * rows * cols;
         let at = MatrixAt { a: a_base, b: b_base, out: out_base };
-        scalar_product(lhs_data, rhs_data, &mut out, rows, inner, cols, &at);
+        scalar_product(&lhs_data, &rhs_data, &mut out, rows, inner, cols, &at);
         if let Some(f) = &finishing {
             f.apply(&mut out, out_base, rows * cols);
         }
@@ -1379,7 +1371,7 @@ impl Expr {
     /// `operands[i]`. Each holds a run of elements the output repeats, so
     /// output element `j` reads its element `j % len`: all `count` of them,
     /// one, or the output's trailing axes.
-    pub fn over(&self, count: i32, operands: &List<&List<f32>>) -> List<f32>
+    pub fn over(&self, count: i32, operands: &List<Slice<f32>>) -> List<f32>
         contract !self.folds_rows()
     {
         return self.in_passes(count, CHUNK, operands);
@@ -1387,13 +1379,13 @@ impl Expr {
 
     /// `over`, one pass per row of `row` elements, so a `Fold` step folds
     /// exactly one row.
-    pub fn over_rows(&self, count: i32, row: i32, operands: &List<&List<f32>>) -> List<f32>
+    pub fn over_rows(&self, count: i32, row: i32, operands: &List<Slice<f32>>) -> List<f32>
         contract row > 0 && count % row == 0
     {
         return self.in_passes(count, row, operands);
     }
 
-    fn in_passes(&self, count: i32, size: i32, operands: &List<&List<f32>>) -> List<f32> {
+    fn in_passes(&self, count: i32, size: i32, operands: &List<Slice<f32>>) -> List<f32> {
         for let o of *operands {
             assert count == 0 || o.len() > 0 && count % o.len() == 0;
         }
@@ -1406,11 +1398,11 @@ impl Expr {
 
     /// The `n` output elements from `start`, every step run over them before
     /// the next pass, written to `out` there.
-    fn pass(&self, out: &mut List<f32>, start: i32, n: i32, operands: &List<&List<f32>>) {
+    fn pass(&self, out: &mut List<f32>, start: i32, n: i32, operands: &List<Slice<f32>>) {
         let mut values: List<Slice<f32>> = [];
         for let step of self.steps {
             values.push(match step {
-                Operand(k) => run_of(operands[k], start, n),
+                Operand(k) => run_of(&operands[k], start, n),
                 Constant(c) => whole([c]),
                 Unary([op, a]) => whole(unary_over(op, &values[a])),
                 Rounded([to, a]) => whole(each(&values[a], |e| to.rounded(e))),
@@ -1419,9 +1411,9 @@ impl Expr {
                 Fold([op, a]) => whole([folded(op, &values[a], n)]),
             });
         }
-        let last = &values[values.len() - 1];
+        let last = values[values.len() - 1];
         for let j of 0..<n {
-            out[start + j] = value_at(last, j);
+            out[start + j] = value_at(&last, j);
         }
     }
 }
@@ -1471,7 +1463,7 @@ fn selected(c: &Slice<f32>, a: &Slice<f32>, b: &Slice<f32>) -> List<f32> {
 }
 
 fn whole(values: List<f32>) -> Slice<f32> {
-    return values[0..<values.len()];
+    return values.as_slice();
 }
 
 /// The output elements an `Expr` computes per pass. A step's values never
@@ -1484,7 +1476,7 @@ global CHUNK: i32 = 1024;
 /// The `n` output elements from `start` read from `values`, which the output
 /// repeats: a slice where they lie in one stretch, its one value where it
 /// holds one, and gathered where the pass wraps around it.
-fn run_of(values: &List<f32>, start: i32, n: i32) -> Slice<f32> {
+fn run_of(values: &Slice<f32>, start: i32, n: i32) -> Slice<f32> {
     let len = values.len();
     if len == 1 {
         return values[0..<1];
@@ -1587,7 +1579,7 @@ fn pairwise(a: &Slice<f32>, b: &Slice<f32>, f: fn(f32, f32) -> f32) -> List<f32>
 /// its elements, and its extents aligned with the output's from the end, where
 /// an extent of 1 or a missing axis stretches.
 pub struct Read<Axes> {
-    pub data: &List<f32>,
+    pub data: Slice<f32>,
     pub extents: List<i32>,
 }
 
@@ -1671,14 +1663,13 @@ pub fn row_extents(extents: &List<i32>, row_axes: i32, reduced: bool) -> List<i3
 
 /// Each of `operands` as a run of elements an output of `extents` repeats:
 /// itself where it repeats over them, and otherwise stretched to them.
-fn repeated_over<Axes>(operands: &List<Read<Axes>>, extents: &List<i32>) -> List<&List<f32>> {
-    let mut reads: List<&List<f32>> = [];
+fn repeated_over<Axes>(operands: &List<Read<Axes>>, extents: &List<i32>) -> List<Slice<f32>> {
+    let mut reads: List<Slice<f32>> = [];
     for let o of *operands {
         if repeats_over(&o.extents, extents) {
             reads.push(o.data);
         } else {
-            let stretched = stretched_to(o.data, &o.extents, extents);
-            reads.push(&stretched);
+            reads.push(whole(stretched_to(&o.data, &o.extents, extents)));
         }
     }
     return reads;
@@ -1705,11 +1696,11 @@ pub struct Prologue<O> {
 struct Finish {
     op: Expr,
     /// Each operand after the contraction's own, as `repeated_over` reads it.
-    reads: List<&List<f32>>,
+    reads: List<Slice<f32>>,
 }
 
 fn finish<Axes>(then: &Option<Epilogue<Read<Axes>>>, extents: &List<i32>) -> Option<Finish> {
-    let Some(e) = then else {
+    let Some(e) = *then else {
         return null;
     };
     return Option::Some(Finish { op: e.op, reads: repeated_over(&e.operands, extents) });
@@ -1719,19 +1710,19 @@ impl Finish {
     /// The epilogue over `out`'s `n` elements from `start`, which the
     /// contraction has just completed, written back in place.
     fn apply(&self, out: &mut List<f32>, start: i32, n: i32) {
-        let mut operands: List<&List<f32>> = [out];
-        operands.extend(&self.reads);
         for let mut at = start; at < start + n; at += CHUNK {
+            let mut operands: List<Slice<f32>> = [out.as_slice()];
+            operands.extend(&self.reads);
             self.op.pass(out, at, i32::min(CHUNK, start + n - at), &operands);
         }
     }
 }
 
 /// `data`, of `from`, repeated over `to` where `from` stretches.
-fn stretched_to<E>(data: &List<E>, from: &List<i32>, to: &List<i32>) -> List<E> {
+fn stretched_to(data: &Slice<f32>, from: &List<i32>, to: &List<i32>) -> List<f32> {
     let count = element_count(to);
     let steps = stretched_carries(from, to);
-    let mut out = List::<E>::with_capacity(count);
+    let mut out = List::<f32>::with_capacity(count);
     let mut index = List::<i32>::filled(to.len(), 0);
     let mut at = 0;
     for let _ of 0..<count {

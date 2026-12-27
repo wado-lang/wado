@@ -2,7 +2,7 @@
 //! `cpu_experts.wado`.
 
 use { LinearArray64 } from "core:linear";
-use { HostProjection } from "../src/runtime/cpu_experts.wado";
+use { HostExperts, HostProjection } from "../src/runtime/cpu_experts.wado";
 use { Experts, ProjectionShape } from "../src/runtime/experts.wado";
 use { Quantized } from "../src/runtime/hlo.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
@@ -12,12 +12,22 @@ pub global HIDDEN: i32 = 2880;
 /// The bytes the q4f16 export stores one expert in, f16 scales and biases.
 pub global EXPERT_BYTES: i32 = 14_014_080;
 
-/// A projection's packed values, scales and biases.
-pub type Weights = [LinearArray64<u8>, LinearArray64<u8>, LinearArray64<u8>];
+/// `experts` experts of gpt-oss-20b's shapes, whose projections are `UP` and
+/// `DOWN`.
+pub fn weights(experts: i32) -> List<HostExperts> {
+    let mut held = projected(experts, 2 * HIDDEN, HIDDEN);
+    for let part of projected(experts, HIDDEN, HIDDEN) {
+        held.push(move part);
+    }
+    return move held;
+}
 
-/// `rows` rows of `cols` 4-bit values for each of `experts` experts, with f16
-/// scales and biases.
-pub fn weights(experts: i32, rows: i32, cols: i32) -> Weights {
+pub global UP: HostProjection = projection(0, 2 * HIDDEN, HIDDEN);
+pub global DOWN: HostProjection = projection(3, HIDDEN, HIDDEN);
+
+/// The packed values, scales and biases of `rows` rows of `cols` 4-bit values
+/// for each of `experts` experts, the scales and biases f16.
+fn projected(experts: i32, rows: i32, cols: i32) -> List<HostExperts> {
     let blocks = cols / 32;
     let all = experts as i64 * rows as i64;
     let mut packed = LinearArray64::<u8>::filled(all * blocks as i64 * 16, 0);
@@ -32,17 +42,21 @@ pub fn weights(experts: i32, rows: i32, cols: i32) -> Weights {
     for let i of 0..<all {
         bias.store_at::<u16>(2 * i, ((0.01 * (i % 5) as f32) as f16).to_bits());
     }
-    return [move packed, move scales, move bias];
+    return [
+        HostExperts::stored(ElementKind::U8, [experts, rows, blocks, 16], move packed),
+        HostExperts::stored(ElementKind::F16, [experts, rows, blocks], move scales),
+        HostExperts::stored(ElementKind::F16, [experts, rows], move bias),
+    ];
 }
 
-/// `w`, `rows` rows of `cols` values, as `expert_row` reads it.
-pub fn projection(w: &Weights, rows: i32, cols: i32) -> HostProjection {
+/// The projection of `rows` rows of `cols` values whose weights are at `at` and
+/// after it, as `expert_row` reads it.
+fn projection(at: i32, rows: i32, cols: i32) -> HostProjection {
     return HostProjection {
-        packed: &w.0,
-        scales: &w.1,
-        bias: Option::Some(&w.2),
+        packed: at,
+        scales: at + 1,
+        bias: Option::Some(at + 2),
         zero_points: null,
-        kind: ElementKind::F16,
         shape: shape(rows, cols),
     };
 }

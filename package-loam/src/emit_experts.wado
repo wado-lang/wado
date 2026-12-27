@@ -63,7 +63,7 @@ impl ExpertPlan {
         };
         let mut layouts: List<String> = [];
         for let operation of &graph.nodes {
-            let Computed(Experts(m)) = &operation.op else {
+            let Computed(Experts(m)) = operation.op else {
                 continue;
             };
             let weights: List<String> = expert_operands()
@@ -86,10 +86,9 @@ impl ExpertPlan {
                 },
             };
             let step = plan.placed.len();
-            let group = &mut plan.groups[at];
-            plan.placed[operation.results[0]] = [at, group.layers.len()];
-            group.layers.push(weights);
-            group.steps.push(step);
+            plan.placed[operation.results[0]] = [at, plan.groups[at].layers.len()];
+            plan.groups[at].layers.push(weights);
+            plan.groups[at].steps.push(step);
             for let w of weights {
                 plan.pooled.insert(w);
             }
@@ -106,7 +105,7 @@ impl ExpertPlan {
     internal fn placements(&self) -> HashMap<String, PlacedExperts> {
         let mut placements = HashMap::<String, PlacedExperts>::new();
         for let [output, [at, layer]] of self.placed.entries() {
-            let group = &self.groups[*at];
+            let group = self.groups[*at];
             placements[*output] = PlacedExperts { step: group.steps[*layer], slots: group.slots };
         }
         return placements;

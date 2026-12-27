@@ -273,13 +273,13 @@ fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
         return;
     }
     let at = graph.nodes.position(&|n| n.results.contains_str(tensor)).unwrap();
-    let results = &mut graph.nodes[at].results;
-    results[results.position(&|o| o == *tensor).unwrap()] = to;
+    let place = graph.nodes[at].results.position(&|o| o == *tensor).unwrap();
+    graph.nodes[at].results[place] = to;
 }
 
 /// `output` cut to its last position along `axis`, counted from the end.
 fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, whole: String, axis: i32) {
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     let uses = Uses::of(graph);
     // A node computes one position where every value it writes is read only at
     // that position by nodes that do, or is the output itself; another output
@@ -288,8 +288,8 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     // position.
     let mut cut = HashMap::<i32, List<bool>>::new();
     for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
-        let operation = &graph.nodes[i];
-        let Some(positional) = positional_reads(operation, checked, axis) else {
+        let operation = graph.nodes[i];
+        let Some(positional) = positional_reads(&operation, checked, axis) else {
             continue;
         };
         let kept = operation.results.into_iter().all(&|o| {
@@ -399,7 +399,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
 /// each operand at that position. A product reads its right matrix whole, as
 /// its rows are the inner axis, and a reduction its axes.
 fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Option<List<bool>> {
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     let Some(out) = shapes.get(operation.results[0]) else {
         return null;
     };

@@ -75,7 +75,7 @@ impl<E: Element, Axes> Recordable for Value<E, Axes> {
 pub fn erased_fields<affine G: Graph, S: ReflectStruct<FieldTypes = [..F]>, ..F: Field<G>>(g: &G, s: &S) -> List<Any<G>> {
     let mut out: List<Any<G>> = [];
     for let f of ReflectStruct::<S>::members() {
-        out.push(f.get_ref(s).erased(g));
+        out.push(f.get(s).erased(g));
     }
     return out;
 }
@@ -115,7 +115,7 @@ fn zeroed_at<affine G: Graph, S, F: Field<G>>(g: &mut G, extents: &List<i32>, _f
 /// Keeps each of `s`'s fields through the next `g.begin()`.
 pub fn retain_fields<affine G: Graph, S: ReflectStruct<FieldTypes = [..F]>, ..F: Field<G>>(g: &mut G, s: &S) with _ {
     for let f of ReflectStruct::<S>::members() {
-        f.get_ref(s).retained(g);
+        f.get(s).retained(g);
     }
 }
 
@@ -154,7 +154,7 @@ pub fn written_fields<affine G: Graph, S: ReflectStruct<FieldTypes = [..F], Fiel
 {
     assert g.extents_of(at) == [1], "one slot is written at a time";
     return ReflectStruct::<S>::from_fields(
-        [for let f of ReflectStruct::<S>::members() { f.get_ref(into).written(g, &f.get_ref(from), axes[f.index()], at) }],
+        [for let f of ReflectStruct::<S>::members() { f.get(into).written(g, &f.get(from), axes[f.index()], at) }],
     );
 }
 

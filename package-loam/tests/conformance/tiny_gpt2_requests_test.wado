@@ -94,8 +94,8 @@ fn alone(
 }
 
 test "requests in slots of a branching decoder each pick the tokens they pick alone" {
-    let cpu = &mut CpuBackend {};
-    let mut model = decoding::Model::new(decoding::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = decoding::Model::new(decoding::Params::embedded(&mut cpu));
     let prompts: List<List<i64>> = [
         [1, 5, 42, 7, 9],
         [3, 8],
@@ -105,17 +105,27 @@ test "requests in slots of a branching decoder each pick the tokens they pick al
         Sampling {},
         Sampling { temperature: 0.8, seed: 7 },
     ] {
-        let mut requests = decoding::Requests::new(cpu, 4, 16);
+        let mut requests = decoding::Requests::new(&mut cpu, 4, 16);
         let mut tokens: List<List<i64>> = [];
         for let [slot, prompt] of prompts.into_iter().enumerate() {
-            tokens.push([
-                requests.place(cpu, slot, &ids(prompt), &mask(prompt.len()), &branch(false), &sampling, &mut model),
-            ]);
+            tokens.push(
+                [
+                    requests.place(
+                        &mut cpu,
+                        slot,
+                        &ids(prompt),
+                        &mask(prompt.len()),
+                        &branch(false),
+                        &sampling,
+                        &mut model,
+                    ),
+                ],
+            );
         }
-        let next = requests.decode(cpu, &branch(true), STEPS, &sampling, &mut model);
+        let next = requests.decode(&mut cpu, &branch(true), STEPS, &sampling, &mut model);
         for let [slot, prompt] of prompts.into_iter().enumerate() {
             tokens[slot].extend(&next.data[slot * STEPS..<(slot + 1) * STEPS].to_list());
-            assert tokens[slot] == alone(cpu, &mut model, prompt, &sampling);
+            assert tokens[slot] == alone(&mut cpu, &mut model, prompt, &sampling);
         }
     }
 }

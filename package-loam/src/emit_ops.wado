@@ -43,8 +43,8 @@ internal struct Lifted {
 /// `checked` holds them, and its expression as `exprs` does, save where
 /// `lifted` gives one in their place.
 internal struct Tensors {
-    internal checked: &Checked,
-    internal exprs: &Operands,
+    internal checked: Checked,
+    internal exprs: Operands,
     internal lifted: Lifted = Lifted {},
 }
 
@@ -88,7 +88,7 @@ impl Tensors {
     /// is absent.
     fn optional(&self, operation: &CoreNode, index: i32) -> String {
         return if operation.has_operand(index) {
-            `Option::Some(${self.reference(&operation.operands[index])})`;
+            `Option::Some(${self.value(&operation.operands[index])})`;
         } else {
             "null";
         };
@@ -309,15 +309,24 @@ impl Computed {
 
     /// `operand`, of axes `shape`, in the element computed in.
     fn operand(&self, operand: String, shape: &Shape) -> String {
-        if !self.wide {
-            return operand;
-        }
-        return `&backend.convert::<${self.element}, f32, [${axis_list(shape)}]>(${operand})`;
+        return if self.wide { `&${self.widened(&operand, shape)}` } else { operand };
+    }
+
+    fn widened(&self, operand: &String, shape: &Shape) -> String {
+        return `backend.convert::<${self.element}, f32, [${axis_list(shape)}]>(${*operand})`;
     }
 
     /// `tensor`, as `tensors` reads it, in the element computed in.
     fn read(&self, tensors: &Tensors, tensor: &String) -> String {
         return self.operand(tensors.reference(tensor), &tensors.shape(tensor));
+    }
+
+    /// `read`, as a value rather than a reference to it.
+    fn value(&self, tensors: &Tensors, tensor: &String) -> String {
+        if !self.wide {
+            return tensors.value(tensor);
+        }
+        return self.widened(&tensors.reference(tensor), &tensors.shape(tensor));
     }
 
     /// `call`, of axes `shape`, in the node's own element.
@@ -487,7 +496,7 @@ fn built_conv(
         tensors.shape(&operation.operands[1]),
     ];
     let y = tensors.shape(&operation.results[0]);
-    let window = &c.window;
+    let window = c.window;
     let spatial = x.rank() - 2;
     let mut pads: List<String> = [];
     for let i of 0..<spatial {
@@ -522,7 +531,7 @@ fn built_pool(
     tensors: &Tensors,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
-    let window = &pooling.window;
+    let window = pooling.window;
     let x = tensors.shape(&operation.operands[0]);
     let y = tensors.shape(&operation.results[0]);
     let averages = pooling.kind matches { _::Mean };
@@ -646,7 +655,6 @@ fn built_quantized(
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
     let shape_of = |at: i32| tensors.shape(&operation.operands[at]);
-    let reference = |at: i32| tensors.reference(&operation.operands[at]);
     let out = tensors.shape(&operation.results[0]);
     let element = tensors.element(&operation.results[0]);
     let gathers = operation.op matches { Computed(PackedGather(_)) };
@@ -657,7 +665,7 @@ fn built_quantized(
     if gathers {
         let table = shape_of(w.packed);
         let indices = tensors.indices(&operation.operands[GATHERED_INDICES]);
-        let weight = quantized_weight(operation, &w, reference(w.scales), tensors);
+        let weight = quantized_weight(operation, &w, tensors.value(&operation.operands[w.scales]), tensors);
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
                 &shape_of(GATHERED_INDICES),
@@ -668,7 +676,7 @@ fn built_quantized(
     let computed = Computed::new(element, biased);
     let wide = computed.element();
     let read = |at: i32| computed.read(tensors, &operation.operands[at]);
-    let weight = quantized_weight(operation, &w, read(w.scales), tensors);
+    let weight = quantized_weight(operation, &w, computed.value(tensors, &operation.operands[w.scales]), tensors);
     let mut call = `backend.quantized_product::<${wide}, [${axis_list(&shape_of(0))}], ${axis_list(
         &shape_of(w.packed),
     )}, ${zeros}, [${axis_list(&out)}]>(${read(0)}, &${weight}, ${quantized})`;
@@ -682,7 +690,7 @@ fn built_quantized(
 /// The `QuantizedWeight` of `operation`'s operands `w`, its scales read as
 /// `scales`.
 fn quantized_weight(operation: &CoreNode, w: &PackedWeight, scales: String, tensors: &Tensors) -> String {
-    let packed = tensors.reference(&operation.operands[w.packed]);
+    let packed = tensors.value(&operation.operands[w.packed]);
     let zero_points = tensors.optional(operation, w.zero_points);
     return `QuantizedWeight { packed: ${packed}, scales: ${scales}, zero_points: ${zero_points} }`;
 }
@@ -723,7 +731,7 @@ fn built_experts(operation: &CoreNode, m: &ExpertMixture, tensors: &Tensors) -> 
         let scales = shape_of(w.scales);
         let zero_axis = zero_point_blocks(operation, &w, tensors);
         turbofish.extend(&([weight.axes[1].name, weight.axes[2].name, scales.axes[2].name, zero_axis] as List<String>));
-        let pooled = quantized_weight(operation, &w, tensors.reference(&operation.operands[w.scales]), tensors);
+        let pooled = quantized_weight(operation, &w, tensors.value(&operation.operands[w.scales]), tensors);
         operands.push(`&ProjectionPools { weight: ${pooled}, bias: ${tensors.optional(operation, p.bias)} }`);
     }
     operands.push(
@@ -774,7 +782,7 @@ fn built_reduction(
 /// lies. A grown past holds the present's capacity, so the rest is written
 /// into it.
 fn built_concat(operation: &CoreNode, axis: i32, tensors: &Tensors, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let parts = &operation.operands;
+    let parts = operation.operands;
     let joined = tensors.shape(&operation.results[0]);
     let out = axis_list(&joined);
     let element = tensors.element(&operation.results[0]);

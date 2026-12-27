@@ -104,7 +104,7 @@ impl Symbol {
         let Some(d) = self.derivation else {
             return true;
         };
-        let [a, b] = [&d.operands[0], d.operands.get(1)];
+        let [a, b] = [d.operands[0], d.operands.get(1)];
         return match d.op {
             _::Min | _::Max => a.grows_with(name) && b.unwrap().grows_with(name),
             _::CeilDiv | _::FloorDiv => a.grows_with(name) && !b.unwrap().symbols().contains_str(name),
@@ -273,17 +273,17 @@ impl Derivation {
     /// operands, the one it takes is. `FromEnd` takes either of its index and
     /// the index past the extent, so both must be.
     fn at_least(&self, x: &Poly, budget: &mut i32) -> bool {
-        let a = &self.operands[0];
+        let a = self.operands[0];
         return match self.op {
-            _::Min => x.at_most_within(a, budget) && x.at_most_within(&self.operands[1], budget),
-            _::Max => x.at_most_within(a, budget) || x.at_most_within(&self.operands[1], budget),
+            _::Min => x.at_most_within(&a, budget) && x.at_most_within(&self.operands[1], budget),
+            _::Max => x.at_most_within(&a, budget) || x.at_most_within(&self.operands[1], budget),
             // `floor(a / d) >= x` exactly where `a >= d * x`, and the ceiling is
             // never below the floor.
             _::CeilDiv | _::FloorDiv => match x.try_mul(&self.operands[1]) {
-                Some(dx) => dx.at_most_within(a, budget),
+                Some(dx) => dx.at_most_within(&a, budget),
                 null => false,
             },
-            _::FromEnd => x.at_most_within(a, budget)
+            _::FromEnd => x.at_most_within(&a, budget)
                 && match a.try_add(&self.operands[1]) {
                     Some(past) => x.at_most_within(&past, budget),
                     null => false,
@@ -294,7 +294,7 @@ impl Derivation {
 
     /// `at_least`'s counterpart: every input makes the value at most `x`.
     fn at_most(&self, x: &Poly, budget: &mut i32) -> bool {
-        let a = &self.operands[0];
+        let a = self.operands[0];
         return match self.op {
             _::Min => a.at_most_within(x, budget) || self.operands[1].at_most_within(x, budget),
             _::Max => a.at_most_within(x, budget) && self.operands[1].at_most_within(x, budget),
@@ -303,7 +303,7 @@ impl Derivation {
                 Some(dx) => a.at_most_within(&dx, budget),
                 null => false,
             },
-            _::FloorDiv => floor_at_most(a, &self.operands[1], x, budget).unwrap_or(false),
+            _::FloorDiv => floor_at_most(&a, &self.operands[1], x, budget).unwrap_or(false),
             _::FromEnd => a.at_most_within(x, budget)
                 && match a.try_add(&self.operands[1]) {
                     Some(past) => past.at_most_within(x, budget),
@@ -580,7 +580,7 @@ impl Poly {
         if divisor.terms.len() != 1 {
             return null;
         }
-        let d = &divisor.terms[0];
+        let d = divisor.terms[0];
         let mut terms: List<Term> = [];
         for let t of &self.terms {
             // `i64::MIN / -1` is the one quotient past `i64`, so it is taken wide.

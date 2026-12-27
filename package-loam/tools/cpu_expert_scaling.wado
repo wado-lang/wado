@@ -10,24 +10,21 @@ use { Benchmark } from "core:benchmark";
 use { Message, RequestError, Responder, encode, decode } from "core:message";
 use { spawn, Worker } from "core:worker";
 use { MonotonicClock } from "wasi:clocks";
-use { expert_row } from "../src/runtime/cpu_experts.wado";
-use { EXPERT_BYTES, HIDDEN, Weights, activations, gpt_oss, projection, weights } from "./made_up_experts.wado";
+use { HostExperts, expert_row } from "../src/runtime/cpu_experts.wado";
+use { DOWN, EXPERT_BYTES, UP, activations, gpt_oss, weights } from "./made_up_experts.wado";
 
 global EXPERTS: i32 = 40;
 
 /// A worker's weights, made on its first request.
-global UP: Weights = weights(EXPERTS, 2 * HIDDEN, HIDDEN);
-global DOWN: Weights = weights(EXPERTS, HIDDEN, HIDDEN);
+global HELD: List<HostExperts> = weights(EXPERTS);
 
 /// Computes the 40 experts on this worker's weights, and answers a checksum.
 fn computed(_request: Message) -> Message {
-    let up = projection(&UP, 2 * HIDDEN, HIDDEN);
-    let down = projection(&DOWN, HIDDEN, HIDDEN);
     let routing = gpt_oss();
     let x = activations();
     let mut checksum: f32 = 0.0;
     for let e of 0..<EXPERTS {
-        checksum += expert_row(&up, &down, e, &x, &routing)[7];
+        checksum += expert_row(&HELD, &UP, &DOWN, e, &x, &routing)[7];
     }
     return encode(&checksum).unwrap();
 }

@@ -594,19 +594,19 @@ test "compute returns the index of each lane's greatest element" {
 // a time through `compute`.
 
 test "decode picks each token a pass at a time would" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     for let sampling of samplers() {
-        let want = stepped_tokens(cpu, [2, 6, 1], 8, &sampling);
-        assert decoded_tokens(cpu, [2, 6, 1], [7], &sampling) == want;
+        let want = stepped_tokens(&mut cpu, [2, 6, 1], 8, &sampling);
+        assert decoded_tokens(&mut cpu, [2, 6, 1], [7], &sampling) == want;
     }
 }
 
 test "decode picks the same tokens however its steps are split" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     for let sampling of samplers() {
-        let want = decoded_tokens(cpu, [3, 4], [7], &sampling);
-        assert decoded_tokens(cpu, [3, 4], [3, 4], &sampling) == want;
-        assert decoded_tokens(cpu, [3, 4], [1, 1, 5], &sampling) == want;
+        let want = decoded_tokens(&mut cpu, [3, 4], [7], &sampling);
+        assert decoded_tokens(&mut cpu, [3, 4], [3, 4], &sampling) == want;
+        assert decoded_tokens(&mut cpu, [3, 4], [1, 1, 5], &sampling) == want;
     }
 }
 
@@ -620,11 +620,11 @@ test "decode refuses steps past what the graph's tables reach" {
 }
 
 test "a row that picks an end token keeps returning the first of the ends" {
-    let cpu = &mut CpuBackend {};
-    let tokens = decoded_tokens(cpu, [1, 2], [9], &Sampling { temperature: 1.0, seed: 3 });
+    let mut cpu = CpuBackend {};
+    let tokens = decoded_tokens(&mut cpu, [1, 2], [9], &Sampling { temperature: 1.0, seed: 3 });
     let end = tokens[3];
     let first = tokens.into_iter().position(&|t| t == end).unwrap();
-    let ended = decoded_tokens(cpu, [1, 2], [9], &Sampling {
+    let ended = decoded_tokens(&mut cpu, [1, 2], [9], &Sampling {
         temperature: 1.0,
         seed: 3,
         ends: [end + 1, end],
@@ -635,22 +635,22 @@ test "a row that picks an end token keeps returning the first of the ends" {
 }
 
 test "a row a call ended stays ended in the next call" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let free = Sampling { temperature: 1.0, seed: 3 };
-    let end = decoded_tokens(cpu, [1, 2], [9], &free)[3];
+    let end = decoded_tokens(&mut cpu, [1, 2], [9], &free)[3];
     let sampling = Sampling {
         temperature: 1.0,
         seed: 3,
         ends: [end],
     };
-    assert decoded_tokens(cpu, [1, 2], [4, 5], &sampling) == decoded_tokens(cpu, [1, 2], [9], &sampling);
+    assert decoded_tokens(&mut cpu, [1, 2], [4, 5], &sampling) == decoded_tokens(&mut cpu, [1, 2], [9], &sampling);
 }
 
 test "a first token that ends a row ends it for the program" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let free = Sampling { temperature: 1.0, seed: 3 };
-    let end = decoded_tokens(cpu, [1, 2], [1], &free)[0];
-    let tokens = decoded_tokens(cpu, [1, 2], [5], &Sampling {
+    let end = decoded_tokens(&mut cpu, [1, 2], [1], &free)[0];
+    let tokens = decoded_tokens(&mut cpu, [1, 2], [5], &Sampling {
         temperature: 1.0,
         seed: 3,
         ends: [end],

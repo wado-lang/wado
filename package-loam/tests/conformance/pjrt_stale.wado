@@ -20,8 +20,8 @@ export fn run() with PjrtHost {
     let first = device.executed(&program, &[Any::F32(argument)], &[]);
     device.begin();
     device.executed(&program, &[Any::F32(argument)], &[]);
-    let F32(ended) = &first[0] else {
+    let F32(ended) = first[0] else {
         unreachable();
     };
-    device.download(ended);
+    device.download(&ended);
 }

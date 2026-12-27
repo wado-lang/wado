@@ -291,44 +291,52 @@ fn forms_of(text: &String, out: &mut List<Form>) {
             form = null;
             continue;
         }
-        let Some(f) = &mut form else {
-            continue;
-        };
-        if line.starts_with("#### ") {
-            // A form takes each heading once; a second means an operator's
-            // heading went unrecognized, and its sections would land here.
-            assert !f.headings.contains(&line), `${f.name}-${f.since}: ${line} twice`;
-            f.headings.push(line);
-            section = Section::Other;
-            if line == "#### Attributes" {
-                section = Section::Attributes;
-            } else if line.starts_with("#### Inputs") {
-                section = Section::Inputs;
-                f.inputs.stated = stated_bounds(&line);
-            } else if line.starts_with("#### Outputs") {
-                section = Section::Outputs;
-                f.outputs.stated = stated_bounds(&line);
-            }
-            continue;
-        }
-        if section matches { _::Attributes } && line.starts_with("<dd>") && !f.attributes.is_empty() {
-            let last = f.attributes.len() - 1;
-            f.attributes[last].described = described_default(&f.attributes[last].kind, &line);
-            continue;
-        }
-        if !line.starts_with("<dt><tt>") {
-            continue;
-        }
-        match section {
-            _::Attributes => f.attributes.push(attribute_of(&line)),
-            _::Inputs => f.inputs.listed += 1,
-            _::Outputs => f.outputs.listed += 1,
-            _::Other => {
-            },
+        if let Some(f) = &mut form {
+            section = f.read(&line, section);
         }
     }
     if let Some(f) = form {
         out.push(f);
+    }
+}
+
+impl Form {
+    /// Takes `line`, which stands in `section` of the form, and answers the
+    /// section the next one stands in.
+    fn read(&mut self, line: &String, section: Section) -> Section {
+        if line.starts_with("#### ") {
+            // A form takes each heading once; a second means an operator's
+            // heading went unrecognized, and its sections would land here.
+            assert !self.headings.contains(line), `${self.name}-${self.since}: ${*line} twice`;
+            self.headings.push(*line);
+            if *line == "#### Attributes" {
+                return Section::Attributes;
+            }
+            if line.starts_with("#### Inputs") {
+                self.inputs.stated = stated_bounds(line);
+                return Section::Inputs;
+            }
+            if line.starts_with("#### Outputs") {
+                self.outputs.stated = stated_bounds(line);
+                return Section::Outputs;
+            }
+            return Section::Other;
+        }
+        if section matches { _::Attributes } && line.starts_with("<dd>") && !self.attributes.is_empty() {
+            let last = self.attributes.len() - 1;
+            self.attributes[last].described = described_default(&self.attributes[last].kind, line);
+            return section;
+        }
+        if line.starts_with("<dt><tt>") {
+            match section {
+                _::Attributes => self.attributes.push(attribute_of(line)),
+                _::Inputs => self.inputs.listed += 1,
+                _::Outputs => self.outputs.listed += 1,
+                _::Other => {
+                },
+            }
+        }
+        return section;
     }
 }
 

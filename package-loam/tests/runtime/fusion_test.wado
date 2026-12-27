@@ -174,7 +174,7 @@ test "a fold joins no kernel whose operands it would read neither per element no
 fn gated<E: Float>(
     r: &mut Recorder,
     x: &Value<E, Untyped>,
-    scale: Option<&Value<E, Untyped>>,
+    scale: Option<Value<E, Untyped>>,
 ) -> [Value<E, Untyped>, Value<E, Untyped>, Value<E, Untyped>] {
     let gate_w = r.parameter::<E, Untyped>([2, 8]);
     let up_w = r.parameter::<E, Untyped>([2, 8]);
@@ -182,7 +182,7 @@ fn gated<E: Float>(
     let up = r.dot_general::<E, Untyped, Untyped, Untyped>(x, &up_w, &last_axis_by_rows());
     let silu = r.binary(Binary::Multiply, &gate, &r.unary(Unary::Logistic, &gate));
     let mut y = r.binary(Binary::Multiply, &silu, &up);
-    if let Some(s) = scale {
+    if let Some(s) = &scale {
         y = r.binary(Binary::Multiply, &y, s);
     }
     return [gate, up, y];
@@ -192,7 +192,7 @@ test "a gated layer is one paired product, the gate and the scale in its epilogu
     let mut r = Recorder::new();
     let x = r.parameter::<f32, Untyped>([1, 4, 2]);
     let s = r.parameter::<f32, Untyped>([1, 4, 8]);
-    let [gate, up, y] = gated(&mut r, &x, Option::Some(&s));
+    let [gate, up, y] = gated(&mut r, &x, Option::Some(s));
     let recorded = r.finished([y.id]);
     let plan = plan_of(&recorded);
     assert spelled(&plan) == [`paired ${gate.id} ${y.id}`] as List<String>;
@@ -209,7 +209,7 @@ test "a gated layer over a half pairs as one over f32 does, each value it names 
     let mut r = Recorder::new();
     let x = r.parameter::<bf16, Untyped>([1, 4, 2]);
     let s = r.parameter::<bf16, Untyped>([1, 4, 8]);
-    let [gate, _, y] = gated(&mut r, &x, Option::Some(&s));
+    let [gate, _, y] = gated(&mut r, &x, Option::Some(s));
     let recorded = r.finished([y.id]);
     let plan = plan_of(&recorded);
     assert spelled(&plan) == [`paired ${gate.id} ${y.id}`] as List<String>;
@@ -229,11 +229,14 @@ test "a step rounded to a half is the value the CPU stores, and a substitution r
     let xs: List<f32> = [x];
     let large: List<f32> = [65520.0];
     let unread: List<f32> = [0.0];
-    assert operand(0).rounded(HalfFloat::F16).over(1, &[&xs]) == [1.0] as List<f32>;
-    assert operand(0).rounded(HalfFloat::BF16).over(1, &[&large]) == [65536.0] as List<f32>;
-    assert operand(0).rounded(HalfFloat::F16).over(1, &[&large]) == [f32::INFINITY] as List<f32>;
+    assert operand(0).rounded(HalfFloat::F16).over(1, &[xs.as_slice()]) == [1.0] as List<f32>;
+    assert operand(0).rounded(HalfFloat::BF16).over(1, &[large.as_slice()]) == [65536.0] as List<f32>;
+    assert operand(0).rounded(HalfFloat::F16).over(1, &[large.as_slice()]) == [f32::INFINITY] as List<f32>;
     let under = doubled.rounded(HalfFloat::F16).substituted(0, &operand(1).rounded(HalfFloat::F16));
-    assert under.over(1, &[&unread, &xs]) == [2.0] as List<f32>;
+    assert under.over(1, &[
+        unread.as_slice(),
+        xs.as_slice(),
+    ]) == [2.0] as List<f32>;
     assert operand(0).stored_as(ElementKind::F32) == operand(0);
 }
 
@@ -328,7 +331,7 @@ test "a quantized product computes what follows it in its epilogue" {
     let residual = r.parameter::<f32, Untyped>([1, 3, 4]);
     let product = r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         &x,
-        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
+        &QuantizedWeight { packed: packed, scales: scales, zero_points: null },
         &Quantized { bits: 4, block: 32 },
     );
     let y = r.binary(Binary::Add, &product, &residual);
@@ -348,7 +351,7 @@ fn quantized_by(r: &mut Recorder, x: &Value<f32, Untyped>, columns: i32) -> Valu
     let scales = r.parameter::<f32, [Untyped, Untyped]>([columns, 2]);
     return r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         x,
-        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
+        &QuantizedWeight { packed: packed, scales: scales, zero_points: null },
         &Quantized { bits: 4, block: 32 },
     );
 }
@@ -383,7 +386,7 @@ test "quantized products by weights of other blocks do not launch as one" {
     let scales = r.parameter::<f32, [Untyped, Untyped]>([4, 4]);
     let k = r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         &x,
-        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
+        &QuantizedWeight { packed: packed, scales: scales, zero_points: null },
         &Quantized { bits: 4, block: 16 },
     );
     let recorded = r.finished([q.id, k.id]);

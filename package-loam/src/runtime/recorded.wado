@@ -60,7 +60,6 @@ use {
     Holds,
     Tensor,
     element_count,
-    optional,
 } from "./tensor.wado";
 
 /// A tensor's elements, whichever element it holds.
@@ -596,14 +595,14 @@ impl Graph for Recorder {
         let step = self.added(Operation::Carried, [], ElementKind::I64, []);
         let mut carried: List<i32> = [];
         for let start of initial {
-            let node = &self.nodes[node_of(start)];
+            let node = self.nodes[node_of(start)];
             carried.push(self.added(Operation::Carried, [], node.kind, node.extents));
         }
         let state = self.values_at(&carried);
         let returned = body(&Value { id: step }, &state);
         assert_carries(self, &state, &returned);
         for let r of &returned {
-            let node = &self.nodes[node_of(r)];
+            let node = self.nodes[node_of(r)];
             self.current.results.push(self.added(Operation::Yield, [node_of(r)], node.kind, node.extents));
         }
         let region = self.current;
@@ -622,7 +621,7 @@ impl Graph for Recorder {
         read: &List<Any<Recorder>>,
         given: &List<[ElementKind, List<i32>]>,
     ) -> List<Any<Recorder>> {
-        let operands: List<i32> = read.iter_ref().map(|r| node_of(r)).collect();
+        let operands: List<i32> = read.into_iter().map(|r| node_of(&r)).collect();
         let mut fetched: List<Any<Recorder>> = [];
         for let [k, [kind, extents]] of given.into_iter().enumerate() {
             fetched.push(any_at(kind, self.added(Operation::Fetched([step, k]), operands, kind, extents)));
@@ -773,7 +772,7 @@ impl Graph for Recorder {
 /// then `zero_points` where given.
 fn quantized_read<ZeroAxes>(
     operands: List<i32>,
-    zero_points: Option<&Value<u8, ZeroAxes>>,
+    zero_points: Option<Value<u8, ZeroAxes>>,
     quantized: &Quantized,
 ) -> [QuantizedNode, List<i32>] {
     let mut read = operands;
@@ -870,10 +869,12 @@ impl Erasable for f16 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<f16, Untyped> {
-        let F16(t) = a else {
-            unreachable();
-        };
-        yield t;
+        match a {
+            F16(t) => {
+                yield t;
+            },
+            _ => unreachable(),
+        }
     }
 }
 
@@ -883,10 +884,12 @@ impl Erasable for bf16 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<bf16, Untyped> {
-        let BF16(t) = a else {
-            unreachable();
-        };
-        yield t;
+        match a {
+            BF16(t) => {
+                yield t;
+            },
+            _ => unreachable(),
+        }
     }
 }
 
@@ -896,10 +899,12 @@ impl Erasable for u8 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<u8, Untyped> {
-        let U8(t) = a else {
-            unreachable();
-        };
-        yield t;
+        match a {
+            U8(t) => {
+                yield t;
+            },
+            _ => unreachable(),
+        }
     }
 }
 
@@ -909,10 +914,12 @@ impl Erasable for i8 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i8, Untyped> {
-        let I8(t) = a else {
-            unreachable();
-        };
-        yield t;
+        match a {
+            I8(t) => {
+                yield t;
+            },
+            _ => unreachable(),
+        }
     }
 }
 
@@ -932,10 +939,12 @@ impl Erasable for i32 {
     }
 
     fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i32, Untyped> {
-        let I32(t) = a else {
-            unreachable();
-        };
-        yield t;
+        match a {
+            I32(t) => {
+                yield t;
+            },
+            _ => unreachable(),
+        }
     }
 }
 
@@ -1034,8 +1043,8 @@ internal fn extents_of_any<affine G: Graph>(g: &G, a: &Any<G>) -> List<i32> with
 /// Holds a loop's body, which took `held`, to the values it `returned`.
 pub fn assert_carries<affine G: Graph>(g: &G, held: &List<Any<G>>, returned: &List<Any<G>>) with _ {
     assert returned.len() == held.len(), "a loop's body returns each value it carries";
-    for let [k, r] of returned.iter_ref().enumerate() {
-        assert kind_of(r) == kind_of(&held[k]) && extents_of_any(g, r) == extents_of_any(g, &held[k]), "a run returns what the next one takes";
+    for let [k, r] of returned.into_iter().enumerate() {
+        assert kind_of(&r) == kind_of(&held[k]) && extents_of_any(g, &r) == extents_of_any(g, &held[k]), "a run returns what the next one takes";
     }
 }
 
@@ -1121,7 +1130,7 @@ pub fn split(recorded: &Recorded, weights: i32) -> [List<Recorded>, Cuts] {
     }
     let arguments = recorded.parameters - weights;
     let mut splitting = Splitting {
-        recorded,
+        recorded: *recorded,
         segments: [],
         home: List::<i32>::filled(recorded.nodes.len(), -1),
         stepped,
@@ -1206,7 +1215,7 @@ fn holding_steps(recorded: &Recorded) -> List<bool> {
 /// every node the host reads, whether each node reads the weights alone, and
 /// the values of the weights alone each program computes again for the host.
 struct Splitting {
-    recorded: &Recorded,
+    recorded: Recorded,
     segments: List<List<i32>>,
     home: List<i32>,
     stepped: List<bool>,
@@ -1251,7 +1260,7 @@ impl Splitting {
     fn staged(&mut self, region: &Region) -> List<Stage> {
         let mut stages: List<Stage> = [];
         for let id of region.nodes {
-            let node = &self.recorded.nodes[id];
+            let node = self.recorded.nodes[id];
             match &node.op {
                 // Every program takes the parameters, and the host sets the rest.
                 op && op.is_given() => {
@@ -1270,7 +1279,7 @@ impl Splitting {
                     }
                 },
                 Repeat(repeat) && self.stepped[id] => {
-                    let starts = carried_starts(node);
+                    let starts = carried_starts(&node);
                     let mut read = starts;
                     read.push(node.operands[0]);
                     self.read_by_host(&mut stages, &read);
@@ -1295,7 +1304,7 @@ impl Splitting {
                 _ => {
                     let s = self.program_last(&mut stages);
                     self.segments[s].push(id);
-                    homed(self.recorded, id, s, &mut self.home);
+                    homed(&self.recorded, id, s, &mut self.home);
                 },
             }
         }
@@ -1373,7 +1382,7 @@ fn homed(recorded: &Recorded, id: i32, segment: i32, home: &mut List<i32>) {
 fn read_by(recorded: &Recorded, nodes: &List<i32>) -> List<i32> {
     let mut read: List<i32> = [];
     for let id of *nodes {
-        let node = &recorded.nodes[id];
+        let node = recorded.nodes[id];
         read.extend(&node.operands);
         match &node.op {
             Case([first, second]) => {
@@ -1398,7 +1407,7 @@ fn cut(
     arguments: i32,
     weights: i32,
 ) -> Recorded {
-    let mut copy = Cut { recorded, nodes: [], at: HashMap::new() };
+    let mut copy = Cut { recorded: *recorded, nodes: [], at: HashMap::new() };
     let mut body: List<i32> = [];
     let mut originals = List::<i32>::filled(recorded.parameters, -1);
     for let [id, node] of recorded.nodes.into_iter().enumerate() {
@@ -1407,7 +1416,7 @@ fn cut(
         }
     }
     let mut parameter = |id: i32, at: i32| {
-        let node = &recorded.nodes[id];
+        let node = recorded.nodes[id];
         let copied = copy.nodes.len();
         copy.nodes.push(RecordedNode {
             op: Operation::Parameter(at),
@@ -1449,7 +1458,7 @@ fn cut(
 /// The nodes of a program being cut from `recorded`, and where each node of
 /// `recorded` it holds went.
 struct Cut {
-    recorded: &Recorded,
+    recorded: Recorded,
     nodes: List<RecordedNode>,
     at: HashMap<i32, i32>,
 }
@@ -1457,7 +1466,7 @@ struct Cut {
 impl Cut {
     /// Where node `id` goes, copied after every node it reads.
     fn copied(&mut self, id: i32) -> i32 {
-        let node = &self.recorded.nodes[id];
+        let node = self.recorded.nodes[id];
         let op = match &node.op {
             Case([first, second]) => Operation::Case([
                 self.region(first),
@@ -1498,8 +1507,9 @@ impl Cut {
 
 /// What a backend compiled of one shape class: a program between each two
 /// host steps, and what crosses the cuts.
-struct Compiled<affine G: Backend> {
-    programs: List<G::Program>,
+struct Compiled {
+    /// Where `Programs::programs` holds its `k`th program, of those run `k`th.
+    at: List<i32>,
     cuts: Cuts,
 }
 
@@ -1507,13 +1517,15 @@ struct Compiled<affine G: Backend> {
 /// the arguments that vary between calls. The weights the programs take
 /// after those are one model's, the same on every call, and erased once.
 pub struct Programs<affine G: Backend> {
-    held: HashMap<List<List<i32>>, Compiled<G>>,
+    /// The programs each shape class runs `k`th, at `k`.
+    programs: List<List<G::Program>>,
+    held: HashMap<List<List<i32>>, Compiled>,
     weights: Option<List<Any<G>>>,
 }
 
 impl<affine G: Backend> Programs<G> {
     pub fn new() -> Programs<G> {
-        return Programs { held: HashMap::new(), weights: null };
+        return Programs { programs: [], held: HashMap::new(), weights: null };
     }
 
     /// How many shape classes a program is held for.
@@ -1535,11 +1547,9 @@ impl<affine G: Backend> Programs<G> {
         weights: &mut fn() -> List<Any<G>> with _,
         host: &mut fn(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
     ) -> List<Any<G>> with _ {
-        if self.weights matches { null } {
-            self.weights = Option::Some(weights());
-        }
-        let Some(erased) = &mut self.weights else {
-            unreachable();
+        let mut erased = match self.weights.take() {
+            Some(held) => held,
+            null => weights(),
         };
         let given = arguments();
         if !self.held.contains_key(class) {
@@ -1551,29 +1561,37 @@ impl<affine G: Backend> Programs<G> {
                 extents.push(extents_of_any(g, &erased[at]));
             }
             let [recorded, cuts] = split(&record(&mut g.recorder(), &extents), erased.len());
-            let mut programs: List<G::Program> = [];
+            let mut at: List<i32> = [];
             for let [k, r] of recorded.into_iter().enumerate() {
-                let mut earlier: List<&G::Program> = [];
-                for let c of self.held.keys() {
-                    if self.held[*c].programs.len() > k {
-                        earlier.push(&self.held[*c].programs[k]);
-                    }
+                if k == self.programs.len() {
+                    self.programs.push([]);
                 }
-                programs.push(g.compiled(r, erased, &earlier));
+                let program = g.compiled(r, &erased, &self.programs[k]);
+                at.push(self.programs[k].len());
+                self.programs[k].push(program);
             }
-            self.held[class] = Compiled { programs, cuts };
+            self.held[class] = Compiled { at, cuts };
         }
-        let compiled = &self.held[class];
-        let mut running = Running { compiled, given, values: HashMap::new() };
-        running.ran_releasing(g, &compiled.cuts.stages, &compiled.cuts.results, erased, host);
-        return running.values_of(&compiled.cuts.results, erased);
+        let compiled = self.held[class];
+        let mut running = Running::<G> { compiled, given, values: HashMap::new() };
+        running.ran_releasing(
+            g,
+            &self.programs,
+            &compiled.cuts.stages,
+            &compiled.cuts.results,
+            &mut erased,
+            host,
+        );
+        let returned = running.values_of(&compiled.cuts.results, &erased);
+        self.weights = Option::Some(erased);
+        return returned;
     }
 }
 
 /// A split pass running: its programs, the pass's arguments, and the value of
 /// each node a stage has given.
 struct Running<affine G: Backend> {
-    compiled: &Compiled<G>,
+    compiled: Compiled,
     given: List<Any<G>>,
     values: HashMap<i32, Any<G>>,
 }
@@ -1604,6 +1622,7 @@ impl<affine G: Backend> Running<G> {
     fn ran_releasing(
         &mut self,
         g: &mut G,
+        programs: &List<List<G::Program>>,
         stages: &List<Stage>,
         results: &List<i32>,
         weights: &mut List<Any<G>>,
@@ -1619,7 +1638,7 @@ impl<affine G: Backend> Running<G> {
             last[*id] = stages.len();
         }
         for let at of 0..<stages.len() {
-            self.ran_stage(g, &stages[at], weights, host);
+            self.ran_stage(g, programs, &stages[at], weights, host);
             let mut ended: List<i32> = [];
             for let id of self.values.keys() {
                 if last.get(*id).unwrap_or(-1) <= at {
@@ -1671,17 +1690,18 @@ impl<affine G: Backend> Running<G> {
         };
     }
 
-    /// Runs `stages`, each program on `g`, and each host step by `host`, which
-    /// may write in the weights.
+    /// Runs `stages`, each program, of `programs`, on `g`, and each host step by
+    /// `host`, which may write in the weights.
     fn ran(
         &mut self,
         g: &mut G,
+        programs: &List<List<G::Program>>,
         stages: &List<Stage>,
         weights: &mut List<Any<G>>,
         host: &mut fn(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
     ) with _ {
         for let stage of stages {
-            self.ran_stage(g, stage, weights, host);
+            self.ran_stage(g, programs, stage, weights, host);
         }
     }
 
@@ -1689,6 +1709,7 @@ impl<affine G: Backend> Running<G> {
     fn ran_stage(
         &mut self,
         g: &mut G,
+        programs: &List<List<G::Program>>,
         stage: &Stage,
         weights: &mut List<Any<G>>,
         host: &mut fn(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
@@ -1697,7 +1718,7 @@ impl<affine G: Backend> Running<G> {
             Program(k) => {
                 let mut taken = self.given;
                 taken.extend(&self.values_of(&self.compiled.cuts.takes[*k], weights));
-                let returned = g.executed(&self.compiled.programs[*k], &taken, weights);
+                let returned = g.executed(&programs[*k][self.compiled.at[*k]], &taken, weights);
                 self.set(&self.compiled.cuts.gives[*k], returned);
             },
             Step(step) => {
@@ -1709,7 +1730,7 @@ impl<affine G: Backend> Running<G> {
                 self.set(&repeat.carried, self.values_of(&repeat.starts, weights));
                 for let at of 0..<g.download(&typed::<G, i64, []>(g, &count)).data[0] {
                     self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, at)));
-                    self.ran(g, &repeat.body.stages, weights, host);
+                    self.ran(g, programs, &repeat.body.stages, weights, host);
                     self.set(&repeat.carried, self.values_of(&repeat.body.yielded, weights));
                 }
                 self.set(&repeat.results, self.values_of(&repeat.carried, weights));
@@ -1717,11 +1738,11 @@ impl<affine G: Backend> Running<G> {
             Branch(branch) => {
                 let pred = self.value_of(branch.pred, weights);
                 let taken = if g.download(&typed::<G, bool, []>(g, &pred)).data[0] {
-                    &branch.then;
+                    branch.then;
                 } else {
-                    &branch.otherwise;
+                    branch.otherwise;
                 };
-                self.ran(g, &taken.stages, weights, host);
+                self.ran(g, programs, &taken.stages, weights, host);
                 self.set(&branch.results, self.values_of(&taken.yielded, weights));
             },
         }
@@ -1742,13 +1763,13 @@ pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded) -> HashMap<i32, Any<
     let mut state = Run::<CpuBackend>::new(recorded, &[], &[], &HashMap::new());
     let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
     for let id of 0..<recorded.nodes.len() {
-        let node = &recorded.nodes[id];
+        let node = recorded.nodes[id];
         let reads_none = match &node.op {
             Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | Part(_) => false,
             _ => node.operands.into_iter().all(&|o| state.values.holds(o)),
         };
         if reads_none {
-            let value = state.computed(cpu, id, node);
+            let value = state.computed(cpu, id, &node);
             folded[id] = value;
             state.values[id] = value;
         }
@@ -1769,10 +1790,10 @@ internal struct Run<affine G: Graph> {
 /// program's, in place, so a call copies none of them.
 internal struct Values<affine G: Graph> {
     at: List<Option<Any<G>>>,
-    recorded: &Recorded,
-    arguments: &List<Any<G>>,
-    weights: &List<Any<G>>,
-    constants: &HashMap<i32, Any<G>>,
+    recorded: Recorded,
+    arguments: List<Any<G>>,
+    weights: List<Any<G>>,
+    constants: HashMap<i32, Any<G>>,
 }
 
 impl<affine G: Graph> Values<G> {
@@ -1818,10 +1839,10 @@ impl<affine G: Graph> Run<G> {
         return Run {
             values: Values {
                 at: List::<Option<Any<G>>>::filled(recorded.nodes.len(), null),
-                recorded,
-                arguments,
-                weights,
-                constants: computed,
+                recorded: *recorded,
+                arguments: *arguments,
+                weights: *weights,
+                constants: *computed,
             },
             parts: HashMap::new(),
         };
@@ -1830,7 +1851,7 @@ impl<affine G: Graph> Run<G> {
     /// Runs `region`'s nodes, and returns what it yields.
     internal fn region(&mut self, g: &mut G, recorded: &Recorded, region: &Region) -> List<Any<G>> with _ {
         for let id of region.nodes {
-            let node = &recorded.nodes[id];
+            let node = recorded.nodes[id];
             if let Case([first, second]) = &node.op {
                 let pred = bools(&self.values[node.operands[0]]);
                 let yielded = g.conditional::<Untyped, List<Any<G>>>(
@@ -1844,7 +1865,7 @@ impl<affine G: Graph> Run<G> {
                 continue;
             }
             if let Repeat(repeat) = &node.op {
-                let initial = self.values_of(&carried_starts(node));
+                let initial = self.values_of(&carried_starts(&node));
                 let count = g.relabeled::<i64, Untyped, []>(&i64s(&self.values[node.operands[0]]));
                 let last = g.repeated(&count, &initial, &mut |step, state| {
                     self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(step));
@@ -1858,7 +1879,7 @@ impl<affine G: Graph> Run<G> {
                 }
                 continue;
             }
-            self.ran(g, id, node);
+            self.ran(g, id, &node);
         }
         return self.values_of(&region.results);
     }
@@ -2116,9 +2137,9 @@ impl<affine G: Graph> Run<G> {
             null;
         };
         return QuantizedWeight {
-            packed: &self.at(g, node, packed),
-            scales: &self.at(g, node, 2),
-            zero_points: optional(&zero_points),
+            packed: self.at(g, node, packed),
+            scales: self.at(g, node, 2),
+            zero_points,
         };
     }
 
@@ -2152,8 +2173,8 @@ impl<affine G: Graph> Run<G> {
         let rotary: Option<Rotary<G, E, Untyped, Untyped>> = if attention.rotary {
             next += 2;
             Option::Some(Rotary {
-                cos: &self.at(g, node, next - 2),
-                sin: &self.at(g, node, next - 1),
+                cos: self.at(g, node, next - 2),
+                sin: self.at(g, node, next - 1),
             });
         } else {
             null;
@@ -2171,16 +2192,16 @@ impl<affine G: Graph> Run<G> {
         };
         let [a, k, v] = g.group_query_attention::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
             &AttentionInputs {
-                q: &self.at(g, node, 0),
-                k: &self.at(g, node, 1),
-                v: &self.at(g, node, 2),
-                past_k: &self.at(g, node, 3),
-                past_v: &self.at(g, node, 4),
-                past_length: optional(&past_length),
-                reach: optional(&bound),
+                q: self.at(g, node, 0),
+                k: self.at(g, node, 1),
+                v: self.at(g, node, 2),
+                past_k: self.at(g, node, 3),
+                past_v: self.at(g, node, 4),
+                past_length,
+                reach: bound,
                 rotary,
-                bias: optional(&bias),
-                sinks: optional(&sinks),
+                bias,
+                sinks,
             },
             &attention.options,
         );
@@ -2193,24 +2214,30 @@ impl<affine G: Graph> Run<G> {
 }
 
 fn f32s<affine G: Holds>(a: &Any<G>) -> &G::Tensor<f32, Untyped> {
-    let F32(t) = a else {
-        unreachable();
-    };
-    yield t;
+    match a {
+        F32(t) => {
+            yield t;
+        },
+        _ => unreachable(),
+    }
 }
 
 fn i64s<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i64, Untyped> {
-    let I64(t) = a else {
-        unreachable();
-    };
-    yield t;
+    match a {
+        I64(t) => {
+            yield t;
+        },
+        _ => unreachable(),
+    }
 }
 
 internal fn bools<affine G: Holds>(a: &Any<G>) -> &G::Tensor<bool, Untyped> {
-    let Bool(t) = a else {
-        unreachable();
-    };
-    yield t;
+    match a {
+        Bool(t) => {
+            yield t;
+        },
+        _ => unreachable(),
+    }
 }
 
 /// A node that moves its one operand's elements, over `t`.

@@ -36,20 +36,20 @@ internal fn gru(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
         bias_apart: linear,
     })?;
     return layer.written(decomposed, body, &|step, cell, x, states| {
-        let h = &states[0];
-        let gates = step.binary(_::Add, &cell.gates(step, &x, 0, 2), &cell.recurred(step, h, 0));
+        let h = states[0];
+        let gates = step.binary(_::Add, &cell.gates(step, &x, 0, 2), &cell.recurred(step, &h, 0));
         let [update, reset] = [
             cell.activated(step, 0, &cell.gates(step, &gates, 0, 1)),
             cell.activated(step, 0, &cell.gates(step, &gates, 1, 2)),
         ];
         let kept = if linear {
-            step.binary(_::Mul, &reset, &cell.recurred(step, h, 1));
+            step.binary(_::Mul, &reset, &cell.recurred(step, &h, 1));
         } else {
-            cell.recurred(step, &step.binary(_::Mul, &reset, h), 1);
+            cell.recurred(step, &step.binary(_::Mul, &reset, &h), 1);
         };
         let hidden = cell.activated(step, 1, &step.binary(_::Add, &cell.gates(step, &x, 2, 3), &kept));
         let fresh = step.binary(_::Mul, &step.binary(_::Sub, &step.constant(1.0), &update), &hidden);
-        return [step.binary(_::Add, &fresh, &step.binary(_::Mul, &update, h))];
+        return [step.binary(_::Add, &fresh, &step.binary(_::Mul, &update, &h))];
     });
 }
 
@@ -94,20 +94,20 @@ fn lstm_reading(decomposed: &mut Decomposed, body: &mut FunctionBody, reading: R
         reading,
     })?;
     return layer.written(decomposed, body, &|step, cell, x, states| {
-        let c = &states[1];
+        let c = states[1];
         let mut sums = x;
         if let Some(a) = &cell.attention {
             sums = step.binary(_::Add, &sums, &a.input.by(step, &states[2]));
         }
         let gates = step.binary(_::Add, &sums, &cell.recurred(step, &states[0], 0));
-        let input = cell.peeped(step, &gates, 0, c);
+        let input = cell.peeped(step, &gates, 0, &c);
         let forget = if coupled {
             step.binary(_::Sub, &step.constant(1.0), &input);
         } else {
-            cell.peeped(step, &gates, 2, c);
+            cell.peeped(step, &gates, 2, &c);
         };
         let candidate = cell.activated(step, 1, &cell.gates(step, &gates, 3, 4));
-        let kept = step.binary(_::Mul, &forget, c);
+        let kept = step.binary(_::Mul, &forget, &c);
         let next = step.binary(_::Add, &kept, &step.binary(_::Mul, &input, &candidate));
         let output = cell.peeped(step, &gates, 1, &next);
         // `clip` "is applied to the input of activations", which onnxruntime takes
@@ -569,14 +569,14 @@ impl Weight {
 impl Attention {
     /// Direction `d`'s, whose state joins the gates through `input`.
     fn of(node: &Node, body: &mut FunctionBody, d: i32, input: Weight) -> Attention {
-        let memory = &node.inputs[MEMORY];
+        let memory = node.inputs[MEMORY];
         let mut within: Option<String> = null;
-        let mut values = *memory;
+        let mut values = memory;
         if node.has_operand(MEMORY_LENGTHS) {
             let lengths = body.cast_to(node.inputs[MEMORY_LENGTHS], ElementKind::I64);
-            let steps = body.positions_along(memory, 1, 3);
+            let steps = body.positions_along(&memory, 1, 3);
             let real = body.binary(_::Less, &steps, &body.binary(_::Unsqueeze, &lengths, &body.ints([1, 2])));
-            values = body.node(_::Where, [real, *memory, body.constant(0.0)], []);
+            values = body.node(_::Where, [real, memory, body.constant(0.0)], []);
             within = Option::Some(real);
         }
         return Attention {

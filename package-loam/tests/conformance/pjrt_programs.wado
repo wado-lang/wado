@@ -58,10 +58,10 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
 /// Runs every program on `device`, and passes `note` each output's name and how
 /// far it sits from `CpuBackend`'s.
 pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) with (_, PjrtHost) {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
 
     let [x, ids] = cases::mixed_inputs();
-    let want = cases::mixed(cpu, &cpu.upload(&x), &cpu.upload(&ids));
+    let want = cases::mixed(&mut cpu, &cpu.upload(&x), &cpu.upload(&ids));
     let program = cases::compiled_from(device, |r| {
         let rx = r.parameter::<f32, [cases::A, cases::B]>(x.extents);
         let rids = r.parameter::<i64, [cases::C]>(ids.extents);
@@ -94,19 +94,19 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     note("halved product", apart(device, &halved[0], &want.0));
     note("halved scattered", apart(device, &halved[1], &want.1));
 
-    let [want_halves, want_bytes] = cases::written_pools(cpu);
+    let [want_halves, want_bytes] = cases::written_pools(&mut cpu);
     let pools = cases::written_pools(device);
-    let pooled_halves = cpu.download(&typed::<CpuBackend, f16, Untyped>(cpu, &want_halves));
-    let pooled_bytes = cpu.download(&typed::<CpuBackend, u8, Untyped>(cpu, &want_bytes));
+    let pooled_halves = cpu.download(&typed::<CpuBackend, f16, Untyped>(&mut cpu, &want_halves));
+    let pooled_bytes = cpu.download(&typed::<CpuBackend, u8, Untyped>(&mut cpu, &want_bytes));
     note("pool of halves", apart(device, &pools.0, &CpuTensor::Value(pooled_halves)));
     note("pool of bytes", apart(device, &pools.1, &CpuTensor::Value(pooled_bytes)));
     for let stacking of cases::STACKINGS {
-        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, cases::STACKED_RUNS);
+        let [resident, _] = cases::stacked_runs(&mut cpu, 8, stacking, cases::STACKED_RUNS);
         let [runs, _] = cases::stacked_runs(device, 5, stacking, cases::STACKED_RUNS);
         for let [k, fetched] of runs.into_iter().enumerate() {
             note(
                 `experts fetched ${stacking}, run ${k}`,
-                apart(device, &fetched, &typed::<CpuBackend, f32, Untyped>(cpu, &resident[k])),
+                apart(device, &fetched, &typed::<CpuBackend, f32, Untyped>(&mut cpu, &resident[k])),
             );
         }
     }
@@ -120,8 +120,8 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         Any::F32(untyped(device, &device.upload(&ex))),
         Any::F32(untyped(device, &device.upload(&ey))),
     ], &[]);
-    note("elementwise", apart(device, &computed[0], &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
-    note("angles", apart(device, &computed[1], &cases::angles(cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
+    note("elementwise", apart(device, &computed[0], &cases::elementwise(&mut cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
+    note("angles", apart(device, &computed[1], &cases::angles(&mut cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
 
     let [hx, edges] = cases::halved_inputs();
     let halves = cases::compiled_from(device, |r| {
@@ -139,8 +139,8 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         cpu.upload(&hx),
         cpu.upload(&edges),
     ];
-    let want_narrow = cases::halved::<CpuBackend, f16>(cpu, &cpu_x, &cpu_edges);
-    let want_wide = cases::halved::<CpuBackend, bf16>(cpu, &cpu_x, &cpu_edges);
+    let want_narrow = cases::halved::<CpuBackend, f16>(&mut cpu, &cpu_x, &cpu_edges);
+    let want_wide = cases::halved::<CpuBackend, bf16>(&mut cpu, &cpu_x, &cpu_edges);
     note("halved f16 product", apart(device, &in_halves[0], &want_narrow.0));
     note("halved f16 summed", apart(device, &in_halves[1], &want_narrow.1));
     note("halved f16 stored", apart(device, &in_halves[2], &want_narrow.2));
@@ -154,7 +154,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         return r.finished([cases::windowed(r, &rw).id]);
     }, &[], &[]);
     let slid = device.executed(&windowed, &[Any::F32(untyped(device, &device.upload(&w)))], &[]);
-    note("windowed", apart(device, &slid[0], &cases::windowed(cpu, &cpu.upload(&w))));
+    note("windowed", apart(device, &slid[0], &cases::windowed(&mut cpu, &cpu.upload(&w))));
 
     // The packed weights a model keeps, as it keeps them.
     let q = cases::quantized_case();
@@ -165,7 +165,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         Any::I64(untyped(device, &device.upload(&q.ids))),
     ], &packed);
     let want_quantized = cases::quantizing(
-        cpu,
+        &mut cpu,
         &cpu.upload(&q.a),
         &[
             cpu.upload(&q.weight),
@@ -186,7 +186,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         let mixing = cases::compiled_from(device, |r| cases::mixing_pass(r, tokens), &[], &[]);
         let mixed = device.executed(&mixing, &cases::mixing_arguments(device, tokens), &[]);
         let want_mixed = cases::mixing(
-            cpu,
+            &mut cpu,
             &cpu.upload(&c.x),
             &cpu.upload(&c.router),
             &[
@@ -216,7 +216,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         ], &[]);
         note(
             `branching ${p}`,
-            apart(device, &branched[0], &cases::branching(cpu, &cpu.upload(&pred), &cpu.upload(&bx))),
+            apart(device, &branched[0], &cases::branching(&mut cpu, &cpu.upload(&pred), &cpu.upload(&bx))),
         );
     }
 
@@ -234,7 +234,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     // `compute` compiles one program per shape class: 5 and 6 positions share a
     // capacity, 7 takes the next.
     let mut gated_device = gated::Model::new(gated::Params::embedded(device));
-    let mut gated_cpu = gated::Model::new(gated::Params::embedded(cpu));
+    let mut gated_cpu = gated::Model::new(gated::Params::embedded(&mut cpu));
     for let [positions, compiled] of [
         [5, 1],
         [6, 1],
@@ -245,28 +245,28 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         let input = rows_of::<[gated::N, gated::S, gated::X2]>(positions);
         let on_device = gated::compute(device, &input, &mut gated_device);
         assert gated_device.programs.len() == compiled, "one program per shape class";
-        let reference = gated::compute(cpu, &input, &mut gated_cpu);
+        let reference = gated::compute(&mut cpu, &input, &mut gated_cpu);
         note(`compiled gated ${positions}`, deviation(&on_device.data, &reference.data));
     }
 
     let mut f16_device = gated_f16::Model::new(gated_f16::Params::embedded(device));
-    let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(cpu));
+    let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(&mut cpu));
     for let positions of [3, 9] as List<i32> {
         let rows = Tensor::<i64, [gated_f16::N, gated_f16::S]> {
             data: (0..<positions).into_iter().map(|i| (i * 3 % 4) as i64).collect(),
             extents: [1, positions],
         };
         let on_device = gated_f16::compute(device, &rows, &mut f16_device).converted::<f32>();
-        let reference = gated_f16::compute(cpu, &rows, &mut f16_cpu).converted::<f32>();
+        let reference = gated_f16::compute(&mut cpu, &rows, &mut f16_cpu).converted::<f32>();
         note(`compiled gated f16 ${positions}`, deviation(&on_device.data, &reference.data));
     }
 
     let mut projected_device = projected::Model::new(projected::Params::embedded(device));
-    let mut projected_cpu = projected::Model::new(projected::Params::embedded(cpu));
+    let mut projected_cpu = projected::Model::new(projected::Params::embedded(&mut cpu));
     for let positions of [1, 3, 9] as List<i32> {
         let input = rows_of::<[projected::N, projected::S, projected::X2]>(positions);
         let on_device = projected::compute(device, &input, &mut projected_device);
-        let reference = projected::compute(cpu, &input, &mut projected_cpu);
+        let reference = projected::compute(&mut cpu, &input, &mut projected_cpu);
         let worst = f32::max(
             deviation(&on_device.Y.data, &reference.Y.data),
             f32::max(deviation(&on_device.K.data, &reference.K.data), deviation(&on_device.Z.data, &reference.Z.data)),
@@ -275,9 +275,9 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     }
 
     let mut attended_device = attended::Model::new(attended::Params::embedded(device));
-    let mut attended_cpu = attended::Model::new(attended::Params::embedded(cpu));
+    let mut attended_cpu = attended::Model::new(attended::Params::embedded(&mut cpu));
     let mut cache_device = attended::Cache::empty(device);
-    let mut cache_cpu = attended::Cache::empty(cpu);
+    let mut cache_cpu = attended::Cache::empty(&mut cpu);
     let mut total = 0;
     let attended_input = |positions: i32, length: i32| {
         let mut data: List<f32> = [];
@@ -299,7 +299,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         total += positions;
         let [fresh, mask] = attended_input(positions, total);
         let stepped = attended::compute(device, &fresh, &mask, &cache_device, &mut attended_device);
-        let wanted = attended::compute(cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
+        let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
         note(`compiled attended ${total}`, deviation(&stepped.Y.data, &wanted.Y.data));
         cache_device = stepped.cache;
         cache_cpu = wanted.cache;
@@ -310,22 +310,22 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     let [last, last_mask] = attended_input(1, total + 1);
     let [other, other_mask] = attended_input(2, total + 2);
     let tip = attended::compute(device, &last, &last_mask, &cache_device, &mut attended_device);
-    let tip_cpu = attended::compute(cpu, &last, &last_mask, &cache_cpu, &mut attended_cpu);
+    let tip_cpu = attended::compute(&mut cpu, &last, &last_mask, &cache_cpu, &mut attended_cpu);
     note("branched first", deviation(&tip.Y.data, &tip_cpu.Y.data));
     let sibling = attended::compute(device, &other, &other_mask, &cache_device, &mut attended_device);
-    let sibling_cpu = attended::compute(cpu, &other, &other_mask, &cache_cpu, &mut attended_cpu);
+    let sibling_cpu = attended::compute(&mut cpu, &other, &other_mask, &cache_cpu, &mut attended_cpu);
     note("branched second", deviation(&sibling.Y.data, &sibling_cpu.Y.data));
     let [after, after_mask] = attended_input(1, total + 2);
     let resumed = attended::compute(device, &after, &after_mask, &tip.cache, &mut attended_device);
-    let resumed_cpu = attended::compute(cpu, &after, &after_mask, &tip_cpu.cache, &mut attended_cpu);
+    let resumed_cpu = attended::compute(&mut cpu, &after, &after_mask, &tip_cpu.cache, &mut attended_cpu);
     note("branched resumed", deviation(&resumed.Y.data, &resumed_cpu.Y.data));
 
     // An `If` on an input: the prompt takes the branch without a past, each
     // step after it the one with.
     let mut merged_device = merged::Model::new(merged::Params::embedded(device));
-    let mut merged_cpu = merged::Model::new(merged::Params::embedded(cpu));
+    let mut merged_cpu = merged::Model::new(merged::Params::embedded(&mut cpu));
     let mut past_device = merged::Cache::empty(device);
-    let mut past_cpu = merged::Cache::empty(cpu);
+    let mut past_cpu = merged::Cache::empty(&mut cpu);
     let mut length = 0;
     for let tokens of [
         [1, 5, 42, 7],
@@ -345,7 +345,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
             extents: [1],
         };
         let stepped = merged::compute(device, &fresh, &mask, &branch, &past_device, &mut merged_device);
-        let wanted = merged::compute(cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
+        let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
         length += tokens.len();
         note(`compiled merged ${length}`, deviation(&stepped.logits.data, &wanted.logits.data));
         past_device = stepped.cache;
@@ -366,7 +366,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
             Any::F32(untyped(device, &device.upload(&xs))),
             Any::I64(untyped(device, &device.upload(&tallies))),
         ], &[]);
-        let want_repeated = cases::repeating(cpu, &cpu.upload(&count), &cpu.upload(&xs), &cpu.upload(&tallies));
+        let want_repeated = cases::repeating(&mut cpu, &cpu.upload(&count), &cpu.upload(&xs), &cpu.upload(&tallies));
         note(`repeated ${times} carried`, apart(device, &ran[0], &want_repeated.0));
         note(`repeated ${times} tally`, apart(device, &ran[1], &want_repeated.1));
     }
@@ -379,14 +379,14 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
             Any::F32(untyped(device, &device.upload(&xs))),
             Any::I64(untyped(device, &device.upload(&ids))),
         ], &[]);
-        let want_scanned = cases::scanning(cpu, &cpu.upload(&x), &cpu.upload(&xs), &cpu.upload(&ids));
+        let want_scanned = cases::scanning(&mut cpu, &cpu.upload(&x), &cpu.upload(&xs), &cpu.upload(&ids));
         note(`scanned ${steps} state`, apart(device, &ran[0], &want_scanned.0));
         note(`scanned ${steps} sums`, apart(device, &ran[1], &want_scanned.1));
         note(`scanned ${steps} ids`, apart(device, &ran[2], &want_scanned.2));
     }
 
     for let [k, sampling] of samplers().into_iter().enumerate() {
-        let want_tokens = stepped_tokens(cpu, [2, 6, 1], 8, &sampling);
+        let want_tokens = stepped_tokens(&mut cpu, [2, 6, 1], 8, &sampling);
         let read_before = device.read_backs();
         note(`decoded ${k}`, tokens_apart(&decoded_tokens(device, [2, 6, 1], [7], &sampling), &want_tokens));
         // The prompt's logits, then every step's tokens at once.
@@ -400,10 +400,10 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
 /// each output sits from `CpuBackend`'s. Its presents update its pasts in place, so it
 /// stays out of `programs`, whose one such step a topology's analysis bounds.
 pub fn ragged_attention(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) with (_, PjrtHost) {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let rows = cases::attention_rows([1, 2]);
     let want = cases::attending(
-        cpu,
+        &mut cpu,
         &[
             cpu.upload(&rows.inputs.0),
             cpu.upload(&rows.inputs.1),

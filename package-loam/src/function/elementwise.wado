@@ -380,7 +380,7 @@ internal fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
 
 /// How many bits the integer operand 0 of a bitwise operator holds.
 fn integer_bits(decomposed: &Decomposed) -> Result<i32, String> {
-    let node = &decomposed.node;
+    let node = decomposed.node;
     let element = decomposed.element_of(0)?;
     if element.is_float() || element == ElementKind::Bool {
         return Result::Err(

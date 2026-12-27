@@ -45,16 +45,16 @@ pub fn read<S: AsStrSlice>(source: S) -> Result<Graph<Node>, ReadError> {
 fn read_model<S: AsStrSlice>(source: S) -> Result<Graph<Node>, String> {
     let result = onnx::parse(source);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         return Result::Err(`${d.line}:${d.col}: ${d.message}`);
     }
-    let s = &result.cst;
-    let toks = &result.tokens;
-    let Some(graph) = first_child_of_kind(s, 0, onnx::NodeKind::graph) else {
+    let s = result.cst;
+    let toks = result.tokens;
+    let Some(graph) = first_child_of_kind(&s, 0, onnx::NodeKind::graph) else {
         return Result::Err("a model without a graph");
     };
-    let opset = default_opset(&read_opset_imports(s, toks)?);
-    let written = read_graph(s, toks, graph)?;
+    let opset = default_opset(&read_opset_imports(&s, &toks)?);
+    let written = read_graph(&s, &toks, graph)?;
     return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, opset)?, opset });
 }
 

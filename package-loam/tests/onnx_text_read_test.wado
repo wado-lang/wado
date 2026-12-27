@@ -197,7 +197,7 @@ test "an attribute is read as the text the operator's schema types" {
             Y = com.microsoft.Snpe <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X)
         }`,
     ).unwrap();
-    let a = &g.nodes[0].attrs;
+    let a = g.nodes[0].attrs;
     assert a.len() == 3;
     assert a[0].name == "kernel_shape";
     assert a[0].values == ["3", "3"];
@@ -290,7 +290,7 @@ test "an attribute after the input list reads as the same attribute" {
             Y = Transpose(X) <perm = [1, 0]>
         }`,
     ).unwrap();
-    let a = &g.nodes[0].attrs;
+    let a = g.nodes[0].attrs;
     assert a.len() == 1;
     assert a[0].name == "perm";
     assert a[0].values == ["1", "0"];
