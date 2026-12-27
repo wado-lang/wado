@@ -590,13 +590,11 @@ fn "./serde_json_array_string.wado/$cm_export__$test_2_roundtrip_i32"() {
     let lead: i32;
     let $mv$$vr_6$1: i32;
     let de: ref "core:json//JsonDeserializer";
-    let $sroa_buf_repr_299: ref Array<u8>;
-    let $array_clone_dst_2: ref Array<u8>;
     let $mv$$vr_6$2: ref null "core:serde//DeserializeError";
-    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $sroa_buf_repr_299(builtin::array_new<u8>(128)), 0, 42_i64, 2);
-    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(2)), 0, $sroa_buf_repr_299, 0, 2);
+    let $sroa_s_repr_111: ref Array<u8>;
+    $sroa_s_repr_111 = array.new_fixed<u8>(52, 50);
     $fused_$inline_core_json_from_string_i32_core_prelude_string_wado_String__sroa_return__23: block {
-        de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $array_clone_dst_2, start: 0, end: 2 }, pos: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
+        de = struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $sroa_s_repr_111, start: 0, end: 2 }, pos: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, exp: 0_i64, has_frac_or_exp: 0, mantissa_start: 0, mantissa_end: 0 } };
         $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__36: block {
             if local.tee lead("core:json/core:json/JsonDeserializer::peek_after_whitespace"(de)) == 34 {
                 break $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__36: multivalue_bind [lead, $mv$$vr_6$1, $mv$$vr_6$2] = "core:json/core:json/JsonDeserializer::quoted_number<i32>$sroa[return]"(de);

@@ -209,8 +209,8 @@ fn "./effect_handler_expr_runs_before_installs.wado/$cm_export__$test_0"() {
     let $stored_9_53: ref "core:prelude/option.wado//Option<i32>";
     let self_14: ref "core:prelude/option.wado//Option<i32>";
     let $v_3: ref "tuple//[i32, i32]";
+    let $eq_self_Some_2_16: i32;
     let $exit_6: ref null "core:prelude/option.wado//Option<i32>";
-    let $local_4_63: i32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $functor_24: ref "./effect_handler_expr_runs_before_installs.wado//$Closure_4";
     let $sroa_$context_./effect_handler_expr_runs_before_installs.wado/Seed_75: ref null "./effect_handler_expr_runs_before_installs.wado//$Dispatch_./effect_handler_expr_runs_before_installs.wado/Seed";
@@ -237,7 +237,9 @@ fn "./effect_handler_expr_runs_before_installs.wado/$cm_export__$test_0"() {
         if self_14.discriminant == 0 {
             break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: 0;
         } else {
-            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_14).payload_0 == ref.cast "core:prelude/option.wado//Option<i32>::Some"($stored_9_53).payload_0;
+            $eq_self_Some_2_16 = ref.cast "core:prelude/option.wado//Option<i32>::Some"(self_14).payload_0;
+            drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($stored_9_53).payload_0);
+            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: $eq_self_Some_2_16 == 30;
         }
         unreachable;
     } == 0) {
@@ -255,8 +257,8 @@ Option::Some(30): "), used: 19 }), "core:rt/core:rt/inspect_slot_value<core:prel
     }
     $v_2 = (if local.tee $v_3($inline_maybe_sroa_return__dae__context__5: block -> ref "tuple//[i32, i32]" {
         struct.new "tuple//[i32, i32]" { 0: 0, 1: 0 };
-        $local_4_63 = break $inline_maybe_sroa_return__dae__context__5;
-        if ref.is_null(local.tee $exit_6(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $local_4_63 * 10 })) == 0 {
+        $eq_self_Some_2_16 = break $inline_maybe_sroa_return__dae__context__5;
+        if ref.is_null(local.tee $exit_6(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $eq_self_Some_2_16 * 10 })) == 0 {
             if local.tee $v_2(ref.as_non_null($exit_6)).discriminant == 0 -> ref "tuple//[i32, i32]" {
                 struct.new "tuple//[i32, i32]" { 0: 0, 1: 0 };
             } else {
@@ -290,9 +292,9 @@ maybe(null): "), used: 126 }, "core:rt/core:rt/inspect_slot_value<core:prelude/o
         unreachable;
     }
     drop(ref.as_non_null($sroa_$context_./effect_handler_expr_runs_before_installs.wado/Seed_75));
-    if @unlikely(local.tee $local_4_63($functor_24.$capture_0.n) != 9) {
+    if @unlikely(local.tee $eq_self_Some_2_16($functor_24.$capture_0.n) != 9) {
         cold_path;
-        "./effect_handler_expr_runs_before_installs.wado/$test_0$cold0$dae[$context]"($local_4_63);
+        "./effect_handler_expr_runs_before_installs.wado/$test_0$cold0$dae[$context]"($eq_self_Some_2_16);
         unreachable;
     }
     "wasi/task-return"(0);

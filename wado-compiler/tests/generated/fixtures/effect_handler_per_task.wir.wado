@@ -641,6 +641,7 @@ global mut global:core:prelude/async.wado::DELIVERED: ref null "core:prelude/lis
 global mut global:./effect_handler_per_task.wado::$modules_initialized: bool = 0;
 global global:./effect_handler_per_task.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
 global global:./effect_handler_per_task.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(110, 111, 98, 111, 100, 121);
+global global:./effect_handler_per_task.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(47, 97, 108, 105, 99, 101);
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$2: ref "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>" { 0 };
@@ -740,54 +741,47 @@ fn "./effect_handler_per_task.wado/$cm_task_entry__handle"(request, $context) wi
     let i_206: i32;
     let a_end_201: i32;
     let $mv$$local_3$1: "core:prelude/async.wado//enum:CallState";
-    let $licm_repr_251: ref Array<u8>;
-    let $licm_repr_252: ref Array<u8>;
     let subtask: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
-    let $eq_self_Some_2: ref "core:prelude/string.wado//String";
-    let $eq_other_Some_3: ref "core:prelude/string.wado//String";
+    let $licm_repr_251: ref Array<u8>;
     let self_259: ref null "core:prelude/async.wado//AsyncCall<()>";
+    let $eq_self_Some_2: ref "core:prelude/string.wado//String";
     let $replaced_3_284: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
     let buffer_268: ref null "core:prelude/async.wado//ResultBuffer";
-    let self_191: ref null "core:prelude/string.wado//String";
-    let other_192: ref null "core:prelude/string.wado//String";
-    let $match_scrut_8: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>";
+    let $match_scrut_7: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>";
     let $indirect_call_4: ref null "canonical//CanonicalClosure_0";
-    let $match_scrut_10: ref null "./effect_handler_per_task.wado//$Dispatch_./effect_handler_per_task.wado/User";
+    let $match_scrut_9: ref null "./effect_handler_per_task.wado//$Dispatch_./effect_handler_per_task.wado/User";
     let $indirect_call_5: ref null "canonical//CanonicalClosure_1";
+    let self_191: ref null "core:prelude/string.wado//String";
     let $sroa_$write_back_15_value_49: ref null extern;
     let $cm_pair_186: i64;
     let $local_190: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let self_281: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>";
     let self_300: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>";
-    let $match_scrut_4: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>";
+    let $match_scrut_3: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>";
     self_191 = "./effect_handler_per_task.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(request);
-    other_192 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("/alice"), used: 6 };
     if $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
         if ref.is_null(self_191) {
             break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
         } else {
-            $eq_self_Some_2 = ref.as_non_null(self_191);
-            $eq_other_Some_3 = ref.as_non_null(other_192);
-            if local.tee a_end_201($eq_self_Some_2.used) != $eq_other_Some_3.used {
+            if local.tee a_end_201(local.tee $eq_self_Some_2(ref.as_non_null(self_191)).used) != 6 {
                 break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
             }
             i_206 = 0;
             $licm_repr_251 = $eq_self_Some_2.repr;
-            $licm_repr_252 = $eq_other_Some_3.repr;
             b10: block {
                 l11: loop {
                     break_if b10 (builtin::i64_extend_i32_s(i_206) + 3_i64) >= builtin::i64_extend_i32_s(a_end_201);
-                    if builtin::array_get_value<u8>($licm_repr_251, i_206) != builtin::array_get_value<u8>($licm_repr_252, i_206) {
+                    if builtin::array_get_value<u8>($licm_repr_251, i_206) != builtin::array_get_value<u8>(global:./effect_handler_per_task.wado::$const_obj_3, i_206) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
-                    if builtin::array_get_value<u8>($licm_repr_251, local.tee i_206(i_206 + 1)) != builtin::array_get_value<u8>($licm_repr_252, i_206) {
+                    if builtin::array_get_value<u8>($licm_repr_251, local.tee i_206(i_206 + 1)) != builtin::array_get_value<u8>(global:./effect_handler_per_task.wado::$const_obj_3, i_206) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
-                    if builtin::array_get_value<u8>($licm_repr_251, local.tee i_206(i_206 + 1)) != builtin::array_get_value<u8>($licm_repr_252, i_206) {
+                    if builtin::array_get_value<u8>($licm_repr_251, local.tee i_206(i_206 + 1)) != builtin::array_get_value<u8>(global:./effect_handler_per_task.wado::$const_obj_3, i_206) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
-                    if builtin::array_get_value<u8>($licm_repr_251, local.tee i_206(i_206 + 1)) != builtin::array_get_value<u8>($licm_repr_252, i_206) {
+                    if builtin::array_get_value<u8>($licm_repr_251, local.tee i_206(i_206 + 1)) != builtin::array_get_value<u8>(global:./effect_handler_per_task.wado::$const_obj_3, i_206) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
                     i_206 = i_206 + 1;
@@ -797,7 +791,7 @@ fn "./effect_handler_per_task.wado/$cm_task_entry__handle"(request, $context) wi
             b16: block {
                 l17: loop {
                     break_if b16 i_206 >= a_end_201;
-                    if builtin::array_get_value<u8>($licm_repr_251, i_206) != builtin::array_get_value<u8>($licm_repr_252, i_206) {
+                    if builtin::array_get_value<u8>($licm_repr_251, i_206) != builtin::array_get_value<u8>(global:./effect_handler_per_task.wado::$const_obj_3, i_206) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
                     i_206 = i_206 + 1;
@@ -819,8 +813,8 @@ fn "./effect_handler_per_task.wado/$cm_task_entry__handle"(request, $context) wi
                 }
                 multivalue_bind [i_206, $mv$$local_3$1] = "core:prelude/async.wado/delivered_state$sroa[return]"(local.tee a_end_201(subtask.value));
                 break_if $inline_core_prelude_async_wado_AsyncCall______wait_0__$fused_$inline_core_prelude_async_wado_Subtask_core_prelude_async_wado_Waitable__wait_on_sroa_return__1 i_206 == 1;
-                "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[id.handle]"((if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(local.tee $match_scrut_4(self_259.set.value))) -> ref null "core:prelude//$Resource" {
-                    ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"($match_scrut_4).payload_0;
+                "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[id.handle]"((if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(local.tee $match_scrut_3(self_259.set.value))) -> ref null "core:prelude//$Resource" {
+                    ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"($match_scrut_3).payload_0;
                 } else {
                     cold_path;
                     "core:rt/unreachable"();
@@ -846,18 +840,18 @@ fn "./effect_handler_per_task.wado/$cm_task_entry__handle"(request, $context) wi
         }
         if @unlikely(ref.is_null($sroa_$write_back_15_value_49) == 0) {
             drop(ref.as_non_null($sroa_$write_back_15_value_49));
-            drop((if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"(local.tee $match_scrut_8(self_259.buffer.value)) -> i32 {
-                ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_8).payload_0.ptr;
+            drop((if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"(local.tee $match_scrut_7(self_259.buffer.value)) -> i32 {
+                ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7).payload_0.ptr;
             } else {
                 0;
             }));
             unreachable;
         } else {
         }
-        $match_scrut_8 = local.tee self_300(self_259.buffer).value;
+        $match_scrut_7 = local.tee self_300(self_259.buffer).value;
         self_300.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$2;
-        if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_8) {
-            buffer_268 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_8).payload_0;
+        if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7) {
+            buffer_268 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7).payload_0;
             call_ref "functype/$canonical_closure_fn_0"($indirect_call_4.func, local.tee $indirect_call_4(self_259.lift).env, buffer_268.ptr, struct.new "./effect_handler_per_task.wado//$Context" { ./effect_handler_per_task.wado/User: ref.null none });
             if ref.is_null(buffer_268) == 0 {
                 drop("mem/realloc"(buffer_268.ptr, buffer_268.size, buffer_268.align, 0));
@@ -869,8 +863,8 @@ fn "./effect_handler_per_task.wado/$cm_task_entry__handle"(request, $context) wi
             "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/traits.wado/Drop::drop"(self_259);
         }
         a_end_201 = local.tee $eq_self_Some_2($inline__effect_dispatch____effect_handler_per_task_wado_User__name_7: block -> ref "core:prelude/string.wado//String" {
-            if ref.is_null(local.tee $match_scrut_10($context../effect_handler_per_task.wado/User)) == 0 {
-                break $inline__effect_dispatch____effect_handler_per_task_wado_User__name_7: call_ref "functype/$canonical_closure_fn_1"($indirect_call_5.func, local.tee $indirect_call_5($match_scrut_10.op_name).env, struct.new "./effect_handler_per_task.wado//$Context" { ./effect_handler_per_task.wado/User: ref.null none });
+            if ref.is_null(local.tee $match_scrut_9($context../effect_handler_per_task.wado/User)) == 0 {
+                break $inline__effect_dispatch____effect_handler_per_task_wado_User__name_7: call_ref "functype/$canonical_closure_fn_1"($indirect_call_5.func, local.tee $indirect_call_5($match_scrut_9.op_name).env, struct.new "./effect_handler_per_task.wado//$Context" { ./effect_handler_per_task.wado/User: ref.null none });
             } else {
                 break $inline__effect_dispatch____effect_handler_per_task_wado_User__name_7: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("nobody"), used: 6 };
             }
@@ -923,8 +917,8 @@ User::name(): "), used: 114 }, "core:rt/core:rt/inspect_slot<core:prelude/string
     } else {
         a_end_201 = select u16($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_11: block -> bool {
             if local.tee a_end_201(local.tee $eq_self_Some_2($inline__effect_dispatch____effect_handler_per_task_wado_User__name_12: block -> ref "core:prelude/string.wado//String" {
-                if ref.is_null(local.tee $match_scrut_10($context../effect_handler_per_task.wado/User)) == 0 {
-                    break $inline__effect_dispatch____effect_handler_per_task_wado_User__name_12: call_ref "functype/$canonical_closure_fn_1"($indirect_call_5.func, local.tee $indirect_call_5($match_scrut_10.op_name).env, struct.new "./effect_handler_per_task.wado//$Context" { ./effect_handler_per_task.wado/User: ref.null none });
+                if ref.is_null(local.tee $match_scrut_9($context../effect_handler_per_task.wado/User)) == 0 {
+                    break $inline__effect_dispatch____effect_handler_per_task_wado_User__name_12: call_ref "functype/$canonical_closure_fn_1"($indirect_call_5.func, local.tee $indirect_call_5($match_scrut_9.op_name).env, struct.new "./effect_handler_per_task.wado//$Context" { ./effect_handler_per_task.wado/User: ref.null none });
                 } else {
                     break $inline__effect_dispatch____effect_handler_per_task_wado_User__name_12: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("nobody"), used: 6 };
                 }

@@ -183,14 +183,17 @@ fn "./assert_eval_order_operand_resolved_last.wado/$cm_binding__wasi:cli/stdout@
 fn "./assert_eval_order_operand_resolved_last.wado/$cm_export__run"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $v_0: i32;
-    let $sroa_$pattern_temp_0_1_29: i32;
-    let $v_1: ref "core:prelude/option.wado//Option<i32>";
+    let $eq_self_Some_2_12: i32;
     let $v_2: ref "core:prelude/option.wado//Option<i32>";
+    let $v_1: ref "core:prelude/option.wado//Option<i32>";
     let line_36: ref Array<u8>;
     let $cm_pair_7: i64;
     $v_1 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: local.tee $v_0("core:cli/println$specialized0"(local.tee $mv_arg_1(global:./assert_eval_order_operand_resolved_last.wado::$const_obj_1).repr, $mv_arg_1.used); 1) };
     "core:cli/println$specialized1"(local.tee $mv_arg_1(global:./assert_eval_order_operand_resolved_last.wado::$const_obj_0).repr, $mv_arg_1.used);
-    if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_1).payload_0 != ref.cast "core:prelude/option.wado//Option<i32>::Some"(local.tee $v_2(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)).payload_0) {
+    $v_2 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
+    $eq_self_Some_2_12 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_1).payload_0;
+    drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_2).payload_0);
+    if @unlikely($eq_self_Some_2_12 != 1) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./assert_eval_order_operand_resolved_last.wado:28
 condition: Some(left()) == right()
@@ -201,12 +204,12 @@ right(): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/optio
     }
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./assert_eval_order_operand_resolved_last.wado::$const_obj_1).repr, $mv_arg_1.used);
     $v_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $eq_self_Some_2_12 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $v_0 = "./assert_eval_order_operand_resolved_last.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_0);
     builtin::array_copy<u8>(local.tee line_36(builtin::array_new<u8>(7)), 0, global:./assert_eval_order_operand_resolved_last.wado::$const_obj_3, 0, 6);
     builtin::array_set<u8>(line_36, 6, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_36);
-    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($eq_self_Some_2_12, line_36);
+    "wasi/stream-drop-writable"($eq_self_Some_2_12);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($v_0);
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./assert_eval_order_operand_resolved_last.wado::$const_obj_2).repr, $mv_arg_1.used);
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./assert_eval_order_operand_resolved_last.wado::$const_obj_1).repr, $mv_arg_1.used);

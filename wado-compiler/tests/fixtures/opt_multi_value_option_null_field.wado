@@ -7,7 +7,8 @@
 // `None` (null) trapped with `wasm trap: null reference`. `split` is
 // `inline("never")` so the call survives to exercise the lifted ABI. Only the
 // result is pinned: `param_specialize` may clone `split` on the constant `tok.used`,
-// and a clone takes the whole `String` where SROA splits the original's.
+// and a clone takes the whole `String` where SROA splits the original's. The
+// inputs are hidden, or the compiler would evaluate the calls away.
 
 struct Opt {
     raw: String,
@@ -27,14 +28,14 @@ fn split(tok: &String) -> Opt {
 }
 
 export fn run() {
-    let none = "--flag";
+    let none = builtin::black_box("--flag");
     let lo = split(&none);
     assert lo.raw == "flag";
     if let Some(_) = lo.inline {
         assert false;
     }
 
-    let some = "--key=val";
+    let some = builtin::black_box("--key=val");
     let hi = split(&some);
     assert hi.raw == "key";
     assert hi.inline == Option::Some("val");

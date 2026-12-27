@@ -220,9 +220,9 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2: ref
 fn "./projection_stores_a_scalar_back.wado/$test_1_a_string__a_variant_and_an_option"() {
     let $sroa_$sroa_c_name_515_repr_538: ref Array<u8>;
     let $sroa_out_repr_543: ref Array<u8>;
+    let i: i32;
     let $v_6: ref "core:prelude/option.wado//Option<i32>";
     let $sroa_$lent_copy_1_value_206: ref "core:prelude/option.wado//Option<i32>";
-    let i: i32;
     let $sroa_write_back_542: ref "core:prelude/string.wado//String";
     if @unlikely(2 > builtin::array_len(local.tee $sroa_$sroa_c_name_515_repr_538(array.new_fixed<u8>(97)))) {
         cold_path;
@@ -267,7 +267,9 @@ c.name: "), used: 142 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/
     $sroa_$lent_copy_1_value_206 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
     $v_6 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
     if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__63: block -> bool {
-        break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__63: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_1_value_206).payload_0 == ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_6).payload_0;
+        i = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$lent_copy_1_value_206).payload_0;
+        drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_6).payload_0);
+        break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__63: i == 3;
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $sroa_write_back_542("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_string__a_variant_and_an_option at ./projection_stores_a_scalar_back.wado:75

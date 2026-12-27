@@ -200,16 +200,17 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:./spec_modules_import_rename.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(52, 50);
+
 fn "./spec_modules_import_rename.wado/$cm_export__$test_0"() {
     let pair: i32;
     let pos: i32;
     let tens: i32;
     let $sroa_buf_repr_317: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
-    let $eq_self_Ok_2: ref "core:prelude/string.wado//String";
-    let $eq_other_Ok_3: ref "core:prelude/string.wado//String";
     let t: u64;
     let q: u64;
+    let $eq_self_Ok_2: ref "core:prelude/string.wado//String";
     let $v_2: ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>";
     let $sroa_$v_1_1_69: ref null "core:prelude/string.wado//String";
     $sroa_buf_repr_317 = builtin::array_new<u8>(128);
@@ -232,28 +233,26 @@ fn "./spec_modules_import_rename.wado/$cm_export__$test_0"() {
     $sroa_$v_1_1_69 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(2)), 0, $sroa_buf_repr_317, 0, 2); $array_clone_dst_2, used: 2 };
     $v_2 = struct.new "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(52, 50), used: 2 } };
     $eq_self_Ok_2 = ref.as_non_null($sroa_$v_1_1_69);
-    $eq_other_Ok_3 = ref.cast "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok"($v_2).payload_0;
-    pos = $eq_self_Ok_2.used;
+    drop(ref.cast "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok"($v_2).payload_0);
     if @unlikely($inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: block -> bool {
-        if pos != $eq_other_Ok_3.used {
+        if local.tee pos($eq_self_Ok_2.used) != 2 {
             break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
         }
         pair = 0;
         $sroa_buf_repr_317 = $eq_self_Ok_2.repr;
-        $array_clone_dst_2 = $eq_other_Ok_3.repr;
         b5: block {
             l6: loop {
                 break_if b5 (builtin::i64_extend_i32_s(pair) + 3_i64) >= builtin::i64_extend_i32_s(pos);
-                if builtin::array_get_value<u8>($sroa_buf_repr_317, pair) != builtin::array_get_value<u8>($array_clone_dst_2, pair) {
+                if builtin::array_get_value<u8>($sroa_buf_repr_317, pair) != builtin::array_get_value<u8>(global:./spec_modules_import_rename.wado::$const_obj_0, pair) {
                     break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
                 }
-                if builtin::array_get_value<u8>($sroa_buf_repr_317, local.tee pair(pair + 1)) != builtin::array_get_value<u8>($array_clone_dst_2, pair) {
+                if builtin::array_get_value<u8>($sroa_buf_repr_317, local.tee pair(pair + 1)) != builtin::array_get_value<u8>(global:./spec_modules_import_rename.wado::$const_obj_0, pair) {
                     break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
                 }
-                if builtin::array_get_value<u8>($sroa_buf_repr_317, local.tee pair(pair + 1)) != builtin::array_get_value<u8>($array_clone_dst_2, pair) {
+                if builtin::array_get_value<u8>($sroa_buf_repr_317, local.tee pair(pair + 1)) != builtin::array_get_value<u8>(global:./spec_modules_import_rename.wado::$const_obj_0, pair) {
                     break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
                 }
-                if builtin::array_get_value<u8>($sroa_buf_repr_317, local.tee pair(pair + 1)) != builtin::array_get_value<u8>($array_clone_dst_2, pair) {
+                if builtin::array_get_value<u8>($sroa_buf_repr_317, local.tee pair(pair + 1)) != builtin::array_get_value<u8>(global:./spec_modules_import_rename.wado::$const_obj_0, pair) {
                     break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
                 }
                 pair = pair + 1;
@@ -263,7 +262,7 @@ fn "./spec_modules_import_rename.wado/$cm_export__$test_0"() {
         b11: block {
             l12: loop {
                 break_if b11 pair >= pos;
-                if builtin::array_get_value<u8>($sroa_buf_repr_317, pair) != builtin::array_get_value<u8>($array_clone_dst_2, pair) {
+                if builtin::array_get_value<u8>($sroa_buf_repr_317, pair) != builtin::array_get_value<u8>(global:./spec_modules_import_rename.wado::$const_obj_0, pair) {
                     break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
                 }
                 pair = pair + 1;

@@ -234,6 +234,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:./cm_component_import_unit_result_arms.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(110, 111, 112, 101);
 global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>::Ok$0: ref "core:prelude/option.wado//Result<u32,()>::Ok" = struct.new "core:prelude/option.wado//Result<u32,()>::Ok" { discriminant: 0, payload_0: 7 };
 global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>$1: ref "core:prelude/option.wado//Result<u32,()>" = struct.new "core:prelude/option.wado//Result<u32,()>" { 1 };
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$2: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
@@ -241,12 +242,11 @@ global global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$3: r
 
 fn "./cm_component_import_unit_result_arms.wado/$test_0_a_result_with_a_payload_less_arm_round_trips"() {
     let i_79: i32;
-    let a_end_74: i32;
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    let $eq_other_Err_5_65: ref "core:prelude/string.wado//String";
+    let $eq_self_Ok_2_26: u32;
     let $v_1: ref "core:prelude/option.wado//Result<u32,()>";
     let $v_2: ref "core:prelude/option.wado//Result<u32,()>";
     let $v_0: ref "core:prelude/option.wado//Result<u32,()>";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $v_17: ref "core:prelude/option.wado//Result<(),()>";
     let $v_16: ref "core:prelude/option.wado//Result<(),()>";
     let $v_18: ref "core:prelude/option.wado//Result<(),()>";
@@ -254,12 +254,13 @@ fn "./cm_component_import_unit_result_arms.wado/$test_0_a_result_with_a_payload_
     let $v_13: ref null "core:prelude/string.wado//String";
     let $v_14: ref null "core:prelude/string.wado//String";
     let $licm_repr_100: ref Array<u8>;
-    let $licm_repr_101: ref Array<u8>;
     $v_1 = "./cm_component_import_unit_result_arms.wado/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok"(local.tee $v_0(global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>::Ok$0));
     $v_2 = global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>::Ok$0;
     if @unlikely($inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
         if ref.test "core:prelude/option.wado//Result<u32,()>::Ok"($v_1) {
-            break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"($v_1).payload_0 == ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"($v_2).payload_0;
+            $eq_self_Ok_2_26 = ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"($v_1).payload_0;
+            drop(ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"($v_2).payload_0);
+            break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: $eq_self_Ok_2_26 == 7;
         } else {
             break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
         }
@@ -317,26 +318,25 @@ Result::Ok(()): "), used: 17 }), "core:rt/core:rt/inspect_slot_value<core:prelud
             break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
         } else {
             $mv_arg_1 = ref.as_non_null($v_13);
-            $eq_other_Err_5_65 = ref.as_non_null($v_14);
-            if local.tee a_end_74($mv_arg_1.used) != $eq_other_Err_5_65.used {
+            drop(ref.as_non_null($v_14));
+            if local.tee $eq_self_Ok_2_26($mv_arg_1.used) != 4 {
                 break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
             }
             i_79 = 0;
             $licm_repr_100 = $mv_arg_1.repr;
-            $licm_repr_101 = $eq_other_Err_5_65.repr;
             b9: block {
                 l10: loop {
-                    break_if b9 (builtin::i64_extend_i32_s(i_79) + 3_i64) >= builtin::i64_extend_i32_s(a_end_74);
-                    if builtin::array_get_value<u8>($licm_repr_100, i_79) != builtin::array_get_value<u8>($licm_repr_101, i_79) {
+                    break_if b9 (builtin::i64_extend_i32_s(i_79) + 3_i64) >= builtin::i64_extend_i32_s($eq_self_Ok_2_26);
+                    if builtin::array_get_value<u8>($licm_repr_100, i_79) != builtin::array_get_value<u8>(global:./cm_component_import_unit_result_arms.wado::$const_obj_0, i_79) {
                         break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
                     }
-                    if builtin::array_get_value<u8>($licm_repr_100, local.tee i_79(i_79 + 1)) != builtin::array_get_value<u8>($licm_repr_101, i_79) {
+                    if builtin::array_get_value<u8>($licm_repr_100, local.tee i_79(i_79 + 1)) != builtin::array_get_value<u8>(global:./cm_component_import_unit_result_arms.wado::$const_obj_0, i_79) {
                         break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
                     }
-                    if builtin::array_get_value<u8>($licm_repr_100, local.tee i_79(i_79 + 1)) != builtin::array_get_value<u8>($licm_repr_101, i_79) {
+                    if builtin::array_get_value<u8>($licm_repr_100, local.tee i_79(i_79 + 1)) != builtin::array_get_value<u8>(global:./cm_component_import_unit_result_arms.wado::$const_obj_0, i_79) {
                         break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
                     }
-                    if builtin::array_get_value<u8>($licm_repr_100, local.tee i_79(i_79 + 1)) != builtin::array_get_value<u8>($licm_repr_101, i_79) {
+                    if builtin::array_get_value<u8>($licm_repr_100, local.tee i_79(i_79 + 1)) != builtin::array_get_value<u8>(global:./cm_component_import_unit_result_arms.wado::$const_obj_0, i_79) {
                         break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
                     }
                     i_79 = i_79 + 1;
@@ -345,8 +345,8 @@ Result::Ok(()): "), used: 17 }), "core:rt/core:rt/inspect_slot_value<core:prelud
             };
             b15: block {
                 l16: loop {
-                    break_if b15 i_79 >= a_end_74;
-                    if builtin::array_get_value<u8>($licm_repr_100, i_79) != builtin::array_get_value<u8>($licm_repr_101, i_79) {
+                    break_if b15 i_79 >= $eq_self_Ok_2_26;
+                    if builtin::array_get_value<u8>($licm_repr_100, i_79) != builtin::array_get_value<u8>(global:./cm_component_import_unit_result_arms.wado::$const_obj_0, i_79) {
                         break $inline_core_prelude_option_wado_Result____core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
                     }
                     i_79 = i_79 + 1;
