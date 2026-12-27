@@ -32,6 +32,7 @@ use {
     ExpertOptions,
     GATHERED_TABLE,
     GemmOptions,
+    HostOp,
     MAX_BLOCK,
     PRODUCT_G_IDX,
     PRODUCT_WEIGHT,
@@ -208,7 +209,7 @@ internal fn decomposed(
                 step(ComputedOp::ArgSort(sorting), [part("flags")], "order"),
                 step(ComputedOp::Gather(axis), [node.inputs[0], part("order")], "sorted"),
                 step(ComputedOp::Reduce(sum), [part("flags")], "count"),
-                written(CoreOp::Kept(axis), [
+                written(CoreOp::Host(HostOp::Kept(axis)), [
                     part("sorted"),
                     part("count"),
                 ]),

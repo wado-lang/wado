@@ -1,7 +1,7 @@
 use { HashMap } from "core:collections";
 use { Model, Options, Spelling, Weights, check, generate_model } from "../src/compile.wado";
 use { InPlace, WeightRange } from "../src/graph.wado";
-use { Stage } from "../src/stages.wado";
+use { Program, Stage } from "../src/stages.wado";
 
 fn checked(graph: String, options: Options = {}) -> Result<Model, String> {
     let source = `<ir_version: 8, opset_import: ["" : 18, "com.microsoft" : 1]> ${graph}`;
@@ -22,9 +22,19 @@ fn refusal(call: String) -> String {
     return checked(`g (float[3, 4] X, bool[3] C, int32[3] N, float S) => (float[?, ?] Y) { Y = ${call} }`).unwrap_err();
 }
 
-/// What stage `stage` takes, by name.
+/// What the program of stage `stage` takes, by name.
 fn taken(stage: &Stage) -> List<String> {
-    return stage.graph.inputs.into_iter().map(|vi| vi.name).collect();
+    return program(stage).graph.inputs.into_iter().map(|vi| vi.name).collect();
+}
+
+fn program(stage: &Stage) -> Program {
+    return stage.program.unwrap();
+}
+
+/// Of each stage, how many operations the host computes and whether a program
+/// follows them.
+fn layout(stages: &List<Stage>) -> List<[i32, bool]> {
+    return stages.into_iter().map(|s| [s.host.len(), s.program matches { Some(_) }]).collect();
 }
 
 test "each count among what another left is a stage" {
@@ -37,9 +47,12 @@ test "each count among what another left is a stage" {
         Y = Compress(B, Q)
     }`);
     // Nothing is left to run once `Y` is cut.
-    assert cut.len() == 2;
-    assert cut.into_iter().map(|s| s.cuts.len()).collect() == [1, 1] as List<i32>;
-    assert taken(&cut[0]) == ["X", "W"] as List<String>;
+    assert layout(&cut) == [
+        [0, true],
+        [1, true],
+        [1, false],
+    ] as List<[i32, bool]>;
+    assert taken(&cut[0]) == ["X"] as List<String>;
     assert taken(&cut[1]) == ["A", "W"] as List<String>, `${taken(&cut[1]):?}`;
 }
 
@@ -48,8 +61,10 @@ test "counts that do not read one another share a stage" {
         Y = Compress<axis = 0>(X, C)
         Z = Compress<axis = 1>(X, D)
     }`);
-    assert cut.len() == 1;
-    assert cut[0].cuts.len() == 2;
+    assert layout(&cut) == [
+        [0, true],
+        [2, false],
+    ] as List<[i32, bool]>;
 }
 
 test "a count no output reads ends no stage" {
@@ -66,19 +81,21 @@ test "two counts that must agree are checked by the stage that reads both" {
         Y = Add(A, B)
     }`);
     assert cut.len() == 2;
-    assert cut[0].checked.owed.is_empty();
-    assert !cut[1].checked.owed.is_empty();
+    assert program(&cut[0]).checked.owed.is_empty();
+    assert !program(&cut[1]).checked.owed.is_empty();
 }
 
 test "an output declared of a length the run counts is checked where it is made" {
-    // No stage follows the cut, so the entry checks it.
+    // No program follows the cut, so the entry checks it.
     let cut = checked("g (float[4] X, bool[4] C) => (float[3] Y) { Y = Compress(X, C) }").unwrap();
     let entry = generated(&cut).unwrap();
     assert entry.contains("must be 3, as the graph declares"), entry;
-    // The stage after the cut makes `Y`, and checks it.
+    // The program after the cut makes `Y`, and checks it.
     let model = checked("g (float[2, 3] X) => (int64[2, 4] Y) { Y = NonZero(X) }").unwrap();
     assert !generated(&model).unwrap().contains("refuse(unmet(");
-    assert model.stages[1].checked.owed.into_iter().any(&|c| c.reason.contains("must be 4, as the graph declares"));
+    assert program(&model.stages[1]).checked.owed
+        .into_iter()
+        .any(&|c| c.reason.contains("must be 4, as the graph declares"));
 }
 
 test "a branch or a loop that counts is refused" {
@@ -96,7 +113,7 @@ test "an operator owes its condition whichever of its outputs is read" {
         A = Compress(X, C)
         V, I = TopK(A, K)
     }`);
-    let owed = cut[1].checked.owed.into_iter().map(|c| c.reason).collect();
+    let owed = program(&cut[1]).checked.owed.into_iter().map(|c| c.reason).collect();
     assert owed.into_iter().any(&|r| r.contains("K must be at most")), `${owed:?}`;
 }
 
@@ -117,7 +134,7 @@ test "a weight the graph returns as it is comes from the first stage" {
     let model = checked(`g (float[4] X, bool[4] C) => (float[?] Y, float[2] W) <float[2] W = {1, 2}> {
         Y = Compress(X, C)
     }`).unwrap();
-    assert model.stages[0].graph.outputs.into_iter().any(&|vi| vi.name == "W");
+    assert program(&model.stages[0]).graph.outputs.into_iter().any(&|vi| vi.name == "W");
     assert generated(&model) matches { Ok(_) };
 }
 

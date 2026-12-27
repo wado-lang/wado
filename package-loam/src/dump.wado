@@ -29,18 +29,23 @@ pub struct Report {
     /// the rows run along, or why they share them. `None` where no input pads
     /// a length behind its first axis.
     pub rows: Option<String> = null,
-    /// The stages of a pass the run counts a length of, each with a padding and
-    /// rows of its own. Empty where the pass is one program.
+    /// The stages of a pass the host computes a part of. Empty where the pass is
+    /// one program.
     pub stages: List<StageReport> = [],
 }
 
 impl Serialize for Report;
 
-/// One stage of a pass: what it returns, and what the host cuts once it has
-/// run.
+/// One stage of a pass: what the host computes first, and then the program it
+/// runs, if any.
 pub struct StageReport {
+    pub host: List<String>,
+    pub program: Option<ProgramReport>,
+}
+
+/// The program of a stage: what it returns, and a padding and rows of its own.
+pub struct ProgramReport {
     pub makes: List<String>,
-    pub cuts: List<String>,
     pub padding: List<Judged>,
     pub rows: Option<String>,
 }
@@ -114,10 +119,12 @@ pub fn report(model: &Model) -> Report {
     }
     for let stage of stages {
         r.stages.push(StageReport {
-            padding: padding(&stage.graph, &stage.checked),
-            rows: rows_text(&stage.graph, &stage.checked, Option::Some({} as HashMap<String, String>)),
-            makes: stage.graph.outputs.into_iter().map(|vi| vi.name).collect(),
-            cuts: stage.cuts.into_iter().map(|c| c.kept).collect(),
+            host: stage.host.into_iter().map(|o| `${o.results[0]} = ${o.op}`).collect(),
+            program: stage.program.map(&|p| ProgramReport {
+                makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
+                padding: padding(&p.graph, &p.checked),
+                rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
+            }),
         });
     }
     return r;
@@ -147,12 +154,15 @@ pub fn render_dump(model: &Model) -> String {
     write_scope(&mut w, &r.scope, &mut tally);
     write_lengths(&mut w, &r.padding, &r.rows);
     for let [at, stage] of r.stages.into_iter().enumerate() {
-        w.line(`stage ${at}: makes ${stage.makes.join(", ")}`);
+        w.line(`stage ${at}`);
         w.indent();
-        if !stage.cuts.is_empty() {
-            w.line(`cut to the length it counts: ${stage.cuts.join(", ")}`);
+        for let computed of stage.host {
+            w.line(`on the host: ${computed}`);
         }
-        write_lengths(&mut w, &stage.padding, &stage.rows);
+        if let Some(program) = &stage.program {
+            w.line(`makes ${program.makes.join(", ")}`);
+            write_lengths(&mut w, &program.padding, &program.rows);
+        }
         w.dedent();
     }
     w.blank();

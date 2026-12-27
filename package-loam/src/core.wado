@@ -36,16 +36,30 @@ pub variant CoreOp {
     /// slice of each output, which the results stack along a new first axis
     /// after the last states.
     Scan(i32),
+    /// An operation the host computes, of one result.
+    Host(HostOp),
+}
+
+/// An operation no device computes. `stages` ends a program at each, and the
+/// host computes it before the next.
+pub variant HostOp {
     /// The first elements of the first operand along the axis, as many as the
-    /// second, an i64 scalar, counts: a length only the run knows, which is a
-    /// symbol of its own.
+    /// second, an i64 scalar, counts.
     Kept(i32),
 }
 
-/// The symbol of how many elements a `Kept` keeps, whose result is `tensor`. No
-/// two tensors share a name, so no two of these lengths do.
-pub fn kept_length(tensor: &String) -> String {
-    return `kept(${*tensor})`;
+impl HostOp {
+    /// The axis of the result that is as long as the operation counts, a length
+    /// only the run knows.
+    pub fn counted_axis(&self) -> Option<i32> {
+        return match self { Kept(axis) => Option::Some(*axis) };
+    }
+}
+
+/// The symbol of the length a host operation counts, whose result is `tensor`.
+/// No two tensors share a name, so no two of these lengths do.
+pub fn counted_length(tensor: &String) -> String {
+    return `counted(${*tensor})`;
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -55,8 +69,7 @@ pub variant RunOp {
     Attention(AttentionOptions),
     If,
     Scan(i32),
-    /// `stages` cuts the graph at each, so no pass runs one.
-    Kept(i32),
+    Host(HostOp),
 }
 
 /// A core operation the build computes as one call, each carrying its
@@ -495,7 +508,7 @@ impl Display for CoreOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
-            Kept(_) => f.write_str("Kept"),
+            Host(h) => h.fmt(f),
         }
     }
 }
@@ -507,8 +520,14 @@ impl Display for RunOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
-            Kept(_) => f.write_str("Kept"),
+            Host(h) => h.fmt(f),
         }
+    }
+}
+
+impl Display for HostOp {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self { Kept(_) => "Kept" });
     }
 }
 
@@ -635,7 +654,7 @@ impl RunOp {
         return match self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            _::If | Scan(_) | Kept(_) => OpFacts {},
+            _::If | Scan(_) | Host(_) => OpFacts {},
         };
     }
 
@@ -644,7 +663,7 @@ impl RunOp {
         return match self {
             _::If => ["then_branch", "else_branch"],
             Scan(_) => ["body"],
-            Computed(_) | Attention(_) | Kept(_) => [],
+            Computed(_) | Attention(_) | Host(_) => [],
         };
     }
 }

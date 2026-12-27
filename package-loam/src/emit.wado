@@ -1254,11 +1254,11 @@ fn prepared_entry(
     let mut nonnegative = HashSet::<String>::new();
     for let { grown: g, .. } of *grown {
         let past = symbols.spell(&Poly::symbol(&g.symbol))?;
-        let held_extent = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
+        let positions = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
         if nonnegative.insert(g.symbol) {
             lines.push(wado`refuse(unmet(${past}, "${g.symbol} must not be negative"));`);
         }
-        lines.push(wado`refuse(unmet(${held_extent} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
+        lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
     let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, lengths)?;
     // The cache was computed before the pass this call begins.
@@ -1347,7 +1347,7 @@ fn prepared_entry(
 /// is there.
 fn entry_lines(context: &EntryContext, symbols: &Symbols, lines: &List<String>) -> List<String> {
     let Prepared { names, crossing, .. } = context.prepared;
-    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached).host;
+    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached, held_extent).host;
     all.extend(&symbols.bindings());
     all.extend(lines);
     return all;
@@ -2496,7 +2496,7 @@ fn emit_entry(
     }
     let passed_type = if several { `${PASSED}<${BACKEND_PARAM}>` } else { prepared_type(checked, &returned[0]) };
     entry.add_param({ name: "weights", type: `&${PARAMS_TYPE}` }).set_return_type(passed_type).add_effect("_");
-    let checks = input_checks(graph, shapes, names, &crossing.cached);
+    let checks = input_checks(graph, shapes, names, &crossing.cached, held_extent);
     let mut owed: List<String> = [];
     // A tensor each row's lengths computed holds as many rows as each length.
     if symbols.uses(&SLOTS) {
@@ -2507,12 +2507,7 @@ fn emit_entry(
             );
         }
     }
-    for let spelled of checks.spelled {
-        let SpelledAxis { tensor, axis, extent, length } = spelled;
-        owed.push(
-            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?}));`,
-        );
-    }
+    owed.extend(&checks.spelled_checks(&mut symbols)?);
     owed.extend(&owed_checks(checked, &mut symbols)?);
     entry.emit(
         w,
@@ -2521,10 +2516,7 @@ fn emit_entry(
                 let ident = names.get(&past);
                 w.line(`let ${ident} = &cache.${ident};`);
             }
-            for let line of checks.held {
-                w.line(&line);
-            }
-            for let lines of [symbols.bindings(), owed, body] as List<List<String>> {
+            for let lines of [checks.held, checks.agreements, symbols.bindings(), owed, body] as List<List<String>> {
                 for let line of lines {
                     w.line(&line);
                 }
@@ -3366,38 +3358,61 @@ fn host_literal(checked: &Checked, tensor: &String, data: String, extents: Strin
 }
 
 /// An input axis whose length the graph spells as arithmetic over symbols,
-/// which `build` checks once it has bound them.
+/// which a run checks once it has bound them.
 struct SpelledAxis {
     tensor: String,
     axis: String,
-    /// The axis's extent as `build` reads it off the input.
+    /// The axis's extent as the run reads it off the input.
     extent: String,
     length: Poly,
 }
 
 /// The checks that stop a pass naming the axis an input disagrees on, before
 /// any operation reads the input.
-struct InputChecks {
+internal struct InputChecks {
     /// What `build` checks of the inputs the backend holds: their extents.
     held: List<String>,
     /// What `compute` checks of the inputs on the host before it uploads them:
     /// their extents, and that the data fills them. A past the cache holds is
     /// on the backend already, so only `build` checks it.
-    host: List<String>,
-    /// The axes whose length is arithmetic over symbols, for `build` to check
-    /// once it has bound them.
+    internal host: List<String>,
+    /// That the axes of one symbol are of one length.
+    internal agreements: List<String>,
+    /// The axes whose length is arithmetic over symbols, for `spelled_checks`.
     spelled: List<SpelledAxis>,
 }
 
-fn input_checks(
+impl InputChecks {
+    /// The checks of the axes whose length is arithmetic, which read what
+    /// `symbols` binds.
+    internal fn spelled_checks(&self, symbols: &mut Symbols) -> Result<List<String>, EmitError> {
+        let mut lines: List<String> = [];
+        for let spelled of self.spelled {
+            let SpelledAxis { tensor, axis, extent, length } = spelled;
+            lines.push(
+                wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?}));`,
+            );
+        }
+        return Result::Ok(lines);
+    }
+}
+
+/// The extent of axis `axis` of `input`, which the backend holds.
+fn held_extent(input: &String, axis: i32) -> String {
+    return `backend.extents_of(${*input})[${axis}]`;
+}
+
+/// The checks of `graph`'s inputs, given how a run reads the extent of an
+/// input's axis off the input's identifier.
+internal fn input_checks(
     graph: &Graph<CoreNode>,
     shapes: &HashMap<String, Shape>,
     names: &Names,
     cached: &HashSet<String>,
+    extent_of: fn(&String, i32) -> String,
 ) -> InputChecks {
-    let mut checks = InputChecks { held: [], host: [], spelled: [] };
+    let mut checks = InputChecks { held: [], host: [], agreements: [], spelled: [] };
     let mut first_seen = HashMap::<String, String>::new();
-    let mut agreements: List<String> = [];
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
         let shape = shapes.get(vi.name).unwrap();
@@ -3405,7 +3420,7 @@ fn input_checks(
         let mut stated: List<i32> = [];
         for let [i, axis] of shape.axes.into_iter().enumerate() {
             axes.push(wado`"${axis.name}"`);
-            let extent = `backend.extents_of(${ident})[${i}]`;
+            let extent = extent_of(&ident, i);
             let Symbolic(length) = axis.extent else {
                 stated.push(axis.static_extent());
                 continue;
@@ -3416,7 +3431,7 @@ fn input_checks(
                 continue;
             };
             if let Some(first) = first_seen.get(symbol) {
-                agreements.push(
+                checks.agreements.push(
                     wado`refuse(axis_mismatch("${symbol}", "${vi.name}", "${axis.name}", ${extent}, ${first}));`,
                 );
             } else {
@@ -3429,7 +3444,6 @@ fn input_checks(
             checks.host.push(`refuse(input_mismatch(${ident}, ${described}));`);
         }
     }
-    checks.held.extend(&agreements);
     return checks;
 }
 

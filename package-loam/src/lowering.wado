@@ -24,7 +24,7 @@ pub variant Lowering {
     Computed(ComputedOp),
     /// The operations of `Graph` that compute an attention's outputs.
     Attention(AttentionOptions),
-    /// Nothing: the host cuts its output between two stages of the pass, so no
+    /// Nothing: the host computes it between two programs of the pass, so no
     /// graph `build` lowers holds one.
     Cut,
 }
@@ -496,7 +496,7 @@ pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
             Lowering::Branch([within[0], within[1]]);
         },
         Scan(states) => Lowering::Loop([*states, regions(operation, checked)[0]]),
-        Kept(_) => Lowering::Cut,
+        Host(_) => Lowering::Cut,
     };
 }
 
