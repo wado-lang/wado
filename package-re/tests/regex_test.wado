@@ -1,5 +1,5 @@
 use { println } from "core:cli";
-use { Regex, Split } from "../src/lib.wado";
+use { Captures, Regex, Split } from "../src/lib.wado";
 
 fn re(pattern: String) -> Regex {
     return Regex::new(pattern).unwrap();
@@ -94,11 +94,130 @@ test "named groups" {
     assert caps["d"] matches { null };
 }
 
-test "find_at keeps the text before start as context" {
+test "find_from keeps the text before start as context" {
     let r = re(#"\bb"#);
-    assert r.find_at("ab b", 1).unwrap().start() == 3;
+    assert r.find_from("ab b", 1).unwrap().start() == 3;
+    assert re(#"^a"#).find_from("aa", 1) matches { null };
+    assert re(#"a"#).find_from("aa", 1).unwrap().start() == 1;
+}
+
+test "find_at matches at start or not at all" {
+    let r = re(#"\d+"#);
+    assert r.find_at("ab12", 1) matches { null };
+    let m = r.find_at("ab12", 2).unwrap();
+    assert m.start() == 2 && m.end() == 4;
+    assert re(#"a|ab"#).find_at("xab", 1).unwrap().as_str() == "a";
+    assert re(#"a*"#).find_at("b", 1).unwrap().as_str() == "";
+    assert re(#"a*"#).find_at("", 0).unwrap().as_str() == "";
+}
+
+test "find_at keeps the text before start as context" {
     assert re(#"^a"#).find_at("aa", 1) matches { null };
-    assert re(#"a"#).find_at("aa", 1).unwrap().start() == 1;
+    assert re(#"\bb"#).find_at("ab", 1) matches { null };
+    assert re(#"(?<=a)b"#).find_at("ab", 1).unwrap().start() == 1;
+    assert re(#"(?<!a)b"#).find_at("ab", 1) matches { null };
+}
+
+test "captures_at reads the groups of the match at start" {
+    let r = re(#"(?<k>\w)=(\d)?"#);
+    assert r.captures_at("a=1 b=", 1) matches { null };
+    let caps = r.captures_at("a=1 b=", 4).unwrap();
+    assert caps["k"].unwrap().as_str() == "b" && caps[2] matches { null };
+}
+
+/// `find_at` and `captures_at` answer what the leftmost match at or after
+/// each position is, where that one starts there.
+test "a match at a position is the leftmost from there, if it starts there" {
+    let texts: List<String> = ["", "abcab", "aab bab", "x1 22é a\nb", "ααβ a", "foo,bar;", "aaab"];
+    for let pattern of [
+        #"a|ab"#, #"(a+)(b)?"#, #"a*?b"#, #""#, #"a*"#, #"^a"#, #"(?m:^)\w"#, #"b$"#, #"\b\w+"#, #"[^a]+"#,
+        #"(?:a|b|ab)*?c?"#, #"(?=(a+))a"#, #"(?<!a)b"#, #"(?<=(a))b(?!$)"#, #"α+|\s"#, #".*b"#, #"a{2}b"#,
+        #"(?:(a)|b)+"#, #"(?<=a)(?=b)(?!c)(?<!d)|x"#, #"[]"#,
+    ] as List<String> {
+        let r = re(pattern);
+        for let text of &texts {
+            for let start of 0..=text.len() {
+                if !text.is_char_boundary(start) {
+                    continue;
+                }
+                let mut expected = "none";
+                if let Some(caps) = r.captures_from(text, start) && caps[0].unwrap().start() == start {
+                    expected = bounds_of(&caps);
+                }
+                let at = match r.captures_at(text, start) {
+                    Some(caps) => bounds_of(&caps),
+                    null => "none",
+                };
+                assert at == expected, `${pattern} at ${start} of ${text:?}`;
+                let bounds = match r.find_at(text, start) {
+                    Some(m) => `${m.start()}..${m.end()}`,
+                    null => "none",
+                };
+                assert expected.starts_with(&bounds), `${pattern} at ${start} of ${text:?}`;
+            }
+        }
+    }
+}
+
+/// The bounds of every group, `-` for one that did not take part.
+fn bounds_of(caps: &Captures) -> String {
+    let mut parts: List<String> = [];
+    for let i of 0..<caps.len() {
+        parts.push(match caps.get(i) {
+            Some(m) => `${m.start()}..${m.end()}`,
+            null => "-",
+        });
+    }
+    return parts.join(",");
+}
+
+fn scanned(pattern: String, text: String) -> String {
+    let r = re(pattern);
+    let mut tokens = r.scan(text);
+    let mut parts: List<String> = [];
+    for let caps of tokens {
+        parts.push(`<${caps[0].unwrap().as_str()}>`);
+    }
+    return `${parts.join("")} ${tokens.pos()}:${tokens.rest()}`;
+}
+
+test "scan finds each match where the last ended, and stops at the first gap" {
+    assert scanned(#"\d+|[a-z]+|\s"#, "ab 12") == "<ab>< ><12> 5:";
+    assert scanned(#"\d+|[a-z]+"#, "ab12!cd") == "<ab><12> 4:!cd";
+    assert scanned(#"b"#, "ab") == " 0:ab";
+    assert scanned(#"b"#, "") == " 0:";
+    assert scanned(#"[α-ω]"#, "αβx") == "<α><β> 4:x";
+    assert scanned(#"(?<!a)b|a"#, "bab") == "<b><a> 2:b";
+}
+
+test "a match at a position reads no further than its threads live" {
+    let text = "a".repeat(100_000);
+    let dfa = re(#"b"#);
+    let pike = re(#"\bb"#);
+    for let i of 0..<text.len() {
+        assert dfa.find_at(&text, i) matches { null };
+        assert pike.find_at(&text, i) matches { null };
+    }
+}
+
+test "a scan reads its lookarounds once" {
+    let text = "ab".repeat(20_000);
+    assert re(#"a(?=b)|(?<=a)b"#).scan(&text).count() == 40_000;
+}
+
+test "scan stops at an empty match" {
+    assert scanned(#"a*"#, "aab") == "<aa> 2:b";
+    assert scanned(#"a*"#, "aa") == "<aa> 2:";
+}
+
+test "a scan goes on from where a loop left it" {
+    let r = re(#"\w"#);
+    let mut tokens = r.scan("abc");
+    for let _caps of tokens {
+        break;
+    }
+    assert tokens.pos() == 1 && tokens.rest() == "bc";
+    assert tokens.next().unwrap()[0].unwrap().as_str() == "b";
 }
 
 test "an iterator steps past an empty match by one character" {
@@ -280,8 +399,8 @@ test "a lookaround holds only on a character boundary" {
 }
 
 test "a lookaround reads the text around the search's start" {
-    assert re(#"(?<=a)b"#).find_at("ab", 1).unwrap().start() == 1;
-    assert re(#"(?<!a)b"#).find_at("ab", 1) matches { null };
+    assert re(#"(?<=a)b"#).find_from("ab", 1).unwrap().start() == 1;
+    assert re(#"(?<!a)b"#).find_from("ab", 1) matches { null };
 }
 
 test "a lookaround takes the modifiers around it, and nests" {

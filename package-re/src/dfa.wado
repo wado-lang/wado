@@ -60,6 +60,9 @@ internal enum Scan {
     /// Where the leftmost-first match ends: a thread starts at every position
     /// until a match is found, and the threads keep the Pike VM's order.
     End,
+    /// `End` of the match that starts where the scan does: no thread starts
+    /// further on.
+    EndHere,
     /// Where a match that ends where the scan starts may start. It asks only
     /// what matches, not which match is preferred, so a thread is its
     /// instruction alone and every `Progress` passes: an empty iteration adds
@@ -68,6 +71,14 @@ internal enum Scan {
     /// Every position a match ends at, read the way the program reads: a
     /// thread starts at every position. It asks what `Start` asks.
     Every,
+}
+
+impl Scan {
+    /// Whether it asks which match is preferred, so that a state keeps the
+    /// Pike VM's order.
+    fn prefers(&self) -> bool {
+        return *self matches { _::End | _::EndHere };
+    }
 }
 
 internal struct Dfa {
@@ -174,7 +185,7 @@ impl Dfa {
     fn restarts(&self, found: bool) -> bool {
         return match self.scan {
             _::End => !found,
-            _::Start => false,
+            _::EndHere | _::Start => false,
             _::Every => true,
         };
     }
@@ -183,7 +194,7 @@ impl Dfa {
     /// VM's `add` does, appending the threads it reaches to `out`. `bits` says
     /// which lookarounds' bodies match here.
     fn close(&mut self, from: i32, bits: i32, at_start: bool, at_end: bool, out: &mut List<i32>) {
-        let forward = self.scan == Scan::End;
+        let forward = self.scan.prefers();
         let start_look = self.start_look();
         let mut stack: List<i32> = [from, 0];
         while let Some(came_entered) = stack.pop() {
@@ -258,7 +269,7 @@ impl Dfa {
     fn intern(&mut self, found: bool, threads: List<i32>) -> i32 {
         let mut key: List<i32> = [found as i32];
         let mut accept = false;
-        if self.scan == Scan::End {
+        if self.scan.prefers() {
             for let i of 0..<threads.len() / 2 {
                 key.push(threads[2 * i]);
                 key.push(threads[2 * i + 1]);
@@ -435,10 +446,10 @@ impl Dfa {
         return self.accepts_at_end[slot] == 1;
     }
 
-    /// Where the leftmost-first match at or after `start` ends, or, under
-    /// `earliest`, where any match does. `text` is not empty, `oracle` is its
-    /// own where the program reads a lookaround, and the answer means nothing
-    /// once the DFA gave up.
+    /// Where the leftmost-first match at or after `start` ends, or the one at
+    /// `start` under `Scan::EndHere`; or, under `earliest`, where any match
+    /// does. `text` is not empty, `oracle` is its own where the program reads a
+    /// lookaround, and the answer means nothing once the DFA gave up.
     internal fn scan_forward(&mut self, text: StrSlice, oracle: &Oracle, start: i32, earliest: bool) -> Option<i32>
         contract !text.is_empty()
     {

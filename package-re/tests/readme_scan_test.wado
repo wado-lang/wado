@@ -1,0 +1,27 @@
+use { rex, Regex } from "wado-lang:re";
+
+global TOKEN: Regex = rex#`
+    (?<num>\d+) | (?<ident>[a-z]\w*) | (?<op>[-+*/()]) | \s+
+`#;
+
+/// The names and numbers of `source`, or the offset where no token starts.
+fn words(source: String) -> Result<List<String>, i32> {
+    let mut found: List<String> = [];
+    let mut tokens = TOKEN.scan(source);
+    for let caps of tokens {
+        if let Some(m) = caps["num"] {
+            found.push(`number ${m.as_str()}`);
+        } else if let Some(m) = caps["ident"] {
+            found.push(`name ${m.as_str()}`);
+        }
+    }
+    if !tokens.rest().is_empty() {
+        return Err(tokens.pos());
+    }
+    return Ok(found);
+}
+
+test {
+    assert words("x1 + 42").unwrap() == ["name x1", "number 42"];
+    assert words("x ? 1").unwrap_err() == 2;
+}

@@ -28,7 +28,8 @@ is a gap.
 - **A lookaround reads the whole text first.** A search for a pattern with one
   answers only after that, even where a lookbehind is the only one and the match
   lies near the start. Only an iterator keeps what it read, so a caller's own
-  loop over `find_at` or `captures_at` reads the text once for each call.
+  loop over `find_from` or `find_at`, or their `captures_` forms, reads the text
+  once for each call.
 - **Some patterns are matched by the Pike VM alone**: one with `\b` or `\B`, one
   with `^` or `$` under `m`, and one of more than three lookarounds. A
   lookaround whose body holds such an assertion is marked by a scan as slow as
@@ -40,8 +41,6 @@ is a gap.
 
 - **A malformed literal pattern panics when the program runs**, not when it
   compiles.
-- **No match anchored at a given offset**, as ECMA-262's `y` flag gives:
-  `find_at` finds the leftmost match at or after `start`.
 - **Only UTF-8 text is searched**, not a `ByteList` that may hold other bytes.
 - **A `contract` clause cannot search with a `Regex` it is handed.** A search
   writes to the DFAs the `Regex` holds, so the compiler rejects a clause that

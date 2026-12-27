@@ -92,7 +92,9 @@ Three engines run a program:
   Pike VM's ordered thread lists, so it prefers what the Pike VM prefers. One
   DFA over the program finds where the match ends. One over the reversed program
   scans back from there for the start, and is skipped where every match spans as
-  many bytes.
+  many bytes. A match that must start at a given offset has a DFA of its own,
+  which starts no thread further on, so a search that fails stops at once
+  instead of reading to the next match.
 - The backtracker reads the groups of a short span the DFAs found. It marks each
   state at each position so that none runs twice, which keeps it linear, and it
   needs one set of slots where the Pike VM copies one for each thread.
@@ -180,6 +182,19 @@ inherited:
   breaks that rule, and mixes captured groups in among the pieces.
 - `splitn` keeps the rest of the text in its last piece, where the `limit` of
   `String.prototype.split` drops it.
+
+### Where a Search Starts
+
+A method's suffix says where a match may start: `_from` at or after an offset,
+`_at` at that offset only. `_at` is what ECMA-262's `y` flag asks. It is a
+method, not a flag, since it is a property of the search and not of the pattern.
+
+`scan` repeats `captures_at` from where each match ended. It yields `Captures`
+only, since a lexer asks which alternative matched. It ends at an empty match,
+which could not advance it; stepping past one, as `find_iter` does, would skip
+text. So the matches and `rest()`, in turn, always spell the text. It is an
+iterator rather than a loop over `captures_at` so that the text's lookarounds
+are read once.
 
 ### A Replacement Is a Function
 
