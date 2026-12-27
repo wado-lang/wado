@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798350899503,
+  "lastUpdate": 1798352017229,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102753,6 +102753,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c3ad84b606d3bd85c9168498d58b53ea93d2a845"
         },
         "date": 1798350898641,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "abb9f74cbcbe5e55cb8542d9283d09db74ea7d8e",
+          "message": "Merge pull request #3304 from wado-lang/gfx/loam-f16-pjrt-tolerance\n\nfix(loam): stop CI failing on runners with AVX-512",
+          "timestamp": "2026-12-27T14:39:52+09:00",
+          "tree_id": "7123154b9517c1be921e2549f9ca28e2714d91fd",
+          "url": "https://github.com/wado-lang/wado/commit/abb9f74cbcbe5e55cb8542d9283d09db74ea7d8e"
+        },
+        "date": 1798352016523,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
