@@ -159,7 +159,9 @@ not follow `RegExp` or `String.prototype`, so that a design mistake there is not
 inherited:
 
 - Offsets count bytes, as every offset in a Wado string does, not UTF-16 code
-  units.
+  units. A host that counts those, such as the DOM or an LSP client, needs any
+  offset into a string converted, not only a match's. So the conversion belongs
+  to the string, and Re offers none.
 - An iterator skips an empty match where the previous match ended. So `a*` finds
   `""`, `"aaa"` and `""` in `"baaac"`, and `replace_all` with `-` gives `-b-c-`.
   `matchAll` reports a second `""` before the `c`, and `replace` there gives
