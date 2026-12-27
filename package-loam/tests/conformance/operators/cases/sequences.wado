@@ -483,6 +483,39 @@ impl OperatorCase for SequenceLengthCase {
     }
 }
 
+use IdentitySequenceGraph from "../IdentitySequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IdentitySequenceCase {
+}
+
+impl OperatorCase for IdentitySequenceCase {
+    fn oracle() -> String {
+        return #include_str("../IdentitySequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IdentitySequenceGraph::Model::new(IdentitySequenceGraph::Params::embedded(backend));
+        return Computed::floats(IdentitySequenceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return IdentitySequenceCase::computed(cpu, inputs);
+    }
+}
+
 use SequenceInsertGraph from "../SequenceInsert.onnx"
     with {
         type: "onnx",
@@ -790,39 +823,6 @@ impl OperatorCase for SequenceEmptyLengthCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         return SequenceEmptyLengthCase::computed(cpu, inputs);
-    }
-}
-
-use IdentitySequenceGraph from "../IdentitySequence.onnx"
-    with {
-        type: "onnx",
-        generator: { module: "wado-lang:loam" },
-    };
-
-pub struct IdentitySequenceCase {
-}
-
-impl OperatorCase for IdentitySequenceCase {
-    fn oracle() -> String {
-        return #include_str("../IdentitySequence.txt");
-    }
-
-    fn exact() -> bool {
-        return false;
-    }
-
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = IdentitySequenceGraph::Model::new(IdentitySequenceGraph::Params::embedded(backend));
-        return Computed::floats(IdentitySequenceGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
-    }
-
-    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return IdentitySequenceCase::computed(cpu, inputs);
     }
 }
 

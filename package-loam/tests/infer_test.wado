@@ -3958,8 +3958,8 @@ fn holder_refusal(body: String) -> String {
 }
 
 test "an operator on tensors refuses a sequence, and one on sequences a tensor" {
-    let read = holder_refusal("Y = Relu(S)");
-    assert read == "Y = Relu: S is seq(float), and the operator reads a tensor", read;
+    let relu = holder_refusal("Y = Relu(S)");
+    assert relu == "Y = Relu: S is seq(float), and the operator reads a tensor", relu;
     let split = holder_refusal("T = SplitToSequence(S) Y = SequenceAt(T, P)");
     assert split.contains("S is seq(float), and the operator reads a tensor"), split;
     let at = holder_refusal("Y = SequenceAt(A, P)");
@@ -4002,6 +4002,16 @@ test "a sequence of an element type no tensor is held in is refused" {
     let input = y_axes(`<ir_version: 8, opset_import: ["" : 18]>
         g (seq(double[2]) S) => (int64 Y) { Y = SequenceLength(S) }`).unwrap_err();
     assert input.contains("S holds tensors of double, an element type that is not supported"), input;
+}
+
+test "an output is declared of the form it is computed in" {
+    let of = |declared: String, node: String| y_axes(
+        `<ir_version: 8, opset_import: ["" : 18]> g (float[2] X, seq(float[2]) S) => (${declared} Y) { Y = ${node} }`,
+    ).unwrap_err();
+    let tensor = of("seq(float[2])", "Relu(X)");
+    assert tensor == "Y: declared seq(float) and computed in float", tensor;
+    let sequence = of("float[2]", "Identity(S)");
+    assert sequence == "Y: declared float and computed in seq(float)", sequence;
 }
 
 test "an Optional is given a value or the type of one" {

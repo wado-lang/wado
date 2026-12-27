@@ -278,6 +278,15 @@ test "a cut along the axis a reduction folds stays at the output" {
     assert cut_along_embed.contains("P=Slice(P/whole)");
 }
 
+test "an output is cut along an axis the run counts" {
+    let graph = read(
+        `<ir_version: 8, opset_import: ["" : 20]>
+        g (float[N, 4] X, bool[N] C) => (float[?, 4] Y) { Y = Compress <axis = 0> (X, C) }`,
+    ).unwrap();
+    let nodes = cut(graph, { Y: 0 }).unwrap();
+    assert nodes.contains("Y=Slice(Y/whole)"), nodes;
+}
+
 test "an output the cut cannot take stops the build" {
     assert `${cut(head(), { Z: 1 }).unwrap_err()}` == "last: the graph declares no output Z";
     assert `${cut(head(), { Y: 3 }).unwrap_err()}` == "last: Y has 3 axes, and no axis 3";

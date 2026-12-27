@@ -113,6 +113,9 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
         } else if kind == onnx::NodeKind::initializers {
             for let vi of children_of_kind(s, c, onnx::NodeKind::valueInfo) {
                 let info = read_value_info(s, toks, vi)?;
+                if !info.form matches { _::Tensor } {
+                    return Result::Err(`${info.name}: an initializer is a tensor`);
+                }
                 if static_extents(&info.rank) matches { null } {
                     return Result::Err(`${info.name}: an initializer's extents are integers`);
                 }

@@ -744,11 +744,12 @@ test "a type that is no tensor, sequence or optional names itself" {
     assert nested == "X: seq of seq(tensor) is not read, only of a tensor or a sequence of them", nested;
 }
 
-test "a sequence is given no elements" {
-    let e = read(
-        `agraph (float[2] X) => (float[2] Y) <seq(float[2]) S = {1.0, 2.0}> {
-            Y = Relu(X)
-        }`,
+test "a sequence is no initializer, and is given no elements" {
+    let of = |initializer: String| read(
+        &`agraph (float[2] X) => (float[2] Y) <${initializer}> { Y = Relu(X) }`,
     ).unwrap_err().reason;
-    assert e == "S: only a tensor is given elements", e;
+    let given = of("seq(float[2]) S = {1.0, 2.0}");
+    assert given == "S: only a tensor is given elements", given;
+    let bare = of("seq(float[2]) S");
+    assert bare == "S: an initializer is a tensor", bare;
 }

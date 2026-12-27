@@ -10,6 +10,7 @@ use { Axes, Axis, AxisConflict, Shape } from "./shape.wado";
 use { SliceBounds, axis_indices, count_of, fits, fold, in_width, known_polys, shape_of } from "./fold.wado";
 use {
     Dim,
+    Form,
     Graph,
     InPlace,
     Known,
@@ -744,17 +745,25 @@ fn closed(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), In
     return Result::Ok(());
 }
 
+/// Refused where `vi` declares another type than the computed value has: its form,
+/// and `dtype`, the element, where the build knows it.
+fn declared_as(vi: &ValueInfo, form: Form, dtype: Option<String>) -> Result<(), InferError> {
+    let computed = dtype.unwrap_or(vi.dtype);
+    if vi.form != form || is_held(&vi.dtype) && vi.dtype != computed {
+        builtin::cold_path();
+        return Result::Err(declared_conflict(vi, vi.form.typed(vi.dtype), form.typed(computed)));
+    }
+    return Result::Ok(());
+}
+
+fn declared_conflict(vi: &ValueInfo, declared: String, produced: String) -> InferError {
+    return InferError::DeclaredElement(DeclaredElementConflict { tensor: vi.name, declared, produced });
+}
+
 /// `h`, which `vi` declares as an output: a length `vi` writes is every
 /// tensor's, which the run checks where the build could not prove it.
 fn declared_over(vi: &ValueInfo, h: &Holder) -> Result<Holder, InferError> {
-    let given = |declared: String, produced: String| InferError::DeclaredElement(DeclaredElementConflict {
-        tensor: vi.name,
-        declared,
-        produced,
-    });
-    if vi.form != h.form || is_held(&vi.dtype) && vi.dtype != h.dtype {
-        return Result::Err(given(vi.form.typed(vi.dtype), h.form.typed(h.dtype)));
-    }
+    declared_as(vi, h.form, Option::Some(h.dtype))?;
     let Some(dims) = dims_of(&vi.rank) else {
         return Result::Ok(*h);
     };
@@ -770,7 +779,7 @@ fn declared_over(vi: &ValueInfo, h: &Holder) -> Result<Holder, InferError> {
     for let [i, dim] of dims.into_iter().enumerate() {
         extents.push(match [dim, own[i]] {
             [Static(n) | Bound([_, n]), Some(Static(m))] && n != m => {
-                return Result::Err(given(`${n} along axis ${i}`, `${m}`));
+                return Result::Err(declared_conflict(vi, `${n} along axis ${i}`, `${m}`));
             },
             [Static(n) | Bound([_, n]), _] => Option::Some(Extent::Static(n)),
             [Symbol(_) | _::Unknown | Computed(_), e] => e,
@@ -783,15 +792,7 @@ fn declared_over(vi: &ValueInfo, h: &Holder) -> Result<Holder, InferError> {
 /// declares them too.
 fn hold_declared(vi: &ValueInfo, shape: &Shape, scope: &mut Checked) -> Result<(), InferError> {
     scope.shapes[vi.name] = held(&vi.name, merge_declared(vi, shape, &mut scope.owed, &mut scope.axes)?)?;
-    if is_held(&vi.dtype) && let Some(computed) = scope.dtype(&vi.name) && vi.dtype != computed {
-        builtin::cold_path();
-        return Result::Err(InferError::DeclaredElement(DeclaredElementConflict {
-            tensor: vi.name,
-            declared: vi.dtype,
-            produced: computed,
-        }));
-    }
-    return Result::Ok(());
+    return declared_as(vi, Form::Tensor, scope.dtype(&vi.name));
 }
 
 /// Each input axis whose `dim_param` spells arithmetic over a name no input

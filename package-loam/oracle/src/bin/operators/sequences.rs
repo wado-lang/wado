@@ -7,7 +7,9 @@ use super::{Spec, T, float, i, int32, int64, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     splits(add);
+    reads(add);
     edits(add);
+    empties(add);
     joins(add);
     optionals(add);
 }
@@ -91,8 +93,8 @@ fn splits(add: &mut impl FnMut(&str, Spec)) {
     );
 }
 
-/// The operators that make one sequence of another.
-fn edits(add: &mut impl FnMut(&str, Spec)) {
+/// The operators that read a tensor or a count out of a sequence.
+fn reads(add: &mut impl FnMut(&str, Spec)) {
     add(
         "SequenceAtBack",
         over(
@@ -131,51 +133,47 @@ fn edits(add: &mut impl FnMut(&str, Spec)) {
         )
         .out(INT64),
     );
-    let mut inserted = |name: &str, position: Option<i64>| {
-        let inits: Vec<_> = position.map(at).into_iter().collect();
-        let inputs: &[&str] = if position.is_some() {
-            &["S", "B", "P"]
-        } else {
-            &["S", "B"]
+    add(
+        "IdentitySequence",
+        over(
+            &[],
+            vec![listed(), node("Identity", &["S"], &["L"], &[]), whole("L")],
+        ),
+    );
+}
+
+/// The operators that make one sequence of another, at a position or without.
+fn edits(add: &mut impl FnMut(&str, Spec)) {
+    let mut edited =
+        |name: &str, op: &str, tensors: [&str; 2], inputs: &[&str], position: Option<i64>| {
+            let inits: Vec<_> = position.map(at).into_iter().collect();
+            let mut inputs = inputs.to_vec();
+            inputs.extend(position.map(|_| "P"));
+            let nodes = vec![
+                node("SequenceConstruct", &tensors, &["S"], &[]),
+                node(op, &inputs, &["L"], &[]),
+                whole("L"),
+            ];
+            add(name, over(&inits, nodes));
         };
-        add(
-            name,
-            over(
-                &inits,
-                vec![
-                    node("SequenceConstruct", &["A", "A"], &["S"], &[]),
-                    node("SequenceInsert", inputs, &["L"], &[]),
-                    whole("L"),
-                ],
-            ),
-        );
-    };
-    inserted("SequenceInsert", None);
-    inserted("SequenceInsertFront", Some(0));
-    inserted("SequenceInsertBack", Some(-1));
-    inserted("SequenceInsertEnd", Some(2));
-    let mut erased = |name: &str, position: Option<i64>| {
-        let inits: Vec<_> = position.map(at).into_iter().collect();
-        let inputs: &[&str] = if position.is_some() {
-            &["S", "P"]
-        } else {
-            &["S"]
-        };
-        add(
-            name,
-            over(
-                &inits,
-                vec![
-                    node("SequenceConstruct", &["A", "B"], &["S"], &[]),
-                    node("SequenceErase", inputs, &["L"], &[]),
-                    whole("L"),
-                ],
-            ),
-        );
-    };
-    erased("SequenceErase", None);
-    erased("SequenceEraseFront", Some(0));
-    erased("SequenceEraseBack", Some(-2));
+    for (name, position) in [
+        ("SequenceInsert", None),
+        ("SequenceInsertFront", Some(0)),
+        ("SequenceInsertBack", Some(-1)),
+        ("SequenceInsertEnd", Some(2)),
+    ] {
+        edited(name, "SequenceInsert", ["A", "A"], &["S", "B"], position);
+    }
+    for (name, position) in [
+        ("SequenceErase", None),
+        ("SequenceEraseFront", Some(0)),
+        ("SequenceEraseBack", Some(-2)),
+    ] {
+        edited(name, "SequenceErase", ["A", "B"], &["S"], position);
+    }
+}
+
+fn empties(add: &mut impl FnMut(&str, Spec)) {
     add(
         "SequenceEmpty",
         over(
@@ -216,13 +214,6 @@ fn edits(add: &mut impl FnMut(&str, Spec)) {
             ],
         )
         .out(INT64),
-    );
-    add(
-        "IdentitySequence",
-        over(
-            &[],
-            vec![listed(), node("Identity", &["S"], &["L"], &[]), whole("L")],
-        ),
     );
 }
 
