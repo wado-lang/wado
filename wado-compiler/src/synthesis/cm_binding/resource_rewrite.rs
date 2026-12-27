@@ -21,8 +21,8 @@ use crate::name::{LocalMethodName, minted_name};
 use crate::package::Package;
 use crate::tir::{
     CallArg, FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam, TirStmt,
-    TirStmtKind, TypeId,
+    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam,
+    TirStmt, TirStmtKind, TypeId,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -1914,7 +1914,12 @@ pub(crate) fn resource_drop_call(
     let func = FunctionRef {
         module_source: tt.def_module(def).clone(),
         name: info.to_mangled_name(),
-        template: None,
+        template: tt
+            .resource_release(def)
+            .map(|release| TemplateId::Declared {
+                def: release.operation,
+                block: None,
+            }),
         monomorph_info: None,
         method_info: Some(info),
     };

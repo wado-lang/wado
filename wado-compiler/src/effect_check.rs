@@ -1271,7 +1271,7 @@ pub(crate) struct OwnedEffectData {
     /// the next handler out.
     forwarding_blocks: IndexSet<DefId>,
     resources: IndexSet<EffectRef>,
-    drop_is_an_operation: IndexSet<DefId>,
+    releases: IndexSet<DefId>,
     closure: Propagation,
     handler_held: Propagation,
     /// Each interface and resource declaration's effect and `#[cm]` FQ.
@@ -1342,10 +1342,10 @@ impl OwnedEffectData {
             .iter()
             .map(|resource| resource_effect(resolutions, defs.def_at(resource.id)))
             .collect();
-        let drop_is_an_operation: IndexSet<DefId> = resource_decls
+        let releases: IndexSet<DefId> = resource_decls
             .iter()
-            .filter(|resource| resource.release_operation().is_none())
-            .map(|resource| defs.def_at(resource.id))
+            .filter_map(|resource| resource.release_operation())
+            .map(|release| defs.def_at(release.id))
             .collect();
 
         // Effect / resource propagation closure: holding effect `E` admits the
@@ -1577,7 +1577,7 @@ impl OwnedEffectData {
             block_effects,
             forwarding_blocks,
             resources,
-            drop_is_an_operation,
+            releases,
             closure,
             handler_held,
             interfaces,
@@ -1610,7 +1610,7 @@ impl OwnedEffectData {
             block_effects: &self.block_effects,
             forwarding_blocks: &self.forwarding_blocks,
             resources: &self.resources,
-            drop_is_an_operation: &self.drop_is_an_operation,
+            releases: &self.releases,
             closure: &self.closure,
             handler_held: &self.handler_held,
             interfaces: &self.interfaces,
@@ -1663,9 +1663,8 @@ struct EffectIndex<'a> {
     forwarding_blocks: &'a IndexSet<DefId>,
     /// Declared resources, for classifying a missing effect.
     resources: &'a IndexSet<EffectRef>,
-    /// The resources declaring no release operation, so a `drop` one declares
-    /// is an ordinary operation.
-    drop_is_an_operation: &'a IndexSet<DefId>,
+    /// Every resource's release operation, where it declares one.
+    releases: &'a IndexSet<DefId>,
     /// Effect → implied resources propagation closure.
     closure: &'a Propagation,
     /// What a handler of each effect holds ([`Holder::Handler`]).
@@ -2462,9 +2461,6 @@ fn admitted_effects(
 /// The `#[ambient]` argument admitting every effect.
 const AMBIENT_EVERY: &str = "_";
 
-/// The operation releasing a resource's handle.
-const RESOURCE_DROP: &str = "drop";
-
 /// Whether `#[ambient(_)]` waives every effect the item performs.
 fn ambient_admits_every(attrs: &[Attribute]) -> bool {
     ambient_names(attrs).any(|name| name.name == AMBIENT_EVERY)
@@ -2791,8 +2787,9 @@ impl EffectIndex<'_> {
             && method_info.trait_name.is_none()
             && let Some(declaring) = method_info.receiver().def()
             && self.resolutions.defs().kind(declaring) == DefKind::Resource
-            && (method_info.method_name != RESOURCE_DROP
-                || self.drop_is_an_operation.contains(&declaring))
+            && !(func_ref.template.as_ref())
+                .and_then(TemplateId::def)
+                .is_some_and(|operation| self.releases.contains(&operation))
         {
             assert!(
                 self.interfaces.contains_key(&declaring),

@@ -13,7 +13,7 @@ use sha2::Digest;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::{IndexMap, IndexSet};
 
-use crate::ast::{AstId, Droppable, HandleClasses, RangeKind};
+use crate::ast::{AstId, HandleClasses, RangeKind};
 use crate::compiler_item::CompilerItems;
 use crate::cut_memo::CutMemo;
 use crate::defs::{DefId, DefKind, DefTable};
@@ -71,6 +71,14 @@ impl Clone for ReadVars {
     fn clone(&self) -> Self {
         Self(std::sync::Mutex::new(self.all()))
     }
+}
+
+/// The operation releasing a handle of a resource.
+#[derive(Debug, Clone)]
+pub struct ResourceRelease {
+    pub operation: DefId,
+    /// The canonical built-in it binds; `None` where no host answers it.
+    pub cm_name: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -214,11 +222,10 @@ pub struct TypeTable {
     /// classes their handles carry where they declare them.
     unrestricted_resources: IndexMap<DefId, Option<HandleClasses>>,
     /// Resources no host implements: the program's own, whose every handle a
-    /// guest value backs. Each says whether it declares its release operation.
-    hostless_resources: IndexMap<DefId, Droppable>,
-    /// The CM name each resource's release operation binds, where it declares
-    /// one a host answers.
-    resource_drops: IndexMap<DefId, String>,
+    /// guest value backs.
+    hostless_resources: IndexSet<DefId>,
+    /// Each resource's release operation, where it declares one.
+    resource_releases: IndexMap<DefId, ResourceRelease>,
     /// Structs and variants declared `affine`.
     affine_decls: IndexSet<DefId>,
     /// `resource Child extends Parent`, child → parent.
@@ -361,8 +368,8 @@ impl TypeTable {
             decl_index: IndexMap::default(),
             cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
-            hostless_resources: IndexMap::default(),
-            resource_drops: IndexMap::default(),
+            hostless_resources: IndexSet::default(),
+            resource_releases: IndexMap::default(),
             affine_decls: IndexSet::default(),
             resource_parents: IndexMap::default(),
             defs: std::sync::Arc::default(),
@@ -706,8 +713,8 @@ impl TypeTable {
         self.unrestricted_resources.contains_key(&def)
     }
 
-    pub fn mark_hostless_resource(&mut self, def: DefId, droppable: Droppable) {
-        self.hostless_resources.insert(def, droppable);
+    pub fn mark_hostless_resource(&mut self, def: DefId) {
+        self.hostless_resources.insert(def);
     }
 
     /// Whether `def` declares a resource no host implements
@@ -715,25 +722,31 @@ impl TypeTable {
     /// backs every handle.
     #[must_use]
     pub fn is_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.contains_key(&def)
+        self.hostless_resources.contains(&def)
     }
 
     /// Whether `def` declares a resource no host implements, with a release
     /// operation. Nothing releases a handle of one without.
     #[must_use]
     pub fn is_droppable_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.get(&def) == Some(&Droppable::Yes)
+        self.is_hostless_resource(def) && self.resource_release(def).is_some()
     }
 
-    pub fn record_resource_drop(&mut self, def: DefId, cm_name: String) {
-        self.resource_drops.insert(def, cm_name);
+    pub fn record_resource_release(&mut self, def: DefId, release: ResourceRelease) {
+        self.resource_releases.insert(def, release);
+    }
+
+    /// The release operation the resource `def` declares.
+    #[must_use]
+    pub fn resource_release(&self, def: DefId) -> Option<&ResourceRelease> {
+        self.resource_releases.get(&def)
     }
 
     /// The CM name of the release operation the resource `def` declares: the
     /// canonical built-in that releases a handle of it.
     #[must_use]
     pub fn resource_drop_cm_name(&self, def: DefId) -> Option<&str> {
-        self.resource_drops.get(&def).map(String::as_str)
+        self.resource_release(def)?.cm_name.as_deref()
     }
 
     pub fn mark_affine_decl(&mut self, def: DefId) {

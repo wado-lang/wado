@@ -47,7 +47,8 @@ use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, sna
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
 use crate::tir::{
-    EffectRows, FunctionRef, ResolvedType, TemplateId, TirFunction, TirModule, TypeId,
+    EffectRows, FunctionRef, ResolvedType, StructDef, TemplateId, TirFunction, TirModule,
+    TirStruct, TypeId,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
@@ -898,6 +899,13 @@ impl Semantics {
             Some(def) => tysys.takes_mut_receiver(def),
             None => self.types.ref_kind(receiver) == Some(RefKind::Mut),
         }
+    }
+
+    /// The struct `def` declares, or `None` where no loaded module's TIR does.
+    pub(crate) fn declared_struct(&self, def: StructDef) -> Option<&TirStruct> {
+        self.tir_modules
+            .get(self.types.struct_head_module(def))?
+            .struct_of(def)
     }
 
     /// Every function reify made of the module `source`, `module` in

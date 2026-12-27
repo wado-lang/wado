@@ -4,9 +4,7 @@
 //! globals, params, locals, captures, refs, and the shared leaf enums. Type
 //! identity and `EffectRef` are shared with TIR. See WEP 2026-05-11.
 
-use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering as MemoryOrdering};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -1384,15 +1382,6 @@ pub struct NirVariantCase {
     pub span: Span,
 }
 
-#[derive(Debug, Clone)]
-pub struct NirNewtype {
-    pub name: String,
-    pub module_source: ModuleSource,
-    pub visibility: ast::Visibility,
-    pub type_id: TypeId,
-    pub span: Span,
-}
-
 /// Test declaration metadata
 /// The actual test code is stored as a `NirFunction` in the functions list.
 #[derive(Debug, Clone)]
@@ -1411,74 +1400,6 @@ pub struct NirTest {
     pub is_todo: bool,
     /// What `#[timeout(seconds = N)]` wrote. `None` leaves the runner's default.
     pub timeout_seconds: Option<u64>,
-}
-
-#[derive(Debug, Clone)]
-pub struct NirEffect {
-    pub name: String,
-    pub visibility: ast::Visibility,
-    pub operations: Vec<NirEffectOp>,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone)]
-pub struct NirEffectOp {
-    pub name: String,
-    pub params: Vec<NirParam>,
-    pub return_type: TypeId,
-    pub span: Span,
-    /// CM canonical name from `#[cm("...")]` on the resource method
-    /// declaration (e.g. `"stream-write"`, `"future-read"`). `None` for
-    /// effect operations and for resource methods that don't carry a
-    /// CM attribute. The dispatch synthesis uses this to map raw
-    /// resource call sites — which carry `cm_name` on their
-    /// `MethodInfo` — back to the right per-monomorphisation wrapper.
-    pub cm_name: Option<String>,
-}
-
-/// Resource declaration captured in NIR for effect propagation.
-///
-/// Resources are effects in Wado's effect system: every operation on a
-/// resource type requires the resource to be in scope. The `operations`
-/// list mirrors `NirEffect` so the propagation closure builder can treat
-/// effects and resources uniformly.
-#[derive(Debug, Clone)]
-pub struct NirResource {
-    pub name: String,
-    pub visibility: ast::Visibility,
-    pub operations: Vec<NirEffectOp>,
-    pub span: Span,
-}
-
-/// Trait declaration
-#[derive(Debug, Clone)]
-pub struct NirTrait {
-    pub name: String,
-    pub visibility: ast::Visibility,
-    pub type_params: Vec<NirTypeParam>,
-    pub methods: Vec<NirTraitMethod>,
-    pub span: Span,
-}
-
-/// A method signature in a trait
-#[derive(Debug, Clone)]
-pub struct NirTraitMethod {
-    pub name: String,
-    pub params: Vec<NirParam>,
-    pub return_type: TypeId,
-    pub has_default_body: bool,
-    pub span: Span,
-}
-
-/// `impl Trait for Type;` — request the compiler to synthesize the trait implementation.
-#[derive(Debug, Clone)]
-pub struct SynthesisRequest {
-    pub trait_name: String,
-    pub target_type_name: String,
-    pub target_type_id: TypeId,
-    /// Type parameters: `(name, index, type_id)`
-    pub type_params: Vec<(String, u32, TypeId)>,
-    pub span: Span,
 }
 
 /// Metadata about a closure for optimization (especially inlining).
@@ -1617,179 +1538,6 @@ impl std::hash::Hash for InstantiationKey {
         self.module_source.hash(state);
         self.impl_type_args.hash(state);
         self.method_type_args.hash(state);
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct NirModule {
-    pub module_source: ModuleSource,
-    /// Shared type table across all modules (enables cross-module type references)
-    pub type_table: Rc<RefCell<TypeTable>>,
-    /// External function imports (canonical builtins from wasi/env namespaces)
-    pub imports: Vec<NirImport>,
-    pub functions: Vec<FuncRef>,
-    pub structs: Vec<NirStruct>,
-    pub enums: Vec<NirEnum>,
-    /// Flags type declarations (bitmask types, newtypes over u32)
-    pub flags: Vec<NirFlags>,
-    /// Custom variant declarations (tagged unions with payloads)
-    pub variants: Vec<NirVariantDecl>,
-    pub newtypes: Vec<NirNewtype>,
-    pub effects: Vec<NirEffect>,
-    pub resources: Vec<NirResource>,
-    pub traits: Vec<NirTrait>,
-    /// `impl Trait for Type;` — synthesis requests (populated by elaborator, consumed by synthesis)
-    pub synthesis_requests: Vec<SynthesisRequest>,
-    /// Test declarations with their metadata
-    pub tests: Vec<NirTest>,
-    /// Global variable declarations
-    pub globals: Vec<NirGlobal>,
-    pub data_section: Option<String>,
-    /// `#![wasm_module("name")]` — items in this module compile to a separate Wasm core module.
-    pub wasm_module: Option<String>,
-    pub string_literals: Vec<String>,
-    /// Byte array literals from `#include_bytes` (for data segments)
-    pub bytes_literals: Vec<Vec<u8>>,
-    /// Map of (`module_source`, function name) to string literals it contains (for DCE)
-    pub function_strings: IndexMap<(ModuleSource, String), Vec<String>>,
-    /// Map of (`module_source`, function name) to its method info (for DCE), populated alongside `function_strings`
-    pub function_method_info: IndexMap<(ModuleSource, String), Option<LocalMethodName>>,
-    /// Closure metadata for optimization (populated by lower phase).
-    /// Maps closure ID to functor info including the `$call` method for inlining.
-    pub closure_functors: Vec<ClosureFunctor>,
-}
-
-impl NirModule {
-    pub fn new(module_source: ModuleSource) -> Self {
-        Self {
-            module_source,
-            type_table: Rc::new(RefCell::new(TypeTable::new())),
-            imports: Vec::new(),
-            functions: Vec::new(),
-            structs: Vec::new(),
-            enums: Vec::new(),
-            flags: Vec::new(),
-            variants: Vec::new(),
-            newtypes: Vec::new(),
-            effects: Vec::new(),
-            resources: Vec::new(),
-            traits: Vec::new(),
-            synthesis_requests: Vec::new(),
-            tests: Vec::new(),
-            globals: Vec::new(),
-            data_section: None,
-            wasm_module: None,
-            string_literals: Vec::new(),
-            bytes_literals: Vec::new(),
-            function_strings: IndexMap::default(),
-            function_method_info: IndexMap::default(),
-            closure_functors: Vec::new(),
-        }
-    }
-
-    pub fn with_type_table(
-        module_source: ModuleSource,
-        type_table: Rc<RefCell<TypeTable>>,
-    ) -> Self {
-        Self {
-            module_source,
-            type_table,
-            imports: Vec::new(),
-            functions: Vec::new(),
-            structs: Vec::new(),
-            enums: Vec::new(),
-            flags: Vec::new(),
-            variants: Vec::new(),
-            newtypes: Vec::new(),
-            effects: Vec::new(),
-            resources: Vec::new(),
-            traits: Vec::new(),
-            synthesis_requests: Vec::new(),
-            tests: Vec::new(),
-            globals: Vec::new(),
-            data_section: None,
-            wasm_module: None,
-            string_literals: Vec::new(),
-            bytes_literals: Vec::new(),
-            function_strings: IndexMap::default(),
-            function_method_info: IndexMap::default(),
-            closure_functors: Vec::new(),
-        }
-    }
-
-    pub fn with_data_section(mut self, data_section: Option<String>) -> Self {
-        self.data_section = data_section;
-        self
-    }
-
-    pub fn data_section(&self) -> Option<&str> {
-        self.data_section.as_deref()
-    }
-
-    pub fn add_function(&mut self, func: NirFunction) -> FuncRef {
-        let func_rc = FuncCell::new(func);
-        self.functions.push(Arc::clone(&func_rc));
-        func_rc
-    }
-
-    pub fn add_struct(&mut self, s: NirStruct) {
-        self.structs.push(s);
-    }
-
-    pub fn add_enum(&mut self, e: NirEnum) {
-        self.enums.push(e);
-    }
-
-    pub fn add_flags(&mut self, f: NirFlags) {
-        self.flags.push(f);
-    }
-
-    pub fn add_newtype(&mut self, newtype: NirNewtype) {
-        self.newtypes.push(newtype);
-    }
-
-    pub fn add_effect(&mut self, effect: NirEffect) {
-        self.effects.push(effect);
-    }
-
-    pub fn add_resource(&mut self, resource: NirResource) {
-        self.resources.push(resource);
-    }
-
-    pub fn add_trait(&mut self, trait_decl: NirTrait) {
-        self.traits.push(trait_decl);
-    }
-
-    pub fn find_function(&self, name: &str) -> Option<FuncRef> {
-        self.functions
-            .iter()
-            .find(|f| f.borrow().name == name)
-            .cloned()
-    }
-
-    pub fn find_struct(&self, name: &str) -> Option<&NirStruct> {
-        self.structs.iter().find(|s| s.name == name)
-    }
-
-    pub fn find_enum(&self, name: &str) -> Option<&NirEnum> {
-        self.enums.iter().find(|e| e.name == name)
-    }
-}
-
-#[derive(Debug)]
-pub struct NirProgram {
-    pub main_module: NirModule,
-    pub dependencies: Vec<NirModule>,
-    pub type_table: TypeTable,
-}
-
-impl NirProgram {
-    pub fn new(main_module: NirModule) -> Self {
-        Self {
-            type_table: TypeTable::new(),
-            main_module,
-            dependencies: Vec::new(),
-        }
     }
 }
 

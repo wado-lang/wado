@@ -232,6 +232,7 @@ const CM_TARGET: &[AttrTarget] = &[
 const COMPILER_ITEM_TARGET: &[AttrTarget] = &[
     AttrTarget::Function,
     AttrTarget::Struct,
+    AttrTarget::StructField,
     AttrTarget::Enum,
     AttrTarget::EnumCase,
     AttrTarget::Variant,

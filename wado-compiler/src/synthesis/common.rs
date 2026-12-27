@@ -273,11 +273,12 @@ pub fn rt_call(
     result_type: TypeId,
     span: Span,
 ) -> TirExpr {
-    let (module_source, name) = type_table.compiler_items().require_function(item);
+    let items = type_table.compiler_items();
+    let (module_source, name) = items.require_function(item);
     let func = FunctionRef {
         module_source: module_source.clone(),
         name: name.to_string(),
-        template: None,
+        template: Some(items.require_template(item)),
         monomorph_info: None,
         method_info: None,
     };

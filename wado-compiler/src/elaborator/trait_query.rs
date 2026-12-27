@@ -3124,12 +3124,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .intern(ResolvedType::Ref(lookup_type_id));
         // The `eq` a written `cmp` gives is dispatched as its block's own
         // method; any other derived impl names no block.
-        let paired = eq_from_written_cmp(
-            &self.tysys.trait_env,
-            trait_,
-            lookup_type_id,
-            &self.tysys.type_table.borrow(),
-        );
+        let paired = eq_from_written_cmp(trait_, lookup_type_id, &self.tysys.type_table.borrow());
         let (method_def, impl_def, receiver) = match paired {
             Some(PairedEq { eq, block }) => {
                 let header = &self.tysys.trait_env.impl_headers[&block];
@@ -3184,10 +3179,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .impl_link(base_type_id, trait_decl)
             .and_then(|link| {
                 let tt = self.tysys.type_table.borrow();
-                Some((
-                    link,
-                    eq_from_written_cmp(&self.tysys.trait_env, trait_decl, link, &tt)?,
-                ))
+                Some((link, eq_from_written_cmp(trait_decl, link, &tt)?))
             });
         let (
             owner_link,

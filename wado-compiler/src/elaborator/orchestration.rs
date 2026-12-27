@@ -26,7 +26,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::pgo::{Applied, MarkMap};
 use crate::symbol::SymbolTable;
 use crate::tir::{TirModule, TypeId};
-use crate::type_table::TypeTable;
+use crate::type_table::{ResourceRelease, TypeTable};
 use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
@@ -46,8 +46,8 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::dependency_snapshot;
 use crate::elaborator::infer_hole::InferHoleTable;
 use crate::elaborator::item::{
-    register_enum_compiler_items, register_trait_compiler_item, register_tuple_compiler_item,
-    register_type_compiler_item, register_variant_compiler_items,
+    register_enum_compiler_items, register_struct_compiler_items, register_trait_compiler_item,
+    register_tuple_compiler_item, register_type_compiler_item, register_variant_compiler_items,
 };
 use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, References};
 use crate::elaborator::reify::Reify;
@@ -1072,14 +1072,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 Vec::new(),
                             ),
                         );
-                        register_type_compiler_item(
+                        register_struct_compiler_items(
                             type_table,
-                            CompilerItemKind::Struct,
-                            &struct_decl.attrs,
-                            struct_decl.id,
-                            &struct_decl.name,
+                            struct_decl,
                             module_source,
-                            struct_decl.span,
                             logger,
                         );
                     }
@@ -1123,15 +1119,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 declared_handle_classes(&resource_decl.attrs),
                             );
                         } else if !resource_decl.has_host() {
-                            type_table
-                                .borrow_mut()
-                                .mark_hostless_resource(def, resource_decl.droppable());
+                            type_table.borrow_mut().mark_hostless_resource(def);
                         }
-                        match resource_decl.drop_cm_name() {
-                            Ok(Some(cm_name)) => {
-                                type_table.borrow_mut().record_resource_drop(def, cm_name);
-                            }
-                            Ok(None) => {}
+                        let cm_name = match resource_decl.drop_cm_name() {
+                            Ok(cm_name) => cm_name,
                             Err(unknown) => {
                                 let _ = logger.error_in(
                                     module_source,
@@ -1145,7 +1136,17 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                         span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
                                     },
                                 );
+                                None
                             }
+                        };
+                        if let Some(release) = resource_decl.release_operation() {
+                            type_table.borrow_mut().record_resource_release(
+                                def,
+                                ResourceRelease {
+                                    operation: resolutions.defs().def_at(release.id),
+                                    cm_name,
+                                },
+                            );
                         }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(

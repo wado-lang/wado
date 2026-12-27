@@ -3422,7 +3422,7 @@ struct WrittenCmp {
 
 /// Every written `cmp` in `module`.
 fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
-    let ord = tt.compiler_items().trait_def(CompilerItem::Ord);
+    let ord = tt.require_compiler_item_def(CompilerItem::Ord);
     module
         .functions
         .iter()
@@ -3430,10 +3430,7 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
             let func = func.borrow();
             let block = func.impl_origin?;
             let method = func.method_info.as_ref()?;
-            let of_ord = ord.is_some_and(|ord| {
-                method.trait_name.as_ref().and_then(FqTraitName::canonical) == Some(ord)
-            });
-            if !of_ord || method.method_name != "cmp" {
+            if method.trait_decl() != Some(ord) {
                 return None;
             }
             // A reference reads no row of the comparison table, so it gets no `eq`.
@@ -3482,10 +3479,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
     let eq_trait_name = tt.compiler_trait_fq(CompilerItem::Eq);
     let eq_key = eq_trait_name.canonical().expect(KEYED);
     let ord_key = tt.compiler_items().trait_def(CompilerItem::Ord);
-    let eq_decl = ctx
-        .trait_env
-        .trait_method_decl(eq_key, "eq")
-        .expect("`Eq` declares `eq`");
+    let eq_decl = tt.compiler_items().trait_method_def(CompilerItem::Eq);
 
     let solver = tt.solver();
     let mut generated = Vec::new();
@@ -4174,10 +4168,8 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
                 return;
             };
-            let is_inspect = func.method_info.as_ref().is_some_and(|info| {
-                info.trait_decl() == Some(self.inspect)
-                    && info.method_name == self.names.inspect_method
-            });
+            let is_inspect = (func.method_info.as_ref())
+                .is_some_and(|info| info.trait_decl() == Some(self.inspect));
             if !is_inspect {
                 return;
             }

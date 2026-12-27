@@ -1358,16 +1358,6 @@ impl TraitEnv {
         generic
     }
 
-    /// The declaration of `trait_`'s method `method`.
-    pub(crate) fn trait_method_decl(&self, trait_: DefId, method: &str) -> Option<DefId> {
-        self.trait_decl_headers
-            .get(&trait_)?
-            .methods
-            .iter()
-            .find(|m| m.name == method)
-            .map(|m| m.def)
-    }
-
     /// Whether an impl on `receiver` writes `trait_` at its declared defaults
     /// where `covers` admits it and, where given, `module_source` writes it:
     /// the impl a derived one would duplicate.

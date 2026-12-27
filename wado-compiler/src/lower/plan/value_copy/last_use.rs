@@ -14,14 +14,15 @@ use super::reach::StorageReach;
 use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
 use crate::call_args::CallArgs;
+use crate::compiler_item::CompilerItem;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::field_owner;
 use crate::lower::plan::value_copy::{ValueCopyPlan, analyze, modref, place};
 use crate::module_source::ModuleSource;
 use crate::tir;
 use crate::tir::{
-    BuiltinDeclarations, CallArg, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind,
-    TirFunction, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    BuiltinDeclarations, CallArg, FunctionRef, LetStorage, TemplateId, TirBlock, TirExpr,
+    TirExprKind, TirFunction, TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
     capture_source_locals, for_each_binding,
 };
 use crate::tir_place::{
@@ -3893,26 +3894,25 @@ fn referenced_place(expr: &TirExpr) -> Option<(TirUnaryOp, &TirExpr)> {
 /// right-sizes its backing storage, so only a binding whose own capacity is
 /// read needs that right-sizing — one that is not can safely alias instead.
 fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet<u32> {
-    struct Scan<'a> {
-        type_table: &'a TypeTable,
+    struct Scan {
+        capacity: [TemplateId; 2],
         found: IndexSet<u32>,
     }
-    impl TirRefVisitor for Scan<'_> {
+    impl TirRefVisitor for Scan {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Call { func, args, .. } = &expr.kind
-                && func.name.ends_with("::capacity")
-                && let Some(receiver) = args.first()
-                && (self.type_table.is_list(receiver.expr.type_id)
-                    || self.type_table.is_string(receiver.expr.type_id))
-                && let Some(index) = root_local(&receiver.expr)
+                && self.capacity.iter().any(|item| func.instantiates(item))
+                && let Some(index) = root_local(&args[0].expr)
             {
                 self.found.insert(index);
             }
             self.walk_expr(expr);
         }
     }
+    let items = type_table.compiler_items();
     let mut scan = Scan {
-        type_table,
+        capacity: [CompilerItem::ListCapacity, CompilerItem::StringCapacity]
+            .map(|item| items.require_template(item)),
         found: IndexSet::default(),
     };
     scan.visit_block(body);

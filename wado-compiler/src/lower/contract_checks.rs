@@ -215,13 +215,8 @@ fn share_reports(flat: &mut FlatPackage) -> IndexSet<(ModuleSource, String)> {
     if flat.codegen_flags.bare_asserts {
         return IndexSet::default();
     }
-    let assert_failed = {
-        let type_table = flat.type_table.borrow();
-        let (module, name) = type_table
-            .compiler_items()
-            .require_function(CompilerItem::AssertFailed);
-        (module.clone(), name.to_string())
-    };
+    let assert_failed =
+        (flat.type_table.borrow().compiler_items()).require_template(CompilerItem::AssertFailed);
     let mut reports = Vec::new();
     for func_rc in &flat.functions {
         let mut func = func_rc.borrow_mut();
@@ -256,7 +251,7 @@ fn share_reports(flat: &mut FlatPackage) -> IndexSet<(ModuleSource, String)> {
 /// failure block reports `$contract_site` through `assert_failed`, to test
 /// the bare condition and call a report made of the rest.
 struct ReportFailures<'a> {
-    assert_failed: &'a (ModuleSource, String),
+    assert_failed: &'a TemplateId,
     /// The function whose clauses fail, its body taken out.
     func: &'a TirFunction,
     reports: &'a mut Vec<TirFunction>,
@@ -287,7 +282,7 @@ impl ReportFailures<'_> {
             };
             let reports = then_block.stmts.iter().any(|stmt| {
                 matches!(&stmt.kind, TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
-                    if func.module_source == self.assert_failed.0 && func.name == self.assert_failed.1)
+                    if func.instantiates(self.assert_failed))
             });
             reports
                 && find_site(then_block).is_some()

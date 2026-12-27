@@ -1,9 +1,9 @@
 //! Serde synthesis phase.
 //!
-//! Generates struct `Deserialize`, and the `FieldSchema` lookup it reads, for
-//! types with a synthesis request. Every other body is derived in Wado, by the
-//! `Reflect*` blankets in `core:serde` (WEP 2026-06-13); this pass still drains
-//! their requests, which is what makes the bound demand the reflection impls.
+//! Generates the `FieldSchema` a struct's `Deserialize` reads, for each struct
+//! a bound or marker demands one of (WEP 2026-06-25). Every body of `Serialize`
+//! and `Deserialize` is derived in Wado, by the `Reflect*` blankets in
+//! `core:serde` (WEP 2026-06-13).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,43 +14,15 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::ast::{NamePolicy, Visibility};
 use crate::compiler_item::CompilerItems;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    FqTraitName, FqTypeName, LocalMethodName, TypeHead, mangle_local_trait_method, minted_name,
-};
+use crate::name::{FqTraitName, FqTypeName, LocalMethodName, Receiver, TypeHead, minted_name};
 use crate::package::Package;
 use crate::tir;
 use crate::tir::{
-    CallArg, FunctionKind, FunctionRef, InlineHint, ResolvedType, SynthTrait, SynthesisRequest,
-    TirBinaryOp, TirExpr, TirExprKind, TirField, TirFunction, TirLocal, TirModule, TirParam,
-    TirStmt, TirStruct, TypeId,
+    CallArg, FunctionKind, FunctionRef, InlineHint, ResolvedType, StructDef, TirBinaryOp, TirExpr,
+    TirExprKind, TirField, TirFunction, TirLocal, TirParam, TirStmt, TirStruct, TypeId,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
-
-/// Snapshot of the `core:serde` symbol names this synthesiser needs, resolved
-/// once through the `CompilerItem` registry. Mirrors
-/// [`super::cm_binding::types::CmStdlibNames`]: built per-call, cheap (a
-/// registry hit plus a clone), and threaded through the synthesis helpers so a
-/// stdlib rename flows through every call site without touching Rust code.
-///
-/// Field set is **minimal**: with the deserialize body derived in Wado, the
-/// only symbol left is the trait the synthesized `lookup` / `positional_at`
-/// implement.
-#[derive(Clone, Debug)]
-pub(super) struct SerdeStdlibNames {
-    pub deserialize: FqTraitName,
-    pub field_schema: FqTraitName,
-}
-
-impl SerdeStdlibNames {
-    pub fn from_type_table(type_table: &TypeTable) -> Self {
-        let items = type_table.compiler_items();
-        Self {
-            deserialize: items.trait_fq(CompilerItem::Deserialize),
-            field_schema: items.trait_fq(CompilerItem::FieldSchema),
-        }
-    }
-}
 
 use super::common::{
     alloc_local, alloc_named_local, block, convert_at, deref_expr, i32_const, if_stmt, let_stmt,
@@ -74,62 +46,6 @@ fn serialized_field_name(f: &TirField, struct_def: &TirStruct) -> String {
 }
 
 pub fn synthesize_serde(project: &mut Package) {
-    distribute_bound_driven_requests(project);
-
-    for module in project.tir_modules.values_mut() {
-        let requests = std::mem::take(&mut module.synthesis_requests);
-        if requests.is_empty() {
-            continue;
-        }
-        let names = {
-            let tt = module.type_table.borrow();
-            SerdeStdlibNames::from_type_table(&tt)
-        };
-        let existing = collect_existing_trait_methods(module);
-        let mut generated = Vec::new();
-
-        for req in &requests {
-            match req.trait_ref {
-                // `Serialize` is derived in Wado, by the blanket impls over
-                // `ReflectStruct` / `ReflectVariant` / `ReflectEnum` /
-                // `ReflectFlags` in `core:serde`. The request still arrives —
-                // it is what makes the bound demand the reflection impls — and
-                // there is nothing here left to generate for it.
-                SynthTrait::Serialize => {}
-                SynthTrait::Deserialize => {
-                    let target = module
-                        .type_table
-                        .borrow()
-                        .fq_base_type_name(req.target_type_id);
-                    let written = |trait_: &FqTraitName, method| {
-                        existing.contains(&LocalMethodName::format_local(
-                            &target,
-                            Some(trait_),
-                            method,
-                        ))
-                    };
-                    if written(&names.deserialize, "deserialize")
-                        || written(&names.field_schema, "lookup")
-                    {
-                        continue;
-                    }
-                    for schema_func in generate_field_schema(module, req, &names) {
-                        generated.push(Rc::new(RefCell::new(schema_func)));
-                    }
-                }
-            }
-        }
-
-        module.functions.extend(generated);
-    }
-}
-
-/// Distribute bound-driven `Serialize` / `Deserialize` requests (WEP
-/// 2026-06-25) into each request's own defining module — where an explicit
-/// `impl Trait for T;` marker's request already lives — so the drain loop above
-/// sees one uniform list. Reads `bound_driven_synth_requests` as a snapshot, not
-/// a drain: `synthesize_traits` reads the same set for its own entries.
-fn distribute_bound_driven_requests(project: &mut Package) {
     let Some(type_table) = project
         .tir_modules
         .values()
@@ -139,132 +55,89 @@ fn distribute_bound_driven_requests(project: &mut Package) {
         return;
     };
 
-    let (serialize_key, deserialize_key, schema_key) = {
+    // `core:serde` declares both, so a program that does not load it has neither.
+    let traits = {
         let tt = type_table.borrow();
         let items = tt.compiler_items();
-        (
-            items.trait_def(CompilerItem::Serialize),
-            items.trait_def(CompilerItem::Deserialize),
-            items.trait_def(CompilerItem::FieldSchema),
-        )
+        [CompilerItem::Deserialize, CompilerItem::FieldSchema].map(|item| items.trait_def(item))
     };
-
-    // Fetch and filter to just ours (Eq/Ord entries belong to
-    // `synthesize_traits`) before the scan below, so a program with no
-    // bound-driven serde requests skips it entirely.
-    let requests = type_table.borrow().bound_driven_synth_requests(|key| {
-        [&serialize_key, &deserialize_key, &schema_key]
-            .into_iter()
-            .any(|ours| ours.as_ref() == Some(key))
-    });
+    let requests =
+        (type_table.borrow()).bound_driven_synth_requests(|key| traits.contains(&Some(*key)));
     if requests.is_empty() {
         return;
     }
+    let traits = traits.map(|trait_| trait_.expect("a request names a loaded trait"));
 
-    // One pass to resolve every declared struct/enum/variant/flags head to
-    // its `TypeId` (`SynthesisRequest` needs one), instead of an O(requests
-    // × types) rescan per entry. Keyed by the head the request recorded, so
-    // two modules' same-named declarations stay apart.
-    let by_head: IndexMap<TypeHead, TypeId> = {
+    // Keyed by the head the request recorded, so two modules' same-named
+    // declarations stay apart.
+    let declared: IndexMap<TypeHead, (StructDef, FqTypeName)> = {
         let tt = type_table.borrow();
         tt.all_types()
             .filter_map(|(id, resolved)| match resolved {
-                ResolvedType::Struct { type_args, .. }
-                | ResolvedType::Variant { type_args, .. }
-                    if !type_args.is_empty() =>
-                {
-                    None
+                ResolvedType::Struct { def, type_args } if type_args.is_empty() => {
+                    let name = tt.fq_base_type_name(id);
+                    Some((name.head().clone(), (*def, name)))
                 }
-                ResolvedType::Struct { .. }
-                | ResolvedType::Enum { .. }
-                | ResolvedType::Variant { .. }
-                | ResolvedType::Flags { .. } => Some((tt.fq_base_type_name(id).head().clone(), id)),
                 _ => None,
             })
             .collect()
     };
+    let field_schema = type_table
+        .borrow()
+        .compiler_trait_fq(CompilerItem::FieldSchema);
+    let solver = type_table.borrow().solver();
+    let trait_env = &project.trait_env;
 
     // A struct's `FieldSchema` is synthesized with its `Deserialize`, so a
     // request for either asks the same synthesis, once.
-    let mut asked: IndexSet<(TypeHead, ModuleSource, SynthTrait)> = IndexSet::default();
-    for (target_head, module_source, trait_key) in requests {
-        let trait_ref = if Some(&trait_key) == serialize_key.as_ref() {
-            SynthTrait::Serialize
-        } else {
-            assert!(
-                [&deserialize_key, &schema_key]
-                    .into_iter()
-                    .any(|ours| ours.as_ref() == Some(&trait_key)),
-                "`requests` is filtered to the serde traits"
-            );
-            SynthTrait::Deserialize
+    let asked: IndexSet<(TypeHead, ModuleSource)> = (requests.into_iter())
+        .map(|(head, module, _)| (head, module))
+        .collect();
+    for (head, module_source) in &asked {
+        let Some((def, name)) = declared.get(head) else {
+            continue;
         };
-        if !asked.insert((target_head.clone(), module_source.clone(), trait_ref)) {
+        let Some(module) = project.tir_modules.get_mut(module_source) else {
+            continue;
+        };
+        let receiver = Receiver::Type(name.clone());
+        // An impl reaching only some instances leaves the rest to the
+        // derivation.
+        let written = traits.iter().any(|&trait_| {
+            trait_env.has_covering_methodful_impl_by_receiver(&receiver, trait_, None, |block| {
+                solver.impl_covers_every_instance(block)
+            })
+        });
+        if written {
             continue;
         }
-        let Some(&target_type_id) = by_head.get(&target_head) else {
+        let Some(target) = module.struct_of(*def) else {
             continue;
         };
-        let Some(module) = project.tir_modules.get_mut(&module_source) else {
-            continue;
-        };
-        module.synthesis_requests.push(SynthesisRequest {
-            trait_ref,
-            target_type_name: target_head.mangled().to_string(),
-            target_type_id,
-            type_params: Vec::new(),
-            span: Span::default(),
-        });
+        let schema = generate_field_schema(target, name, &field_schema, &type_table);
+        module
+            .functions
+            .extend(schema.into_iter().map(|func| Rc::new(RefCell::new(func))));
     }
-}
-
-/// The trait methods a written impl declares for every instance of its head;
-/// one reaching only some leaves the rest to the derivation.
-fn collect_existing_trait_methods(module: &TirModule) -> IndexSet<String> {
-    let solver = module.type_table.borrow().solver();
-    module
-        .functions
-        .iter()
-        .filter_map(|f| {
-            let func = f.borrow();
-            if func
-                .impl_origin
-                .is_some_and(|block| !solver.impl_covers_every_instance(block))
-            {
-                return None;
-            }
-            func.method_info.as_ref().and_then(|info| {
-                info.trait_name.as_ref().map(|trait_name| {
-                    mangle_local_trait_method(
-                        &info.base_struct_name(),
-                        &trait_name.to_mangled(),
-                        &info.method_name,
-                    )
-                })
-            })
-        })
-        .collect()
-}
-
-fn find_struct<'a>(module: &'a TirModule, name: &str) -> Option<&'a TirStruct> {
-    module.structs.iter().find(|s| s.name == name)
 }
 
 /// Generate the `FieldSchema` impl a struct's `Deserialize` derivation reads:
 /// `lookup` maps a wire key's bytes to a field index, and `positional_at` maps
 /// an ordinal rank to one. The deserialize body itself is derived in Wado, by
 /// the `ReflectStruct` blanket in `core:serde` (WEP 2026-06-13).
+///
+/// `next_field::<Type>()` resolves `FieldSchema::lookup` by substituting the
+/// concrete receiver, so the definition carries the same `target_fq` the
+/// substitution builds.
 fn generate_field_schema(
-    module: &TirModule,
-    req: &tir::SynthesisRequest,
-    names: &SerdeStdlibNames,
+    struct_def: &TirStruct,
+    target_fq: &FqTypeName,
+    field_schema: &FqTraitName,
+    type_table: &RefCell<TypeTable>,
 ) -> Vec<TirFunction> {
-    let Some(struct_def) = find_struct(module, &req.target_type_name) else {
-        return Vec::new();
-    };
     let span = synth_span();
 
-    let mut tt = module.type_table.borrow_mut();
+    let mut tt = type_table.borrow_mut();
     let option_i32 = tt.make_option(TypeTable::I32);
     // `FieldSchema::lookup(key: ByteSlice)`: the slice module comes from the
     // byte-read compiler item, wrapped in the `ByteSlice` newtype to match the
@@ -286,10 +159,6 @@ fn generate_field_schema(
             (f.name.clone(), serialized_name, f.type_id, f.index)
         })
         .collect();
-    // `next_field::<Type>()` resolves `FieldSchema::lookup` by substituting the
-    // concrete receiver, so the definition must carry the same fq receiver the
-    // substitution builds.
-    let target_fq = tt.fq_base_type_name(req.target_type_id);
     let compiler_items = tt.compiler_items().clone();
     drop(tt);
 
@@ -303,8 +172,8 @@ fn generate_field_schema(
         .collect();
 
     let lookup_func = generate_lookup_function(
-        &target_fq,
-        &names.field_schema,
+        target_fq,
+        field_schema,
         &fields,
         &positional_flags,
         key_slice_type,
@@ -314,8 +183,8 @@ fn generate_field_schema(
         &compiler_items,
     );
     let positional_at_func = generate_positional_at_function(
-        &target_fq,
-        &names.field_schema,
+        target_fq,
+        field_schema,
         &positional_flags,
         option_i32,
         span,

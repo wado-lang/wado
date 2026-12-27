@@ -680,8 +680,7 @@ impl TypeSystem {
         admits: impl Fn(DefId) -> bool,
     ) -> bool {
         written_impl_reaches_where(&self.trait_env, trait_, link, tt, &admits)
-            || eq_from_written_cmp(&self.trait_env, trait_, link, tt)
-                .is_some_and(|paired| admits(paired.block))
+            || eq_from_written_cmp(trait_, link, tt).is_some_and(|paired| admits(paired.block))
     }
 
     /// Whether [`Self::impl_link`]'s walk from `type_id` crosses a reference

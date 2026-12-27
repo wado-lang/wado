@@ -6,9 +6,8 @@
 
 use crate::compiler_item::CompilerItem;
 use crate::flat_package::FlatPackage;
-use crate::module_source::ModuleSource;
 use crate::synthesis::common::builtin_call;
-use crate::tir::{FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
+use crate::tir::{TemplateId, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
 
@@ -19,36 +18,19 @@ const PANIC: &str = "panic";
 /// failure cold block becomes a bare trap; otherwise the call is rewritten to a
 /// direct `panic`, leaving the diagnostic intact and the codegen unchanged.
 pub fn lower(flat: &FlatPackage, bare_asserts: bool) {
-    let (module, name) = {
-        let type_table = flat.type_table.borrow();
-        let (module, name) = type_table
-            .compiler_items()
-            .require_function(CompilerItem::AssertFailed);
-        (module.clone(), name.to_string())
-    };
+    let assert_failed =
+        (flat.type_table.borrow().compiler_items()).require_template(CompilerItem::AssertFailed);
     let mut visitor = AssertLowering {
         bare_asserts,
-        assert_failed: AssertFailed { module, name },
+        assert_failed,
     };
     flat.visit_bodies_mut(&mut visitor);
 }
 
-/// The registered `core:rt` marker. A user function of the same name in
-/// another module is an ordinary callee.
-struct AssertFailed {
-    module: ModuleSource,
-    name: String,
-}
-
-impl AssertFailed {
-    fn is_callee(&self, func: &FunctionRef) -> bool {
-        func.module_source == self.module && func.name == self.name
-    }
-}
-
 struct AssertLowering {
     bare_asserts: bool,
-    assert_failed: AssertFailed,
+    /// The registered `core:rt` marker.
+    assert_failed: TemplateId,
 }
 
 impl TirMutVisitor for AssertLowering {
@@ -75,9 +57,10 @@ impl TirMutVisitor for AssertLowering {
         // would produce.
         if !self.bare_asserts
             && let TirExprKind::Call { func, .. } = &mut expr.kind
-            && self.assert_failed.is_callee(func)
+            && func.instantiates(&self.assert_failed)
         {
             func.name = PANIC.to_string();
+            func.template = None;
         }
         self.walk_expr(expr);
     }
@@ -88,7 +71,7 @@ impl AssertLowering {
         block.stmts.iter().any(|s| {
             matches!(&s.kind,
                 TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
-                    if self.assert_failed.is_callee(func))
+                    if func.instantiates(&self.assert_failed))
         })
     }
 }

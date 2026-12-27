@@ -5478,9 +5478,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Through a bound the trait's own method is the callee, whose edges
         // keep every impl live until monomorphization picks one.
         let method_def = if type_param_receiver {
-            self.tysys
-                .compiler_trait_def(CompilerItem::From)
-                .and_then(|from| self.tysys.trait_env.trait_method_decl(from, "from"))
+            let tt = self.tysys.type_table.borrow();
+            Some(tt.compiler_items().trait_method_def(CompilerItem::From))
         } else {
             impl_def.and_then(|def| self.tysys.declared_method(def, "from"))
         };

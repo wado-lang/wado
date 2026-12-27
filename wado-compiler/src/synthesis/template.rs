@@ -611,7 +611,7 @@ pub(crate) fn trait_method_template(
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     let (_, body) = answering_instance(trait_name, receiver, tt)?;
-    instance_template(trait_env, body, trait_name.called_decl(), method)
+    instance_template(trait_env, body, method, tt)
 }
 
 /// The link of `receiver`'s newtype chain whose answer to `trait_name` a call
@@ -641,26 +641,18 @@ fn answering_instance(
     }
 }
 
-/// The template `method` of `trait_` instantiates from `body`; `None` where
-/// the compiler supplies it.
+/// The template `method` instantiates from `body`; `None` where the compiler
+/// supplies it.
 fn instance_template(
     trait_env: &TraitEnv,
     body: InstanceBody,
-    trait_: DefId,
     method: &str,
+    tt: &TypeTable,
 ) -> Option<TemplateId> {
     match body {
         InstanceBody::Block(block) => trait_env.method_template(block, method),
         InstanceBody::Supplied => None,
-        InstanceBody::EqFromCmp(block) => Some(
-            PairedEq {
-                eq: trait_env
-                    .trait_method_decl(trait_, "eq")
-                    .expect("`Eq` declares `eq`"),
-                block,
-            }
-            .template(),
-        ),
+        InstanceBody::EqFromCmp(block) => Some(PairedEq::in_block(block, tt).template()),
     }
 }
 
@@ -703,14 +695,8 @@ pub(crate) fn trait_call_template(
     }
     let trait_name = info.trait_name.as_ref()?;
     let answer = answering_instance(trait_name, receiver, tt);
-    let written = answer.and_then(|(_, body)| {
-        instance_template(
-            trait_env,
-            body,
-            trait_name.called_decl(),
-            info.declared_method_name(),
-        )
-    });
+    let written = answer
+        .and_then(|(_, body)| instance_template(trait_env, body, info.declared_method_name(), tt));
     if let Some(template) = written {
         return Some(template.called_by(info));
     }
@@ -824,6 +810,11 @@ pub(crate) struct PairedEq {
 }
 
 impl PairedEq {
+    fn in_block(block: DefId, tt: &TypeTable) -> Self {
+        let eq = tt.compiler_items().trait_method_def(CompilerItem::Eq);
+        Self { eq, block }
+    }
+
     pub(crate) fn template(self) -> TemplateId {
         TemplateId::in_block(self.eq, self.block)
     }
@@ -833,7 +824,6 @@ impl PairedEq {
 /// `Eq`. It is the instance's own, as a written one would be, so a newtype
 /// answers `==` with it rather than with its base's.
 pub(crate) fn eq_from_written_cmp(
-    trait_env: &TraitEnv,
     trait_: DefId,
     instance: TypeId,
     tt: &TypeTable,
@@ -844,10 +834,7 @@ pub(crate) fn eq_from_written_cmp(
     let (CompilerItem::Ord, block) = tt.solver().comparison_written_alone(tt, instance)? else {
         return None;
     };
-    let eq = trait_env
-        .trait_method_decl(trait_, "eq")
-        .expect("`Eq` declares `eq`");
-    Some(PairedEq { eq, block })
+    Some(PairedEq::in_block(block, tt))
 }
 
 /// Whether `type_id` is one of the five reflection kinds, i.e. whether a

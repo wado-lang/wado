@@ -1420,14 +1420,6 @@ pub fn split_local_method(name: &str) -> Option<(&str, &str)> {
     name.rsplit_once("::")
 }
 
-/// Build a local method name with trait from struct name, trait name, and method name.
-///
-/// Examples:
-/// - `mangle_local_trait_method("Point", "Display", "fmt")` → `"Point^Display::fmt"`
-pub fn mangle_local_trait_method(struct_name: &str, trait_name: &str, method_name: &str) -> String {
-    format!("{struct_name}^{trait_name}::{method_name}")
-}
-
 /// The namespace an `E::op()` call is rendered in, and the dispatch triple of
 /// `E` is named after: the interface qualified by its declaring module, as two
 /// modules may each declare an interface of one name.

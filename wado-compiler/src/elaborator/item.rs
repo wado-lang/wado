@@ -205,11 +205,47 @@ pub(super) fn register_type_compiler_item<H: CompilerHost>(
             CompilerItemKind::Trait
             | CompilerItemKind::Function
             | CompilerItemKind::Method
+            | CompilerItemKind::Field
             | CompilerItemKind::TupleFamily
             | CompilerItemKind::VariantCase
             | CompilerItemKind::EnumCase => panic!("`{kind:?}` is not a named type declaration"),
         }
     });
+}
+
+/// Register a struct's `#[compiler_item(...)]` annotations: the declaration's
+/// and each field's, the field numbered by its position.
+pub(super) fn register_struct_compiler_items<H: CompilerHost>(
+    type_table: &RefCell<TypeTable>,
+    decl: &ast::StructDecl,
+    module_source: &ModuleSource,
+    logger: &Logger<'_, H>,
+) {
+    register_type_compiler_item(
+        type_table,
+        CompilerItemKind::Struct,
+        &decl.attrs,
+        decl.id,
+        &decl.name,
+        module_source,
+        decl.span,
+        logger,
+    );
+    for (field_index, field) in decl.fields.iter().enumerate() {
+        register_annotated(
+            type_table,
+            &field.attrs,
+            CompilerItemKind::Field,
+            module_source,
+            field.span,
+            logger,
+            || Resolved::Field {
+                module_source: module_source.clone(),
+                owner: type_table.borrow().defs().def_at(decl.id),
+                field_index: field_index as u32,
+            },
+        );
+    }
 }
 
 /// Register a variant's `#[compiler_item(...)]` annotations: the declaration's
@@ -315,17 +351,17 @@ pub(super) fn register_trait_compiler_item<H: CompilerHost>(
                     bound_names: a.bounds.iter().map(|b| b.name.clone()).collect(),
                 })
                 .collect();
-            let fq = {
-                let type_table = type_table.borrow();
-                let defs = type_table.defs();
-                Some(FqTraitName::declared(defs, defs.def_at(decl)))
-            };
+            let type_table = type_table.borrow();
+            let defs = type_table.defs();
+            let fq = Some(FqTraitName::declared(defs, defs.def_at(decl)));
+            let method_def = (methods.len() == 1).then(|| defs.def_at(methods[0].id));
             Resolved::Trait {
                 module_source: module_source.clone(),
                 name: name.to_string(),
                 decl,
                 fq,
                 method_name,
+                method_def,
                 assoc_types,
             }
         },

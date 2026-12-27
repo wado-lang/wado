@@ -972,7 +972,7 @@ impl Monomorphizer {
         let item = type_table
             .compiler_items()
             .trait_item_of_decl(type_table.defs().ast_id(trait_name.canonical()?));
-        if item != Some(CompilerItem::Ord) || info.method_name != "cmp" {
+        if item != Some(CompilerItem::Ord) {
             return None;
         }
         let (Some(receiver), [other]) = args.split() else {
@@ -1396,9 +1396,7 @@ impl Monomorphizer {
         };
         let info = func.method_info.as_ref()?;
         if !info.is_type_param_receiver
-            || info.method_name != "from"
-            || info.trait_name.as_ref()?.head_only()
-                != type_table.compiler_trait_fq(CompilerItem::From)
+            || info.trait_decl() != type_table.compiler_items().trait_def(CompilerItem::From)
         {
             return None;
         }

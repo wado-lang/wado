@@ -222,9 +222,11 @@ pub enum CompilerItem {
     /// `core:linear::ListView<T>` — what a sync import's `list<T>` parameter
     /// of numbers takes.
     ListView,
-    /// `core:linear::LinearArray<T>`, whose `len` the optimizer reads as a
-    /// length: only `core:linear` writes it, and never a negative one.
+    /// `core:linear::LinearArray<T>`.
     LinearArray,
+    /// `LinearArray`'s `len`, which the optimizer reads as a length: only
+    /// `core:linear` writes it, and never a negative one.
+    LinearArrayLen,
 
     // ── Resources ─────────────────────────────────────────────────────
     /// `Future<T>` — the CM future handle a `future` type lowers to.
@@ -514,6 +516,9 @@ pub enum CompilerItem {
     ListWithCapacity,
     /// `List<T>::len` — the element count a `list<T>` lower sizes its buffer by.
     ListLen,
+    /// `List<T>::capacity` — the one read that tells a copy of a list from a
+    /// share of it.
+    ListCapacity,
     /// `List`'s `Index<i32>::index` — the element read a `list<T>`
     /// lower walks.
     ListIndex,
@@ -597,6 +602,8 @@ pub enum CompilerItem {
     /// `String::len` — the byte length the NIR `append_fuse` rewrite reads
     /// before a fused reservation advances it.
     StringLen,
+    /// `String::capacity` — as [`Self::ListCapacity`] is a list's.
+    StringCapacity,
     /// `String::internal_view` — the view of a template segment a synthesized
     /// `ReflectTemplate::tail` answers.
     StringView,
@@ -904,6 +911,7 @@ impl CompilerItem {
         Self::ListArg,
         Self::ListView,
         Self::LinearArray,
+        Self::LinearArrayLen,
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
@@ -1001,6 +1009,7 @@ impl CompilerItem {
         Self::ListSplitOff,
         Self::ListWithCapacity,
         Self::ListLen,
+        Self::ListCapacity,
         Self::ListIndex,
         Self::ListIndexAssign,
         Self::ListFromLeBytes,
@@ -1035,6 +1044,7 @@ impl CompilerItem {
         Self::StringPushChar,
         Self::StringPushAscii,
         Self::StringLen,
+        Self::StringCapacity,
         Self::StringView,
         Self::StringReserveUninit,
         Self::StringSetByteUnchecked,
@@ -1229,6 +1239,7 @@ impl CompilerItem {
             Self::ListArg => "list_arg",
             Self::ListView => "list_view",
             Self::LinearArray => "linear_array",
+            Self::LinearArrayLen => "linear_array_len",
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
@@ -1326,6 +1337,7 @@ impl CompilerItem {
             Self::ListSplitOff => "list_split_off",
             Self::ListWithCapacity => "list_with_capacity",
             Self::ListLen => "list_len",
+            Self::ListCapacity => "list_capacity",
             Self::ListIndex => "list_index",
             Self::ListIndexAssign => "list_index_assign",
             Self::ListFromLeBytes => "list_from_le_bytes",
@@ -1414,6 +1426,7 @@ impl CompilerItem {
             Self::StringPushChar => "string_push_char",
             Self::StringPushAscii => "string_push_ascii",
             Self::StringLen => "string_len",
+            Self::StringCapacity => "string_capacity",
             Self::StringView => "string_view",
             Self::StringReserveUninit => "string_reserve_uninit",
             Self::StringSetByteUnchecked => "string_set_byte_unchecked",
@@ -1618,6 +1631,7 @@ impl CompilerItem {
             | Self::ListSplitOff
             | Self::ListWithCapacity
             | Self::ListLen
+            | Self::ListCapacity
             | Self::ListIndex
             | Self::ListIndexAssign
             | Self::ListFromLeBytes
@@ -1650,6 +1664,7 @@ impl CompilerItem {
             | Self::StringPushChar
             | Self::StringPushAscii
             | Self::StringLen
+            | Self::StringCapacity
             | Self::StringView
             | Self::StringReserveUninit
             | Self::StringSetByteUnchecked
@@ -1708,7 +1723,7 @@ impl CompilerItem {
             Self::KilnRequest | Self::KilnNoOptions => generator_world,
             // Loaded only when a module imports `core:linear`, which every one
             // declaring a `&ListView<T>` parameter does.
-            Self::ListArg | Self::ListView | Self::LinearArray => false,
+            Self::ListArg | Self::ListView | Self::LinearArray | Self::LinearArrayLen => false,
             // Loaded only when a module imports `core:worker`.
             Self::WorkerEntryIndex
             | Self::WorkerRespond
@@ -2011,6 +2026,7 @@ impl CompilerItem {
             | Self::ListSplitOff
             | Self::ListWithCapacity
             | Self::ListLen
+            | Self::ListCapacity
             | Self::ListIndex
             | Self::ListIndexAssign
             | Self::ListFromLeBytes
@@ -2045,6 +2061,7 @@ impl CompilerItem {
             | Self::StringPushChar
             | Self::StringPushAscii
             | Self::StringLen
+            | Self::StringCapacity
             | Self::StringView
             | Self::StringReserveUninit
             | Self::StringSetByteUnchecked
@@ -2090,6 +2107,7 @@ impl CompilerItem {
             | Self::DeserializeVariantDisc
             | Self::DeserializeVariantPayload
             | Self::DeserializeVariantEnd => CompilerItemKind::Method,
+            Self::LinearArrayLen => CompilerItemKind::Field,
             Self::Tuple => CompilerItemKind::TupleFamily,
             Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {
@@ -2146,6 +2164,8 @@ pub enum CompilerItemKind {
     Function,
     /// A method inside an `impl` block.
     Method,
+    /// One field of a `struct` declaration (`LinearArray`'s `len`).
+    Field,
     /// The `pub type [..T];` declaration that owns the tuple family.
     TupleFamily,
     /// A named, definition-less builtin type (`pub type Array<T>;`).
@@ -2167,6 +2187,7 @@ impl fmt::Display for CompilerItemKind {
             Self::Trait => "trait",
             Self::Function => "function",
             Self::Method => "method",
+            Self::Field => "field",
             Self::TupleFamily => "tuple type family",
             Self::BuiltinType => "builtin type",
             Self::VariantCase => "variant case",
@@ -2252,6 +2273,10 @@ pub enum Resolved {
         /// trait's one method rather than hard-coding `"fmt"`. Read via
         /// [`CompilerItems::trait_method_name`].
         method_name: Option<String>,
+        /// That method's declaration, read via
+        /// [`CompilerItems::trait_method_def`]. `None` also where a test mints
+        /// the entry.
+        method_def: Option<DefId>,
         /// The trait's associated types in source order, each a
         /// [`TraitAssocType`], captured when the elaborator registers the
         /// annotation. The serde synthesiser identifies one by its *bound* trait
@@ -2281,6 +2306,14 @@ pub enum Resolved {
         /// trait's. `None` only where a test mints the entry.
         def: Option<DefId>,
         block: Option<DefId>,
+    },
+    /// One field of a `struct` declaration.
+    Field {
+        module_source: ModuleSource,
+        /// The struct declaring it.
+        owner: DefId,
+        /// Zero-based index of the field in declaration order.
+        field_index: u32,
     },
     /// The module that owns the tuple type family. Tuples have no
     /// user-visible declared name on the Wado side, only an owning
@@ -2339,6 +2372,7 @@ impl Resolved {
             Self::Trait { .. } => CompilerItemKind::Trait,
             Self::Function { .. } => CompilerItemKind::Function,
             Self::Method { .. } => CompilerItemKind::Method,
+            Self::Field { .. } => CompilerItemKind::Field,
             Self::TupleFamily { .. } => CompilerItemKind::TupleFamily,
             Self::BuiltinType { .. } => CompilerItemKind::BuiltinType,
             Self::VariantCase { .. } => CompilerItemKind::VariantCase,
@@ -2358,6 +2392,7 @@ impl Resolved {
             | Self::Trait { module_source, .. }
             | Self::Function { module_source, .. }
             | Self::Method { module_source, .. }
+            | Self::Field { module_source, .. }
             | Self::TupleFamily { module_source, .. }
             | Self::BuiltinType { module_source, .. }
             | Self::VariantCase { module_source, .. }
@@ -2380,6 +2415,7 @@ impl Resolved {
             | Self::BuiltinType { decl, .. } => Some(*decl),
             Self::Function { .. }
             | Self::Method { .. }
+            | Self::Field { .. }
             | Self::VariantCase { .. }
             | Self::EnumCase { .. } => None,
         }
@@ -2674,6 +2710,36 @@ impl CompilerItems {
                  single-method traits"
             ),
             other => kind_mismatch_ice(item, "Trait", other),
+        }
+    }
+
+    /// The declaration of a **single-method** trait's method, where
+    /// [`Self::trait_method_name`] is its name.
+    pub fn trait_method_def(&self, item: CompilerItem) -> DefId {
+        match self.require(item) {
+            Resolved::Trait {
+                method_def: Some(def),
+                ..
+            } => *def,
+            Resolved::Trait { name, .. } => {
+                panic!("compiler item `{item}` (trait `{name}`) records no single method")
+            }
+            other => kind_mismatch_ice(item, "Trait", other),
+        }
+    }
+
+    /// Whether field `index` of the struct `owner` is the
+    /// [`CompilerItemKind::Field`] item `item`.
+    #[must_use]
+    pub fn is_field(&self, item: CompilerItem, owner: DefId, index: u32) -> bool {
+        match self.get(item) {
+            Some(Resolved::Field {
+                owner: declaring,
+                field_index,
+                ..
+            }) => *declaring == owner && *field_index == index,
+            Some(other) => kind_mismatch_ice(item, "Field", other),
+            None => false,
         }
     }
 
@@ -3009,6 +3075,7 @@ mod tests {
                     module_source: option_module(),
                     name: "Option".into(),
                     method_name: None,
+                    method_def: None,
                     assoc_types: Vec::new(),
                 },
             )
@@ -3058,6 +3125,7 @@ mod tests {
                 module_source: traits_module(),
                 name: "Default".into(),
                 method_name: Some("default".into()),
+                method_def: None,
                 assoc_types: Vec::new(),
             },
         )
@@ -3126,6 +3194,7 @@ mod tests {
                 module_source: ModuleSourceInterner::new().core("serde"),
                 name: "Serializer".to_string(),
                 method_name: None,
+                method_def: None,
                 assoc_types: vec![
                     TraitAssocType {
                         name: "SeqWriter".to_string(),

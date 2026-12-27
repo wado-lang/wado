@@ -2545,16 +2545,6 @@ impl ResourceDecl {
         self.methods.iter().find(|m| m.releases_resource())
     }
 
-    /// Whether this resource declares its release operation.
-    #[must_use]
-    pub fn droppable(&self) -> Droppable {
-        if self.release_operation().is_some() {
-            Droppable::Yes
-        } else {
-            Droppable::No
-        }
-    }
-
     /// The CM name this resource's release operation binds. None where it
     /// declares none, or one no host answers. `Err` where it binds a name
     /// ending no handle.
@@ -2582,13 +2572,6 @@ impl ResourceDecl {
 pub struct UnknownDrop {
     pub cm_name: String,
     pub span: Span,
-}
-
-/// Whether a resource declares its release operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Droppable {
-    Yes,
-    No,
 }
 
 /// World declaration

@@ -4,11 +4,15 @@
 //! byte layout. Deliberately strict — only shapes that round-trip through the
 //! Component-Model canonical encoder. See WEP 2026-04-12.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::compiler_item::CompilerItem;
+use crate::defs::DefId;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::to_cm_name;
@@ -17,10 +21,11 @@ use crate::reach::Reach;
 use crate::semantics::Semantics;
 use crate::symbol::SymbolKind;
 use crate::tir::{
-    FunctionRef, ResolvedType, TemplateId, TirExpr, TirExprKind, TirField, TirModule, TirStmtKind,
-    TypeId,
+    ResolvedType, StructDef, TemplateId, TirExpr, TirExprKind, TirField, TirFunction, TirModule,
+    TirStmtKind, TypeId,
 };
 use crate::token::Span;
+use crate::type_table::TypeTable;
 
 /// Structural description of a generator's `export struct Options`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -129,6 +134,24 @@ pub enum CanonicalValue {
     Map(Vec<(String, CanonicalValue)>),
 }
 
+/// The function the generator's entry module declares as `name`, one the Kiln
+/// protocol names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the Kiln protocol names its functions in the generator's entry module"
+)]
+pub(super) fn entry_function<'s>(
+    sem: &'s Semantics,
+    module: &ModuleSource,
+    name: &str,
+) -> Option<&'s Rc<RefCell<TirFunction>>> {
+    let symbol = sem.symbols.lookup_in_module(module, name)?;
+    let def = sem.types.defs().of_ast_id(symbol.defined_at)?;
+    sem.tir_modules
+        .get(module)?
+        .function_of(&TemplateId::Declared { def, block: None })
+}
+
 /// Locate the `export struct Options` the generator's entry module names, declared
 /// there or re-exported, and describe it as an [`OptionsDescriptor`]. `Options`
 /// is optional — a generator with no configuration gets an empty descriptor —
@@ -147,7 +170,7 @@ pub fn extract_options_descriptor(
 ) -> Result<OptionsDescriptor, Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
 
-    let Some(tir_module) = sem.tir_modules.get(module) else {
+    if !sem.tir_modules.contains_key(module) {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
             code: Code::GeneratorOptionsUnsupported,
@@ -158,9 +181,9 @@ pub fn extract_options_descriptor(
             span: None,
         });
         return Err(diagnostics);
-    };
+    }
 
-    if tir_module.find_function("generate").is_none() {
+    if entry_function(sem, module, "generate").is_none() {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
             code: Code::GeneratorOptionsUnsupported,
@@ -183,11 +206,8 @@ pub fn extract_options_descriptor(
         return Ok(OptionsDescriptor { fields: vec![] });
     };
     let declaring = symbol.module_source();
-    let Some(options_struct) = sem
-        .tir_modules
-        .get(declaring)
-        .and_then(|declared_in| declared_in.find_struct(&symbol.name))
-    else {
+    let options_def = sem.types.defs().def_at(symbol.defined_at);
+    let Some(options_struct) = sem.declared_struct(StructDef::Decl(options_def)) else {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
             code: Code::GeneratorOptionsUnsupported,
@@ -215,8 +235,8 @@ pub fn extract_options_descriptor(
         });
     }
 
-    let mut visiting: IndexSet<(ModuleSource, String)> = IndexSet::default();
-    visiting.insert((declaring.clone(), symbol.name.clone()));
+    let mut visiting: IndexSet<StructDef> = IndexSet::default();
+    visiting.insert(options_struct.def);
     let mut descriptor_fields = Vec::with_capacity(options_struct.fields.len());
     for field in &options_struct.fields {
         // Diagnostic already pushed by lower_field on `None`; continue so
@@ -241,7 +261,7 @@ fn lower_field(
     field: &TirField,
     sem: &Semantics,
     module: &ModuleSource,
-    visiting: &mut IndexSet<(ModuleSource, String)>,
+    visiting: &mut IndexSet<StructDef>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<OptionsField> {
     let ty = lower_type(
@@ -269,7 +289,7 @@ fn lower_type(
     sem: &Semantics,
     module: &ModuleSource,
     field_name: &str,
-    visiting: &mut IndexSet<(ModuleSource, String)>,
+    visiting: &mut IndexSet<StructDef>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<OptionsType> {
     let types = &sem.types;
@@ -328,32 +348,17 @@ fn lower_type(
         },
         ResolvedType::Struct { .. } if types.is_string(type_id) => Some(OptionsType::String),
         ResolvedType::Struct { def, .. } => {
-            let name = &types.struct_head_mangled_name(*def);
-            let module_source = &types.struct_head_module(*def).clone();
-            let nested = nested_struct_descriptor(
-                name,
-                module_source,
-                sem,
-                module,
-                field_name,
-                visiting,
-                diagnostics,
-            )?;
+            let nested =
+                nested_struct_descriptor(*def, sem, module, field_name, visiting, diagnostics)?;
             Some(OptionsType::Struct {
-                name: name.clone(),
+                name: types.struct_head_mangled_name(*def),
                 descriptor: nested,
             })
         }
-        ResolvedType::Enum { def } => {
-            let name = &types.decl_name(*def).to_string();
-            let module_source = &types.def_module(*def).clone();
-            let variants =
-                enum_variants(name, module_source, sem, module, field_name, diagnostics)?;
-            Some(OptionsType::Enum {
-                name: name.clone(),
-                variants,
-            })
-        }
+        ResolvedType::Enum { def } => Some(OptionsType::Enum {
+            name: types.decl_name(*def).to_string(),
+            variants: enum_variants(*def, sem, module, field_name, diagnostics)?,
+        }),
         _ => {
             push_unsupported(
                 diagnostics,
@@ -370,16 +375,15 @@ fn lower_type(
 }
 
 fn nested_struct_descriptor(
-    struct_name: &str,
-    struct_module: &ModuleSource,
+    def: StructDef,
     sem: &Semantics,
     module: &ModuleSource,
     field_name: &str,
-    visiting: &mut IndexSet<(ModuleSource, String)>,
+    visiting: &mut IndexSet<StructDef>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<OptionsDescriptor> {
-    let key = (struct_module.clone(), struct_name.to_string());
-    if visiting.contains(&key) {
+    let struct_name = sem.types.struct_head_mangled_name(def);
+    if visiting.contains(&def) {
         push_unsupported(
             diagnostics,
             module,
@@ -389,34 +393,21 @@ fn nested_struct_descriptor(
         return None;
     }
 
-    let tir_module = if let Some(m) = sem.tir_modules.get(struct_module) {
-        m
-    } else {
+    let struct_module = sem.types.struct_head_module(def);
+    let Some(nested_struct) = sem.declared_struct(def) else {
         push_unsupported(
             diagnostics,
             module,
             field_name,
             &format!(
-                "nested struct `{struct_name}` declaring module {:?} is not available",
+                "nested struct `{struct_name}` has no Wado declaration in {:?}",
                 struct_module.source_path()
             ),
         );
         return None;
     };
 
-    let nested_struct = if let Some(s) = tir_module.find_struct(struct_name) {
-        s
-    } else {
-        push_unsupported(
-            diagnostics,
-            module,
-            field_name,
-            &format!("nested struct `{struct_name}` not found in its declaring module"),
-        );
-        return None;
-    };
-
-    visiting.insert(key.clone());
+    visiting.insert(def);
     let mut nested_fields = Vec::with_capacity(nested_struct.fields.len());
     let mut any_failed = false;
     for field in &nested_struct.fields {
@@ -425,7 +416,7 @@ fn nested_struct_descriptor(
             None => any_failed = true,
         }
     }
-    visiting.shift_remove(&key);
+    visiting.shift_remove(&def);
 
     if any_failed {
         return None;
@@ -437,36 +428,24 @@ fn nested_struct_descriptor(
 }
 
 fn enum_variants(
-    enum_name: &str,
-    enum_module: &ModuleSource,
+    def: DefId,
     sem: &Semantics,
     module: &ModuleSource,
     field_name: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<Vec<String>> {
-    let tir_module = if let Some(m) = sem.tir_modules.get(enum_module) {
-        m
-    } else {
+    let enum_module = sem.types.def_module(def);
+    let declared = (sem.tir_modules.get(enum_module)).and_then(|home| home.enum_of(def));
+    let Some(enum_decl) = declared else {
         push_unsupported(
             diagnostics,
             module,
             field_name,
             &format!(
-                "enum `{enum_name}` declaring module {:?} is not available",
+                "enum `{}` has no Wado declaration in {:?}",
+                sem.types.decl_name(def),
                 enum_module.source_path()
             ),
-        );
-        return None;
-    };
-
-    let enum_decl = if let Some(e) = tir_module.find_enum(enum_name) {
-        e
-    } else {
-        push_unsupported(
-            diagnostics,
-            module,
-            field_name,
-            &format!("enum `{enum_name}` not found in its declaring module"),
         );
         return None;
     };
@@ -569,13 +548,15 @@ fn evaluate_literal(
             evaluate_literal(expr, inner, sem, module, field_name, diagnostics)
                 .map(|v| CanonicalValue::Some(Box::new(v)))
         }
-        (_, OptionsType::List(inner)) if let Some(elements) = coerced_array(expr) => elements
-            .iter()
-            .map(|e| evaluate_literal(e, inner, sem, module, field_name, diagnostics))
-            .collect::<Option<Vec<_>>>()
-            .map(CanonicalValue::List),
+        (_, OptionsType::List(inner)) if let Some(elements) = coerced_array(expr, &sem.types) => {
+            elements
+                .iter()
+                .map(|e| evaluate_literal(e, inner, sem, module, field_name, diagnostics))
+                .collect::<Option<Vec<_>>>()
+                .map(CanonicalValue::List)
+        }
         (_, OptionsType::Map(inner))
-            if let Some(pairs) = coerced_array(expr)
+            if let Some(pairs) = coerced_array(expr, &sem.types)
                 && let Some(pairs) = pairs.iter().map(literal_pair).collect::<Option<Vec<_>>>() =>
         {
             // A repeated key, which only a spelled `HashMap::from` call
@@ -605,11 +586,11 @@ fn held_default(expr: &TirExpr, sem: &Semantics) -> Option<TirExpr> {
     let TirExprKind::Call { func, .. } = &expr.kind else {
         return None;
     };
-    let Some(TemplateId::Default { .. }) = func.template else {
+    let Some(template @ TemplateId::Default { .. }) = &func.template else {
         return None;
     };
     let holder = (sem.tir_modules.get(&func.module_source))
-        .and_then(|home| home.find_function(&func.name))
+        .and_then(|home| home.function_of(template))
         .expect("a struct's module keeps its defaults' holders");
     let holder = holder.borrow();
     let body = holder.body.as_ref().expect("a holder has a body");
@@ -625,11 +606,12 @@ fn held_default(expr: &TirExpr, sem: &Semantics) -> Option<TirExpr> {
 /// The elements of a `[…]` or `{ k: v, … }` literal, which literal coercion
 /// hands to the target's `From<Array<…>>` (WEP 2026-08-24). Any other call
 /// computes its value, so its argument is not the default.
-fn coerced_array(expr: &TirExpr) -> Option<&[TirExpr]> {
+fn coerced_array<'e>(expr: &'e TirExpr, types: &TypeTable) -> Option<&'e [TirExpr]> {
     let TirExprKind::Call { func, args, .. } = &expr.kind else {
         return None;
     };
-    if !is_prelude_from(func) {
+    let trait_ = func.method_info.as_ref()?.trait_decl()?;
+    if !types.is_compiler_item(trait_, CompilerItem::From) {
         return None;
     }
     match args.split() {
@@ -639,16 +621,6 @@ fn coerced_array(expr: &TirExpr) -> Option<&[TirExpr]> {
         },
         _ => None,
     }
-}
-
-/// Whether `func` is an impl of the prelude's `From::from`.
-fn is_prelude_from(func: &FunctionRef) -> bool {
-    func.method_info.as_ref().is_some_and(|method| {
-        method.method_name == "from"
-            && method.trait_name.as_ref().is_some_and(|t| {
-                t.base_name() == "From" && t.module().is_some_and(ModuleSource::is_prelude)
-            })
-    })
 }
 
 /// The key and value of one `k: v` member of a key-value literal.

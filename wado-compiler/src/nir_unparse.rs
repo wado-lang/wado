@@ -8,8 +8,8 @@ use crate::escape::{escape_string, quoted, quoted_char};
 use crate::lexer::is_valid_ident;
 use crate::name::indexed_local_name;
 use crate::nir::{
-    FuncId, NirBinaryOp, NirEnum, NirFlags, NirFunction, NirGlobal, NirLiteralPattern, NirModule,
-    NirParam, NirStruct, NirUnaryOp,
+    FuncId, NirBinaryOp, NirEnum, NirFlags, NirFunction, NirGlobal, NirLiteralPattern, NirParam,
+    NirStruct, NirUnaryOp,
 };
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, Operand, PatId, PatKind, StmtId, StmtKind,
@@ -109,56 +109,6 @@ impl<'a> NirUnparser<'a> {
         self.indent_level -= 1;
         self.write_indent();
         self.output.push('}');
-    }
-
-    pub fn unparse(mut self, module: &NirModule) -> String {
-        self.unparse_module(module);
-        self.output
-    }
-
-    fn unparse_module(&mut self, module: &NirModule) {
-        if !module.imports.is_empty() {
-            self.output.push_str("// Imports\n");
-            for import in &module.imports {
-                self.output.push_str("// ");
-                self.output.push_str(&import.namespace);
-                self.output.push_str("::");
-                self.output.push_str(&import.canonical_name);
-                self.output.push('\n');
-            }
-            self.output.push('\n');
-        }
-
-        for g in &module.globals {
-            self.unparse_nir_global(g);
-            self.output.push('\n');
-        }
-
-        for s in &module.structs {
-            self.unparse_struct(s);
-            self.output.push('\n');
-        }
-
-        for e in &module.enums {
-            self.unparse_enum(e);
-            self.output.push('\n');
-        }
-
-        for f in &module.flags {
-            self.unparse_flags_tir(f);
-            self.output.push('\n');
-        }
-
-        for f_rc in &module.functions {
-            let f = f_rc.borrow();
-            self.unparse_function(&f);
-            self.output.push('\n');
-        }
-
-        if let Some(data) = &module.data_section {
-            self.output.push_str("__DATA__\n");
-            self.output.push_str(data);
-        }
     }
 
     fn unparse_nir_global(&mut self, g: &NirGlobal) {
@@ -985,13 +935,6 @@ fn switch_arm_cases(table: &[Option<usize>], arm: usize, min_value: i64) -> Stri
         lo = hi + 1;
     }
     runs.join(" | ")
-}
-
-/// Public function to unparse NIR module to pseudo-Wado source
-pub fn unparse_nir(module: &NirModule) -> String {
-    let type_table_ref = module.type_table.borrow();
-    let unparser = NirUnparser::new(&type_table_ref);
-    unparser.unparse(module)
 }
 
 /// Unparse a `NirPackage` (flat NIR lists) to pseudo-Wado source

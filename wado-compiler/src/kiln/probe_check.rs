@@ -6,6 +6,7 @@
 
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::IndexMap;
+use crate::kiln::options::entry_function;
 use crate::module_source::ModuleSource;
 use crate::primitive::PrimitiveType;
 use crate::semantics::Semantics;
@@ -16,16 +17,11 @@ use crate::token::Span;
 /// missing `generate` is [`super::extract_options_descriptor`]'s to report.
 #[must_use]
 pub fn check_probe(sem: &Semantics, module: &ModuleSource) -> Vec<Diagnostic> {
-    let Some(tir_module) = sem.tir_modules.get(module) else {
-        return Vec::new();
-    };
-    let Some(probe) = tir_module
-        .find_function("probe")
-        .filter(|probe| probe.borrow().is_export)
+    let Some(probe) = entry_function(sem, module, "probe").filter(|probe| probe.borrow().is_export)
     else {
         return Vec::new();
     };
-    let Some(generate) = tir_module.find_function("generate") else {
+    let Some(generate) = entry_function(sem, module, "generate") else {
         return Vec::new();
     };
     let probe = probe.borrow();
@@ -101,10 +97,7 @@ fn supplied_parameters<'a>(
     let ResolvedType::Struct { def, .. } = types.get(primary.type_id) else {
         return None;
     };
-    let input_file = sem
-        .tir_modules
-        .get(types.struct_head_module(*def))?
-        .find_struct(&types.struct_head_mangled_name(*def))?;
+    let input_file = sem.declared_struct(*def)?;
     let mut supplied: IndexMap<&str, TypeId> = input_file
         .fields
         .iter()
