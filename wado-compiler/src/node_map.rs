@@ -104,3 +104,21 @@ impl<'a, K: EntityRef, V> IntoIterator for &'a NodeMap<K, V> {
         self.keys().zip(self.nodes.iter())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::nir_arena::ExprId;
+
+    #[test]
+    fn a_map_copied_to_its_length_grows_by_an_eighth() {
+        let mut map = NodeMap::<ExprId, u32>::with_capacity(800);
+        for i in 0..800 {
+            assert_eq!(map.push(i).index(), i as usize);
+        }
+        map.push(800);
+        let held = map.nodes.capacity();
+        assert!((900..1600).contains(&held), "holds {held}");
+    }
+}

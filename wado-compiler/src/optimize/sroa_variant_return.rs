@@ -817,8 +817,8 @@ fn debug_assert_call_sites_rewritten(project: &NirPackage) {
         let handled = handled_call_sites(body, &scalarized, func.return_type);
         let stragglers = straggler_calls(body, &scalarized, &handled);
         // `straggler_calls` descends from the root, so it never sees the nodes a
-        // rewrite orphaned — the arena is not compacted, and reporting those
-        // would flag code that no longer runs.
+        // rewrite orphaned. Those stay in the arena, and reporting them would
+        // flag code that no longer runs.
         assert!(
             stragglers.is_empty(),
             "variant-return SROA left {} unreboxed call(s) to a scalarized \

@@ -30,12 +30,14 @@ use crate::coverage_report::{
 use crate::discover;
 use crate::eval_host::{EvalHost, EvalSession};
 use crate::fuel_report;
+use crate::host_memory::FreedMemory;
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
     RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
 use crate::markdown_examples;
+use crate::memory_gate::{MEMORY_OF_LARGE_FILE, MemoryGate};
 use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
@@ -476,8 +478,9 @@ fn memory_of_run(files: usize) -> u64 {
     MOST.min(files as u64 * PER_FILE)
 }
 
-/// What a worker holds while it compiles one of the largest test files, such as
-/// a family of Loam's operators.
+/// What a worker holds while it compiles a test file, as the worker count takes
+/// it. A file may take [`MEMORY_OF_LARGE_FILE`], and [`MemoryGate`] keeps those
+/// from meeting.
 const MEMORY_PER_JOB: u64 = 2 << 30;
 
 /// One worker per core, to saturate compile and execute, and no more than
@@ -485,13 +488,31 @@ const MEMORY_PER_JOB: u64 = 2 << 30;
 /// lower cap internally (Cranelift JIT is multi-threaded; see `run`). Two at
 /// least on a single-core machine, and one where memory holds no more.
 fn default_jobs(files: usize) -> usize {
-    let by_memory = memory_limit().map_or(usize::MAX, |memory| jobs_in(memory, files));
-    jobs_within(cores(), by_memory)
+    jobs_within(cores(), jobs_by_memory(files, MEMORY_PER_JOB))
 }
 
-/// How many workers `memory` holds beside what a run of `files` files does.
-fn jobs_in(memory: u64, files: usize) -> usize {
-    usize::try_from(memory.saturating_sub(memory_of_run(files)) / MEMORY_PER_JOB)
+/// What the run does with the memory it frees: kept for reuse where every core
+/// could compile a large file at once, and otherwise handed back, since a page
+/// kept is room another file cannot start in.
+fn default_host_knobs(files: usize) -> HostKnobs {
+    HostKnobs {
+        freed_memory: if jobs_by_memory(files, MEMORY_OF_LARGE_FILE) < cores() {
+            FreedMemory::ReturnAtOnce
+        } else {
+            FreedMemory::Retain
+        },
+    }
+}
+
+/// How many workers of `per_job` bytes this process may hold.
+fn jobs_by_memory(files: usize, per_job: u64) -> usize {
+    memory_limit().map_or(usize::MAX, |memory| jobs_in(memory, files, per_job))
+}
+
+/// How many workers of `per_job` bytes `memory` holds beside what a run of
+/// `files` files does.
+fn jobs_in(memory: u64, files: usize, per_job: u64) -> usize {
+    usize::try_from(memory.saturating_sub(memory_of_run(files)) / per_job)
         .expect("a worker count fits in a usize")
 }
 
@@ -518,7 +539,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let mut include: Option<CoverageScope> = None;
     let mut baseline: Option<PathBuf> = None;
     let mut runtime_knobs = RuntimeKnobs::default();
-    let mut host = HostKnobs::default();
+    let mut host: Option<HostKnobs> = None;
     let mut graph = GraphKnobs::default();
     // Each file's optimizer runs on one thread, since `--parallel` already
     // spreads the files across the cores.
@@ -538,7 +559,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         } else if let Some(r) = args::match_opt(&arg, RuntimeKnobOpt::ALL, |r| r.spec()) {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
-            host.apply(h);
+            host.get_or_insert_default().apply(h);
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
@@ -727,7 +748,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         package_runs,
         jobs,
         knobs,
-        host,
+        host: host.unwrap_or_else(|| default_host_knobs(files)),
         graph,
         runtime: runtime_knobs,
         grants: dirs.given().map_or_else(
@@ -855,6 +876,7 @@ pub(crate) struct LoadFailure {
 /// `files` caps the files between the start of their compile and the end of
 /// their load. `cpu` serves in turn, so without it every package's queued
 /// compiles would run ahead of the first load, their output held meanwhile.
+/// `memory` stops those that would outgrow it together.
 ///
 /// `modules` caps live wasmtime `Component`s independently of channel
 /// buffering, bounding peak memory. The permit is held via
@@ -862,6 +884,7 @@ pub(crate) struct LoadFailure {
 struct PipelineBudget {
     cpu: Arc<Semaphore>,
     files: Arc<Semaphore>,
+    memory: Arc<MemoryGate>,
     modules: Arc<Semaphore>,
     /// What the run's files compile on.
     threads: CompileThreads,
@@ -874,6 +897,7 @@ impl PipelineBudget {
         Self {
             cpu,
             files: Arc::new(Semaphore::new(compile_jobs)),
+            memory: Arc::new(MemoryGate::new(memory_limit())),
             modules: Arc::new(Semaphore::new(compile_jobs + execute_jobs)),
             threads: CompileThreads::default(),
         }
@@ -1129,11 +1153,13 @@ async fn compile_artifact(
     run_cache: Arc<RunCache>,
     reporter: Arc<dyn TestReporter>,
     file_permit: OwnedSemaphorePermit,
+    memory: Arc<MemoryGate>,
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
     let compile_result =
-        compile::try_compile_with_run_cache(&path, &flags, Some(Arc::clone(&scope))).await;
+        compile::try_compile_with_run_cache(&path, &flags, Some(Arc::clone(&scope)), Some(&memory))
+            .await;
     let compile_duration = compile_start.elapsed();
     observer.add_work(compile_duration);
 
@@ -1371,6 +1397,8 @@ async fn run_compile_stage(
                     .acquire_owned()
                     .await
                     .expect("files semaphore closed");
+                budget.memory.opened().await;
+                let memory = Arc::clone(&budget.memory);
                 // Acquire one CPU permit (shared across all three
                 // stages) — held for the entire compile body so the
                 // pipeline's total in-flight CPU work is `≤ cpus`,
@@ -1386,6 +1414,7 @@ async fn run_compile_stage(
                             run_cache,
                             reporter,
                             file_permit,
+                            memory,
                         ))
                     })
                     .await
@@ -2841,9 +2870,10 @@ mod tests {
         assert_eq!(jobs_within(8, 0), 1);
         assert_eq!(jobs_within(1, usize::MAX), 2);
         assert_eq!(jobs_within(8, 3), 3);
-        assert_eq!(jobs_in(12 << 30, 500), 4);
-        assert_eq!(jobs_in(12 << 30, 1), 5);
-        assert_eq!(jobs_in(1 << 30, 500), 0);
+        assert_eq!(jobs_in(12 << 30, 500, MEMORY_PER_JOB), 4);
+        assert_eq!(jobs_in(12 << 30, 1, MEMORY_PER_JOB), 5);
+        assert_eq!(jobs_in(12 << 30, 500, MEMORY_OF_LARGE_FILE), 2);
+        assert_eq!(jobs_in(1 << 30, 500, MEMORY_PER_JOB), 0);
     }
 
     #[test]

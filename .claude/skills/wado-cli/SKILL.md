@@ -163,7 +163,8 @@ subcommand takes them, and the last one given wins.
 `build`, `check`, `compile`, `dump`, `run` and `test` keep the memory they free
 instead of returning it to the OS, which spares a compile rebuilding it.
 `--no-retain-memory` returns it, and `--retain-memory` has `serve` keep it too.
-Every other subcommand, the long-running `lsp` included, returns it.
+Every other subcommand, the long-running `lsp` included, returns it. `test`
+returns it by default where the machine has less than about 4 GiB per core.
 
 ## Run
 
@@ -224,6 +225,11 @@ A run also reads the package's `*.md` files. Every `wado` block of a package's
 `<!-- {"source": "./path.wado"} -->` comment before it; a sketch is a `text`
 block. [Markdown Examples](../../../docs/spec-testing.md#markdown-examples)
 states the rule.
+
+A run keeps within four fifths of the machine's memory, or its cgroup's limit.
+Memory bounds the default `--parallel`, and while it is short every compile but
+the oldest waits, so a digest that stands still on a small machine is not a
+hang.
 
 `--coverage` prints a per-file summary after the run. `coverage.json` names,
 for each region, the tests that ran it. `wado dump --coverage-plan file.wado`

@@ -1281,7 +1281,12 @@ impl Body {
     /// Give back what the arenas hold beyond the live tree. Every node may get
     /// a new id, so no caller may hold one across this.
     pub fn compact(&mut self) {
-        let [mut live_exprs, mut live_stmts, mut live_blocks, mut live_pats] = [0; 4];
+        let [
+            mut live_exprs,
+            mut live_stmts,
+            mut live_blocks,
+            mut live_pats,
+        ] = [0; 4];
         self.for_each_reachable_node(|node| match node {
             NodeRef::Expr(_) => live_exprs += 1,
             NodeRef::Stmt(_) => live_stmts += 1,
@@ -1788,8 +1793,8 @@ impl Body {
     }
 
     /// Invoke `f` on every node reachable from [`Body::root`], parents before
-    /// children. The arena never compacts, so this walk is what distinguishes
-    /// live from orphaned.
+    /// children. A pass drops a node by leaving it in its arena, so this walk
+    /// is what distinguishes live from orphaned.
     ///
     /// A body still under construction has no root block; there every arena
     /// slot counts as live, since nothing has been spliced into a tree yet.
@@ -2607,6 +2612,59 @@ mod tests {
             reach(false),
             [(at(0), false), (at(1), true), (at(2), false)]
         );
+    }
+
+    /// A body whose root holds `live` statements of one local each, with
+    /// `orphans` more expressions in the arena.
+    fn body_with(live: u32, orphans: u32) -> Body {
+        let mut body = Body::empty();
+        let local = |index| ExprKind::Local {
+            index,
+            name: format!("l{index}"),
+        };
+        for index in 0..orphans {
+            expr(&mut body, local(live + index));
+        }
+        let stmts = (0..live)
+            .map(|index| {
+                let e = expr(&mut body, local(index));
+                body.stmts.push(StmtNode {
+                    kind: StmtKind::Expr(Operand::Expr(e)),
+                    span: Span::default(),
+                })
+            })
+            .collect();
+        let root = body.blocks.push(BlockNode {
+            stmts,
+            span: Span::default(),
+        });
+        body.set_root(root);
+        body
+    }
+
+    #[test]
+    fn compacting_keeps_the_live_tree_and_drops_the_rest() {
+        let mut body = body_with(3, 5);
+        body.compact();
+        assert_eq!((body.exprs.len(), body.stmts.len()), (3, 3));
+        let mut read = Vec::new();
+        body.for_each_reachable_node(|node| {
+            if let NodeRef::Expr(e) = node
+                && let ExprKind::Local { index, .. } = body.exprs[e].kind
+            {
+                read.push(index);
+            }
+        });
+        assert_eq!(read, [0, 1, 2]);
+    }
+
+    #[test]
+    fn compacting_leaves_a_body_with_few_orphans_alone() {
+        let mut body = body_with(8, 1);
+        let version = body.version();
+        body.compact();
+        assert_eq!(body.exprs.len(), 9);
+        assert_eq!(body.version(), version);
     }
 
     #[test]

@@ -484,6 +484,7 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
     /// Use this when RAII pattern (`span()`) doesn't work due to borrow conflicts.
     /// Must be paired with a corresponding `span_end()` call.
     pub fn span_start(&self, name: &str) {
+        self.host.phase_starting();
         if self.should_log(Severity::Debug) {
             self.emit(Diagnostic {
                 severity: Severity::Debug,
