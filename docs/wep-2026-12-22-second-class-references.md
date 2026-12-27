@@ -461,7 +461,7 @@ examples there quote fixtures that compile.
   gone.
 - [x] A `for` over `&xs` lends through a projection, no iterator yields a `&mut`
   or is one, and the specification says what a slice shares.
-- [ ] Gale holds no stored or returned reference, and is no slower for it. It
+- [x] Gale holds no stored or returned reference, and is no slower for it. It
   goes first because it spends the most time in copies.
 - [ ] The rest of the corpus holds none either, one package at a time. Each is
   benchmarked before and after, and what became slower picks the next elision to
@@ -501,6 +501,10 @@ examples there quote fixtures that compile.
   lent. The roadmap's step that makes a reference no type closes it.
 - Two closures that write one variable may be lent to one call, which nothing
   refuses. The roadmap's step that makes a reference no type does.
+- `f(&x.v)`, where `v` is a `variant` that is written somewhere in the
+  function, lends `f` a copy of it. The roadmap's step that makes a reference
+  no type refuses a write to `x` during the call, so the place itself can be
+  lent.
 - A `for` over `&xs` reads the length and the storage of `xs` again each turn
   where its body makes a call the optimizer does not see into, since that call
   may write `xs`. The roadmap's step that makes a reference no type refuses such

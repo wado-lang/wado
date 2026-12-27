@@ -111,15 +111,14 @@ fn follow_reads(
         if depth + 1 >= budget {
             return true;
         }
-        let readings = tables.readings;
         let mut at = tables.starts[site as i32 - 1];
         let end = tables.starts[site as i32];
         while at < end {
-            let len = readings[at] >> 1;
+            let len = tables.readings[at] >> 1;
             let mut matched = 0;
             while matched < len
                 && depth + matched < budget
-                && follow_set_has(tables, readings[at + 1 + matched], follow_kind_at(
+                && follow_set_has(tables, tables.readings[at + 1 + matched], follow_kind_at(
                     tokens,
                     pos + depth + matched,
                     eof_kind,
@@ -130,7 +129,7 @@ fn follow_reads(
                 return true;
             }
             if matched == len
-                && readings[at] & 1 != 0
+                && tables.readings[at] & 1 != 0
                 && follow_reads(tokens, pos, rest, depth + len, budget, unknown_reads, tables, eof_kind) {
                 return true;
             }

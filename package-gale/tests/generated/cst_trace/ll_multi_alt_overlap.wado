@@ -604,16 +604,15 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = self.cst;
-        for let mut i = 0; i < cst.row_count(); i += 1 {
-            match cst.tag[i] {
+        for let mut i = 0; i < self.cst.row_count(); i += 1 {
+            match self.cst.tag[i] {
                 _::Open => {
-                    let span = cst.span(i);
-                    open(cst.kind(i), span.start, span.end);
+                    let span = self.cst.span(i);
+                    open(self.cst.kind(i), span.start, span.end);
                 },
                 _::Close => close(),
                 _::Tok => {
-                    let t = cst.token_index(i);
+                    let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
                     token(t, self.tokens.kind_at(t), span.start, span.end);
                 },
@@ -1149,15 +1148,14 @@ fn follow_reads(
         if depth + 1 >= budget {
             return true;
         }
-        let readings = tables.readings;
         let mut at = tables.starts[site as i32 - 1];
         let end = tables.starts[site as i32];
         while at < end {
-            let len = readings[at] >> 1;
+            let len = tables.readings[at] >> 1;
             let mut matched = 0;
             while matched < len
                 && depth + matched < budget
-                && follow_set_has(tables, readings[at + 1 + matched], follow_kind_at(
+                && follow_set_has(tables, tables.readings[at + 1 + matched], follow_kind_at(
                     tokens,
                     pos + depth + matched,
                     eof_kind,
@@ -1168,7 +1166,7 @@ fn follow_reads(
                 return true;
             }
             if matched == len
-                && readings[at] & 1 != 0
+                && tables.readings[at] & 1 != 0
                 && follow_reads(tokens, pos, rest, depth + len, budget, unknown_reads, tables, eof_kind) {
                 return true;
             }
