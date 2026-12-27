@@ -157,7 +157,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     // reads the same. A refusal goes in the returned error instead.
     let refusals = generated.report();
     if !refusals.is_empty() {
-        let lines = refusals.iter_ref().map(|r| `gale: ${*r}`).collect().join("\n");
+        let lines = refusals.into_iter().map(|r| `gale: ${r}`).collect().join("\n");
         return Result::Err(Error::Unsupported(lines));
     }
     let wado_source = generated.source;

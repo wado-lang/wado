@@ -762,7 +762,7 @@ fn emit_module_use(w: &mut CodeWriter, module: &GrammarModule) {
 fn modules_of(chunks: Slice<TestChunk>) -> List<GrammarModule> {
     let mut modules: List<GrammarModule> = [];
     for let chunk of chunks {
-        if !modules.iter_ref().any(&|m: &GrammarModule| m.name == chunk.module.name) {
+        if !modules.into_iter().any(&|m: GrammarModule| m.name == chunk.module.name) {
             modules.push(chunk.module);
         }
     }
@@ -1052,7 +1052,7 @@ fn emit_stage_a_parse_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, 
         w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
         w.line("if !result.ok() {");
         w.indent();
-        w.line("let d = &result.diagnostics[0];");
+        w.line("let d = result.diagnostics[0];");
         w.line("panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);");
         w.dedent();
         w.line("}");
@@ -1240,7 +1240,7 @@ fn strip_lexer_dfa_dump<S: AsStrSlice>(raw: S) -> String {
 /// `[stage_a_todo]` decision, not something this classifier can know — it never
 /// sees Gale's actual output.
 fn classify_output_for_tokens<S: AsStrSlice>(input: S) -> Option<String> {
-    let raw = &strip_lexer_dfa_dump(input);
+    let raw = strip_lexer_dfa_dump(input);
     let mut seen_token_line = false;
     for let line of raw.lines() {
         let t = line.trim();

@@ -163,7 +163,7 @@ struct Writers {
 /// Iterated to a fixed point, so a read-only method keeps `&self` however deep
 /// its call chain.
 fn mutating_methods(ms: &List<ParsedMethod>, deques: List<String>) -> List<String> {
-    let declared = ms.iter_ref().map(|m: &ParsedMethod| to_snake_case(&m.name)).collect();
+    let declared = ms.into_iter().map(|m: ParsedMethod| to_snake_case(&m.name)).collect();
     let mut writers = Writers { methods: [], deques, declared };
     let mut changed = true;
     while changed {
@@ -285,12 +285,12 @@ fn expr_mutates(e: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
 }
 
 fn args_mutate(args: &List<JExpr>, scope: &List<String>, writers: &Writers) -> bool {
-    return args.iter_ref().any(&|a| expr_mutates(a, scope, writers));
+    return args.into_iter().any(&|a| expr_mutates(&a, scope, writers));
 }
 
 /// Whether the callee is `push` or `pop` on a deque field, bare or through `this.`.
 fn writes_deque(callee: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
-    let Member(m) = callee else {
+    let Member(m) = *callee else {
         return false;
     };
     if m.name != "push" && m.name != "pop" {

@@ -7,9 +7,9 @@ test "resolve_attrs classifies labels, refs, attrs, and specials" {
 r returns [int v] : a=e op=B { $v = $a.v; } ;
 e returns [int v] : ID ;
 ").unwrap();
-    let rule = &rule_attrs_table(&g.parser_rules)[0];
+    let rule = rule_attrs_table(&g.parser_rules)[0];
     let body = " $v = $a.v; ";
-    let refs = resolve_attrs(body, rule, &rule_attrs_table(&g.parser_rules)).unwrap();
+    let refs = resolve_attrs(body, &rule, &rule_attrs_table(&g.parser_rules)).unwrap();
     assert refs.len() == 2;
     assert refs[0].name == "v" && refs[0].target matches { _::RuleAttr }, "v is a returns attr";
     assert refs[1].name == "a" && refs[1].target matches { _::RuleLabel }, "a is a rule label";

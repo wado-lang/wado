@@ -49,7 +49,7 @@ test "tree: insert missing terminal" {
 
 test "an insertion names the wanted kind, the token found, and the edit" {
     let r = errrec::parse_single("let x = ;");
-    let d = &r.diagnostics[0];
+    let d = r.diagnostics[0];
     assert d.code matches { _::MissingToken };
     assert d.recovery matches { _::Inserted };
     assert d.expected == [errrec::TokenKind::ID];

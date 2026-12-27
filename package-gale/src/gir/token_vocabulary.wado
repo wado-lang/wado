@@ -38,7 +38,7 @@ impl TokenVocabulary {
 
     /// The `TokenKind::*` names of `ids`, in order.
     pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
-        return ids.iter_ref().map(|id| self.names[*id]).collect();
+        return ids.into_iter().map(|id| self.names[id]).collect();
     }
 
     pub fn token_kind_count(&self) -> i32 {
@@ -53,7 +53,7 @@ impl TokenVocabulary {
     /// Whether `ids` holds every kind but EOF, as a wildcard or `~X` adds, and
     /// so the kinds past the grammar's too.
     pub fn holds_every_kind(&self, ids: &List<i32>) -> bool {
-        return ids.iter_ref().filter(|id| *id != self.eof).count() == self.token_kind_count() - 1;
+        return ids.into_iter().filter(|id| id != self.eof).count() == self.token_kind_count() - 1;
     }
 
     /// Canonical form of a kind set: sorted by token name and deduplicated, so
@@ -63,7 +63,7 @@ impl TokenVocabulary {
         for let id of ids {
             bits_set(&mut ranks, self.rank[*id]);
         }
-        return bits_ids(&ranks).iter_ref().map(|r| self.by_rank[*r]).collect();
+        return bits_ids(&ranks).into_iter().map(|r| self.by_rank[r]).collect();
     }
 
     /// ANTLR4's `getExpectedTokens().toString(getVocabulary())` for `kinds`: the

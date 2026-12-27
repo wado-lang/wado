@@ -400,18 +400,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -593,7 +593,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -606,16 +606,15 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
-        for let mut i = 0; i < cst.row_count(); i += 1 {
-            match cst.tag[i] {
+        for let mut i = 0; i < self.cst.row_count(); i += 1 {
+            match self.cst.tag[i] {
                 _::Open => {
-                    let span = cst.span(i);
-                    open(cst.kind(i), span.start, span.end);
+                    let span = self.cst.span(i);
+                    open(self.cst.kind(i), span.start, span.end);
                 },
                 _::Close => close(),
                 _::Tok => {
-                    let t = cst.token_index(i);
+                    let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
                     token(t, self.tokens.kind_at(t), span.start, span.end);
                 },
@@ -1335,22 +1334,21 @@ internal fn latn_match(sim: &AtnSim, start_rule: i32, src: &StrSlice, start: i32
     let mut best = -1;
     let mut stacks = Interner::<LatnFrame>::new();
     let mut open: List<i32> = [];
-    let visited = &mut LATN_VISITED;
-    visited.cover(sim.state_kind.len());
-    visited.next_step();
+    LATN_VISITED.cover(sim.state_kind.len());
+    LATN_VISITED.next_step();
     let mut clist: List<LThread> = [];
-    latn_closure(sim, &mut stacks, &mut clist, visited, sim.rule_start[start_rule], -1, &mut open);
+    latn_closure(sim, &mut stacks, &mut clist, &mut LATN_VISITED, sim.rule_start[start_rule], -1, &mut open);
 
     let mut nlist: List<LThread> = [];
     let mut pos = start;
     loop {
         let cur = if pos < src.len() { char_at(src, pos) as i32 } else { -1 };
         nlist.clear();
-        visited.next_step();
+        LATN_VISITED.next_step();
         let mut i = 0;
         let mut stop = false;
         while i < clist.len() && !stop {
-            let th = &clist[i];
+            let th = clist[i];
             if th.accept {
                 best = pos;
                 stop = !longest;
@@ -1374,7 +1372,7 @@ internal fn latn_match(sim: &AtnSim, start_rule: i32, src: &StrSlice, start: i32
                             sim,
                             &mut stacks,
                             &mut nlist,
-                            visited,
+                            &mut LATN_VISITED,
                             sim.tr_target[idx],
                             th.stack,
                             &mut open,
@@ -1453,7 +1451,7 @@ impl Lexer {
 }
 
 fn apply_STR_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'"' { return; }
     pos += 1;
@@ -1489,7 +1487,7 @@ fn apply_STR_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_NEST_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'<' { return; }
     pos += 1;
@@ -1525,17 +1523,17 @@ fn apply_NEST_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn try_STR(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
-    return latn_match(&LATN_SIM, 0, src, start, true);
+    let src = lx.src;
+    return latn_match(&LATN_SIM, 0, &src, start, true);
 }
 
 fn try_NEST(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
-    return latn_match(&LATN_SIM, 2, src, start, true);
+    let src = lx.src;
+    return latn_match(&LATN_SIM, 2, &src, start, true);
 }
 
 fn try_INNER(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'<' { return -1; }
     pos += 1;
@@ -1555,7 +1553,7 @@ fn try_INNER(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_ID(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b'c'..=b'z' }) { return -1; }
@@ -1573,7 +1571,7 @@ fn try_ID(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_WS(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() { return -1; }
     if !(vouched src.byte_at(pos) matches { b' ' | b'\x09' | b'\x0d' | b'\x0a' }) { return -1; }
@@ -1591,7 +1589,7 @@ fn try_WS(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn frag_ESC(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     let alts_saved_0 = pos;
     alts_done_0: {

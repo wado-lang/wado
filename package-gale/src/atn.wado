@@ -148,10 +148,9 @@ internal fn build_atn_with(grammar: &Grammar, lowered: &LoweredGrammar, num_toke
     }
 
     for let mut r = 0; r < nrules; r += 1 {
-        let rule = &grammar.parser_rules[r];
         let body = match &lowered.parser_rules[r] {
-            LeftRecursive(lr) => build_lr_body(&mut b, rule, lr, r, &rule_index),
-            _ => build_alternation(&mut b, &rule.alternatives, r, &rule_index, -1),
+            LeftRecursive(lr) => build_lr_body(&mut b, &grammar.parser_rules[r], lr, r, &rule_index),
+            _ => build_alternation(&mut b, &grammar.parser_rules[r].alternatives, r, &rule_index, -1),
         };
         b.add_eps(b.rule_start[r], body.0);
         b.add_eps(body.1, b.rule_stop[r]);
@@ -223,8 +222,8 @@ fn build_lr_body(
         }
         assert a.loop_edge == edges;
         edges += 1;
-        let alt = &rule.alternatives[a.alt_index];
-        let suffix_seg = build_lr_suffix(b, alt, a, &rule.name, r, rule_index);
+        let alt = rule.alternatives[a.alt_index];
+        let suffix_seg = build_lr_suffix(b, &alt, a, &rule.name, r, rule_index);
         b.add_trans(entry, AtnTransition { kind: ATN_TR_PRECEDENCE, target: suffix_seg.0, prec: a.own_prec });
         b.add_eps(suffix_seg.1, back);
     }
@@ -372,7 +371,7 @@ fn terminal_leaf_site(elem: &Element) -> i32 {
 fn guard_with(b: &mut AtnBuilder, guards: &List<AltAction>, rule: i32, entry: i32) -> i32 {
     let mut at = entry;
     for let mut k = guards.len() - 1; k >= 0; k -= 1 {
-        let g = &guards[k];
+        let g = guards[k];
         let label = if g.kind matches { _::Action } { ATN_ACTION_EDGE } else { g.source.action_id };
         assert g.source.action_id < ATN_ACTION_EDGE, "an action id must not collide with the action edge's label";
         let s = b.new_state(ATN_BASIC, rule);
@@ -405,12 +404,12 @@ fn build_sequence(
     let mut entry = -1;
     let mut cursor = -1;
     for let mut i = first; i < elements.len(); i += 1 {
-        let elem = &elements[i];
+        let elem = elements[i];
         let prec = operand_prec(i);
         let seg = if prec == NOT_AN_OPERAND {
-            build_element(b, elem, rule, rule_index);
+            build_element(b, &elem, rule, rule_index);
         } else {
-            self_ref_segment(b, rule, prec, self_ref_call_site(elem));
+            self_ref_segment(b, rule, prec, self_ref_call_site(&elem));
         };
         let guarded = guard_with(b, &guards_before(guards, i), rule, seg.0);
         if i == first {
@@ -430,7 +429,7 @@ fn build_sequence(
 }
 
 fn guards_before(guards: &List<AltAction>, index: i32) -> List<AltAction> {
-    return guards.iter_ref().filter(|a| a.before_index == index).map(|a| *a).collect();
+    return guards.into_iter().filter(|a| a.before_index == index).collect();
 }
 
 /// Build a single element, returning its `[entry, exit]` state pair.
@@ -635,7 +634,7 @@ internal fn dump_atn(atn: &Atn, grammar: &Grammar) -> String {
         );
     }
     for let mut i = 0; i < atn.states.len(); i += 1 {
-        let st = &atn.states[i];
+        let st = atn.states[i];
         let dec = if st.decision >= 0 { ` decision=${st.decision}` } else { String::from("") };
         out.push_str(`  s${i} ${state_kind_name(st.kind)} rule=${st.rule}${dec}\n`);
         for let t of &st.transitions {

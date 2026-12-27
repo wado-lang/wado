@@ -1,7 +1,7 @@
 use { char_at, span_text } from "./lex.wado";
 
 pub struct LexerView {
-    src: &StrSlice,
+    src: StrSlice,
     start: i32,
     pos: i32,
 }
@@ -25,7 +25,7 @@ impl LexerView {
     }
 
     pub fn text(&self) -> String {
-        return span_text(self.src, self.start, self.pos);
+        return span_text(&self.src, self.start, self.pos);
     }
 
     pub fn start(&self) -> i32 {
@@ -40,7 +40,7 @@ impl LexerView {
         if i < 0 || i >= self.src.len() {
             return -1;
         }
-        return char_at(self.src, i) as i32;
+        return char_at(&self.src, i) as i32;
     }
 
     pub fn input_len(&self) -> i32 {
