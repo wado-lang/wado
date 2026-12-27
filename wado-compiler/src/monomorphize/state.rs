@@ -404,7 +404,7 @@ fn receiver_args(
     type_table: &TypeTable,
     own_newtype: bool,
 ) -> Option<Vec<TypeId>> {
-    if let Some(args) = type_table.generic_dispatch_args(type_id) {
+    if let Some(args) = type_table.nominal_type_args(type_id) {
         return Some(args);
     }
     match type_table.get(type_id) {

@@ -1098,7 +1098,7 @@ fn method_name_for_type(
     // A generic container dispatches by its head with the type arguments beside
     // it. The `_` fallback below would instead mangle the full `Array<i32>` /
     // `List<i32>` spelling and trip `LocalMethodName::new`'s no-`<` invariant.
-    if let Some(type_args) = tt_ref.generic_dispatch_args(type_id) {
+    if let Some(type_args) = tt_ref.nominal_type_args(type_id) {
         let arg_names: Vec<FqTypeName> =
             type_args.iter().map(|t| tt_ref.fq_type_name(*t)).collect();
         return LocalMethodName::new(

@@ -708,36 +708,9 @@ impl LocalMethodName {
     }
 }
 
-/// A qualified struct type name, `{module}/{name}` — e.g.
-/// `geometry.wado/Point`, `core:rt/SomeType`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct StructName {
-    /// The module where the struct is defined
-    pub module_source: ModuleSource,
-    /// The struct name (e.g., `Point`)
-    pub name: String,
-}
-
-impl StructName {
-    #[must_use]
-    pub fn new(module_source: ModuleSource, name: String) -> Self {
-        Self {
-            module_source,
-            name,
-        }
-    }
-}
-
-impl fmt::Display for StructName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}/{}", self.module_source, self.name)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hashmap::IndexSet;
     use crate::module_source::ModuleSourceInterner;
 
     #[test]
@@ -749,27 +722,6 @@ mod tests {
         let entry =
             FunctionId::from_module_source(&interner.entry_point("/abs/pkg/src/main.wado"), "main");
         assert_eq!(entry.to_string(), "./main.wado/main");
-    }
-
-    #[test]
-    fn test_struct_name_to_string() {
-        let mut interner = ModuleSourceInterner::new();
-        let struct_name = StructName::new(interner.local("./geometry.wado"), "Point".to_string());
-        assert_eq!(struct_name.to_string(), "./geometry.wado/Point");
-    }
-
-    #[test]
-    fn test_struct_name_hash_eq() {
-        let mut interner = ModuleSourceInterner::new();
-        let mut point_in = |path: &str| StructName::new(interner.local(path), "Point".to_string());
-        let s1 = point_in("./geometry.wado");
-        let s2 = point_in("./geometry.wado");
-        let s3 = point_in("./other.wado");
-
-        let mut set = IndexSet::default();
-        set.insert(s1);
-        assert!(set.contains(&s2));
-        assert!(!set.contains(&s3));
     }
 
     #[test]

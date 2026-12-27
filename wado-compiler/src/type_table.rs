@@ -317,19 +317,6 @@ impl TypeTable {
     /// The primitive a `flags` type lowers to, whose methods it inherits.
     pub const FLAGS_BASE_NAME: &'static str = "u32";
 
-    /// The type arguments a generic container dispatches under: an instance of a
-    /// generic declaration, or the raw GC array `Array<T>`, whose methods live
-    /// in `impl Array<T>`. `None` for every other type.
-    pub fn generic_dispatch_args(&self, type_id: TypeId) -> Option<Vec<TypeId>> {
-        if let Some((_, type_args)) = self.instance_parts(type_id) {
-            return Some(type_args.to_vec());
-        }
-        match self.get(type_id) {
-            ResolvedType::BuiltinArray(elem) => Some(vec![*elem]),
-            _ => None,
-        }
-    }
-
     pub fn new() -> Self {
         let mut table = Self {
             types: TypeMap::default(),
