@@ -2542,16 +2542,13 @@ pub fn broadcast_in_dim_extents(own: &List<i32>, extents: List<i32>, dims: &List
     return extents;
 }
 
-/// The walk of a `broadcast_in_dim` of an operand of `own` along `dims`: an
-/// axis of one element is stood still on.
+/// The walk of a `broadcast_in_dim` of an operand of `own` along `dims`.
 fn broadcasting(own: &List<i32>, extents: List<i32>, dims: &List<i32>) -> Walk {
     let extents = broadcast_in_dim_extents(own, extents, dims);
     let own_strides = row_major_strides(own);
     let mut strides = List::<i32>::filled(extents.len(), 0);
     for let [i, d] of dims.into_iter().enumerate() {
-        if own[i] != 1 {
-            strides[d] = own_strides[i];
-        }
+        strides[d] = own_strides[i];
     }
     return Walk { strides, extents };
 }
