@@ -4555,6 +4555,37 @@ test "predict drops an alternative whose predicate fails from the viable ones" {
     assert pick([left_edge_pred_id(&g, 0, 0)]) == -1;
 }
 
+global NESTED_PARSE_G4: String = "
+grammar T;
+s : {p0}? x C | x C | x D ;
+x : '(' x ')' | I ;
+C : 'c' ;
+D : 'd' ;
+I : 'i' ;
+";
+
+// The prediction reads its input again once a predicate has answered false.
+
+test "a predicate that parses another input leaves the prediction its own" {
+    let mut g = parse(NESTED_PARSE_G4).unwrap();
+    assign_action_ids(&mut g);
+    let atn = build_atn(&g);
+    let sim = decode(&atn);
+    let d = rule_block_decision(&atn, 0);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    let outer = kinds_named(&g, ["'('", "'('", "I", "')'", "')'", "C"]);
+    let inner = kinds_named(&g, ["'('", "'('", "'('", "I", "')'", "')'", "')'", "D"]);
+    let mut asked = 0;
+    let met = [left_edge_pred_id(&g, 0, 0)] as List<i32>;
+    let chosen = AtnPredictor::new().predict(-1, &sim, d, &outer, 0, eof, 0, &met, &[], &mut |_| {
+        asked += 1;
+        assert atn_predict_once(&sim, d, &mut AtnPredictor::new(), &inner, 0, eof) == 2;
+        return false;
+    });
+    assert asked == 1;
+    assert chosen == 1;
+}
+
 global COVER_G4: String = "grammar C;
 s : a EOF ;
 a : {p}? X Y? | X ;

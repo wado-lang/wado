@@ -1413,6 +1413,7 @@ global ATN_ASK_KINDS: i64 = 3;
 global ATN_UNFOLD_BUDGET: i32 = 64;
 
 internal global mut ATN_DFA: AtnDfa = AtnDfa::new();
+global ATN_NO_STREAM: i32 = 0;
 global mut ATN_STREAMS_READ: i32 = 0;
 
 internal struct AtnPredictor {
@@ -1500,10 +1501,10 @@ impl AtnPredictor {
         let mut preds = AtnPreds { met: *met, own: *own, failed: [] };
         let mut asked: List<i32> = [];
         let mut floor = self.floor;
-        ATN_DFA.summaries.enter_stream(self.stream);
         loop {
             let [alt, _] = atn_predict_above(
                 &mut ATN_DFA,
+                self.stream,
                 sim,
                 decision,
                 &self.stack,
@@ -1702,7 +1703,6 @@ fn atn_merge_edges(
     below_b: &mut fn(i32) -> i32,
     merge_below: &mut fn(i32, i32) -> i32,
 ) {
-    let edges = nodes.keys;
     let sa = nodes.start[a];
     let na = nodes.len[a];
     let sb = nodes.start[b];
@@ -1710,15 +1710,18 @@ fn atn_merge_edges(
     let mut i = sa;
     let mut j = sb;
     while i < sa + na || j < sb + nb {
-        if j >= sb + nb || i < sa + na && edges[i].label() < edges[j].label() {
-            merged.push(edges[i].above(below_a(edges[i].parent())));
+        if j >= sb + nb || i < sa + na && nodes.keys[i].label() < nodes.keys[j].label() {
+            let edge = nodes.keys[i];
+            merged.push(edge.above(below_a(edge.parent())));
             i += 1;
-        } else if i >= sa + na || edges[j].label() < edges[i].label() {
-            merged.push(edges[j].above(below_b(edges[j].parent())));
+        } else if i >= sa + na || nodes.keys[j].label() < nodes.keys[i].label() {
+            let edge = nodes.keys[j];
+            merged.push(edge.above(below_b(edge.parent())));
             j += 1;
         } else {
-            let below = merge_below(edges[i].parent(), edges[j].parent());
-            merged.push(edges[i].above(below));
+            let edge = nodes.keys[i];
+            let below = merge_below(edge.parent(), nodes.keys[j].parent());
+            merged.push(edge.above(below));
             i += 1;
             j += 1;
         }
@@ -3213,6 +3216,7 @@ internal fn atn_predict_with_stack(
     let mut preds = AtnPreds { met: *met, own: *own, failed: [] };
     return atn_predict_above(
         &mut dfa,
+        ATN_NO_STREAM,
         sim,
         decision,
         rule_stack,
@@ -3229,6 +3233,7 @@ internal fn atn_predict_with_stack(
 
 fn atn_predict_above<effect E>(
     dfa: &mut AtnDfa,
+    stream: i32,
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
@@ -3245,6 +3250,7 @@ fn atn_predict_above<effect E>(
         let mut held: List<i32> = [];
         let verdict = atn_walk(
             dfa,
+            stream,
             sim,
             decision,
             rule_stack,
@@ -3287,9 +3293,9 @@ fn atn_predict_walk<effect E>(
     ask: &mut fn(i32) -> bool with E,
 ) -> [i32, bool] with E {
     let mut preds = AtnPreds { met: *met, own: *own, failed: [] };
-    ATN_DFA.summaries.enter_stream(atn.stream);
     return atn_predict_above(
         &mut ATN_DFA,
+        atn.stream,
         sim,
         decision,
         &atn.stack,
@@ -3306,6 +3312,7 @@ fn atn_predict_walk<effect E>(
 
 fn atn_walk(
     dfa: &mut AtnDfa,
+    stream: i32,
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
@@ -3318,6 +3325,7 @@ fn atn_walk(
     held: &mut List<i32>,
 ) -> [i32, bool] {
     dfa.make_room(sim);
+    dfa.summaries.enter_stream(stream);
     let caller = dfa.enter_caller_stack(sim, rule_stack, floor);
     dfa.arena.open_budget();
     let mut s = dfa.start_state(sim, decision, caller, min_prec, &AtnPreds { ..*preds, origin: caller });
@@ -3414,7 +3422,7 @@ impl AtnSummaries {
             class_guard: [],
             class_base: [],
             jumps: AtnKeyMap::new(),
-            stream: 0,
+            stream: ATN_NO_STREAM,
             index: AtnKeyMap::new(),
             reached: [],
             state: [],
