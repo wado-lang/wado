@@ -677,7 +677,10 @@ impl Monomorphizer {
                 .collect();
             *info = info.with_trait_type_args(&trait_args);
         }
-        method_template_at(&self.functions.trait_env, info, receiver, using, type_table).or(written)
+        let template =
+            method_template_at(&self.functions.trait_env, info, receiver, using, type_table);
+        assert!(template.is_some(), "the block written reaches the receiver");
+        template
     }
 
     /// The value blanket a generic body checked `call` against, which an impl

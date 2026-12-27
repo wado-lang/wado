@@ -1322,7 +1322,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         arg_types: &[TypeId],
         span: Span,
     ) -> bool {
-        let StaticLookup::Overloaded { traits, .. } = lookup else {
+        let StaticLookup::Overloaded {
+            traits,
+            return_type,
+            ..
+        } = lookup
+        else {
             return self.report_unanswered_static(lookup, method_name, span);
         };
         if traits.is_empty() {
@@ -1333,10 +1338,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method: method_name.to_string(),
             traits: traits.clone(),
             arguments: self.tysys.describe_arg_classes(&classes),
-            form: if arg_types.is_empty() {
+            form: if !arg_types.is_empty() {
+                OverloadedCallForm::Static
+            } else if *return_type == TypeTable::UNKNOWN {
                 OverloadedCallForm::StaticNullary
             } else {
-                OverloadedCallForm::Static
+                OverloadedCallForm::StaticNullaryOneResult
             },
             span,
         });
