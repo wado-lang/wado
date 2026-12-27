@@ -3126,9 +3126,9 @@ fn loop_block(
         .map(|vi| erased_at(within, &vi.name, inner.reference(&vi.name)))
         .collect();
     body.push(`return [${returned.join(", ")}];`);
-    let bound: List<String> = results.into_iter().map(|o| names.get(o)).collect();
+    let bound: List<String> = results.into_iter().map(|o| names.get(&o)).collect();
     let mut returning: List<String> = [];
-    for let [at, output] of (*results).into_iter().enumerate() {
+    for let [at, output] of results.into_iter().enumerate() {
         returning.push(typed_at(checked, &output, "results", at));
         exprs.values[output] = bound[at];
     }
