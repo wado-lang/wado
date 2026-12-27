@@ -347,6 +347,22 @@ impl Regex {
         return self.one_match(text.as_str_slice(), start, Starts::At);
     }
 
+    /// The longest match that starts at the byte offset `start`, as POSIX and
+    /// RE2's `longest_match` choose one, rather than the one ECMA-262 prefers.
+    /// It starts where `find_at`'s does, so the leftmost longest match is the
+    /// one at the start `find_from` answers.
+    pub fn longest_at<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Match>
+        contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
+    {
+        let view = text.as_str_slice();
+        let mut cache = Cache::new();
+        if !self.lookarounds.is_empty() {
+            cache.oracle = self.oracle_of(view);
+        }
+        let slots = search(&self.program, &mut cache, view, start, Within::Span(view.len()), Goal::Longest)?;
+        return Some(Match { text: view, start: slots[0], end: slots[1] });
+    }
+
     fn one_match(&self, text: StrSlice, start: i32, starts: Starts) -> Option<Match> {
         let slots = self.slots(&mut Cache::new(), text, start, starts, false)?;
         return Some(Match { text, start: slots[0], end: slots[1] });

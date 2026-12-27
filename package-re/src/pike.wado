@@ -84,6 +84,9 @@ impl Cache {
 internal enum Goal {
     /// The leftmost-first match, with its groups.
     Groups,
+    /// The match that ends last among those of one start, so the search is
+    /// `Within::Span`.
+    Longest,
     /// Whether there is any match: the first thread to reach one answers.
     Any,
 }
@@ -123,6 +126,7 @@ internal fn search(
         Span(limit) => [limit, true],
     };
     assert forward || anchored;
+    assert anchored || goal != Goal::Longest;
     let oracle = &cache.oracle;
     let mut matched: Option<List<i32>> = null;
     let mut pos = start;
@@ -154,7 +158,10 @@ internal fn search(
                         return Some(slots);
                     }
                     matched = Some(slots);
-                    break;
+                    // A thread of lower priority can still match further on.
+                    if goal != Goal::Longest {
+                        break;
+                    }
                 },
                 _ => unreachable(),
             }

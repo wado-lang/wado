@@ -111,6 +111,16 @@ test "find_at matches at start or not at all" {
     assert re(#"a*"#).find_at("", 0).unwrap().as_str() == "";
 }
 
+test "longest_at takes the longest match, whichever is preferred" {
+    let longest = |pattern: String, text: String, at: i32| re(pattern).longest_at(text, at).map(&|m| m.as_str().to_string());
+    assert longest(#"a|ab"#, "xab", 1) == Some("ab");
+    assert longest(#"a+?"#, "aaab", 0) == Some("aaa");
+    assert longest(#"(a?)(ab)?"#, "ab", 0) == Some("ab");
+    assert longest(#"a|ab"#, "xab", 0) matches { null };
+    assert longest(#"b*"#, "ab", 0) == Some("");
+    assert longest(#"é|é(?=x)..|éx"#, "éxy", 0) == Some("éxy");
+}
+
 test "find_at keeps the text before start as context" {
     assert re(#"^a"#).find_at("aa", 1) matches { null };
     assert re(#"\bb"#).find_at("ab", 1) matches { null };
