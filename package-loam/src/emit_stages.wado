@@ -125,7 +125,7 @@ fn passed_name(at: i32) -> String {
 /// `Params` and `Model`, which hold those of each stage `programs` lists.
 fn emit_held(w: &mut CodeWriter, programs: &List<i32>) {
     let each = |part: fn(String) -> String| {
-        let fields: List<String> = programs.into_iter().map(|at| part(stage_name(*at))).collect();
+        let fields: List<String> = programs.into_iter().map(|at| part(stage_name(at))).collect();
         return fields.join(", ");
     };
     let mut declared = |name: String, bound: String, doc: String| {
