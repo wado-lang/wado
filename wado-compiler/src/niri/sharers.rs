@@ -112,6 +112,37 @@ pub(crate) enum Objects {
     WithFields,
 }
 
+impl Objects {
+    /// Whether a value of `ty` is one of these objects. Nothing writes a variant
+    /// in place, so one stands for the objects its payloads are. `walked` holds
+    /// the variants the walk is inside.
+    fn held_by(self, ty: TypeId, type_table: &TypeTable, walked: &mut Vec<TypeId>) -> bool {
+        if type_table.is_spelled_reference(ty) {
+            return false;
+        }
+        let Some(object) = type_table.heap_object_key(ty) else {
+            return false;
+        };
+        match type_table.get(object) {
+            ResolvedType::BuiltinArray(_) => self == Self::All,
+            ResolvedType::Variant { def, type_args } => {
+                if walked.contains(&object) {
+                    return false;
+                }
+                walked.push(object);
+                type_table
+                    .variant_instance_payloads(*def, type_args)
+                    .is_none_or(|payloads| {
+                        payloads
+                            .into_iter()
+                            .any(|payload| self.held_by(payload, type_table, walked))
+                    })
+            }
+            _ => true,
+        }
+    }
+}
+
 /// The locals whose object something writes under another holder's name.
 #[derive(Default)]
 pub(crate) struct SharedWrites {
@@ -194,17 +225,10 @@ impl ObjectSharers {
             }
             ExprKind::Cast { expr, .. } => self.store(body, store, *expr, to, type_table),
             _ => {
-                let ty = body.exprs[e].type_id;
-                let Some(object) = type_table.heap_object_key(ty) else {
-                    return;
-                };
-                let is_array = matches!(type_table.get(object), ResolvedType::BuiltinArray(_));
-                if type_table.is_spelled_reference(ty)
-                    || (is_array && self.objects == Objects::WithFields)
+                let object = body.exprs[e].type_id;
+                if self.objects.held_by(object, type_table, &mut Vec::new())
+                    && let Some(from) = HeldAt::of(body, value)
                 {
-                    return;
-                }
-                if let Some(from) = HeldAt::of(body, value) {
                     self.sharings.push(Sharing {
                         store,
                         object,

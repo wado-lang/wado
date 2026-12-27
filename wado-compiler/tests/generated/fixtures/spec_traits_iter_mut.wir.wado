@@ -232,23 +232,23 @@ fn "./spec_traits_iter_mut.wado/$test_0_in_place"() {
     let $v_6_seen: bool;
     let $v_7: bool;
     let $v_7_seen: bool;
-    let $sroa_points_repr_53: ref "Array<./spec_traits_iter_mut.wado/Point>";
+    let elements: ref "Array<./spec_traits_iter_mut.wado/Point>";
     let p: ref "./spec_traits_iter_mut.wado//Point";
-    $sroa_points_repr_53 = array.new_fixed<ref "./spec_traits_iter_mut.wado//Point">(struct.new "./spec_traits_iter_mut.wado//Point" { x: 1 }, struct.new "./spec_traits_iter_mut.wado//Point" { x: 2 });
+    elements = array.new_fixed<ref "./spec_traits_iter_mut.wado//Point">(struct.new "./spec_traits_iter_mut.wado//Point" { x: 1 }, struct.new "./spec_traits_iter_mut.wado//Point" { x: 2 });
     $index_2 = 0;
     b0: block {
         l1: loop {
             break_if b0 $index_2 >= 2;
-            local.tee p(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">($sroa_points_repr_53, $index_2)).x = p.x + 1;
+            local.tee p(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">(elements, $index_2)).x = p.x + 1;
             $index_2 = $index_2 + 1;
             continue l1;
         };
     };
-    $v_5 = local.tee $index_2(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">($sroa_points_repr_53, 0).x) == 2;
+    $v_5 = local.tee $index_2(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">(elements, 0).x) == 2;
     $v_6_seen = 0;
     $v_7_seen = 0;
     if @unlikely((if $v_5 -> i32 {
-        $v_7 = $v_6 = builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">($sroa_points_repr_53, 1).x; $v_6_seen = 1; $v_6 == 3;
+        $v_7 = $v_6 = builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">(elements, 1).x; $v_6_seen = 1; $v_6 == 3;
         $v_7_seen = 1;
         $v_7;
     } else {

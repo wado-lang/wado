@@ -864,9 +864,9 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
     let $index_2: i32;
     let value_25: i32;
     let $sroa_seen_repr_46: ref Array<i32>;
-    let $sroa_xs_repr_52: ref Array<i32>;
+    let elements_12: ref Array<i32>;
     let $sroa_write_back_50: ref "core:prelude/list.wado//List<i32>";
-    $sroa_xs_repr_52 = array.new_fixed<i32>(1, 2, 3, 4);
+    elements_12 = array.new_fixed<i32>(1, 2, 3, 4);
     $sroa_xs_used_53 = 4;
     $sroa_seen_repr_46 = array.new_fixed<i32>();
     $sroa_seen_used_47 = 0;
@@ -874,7 +874,7 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
     b104: block {
         l105: loop {
             break_if b104 $index_2 >= $sroa_xs_used_53;
-            value_25 = builtin::array_get_value<i32>($sroa_xs_repr_52, $index_2);
+            value_25 = builtin::array_get_value<i32>(elements_12, $index_2);
             if @unlikely($sroa_seen_used_47 >= builtin::array_len($sroa_seen_repr_46)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_50(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_46, used: $sroa_seen_used_47 }));
@@ -934,14 +934,14 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
 fn "./for_of_ref_lends_by_index.wado/$cm_export__$test_0_a_type_parameter_bounded_by_indexed_is_walked"() {
     let $index_2_26: i32;
     let $index_2_8: i32;
-    let $sroa_xs_repr_61: ref Array<i32>;
+    let elements: ref Array<i32>;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    $sroa_xs_repr_61 = array.new_fixed<i32>(1, 2, 3);
+    elements = array.new_fixed<i32>(1, 2, 3);
     $index_2_26 = 0;
     b119: block {
         l120: loop {
             break_if b119 $index_2_26 >= 3;
-            builtin::array_set<i32>($sroa_xs_repr_61, $index_2_26, builtin::array_get_value<i32>($sroa_xs_repr_61, $index_2_26) * 2);
+            builtin::array_set<i32>(elements, $index_2_26, builtin::array_get_value<i32>(elements, $index_2_26) * 2);
             $index_2_26 = $index_2_26 + 1;
             continue l120;
         };
@@ -951,7 +951,7 @@ fn "./for_of_ref_lends_by_index.wado/$cm_export__$test_0_a_type_parameter_bounde
     b121: block {
         l122: loop {
             break_if b121 $index_2_8 >= 3;
-            $index_2_26 = $index_2_26 + builtin::array_get_value<i32>($sroa_xs_repr_61, $index_2_8);
+            $index_2_26 = $index_2_26 + builtin::array_get_value<i32>(elements, $index_2_8);
             $index_2_8 = $index_2_8 + 1;
             continue l122;
         };
@@ -960,7 +960,7 @@ fn "./for_of_ref_lends_by_index.wado/$cm_export__$test_0_a_type_parameter_bounde
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_type_parameter_bounded_by_indexed_is_walked at ./for_of_ref_lends_by_index.wado:48
 condition: sum_of(&xs) == 12
-xs: "), used: 146 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>$specialized0"(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_xs_repr_61, used: 3 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+xs: "), used: 146 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>$specialized0"(struct.new "core:prelude/list.wado//List<i32>" { repr: elements, used: 3 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 sum_of(&xs): "), used: 14 }), "core:rt/core:rt/inspect_slot_value<i32>"($index_2_26), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }

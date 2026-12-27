@@ -219,24 +219,24 @@ global global:./iter_mut_inplace.wado::$const_obj_2: ref Array<u8> = array.new_f
 
 fn "./iter_mut_inplace.wado/$test_0_struct_field_mutation_via__mut_iteration"() {
     let $index_2: i32;
-    let $sroa_ps_repr_48: ref "Array<./iter_mut_inplace.wado/P>";
+    let elements: ref "Array<./iter_mut_inplace.wado/P>";
     let p: ref "./iter_mut_inplace.wado//P";
-    $sroa_ps_repr_48 = array.new_fixed<ref "./iter_mut_inplace.wado//P">(struct.new "./iter_mut_inplace.wado//P" { x: 1, y: 2 }, struct.new "./iter_mut_inplace.wado//P" { x: 3, y: 4 });
+    elements = array.new_fixed<ref "./iter_mut_inplace.wado//P">(struct.new "./iter_mut_inplace.wado//P" { x: 1, y: 2 }, struct.new "./iter_mut_inplace.wado//P" { x: 3, y: 4 });
     $index_2 = 0;
     b0: block {
         l1: loop {
             break_if b0 $index_2 >= 2;
-            local.tee p(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_48, $index_2)).y = p.y + 1000;
+            local.tee p(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, $index_2)).y = p.y + 1000;
             $index_2 = $index_2 + 1;
             continue l1;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_48, 0).y) != 1002) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, 0).y) != 1002) {
         cold_path;
         "./iter_mut_inplace.wado/$test_0_struct_field_mutation_via__mut_iteration$cold1"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_48, 1).y) != 1004) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, 1).y) != 1004) {
         cold_path;
         "./iter_mut_inplace.wado/$test_0_struct_field_mutation_via__mut_iteration$cold0"($index_2);
         unreachable;
@@ -250,13 +250,13 @@ fn "./iter_mut_inplace.wado/$test_1_string_element_method_mutation_via__mut_iter
     let $array_clone_dst_2: ref Array<u8>;
     let $array_clone_src_1: ref Array<u8>;
     let s: ref "core:prelude/string.wado//String";
-    let $sroa_items_repr_103: ref "Array<core:prelude/string.wado/String>";
-    $sroa_items_repr_103 = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 });
+    let elements: ref "Array<core:prelude/string.wado/String>";
+    elements = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 });
     $index_2 = 0;
     b4: block {
         l5: loop {
             break_if b4 $index_2 >= 2;
-            if @unlikely(local.tee new_used(local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_103, $index_2)).used + 1) > builtin::array_len(s.repr)) {
+            if @unlikely(local.tee new_used(local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements, $index_2)).used + 1) > builtin::array_len(s.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used);
             }
@@ -272,7 +272,7 @@ fn "./iter_mut_inplace.wado/$test_1_string_element_method_mutation_via__mut_iter
             continue l5;
         };
     };
-    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_103, 0)).used;
+    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements, 0)).used;
     $array_clone_src_1 = s.repr;
     builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($index_2)), 0, $array_clone_src_1, 0, $index_2);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: block -> bool {
@@ -318,7 +318,7 @@ items[0]: "), used: 160 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wad
 String::from(\"a!\"): "), used: 21 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 33), used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, s.used);
         unreachable;
     }
-    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_103, 1)).used;
+    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements, 1)).used;
     $array_clone_src_1 = s.repr;
     builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($index_2)), 0, $array_clone_src_1, 0, $index_2);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_17: block -> bool {
@@ -370,13 +370,13 @@ fn "./iter_mut_inplace.wado/$test_2_nested_list_element_mutation_via__mut_iterat
     let $index_2: i32;
     let used_51: i32;
     let row: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_rows_repr_94: ref "Array<core:prelude/list.wado/List<i32>>";
-    $sroa_rows_repr_94 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 3), used: 2 });
+    let elements_35: ref "Array<core:prelude/list.wado/List<i32>>";
+    elements_35 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2, 3), used: 2 });
     $index_2 = 0;
     b30: block {
         l31: loop {
             break_if b30 $index_2 >= 2;
-            if @unlikely(local.tee used_51(local.tee row(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_94, $index_2)).used) >= builtin::array_len(row.repr)) {
+            if @unlikely(local.tee used_51(local.tee row(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_35, $index_2)).used) >= builtin::array_len(row.repr)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(row);
             }
@@ -386,18 +386,18 @@ fn "./iter_mut_inplace.wado/$test_2_nested_list_element_mutation_via__mut_iterat
             continue l31;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_94, 0).used) != 2) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_35, 0).used) != 2) {
         cold_path;
         "./iter_mut_inplace.wado/$test_2_nested_list_element_mutation_via__mut_iteration$cold2"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_94, 1).used) != 3) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_35, 1).used) != 3) {
         cold_path;
         "./iter_mut_inplace.wado/$test_2_nested_list_element_mutation_via__mut_iteration$cold1"($index_2);
         unreachable;
     }
-    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_94, 0);
-    if @unlikely(1 >= local.tee $index_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_94, 0).used)) {
+    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_35, 0);
+    if @unlikely(1 >= local.tee $index_2(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_35, 0).used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(1, $index_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./iter_mut_inplace.wado:33"), used: 26 });
         unreachable;
@@ -411,30 +411,30 @@ fn "./iter_mut_inplace.wado/$test_2_nested_list_element_mutation_via__mut_iterat
 
 fn "./iter_mut_inplace.wado/$test_3_whole_value_replace_of_a_struct_element_via_deref"() {
     let $index_2: i32;
-    let $sroa_ps_repr_66: ref "Array<./iter_mut_inplace.wado/P>";
+    let elements: ref "Array<./iter_mut_inplace.wado/P>";
     let p: ref "./iter_mut_inplace.wado//P";
-    $sroa_ps_repr_66 = array.new_fixed<ref "./iter_mut_inplace.wado//P">(struct.new "./iter_mut_inplace.wado//P" { x: 1, y: 2 }, struct.new "./iter_mut_inplace.wado//P" { x: 3, y: 4 });
+    elements = array.new_fixed<ref "./iter_mut_inplace.wado//P">(struct.new "./iter_mut_inplace.wado//P" { x: 1, y: 2 }, struct.new "./iter_mut_inplace.wado//P" { x: 3, y: 4 });
     $index_2 = 0;
     b37: block {
         l38: loop {
             break_if b37 $index_2 >= 2;
-            local.tee p(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_66, $index_2)).x = 7;
+            local.tee p(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, $index_2)).x = 7;
             p.y = 8;
             $index_2 = $index_2 + 1;
             continue l38;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_66, 0).x) != 7) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, 0).x) != 7) {
         cold_path;
         "./iter_mut_inplace.wado/$test_3_whole_value_replace_of_a_struct_element_via_deref$cold2"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_66, 0).y) != 8) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, 0).y) != 8) {
         cold_path;
         "./iter_mut_inplace.wado/$test_3_whole_value_replace_of_a_struct_element_via_deref$cold1"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">($sroa_ps_repr_66, 1).x) != 7) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./iter_mut_inplace.wado//P">(elements, 1).x) != 7) {
         cold_path;
         "./iter_mut_inplace.wado/$test_3_whole_value_replace_of_a_struct_element_via_deref$cold0"($index_2);
         unreachable;
@@ -447,19 +447,19 @@ fn "./iter_mut_inplace.wado/$test_4_whole_value_replace_of_a_string_element_via_
     let $array_clone_dst_2: ref Array<u8>;
     let $array_clone_src_1: ref Array<u8>;
     let s: ref "core:prelude/string.wado//String";
-    let $sroa_items_repr_80: ref "Array<core:prelude/string.wado/String>";
-    $sroa_items_repr_80 = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 });
+    let elements: ref "Array<core:prelude/string.wado/String>";
+    elements = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 });
     $index_2 = 0;
     b42: block {
         l43: loop {
             break_if b42 $index_2 >= 2;
-            local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_80, $index_2)).repr = array.new_fixed<u8>(122);
+            local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements, $index_2)).repr = array.new_fixed<u8>(122);
             s.used = 1;
             $index_2 = $index_2 + 1;
             continue l43;
         };
     };
-    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_80, 0)).used;
+    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements, 0)).used;
     $array_clone_src_1 = s.repr;
     builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($index_2)), 0, $array_clone_src_1, 0, $index_2);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_6: block -> bool {
@@ -505,7 +505,7 @@ items[0]: "), used: 159 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wad
 String::from(\"z\"): "), used: 20 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(122), used: 1 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, s.used);
         unreachable;
     }
-    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_80, 1)).used;
+    $index_2 = local.tee s(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements, 1)).used;
     $array_clone_src_1 = s.repr;
     builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($index_2)), 0, $array_clone_src_1, 0, $index_2);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_10: block -> bool {
@@ -558,15 +558,15 @@ fn "./iter_mut_inplace.wado/$test_5_break_and_continue_keep_writes_on_in_place_e
     let $index_2: i32;
     let used_60: i32;
     let row: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_rows_repr_115: ref "Array<core:prelude/list.wado/List<i32>>";
-    $sroa_rows_repr_115 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2), used: 1 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3), used: 1 });
+    let elements_42: ref "Array<core:prelude/list.wado/List<i32>>";
+    elements_42 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(2), used: 1 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3), used: 1 });
     seen = 0;
     $index_2 = 0;
     b66: block {
         l67: loop {
             break_if b66 $index_2 >= 3;
             $for_3_body: block {
-                row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_115, $index_2);
+                row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_42, $index_2);
                 break_if $for_3_body local.tee seen(seen + 1) == 2;
                 if @unlikely(local.tee used_60(row.used) >= builtin::array_len(row.repr)) {
                     cold_path;
@@ -580,8 +580,8 @@ fn "./iter_mut_inplace.wado/$test_5_break_and_continue_keep_writes_on_in_place_e
             continue l67;
         };
     };
-    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_115, 0);
-    if @unlikely(1 >= local.tee seen(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_115, 0).used)) {
+    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_42, 0);
+    if @unlikely(1 >= local.tee seen(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_42, 0).used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(1, seen, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./iter_mut_inplace.wado:68"), used: 26 });
         unreachable;
@@ -591,13 +591,13 @@ fn "./iter_mut_inplace.wado/$test_5_break_and_continue_keep_writes_on_in_place_e
         "./iter_mut_inplace.wado/$test_5_break_and_continue_keep_writes_on_in_place_elements$cold2"(seen);
         unreachable;
     }
-    if @unlikely(local.tee seen(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_115, 1).used) != 1) {
+    if @unlikely(local.tee seen(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_42, 1).used) != 1) {
         cold_path;
         "./iter_mut_inplace.wado/$test_5_break_and_continue_keep_writes_on_in_place_elements$cold1"(seen);
         unreachable;
     }
-    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_115, 2);
-    if @unlikely(1 >= local.tee seen(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_rows_repr_115, 2).used)) {
+    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_42, 2);
+    if @unlikely(1 >= local.tee seen(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_42, 2).used)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(1, seen, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./iter_mut_inplace.wado:70"), used: 26 });
         unreachable;
