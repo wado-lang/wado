@@ -1,5 +1,7 @@
 //! The functions that read or write elements by index.
 
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
 
 /// `GatherElements`, "out[i][j][k] = input[i][index[i][j][k]][k] if axis = 1":
@@ -8,6 +10,50 @@ internal fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody
     let node = decomposed.node;
     let [coordinates, axis] = element_coordinates(decomposed, body)?;
     body.output(body.gathered_at(&node.inputs[0], coordinates, [axis]), &node);
+    return Result::Ok(());
+}
+
+/// `TopK`: "the k largest elements" along `axis`, or the smallest, and their
+/// indices. The order "is undefined" where `sorted` is 0, which is then the
+/// sorted one too. The oldest form holds K as an attribute.
+internal fn top_k(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let x = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    let axis = decomposed.axis_attr("axis", rank)?;
+    let [k, count] = if decomposed.since < 10 {
+        let given = decomposed.count_attr("k")?;
+        [
+            Poly::constant(given),
+            body.ints([given]),
+        ];
+    } else {
+        let given = decomposed.polys_of(1)?;
+        if given.len() != 1 {
+            return Result::Err(`${site}: K holds ${given.len()} counts, and the operator reads one`);
+        }
+        [given[0], node.inputs[1]];
+    };
+    decomposed.at_most(&Poly::constant(1), &k, "K must be positive")?;
+    decomposed.at_most(&k, &decomposed.extent_of(0, axis)?.poly(), `K must be at most axis ${axis} of ${x}`)?;
+    let mut descending = true;
+    // Opset 11 adds both.
+    if decomposed.since >= 11 {
+        descending = decomposed.int_attr("largest")? != 0;
+        decomposed.int_attr("sorted")?;
+    }
+    // No kernel compares a uint8 but for equality.
+    let ranked = if decomposed.element_of(0)? == ElementKind::U8 { body.cast_to(x, ElementKind::I32) } else { x };
+    let indices = body.first_sorted(&ranked, &count, axis, descending);
+    body.outputs_after(&node, [indices]);
+    if node.has_output(0) {
+        let mut coordinates: List<String> = [];
+        for let a of 0..<rank {
+            coordinates.push(if a == axis { indices } else { body.positions_along(&x, a, rank) });
+        }
+        body.output(body.gathered_at(&x, coordinates, []), &node);
+    }
     return Result::Ok(());
 }
 

@@ -6,7 +6,7 @@ use loam_oracle::model::{Attr, BOOL, FLOAT, FLOAT16, INT32, INT64};
 use super::algebra::PIVOTED;
 use super::image::SAMPLED;
 use super::{
-    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, halves, i, int64,
+    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, halves, i, int32, int64,
     integers, ints, node, one, operand, over_halves, s, to, without,
 };
 
@@ -163,11 +163,10 @@ fn embed_layer_norm(tables: [T; 2], optional: &[&str], output: usize) -> Spec {
     if output != 1 {
         outputs[output] = "Y";
     }
-    let ids = |dims: &[i64], values: &[i64]| integers(INT32, dims, values);
     let [words, places] = tables;
     let mut fed = vec![("W", words), ("P", places)];
     let mut inits = vec![
-        ("I", ids(&[2, 3], &[4, 0, 2, 1, 1, 3])),
+        ("I", int32(&[2, 3], &[4, 0, 2, 1, 1, 3])),
         ("G", floats(&[4], &[1.0, -0.5, 2.0, 0.25])),
         ("E", floats(&[4], &[0.125, 0.25, -3.0, 0.0])),
     ];
@@ -176,13 +175,13 @@ fn embed_layer_norm(tables: [T; 2], optional: &[&str], output: usize) -> Spec {
             "T",
             floats(&[2, 4], &[0.5, 1.0, -1.5, 2.0, -0.5, 0.25, 3.0, 1.0]),
         ));
-        inits.push(("J", ids(&[2, 3], &[0, 1, 1, 0, 0, 1])));
+        inits.push(("J", int32(&[2, 3], &[0, 1, 1, 0, 0, 1])));
     }
     if optional.contains(&"M") {
-        inits.push(("M", ids(&[2, 3], &[1, 1, 0, 1, 1, 1])));
+        inits.push(("M", int32(&[2, 3], &[1, 1, 0, 1, 1, 1])));
     }
     if optional.contains(&"Q") {
-        inits.push(("Q", ids(&[2, 3], &[3, 1, 0, 0, 2, 2])));
+        inits.push(("Q", int32(&[2, 3], &[3, 1, 0, 0, 2, 2])));
     }
     let names = [
         "I",

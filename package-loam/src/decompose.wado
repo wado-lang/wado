@@ -13,6 +13,7 @@ use {
     constant,
     count_of,
     fill_of,
+    operand_polys,
     polys_at,
     reshape_target,
     shape_span,
@@ -65,7 +66,7 @@ use {
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
-use { Accumulation, Binary, Fold, RunningFold } from "./runtime/hlo.wado";
+use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, pool_kernel, window_over } from "./window.wado";
 
@@ -149,6 +150,22 @@ internal fn decomposed(
                 keep: int_attr(node, "keepdims")? != 0,
             };
             return Result::Ok([of_first(ComputedOp::ArgMax(ranking))]);
+        },
+        // Only a function's body writes one, whose one output is the indices.
+        _::TopK => {
+            let axis = axis_within(node, rank())?;
+            let sorting = Sorting { axis, descending: int_attr(node, "largest")? != 0 };
+            let count = operand_polys(node, &scope.known, 1).map_err(&|reason| refusal(node, reason))?;
+            let sorted = `${node.outputs[0]}/sorted`;
+            let mut first = of_first(ComputedOp::Part(PartRun { axis, start: Poly::constant(0), length: count[0] }));
+            first.operands = [sorted];
+            return Result::Ok([
+                CoreNode {
+                    ..of_first(ComputedOp::ArgSort(sorting)),
+                    results: [sorted],
+                },
+                first,
+            ]);
         },
         _::Softmax => {
             return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(node, rank(), opset)?))]);
@@ -914,7 +931,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
         _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
             1,
         ),
-        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd => Option::Some(
+        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK => Option::Some(
             2,
         ),
         _::If | _::Scan => Option::Some(1),
