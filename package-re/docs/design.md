@@ -38,8 +38,8 @@ and `Assigned` are no Unicode property, so Re defines them as ECMA-262 does.
 
 ### No Flag for a Whole Pattern
 
-Re offers nothing for the flags of `/…/i`. The modifiers `(?ims-ims:…)` of
-ES2025 set them, and `(?i:…)` around a whole pattern says what `/…/i` says.
+A pattern sets a flag with the modifiers `(?ims-ims:…)` of ES2025, so
+`(?i:…)` around a whole pattern says what `/…/i` says.
 Neither a flag argument to `Regex::new` nor Perl's `(?i)` at the start of a
 pattern is offered: each would be a second way to say it, and `(?i)` is not
 ECMA-262's syntax.
