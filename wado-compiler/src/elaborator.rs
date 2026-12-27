@@ -385,7 +385,7 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             .filter(|(_, param)| param.is_real_type_param())
             .partition(|(_, param)| !param.bounds.iter().any(ast::TraitBound::writes_self));
         let mut owed = Vec::new();
-        let owe = |owed: &mut Vec<_>, bound_to: Option<TypeId>, bounds: &[scope::ScopedBound]| {
+        let owe = |owed: &mut Vec<_>, bound_to: Option<TypeId>, bounds: &[scope::WrittenBound]| {
             if let Some(type_id) = bound_to {
                 owed.extend(bounds.iter().map(|bound| (bound.clone(), type_id)));
             }
@@ -1376,9 +1376,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .record_bound_driven_synth_request_for(target_type_id, &module_source, &trait_);
             return;
         }
-        if self.tysys.has_real_trait_impl_for_type(
+        if self.tysys.solver().written_impl_answers(
+            &self.tysys,
             &self.annotate_ctx,
-            &self.type_lookup(),
             target_type_id,
             trait_,
         ) {

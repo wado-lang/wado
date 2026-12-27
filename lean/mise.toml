@@ -60,7 +60,7 @@ if .lake/build/bin/check-axioms 2> /dev/null; then
 fi
 """
 
-[tasks.deflate-check]
+[tasks.oracle-deflate]
 description = "Judge core:deflate against the Lean specification decoder and report both sides' speed; args: [seed] [cases]"
 run = """
 #!/usr/bin/env bash
@@ -68,10 +68,10 @@ set -euo pipefail
 seed="${1:-$(date +%s)}"
 cases="${2:-1000}"
 corpus="../scratchpad/deflate-corpus-$seed.bin"
-lake build zlib-oracle
+lake build deflate-oracle
 mkdir -p ../scratchpad
 echo "seed $seed, $cases cases"
 (cd .. && wado run -O2 --dir . lean/harness/deflate_corpus.wado -- "$seed" "$cases" "scratchpad/deflate-corpus-$seed.bin")
-.lake/build/bin/zlib-oracle "$corpus"
+.lake/build/bin/deflate-oracle "$corpus"
 rm "$corpus"
 """

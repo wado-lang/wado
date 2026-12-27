@@ -272,7 +272,7 @@ pub fn plan(
     let mut mut_receiver_methods = FuncKeySet::default();
     let mut ref_receiver_methods = FuncKeySet::default();
     let mut list_element_assigns = FuncKeySet::default();
-    let mut mut_ref_params = FuncKeyMap::default();
+    let mut_ref_params = mut_ref_params(flat);
     let type_table = flat.type_table.borrow();
     for f in &flat.functions {
         let f = f.borrow();
@@ -286,14 +286,6 @@ pub fn plan(
         if f.def_id.is_some() && f.def_id == list_index_assign {
             list_element_assigns.insert(f.module_source.clone(), f.name.clone());
         }
-        mut_ref_params.insert(
-            f.module_source.clone(),
-            f.name.clone(),
-            f.params
-                .iter()
-                .map(|p| type_table.is_spelled_mut_ref(p.type_id))
-                .collect(),
-        );
     }
     drop(type_table);
     let returns_receiver_alias = in_span(profiler, "lower/value_copy/receiver_alias", || {
@@ -355,6 +347,22 @@ pub fn plan(
         returns_receiver_alias,
         indirect_owned_returns,
     }
+}
+
+/// Per function, which parameters are `&mut`: what a call to it may write.
+pub fn mut_ref_params(flat: &FlatPackage) -> FuncKeyMap<Vec<bool>> {
+    let type_table = flat.type_table.borrow();
+    let mut rows = FuncKeyMap::default();
+    for f in &flat.functions {
+        let f = f.borrow();
+        let row = f
+            .params
+            .iter()
+            .map(|p| type_table.is_spelled_mut_ref(p.type_id))
+            .collect();
+        rows.insert(f.module_source.clone(), f.name.clone(), row);
+    }
+    rows
 }
 
 /// Publish every variant declaration's case templates, and every struct's

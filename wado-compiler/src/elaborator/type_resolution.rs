@@ -20,10 +20,9 @@ use crate::ast::{GenericType, NamedType, NamespacedGenericType, TraitBound};
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{non_default_arg_count, written_arg_nodes};
 use crate::hashmap::IndexMap;
-use crate::name::{display_generic_name, namespace_member_alias, namespaced_name};
+use crate::name::{namespace_member_alias, namespaced_name};
 use crate::tir::TraitRef;
 use crate::trait_solver::args_per_param;
-use crate::unparse::unparse_type_into;
 
 /// What a declaration's parameters stand for at a frame.
 pub(super) type ParamSpace = Vec<(ParamRef, TypeId)>;
@@ -207,7 +206,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// [`Self::frame_bounds`] with their projections left open. Answering one
     /// asks for the bounds again, so what answers it reads them so.
-    fn frame_bounds_as_written(&mut self, of: BoundsOf) -> Vec<DeclaredBound> {
+    pub(super) fn frame_bounds_as_written(&mut self, of: BoundsOf) -> Vec<DeclaredBound> {
         let written = {
             let table = self.tysys.type_table.borrow();
             self.annotate_ctx.trait_ctx.bounds(&table, of)
@@ -333,10 +332,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let agreed = pins[0]
             .filter(|_| pins.iter().all(|pin| *pin == pins[0]))
             .map(|pin| table.fq_type_name(pin).to_display());
-        drop(table);
         let traits: Vec<String> = (declaring.iter())
-            .map(|bound| self.spelled_in_frame(of, bound))
+            .map(|bound| {
+                (bound.unread.clone())
+                    .unwrap_or_else(|| table.trait_ref_name(&bound.trait_).to_display())
+            })
             .collect();
+        drop(table);
         let family = declaring.iter().any(|bound| {
             (self.tysys.trait_env)
                 .assoc_type_decl(&bound.trait_.decl, assoc_name)
@@ -373,28 +375,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             span,
         });
         true
-    }
-
-    /// The trait `bound`, one of `of`'s, names, at its arguments. An argument
-    /// may name no type, being read right now or refused itself (`T:
-    /// Conv<T::Out>`), so such a bound is spelled as the source writes it.
-    fn spelled_in_frame(&self, of: BoundsOf, bound: &DeclaredBound) -> String {
-        let table = self.tysys.type_table.borrow();
-        if !(bound.trait_.args.iter()).any(|&arg| table.names_no_type(arg)) {
-            return table.trait_ref_name(&bound.trait_).to_display();
-        }
-        let in_force = self.annotate_ctx.trait_ctx.bounds(&table, of);
-        let source = (in_force.iter())
-            .find(|scoped| scoped.bound.id == bound.site)
-            .expect("a frame's bound is one it writes");
-        let args: Vec<String> = (source.bound.type_args.iter())
-            .map(|arg| {
-                let mut spelled = String::new();
-                unparse_type_into(arg, &mut spelled);
-                spelled
-            })
-            .collect();
-        display_generic_name(&bound.written, &args)
     }
 
     /// Which trait declares `assoc_name` for the `impl` block being elaborated:
