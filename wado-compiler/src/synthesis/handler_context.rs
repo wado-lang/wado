@@ -11,8 +11,6 @@
 //! call leaves its context in a global for the callback to read. See WEP
 //! 2026-12-26 (Handler Context).
 
-use std::rc::Rc;
-
 use crate::ast::Visibility;
 use crate::canonical::CmCallTarget;
 use crate::compiler_item::CompilerItem;
@@ -443,7 +441,8 @@ impl TirRefVisitor for Edges<'_> {
     }
 }
 
-/// The record type of the installed handlers and the globals holding one.
+/// The record type of the installed handlers, and the global the host's entries
+/// read one from.
 struct Context {
     /// `$Context`.
     record: TypeId,
@@ -459,7 +458,7 @@ struct Context {
 }
 
 impl Context {
-    /// Declare the record and the globals, and give every function type the
+    /// Declare the record and the global, and give every function type the
     /// context as its last parameter.
     fn mint(flat: &mut FlatPackage, live: &[u32]) -> Self {
         let module = flat.entry_module_source.clone();
@@ -499,24 +498,14 @@ impl Context {
             doc: None,
         });
         flat.pass_context(ty);
-        let table = Rc::clone(&flat.type_table);
-        let mut table = table.borrow_mut();
+        let mut table = flat.type_table.borrow_mut();
         for (_, field) in fields.values_mut() {
             *field = table.erase_type(*field);
         }
-        let mut context = Self {
-            record,
-            ty,
-            host,
-            fields,
-            empty: Vec::new(),
-            module: module.clone(),
-        };
-
-        let none = |(name, ty): &(String, TypeId)| {
-            (name.clone(), option_none(*ty, table.compiler_items()))
-        };
-        context.empty = context.fields.values().map(none).collect();
+        let empty = fields
+            .values()
+            .map(|(name, ty)| (name.clone(), option_none(*ty, table.compiler_items())))
+            .collect();
         flat.globals.push(TirGlobal {
             name: HOST_CONTEXT_GLOBAL.to_string(),
             ty: host,
@@ -524,10 +513,17 @@ impl Context {
             param: None,
             wado_mutable: true,
             visibility: Visibility::Private,
-            module_source: module,
+            module_source: module.clone(),
             span,
         });
-        context
+        Self {
+            record,
+            ty,
+            host,
+            fields,
+            empty,
+            module,
+        }
     }
 
     /// `&$Context { fields }`.
