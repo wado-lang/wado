@@ -5,6 +5,7 @@ use { Node } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { dequantized_part } from "./quantization.wado";
 
 internal fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
@@ -250,21 +251,28 @@ internal fn skip_layer_normalization(decomposed: &mut Decomposed, body: &mut Fun
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    let y = standardized_rows(&node, body, &sum, epsilon, 2);
+    let shift = if node.has_operand(3) { Option::Some(body.cast(node.inputs[3])) } else { null };
+    let y = standardized(body, &sum, &body.ints([-1]), epsilon, [body.cast(node.inputs[2]), shift]);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
-/// `x` standardized over its last axis, scaled by operand `gamma` and shifted by
-/// the one after it, where the node gives one.
-fn standardized_rows(node: &Node, body: &mut FunctionBody, x: &String, epsilon: f32, gamma: i32) -> String {
-    let { centered, inverse, .. } = body.moments(x, &body.ints([-1]), epsilon);
-    let normalized = body.binary(_::Mul, &centered, &inverse);
-    let y = body.binary(_::Mul, &normalized, &body.cast(node.inputs[gamma]));
-    if node.has_operand(gamma + 1) {
-        return body.binary(_::Add, &y, &body.cast(node.inputs[gamma + 1]));
-    }
-    return y;
+/// `x` standardized over `axes`, scaled by `by.0` and shifted by `by.1`, where
+/// there is one, each in the element the body computes in.
+internal fn standardized(
+    body: &mut FunctionBody,
+    x: &String,
+    axes: &String,
+    epsilon: f32,
+    by: [String, Option<String>],
+) -> String {
+    let { centered, inverse, .. } = body.moments(x, axes, epsilon);
+    let y = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &by.0);
+    return if let Some(shift) = by.1 {
+        body.binary(_::Add, &y, &shift);
+    } else {
+        y;
+    };
 }
 
 /// onnxruntime's `EmbedLayerNormalization`: the ids "look up word_embedding,
@@ -272,9 +280,13 @@ fn standardized_rows(node: &Node, body: &mut FunctionBody, x: &String, epsilon: 
 /// applied layer normalization using gamma and beta tensors", in f32 rounded
 /// once. A token without a position id is at its place in the sequence. The mask
 /// index of a sequence is how many words its mask keeps, or 0 without a mask.
+/// In `QEmbedLayerNormalization` "All embeddings, gamma, and beta tensors are
+/// converted to int8/uint8", each with a scale 6 operands after it and a zero
+/// point 11 after it.
 internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let ids = node.inputs[0];
+    let quantized = node.op == OnnxOp::ComMicrosoftQEmbedLayerNormalization;
     decomposed.ranked(0, 2)?;
     for let index of [2, 3, 5, 6] as List<i32> {
         if !node.has_operand(index) {
@@ -308,7 +320,14 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
     // Only onnxruntime's shape inference reads it.
     decomposed.attr("mask_index_type");
     body.computes_in(ElementKind::F32);
-    let places = if node.has_operand(8) {
+    let mut real = |body: &mut FunctionBody, index: i32, part: String| {
+        return if quantized {
+            dequantized_part(decomposed, body, part, [index, index + 6, index + 11]);
+        } else {
+            Result::<String, String>::Ok(part);
+        };
+    };
+    let places = if !quantized && node.has_operand(8) {
         // "(batch_size, sequence_length) or (1, sequence_length)".
         decomposed.ranked(8, 2)?;
         if !decomposed.extents_of(8)?[0].is_one() {
@@ -321,11 +340,11 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
     };
     let mut sum = body.binary(
         _::Add,
-        &body.looked_up(&words, &ids),
-        &body.looked_up(&node.inputs[3], &places),
+        &real(body, 2, body.looked_up(&words, &ids))?,
+        &real(body, 3, body.looked_up(&node.inputs[3], &places))?,
     );
     if segmented {
-        sum = body.binary(_::Add, &sum, &body.looked_up(&node.inputs[4], &node.inputs[1]));
+        sum = body.binary(_::Add, &sum, &real(body, 4, body.looked_up(&node.inputs[4], &node.inputs[1]))?);
     }
     if node.has_output(1) {
         let counted = if node.has_operand(7) {
@@ -339,8 +358,10 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
         body.output_to(_::CastLike, [sum, words], node.outputs[2]);
     }
     if node.has_output(0) {
-        let y = standardized_rows(&node, body, &sum, epsilon, 5);
-        body.output(body.binary(_::CastLike, &y, &words), &node);
+        let gamma = real(body, 5, body.cast(node.inputs[5]))?;
+        let beta = real(body, 6, body.cast(node.inputs[6]))?;
+        let y = standardized(body, &sum, &body.ints([-1]), epsilon, [gamma, Option::Some(beta)]);
+        body.output(if quantized { y } else { body.binary(_::CastLike, &y, &words) }, &node);
     }
     return Result::Ok(());
 }

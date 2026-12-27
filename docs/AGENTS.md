@@ -55,6 +55,7 @@ Once a design settles, its rules move to the specification, and the WEP stops
 being where a reader looks a rule up. Where a WEP and the specification
 disagree, the specification holds.
 
+<<<<<<< HEAD
 ### Rules as Functions
 
 A rule whose cases combine is decided by writing it in Wado, as a pure function
@@ -77,6 +78,14 @@ sentence, and links the function for its cases.
 - A property over unbounded input is a proof's, in `lean/`.
 
 ### Who Decides
+||||||| 93d49e86575
+=======
+A WEP states no development or maintenance procedure, such as which `mise`
+task regenerates or checks what: tasks are renamed with the tooling, and a
+WEP is not where that rename looks. Say what the check or step does. A
+measurement names the command that took it, since that is how the figure is
+reproduced.
+>>>>>>> origin/main
 
 Adding or changing a language feature is the human's call, to adopt and to
 refuse alike. Propose it and wait. Recording a feature that already exists is

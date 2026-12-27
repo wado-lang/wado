@@ -138,8 +138,8 @@ example names the test that holds it.
 The checker is `package-wado/tools/spec_examples.wado`, beside
 the `Wado.g4` grammar it lexes with, so it counts an `assert` keyword only where
 the lexer finds one, not in a comment or a string. It reads the Markdown with
-Marl. `mise run check-spec-examples` runs it with `wado run`, as
-`mise run check-rust-paths` runs `package-gale-rust/tools/inline_paths.wado`.
+Marl. The check runs it with `wado run`, as the inline-path check runs
+`package-gale-rust/tools/inline_paths.wado`.
 
 A block that breaks any rule, naming nothing among them, fails the check.
 
@@ -177,7 +177,7 @@ The last two are what this WEP is for. The migration will find them.
 2. [x] Write the checker, TDD against small Markdown and fixture cases: the
    reference, the indented substring match, the `assert` rule, the `#[TODO]`
    rule and the baseline.
-3. [x] Add `mise run check-spec-examples` and its CI job, and record the baseline
+3. [x] Add the check and its CI job, and record the baseline
    of all 353 blocks.
 4. [x] Migrate one file first, `spec-types.md`, and decide the `assert` rule from
    it: keep it, or drop it and say why here. Kept. Its 42 blocks became 55
