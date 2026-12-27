@@ -679,12 +679,14 @@ impl Dfa {
         if self.idle == UNKNOWN {
             self.find_idle();
         }
+        if !self.ahead.is_empty() {
+            return self.scan_ahead(text, start, earliest);
+        }
         let mut state = if start > 0 && !self.bodies.is_empty() {
-            self.start_after(text, start, self.bits_at(text, oracle, start));
+            self.start_after(text, start, 0);
         } else {
-            self.start(start == 0, self.bits_at(text, oracle, start));
+            self.start(start == 0, self.bits_at(oracle, start));
         };
-        let reads_oracle = self.looks > 0 && self.ahead.is_empty();
         let mut end: Option<i32> = null;
         let mut pos = start;
         // The first position past `pos` where a lookaround's body may match,
@@ -704,13 +706,12 @@ impl Dfa {
                 return end;
             }
             if state == self.idle {
-                if reads_oracle && marked <= pos {
+                if self.looks > 0 && marked <= pos {
                     marked = oracle.next_marked(pos + 1);
                 }
                 // Every step short of here leads to a position where no
                 // body matches, so the byte alone tells whether it idles.
-                let unmarked = if !reads_oracle || marked > len { len } else { marked - 1 };
-                let from = pos;
+                let unmarked = if self.looks == 0 || marked > len { len } else { marked - 1 };
                 // Up to the byte that leaves, so that the run below starts
                 // on it and does not hand back at once.
                 if self.window.len > 0 {
@@ -734,9 +735,6 @@ impl Dfa {
                         pos += 1;
                     }
                 }
-                if !self.ahead.is_empty() && from < pos < len && self.wakes_before[text.byte_at(pos) as i32] {
-                    pos -= 1;
-                }
             }
             // The run of transitions with nothing to report, `UNKNOWN`
             // included: it sets both flags. It stops back in the idle state,
@@ -756,22 +754,6 @@ impl Dfa {
                         break;
                     }
                 }
-            } else if !reads_oracle {
-                let mut byte = if pos < len { text.byte_at(pos) as i32 } else { END };
-                while byte != END {
-                    let after = if pos + 1 < len { vouched text.byte_at(pos + 1) as i32 } else { END };
-                    symbol = vouched self.ahead[after] + byte;
-                    next = vouched self.transitions[(state >> 2 << shift) + symbol];
-                    if next & (ACCEPT | DEAD) != 0 {
-                        break;
-                    }
-                    state = next;
-                    pos += 1;
-                    byte = after;
-                    if state == self.idle {
-                        break;
-                    }
-                }
             } else {
                 while pos < len {
                     symbol = (vouched oracle.bits[pos + 1] as i32 << 8) + vouched text.byte_at(pos) as i32;
@@ -787,7 +769,7 @@ impl Dfa {
                 }
             }
             if pos == len {
-                if self.accepts_end(state >> 2, self.bits_at(text, oracle, len)) {
+                if self.accepts_end(state >> 2, self.bits_at(oracle, len)) {
                     end = Some(len);
                 }
                 return end;
@@ -795,6 +777,60 @@ impl Dfa {
             if next & (ACCEPT | DEAD) != 0 {
                 state = self.next(state, symbol);
                 pos += 1;
+            }
+        }
+    }
+
+    /// `scan_forward` where `ahead` tells the bits, once `idle` is settled. It is
+    /// a scan of its own since the loops above slow down with each case they
+    /// tell apart.
+    fn scan_ahead(&mut self, text: StrSlice, start: i32, earliest: bool) -> Option<i32> {
+        let len = text.len();
+        let shift = 8 + self.looks;
+        let mut pos = start;
+        let mut byte = if pos < len { text.byte_at(pos) as i32 } else { END };
+        let bits = self.ahead[byte] >> 8;
+        let mut state = if start > 0 && !self.bodies.is_empty() {
+            self.start_after(text, start, bits);
+        } else {
+            self.start(start == 0, bits);
+        };
+        let mut end: Option<i32> = null;
+        loop {
+            if state & ACCEPT != 0 {
+                end = Some(pos);
+                if earliest {
+                    return end;
+                }
+            }
+            if state & DEAD != 0 {
+                return end;
+            }
+            if state == self.idle {
+                let from = pos;
+                while pos < len && vouched self.idles_on[vouched text.byte_at(pos) as i32] != 0 {
+                    pos += 1;
+                }
+                if from < pos < len && self.wakes_before[text.byte_at(pos) as i32] {
+                    pos -= 1;
+                }
+                byte = if pos < len { text.byte_at(pos) as i32 } else { END };
+            }
+            // The run of transitions with nothing to report, up to `idle`.
+            while byte != END {
+                let after = if pos + 1 < len { vouched text.byte_at(pos + 1) as i32 } else { END };
+                let symbol = vouched self.ahead[after] + byte;
+                let next = vouched self.transitions[(state >> 2 << shift) + symbol];
+                state = if next == UNKNOWN { self.step(state >> 2, symbol) } else { next };
+                pos += 1;
+                byte = after;
+                if state & (ACCEPT | DEAD) != 0 || state == self.idle {
+                    break;
+                }
+            }
+            if byte == END {
+                let accepts = state & ACCEPT != 0 || state & DEAD == 0 && self.accepts_end(state >> 2, 0);
+                return if accepts { Some(len) } else { end };
             }
         }
     }
@@ -811,16 +847,9 @@ impl Dfa {
         return if self.gave_up { null } else { Some(matched) };
     }
 
-    /// Which lookarounds' bodies match at `pos`, for a transition to read, those
-    /// of `bodies` left out.
-    fn bits_at(&self, text: StrSlice, oracle: &Oracle, pos: i32) -> i32 {
-        if self.looks == 0 {
-            return 0;
-        }
-        if self.ahead.is_empty() {
-            return oracle.bits[pos] as i32;
-        }
-        return self.ahead[if pos < text.len() { text.byte_at(pos) as i32 } else { END }] >> 8;
+    /// Which lookarounds' bodies match at `pos`, for a transition to read.
+    fn bits_at(&self, oracle: &Oracle, pos: i32) -> i32 {
+        return if self.looks == 0 { 0 } else { oracle.bits[pos] as i32 };
     }
 
     /// Where the match ending at `end` and starting leftmost, no further left
@@ -844,7 +873,7 @@ impl Dfa {
             oracle.fill(lookarounds, markers, text, i32::max(floor, end - FILLED_FIRST), end);
             low = i32::max(floor, oracle.low);
         }
-        let mut state = self.start(end == text.len(), self.bits_at(text, oracle, end));
+        let mut state = self.start(end == text.len(), self.bits_at(oracle, end));
         let mut start = -1;
         let mut pos = end;
         loop {
@@ -884,7 +913,7 @@ impl Dfa {
                 }
             }
             if pos == floor {
-                if floor == 0 && self.accepts_end(state >> 2, self.bits_at(text, oracle, 0)) {
+                if floor == 0 && self.accepts_end(state >> 2, self.bits_at(oracle, 0)) {
                     start = 0;
                 }
                 break;

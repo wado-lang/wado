@@ -861,7 +861,14 @@ test "the DFAs run a pattern of few lookarounds, and the Pike VM one of more" {
     let few = Regex::new(#"(?<!\d)\d{2}(?!\d)"#).unwrap();
     assert few.find_iter("a12b345 67").count() == 2;
     assert !few.lazy.value.off;
-    assert few.lazy.value.forward matches { Some(_) };
+    assert few.lazy.value.trailing_forward matches { Some(_) };
+    assert few.lazy.value.forward matches { null }, "it asks no table";
+
+    let by_table = Regex::new(#"(?<!\d)\d{2}(?!\d\d)"#).unwrap();
+    assert by_table.find_iter("a12b345 6789").count() == 2;
+    assert !by_table.lazy.value.off;
+    assert by_table.lazy.value.trailing_forward matches { null };
+    assert by_table.lazy.value.forward matches { Some(_) };
 
     let many = Regex::new(#"(?<=a)(?=b)(?!c)(?<!d)|x"#).unwrap();
     assert many.lazy.value.off;
