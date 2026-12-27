@@ -10,7 +10,7 @@ use crate::defs::DefId;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTypeName, LocalMethodName, MethodName, Receiver, RefKind, UNIT_TYPE_NAME,
+    ARRAY_TYPE_NAME, FqTypeName, LocalMethodName, Receiver, RefKind, UNIT_TYPE_NAME,
     display_generic_name,
 };
 use crate::primitive::PrimitiveType;
@@ -1457,7 +1457,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         let mangled_method_name =
-            MethodName::format_local(&receiver_struct_name, trait_name.as_ref(), method_name);
+            LocalMethodName::format_local(&receiver_struct_name, trait_name.as_ref(), method_name);
         // The block's slots name the instance, so the receiver, a projection
         // included, waits on no substitution to pick one.
         let keyed_by_slots = !impl_slot_args.is_empty();
@@ -1477,7 +1477,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if method_type_args.is_empty() {
                 None
             } else {
-                let generic_name = MethodName::format_local(
+                let generic_name = LocalMethodName::format_local(
                     &receiver_struct_name,
                     trait_name.as_ref(),
                     method_name,
@@ -1486,31 +1486,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     generic_name,
                     impl_type_args: vec![],
                     method_type_args: method_type_args.clone(),
-                    is_blanket: false,
                 })
             }
         } else if keyed_by_slots {
             Some(MonomorphInfo {
-                generic_name: MethodName::format_local(&base_struct_name, None, method_name),
+                generic_name: LocalMethodName::format_local(&base_struct_name, None, method_name),
                 impl_type_args: self.apply_infer_holes_each(&impl_slot_args),
                 method_type_args: method_type_args.clone(),
-                is_blanket: false,
             })
         } else if let Some(binder) = blanket_binder {
             Some(self.blanket_monomorph_info(
-                MethodName::format_local(&binder, trait_name.as_ref(), method_name),
+                LocalMethodName::format_local(&binder, trait_name.as_ref(), method_name),
                 dispatched_impl_block,
                 base_type_id,
                 &trait_args,
                 method_type_args.clone(),
             ))
         } else if receiver_type_args.is_some() || !method_type_args.is_empty() {
-            let generic_name = MethodName::format_local(&base_struct_name, None, method_name);
+            let generic_name = LocalMethodName::format_local(&base_struct_name, None, method_name);
             Some(MonomorphInfo {
                 generic_name,
                 impl_type_args: receiver_type_args.unwrap_or_default(),
                 method_type_args: method_type_args.clone(),
-                is_blanket: false,
             })
         } else {
             None
@@ -2461,7 +2458,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             generic_name,
             impl_type_args,
             method_type_args,
-            is_blanket: true,
         }
     }
 

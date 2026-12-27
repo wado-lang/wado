@@ -160,10 +160,7 @@ const UNCHECKED_TWIN_SUFFIX: &str = "$unchecked";
 /// call checking it. It lives in the function's module, so the module is left
 /// out of it.
 pub fn contract_report_name(function: &FunctionId, ordinal: u32) -> String {
-    match function {
-        FunctionId::Free(free) => format!("{}$contract_report{ordinal}", free.name),
-        FunctionId::Method(method) => format!("{method}$contract_report{ordinal}"),
-    }
+    format!("{}$contract_report{ordinal}", function.name)
 }
 
 /// The `core:builtin` intrinsic heading each `contract` clause of a function,
@@ -1026,7 +1023,7 @@ pub fn closure_inspect_wrapper_name(module: &ModuleSource, global_id: usize) -> 
 /// The mangled name of closure functor `functor_id`'s `$call`.
 #[must_use]
 pub fn closure_call_name(module: &ModuleSource, functor_id: u32) -> String {
-    MethodName::format_local(
+    LocalMethodName::format_local(
         &closure_functor_type(module, functor_id),
         None,
         CLOSURE_CALL_METHOD,
@@ -1643,7 +1640,7 @@ mod tests {
         let mut interner = ModuleSourceInterner::new();
         let entry = interner.entry_point("main.wado");
         let named = |module: &ModuleSource, name: &str| {
-            let mangled = FreeFunctionName::new(module.clone(), name.to_string()).to_string();
+            let mangled = FunctionId::new(module.clone(), name.to_string()).to_string();
             diagnostic_function_name(&mangled, module, None)
         };
         assert_eq!(named(&entry, "run"), "run");

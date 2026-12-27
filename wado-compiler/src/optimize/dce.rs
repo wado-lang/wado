@@ -19,13 +19,10 @@ use crate::defs::DefId;
 use crate::hashmap::IndexMap;
 use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    FqTypeName, FreeFunctionName, FunctionId, MODULE_INIT_FUNCTION, MethodName, UNIT_TYPE_NAME,
-    is_fn_type_name, mangle_generic_name, mangle_local_trait_method, mangle_method_generic,
-    retired_name,
+use crate::name::{MODULE_INIT_FUNCTION, retired_name};
+use crate::nir::{
+    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, struct_instance,
 };
-use crate::nir;
-use crate::nir::{FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance};
 use crate::nir_arena::{
     BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
     StmtNode,
@@ -39,16 +36,9 @@ use crate::optimize::arena_query::{
 use crate::tir::{ResolvedType, StructDef, TypeId, projection_arguments};
 use crate::type_table::TypeTable;
 
-/// What a call reaches: a function in `project.functions`, by position, or a
-/// name none of them carries, such as a host builtin's.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Target {
-    Stored(usize),
-    Extern(Box<FunctionId>),
-}
-
-/// Every target a walk of the call graph reached, in the order it reached them.
-type Reached = IndexSet<Target>;
+/// The functions a walk of the call graph reached, by position in
+/// `project.functions`, in the order it reached them.
+type Reached = IndexSet<usize>;
 
 /// A pending `$Closure_N` `inspect` edge collected during the call-graph
 /// walk. The edge is only added to the graph once the inspectable signature set
@@ -57,7 +47,7 @@ type Reached = IndexSet<Target>;
 #[derive(Debug, Clone, PartialEq)]
 struct PendingInspectEdge {
     /// The functor's `^Inspect` impl.
-    inspect: FunctionId,
+    inspect: FuncId,
     /// `(arity, return_type)` key into `InspectableSignatures`.
     key: (usize, TypeId),
 }
@@ -66,7 +56,7 @@ struct PendingInspectEdge {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct FunctionAnalysis {
     /// Functions called by this function
-    callees: IndexSet<FunctionId>,
+    callees: IndexSet<FuncId>,
     /// The CM functions this calls, by `CmFunctionInfo::cm_identifier`
     effect_calls: IndexSet<String>,
     /// The closures' `$call`s this takes the value of.
@@ -84,9 +74,6 @@ struct FunctionAnalysis {
     /// Transitive closure happens later in
     /// [`populate_type_reachability`]'s Phase 2.
     used_types: IndexSet<TypeId>,
-    /// The functions whose names `callees` and `pending_inspects` hold, by
-    /// store position: a rename of one stales them.
-    named: IndexSet<FuncId>,
     /// The signatures this function's `fn(..)^Inspect` calls receive.
     inspect_signatures: InspectableSignatures,
     /// Each `T` this function calls an element-copying builtin
@@ -156,7 +143,7 @@ pub(super) fn analyze_dce(
     let mut analysis = DceAnalysis::empty();
     let (reachable, _) = compute_function_reachability(project, &mut graph, &[]);
     resolve_imports(project, &graph, &reachable);
-    analysis.functions = stored_positions(&reachable).collect();
+    analysis.functions = reachable;
     analysis.globals = compute_global_reachability(&graph, &analysis.functions);
     populate_type_reachability(project, descriptors, &graph, &mut analysis);
     analysis
@@ -202,30 +189,23 @@ pub(super) fn reachable_function_positions(
 ) -> ReachableFunctions {
     let descriptors = cache.descriptors(project);
     let functors = functor_methods(project);
-    let (analyses, positions, resolved) = walks.analyses(project, exec, descriptors, &functors);
-    let mut graph = assemble_analysis_graph(
-        project,
-        Cow::Borrowed(analyses),
-        Cow::Borrowed(positions),
-        Cow::Borrowed(resolved),
-        functors,
-    );
-    let roots: Vec<Target> = cached
-        .into_iter()
-        .map(|id| Target::Stored(id.index()))
-        .collect();
+    let type_table = &*project.type_table.borrow();
+    let analyses = walks.0.refresh(project, exec, |f| {
+        function_analysis(f, type_table, descriptors, &functors)
+    });
+    let mut graph = AnalysisGraph::new(Cow::Borrowed(analyses), functors);
+    let roots: Vec<usize> = cached.into_iter().map(EntityRef::index).collect();
     let (reachable, mut entries) = compute_function_reachability(project, &mut graph, &roots);
-    let type_table = project.type_table.borrow();
-    let implicit: IndexSet<usize> = stored_positions(&reachable)
-        .flat_map(|pos| {
+    let implicit: IndexSet<usize> = (reachable.iter())
+        .flat_map(|&pos| {
             let elems = graph.analyses[pos].copied_elems.iter();
-            let helpers = elems.filter_map(|&e| element_copy_helper(project, &type_table, e));
+            let helpers = elems.filter_map(|&e| element_copy_helper(project, type_table, e));
             graph.taken(pos).chain(helpers.map(EntityRef::index))
         })
         .collect();
     entries.extend(&implicit);
     ReachableFunctions {
-        all: stored_positions(&reachable).collect(),
+        all: reachable,
         entries,
         implicit,
     }
@@ -305,17 +285,15 @@ pub(super) fn callee_descriptor(descriptors: &[FunctionRef], func_id: FuncId) ->
 fn compute_function_reachability(
     project: &NirPackage,
     graph: &mut AnalysisGraph,
-    extra_roots: &[Target],
+    extra_roots: &[usize],
 ) -> (Reached, IndexSet<usize>) {
     let mut entries: IndexSet<usize> = exported_functions(project).collect();
-    let roots: Vec<Target> = (entries.iter().copied().map(Target::Stored))
-        .chain(extra_roots.iter().cloned())
-        .collect();
+    let roots: Vec<usize> = entries.iter().chain(extra_roots).copied().collect();
 
     // Phase 2a: compute the provisional reachable set from the raw graph
     // (without per-functor `$Closure_N^Inspect` edges). This is what
     // determines whether a `:?` / `:#?` call site is actually live.
-    let reachable_v1 = compute_reachable(graph, roots.iter().cloned());
+    let reachable_v1 = compute_reachable(graph, roots.iter().copied());
 
     // Phase 2b: derive the inspectable `(arity, ret)` set from the reachable
     // functions only, then add the gated inspect edges to the call graph. The
@@ -336,14 +314,6 @@ fn compute_function_reachability(
     (reachable, entries)
 }
 
-/// The positions in `project.functions` among `reachable`, in its order.
-fn stored_positions(reachable: &Reached) -> impl Iterator<Item = usize> + '_ {
-    reachable.iter().filter_map(|target| match target {
-        Target::Stored(pos) => Some(*pos),
-        Target::Extern(_) => None,
-    })
-}
-
 /// Add functions the NIR optimizer's rewrites reach without a call edge: the
 /// functions `#[optimizer_callee(from = ...)]` names, and `array_clone::<T>`'s
 /// helper. A rewrite's target is an entry where no call reaches it yet: one a
@@ -354,11 +324,11 @@ fn extend_reachable_for_optimizer_passes(
     reachable: &mut Reached,
     entries: &mut IndexSet<usize>,
 ) {
-    let items: Vec<(CompilerItem, Target)> = project
+    let items: Vec<(CompilerItem, usize)> = project
         .functions
         .iter()
         .enumerate()
-        .filter_map(|(pos, func_rc)| Some((func_rc.borrow().compiler_item?, Target::Stored(pos))))
+        .filter_map(|(pos, func_rc)| Some((func_rc.borrow().compiler_item?, pos)))
         .collect();
     let rewrites: Vec<(Vec<CompilerItem>, usize)> = project
         .functions
@@ -382,8 +352,7 @@ fn extend_reachable_for_optimizer_passes(
         let rooted: Vec<usize> = rewrites
             .iter()
             .filter(|(from, target)| {
-                !reachable.contains(&Target::Stored(*target))
-                    && from.iter().any(|f| reached_items.contains(f))
+                !reachable.contains(target) && from.iter().any(|f| reached_items.contains(f))
             })
             .map(|&(_, target)| target)
             .collect();
@@ -391,10 +360,7 @@ fn extend_reachable_for_optimizer_passes(
             break;
         }
         entries.extend(&rooted);
-        reachable.extend(compute_reachable(
-            graph,
-            rooted.into_iter().map(Target::Stored),
-        ));
+        reachable.extend(compute_reachable(graph, rooted));
     }
 
     // An `array_clone::<T>` site reaches its helper through the element type
@@ -411,18 +377,17 @@ fn extend_reachable_for_optimizer_passes(
     let functions = graph.analyses.len();
     let mut scanned = vec![false; functions];
     loop {
-        let mut fresh: Vec<Target> = Vec::new();
+        let mut fresh: Vec<usize> = Vec::new();
         for index in 0..functions {
-            if scanned[index] || !reachable.contains(&Target::Stored(index)) {
+            if scanned[index] || !reachable.contains(&index) {
                 continue;
             }
             scanned[index] = true;
             for &type_id in &graph.analyses[index].copied_elems {
                 if let Some(helper) = element_copy_helper(project, &type_table, type_id) {
                     assert!(helper.index() < functions, "a helper is in the store");
-                    let helper = Target::Stored(helper.index());
-                    if !reachable.contains(&helper) {
-                        fresh.push(helper);
+                    if !reachable.contains(&helper.index()) {
+                        fresh.push(helper.index());
                     }
                 }
             }
@@ -456,14 +421,14 @@ fn exported_functions(project: &NirPackage) -> impl Iterator<Item = usize> + '_ 
 /// Resolve WASI imports and populate `project.imports` and `project.used_wasi_functions`
 /// from the set of reachable functions and their effect usage.
 fn resolve_imports(project: &mut NirPackage, graph: &AnalysisGraph, reachable: &Reached) {
-    let mut used_wasi_functions: IndexSet<String> = stored_positions(reachable)
-        .flat_map(|pos| graph.analyses[pos].effect_calls.iter().cloned())
+    let mut used_wasi_functions: IndexSet<String> = (reachable.iter())
+        .flat_map(|&pos| graph.analyses[pos].effect_calls.iter().cloned())
         .collect();
 
     // Asked of the declaration, so a monomorphized builtin answers by the name
     // it was declared under.
-    let reached_intrinsics: Vec<String> = stored_positions(reachable)
-        .filter_map(|pos| {
+    let reached_intrinsics: Vec<String> = (reachable.iter())
+        .filter_map(|&pos| {
             project.functions[pos]
                 .borrow()
                 .intrinsic()
@@ -497,11 +462,10 @@ fn resolve_imports(project: &mut NirPackage, graph: &AnalysisGraph, reachable: &
     };
 
     // Map reachable builtin function calls to imports via registry lookup
-    for target in reachable {
-        if let FunctionId::Free(f) = graph.function_id(target)
-            && f.module_source.is_builtin()
-        {
-            add_import(&mut imports, &f.module_source, &f.name);
+    for &pos in reachable {
+        let func = project.functions[pos].borrow();
+        if func.module_source.is_builtin() {
+            add_import(&mut imports, &func.module_source, &func.name);
         }
     }
 
@@ -587,92 +551,47 @@ pub fn remove_unreachable_closure_functors(project: &mut NirPackage) {
         .retain(|functor| !functor.call_method.borrow().is_dead);
 }
 
-/// `FunctionId` → position in `project.functions`. `function_id_for` is
-/// required to be injective over `project.functions`; `assemble_analysis_graph`
-/// asserts this so a regression in the synthesis layer (e.g. duplicate
-/// emission of a per-signature dispatch stub) trips immediately instead of
-/// silently dropping a function during DCE retain.
-type FuncPositions = IndexMap<FunctionId, usize>;
-
 /// Result of the single call-graph build: each function's callees are its
 /// analysis's, plus the `$Closure_N^Inspect` edges `apply_inspect_edges` adds
 /// once the inspectable-signature set gates them.
 struct AnalysisGraph<'a> {
     /// The inspect edges a caller's own callees lack, by caller position.
-    inspect_edges: IndexMap<usize, IndexSet<FunctionId>>,
-    func_positions: Cow<'a, FuncPositions>,
+    inspect_edges: IndexMap<usize, IndexSet<FuncId>>,
     /// Each function's facts, indexed by position in `project.functions`:
     /// [`compute_global_reachability`] and [`populate_type_reachability`]
     /// aggregate the reachable ones.
     analyses: Cow<'a, [FunctionAnalysis]>,
-    /// Each function's callees as `func_positions` resolved them.
-    resolved: Cow<'a, [Vec<CalleeSlot>]>,
     functors: FunctorMethods,
 }
 
-/// A callee name as the positions resolved it: the position of the function
-/// it names, or its index in the caller's `callees` where none did.
-#[derive(Clone, Copy)]
-enum CalleeSlot {
-    Stored(usize),
-    Unresolved(usize),
-}
-
-/// `analysis`'s callees, resolved against `positions`.
-fn resolve_callees(analysis: &FunctionAnalysis, positions: &FuncPositions) -> Vec<CalleeSlot> {
-    analysis
-        .callees
-        .iter()
-        .enumerate()
-        .map(|(k, name)| {
-            positions
-                .get(name)
-                .map_or(CalleeSlot::Unresolved(k), |&pos| CalleeSlot::Stored(pos))
-        })
-        .collect()
-}
-
-impl AnalysisGraph<'_> {
-    fn function_id<'s>(&'s self, target: &'s Target) -> &'s FunctionId {
-        match target {
-            Target::Stored(pos) => {
-                self.func_positions
-                    .get_index(*pos)
-                    .expect("a stored target")
-                    .0
-            }
-            Target::Extern(id) => id,
+impl<'a> AnalysisGraph<'a> {
+    fn new(analyses: Cow<'a, [FunctionAnalysis]>, functors: FunctorMethods) -> Self {
+        Self {
+            inspect_edges: IndexMap::default(),
+            analyses,
+            functors,
         }
     }
 
-    /// What the function at `pos` calls, its own callees then its inspect
-    /// edges: the position of each a stored function holds, else its name.
-    fn callees(&self, pos: usize) -> impl Iterator<Item = Result<usize, &FunctionId>> {
-        let own = self.resolved[pos].iter().map(move |slot| match *slot {
-            CalleeSlot::Stored(callee) => Ok(callee),
-            // A function appended since the resolution may hold the name.
-            CalleeSlot::Unresolved(k) => self.locate(&self.analyses[pos].callees[k]),
-        });
-        own.chain(
-            self.inspect_edges
-                .get(&pos)
-                .into_iter()
-                .flatten()
-                .map(|name| self.locate(name)),
-        )
+    /// The positions of what the function at `pos` calls, its own callees then
+    /// its inspect edges.
+    fn callees(&self, pos: usize) -> impl Iterator<Item = usize> {
+        self.with_inspects(pos, &self.analyses[pos].callees)
     }
 
     /// The positions of the functions the one at `pos` takes the value of: a
     /// closure's `$call`, and its `^Inspect` impl where a call may reach that.
     fn taken(&self, pos: usize) -> impl Iterator<Item = usize> {
-        let calls = self.analyses[pos].taken.iter().map(|id| id.index());
-        let inspects = self.inspect_edges.get(&pos).into_iter().flatten();
-        calls.chain(inspects.map(|name| self.func_positions[name]))
+        self.with_inspects(pos, &self.analyses[pos].taken)
     }
 
-    /// The position of the function `name` names, or `name` where none does.
-    fn locate<'s>(&'s self, name: &'s FunctionId) -> Result<usize, &'s FunctionId> {
-        self.func_positions.get(name).copied().ok_or(name)
+    fn with_inspects<'s>(
+        &'s self,
+        pos: usize,
+        own: &'s IndexSet<FuncId>,
+    ) -> impl Iterator<Item = usize> {
+        let inspects = self.inspect_edges.get(&pos).into_iter().flatten();
+        own.iter().chain(inspects).map(|id| id.index())
     }
 }
 
@@ -692,17 +611,7 @@ fn build_analysis_graph(
     let analyses = exec.map(&project.functions, |f| {
         function_analysis(&f.borrow(), type_table, descriptors, &functors)
     });
-    let mut positions =
-        FuncPositions::with_capacity_and_hasher(project.functions.len(), rustc_hash::FxBuildHasher);
-    extend_positions(project, &mut positions);
-    let resolved = exec.map(&analyses, |analysis| resolve_callees(analysis, &positions));
-    assemble_analysis_graph(
-        project,
-        Cow::Owned(analyses),
-        Cow::Owned(positions),
-        Cow::Owned(resolved),
-        functors,
-    )
+    AnalysisGraph::new(Cow::Owned(analyses), functors)
 }
 
 /// One function's facts for the [`AnalysisGraph`], from its signature and body.
@@ -712,7 +621,7 @@ fn function_analysis(
     descriptors: &[FunctionRef],
     functors: &FunctorMethods,
 ) -> FunctionAnalysis {
-    let mut walker = DceWalker::new(type_table, &func.module_source, descriptors, functors);
+    let mut walker = DceWalker::new(type_table, descriptors, functors);
     walker.analyze(func);
     let mut analysis = walker.analysis;
     // Promoted operands hold their source type in the body's value pool, not
@@ -730,100 +639,7 @@ fn function_analysis(
 /// The [`DceWalker`] results [`reachable_function_positions`] reads, kept
 /// across the fixed-point loop.
 #[derive(Default)]
-pub(super) struct ReachabilityCache {
-    walks: BodyMemo<FunctionAnalysis>,
-    renames_seen: usize,
-    /// The positions of `project.functions` as the walks last saw it, extended
-    /// as functions are appended and rebuilt after a rename.
-    positions: FuncPositions,
-    /// Each walk's callees as `positions` resolved them, kept while neither
-    /// the walk nor a position it resolved moves.
-    resolved: Vec<Vec<CalleeSlot>>,
-}
-
-impl ReachabilityCache {
-    /// Every function's [`function_analysis`], position and resolved callees
-    /// as `project` stands.
-    fn analyses(
-        &mut self,
-        project: &NirPackage,
-        exec: &Executor,
-        descriptors: &[FunctionRef],
-        functors: &FunctorMethods,
-    ) -> (&[FunctionAnalysis], &FuncPositions, &[Vec<CalleeSlot>]) {
-        let renamed: IndexSet<FuncId> = project.renamed[self.renames_seen..]
-            .iter()
-            .copied()
-            .collect();
-        self.renames_seen = project.renamed.len();
-        if !renamed.is_empty() {
-            self.walks
-                .forget_where(|walk| !walk.named.is_disjoint(&renamed));
-            self.positions.clear();
-            self.resolved.clear();
-        }
-        assert!(
-            self.positions.len() <= project.functions.len(),
-            "a function was removed while the reachability cache was kept"
-        );
-        extend_positions(project, &mut self.positions);
-        let type_table = &*project.type_table.borrow();
-        let mut rederived = Vec::new();
-        let walks = self.walks.refresh_observing(
-            project,
-            exec,
-            |f| function_analysis(f, type_table, descriptors, functors),
-            |pos, _, _| rederived.push(pos),
-        );
-        for pos in rederived {
-            if let Some(slots) = self.resolved.get_mut(pos) {
-                *slots = resolve_callees(&walks[pos], &self.positions);
-            }
-        }
-        let positions = &self.positions;
-        let unresolved = &walks[self.resolved.len()..];
-        self.resolved
-            .extend(exec.map(unresolved, |walk| resolve_callees(walk, positions)));
-        (walks, &self.positions, &self.resolved)
-    }
-}
-
-/// Add the positions of the functions past those `positions` holds.
-fn extend_positions(project: &NirPackage, positions: &mut FuncPositions) {
-    for pos in positions.len()..project.functions.len() {
-        let func = project.functions[pos].borrow();
-        let func_id = function_id_for(&func);
-        if let Some(prior) = positions.insert(func_id.clone(), pos) {
-            let prior = project.functions[prior].borrow();
-            panic!(
-                "function_id_for collision in project.functions: `{}` and `{}` \
-                 map to the same FunctionId {func_id:?}. `function_id_for` \
-                 must be injective; check the synthesis or monomorphize layer \
-                 for duplicate emission.",
-                prior.name, func.name,
-            );
-        }
-    }
-}
-
-fn assemble_analysis_graph<'a>(
-    project: &NirPackage,
-    analyses: Cow<'a, [FunctionAnalysis]>,
-    func_positions: Cow<'a, FuncPositions>,
-    resolved: Cow<'a, [Vec<CalleeSlot>]>,
-    functors: FunctorMethods,
-) -> AnalysisGraph<'a> {
-    assert_eq!(analyses.len(), project.functions.len());
-    assert_eq!(func_positions.len(), project.functions.len());
-    assert_eq!(resolved.len(), project.functions.len());
-    AnalysisGraph {
-        inspect_edges: IndexMap::default(),
-        func_positions,
-        analyses,
-        resolved,
-        functors,
-    }
-}
+pub(super) struct ReachabilityCache(BodyMemo<FunctionAnalysis>);
 
 /// Add the gated `$Closure_N^Inspect::inspect` edges: one per (caller, struct,
 /// trait) match against the inspectable-signature set computed in Phase 2b.
@@ -835,7 +651,7 @@ fn apply_inspect_edges(graph: &mut AnalysisGraph, sigs: &InspectableSignatures) 
                     .inspect_edges
                     .entry(pos)
                     .or_default()
-                    .insert(edge.inspect.clone());
+                    .insert(edge.inspect);
             }
         }
     }
@@ -851,39 +667,9 @@ type InspectableSignatures = IndexSet<(usize, TypeId)>;
 /// per-functor inspect impls to stay alive for an unrelated reachable closure of
 /// the same signature.
 fn inspectable_signatures(graph: &AnalysisGraph, reachable: &Reached) -> InspectableSignatures {
-    stored_positions(reachable)
-        .flat_map(|pos| graph.analyses[pos].inspect_signatures.iter().copied())
+    (reachable.iter())
+        .flat_map(|&pos| graph.analyses[pos].inspect_signatures.iter().copied())
         .collect()
-}
-
-/// Compute the `FunctionId` used by the call graph for a NIR function.
-/// Mirrors the keying logic in `build_analysis_graph`; centralising
-/// it here so other passes (notably the inspectable-signatures scan)
-/// can compare against the call graph's reachable set.
-fn function_id_for(func: &NirFunction) -> FunctionId {
-    let module_source = &func.module_source;
-    if let Some(ref info) = func.method_info {
-        if func.monomorph_info.is_some() {
-            // A monomorphized method keys as a free function: its mangled
-            // name already carries the receiver, the trait and every type
-            // argument, so nothing more identifies it.
-            FunctionId::Free(FreeFunctionName::new(
-                module_source.clone(),
-                func.name.clone(),
-            ))
-        } else {
-            // Type arguments are part of a method's identity: `field<T>` and
-            // `field<i32>` are two functions, and the bare name collapses them.
-            FunctionId::Method(MethodName::new(
-                module_source.clone(),
-                info.fq_struct_name(),
-                info.trait_name.clone(),
-                info.full_method_name(),
-            ))
-        }
-    } else {
-        FunctionId::free(module_source, &func.name)
-    }
 }
 
 /// Single-walk DCE fact collector: collects **all** per-function facts the DCE
@@ -892,7 +678,6 @@ fn function_id_for(func: &NirFunction) -> FunctionId {
 /// body.
 struct DceWalker<'a> {
     type_table: &'a TypeTable,
-    current_module: &'a ModuleSource,
     descriptors: &'a [FunctionRef],
     functors: &'a FunctorMethods,
     /// The `Inspect` trait, whose calls on a function value record a signature.
@@ -900,35 +685,16 @@ struct DceWalker<'a> {
     analysis: FunctionAnalysis,
 }
 
-/// Each closure functor's `$call` and `^Inspect` impl, by `(module, functor id)`,
-/// as their records name them: `dae` renames what it reshapes, so a name built
-/// from the functor id would miss one.
-type FunctorMethods = IndexMap<(ModuleSource, u32), (FunctorMethod, FunctorMethod)>;
-
-/// One of a functor's methods: its name, and where the name lives.
-struct FunctorMethod {
-    name: FunctionId,
-    id: FuncId,
-}
-
-impl FunctorMethod {
-    fn of(func: &NirFunction) -> Self {
-        Self {
-            name: function_id_for(func),
-            id: func.id.expect("func_id assigned at lower"),
-        }
-    }
-}
+/// Each closure functor's `$call` and `^Inspect` impl, by `(module, functor id)`.
+type FunctorMethods = IndexMap<(ModuleSource, u32), (FuncId, FuncId)>;
 
 fn functor_methods(project: &NirPackage) -> FunctorMethods {
+    let id = |func: &NirFunction| func.id.expect("func_id assigned at lower");
     project
         .closure_functors
         .iter()
         .map(|f| {
-            let methods = (
-                FunctorMethod::of(&f.call_method.borrow()),
-                FunctorMethod::of(&f.inspect_method.borrow()),
-            );
+            let methods = (id(&f.call_method.borrow()), id(&f.inspect_method.borrow()));
             ((f.module_source.clone(), f.id), methods)
         })
         .collect()
@@ -937,13 +703,11 @@ fn functor_methods(project: &NirPackage) -> FunctorMethods {
 impl<'a> DceWalker<'a> {
     fn new(
         type_table: &'a TypeTable,
-        current_module: &'a ModuleSource,
         descriptors: &'a [FunctionRef],
         functors: &'a FunctorMethods,
     ) -> Self {
         Self {
             type_table,
-            current_module,
             descriptors,
             functors,
             inspect: type_table.compiler_items().trait_def(CompilerItem::Inspect),
@@ -986,268 +750,6 @@ impl<'a> DceWalker<'a> {
         self.analysis.used_types.insert(type_id);
     }
 
-    fn record_call(&mut self, func: &nir::FunctionRef) {
-        let callee_id = if let Some(call_info) = func.method_info.as_ref() {
-            // Static method call (e.g. `Box::get`, `String^Display::fmt`):
-            // `func.name` is `"Struct::method"` or `"Struct^Trait::method"`.
-            if func.is_monomorphized() {
-                FunctionId::Free(FreeFunctionName::new(
-                    func.module_source.clone(),
-                    func.name.clone(),
-                ))
-            } else {
-                // `full_method_name`, not `method_name`: `function_id_for` keys
-                // on the type arguments too, so a call keyed without them names
-                // no definition and DCE drops a live method.
-                FunctionId::Method(MethodName::new(
-                    func.module_source.clone(),
-                    call_info.fq_struct_name(),
-                    call_info.trait_name.clone(),
-                    call_info.full_method_name(),
-                ))
-            }
-        } else {
-            // Free function call. `method_info` is the discriminator — a name
-            // is not one: a synthesized helper embeds a type mangle, which
-            // carries `::` for an associated-type projection
-            // (`$value_copy$S::MapSerializer`).
-            FunctionId::free(&func.module_source, &func.name)
-        };
-        self.analysis.callees.insert(callee_id);
-    }
-
-    fn record_method_call(&mut self, receiver_type: TypeId, func: &nir::FunctionRef) {
-        let func_name = func.name.clone();
-
-        // Monomorphized methods (e.g. `List<i32>::len`) already have
-        // their concrete name on `func`; non-monomorphized methods are
-        // dispatched by `receiver`'s type below.
-        if func.is_monomorphized() {
-            // Use the func's actual module_source — monomorphized functions
-            // are placed in the module that uses them.
-            let callee_id =
-                FunctionId::Free(FreeFunctionName::new(func.module_source.clone(), func_name));
-            self.analysis.callees.insert(callee_id);
-            return;
-        }
-
-        // Non-monomorphized method - determine target from receiver type.
-        // Strip any reference wrappers and newtypes to get the base type.
-        let mut current_type = self.type_table.get(receiver_type);
-        let mut newtype_info: Option<DefId> = None;
-        loop {
-            match current_type {
-                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
-                    current_type = self.type_table.get(*inner);
-                }
-                ResolvedType::Newtype { def, base_type, .. } => {
-                    // Remember the outermost newtype for its own trait impls
-                    if newtype_info.is_none() {
-                        newtype_info = Some(*def);
-                    }
-                    current_type = self.type_table.get(*base_type);
-                }
-                _ => break,
-            }
-        }
-        let base_receiver_type = current_type.clone();
-
-        // Extract method name and trait name from method_info
-        let (method_name, trait_name) = if let Some(info) = func.method_info.clone() {
-            (info.method_name.clone(), info.trait_name)
-        } else {
-            (func_name, None)
-        };
-
-        // Mark the *resolved* method target reachable directly from
-        // `func.method_info`. That info was captured before newtype erasure
-        // (Phase 9b), so it carries the real struct name; the receiver-type
-        // dispatch below cannot recover it once the type is erased — e.g. an
-        // `f32x4` struct field erases to its `v128` base, so `self.v.max(..)`
-        // would be recorded as `v128::max` and the real `f32x4::max` dropped
-        // as unreachable, failing WIR build. This is additive: DCE only adds
-        // callees here, so trusting the resolved target cannot remove a real
-        // function — it only guarantees the actual call target is kept.
-        if let Some(info) = func.method_info.as_ref() {
-            let resolved_id = FunctionId::Method(MethodName::new(
-                func.module_source.clone(),
-                info.fq_struct_name(),
-                info.trait_name.clone(),
-                info.method_name.clone(),
-            ));
-            self.analysis.callees.insert(resolved_id);
-        }
-
-        // If the receiver was a newtype (e.g., flags type), also mark
-        // the newtype's own methods as reachable (e.g., Perms^Inspect::inspect).
-        if let Some(newtype) = newtype_info {
-            let method_id = FunctionId::Method(MethodName::new(
-                self.type_table.def_module(newtype).clone(),
-                FqTypeName::declared(self.type_table.defs(), newtype),
-                trait_name.clone(),
-                method_name.clone(),
-            ));
-            self.analysis.callees.insert(method_id);
-        }
-
-        match base_receiver_type {
-            ResolvedType::Struct {
-                ref def,
-                ref type_args,
-            } if !type_args.is_empty() => {
-                let module_source = self.type_table.struct_head_module(*def);
-                let name = &self.type_table.struct_mangled_name(*def, type_args);
-                // Monomorphized struct method (e.g. `Pair<i32>::get`):
-                // monomorphized functions live in the *using* module, so
-                // route the callee id through `current_module`.
-                let mangled_func_name = MethodName::format_local(
-                    &FqTypeName::shape(module_source, name),
-                    trait_name.as_ref(),
-                    &method_name,
-                );
-                let callee_id = FunctionId::Free(FreeFunctionName::new(
-                    self.current_module.clone(),
-                    mangled_func_name,
-                ));
-                self.analysis.callees.insert(callee_id);
-            }
-            ResolvedType::Variant { def, type_args } if !type_args.is_empty() => {
-                let name = self.type_table.decl_name(def).to_string();
-                // Generic instance method (e.g.
-                // `Option<i32>^Inspect::inspect`). Trait methods
-                // need the trait name baked into the mangle so trait-
-                // and inherent-name collisions stay separate.
-                let type_arg_names: Vec<String> = type_args
-                    .iter()
-                    .map(|t| self.type_table.mangle_type_name(*t))
-                    .collect();
-                let mangled_func_name = if let Some(ref trait_n) = trait_name {
-                    let generic_name = mangle_generic_name(&name, &type_arg_names);
-                    mangle_local_trait_method(&generic_name, &trait_n.to_mangled(), &method_name)
-                } else {
-                    mangle_method_generic(&name, &type_arg_names, &method_name)
-                };
-                let callee_id = FunctionId::Free(FreeFunctionName::new(
-                    self.current_module.clone(),
-                    mangled_func_name,
-                ));
-                self.analysis.callees.insert(callee_id);
-            }
-            ResolvedType::Struct { def, .. } => {
-                let module_source = self.type_table.struct_head_module(def).clone();
-                // Non-monomorphized struct method.
-                let method_id = FunctionId::Method(MethodName::new(
-                    module_source.clone(),
-                    self.type_table.fq_struct_head(def),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-
-                // Also mark reachable using the FunctionRef's module source,
-                // since trait impls may live in a different module than the type
-                // (e.g., `impl Display for String` is in format.wado, not string.wado)
-                let func_module = func.module_source.clone();
-                if func_module != module_source
-                    && let Some(info) = func.method_info.clone()
-                {
-                    let alt_method_id = FunctionId::Method(MethodName::new(
-                        func_module,
-                        info.fq_struct_name(),
-                        info.trait_name.clone(),
-                        info.method_name,
-                    ));
-                    self.analysis.callees.insert(alt_method_id);
-                }
-            }
-            ResolvedType::Primitive(prim) => {
-                // Trait/inherent methods on primitives (`i32^Ord::cmp`,
-                // `char::is_ascii_space`, `42.to_string()`, …).
-                if method_name == "to_string" {
-                    add_to_string_callee(receiver_type, self.type_table, &mut self.analysis);
-                }
-                let method_id = FunctionId::Method(MethodName::new(
-                    ModuleSource::of_primitive(prim),
-                    FqTypeName::builtin(prim.as_str()),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            ResolvedType::Unit => {
-                let method_id = FunctionId::Method(MethodName::new(
-                    ModuleSource::primitive(),
-                    FqTypeName::builtin(UNIT_TYPE_NAME),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            ResolvedType::Tuple(elems) => {
-                let elements: Vec<FqTypeName> = elems
-                    .iter()
-                    .map(|t| self.type_table.fq_type_name(*t))
-                    .collect();
-                let method_id = FunctionId::Method(MethodName::new(
-                    self.current_module.clone(),
-                    FqTypeName::tuple(elements),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            ResolvedType::Resource { def, type_args } if !type_args.is_empty() => {
-                let name = self.type_table.decl_name(def).to_string();
-                // Generic resource method, e.g. `Future<T>^Inspect::inspect`.
-                let resource_args: Vec<FqTypeName> = type_args
-                    .iter()
-                    .map(|t| self.type_table.fq_type_name(*t))
-                    .collect();
-                let method_id = FunctionId::Method(MethodName::new(
-                    self.current_module.clone(),
-                    FqTypeName::builtin(name.as_str()).with_args(resource_args),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            ResolvedType::Variant { def, .. } => {
-                let module_source = self.type_table.def_module(def).clone();
-                // Variant method, e.g. `Shape^Inspect::inspect`.
-                let method_id = FunctionId::Method(MethodName::new(
-                    module_source,
-                    FqTypeName::declared(self.type_table.defs(), def),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            ResolvedType::Enum { def } => {
-                let module_source = self.type_table.def_module(def).clone();
-                // Enum method (user-defined or auto-derived trait impl).
-                let method_id = FunctionId::Method(MethodName::new(
-                    module_source,
-                    FqTypeName::declared(self.type_table.defs(), def),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            ResolvedType::Function { .. } => {
-                // A `fn(..)` method hangs off the type's own name, the same
-                // spelling `synthesis::traits` registers its stub under.
-                let method_id = FunctionId::Method(MethodName::new(
-                    self.current_module.clone(),
-                    self.type_table.fn_receiver_name(&base_receiver_type),
-                    trait_name,
-                    method_name,
-                ));
-                self.analysis.callees.insert(method_id);
-            }
-            _ => {}
-        }
-    }
-
     fn record_cm_raw_call(&mut self, target: &CmCallTarget) {
         // Only a CM import is tracked here; a canonical built-in has no
         // interface to attribute it to.
@@ -1265,15 +767,14 @@ impl<'a> DceWalker<'a> {
     ) {
         // `$call` is always live: the canonical closure struct holds
         // a `ref.func` to it directly.
-        let (call, inspect) = self
+        let &(call, inspect) = self
             .functors
             .get(&(closure_module.clone(), functor_id))
             .expect(
                 "a functor whose closure a live body converts reaches its `$call`, so DCE keeps it",
             );
-        self.analysis.callees.insert(call.name.clone());
-        self.analysis.taken.insert(call.id);
-        self.analysis.named.extend([call.id, inspect.id]);
+        self.analysis.callees.insert(call);
+        self.analysis.taken.insert(call);
 
         // A per-functor `$Closure_N^Inspect` impl only needs to stay alive
         // when its matching `fn(..)^Inspect` dispatch stub is reachable, so a
@@ -1288,7 +789,7 @@ impl<'a> DceWalker<'a> {
         } = self.type_table.get(target_fn_type)
         {
             self.analysis.pending_inspects.push(PendingInspectEdge {
-                inspect: inspect.name.clone(),
+                inspect,
                 key: (params.len(), *return_type),
             });
         }
@@ -1304,7 +805,7 @@ impl DceWalker<'_> {
         };
         if self.inspect.is_none()
             || info.trait_decl() != self.inspect
-            || !is_fn_type_name(&info.base_struct_name())
+            || !info.receiver().is_function()
         {
             return;
         }
@@ -1340,7 +841,7 @@ impl DceWalker<'_> {
                 self.add_type(body.exprs[e].type_id);
                 match &body.exprs[e].kind {
                     ExprKind::Call { func_id, args, .. } => {
-                        self.analysis.named.insert(*func_id);
+                        self.analysis.callees.insert(*func_id);
                         let callee = callee_descriptor(self.descriptors, *func_id);
                         // An element-copying builtin reaches its helper by the
                         // element type of its first operand's array, as WIR
@@ -1357,13 +858,8 @@ impl DceWalker<'_> {
                                 .expect("an element-copying builtin's first operand is an array");
                             self.analysis.copied_elems.insert(elem);
                         }
-                        match body.exprs[e].kind.as_method_call() {
-                            Some((receiver, _, _)) => {
-                                let recv_ty = body.operand_type(receiver);
-                                self.record_inspect_signature(recv_ty, callee);
-                                self.record_method_call(recv_ty, callee);
-                            }
-                            None => self.record_call(callee),
+                        if let Some((receiver, _, _)) = body.exprs[e].kind.as_method_call() {
+                            self.record_inspect_signature(body.operand_type(receiver), callee);
                         }
                     }
                     ExprKind::CmRawCall { target, .. } => self.record_cm_raw_call(target),
@@ -1414,75 +910,20 @@ impl DceWalker<'_> {
     }
 }
 
-/// Mark the `to_string` impl that lowering will dispatch
-/// `receiver.to_string()` to. `impl i32`, `impl ()`, etc. live in
-/// `core:prelude/primitive`; `String::to_string` is a no-op and needs
-/// no call.
-fn add_to_string_callee(type_id: TypeId, type_table: &TypeTable, analysis: &mut FunctionAnalysis) {
-    match type_table.get(type_id) {
-        ResolvedType::Primitive(prim) => {
-            let method_id = FunctionId::Method(MethodName::new(
-                ModuleSource::of_primitive(*prim),
-                FqTypeName::builtin(prim.as_str()),
-                None,
-                "to_string".to_string(),
-            ));
-            analysis.callees.insert(method_id);
-        }
-        ResolvedType::Unit => {
-            let method_id = FunctionId::Method(MethodName::new(
-                ModuleSource::primitive(),
-                FqTypeName::builtin(UNIT_TYPE_NAME),
-                None,
-                "to_string".to_string(),
-            ));
-            analysis.callees.insert(method_id);
-        }
-        _ => {}
-    }
-}
-
 /// Worklist walk over `graph` from all of `roots` at once. A separate walk per
 /// root would re-visit whatever the roots share.
-fn compute_reachable(graph: &AnalysisGraph, roots: impl IntoIterator<Item = Target>) -> Reached {
-    /// A target on the worklist, borrowing an extern's name from the graph or
-    /// the roots rather than copying it per edge.
-    enum Pending<'g> {
-        Stored(usize),
-        Extern(&'g FunctionId),
-    }
-    let roots: Vec<Target> = roots.into_iter().collect();
+fn compute_reachable(graph: &AnalysisGraph, roots: impl IntoIterator<Item = usize>) -> Reached {
     let mut reachable = Reached::default();
-    let mut externs: IndexSet<&FunctionId> = IndexSet::default();
-    let mut worklist: Vec<Pending> = roots
-        .iter()
-        .map(|root| match root {
-            Target::Stored(pos) => Pending::Stored(*pos),
-            Target::Extern(id) => Pending::Extern(id),
-        })
-        .collect();
-    while let Some(pending) = worklist.pop() {
-        let pos = match pending {
-            Pending::Extern(id) => {
-                if externs.insert(id) {
-                    reachable.insert(Target::Extern(Box::new(id.clone())));
-                }
-                continue;
-            }
-            Pending::Stored(pos) => pos,
-        };
-        if !reachable.insert(Target::Stored(pos)) {
+    let mut worklist: Vec<usize> = roots.into_iter().collect();
+    while let Some(pos) = worklist.pop() {
+        if !reachable.insert(pos) {
             continue;
         }
-        for callee in graph.callees(pos) {
-            match callee {
-                Ok(callee) if !reachable.contains(&Target::Stored(callee)) => {
-                    worklist.push(Pending::Stored(callee));
-                }
-                Err(callee) if !externs.contains(callee) => worklist.push(Pending::Extern(callee)),
-                _ => {}
-            }
-        }
+        worklist.extend(
+            graph
+                .callees(pos)
+                .filter(|callee| !reachable.contains(callee)),
+        );
     }
     reachable
 }
@@ -1572,7 +1013,7 @@ impl DceAnalysis {
             // A dead local still declares its type as a struct instance, and
             // `wir_build` declares a Wasm local for it, so that spelling keeps
             // the struct too.
-            if let Some(instance) = nir::struct_instance(id, type_table) {
+            if let Some(instance) = struct_instance(id, type_table) {
                 self.struct_heads.insert(instance.0);
                 self.structs.insert(instance);
                 continue;
@@ -1664,8 +1105,7 @@ fn populate_type_reachability(
                 continue;
             }
             collect_type_transitive(global.ty, &type_table, &mut analysis.types);
-            let mut walker =
-                DceWalker::new(&type_table, &global.module_source, descriptors, functors);
+            let mut walker = DceWalker::new(&type_table, descriptors, functors);
             walker.walk_body(global.init.slot_expr().body());
             for id in walker.analysis.used_types {
                 analysis.types.insert(id);
@@ -2898,69 +2338,33 @@ fn kept_effect(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::module_source::ModuleSourceInterner;
     use crate::token::Span;
 
-    fn free_fn(interner: &mut ModuleSourceInterner, name: &str) -> FunctionId {
-        FunctionId::Free(FreeFunctionName::new(
-            interner.local("test"),
-            name.to_string(),
-        ))
-    }
-
-    /// The graph where the function at position `i` is named `names[i]` and
-    /// calls `calls[i]`.
-    fn graph(names: &[FunctionId], calls: &[&[FunctionId]]) -> AnalysisGraph<'static> {
-        let func_positions: FuncPositions = names.iter().cloned().zip(0..).collect();
-        let analyses: Vec<FunctionAnalysis> = calls
+    /// The graph where the function at position `i` calls those at `calls[i]`.
+    fn graph(calls: &[&[usize]]) -> AnalysisGraph<'static> {
+        let analyses = calls
             .iter()
             .map(|callees| FunctionAnalysis {
-                callees: callees.iter().cloned().collect(),
+                callees: callees.iter().map(|&pos| FuncId::new(pos)).collect(),
                 ..FunctionAnalysis::default()
             })
             .collect();
-        AnalysisGraph {
-            inspect_edges: IndexMap::default(),
-            resolved: Cow::Owned(
-                analyses
-                    .iter()
-                    .map(|analysis| resolve_callees(analysis, &func_positions))
-                    .collect(),
-            ),
-            func_positions: Cow::Owned(func_positions),
-            analyses: Cow::Owned(analyses),
-            functors: FunctorMethods::default(),
-        }
+        AnalysisGraph::new(Cow::Owned(analyses), FunctorMethods::default())
     }
 
     #[test]
     fn test_empty_reachable_set() {
-        let mut interner = ModuleSourceInterner::new();
-        let run = free_fn(&mut interner, "run");
-        let reachable = compute_reachable(&graph(&[run], &[&[]]), [Target::Stored(0)]);
-        assert_eq!(reachable, Reached::from_iter([Target::Stored(0)]));
+        let reachable = compute_reachable(&graph(&[&[]]), [0]);
+        assert_eq!(reachable, Reached::from_iter([0]));
     }
 
     #[test]
     fn test_transitive_reachability() {
-        let mut interner = ModuleSourceInterner::new();
-        let [run, foo, bar, unused, host] =
-            ["run", "foo", "bar", "unused", "host"].map(|name| free_fn(&mut interner, name));
-        let graph = graph(
-            &[run, foo.clone(), bar.clone(), unused],
-            &[&[foo], &[bar.clone(), host.clone()], &[], &[bar]],
-        );
-        let reachable = compute_reachable(&graph, [Target::Stored(0)]);
+        // Nothing calls the function at 3.
+        let calls = graph(&[&[1], &[2, 4], &[], &[2], &[]]);
+        let reachable = compute_reachable(&calls, [0]);
         // In the order the walk reached them, which orders what DCE keeps.
-        assert_eq!(
-            reachable.into_iter().collect::<Vec<_>>(),
-            [
-                Target::Stored(0),
-                Target::Stored(1),
-                Target::Extern(Box::new(host)),
-                Target::Stored(2),
-            ]
-        );
+        assert_eq!(reachable.into_iter().collect::<Vec<_>>(), [0, 1, 4, 2]);
     }
 
     /// A statement whose value is a promoted read of `local_index`, plus the

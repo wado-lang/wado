@@ -1,0 +1,59 @@
+// A static call in a generic body reaches the impl that answers its instance,
+// where the trait's argument is built from the impl's own parameter.
+
+use { println, Stdout } from "core:cli";
+
+struct W<T> { v: T }
+
+trait Mk<A> with () {
+    fn mk() -> i32;
+}
+
+impl<T> Mk<Array<T>> for W<T> {
+    fn mk() -> i32 { return 1; }
+}
+
+impl Mk<Array<u8>> for W<u8> {
+    fn mk() -> i32 { return 2; }
+}
+
+struct Callback<F> { f: F }
+
+impl<T, effect E> Mk<fn(T) with E> for Callback<fn(T) with E> {
+    fn mk() -> i32 { return 3; }
+}
+
+fn made_of<T, effect E>(_f: fn(T) with E) -> i32 {
+    return Callback::<fn(T) with E>::mk();
+}
+
+fn made_through<A, S: Mk<A>>() -> i32 {
+    return S::mk();
+}
+
+fn made<T>() -> i32 {
+    return W::<T>::mk();
+}
+
+fn listed<T>(x: T) -> List<T> {
+    return [x];
+}
+
+test "the generic impl answers" {
+    assert made::<i32>() == 1;
+}
+
+test "an impl written for the instance answers" {
+    assert made::<u8>() == 2;
+}
+
+test "the trait's argument names an effect parameter" {
+    assert made_of(|_x: i32| {}) == 3;
+    assert made_of(|x: i32| println(`${x}`)) == 3;
+    assert made_through::<fn(i32), Callback<fn(i32)>>() == 3;
+    assert made_through::<fn(i32) with Stdout, Callback<fn(i32) with Stdout>>() == 3;
+}
+
+test "a list literal in a generic body" {
+    assert listed("a").len() == 1;
+}
