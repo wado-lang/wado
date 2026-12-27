@@ -1,0 +1,685 @@
+//! The ensembles of trees of `ai.onnx.ml`. Every example goes down every tree at
+//! once, a level at a time, over tables of the comparisons all the trees hold.
+
+use { HashMap, HashSet } from "core:collections";
+use { OnnxOp } from "../onnx_op.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { nan_in } from "./elementwise.wado";
+use {
+    Numbers,
+    Transform,
+    above,
+    classified,
+    floats_of,
+    floats_or_none,
+    highest,
+    integers_or_strings,
+} from "./learned.wado";
+
+/// What a node of a tree leads to: another node that branches, or a leaf.
+variant Place {
+    Branch(i32),
+    Leaf(i32),
+}
+
+/// The comparison a node makes of its feature.
+variant Mode {
+    AtMost(f32),
+    Below(f32),
+    AtLeast(f32),
+    Above(f32),
+    Among(List<f32>),
+    Outside(List<f32>),
+}
+
+/// A node that branches.
+struct Branch {
+    mode: Mode,
+    feature: i64,
+    /// Where an example goes if the comparison holds, and if it does not.
+    yes: Place,
+    no: Place,
+    /// Whether one whose feature is a NaN goes to `yes`.
+    tracks: bool,
+}
+
+/// A comparison of the tables: `x <= limit`, or `x < limit` where it is strict.
+struct Comparison {
+    feature: i64,
+    limit: f32,
+    is_strict: bool,
+    yes: Place,
+    no: Place,
+    missing: Place,
+}
+
+/// Trees whose places index `comparisons` and the `leaves` leaves.
+struct Forest {
+    comparisons: List<Comparison>,
+    leaves: i32,
+    roots: List<Place>,
+}
+
+impl Forest {
+    /// The comparisons of node `i` start at comparison `i`, and those it needs
+    /// past one follow the nodes'.
+    fn of(branches: List<Branch>, leaves: i32, roots: List<Place>) -> Forest {
+        let nowhere = Comparison {
+            feature: 0,
+            limit: 0.0,
+            is_strict: false,
+            yes: Place::Leaf(0),
+            no: Place::Leaf(0),
+            missing: Place::Leaf(0),
+        };
+        let mut forest = Forest { comparisons: branches.into_iter().map(|_b| nowhere).collect(), leaves, roots };
+        for let [i, b] of branches.into_iter().enumerate() {
+            let missing = if b.tracks { b.yes } else { b.no };
+            let ordered = |limit: f32, is_strict: bool, yes: Place, no: Place| Comparison {
+                feature: b.feature,
+                limit,
+                is_strict,
+                yes,
+                no,
+                missing,
+            };
+            match b.mode {
+                AtMost(limit) => forest.comparisons[i] = ordered(limit, false, b.yes, b.no),
+                Below(limit) => forest.comparisons[i] = ordered(limit, true, b.yes, b.no),
+                Above(limit) => forest.comparisons[i] = ordered(limit, false, b.no, b.yes),
+                AtLeast(limit) => forest.comparisons[i] = ordered(limit, true, b.no, b.yes),
+                Among(members) => forest.compare_members(i, b.feature, &members, [b.yes, b.no], missing),
+                Outside(members) => forest.compare_members(i, b.feature, &members, [b.no, b.yes], missing),
+            }
+        }
+        return forest;
+    }
+
+    /// Writes from comparison `first` on the ones that lead a value among
+    /// `members` to `ends.0` and any other to `ends.1`. A member is equal to a
+    /// value at most it and not below it.
+    fn compare_members(&mut self, first: i32, feature: i64, members: &List<f32>, ends: [Place, Place], missing: Place) {
+        let [found, otherwise] = ends;
+        self.comparisons[first] = Comparison {
+            ..self.comparisons[first],
+            feature,
+            yes: otherwise,
+            no: otherwise,
+            missing,
+        };
+        let mut at = first;
+        for let [k, member] of members.into_iter().enumerate() {
+            let below = self.comparisons.len();
+            let mut next = otherwise;
+            self.comparisons.push(self.comparisons[at]);
+            if k + 1 < members.len() {
+                next = Place::Branch(below + 1);
+                self.comparisons.push(self.comparisons[at]);
+            }
+            let reached = Comparison {
+                feature,
+                limit: *member,
+                is_strict: false,
+                yes: Place::Branch(below),
+                no: next,
+                missing,
+            };
+            self.comparisons[at] = reached;
+            self.comparisons[below] = Comparison { ..reached, is_strict: true, yes: next, no: found };
+            at = below + 1;
+        }
+    }
+
+    /// The most comparisons an example meets in a tree. Refused where a place is
+    /// no node's, or a tree leads back to a node.
+    fn depth(&self) -> Result<i32, String> {
+        let mut depths = List::<Option<i32>>::filled(self.comparisons.len(), null);
+        let mut deepest = 0;
+        for let root of self.roots {
+            deepest = i32::max(deepest, self.below(&root, &mut depths, 0)?);
+        }
+        return Result::Ok(deepest);
+    }
+
+    /// `depths` holds the ones known so far, and `passed` nodes lead to `place`.
+    fn below(&self, place: &Place, depths: &mut List<Option<i32>>, passed: i32) -> Result<i32, String> {
+        let at = match place {
+            Leaf(leaf) => {
+                return if 0 <= *leaf < self.leaves { Result::Ok(0) } else { Result::Err(`a tree has no leaf ${*leaf}`) };
+            },
+            Branch(at) => *at,
+        };
+        if !(0 <= at < self.comparisons.len()) {
+            return Result::Err(`a tree has no node ${at}`);
+        }
+        if let Some(depth) = depths[at] {
+            return Result::Ok(depth);
+        }
+        if passed > self.comparisons.len() {
+            return Result::Err("a tree leads back to a node it has passed");
+        }
+        let c = &self.comparisons[at];
+        let yes = self.below(&c.yes, depths, passed + 1)?;
+        let no = self.below(&c.no, depths, passed + 1)?;
+        depths[at] = Option::Some(1 + i32::max(yes, no));
+        return Result::Ok(1 + i32::max(yes, no));
+    }
+
+    /// The leaf each example, a row of operand 0, ends at in each tree:
+    /// `[examples, trees]`.
+    fn descended(&self, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
+        let site = decomposed.node.site();
+        decomposed.ranked(0, 2)?;
+        let depth = self.depth().map_err(&|reason| `${site}: ${reason}`)?;
+        if let Some(least) = self.comparisons.into_iter().map(|c| c.feature).min() && least < 0 {
+            return Result::Err(`${site}: a node reads feature ${least}`);
+        }
+        if let Some(most) = self.comparisons.into_iter().map(|c| c.feature).max() {
+            let width = decomposed.extent_of(0, 1)?.poly();
+            decomposed.at_most(
+                &Poly::constant(most + 1),
+                &width,
+                `the feature ${most} of a node must be below ${width}`,
+            )?;
+        }
+
+        // A leaf comes after every comparison, and leads to itself.
+        let count = self.comparisons.len();
+        let placed = |place: &Place| match place {
+            Branch(at) => *at as i64,
+            Leaf(leaf) => (count + *leaf) as i64,
+        };
+        let ends: List<i64> = (count..<count + self.leaves).into_iter().map(|at| at as i64).collect();
+        let to = |place: &fn(&Comparison) -> i64| -> List<i64> {
+            let mut row: List<i64> = [];
+            for let c of &self.comparisons {
+                row.push(place(c));
+            }
+            row.extend(&ends);
+            return row;
+        };
+        let of_leaves = List::<i64>::filled(self.leaves, 0);
+
+        let x = body.cast(decomposed.node.inputs[0]);
+        let mut at = body.binary(
+            _::Expand,
+            &body.ints(self.roots.into_iter().map(|root| placed(&root)).collect()),
+            &body.node(_::Concat, [
+                body.extents(&x, 0, Option::Some(1)),
+                body.ints([self.roots.len() as i64]),
+            ], [int_holder("axis", 0)]),
+        );
+        if depth > 0 {
+            let examples = body.positions_along(&at, 0, 2);
+            let mut features: List<i64> = self.comparisons.into_iter().map(|c| c.feature).collect();
+            features.extend(&of_leaves);
+            let mut limits: List<f32> = self.comparisons.into_iter().map(|c| c.limit).collect();
+            limits.extend(&List::<f32>::filled(self.leaves, 0.0));
+            let [features, limits] = [
+                body.ints(features),
+                body.floats(limits),
+            ];
+            let yes = body.ints(to(&|c| placed(&c.yes)));
+            let no = body.ints(to(&|c| placed(&c.no)));
+            // A NaN fails either comparison, so it goes to `no` by itself.
+            let missing = if self.comparisons.into_iter().any(&|c| c.missing != c.no) {
+                Option::Some(body.ints(to(&|c| placed(&c.missing))));
+            } else {
+                null;
+            };
+            let strict = self.comparisons.into_iter().filter(|c| c.is_strict).collect().len();
+            let is_strict = if 0 < strict < count {
+                let mut flags: List<i64> = self.comparisons
+                    .into_iter()
+                    .map(|c| if c.is_strict { 1 as i64 } else { 0 })
+                    .collect();
+                flags.extend(&of_leaves);
+                Option::Some(body.binary(_::Equal, &body.ints(flags), &body.whole(1)));
+            } else {
+                null;
+            };
+            for let _ of 0..<depth {
+                let value = body.gathered_at(&x, [examples, body.binary(_::Gather, &features, &at)], []);
+                let limit = body.binary(_::Gather, &limits, &at);
+                let holds = if let Some(table) = is_strict {
+                    body.node(_::Where, [
+                        body.binary(_::Gather, &table, &at),
+                        body.binary(_::Less, &value, &limit),
+                        body.binary(_::LessOrEqual, &value, &limit),
+                    ], []);
+                } else {
+                    body.binary(if strict == 0 { _::LessOrEqual } else { _::Less }, &value, &limit);
+                };
+                let mut next = body.node(_::Where, [
+                    holds,
+                    body.binary(_::Gather, &yes, &at),
+                    body.binary(_::Gather, &no, &at),
+                ], []);
+                if let Some(table) = missing {
+                    next = body.node(_::Where, [
+                        nan_in(body, &value),
+                        body.binary(_::Gather, &table, &at),
+                        next,
+                    ], []);
+                }
+                at = next;
+            }
+        }
+        return Result::Ok(body.binary(_::Sub, &at, &body.whole(count as i64)));
+    }
+}
+
+/// How the votes of the trees for a target become one.
+enum Aggregate {
+    Average,
+    Sum,
+    Min,
+    Max,
+}
+
+/// A vote of a leaf.
+struct Vote {
+    leaf: i32,
+    target: i64,
+    weight: f32,
+}
+
+/// The votes of the leaves of `trees` trees for `targets` targets.
+struct Votes {
+    given: List<Vote>,
+    leaves: i32,
+    trees: i32,
+    targets: i64,
+}
+
+impl Votes {
+    /// What the votes of the leaves `at`, `[examples, trees]`, come to for each
+    /// target, `[examples, targets]`. A target without a vote has 0.
+    fn counted(
+        &self,
+        decomposed: &Decomposed,
+        body: &mut FunctionBody,
+        at: &String,
+        aggregate: Aggregate,
+    ) -> Result<String, String> {
+        let [none, reducer]: [f32, OnnxOp] = match aggregate {
+            _::Average | _::Sum => [0.0, _::ReduceSum],
+            // Finite, as WGSL lets a shader assume that no operand is infinite.
+            _::Min => [f32::MAX, _::ReduceMin],
+            _::Max => [f32::MIN, _::ReduceMax],
+        };
+        let targets = self.targets as i32;
+        let mut table = List::<f32>::filled(self.leaves * targets, none);
+        for let vote of &self.given {
+            if !(0 <= vote.target < self.targets) {
+                return Result::Err(
+                    `${decomposed.node.site()}: a leaf votes for target ${vote.target} of ${self.targets}`,
+                );
+            }
+            let place = vote.leaf * targets + vote.target as i32;
+            table[place] = match aggregate {
+                _::Average | _::Sum => table[place] + vote.weight,
+                _::Min => f32::min(table[place], vote.weight),
+                _::Max => f32::max(table[place], vote.weight),
+            };
+        }
+        let lacks_votes = table.contains(&none);
+        let weights = body.shaped(&body.floats(table), [body.ints([self.leaves as i64, self.targets])]);
+        let y = body.reduced_away(reducer, &body.binary(_::Gather, &weights, at), [1]);
+        return Result::Ok(match aggregate {
+            _::Sum => y,
+            _::Average => body.binary(_::Div, &y, &body.constant(self.trees as f32)),
+            _::Min | _::Max => if lacks_votes {
+                let is_none = body.binary(_::Equal, &y, &body.constant(none));
+                body.node(_::Where, [is_none, body.constant(0.0), y], []);
+            } else {
+                y;
+            },
+        });
+    }
+}
+
+/// `TreeEnsemble`: "attributes with the prefix `nodes_*` are associated with
+/// interior nodes, and attributes with the prefix `leaf_*` are associated with
+/// leaves".
+internal fn tree_ensemble(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    // "Popularity of each node, used for performance".
+    decomposed.attr("nodes_hitrates");
+    let modes = match tensor_of(decomposed, "nodes_modes")? {
+        Ints(v) => v,
+        Floats(_) => {
+            return Result::Err(`${site}: nodes_modes holds floats`);
+        },
+    };
+    let count = modes.len();
+    let splits = tensor_of(decomposed, "nodes_splits")?.floats(decomposed, "nodes_splits")?;
+    let features = decomposed.ints_attr("nodes_featureids")?;
+    let [yes, yes_leaves, no, no_leaves] = [
+        decomposed.ints_attr("nodes_truenodeids")?,
+        decomposed.ints_attr("nodes_trueleafs")?,
+        decomposed.ints_attr("nodes_falsenodeids")?,
+        decomposed.ints_attr("nodes_falseleafs")?,
+    ];
+    let tracks = tracks_of(decomposed, count)?;
+    alike(decomposed, "nodes", [
+        count,
+        splits.len(),
+        features.len(),
+        yes.len(),
+        yes_leaves.len(),
+        no.len(),
+        no_leaves.len(),
+        tracks.len(),
+    ])?;
+    let mut sets = memberships(decomposed)?;
+    let mut branches: List<Branch> = [];
+    for let i of 0..<count {
+        let split = splits[i];
+        let mode: Mode = match modes[i] {
+            0 => AtMost(split),
+            1 => Below(split),
+            2 => AtLeast(split),
+            3 => Above(split),
+            4 => Among([split]),
+            5 => Outside([split]),
+            6 => {
+                if sets.is_empty() {
+                    return Result::Err(`${site}: membership_values lists fewer sets than nodes test`);
+                }
+                Mode::Among(sets.remove(0));
+            },
+            other => {
+                return Result::Err(`${site}: the mode ${other} of a node is not in [0, 6]`);
+            },
+        };
+        branches.push(Branch {
+            mode,
+            feature: features[i],
+            yes: place_of(yes[i], yes_leaves[i]),
+            no: place_of(no[i], no_leaves[i]),
+            tracks: tracks[i] != 0,
+        });
+    }
+    let targets = decomposed.count_attr("n_targets")?;
+    let ids = decomposed.ints_attr("leaf_targetids")?;
+    let weights = tensor_of(decomposed, "leaf_weights")?.floats(decomposed, "leaf_weights")?;
+    alike(decomposed, "leaf", [
+        ids.len(),
+        weights.len(),
+    ])?;
+    let aggregate: Aggregate = match decomposed.int_attr("aggregate_function")? {
+        0 => _::Average,
+        1 => _::Sum,
+        2 => _::Min,
+        3 => _::Max,
+        other => {
+            return Result::Err(`${site}: aggregate_function ${other} is not in [0, 3]`);
+        },
+    };
+    let transform = Transform::numbered(decomposed)?;
+    let roots = decomposed.ints_attr("tree_roots")?
+        .into_iter()
+        .map(|at| Place::Branch(at as i32))
+        .collect::<List<Place>>();
+    let votes = Votes {
+        given: (0..<ids.len())
+            .into_iter()
+            .map(|i| Vote { leaf: i, target: ids[i], weight: weights[i] })
+            .collect(),
+        leaves: ids.len(),
+        trees: roots.len(),
+        targets,
+    };
+
+    body.computes_in(ElementKind::F32);
+    let at = Forest::of(branches, ids.len(), roots).descended(decomposed, body)?;
+    let y = votes.counted(decomposed, body, &at, aggregate)?;
+    body.output(body.binary(_::CastLike, &transform.applied(body, &y), &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// Refuses the attributes that start with `stem`, of the lengths `lens`, where
+/// they are not all alike.
+fn alike(decomposed: &Decomposed, stem: String, lens: List<i32>) -> Result<(), String> {
+    for let len of lens {
+        if len != lens[0] {
+            return Result::Err(`${decomposed.node.site()}: the attributes ${stem}_* list ${lens[0]} and ${len} values`);
+        }
+    }
+    return Result::Ok(());
+}
+
+fn tensor_of(decomposed: &mut Decomposed, name: String) -> Result<Numbers, String> {
+    let Some(a) = decomposed.attr(name) else {
+        return Result::Err(`${decomposed.node.site()}: is given no ${name}`);
+    };
+    return Result::Ok(Numbers::of(decomposed, &a)?.0);
+}
+
+fn place_of(at: i64, is_leaf: i64) -> Place {
+    return if is_leaf != 0 { Place::Leaf(at as i32) } else { Place::Branch(at as i32) };
+}
+
+/// Whether each of the `count` nodes sends a NaN where its comparison holds.
+/// "This attribute may be left undefined and the default value is false (0) for
+/// all nodes."
+fn tracks_of(decomposed: &mut Decomposed, count: i32) -> Result<List<i64>, String> {
+    if decomposed.attr("nodes_missing_value_tracks_true") matches { Some(_) } {
+        return decomposed.ints_attr("nodes_missing_value_tracks_true");
+    }
+    return Result::Ok(List::<i64>::filled(count, 0));
+}
+
+/// The sets `membership_values` lists, "delimited by `NaN`s".
+fn memberships(decomposed: &mut Decomposed) -> Result<List<List<f32>>, String> {
+    let Some(a) = decomposed.attr("membership_values") else {
+        return Result::Ok([]);
+    };
+    let mut sets: List<List<f32>> = [];
+    let mut own: List<f32> = [];
+    for let value of floats_of(decomposed, &a)? {
+        if value.is_nan() {
+            sets.push(own);
+            own = [];
+        } else {
+            own.push(value);
+        }
+    }
+    if !own.is_empty() {
+        sets.push(own);
+    }
+    return Result::Ok(sets);
+}
+
+/// The trees the operators before `TreeEnsemble` list a node at a time, leaves
+/// among them, and the votes under the attributes that start with `stem`.
+fn listed_forest(decomposed: &mut Decomposed, stem: String, targets: i64) -> Result<[Forest, Votes], String> {
+    let site = decomposed.node.site();
+    decomposed.attr("nodes_hitrates");
+    decomposed.attr("nodes_hitrates_as_tensor");
+    let trees = decomposed.ints_attr("nodes_treeids")?;
+    let ids = decomposed.ints_attr("nodes_nodeids")?;
+    let modes = decomposed.strings_attr("nodes_modes")?;
+    let features = decomposed.ints_attr("nodes_featureids")?;
+    let values = floats_or_none(decomposed, "nodes_values")?;
+    let yes = decomposed.ints_attr("nodes_truenodeids")?;
+    let no = decomposed.ints_attr("nodes_falsenodeids")?;
+    let count = ids.len();
+    let tracks = tracks_of(decomposed, count)?;
+    alike(decomposed, "nodes", [
+        count,
+        trees.len(),
+        modes.len(),
+        features.len(),
+        values.len(),
+        yes.len(),
+        no.len(),
+        tracks.len(),
+    ])?;
+
+    let mut places = HashMap::<[i64, i64], Place>::new();
+    let [mut branching, mut leaves] = [0, 0];
+    for let i of 0..<count {
+        let place = if modes[i] == "LEAF" { Place::Leaf(leaves) } else { Place::Branch(branching) };
+        match place {
+            Leaf(_) => leaves += 1,
+            Branch(_) => branching += 1,
+        }
+        if !places.try_insert([trees[i], ids[i]], place) {
+            return Result::Err(`${site}: tree ${trees[i]} has two nodes ${ids[i]}`);
+        }
+    }
+    let of = |tree: i64, id: i64| places.get([tree, id]).ok_or(`${site}: tree ${tree} has no node ${id}`);
+
+    let mut branches: List<Branch> = [];
+    let mut led_to = HashSet::<[i64, i64]>::new();
+    for let i of 0..<count {
+        let value = values[i];
+        let mode: Mode = match modes[i] {
+            "LEAF" => {
+                continue;
+            },
+            "BRANCH_LEQ" => AtMost(value),
+            "BRANCH_LT" => Below(value),
+            "BRANCH_GTE" => AtLeast(value),
+            "BRANCH_GT" => Above(value),
+            "BRANCH_EQ" => Among([value]),
+            "BRANCH_NEQ" => Outside([value]),
+            other => {
+                return Result::Err(`${site}: the mode ${other} of a node is not one of the operator's`);
+            },
+        };
+        branches.push(Branch {
+            mode,
+            feature: features[i],
+            yes: of(trees[i], yes[i])?,
+            no: of(trees[i], no[i])?,
+            tracks: tracks[i] != 0,
+        });
+        led_to.insert([trees[i], yes[i]]);
+        led_to.insert([trees[i], no[i]]);
+    }
+    // A tree's root is the node that no other leads to.
+    let mut roots = HashMap::<i64, Place>::new();
+    for let i of 0..<count {
+        let node = [trees[i], ids[i]];
+        if !led_to.contains(node) && !roots.try_insert(trees[i], places[node]) {
+            return Result::Err(`${site}: tree ${trees[i]} has two roots`);
+        }
+    }
+    for let tree of trees {
+        if !roots.contains_key(tree) {
+            return Result::Err(`${site}: tree ${tree} has no root`);
+        }
+    }
+
+    let voters = decomposed.ints_attr(`${stem}_treeids`)?;
+    let nodes = decomposed.ints_attr(`${stem}_nodeids`)?;
+    let chosen = decomposed.ints_attr(`${stem}_ids`)?;
+    let weights = floats_or_none(decomposed, `${stem}_weights`)?;
+    alike(decomposed, stem, [
+        voters.len(),
+        nodes.len(),
+        chosen.len(),
+        weights.len(),
+    ])?;
+    let mut given: List<Vote> = [];
+    for let i of 0..<weights.len() {
+        let Leaf(leaf) = of(voters[i], nodes[i])? else {
+            return Result::Err(`${site}: node ${nodes[i]} of tree ${voters[i]} votes, and is no leaf`);
+        };
+        given.push(Vote { leaf, target: chosen[i], weight: weights[i] });
+    }
+    let votes = Votes { given, leaves, trees: roots.len(), targets };
+    return Result::Ok([Forest::of(branches, leaves, roots.values().map(|root| *root).collect()), votes]);
+}
+
+/// `scores` with the `base` of each target "added to final prediction after
+/// applying aggregate_function".
+fn based(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    scores: String,
+    base: List<f32>,
+    targets: i64,
+) -> Result<String, String> {
+    if base.is_empty() {
+        return Result::Ok(scores);
+    }
+    if base.len() as i64 != targets {
+        return Result::Err(`${decomposed.node.site()}: ${base.len()} base_values for ${targets} targets`);
+    }
+    return Result::Ok(body.binary(_::Add, &scores, &body.floats(base)));
+}
+
+/// `TreeEnsembleRegressor`: "Returns the regressed values for each input in N."
+internal fn tree_ensemble_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let targets = decomposed.count_attr("n_targets")?;
+    let [forest, votes] = listed_forest(decomposed, "target", targets)?;
+    let base = floats_or_none(decomposed, "base_values")?;
+    let aggregate: Aggregate = match decomposed.string_attr("aggregate_function")? {
+        "AVERAGE" => _::Average,
+        "SUM" => _::Sum,
+        "MIN" => _::Min,
+        "MAX" => _::Max,
+        other => {
+            return Result::Err(`${node.site()}: aggregate_function ${other} is not AVERAGE, SUM, MIN or MAX`);
+        },
+    };
+    let transform = Transform::of(decomposed)?;
+    body.computes_in(ElementKind::F32);
+    let at = forest.descended(decomposed, body)?;
+    let scores = based(decomposed, body, votes.counted(decomposed, body, &at, aggregate)?, base, targets)?;
+    body.output(transform.applied(body, &scores), &node);
+    return Result::Ok(());
+}
+
+/// `TreeEnsembleClassifier`: "Returns the top class for each of N inputs", and
+/// the score of each class.
+///
+/// Every vote may be for one of two labels. The documentation does not say what
+/// the other's score is, nor which is on top. onnxruntime takes the votes as the
+/// score of the second label, which is on top where it is above 0.5, or above 0
+/// where a weight is negative.
+internal fn tree_ensemble_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let labels = integers_or_strings(decomposed, "classlabels_int64s", "classlabels_strings")?;
+    let targets = labels.len() as i64;
+    let [forest, votes] = listed_forest(decomposed, "class", targets)?;
+    let base = floats_or_none(decomposed, "base_values")?;
+    let transform = Transform::of(decomposed)?;
+    body.computes_in(ElementKind::F32);
+    let at = forest.descended(decomposed, body)?;
+    let voted = |target: i64| !votes.given.is_empty() && votes.given.into_iter().all(&|vote| vote.target == target);
+    let [is_first, is_second] = [
+        voted(0),
+        voted(1),
+    ];
+    if targets != 2 || base.len() > 1 || !(is_first || is_second) {
+        let scores = based(decomposed, body, votes.counted(decomposed, body, &at, _::Sum)?, base, targets)?;
+        classified(decomposed, body, labels, &highest(body, &scores), transform.applied(body, &scores));
+        return Result::Ok(());
+    }
+
+    let shared = Votes {
+        ..votes,
+        given: votes.given.into_iter().map(|vote| Vote { ..vote, target: 0 }).collect(),
+        targets: 1,
+    };
+    let own = based(decomposed, body, shared.counted(decomposed, body, &at, _::Sum)?, base, 1)?;
+    let is_signed = votes.given.into_iter().any(&|vote| vote.weight < 0.0);
+    let best = above(body, &own, if is_signed { 0.0 } else { 0.5 });
+    let scores = if is_first {
+        transform.of_two(decomposed, body, &own, if is_signed { _::OfZero } else { _::OfOne })?;
+    } else {
+        // Votes for the second label by its own index leave the first at 0.
+        let first = body.binary(_::Mul, &own, &body.constant(0.0));
+        transform.applied(body, &body.node(_::Concat, [first, own], [int_holder("axis", 1)]));
+    };
+    classified(decomposed, body, labels, &best, scores);
+    return Result::Ok(());
+}

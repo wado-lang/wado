@@ -1,19 +1,22 @@
-//! The operators of `ai.onnx.ml`: the models of classical machine learning, and
-//! what prepares their features, as ONNX's `Operators-ml.md` defines each. Loam
-//! holds no tensor of strings, so a node whose attributes list strings is
-//! refused.
+//! The operators of `ai.onnx.ml` that prepare features, and its linear models,
+//! as ONNX's `Operators-ml.md` defines each. Loam holds no tensor of strings, so
+//! a node whose attributes list strings is refused.
 
-use { Attr } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { nan_in } from "./elementwise.wado";
-
-/// Operand `index`, rows of features, as floats: "of shape [N,C] or [C]. In the
-/// latter case, it will be treated as [1,C]".
-fn rows(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    return Result::Ok(body.cast(decomposed.batched(body, index, 2)?));
-}
+use {
+    Numbers,
+    Transform,
+    above,
+    classified,
+    floats_or_none,
+    highest,
+    integers_or_strings,
+    rows,
+    strings_refused,
+} from "./learned.wado";
 
 /// `ArrayFeatureExtractor`: "Select elements of the input tensor based on the
 /// indices passed. The indices are applied to the last axes of the tensor." The
@@ -76,78 +79,6 @@ internal fn feature_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionB
     }
     body.output(body.node(_::Concat, parts, [int_holder("axis", 1)]), &node);
     return Result::Ok(());
-}
-
-/// The numbers an attribute lists.
-variant Numbers {
-    Ints(List<i64>),
-    Floats(List<f32>),
-}
-
-impl Numbers {
-    /// The ones that `a`, a tensor, holds, and the element it holds them in.
-    fn of(decomposed: &Decomposed, a: &Attr) -> Result<[Numbers, ElementKind], String> {
-        return match &a.tensor {
-            Some({ elements: Ints(v), .. }) => Result::Ok([
-                Numbers::Ints(*v),
-                a.tensor.unwrap().element(),
-            ]),
-            Some({ elements: Floats(v), .. }) => Result::Ok([
-                Numbers::Floats(*v),
-                a.tensor.unwrap().element(),
-            ]),
-            _ => Result::Err(`${decomposed.node.site()}: ${a.name} holds neither integers nor floats`),
-        };
-    }
-
-    fn len(&self) -> i32 {
-        return match self {
-            Ints(v) => v.len(),
-            Floats(v) => v.len(),
-        };
-    }
-
-    /// The element a body computes them in.
-    fn element(&self) -> ElementKind {
-        return match self {
-            Ints(_) => ElementKind::I64,
-            Floats(_) => ElementKind::F32,
-        };
-    }
-
-    /// The ones at `sources`, in that order.
-    fn chosen(&self, sources: &List<i32>) -> Numbers {
-        return match self {
-            Ints(v) => Numbers::Ints(sources.into_iter().map(|at| v[*at]).collect()),
-            Floats(v) => Numbers::Floats(sources.into_iter().map(|at| v[*at]).collect()),
-        };
-    }
-
-    fn list(&self, body: &mut FunctionBody) -> String {
-        return match self {
-            Ints(v) => body.ints(*v),
-            Floats(v) => body.floats(*v),
-        };
-    }
-
-    /// The only one, which `name` gives, of rank 0: an operand of rank 0 that
-    /// meets it keeps its rank.
-    fn scalar(&self, decomposed: &Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
-        if self.len() != 1 {
-            return Result::Err(`${decomposed.node.site()}: ${name} holds ${self.len()} values rather than one`);
-        }
-        return Result::Ok(body.binary(_::Squeeze, &self.list(body), &body.ints([0])));
-    }
-
-    /// The ones of the attribute `name`, one for all the features or one for
-    /// each.
-    fn per_feature(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
-        if self.len() <= 1 {
-            return self.scalar(decomposed, body, name);
-        }
-        decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
-        return Result::Ok(self.list(body));
-    }
 }
 
 /// `Imputer`: "Replaces inputs that equal one value with another, leaving all
@@ -223,19 +154,6 @@ internal fn normalizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     return Result::Ok(());
 }
 
-/// The integers of the attribute `whole`, which `strings` may take the place of.
-fn integers_or_strings(decomposed: &mut Decomposed, whole: String, strings: String) -> Result<List<i64>, String> {
-    strings_refused(decomposed, strings)?;
-    return decomposed.ints_attr(whole);
-}
-
-fn strings_refused(decomposed: &mut Decomposed, name: String) -> Result<(), String> {
-    if decomposed.attr(name) matches { Some(_) } {
-        return Result::Err(`${decomposed.node.site()}: ${name} holds strings, which no tensor of Loam does`);
-    }
-    return Result::Ok(());
-}
-
 /// `OneHotEncoder`: "Replace each input element with an array of ones and zeros,
 /// where a single one is placed at the index of the category that was passed
 /// in", and a float is "cast to integers".
@@ -269,10 +187,12 @@ fn listed(decomposed: &mut Decomposed, stem: String) -> Result<[Numbers, Element
 
 /// `LabelEncoder`: "The i-th value in the specified 'keys_*' attribute would be
 /// mapped to the i-th value in the specified 'values_*' attribute", and one that
-/// "can not be found" to the default.
+/// "can not be found" to the default. Before `ai.onnx.ml` 4, "For key look-up,
+/// bit-wise comparison is used", which tells a zero from a negative zero.
 internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let [keys, _] = listed(decomposed, "keys")?;
+    strings_refused(decomposed, "classes_strings")?;
+    let [mut keys, _] = listed(decomposed, "keys")?;
     let [values, element] = listed(decomposed, "values")?;
     if keys.len() != values.len() || keys.len() == 0 {
         return Result::Err(`${node.site()}: ${keys.len()} keys and ${values.len()} values`);
@@ -292,7 +212,11 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 
     body.computes_in(ElementKind::F32);
     let default = otherwise.scalar(decomposed, body, "the default")?;
-    let x = body.cast_to(node.inputs[0], keys.element());
+    let mut x = body.cast_to(node.inputs[0], keys.element());
+    if decomposed.since < 4 && let Floats(given) = keys {
+        keys = Numbers::Ints(given.into_iter().map(|key| key.to_bits() as i32 as i64).collect());
+        x = body.cast_to(body.bit_cast(&x, ElementKind::I32), ElementKind::I64);
+    }
     let order = Lookup::of(&keys);
     let mut y = default;
     if !order.sources.is_empty() {
@@ -383,11 +307,7 @@ impl Scores {
     fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, models: Option<i64>) -> Result<Scores, String> {
         let site = decomposed.node.site();
         let weights = decomposed.floats_attr("coefficients")?;
-        let shifts: List<f32> = if decomposed.attr("intercepts") matches { Some(_) } {
-            decomposed.floats_attr("intercepts")?;
-        } else {
-            [];
-        };
+        let shifts = floats_or_none(decomposed, "intercepts")?;
         let last = decomposed.last_axis(0)?;
         let width = if let Some(n) = models {
             weights.len() / n as i32;
@@ -419,69 +339,6 @@ impl Scores {
     }
 }
 
-/// What `post_transform` makes of the scores of a row.
-enum Transform {
-    None,
-    Logistic,
-    Softmax,
-    SoftmaxZero,
-    Probit,
-}
-
-impl Transform {
-    fn of(decomposed: &mut Decomposed) -> Result<Transform, String> {
-        return match decomposed.string_attr("post_transform")? {
-            "NONE" => Result::Ok(_::None),
-            "LOGISTIC" => Result::Ok(_::Logistic),
-            "SOFTMAX" => Result::Ok(_::Softmax),
-            "SOFTMAX_ZERO" => Result::Ok(_::SoftmaxZero),
-            "PROBIT" => Result::Ok(_::Probit),
-            other => Result::Err(
-                `${decomposed.node.site()}: post_transform ${other} is not NONE, SOFTMAX, LOGISTIC, SOFTMAX_ZERO or PROBIT`,
-            ),
-        };
-    }
-
-    /// `scores` through the transform. `SOFTMAX_ZERO` leaves a score of 0 out,
-    /// as onnxruntime does: the documentation gives each by its name alone.
-    fn applied(&self, body: &mut FunctionBody, scores: &String) -> String {
-        let softmax = |inner: &mut FunctionBody, x: String| inner.node(_::Softmax, [x], [int_holder("axis", -1)]);
-        return match self {
-            _::None => *scores,
-            _::Logistic => body.unary(_::Sigmoid, scores),
-            _::Softmax => softmax(body, *scores),
-            _::SoftmaxZero => {
-                let is_zero = body.binary(_::Equal, scores, &body.constant(0.0));
-                let barred = body.node(_::Where, [is_zero, body.constant(f32::NEG_INFINITY), *scores], []);
-                body.node(_::Where, [is_zero, *scores, softmax(body, barred)], []);
-            },
-            _::Probit => probit(body, scores),
-        };
-    }
-}
-
-/// The inverse of the normal distribution at `p`, `sqrt(2) * erfinv(x)` for `x =
-/// 2p - 1`, by Winitzki's approximation of `erfinv`, which onnxruntime computes:
-/// `sign(x) * sqrt(sqrt(v^2 - w) - v)`, for `w = ln(1 - x^2) / a` and `v = 2 /
-/// (pi a) + ln(1 - x^2) / 2`. Where `v` is above 0 the difference cancels, so it
-/// is written as `-w / (sqrt(v^2 - w) + v)`.
-fn probit(body: &mut FunctionBody, p: &String) -> String {
-    let a: f32 = 0.147;
-    let x = body.binary(_::Sub, &body.binary(_::Add, p, p), &body.constant(1.0));
-    let log = body.log1p(&body.unary(_::Neg, &body.binary(_::Mul, &x, &x)));
-    let half = body.binary(_::Mul, &log, &body.constant(0.5));
-    let v = body.binary(_::Add, &half, &body.constant(2.0 / (f32::PI * a)));
-    let w = body.unary(_::Neg, &body.binary(_::Div, &log, &body.constant(a)));
-    let root = body.unary(_::Sqrt, &body.binary(_::Add, &body.binary(_::Mul, &v, &v), &w));
-    let difference = body.node(_::Where, [
-        body.binary(_::Greater, &v, &body.constant(0.0)),
-        body.binary(_::Div, &w, &body.binary(_::Add, &root, &v)),
-        body.binary(_::Sub, &root, &v),
-    ], []);
-    let scaled = body.binary(_::Mul, &body.unary(_::Sqrt, &difference), &body.constant(f32::sqrt(2.0)));
-    return body.binary(_::Mul, &body.sign(&x), &scaled);
-}
-
 /// `LinearRegressor`: "If targets is set to M then M sets of coefficients must
 /// be passed in as a sequence and M results will be output for each input n in
 /// N."
@@ -497,9 +354,7 @@ internal fn linear_regressor(decomposed: &mut Decomposed, body: &mut FunctionBod
 
 /// `LinearClassifier`: the label of the first of the highest scores, and "one
 /// score for each class and example". Two labels may share one set of
-/// coefficients, whose score is then the second label's. The documentation does
-/// not say so, and the first one's score is onnxruntime's: the negated score
-/// through `LOGISTIC`, and what the score leaves of 1 through any other.
+/// coefficients: the second is then the label where the score is above 0.
 internal fn linear_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let labels = integers_or_strings(decomposed, "classlabels_ints", "classlabels_strings")?;
@@ -512,32 +367,15 @@ internal fn linear_classifier(decomposed: &mut Decomposed, body: &mut FunctionBo
     let mut best = "";
     let mut z = "";
     if scores.models == 1 && labels.len() == 2 {
-        let is_second = body.binary(_::Greater, &body.binary(_::Squeeze, &own, &body.ints([1])), &body.constant(0.0));
-        best = body.cast_to(is_second, ElementKind::I64);
-        let [first, second] = match transform {
-            _::None | _::Softmax | _::SoftmaxZero => [body.binary(_::Sub, &body.constant(1.0), &own), own],
-            _::Logistic => [
-                body.unary(_::Sigmoid, &body.unary(_::Neg, &own)),
-                body.unary(_::Sigmoid, &own),
-            ],
-            _::Probit => {
-                return Result::Err(`${node.site()}: PROBIT of one score for two labels is not documented`);
-            },
-        };
-        z = body.node(_::Concat, [first, second], [int_holder("axis", 1)]);
+        best = above(body, &own, 0.0);
+        z = transform.of_two(decomposed, body, &own, _::OfOne)?;
     } else {
         if scores.models != labels.len() {
             return Result::Err(`${node.site()}: ${scores.models} sets of coefficients for ${labels.len()} labels`);
         }
-        best = body.node(_::ArgMax, [own], [
-            int_holder("axis", 1),
-            int_holder("keepdims", 0),
-        ]);
+        best = highest(body, &own);
         z = transform.applied(body, &own);
     }
-    body.outputs_after(&node, [z]);
-    if node.has_output(0) {
-        body.output(body.binary(_::Gather, &body.ints(labels), &best), &node);
-    }
+    classified(decomposed, body, labels, &best, z);
     return Result::Ok(());
 }
