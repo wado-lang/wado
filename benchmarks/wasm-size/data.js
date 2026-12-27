@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798407591266,
+  "lastUpdate": 1798408742112,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103413,6 +103413,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/571919d6d47eac734ac7871a2e8ac4e0b861cf38"
         },
         "date": 1798407590595,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "198b5d792da532abde4d738a2a99f94b4d7b4a57",
+          "message": "Merge pull request #3317 from wado-lang/gfx/match-by-id\n\nfix(compiler): run the impl the trait solver selects at every instance",
+          "timestamp": "2026-12-28T06:35:38+09:00",
+          "tree_id": "6a6e391971fbdcb371415325f7d3ea5d8c05d6fb",
+          "url": "https://github.com/wado-lang/wado/commit/198b5d792da532abde4d738a2a99f94b4d7b4a57"
+        },
+        "date": 1798408740984,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
