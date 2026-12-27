@@ -75,7 +75,13 @@ type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(27)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(28)
 
+<<<<<<< HEAD
 type "functype//core:rt/assert_slot" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(29)
+||||||| 924a8034885
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(30)
+=======
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(30)
+>>>>>>> origin/main
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(30)
 
@@ -377,7 +383,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -452,7 +458,7 @@ fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 

@@ -117,7 +117,13 @@ type "functype//core:rt/cm_await_blocked" = fn(i32, i32) -> i32;  // TypeId(37)
 
 type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // TypeId(38)
 
+<<<<<<< HEAD
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(39)
+||||||| 924a8034885
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(42)
+=======
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(42)
+>>>>>>> origin/main
 
 type "functype//core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Result<[i64,i64],core:prelude/string.wado/String>>" = fn(ref "core:prelude/option.wado//Result<[i64,i64],core:prelude/string.wado/String>") -> ref "core:prelude/string.wado//String";  // TypeId(40)
 
@@ -487,7 +493,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -691,7 +697,7 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<[i64,i64]
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 

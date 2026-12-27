@@ -732,6 +732,7 @@ pub enum CompilerItem {
     AssertFailed,
     /// `core:rt::assert_slot`.
     AssertSlot,
+<<<<<<< HEAD
     /// `core:rt::inspect_slot`.
     InspectSlot,
     /// `core:rt::inspect_slot_value`.
@@ -740,6 +741,17 @@ pub enum CompilerItem {
     LogStdout,
     /// `core:rt::log_stderr`.
     LogStderr,
+||||||| 924a8034885
+    /// `core:rt::log_stdout`.
+    LogStdout,
+    /// `core:rt::log_stderr`.
+    LogStderr,
+=======
+    /// `core:rt::debug_println`.
+    DebugPrintln,
+    /// `core:rt::debug_eprintln`.
+    DebugEprintln,
+>>>>>>> origin/main
     /// `core:worker::entry_index`, whose body `synthesis::worker_entries`
     /// writes.
     WorkerEntryIndex,
@@ -1085,10 +1097,18 @@ impl CompilerItem {
         Self::FormatterWriteStr,
         Self::AssertFailed,
         Self::AssertSlot,
+<<<<<<< HEAD
         Self::InspectSlot,
         Self::InspectSlotValue,
         Self::LogStdout,
         Self::LogStderr,
+||||||| 924a8034885
+        Self::LogStdout,
+        Self::LogStderr,
+=======
+        Self::DebugPrintln,
+        Self::DebugEprintln,
+>>>>>>> origin/main
         Self::WorkerEntryIndex,
         Self::WorkerRespond,
         Self::MessageRespondTyped,
@@ -1351,10 +1371,18 @@ impl CompilerItem {
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
             Self::AssertSlot => "assert_slot",
+<<<<<<< HEAD
             Self::InspectSlot => "inspect_slot",
             Self::InspectSlotValue => "inspect_slot_value",
             Self::LogStdout => "log_stdout",
             Self::LogStderr => "log_stderr",
+||||||| 924a8034885
+            Self::LogStdout => "log_stdout",
+            Self::LogStderr => "log_stderr",
+=======
+            Self::DebugPrintln => "debug_println",
+            Self::DebugEprintln => "debug_eprintln",
+>>>>>>> origin/main
             Self::WorkerEntryIndex => "worker_entry_index",
             Self::WorkerRespond => "worker_respond",
             Self::MessageRespondTyped => "message_respond_typed",
@@ -1484,10 +1512,18 @@ impl CompilerItem {
             // carries the CM ABI helpers the binding synthesis calls.
             | Self::AssertFailed
             | Self::AssertSlot
+<<<<<<< HEAD
             | Self::InspectSlot
             | Self::InspectSlotValue
             | Self::LogStdout
             | Self::LogStderr
+||||||| 924a8034885
+            | Self::LogStdout
+            | Self::LogStderr
+=======
+            | Self::DebugPrintln
+            | Self::DebugEprintln
+>>>>>>> origin/main
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
             | Self::I64MulWideUSoft
@@ -1807,7 +1843,7 @@ impl CompilerItem {
     /// installed handler. Only what its own body writes does: a function it
     /// calls may serve a caller whose handlers must answer.
     pub fn bypasses_handlers(self) -> bool {
-        matches!(self, Self::LogStdout | Self::LogStderr)
+        matches!(self, Self::DebugPrintln | Self::DebugEprintln)
     }
 
     /// Whether a phase from `lower` on calls this item's function with no TIR
@@ -1851,10 +1887,18 @@ impl CompilerItem {
             }
             Self::AssertFailed
             | Self::AssertSlot
+<<<<<<< HEAD
             | Self::InspectSlot
             | Self::InspectSlotValue
             | Self::LogStdout
             | Self::LogStderr
+||||||| 924a8034885
+            | Self::LogStdout
+            | Self::LogStderr
+=======
+            | Self::DebugPrintln
+            | Self::DebugEprintln
+>>>>>>> origin/main
             | Self::WorkerEntryIndex
             | Self::WorkerRespond
             | Self::MessageRespondTyped

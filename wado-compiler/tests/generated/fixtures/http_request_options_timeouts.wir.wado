@@ -412,7 +412,13 @@ type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:
 
 type "functype//core:rt/core:rt/inspect_slot_value<wasi:clocks/types.wado/Duration>" = fn(u64) -> ref "core:prelude/string.wado//String";  // TypeId(99)
 
+<<<<<<< HEAD
 type "functype//core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Result<(),wasi:http/types.wado/RequestOptionsError>>" = fn(ref null "wasi:http/types.wado//RequestOptionsError") -> ref "core:prelude/string.wado//String";  // TypeId(100)
+||||||| 924a8034885
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(105)
+=======
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(105)
+>>>>>>> origin/main
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/take_written<u8>" = fn(ref null "core:prelude/async.wado//CopyBuffer", ref "core:prelude/list.wado//List<u8>") -> [ref "core:prelude/list.wado//List<u8>", "core:prelude/async.wado//enum:CopyResult"];  // TypeId(101)
 
@@ -1444,7 +1450,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -1732,7 +1738,7 @@ fn "core:prelude/async.wado/$initialize_module"() {
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
 }
 
