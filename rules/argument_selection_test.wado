@@ -265,9 +265,11 @@ fn impls_source(on: String, candidate: &Impl) -> String {
     let list = candidate.name;
     let params = if list == OPEN { "<T: Named>" } else { "" };
     let say = `log_stdout("${list}");`;
+    // A function cannot be copied out of the reference `add` is lent.
+    let sum = if list.starts_with("fn(") { "quiet" } else { "*rhs" };
     return `impl${params} Take<${list}> for ${on} { fn take(&self, x: ${list}) -> ${list} { ${say} return x; } }
 impl${params} Make<${list}> for ${on} { fn make(x: ${list}) -> ${list} { ${say} return x; } }
-impl${params} Add<${list}> for ${on} { type Output = ${list}; fn add(&self, rhs: &${list}) -> ${list} { ${say} return *rhs; } }
+impl${params} Add<${list}> for ${on} { type Output = ${list}; fn add(&self, rhs: &${list}) -> ${list} { ${say} return ${sum}; } }
 impl${params} Index<${list}> for ${on} { type Output = i32; fn index(&self, index: ${list}) -> &i32 { ${say} yield &self.n; } }
 impl${params} Tag for B${on}<${list}> { fn tag(&self) -> i32 { ${say} return 0; } }
 `;
@@ -363,9 +365,9 @@ fn differences(family: &Family) -> String with EvalHost {
         }
         let set = `  [${names.join(", ")}]: `;
         if answers[i] == "error" {
-            refused.update(all[i].label, "", |lines| lines.push_str(`${set}${rule}\n`));
+            refused.update(all[i].label, "", &|lines| lines.push_str(`${set}${rule}\n`));
         } else {
-            taken.update(all[i].label, "", |lines| lines.push_str(`${set}${answers[i]}, not ${rule}\n`));
+            taken.update(all[i].label, "", &|lines| lines.push_str(`${set}${answers[i]}, not ${rule}\n`));
         }
     }
     let mut text = `# ${family.name}: ${same} of ${all.len()} calls agree\n`;
