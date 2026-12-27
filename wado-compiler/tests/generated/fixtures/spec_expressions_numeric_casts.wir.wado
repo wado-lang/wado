@@ -267,7 +267,7 @@ type "functype//core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_
 
 type "functype//core:prelude/int128.wado/core:prelude/int128.wado/u128::trial_quotient" = fn(u64, u64, u64, u64) -> u64;  // TypeId(117)
 
-type "functype//core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude" = fn(ref "core:prelude/int128.wado//u128", ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(118)
+type "functype//core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude$dae[is_neg]" = fn(ref "core:prelude/int128.wado//u128", ref null "core:prelude/format.wado//Formatter");  // TypeId(118)
 
 type "functype//core:prelude/int128.wado/core:prelude/int128.wado/u128^core:prelude/traits.wado/Ord::cmp" = fn(u64, u64, u64, u64) -> "core:prelude/traits.wado//enum:Ordering";  // TypeId(119)
 
@@ -1577,7 +1577,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
 
 fn "core:rt/core:rt/inspect_slot<core:prelude/int128.wado/u128>"(value) {
     let out: ref "core:prelude/string.wado//String";
-    "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })), 0);
+    "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude$dae[is_neg]"(value, "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 })));
     return out;
 }
 
@@ -2045,9 +2045,10 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::trial_quotient"(num,
     return q;
 }
 
-fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude"(self, f, is_neg) {
+fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude$dae[is_neg]"(self, f) {
     let chunks: i32;
     let digit_count: i32;
+    let offset: i32;
     let top_digits: i32;
     let top: u64;
     let mid: u64;
@@ -2070,16 +2071,16 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitud
             chunks = 3;
         }
     }
-    is_neg = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_neg, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee digit_count(local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"(top)) + ((chunks - 1) * 19)));
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee digit_count(local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"(top)) + ((chunks - 1) * 19)));
     arr = f.buf.repr;
-    digit_count = is_neg + digit_count;
+    digit_count = offset + digit_count;
     if chunks == 3 {
         "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count - 38, mid, 19);
     }
     if chunks > 1 {
         "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count - 19, bottom, 19);
     }
-    "core:prelude/numeric.wado/write_decimal_digits"(arr, is_neg, top, top_digits);
+    "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, top, top_digits);
 }
 
 fn "core:prelude/int128.wado/core:prelude/int128.wado/u128^core:prelude/traits.wado/Ord::cmp"($mv$self$low, $mv$self$high, $mv$other$low, $mv$other$high) {
