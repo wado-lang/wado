@@ -68,9 +68,9 @@ third are in [A Type's Methods](./wep-2026-12-26-type-methods.md).
   of a generic function is. That settles what the arguments leave open.
 - Where several impls are left and all answer at one list, the third question
   chooses among them.
-- Where several lists are left, the call is an error. It names the lists, and the
-  argument whose type is open.
-- Where none is left, the call is an error that names the lists there are.
+- Where several impls are left and answer at different lists, the call is an
+  error. It names the lists, and the argument whose type is open.
+- Where no impl is left, the call is an error that names the lists there are.
 
 Nothing ranks one list above another, one argument above another, or an
 argument above the result. So adding an impl may make a call an error, and never
@@ -157,7 +157,7 @@ Each step writes its rules into the specification in the same change, and takes
 the calls it settles out of the record. The record is empty at the end.
 
 - [ ] A literal that a bound's argument leaves open takes no default there. One
-  impl completes it, and several make the call an error.
+  impl completes it, and impls at different lists make the call an error.
 - [ ] A numeric literal in a receiver is not settled by an impl.
 - [ ] An argument's type selects whatever expression has it, and a range by its
   whole type.
