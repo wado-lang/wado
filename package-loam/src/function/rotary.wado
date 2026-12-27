@@ -242,8 +242,7 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
     if !(0 < turned <= width) || turned % 2 != 0 {
         return Result::Err(`${site}: ${rotates(turned, width)}`);
     }
-    decomposed.ranked(1, 1)?;
-    decomposed.extent_is([1, 0], &Poly::constant(width))?;
+    decomposed.lists(1, width)?;
     for let table of [3, 4] as List<i32> {
         decomposed.ranked(table, 2)?;
         decomposed.extent_is([table, 1], &Poly::constant(turned / 2))?;

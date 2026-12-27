@@ -64,7 +64,7 @@ the RFCs are the standard instead:
 - `harness/` holds the Wado sources `wado lean` translates. `deflate_entry.wado`
   names the functions of `core:deflate` that are translated, with all they call;
   the others try the translation itself.
-  `deflate_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
+  `deflate_corpus.wado` writes the corpus `Main.lean`, the `deflate-oracle`, judges.
 - `Translated/` is what `wado lean` writes from `harness/`, kept out of git.
   Every proof about `core:deflate` reads the one translation
   `Translated/Deflate.lean`, so a proof of a function covers the one its
@@ -99,7 +99,7 @@ A file under `checks/` or `proofs/` is the module of its own name, which
 [elan](https://github.com/leanprover/elan). Run:
 
 ```sh
-mise run lean-deflate-check [seed] [cases]
+mise run lean-oracle-deflate [seed] [cases]
 ```
 
 The task builds the oracle and has `core:deflate` write a corpus of `cases` random
@@ -745,7 +745,7 @@ them, and `decode` hands them back to the caller.
 
 ### Speed
 
-`mise run lean-deflate-check 2 1000` on 11.5 MB of input:
+`mise run lean-oracle-deflate 2 1000` on 11.5 MB of input:
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
