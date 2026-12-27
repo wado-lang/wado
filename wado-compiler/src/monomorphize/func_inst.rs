@@ -670,7 +670,8 @@ impl Monomorphizer {
         };
         if info.trait_name.is_some() {
             let slots = (type_table.solver()).impl_slots(type_table, None, block, head_args);
-            let trait_args: Vec<FqTypeName> = (type_table.impl_trait_args_at(block, &slots))
+            let trait_args: Vec<FqTypeName> = type_table
+                .impl_trait_args_at(block, head_args, &slots)
                 .into_iter()
                 .map(|arg| type_table.fq_type_name(arg))
                 .collect();

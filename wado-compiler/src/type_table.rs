@@ -7124,13 +7124,23 @@ impl TypeTable {
         }
     }
 
-    /// The arguments impl block `def`'s trait reference writes, at `slots`.
-    pub fn impl_trait_args_at(&mut self, def: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
+    /// The arguments impl block `def`'s trait reference writes, at `slots` and
+    /// the effect rows a receiver with `receiver_args` binds.
+    pub fn impl_trait_args_at(
+        &mut self,
+        def: DefId,
+        receiver_args: &[TypeId],
+        slots: &TypeArgMap,
+    ) -> Vec<TypeId> {
+        let rows = self.impl_effect_binding(def, receiver_args);
         self.impl_target(def)
             .trait_args
             .clone()
             .into_iter()
-            .map(|arg| self.substitute_type_params(arg, slots))
+            .map(|arg| {
+                let arg = self.substitute_type_params(arg, slots);
+                self.substitute_effect_rows(arg, &rows)
+            })
             .collect()
     }
 

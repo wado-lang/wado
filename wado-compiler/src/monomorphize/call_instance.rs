@@ -345,7 +345,7 @@ pub(super) fn method_at_instance(
     let (Some(block), Some(_)) = (template.impl_origin, &info.trait_name) else {
         return Some(info);
     };
-    let trait_args = type_table.impl_trait_args_at(block, substitution);
+    let trait_args = type_table.impl_trait_args_at(block, &key.impl_type_args, substitution);
     Some(info.with_trait_type_args(&names(&trait_args, type_table)))
 }
 

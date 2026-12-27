@@ -2506,6 +2506,7 @@ fn fits(asked: &SolverType, offered: &SolverType) -> bool {
         (SolverType::Tuple(elems), SolverType::Tuple(offered)) => {
             elems.iter().any(|e| matches!(e, SolverType::Pack(_))) || all_fit(elems, offered)
         }
+        (row, SolverType::OpenRow(written)) => SolverType::open_row_meets(written, row),
         _ => asked == offered,
     }
 }
