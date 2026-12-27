@@ -38,6 +38,10 @@ for (const input of [
   bash("gh pr create --body \"$(cat <<'EOF'\nit's done\nEOF\n)\" --title \"feat: x\""),
   bash('gh pr -R owner/repo create --title "fix: z"'),
   bash("gh pr create --title 'feat: costs $5'"),
+  bash("gh api repos/o/r/pulls -f title='feat: x' -f head=b -f base=main -F body=@b.md"),
+  bash("gh api repos/o/r/pulls -f 'title=feat: costs $5'"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 -f title='perf: z'"),
+  bash('gh api --method PATCH "/repos/$REPO/pulls/$N" --raw-field title="perf: z"'),
 ]) {
   test(`allows ${input}`, () => assert.equal(verdict(input), true));
 }
@@ -60,6 +64,17 @@ for (const input of [
   bash("gh pr create --title \"feat: $T\""),
   bash('gh pr -R owner/repo create --title "wip"'),
   bash('gh pr --unknown create --title "feat: x"'),
+  bash("gh api repos/o/r/pulls -f title=wip -f head=b"),
+  bash("gh api repos/o/r/pulls -f head=b -f base=main"),
+  bash("gh api -X POST repos/o/r/pulls"),
+  bash("gh api repos/o/r/pulls --input pr.json"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 --input pr.json"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 -f title=wip"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 -F title='feat: x'"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 -ftitle='feat: x'"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 --raw-field=title='feat: x'"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 -f title='feat: x' -f title=wip"),
+  bash('gh api -X PATCH repos/o/r/pulls/12 -f title="feat: $T"'),
   create("feat: x\ry"),
   create("feat: x\u2028y"),
 ]) {
@@ -72,6 +87,13 @@ for (const input of [
   bash("gh pr list --search create"),
   bash("gh pr edit 12 --body b"),
   bash("git log"),
+  bash("gh api repos/o/r/pulls/12 --jq .title"),
+  bash("gh api 'repos/o/r/pulls?state=closed'"),
+  bash("gh api -X GET repos/o/r/pulls -f state=closed"),
+  bash("gh api -X PATCH repos/o/r/pulls/12 -F body=@b.md"),
+  bash("gh api repos/o/r/pulls/12/comments -f body=b"),
+  bash("gh api -X PUT repos/o/r/pulls/12/ccr/auto_merge -f merge_method=squash"),
+  bash("gh api repos/o/r/issues -f title=wip"),
 ]) {
   test(`ignores ${input}`, () => assert.equal(verdict(input), null));
 }

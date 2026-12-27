@@ -1,0 +1,86 @@
+// A call on a function demands what the impl selected for it performs, and
+// nothing of an impl that is less specific or does not apply.
+use { println, Stdout } from "core:cli";
+
+trait Mark with () {
+    fn mark(&self) -> i32;
+}
+
+impl Mark for i32 {
+    fn mark(&self) -> i32 {
+        return *self;
+    }
+}
+
+trait Go with _ {
+    fn go(&self);
+}
+
+fn go<G: Go>(g: &G) with _ {
+    g.go();
+}
+
+impl<T> Go for fn(T) -> T {
+    fn go(&self) with Stdout {
+        println("same");
+    }
+}
+
+// No `T` makes `fn(T) -> T` this type.
+impl Go for fn(i32) -> String {
+    fn go(&self) {}
+}
+
+impl<T: Mark> Go for fn(T) {
+    fn go(&self) with Stdout {
+        println("marked");
+    }
+}
+
+// `String` is no `Mark`.
+impl Go for fn(String) {
+    fn go(&self) {}
+}
+
+// Written for the type itself, over an impl that applies too.
+impl Go for fn(bool) -> bool {
+    fn go(&self) {}
+}
+
+// Neither side is one type: only the parameters' agreement tells them apart.
+trait Walk with _ {
+    fn walk(&self);
+}
+
+fn walk<W: Walk>(w: &W) with _ {
+    w.walk();
+}
+
+impl<T> Walk for fn(T) -> T {
+    fn walk(&self) with Stdout {
+        println("walked");
+    }
+}
+
+impl<T> Walk for fn(T) -> List<T> {
+    fn walk(&self) {}
+}
+
+fn quiet() {
+    go(&|_x: i32| "s");
+    go(&|_x: String| {});
+    go(&|x: bool| x);
+    walk(&|x: i32| [x] as List<i32>);
+}
+
+export fn run() with Stdout {
+    quiet();
+    go(&|x: i32| x);
+    go(&|_x: i32| {});
+    walk(&|x: i32| x);
+}
+
+__DATA__
+{
+    "stdout": "same\nmarked\nwalked\n"
+}

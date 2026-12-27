@@ -1,0 +1,15 @@
+// `S: Src<[..X]>` with one impl for the argument's type settles the pack to
+// the run of elements the impl writes there.
+
+trait Src<X> with () { fn src(&self) -> i32; }
+
+struct A { n: i32 }
+struct B { n: i32 }
+
+impl Src<[i32]> for A { fn src(&self) -> i32 { return 1; } }
+impl Src<[i32, String]> for B { fn src(&self) -> i32 { return 2; } }
+
+fn pull<..X, S: Src<[..X]>>(s: &S) -> i32 { return s.src(); }
+
+test "one element" { assert pull(&A { n: 1 }) == 1; }
+test "two elements" { assert pull(&B { n: 1 }) == 2; }

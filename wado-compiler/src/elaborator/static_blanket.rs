@@ -23,7 +23,6 @@ use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
 use super::trait_env::TraitEnv;
 use super::trait_query::SelfBinding;
-use super::trait_query::Unsettled;
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use crate::Span;
@@ -72,27 +71,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver_type_id: TypeId,
         method_name: &str,
     ) -> Vec<(BlanketStatic, MethodSig)> {
-        let is_newtype = (self.tysys.type_table.borrow()).is_newtype(receiver_type_id);
-        let scope = self.type_lookup();
         self.value_blanket_statics(&self.tysys.trait_env, method_name)
             .into_iter()
             .filter(|(blanket, _)| {
-                // What the base derives is the base link's to answer with.
-                !is_newtype
-                    || (blanket.bounds.iter().filter_map(|b| b.trait_.as_ref())).all(|bound| {
-                        self.tysys.type_implements_trait_here(
-                            &self.annotate_ctx,
-                            &scope,
-                            receiver_type_id,
-                            bound,
-                        )
-                    })
-            })
-            .filter(|(blanket, _)| {
-                let fill = self.blanket_fill(blanket.def, receiver_type_id);
-                self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &fill, Unsettled::MayHold)
-                    .is_none()
+                (self.tysys).blanket_may_apply(&self.annotate_ctx, blanket.def, receiver_type_id)
             })
             .filter_map(|(blanket, sig)| Some((self.blanket_static(blanket)?, sig)))
             .collect()

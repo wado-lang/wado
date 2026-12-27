@@ -59,19 +59,17 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::wri
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(22)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(26)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(27)
 
 type "functype//./variant_instance_with_an_unbuilt_payload_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(29)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -80,9 +78,9 @@ import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stdout@0.3.0#write-via-stream from "wasi/$wasi:cli/stdout@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
 import fn wasi/stream-new from "wasi/stream-new";
+import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
-import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
@@ -92,8 +90,10 @@ fn "./variant_instance_with_an_unbuilt_payload_struct.wado/$cm_binding__wasi:cli
 
 fn "./variant_instance_with_an_unbuilt_payload_struct.wado/$cm_export__run"() {
     let offset: i32;
-    let $sroa_$pattern_temp_0_1_128: i32;
+    let self_118: i32;
+    let $sroa_$pattern_temp_0_1_143: i32;
     let out_20: ref "core:prelude/string.wado//String";
+    let line_121: ref Array<u8>;
     let $cm_pair_7: i64;
     let $temp_inline_core_prelude_reflect_wado_TemplateHole___variant_instance_with_an_unbuilt_payload_struct_wado__tmpl_fb51c04d54491732_i32___fmt_29_0: ref null "core:prelude/format.wado//Formatter";
     cold_path;
@@ -107,9 +107,12 @@ fn "./variant_instance_with_an_unbuilt_payload_struct.wado/$cm_export__run"() {
         break $inline___variant_instance_with_an_unbuilt_payload_struct_wado_run_on_i64___Closure_0_sroa_arguments__capture_0__2__$inline_core_prelude_string_wado_String__internal_push_view_44;
     };
     offset = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_128 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_1_143 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     offset = "./variant_instance_with_an_unbuilt_payload_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(offset);
-    "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_128, out_20.repr, out_20.used);
+    builtin::array_copy<u8>(local.tee line_121(builtin::array_new<u8>(local.tee self_118(out_20.used) + 1)), 0, out_20.repr, 0, self_118);
+    builtin::array_set<u8>(line_121, self_118, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_143, line_121, self_118 + 1));
+    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_143);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(offset);
     cold_path;
     "core:rt/unreachable"();
@@ -203,14 +206,6 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             continue l12;
         };
     };
-}
-
-fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$message$used) with StreamWritable {
-    let new_repr: ref Array<u8>;
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
-    builtin::array_set<u8>(new_repr, $mv$message$used, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used + 1));
-    "wasi/stream-drop-writable"(tx);
 }
 
 fn "core:rt/unreachable"() {

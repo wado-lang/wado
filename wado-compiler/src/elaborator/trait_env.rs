@@ -461,26 +461,6 @@ pub(crate) enum BlanketReceiver {
     Ref { is_mut: bool },
 }
 
-/// A bound written on a blanket impl's receiver parameter.
-#[derive(Clone, Debug)]
-pub(crate) struct BlanketBound {
-    /// The trait the bound's reference site names, with the arguments it
-    /// writes for that trait's own parameters. `None` where the site reaches no
-    /// declaration; no argument asks for the declared defaults.
-    pub(crate) trait_: Option<name::FqTraitName>,
-    /// Associated types the bound pins to the receiver param itself (`Output`
-    /// in `T: Mul<Output = T>`) — the only shape decidable against a candidate
-    /// receiver; any other right-hand side is the instantiation's to answer.
-    pub(crate) pinned_to_receiver: Vec<String>,
-}
-
-impl BlanketBound {
-    /// The declaration alone, for a question the trait's arguments do not enter.
-    pub(crate) fn decl(&self) -> Option<DefId> {
-        self.trait_.as_ref()?.canonical()
-    }
-}
-
 /// A reified blanket impl `impl<Param: Bounds, ..> Trait for <receiver>`.
 ///
 /// The single source of truth for "what kind of blanket is this": the queries
@@ -495,11 +475,9 @@ pub(crate) struct BlanketImpl {
     pub(crate) receiver: BlanketReceiver,
     /// Receiver param name (`T` in `impl<T: Bound> Trait for T`).
     pub(crate) param: String,
-    /// Bound trait names on the receiver param, each with the declaration its
-    /// own reference site resolves to. The spelling stays for the by-name
-    /// queries that have not been flipped; the answer is what a bound check
-    /// compares, so an aliased bound reaches the trait it aliases.
-    pub(crate) bounds: Vec<BlanketBound>,
+    /// The traits the receiver param's bounds name. Whether a type meets the
+    /// bounds is the solver's to answer.
+    pub(crate) bound_traits: Vec<DefId>,
 }
 
 impl BlanketImpl {
@@ -1118,35 +1096,11 @@ impl TraitEnv {
                     if let Some((receiver, param)) =
                         classify_blanket_receiver(&impl_block.ty, &impl_block.type_params)
                     {
-                        let bounds: Vec<BlanketBound> = impl_block
-                            .type_params
-                            .iter()
-                            .find(|p| p.name == param)
-                            .map(|p| {
-                                p.bounds
-                                    .iter()
-                                    .map(|b| BlanketBound {
-                                        trait_: resolutions.bound_decl(b).map(|decl| {
-                                            name::FqTraitName::declared(resolutions.defs(), decl)
-                                                .with_args(
-                                                    b.type_args
-                                                        .iter()
-                                                        .map(|arg| {
-                                                            written_type_arg(arg, resolutions)
-                                                        })
-                                                        .collect(),
-                                                )
-                                        }),
-                                        pinned_to_receiver: b
-                                            .assoc_types
-                                            .iter()
-                                            .filter(|c| get_type_name_static(&c.ty) == param)
-                                            .map(|c| c.name.clone())
-                                            .collect(),
-                                    })
-                                    .collect()
-                            })
-                            .unwrap_or_default();
+                        let bound_traits = (impl_block.type_params.iter())
+                            .filter(|p| p.name == param)
+                            .flat_map(|p| &p.bounds)
+                            .filter_map(|b| resolutions.bound_decl(b))
+                            .collect();
                         // A blanket whose trait reference reaches no
                         // declaration answers no bound, so it is not indexed.
                         if let Some(implemented) = trait_ref {
@@ -1158,7 +1112,7 @@ impl TraitEnv {
                                     def: impl_def,
                                     receiver,
                                     param,
-                                    bounds,
+                                    bound_traits,
                                 });
                         }
                     }
@@ -2524,7 +2478,7 @@ pub(super) fn written_type_args(
 /// `wanted`: at every position each side's argument, or the declared default
 /// where it wrote none, unify. A position the use leaves open with no default
 /// constrains nothing.
-pub(super) fn trait_args_answer(
+fn trait_args_answer(
     written: &[name::FqTypeName],
     wanted: &[name::FqTypeName],
     defaults: &DeclaredDefaults,

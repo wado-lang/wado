@@ -84,7 +84,7 @@ impl Sampling {
     /// Whether each of `tokens`, a row's last, has already ended its row: a
     /// call's first token after another call, or one the host picked.
     pub fn ended(&self, tokens: &List<i64>) -> List<bool> {
-        return tokens.into_iter().map(|t| self.ends.contains(t)).collect();
+        return tokens.into_iter().map(|t| self.ends.contains(&t)).collect();
     }
 
     /// `ended` of each row's last token, then each row up to `held`, which a

@@ -946,9 +946,23 @@ impl FqTypeName {
     /// makes the two names one type. A binder stands for the rest of a type
     /// after the references written before it. A family's parameter is the
     /// exception: it stands for every argument at once, so it is one type, as
-    /// rigid as a declaration.
+    /// rigid as a declaration. An effect parameter stands for the rest of its
+    /// row.
     #[must_use]
     pub fn unifies_with(&self, other: &FqTypeName) -> bool {
+        let mut stands = Vec::new();
+        self.meets(other, &mut stands)
+            && stands.iter().enumerate().all(|(i, (open, name))| {
+                stands[..i]
+                    .iter()
+                    .filter(|(earlier, _)| earlier == open)
+                    .all(|(_, earlier)| earlier.meets(name, &mut Vec::new()))
+            })
+    }
+
+    /// [`Self::unifies_with`], each binder and projection read on its own: what
+    /// each occurrence stands for is added to `stands`.
+    fn meets(&self, other: &FqTypeName, stands: &mut Vec<(FqTypeName, FqTypeName)>) -> bool {
         let open = |name: &FqTypeName| match &name.head {
             TypeHead::Binder { owner, .. } => !owner.as_ref().is_some_and(BinderOwner::is_family),
             TypeHead::Projection(_) => true,
@@ -960,13 +974,43 @@ impl FqTypeName {
             | TypeHead::Tuple
             | TypeHead::Function { .. } => false,
         };
+        let mut stand = |open: &FqTypeName, name: &FqTypeName| {
+            let Some(rest) = name.reference.strip_prefix(open.reference.as_slice()) else {
+                return false;
+            };
+            let unreferenced = |reference: &[RefKind], name: &FqTypeName| FqTypeName {
+                reference: reference.to_vec(),
+                ..name.clone()
+            };
+            stands.push((unreferenced(&[], open), unreferenced(rest, name)));
+            true
+        };
         if open(self) {
-            return other.reference.starts_with(&self.reference);
+            return stand(self, other);
         }
         if open(other) {
-            return self.reference.starts_with(&other.reference);
+            return stand(other, self);
         }
-        if self.reference != other.reference || self.head != other.head {
+        if self.reference != other.reference {
+            return false;
+        }
+        if let (
+            TypeHead::Function { signature, effects },
+            TypeHead::Function {
+                signature: other_signature,
+                effects: other_effects,
+            },
+        ) = (&self.head, &other.head)
+        {
+            let open_row = |row: &[tir::EffectRef]| row.iter().any(tir::EffectRef::is_param);
+            return (effects == other_effects || open_row(effects) || open_row(other_effects))
+                && signature.len() == other_signature.len()
+                && signature
+                    .iter()
+                    .zip(other_signature)
+                    .all(|(a, b)| a.meets(b, stands));
+        }
+        if self.head != other.head {
             return false;
         }
         // A spread stands for a run of a tuple's elements, so it lines the
@@ -981,7 +1025,7 @@ impl FqTypeName {
                         .args
                         .iter()
                         .zip(&other.args)
-                        .all(|(a, b)| a.unifies_with(b));
+                        .all(|(a, b)| a.meets(b, stands));
             }
         };
         let after = spread_side.args.len() - at - 1;
@@ -989,11 +1033,11 @@ impl FqTypeName {
             && spread_side.args[..at]
                 .iter()
                 .zip(&plain.args[..at])
-                .all(|(a, b)| a.unifies_with(b))
+                .all(|(a, b)| a.meets(b, stands))
             && spread_side.args[at + 1..]
                 .iter()
                 .zip(&plain.args[plain.args.len() - after..])
-                .all(|(a, b)| a.unifies_with(b))
+                .all(|(a, b)| a.meets(b, stands))
     }
 
     /// What this projects off, `None` for any other shape.
@@ -1493,16 +1537,6 @@ impl FqTraitName {
     #[must_use]
     pub fn args_mention_binder(&self) -> bool {
         self.args.iter().any(FqTypeName::mentions_binder)
-    }
-
-    /// This trait with [`FqTypeName::rewrite`] applied to each argument: every
-    /// replacement made at once, so one never rewrites another's result.
-    #[must_use]
-    pub fn rewrite_args(&self, at: &impl Fn(&FqTypeName) -> Option<FqTypeName>) -> Self {
-        Self {
-            head: self.head.clone(),
-            args: self.args.iter().map(|a| a.rewrite(at)).collect(),
-        }
     }
 
     /// The same trait with its type arguments dropped.
