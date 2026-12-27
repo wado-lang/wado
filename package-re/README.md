@@ -103,6 +103,8 @@ from there.
 <!-- {"source": "./tests/readme_scan_test.wado"} -->
 
 ```wado
+use { rex, Regex } from "wado-lang:re";
+
 global TOKEN: Regex = rex#`
     (?<num>\d+) | (?<ident>[a-z]\w*) | (?<op>[-+*/()]) | \s+
 `#;
