@@ -636,9 +636,7 @@ pub struct NirFunction {
     /// keeps `is_dead == false`.
     pub is_dead: bool,
     pub name: String,
-    /// Module this function belongs to. Set by the link phase when flattening
-    /// per-module body data into flat lists; before link, the `module_source` is
-    /// carried implicitly by the parent `NirModule`.
+    /// Module this function belongs to.
     pub module_source: ModuleSource,
     pub visibility: ast::Visibility,
     /// Whether this function is exported at the Component Model boundary (world export)

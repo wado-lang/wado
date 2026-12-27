@@ -2260,6 +2260,15 @@ impl TirBlock {
         }
     }
 
+    /// Whether one of the block's own statements is a call of `template`.
+    pub fn calls(&self, template: &TemplateId) -> bool {
+        self.stmts.iter().any(|stmt| {
+            matches!(&stmt.kind,
+                TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
+                    if func.instantiates(template))
+        })
+    }
+
     /// The expression the block evaluates to, where its last statement is one.
     pub fn tail_expr(&self) -> Option<&TirExpr> {
         match &self.stmts.last()?.kind {

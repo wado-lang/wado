@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt::Display;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
@@ -21,8 +22,8 @@ use crate::reach::Reach;
 use crate::semantics::Semantics;
 use crate::symbol::SymbolKind;
 use crate::tir::{
-    ResolvedType, StructDef, TemplateId, TirExpr, TirExprKind, TirField, TirFunction, TirModule,
-    TirStmtKind, TypeId,
+    ResolvedType, StructDef, TemplateId, TirExpr, TirExprKind, TirField, TirFunction, TirStmtKind,
+    TypeId,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -168,32 +169,18 @@ pub fn extract_options_descriptor(
     sem: &Semantics,
     module: &ModuleSource,
 ) -> Result<OptionsDescriptor, Vec<Diagnostic>> {
-    let mut diagnostics = Vec::new();
-
     if !sem.tir_modules.contains_key(module) {
-        diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            code: Code::GeneratorOptionsUnsupported,
-            message: format!(
-                "kiln: generator module {:?} has no TIR available",
-                module.source_path()
-            ),
-            span: None,
-        });
-        return Err(diagnostics);
+        return Err(vec![unsupported(format!(
+            "generator module {:?} has no TIR available",
+            module.source_path()
+        ))]);
     }
 
     if entry_function(sem, module, "generate").is_none() {
-        diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            code: Code::GeneratorOptionsUnsupported,
-            message: format!(
-                "kiln: generator {:?} does not declare `generate` function",
-                module.source_path()
-            ),
-            span: None,
-        });
-        return Err(diagnostics);
+        return Err(vec![unsupported(format!(
+            "generator {:?} does not declare `generate` function",
+            module.source_path()
+        ))]);
     }
 
     // The entry module names `Options`, by declaring it or by re-exporting the
@@ -208,18 +195,13 @@ pub fn extract_options_descriptor(
     let declaring = symbol.module_source();
     let options_def = sem.types.defs().def_at(symbol.defined_at);
     let Some(options_struct) = sem.declared_struct(StructDef::Decl(options_def)) else {
-        diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            code: Code::GeneratorOptionsUnsupported,
-            message: format!(
-                "kiln: `Options` names `{}` in {:?}, which declares no Wado struct of that name",
-                symbol.name,
-                declaring.source_path()
-            ),
-            span: None,
-        });
-        return Err(diagnostics);
+        return Err(vec![unsupported(format!(
+            "`Options` names `{}` in {:?}, which declares no Wado struct of that name",
+            symbol.name,
+            declaring.source_path()
+        ))]);
     };
+    let mut diagnostics = Vec::new();
 
     if !sem
         .symbols
@@ -227,11 +209,8 @@ pub fn extract_options_descriptor(
         .is_some_and(|reach| matches!(reach, Reach::Everywhere))
     {
         diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            code: Code::GeneratorOptionsUnsupported,
-            message: "kiln: `Options` must be `pub`, and so must a `use` re-exporting it"
-                .to_string(),
             span: Some(span_of(&options_struct.span, declaring)),
+            ..unsupported("`Options` must be `pub`, and so must a `use` re-exporting it")
         });
     }
 
@@ -647,20 +626,18 @@ fn push_unsupported(
     field_name: &str,
     msg: &str,
 ) {
-    diagnostics.push(Diagnostic {
-        severity: Severity::Error,
-        code: Code::GeneratorOptionsUnsupported,
-        message: format!(
-            "kiln: Options.{field_name} in {:?}: {msg}",
-            module.source_path()
-        ),
-        span: None,
-    });
+    diagnostics.push(unsupported(format!(
+        "Options.{field_name} in {:?}: {msg}",
+        module.source_path()
+    )));
 }
 
-/// Access the TIR module that declared an Options struct. Exposed for the
-/// options-validation layer and the CLI provider.
-#[must_use]
-pub fn tir_module<'a>(sem: &'a Semantics, module: &ModuleSource) -> Option<&'a TirModule> {
-    sem.tir_modules.get(module)
+/// A generator whose `Options` cannot be described, with no span of its own.
+fn unsupported(message: impl Display) -> Diagnostic {
+    Diagnostic {
+        severity: Severity::Error,
+        code: Code::GeneratorOptionsUnsupported,
+        message: format!("kiln: {message}"),
+        span: None,
+    }
 }

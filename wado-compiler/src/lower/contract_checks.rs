@@ -280,11 +280,7 @@ impl ReportFailures<'_> {
             else {
                 return false;
             };
-            let reports = then_block.stmts.iter().any(|stmt| {
-                matches!(&stmt.kind, TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
-                    if func.instantiates(self.assert_failed))
-            });
-            reports
+            then_block.calls(self.assert_failed)
                 && find_site(then_block).is_some()
                 && matches!(
                     block.stmts[at - 1].kind,

@@ -35,7 +35,7 @@ struct AssertLowering {
 
 impl TirMutVisitor for AssertLowering {
     fn visit_block(&mut self, block: &mut TirBlock) {
-        if self.bare_asserts && self.block_calls_assert_failed(block) {
+        if self.bare_asserts && block.calls(&self.assert_failed) {
             // `assert_failed` diverges, so every statement here is diagnostic
             // prep (cold_path, message building) or dead code after it. Replace
             // the lot with a bare trap; the WIR trap-based branch-hint inference
@@ -63,15 +63,5 @@ impl TirMutVisitor for AssertLowering {
             func.template = None;
         }
         self.walk_expr(expr);
-    }
-}
-
-impl AssertLowering {
-    fn block_calls_assert_failed(&self, block: &TirBlock) -> bool {
-        block.stmts.iter().any(|s| {
-            matches!(&s.kind,
-                TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
-                    if func.instantiates(&self.assert_failed))
-        })
     }
 }
