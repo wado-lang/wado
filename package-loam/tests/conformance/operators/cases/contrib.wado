@@ -1462,6 +1462,499 @@ impl OperatorCase for FusedConvSumUnbiasedCase {
     }
 }
 
+use NhwcConvGraph from "../NhwcConv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NhwcConvCase {
+}
+
+impl OperatorCase for NhwcConvCase {
+    fn oracle() -> String {
+        return #include_str("../NhwcConv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NhwcConvGraph::Model::new(NhwcConvGraph::Params::embedded(backend));
+        return Computed::floats(NhwcConvGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NhwcConvGraph::Params::embedded(cpu);
+        let output = NhwcConvGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NhwcConvHalfGraph from "../NhwcConvHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NhwcConvHalfCase {
+}
+
+impl OperatorCase for NhwcConvHalfCase {
+    fn oracle() -> String {
+        return #include_str("../NhwcConvHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NhwcConvHalfGraph::Model::new(NhwcConvHalfGraph::Params::embedded(backend));
+        return Computed::floats(NhwcConvHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NhwcConvHalfGraph::Params::embedded(cpu);
+        let output = NhwcConvHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NhwcFusedConvGraph from "../NhwcFusedConv.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NhwcFusedConvCase {
+}
+
+impl OperatorCase for NhwcFusedConvCase {
+    fn oracle() -> String {
+        return #include_str("../NhwcFusedConv.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NhwcFusedConvGraph::Model::new(NhwcFusedConvGraph::Params::embedded(backend));
+        return Computed::floats(NhwcFusedConvGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NhwcFusedConvGraph::Params::embedded(cpu);
+        let output = NhwcFusedConvGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NhwcFusedConvHalfGraph from "../NhwcFusedConvHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NhwcFusedConvHalfCase {
+}
+
+impl OperatorCase for NhwcFusedConvHalfCase {
+    fn oracle() -> String {
+        return #include_str("../NhwcFusedConvHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NhwcFusedConvHalfGraph::Model::new(NhwcFusedConvHalfGraph::Params::embedded(backend));
+        return Computed::floats(NhwcFusedConvHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NhwcFusedConvHalfGraph::Params::embedded(cpu);
+        let output = NhwcFusedConvHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteGraph from "../IsAllFinite.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteCase {
+}
+
+impl OperatorCase for IsAllFiniteCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFinite.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteGraph::Model::new(IsAllFiniteGraph::Params::embedded(backend));
+        return Computed::floats(IsAllFiniteGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteGraph::Params::embedded(cpu);
+        let output = IsAllFiniteGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteInfiniteGraph from "../IsAllFiniteInfinite.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteInfiniteCase {
+}
+
+impl OperatorCase for IsAllFiniteInfiniteCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFiniteInfinite.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteInfiniteGraph::Model::new(IsAllFiniteInfiniteGraph::Params::embedded(backend));
+        return Computed::floats(IsAllFiniteInfiniteGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteInfiniteGraph::Params::embedded(cpu);
+        let output = IsAllFiniteInfiniteGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteNotANumberGraph from "../IsAllFiniteNotANumber.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteNotANumberCase {
+}
+
+impl OperatorCase for IsAllFiniteNotANumberCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFiniteNotANumber.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteNotANumberGraph::Model::new(IsAllFiniteNotANumberGraph::Params::embedded(backend));
+        return Computed::floats(IsAllFiniteNotANumberGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteNotANumberGraph::Params::embedded(cpu);
+        let output = IsAllFiniteNotANumberGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteInfinityOnlyGraph from "../IsAllFiniteInfinityOnly.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteInfinityOnlyCase {
+}
+
+impl OperatorCase for IsAllFiniteInfinityOnlyCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFiniteInfinityOnly.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteInfinityOnlyGraph::Model::new(
+            IsAllFiniteInfinityOnlyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(IsAllFiniteInfinityOnlyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteInfinityOnlyGraph::Params::embedded(cpu);
+        let output = IsAllFiniteInfinityOnlyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteInfinityOnlyNotANumberGraph from "../IsAllFiniteInfinityOnlyNotANumber.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteInfinityOnlyNotANumberCase {
+}
+
+impl OperatorCase for IsAllFiniteInfinityOnlyNotANumberCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFiniteInfinityOnlyNotANumber.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteInfinityOnlyNotANumberGraph::Model::new(
+            IsAllFiniteInfinityOnlyNotANumberGraph::Params::embedded(backend),
+        );
+        return Computed::floats(IsAllFiniteInfinityOnlyNotANumberGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteInfinityOnlyNotANumberGraph::Params::embedded(cpu);
+        let output = IsAllFiniteInfinityOnlyNotANumberGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteNotANumberOnlyGraph from "../IsAllFiniteNotANumberOnly.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteNotANumberOnlyCase {
+}
+
+impl OperatorCase for IsAllFiniteNotANumberOnlyCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFiniteNotANumberOnly.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteNotANumberOnlyGraph::Model::new(IsAllFiniteNotANumberOnlyGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(IsAllFiniteNotANumberOnlyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteNotANumberOnlyGraph::Params::embedded(cpu);
+        let output = IsAllFiniteNotANumberOnlyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use IsAllFiniteNotANumberOnlyInfiniteGraph from "../IsAllFiniteNotANumberOnlyInfinite.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct IsAllFiniteNotANumberOnlyInfiniteCase {
+}
+
+impl OperatorCase for IsAllFiniteNotANumberOnlyInfiniteCase {
+    fn oracle() -> String {
+        return #include_str("../IsAllFiniteNotANumberOnlyInfinite.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = IsAllFiniteNotANumberOnlyInfiniteGraph::Model::new(
+            IsAllFiniteNotANumberOnlyInfiniteGraph::Params::embedded(backend),
+        );
+        return Computed::floats(IsAllFiniteNotANumberOnlyInfiniteGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = IsAllFiniteNotANumberOnlyInfiniteGraph::Params::embedded(cpu);
+        let output = IsAllFiniteNotANumberOnlyInfiniteGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TorchEmbeddingGraph from "../TorchEmbedding.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TorchEmbeddingCase {
+}
+
+impl OperatorCase for TorchEmbeddingCase {
+    fn oracle() -> String {
+        return #include_str("../TorchEmbedding.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TorchEmbeddingGraph::Model::new(TorchEmbeddingGraph::Params::embedded(backend));
+        return Computed::floats(TorchEmbeddingGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TorchEmbeddingGraph::Params::embedded(cpu);
+        let output = TorchEmbeddingGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SampleOpGraph from "../SampleOp.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SampleOpCase {
+}
+
+impl OperatorCase for SampleOpCase {
+    fn oracle() -> String {
+        return #include_str("../SampleOp.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SampleOpGraph::Model::new(SampleOpGraph::Params::embedded(backend));
+        return Computed::floats(SampleOpGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SampleOpGraph::Params::embedded(cpu);
+        let output = SampleOpGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ContribTriluGraph from "../ContribTrilu.onnx"
     with {
         type: "onnx",

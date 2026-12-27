@@ -52,10 +52,7 @@ internal fn space_to_depth(decomposed: &mut Decomposed, body: &mut FunctionBody)
 /// The `blocksize` of a depth and space rearrangement, and whether its `mode` is
 /// `DCR` rather than `CRD`.
 fn blocks_read(decomposed: &mut Decomposed) -> Result<[i64, bool], String> {
-    let block = decomposed.int_attr("blocksize")?;
-    if block <= 0 {
-        return Result::Err(`${decomposed.node.site()}: blocksize ${block} is not positive`);
-    }
+    let block = decomposed.count_attr("blocksize")?;
     return match decomposed.string_attr("mode")? {
         "DCR" => Result::Ok([block, true]),
         "CRD" => Result::Ok([block, false]),
