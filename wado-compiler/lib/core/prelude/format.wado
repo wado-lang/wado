@@ -446,38 +446,49 @@ fn inspect_text<S: AsStrSlice>(f: &mut Formatter, text: S) {
     f.write_char('"');
     let mut count = 0;
     let mut truncated = false;
-    for let c of text.chars() {
-        if limit >= 0 && count >= limit {
-            truncated = true;
-            break;
+    // Byte by byte, since every character to escape is ASCII. An iterator would
+    // hold a reference to the text, and the optimizer would then neither share
+    // nor fold a constant one.
+    let len = text.len();
+    for let mut i = 0; i < len; i += 1 {
+        let byte = vouched text.byte_at(i);
+        let starts_char = byte & 0xC0 != 0x80;
+        if starts_char {
+            if limit >= 0 && count >= limit {
+                truncated = true;
+                break;
+            }
+            count += 1;
         }
-        if c == '"' {
+        if byte == b'"' {
             f.write_char('\\');
             f.write_char('"');
-        } else if c == '\\' {
+        } else if byte == b'\\' {
             f.write_char('\\');
             f.write_char('\\');
-        } else if c == '\n' {
+        } else if byte == b'\n' {
             f.write_char('\\');
             f.write_char('n');
-        } else if c == '\r' {
+        } else if byte == b'\r' {
             f.write_char('\\');
             f.write_char('r');
-        } else if c == '\t' {
+        } else if byte == b'\t' {
             f.write_char('\\');
             f.write_char('t');
-        } else {
-            let code = c as i32;
-            if code < 0x20 || code == 0x7f {
-                // Control char with no named escape: `\u{HEX}`, never raw.
-                f.write_str("\\u{");
-                f.write_str(`${code:x}`);
-                f.write_char('}');
-            } else {
-                f.write_char(c);
+        } else if byte < 0x20 || byte == 0x7f {
+            // Control char with no named escape: `\u{HEX}`, never raw.
+            // Its two digits are written here, since a `:x` hole would put
+            // the whole radix formatter behind every `Inspect` of a text.
+            f.write_str("\\u{");
+            if byte >= 0x10 {
+                f.write_char((b'0' + byte / 0x10) as char);
             }
+            let low = byte % 0x10;
+            f.write_char((if low < 10 { b'0' + low } else { b'a' + low - 10 }) as char);
+            f.write_char('}');
+        } else {
+            f.buf.append_byte_filled(byte, 1);
         }
-        count += 1;
     }
     f.write_char('"');
     if truncated {

@@ -31,7 +31,13 @@ fn count_through(f: fn(&mut Slot, &Bag), filler: &Bag) -> i32 {
 
 export fn run() {
     let filler = Bag { tags: [] };
-    assert count_through(hold, &filler) == 2;
+    // Not an `assert`: the template keeps `hold` a function value after closure
+    // lifting. With none left, the unspecialized `count_through` answers for
+    // the shared call site that `f` may keep every argument.
+    let n = count_through(hold, &filler);
+    if n != 2 {
+        panic(`${hold:?}: ${n}`);
+    }
 }
 
 __DATA__
