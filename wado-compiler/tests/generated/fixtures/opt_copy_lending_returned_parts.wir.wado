@@ -356,47 +356,36 @@ global global:./opt_copy_lending_returned_parts.wado::$const_obj_2: ref "core:pr
 global global:./opt_copy_lending_returned_parts.wado::$const_obj_3: ref "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Range>" = struct.new "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Range>" { repr: array.new_fixed<ref "./opt_copy_lending_returned_parts.wado//Range">(struct.new "./opt_copy_lending_returned_parts.wado//Range" { lo: 1, hi: 3 }), used: 1 };
 
 fn "./opt_copy_lending_returned_parts.wado/suffix_width"($mv$src$repr, $mv$src$used, from) {
-    let $sroa_$iter_0_index_13: i32;
-    let $sroa_$iter_0_index_15: i32;
-    let end_26: i32;
-    let ref_val_28: ref "./opt_copy_lending_returned_parts.wado//Range";
-    let $sroa_$iter_0_repr_12: ref "Array<./opt_copy_lending_returned_parts.wado/Range>";
-    let e_17: ref "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Range>";
-    let ref_val_13: ref "./opt_copy_lending_returned_parts.wado//Elem";
+    let $index_2_24: i32;
+    let $index_2_5: i32;
+    let $licm_used_17: i32;
+    let r: ref "./opt_copy_lending_returned_parts.wado//Range";
+    let $licm_repr_19: ref "Array<./opt_copy_lending_returned_parts.wado/Range>";
+    let e_6: ref "./opt_copy_lending_returned_parts.wado//Elem";
+    let $load_41: ref "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Range>";
     multivalue_bind [$mv$src$repr, $mv$src$used] = "./opt_copy_lending_returned_parts.wado/suffix$lend"($mv$src$repr, $mv$src$used, from);
     from = 0;
-    $sroa_$iter_0_index_15 = 0;
+    $index_2_5 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_index_15 >= $mv$src$used;
-            ref_val_13 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Elem">($mv$src$repr, $sroa_$iter_0_index_15);
-            $sroa_$iter_0_index_15 = $sroa_$iter_0_index_15 + 1;
-            from = from + e_17 = ref_val_13.ranges; from = 0; end_26 = e_17.used; $sroa_$iter_0_repr_12 = e_17.repr; $sroa_$iter_0_index_13 = 0; b2: block {
+            break_if b0 $index_2_5 >= $mv$src$used;
+            e_6 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Elem">($mv$src$repr, $index_2_5);
+            from = from + from = 0; $index_2_24 = 0; $licm_used_17 = local.tee $load_41(e_6.ranges).used; $licm_repr_19 = $load_41.repr; b2: block {
                 l3: loop {
-                    break_if b2 (builtin::i64_extend_i32_s($sroa_$iter_0_index_13) + 3_i64) >= builtin::i64_extend_i32_s(end_26);
-                    ref_val_28 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_28.hi - ref_val_28.lo);
-                    ref_val_28 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_28.hi - ref_val_28.lo);
-                    ref_val_28 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_28.hi - ref_val_28.lo);
-                    ref_val_28 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_28.hi - ref_val_28.lo);
+                    break_if b2 (builtin::i64_extend_i32_s($index_2_24) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_17);
+                    from = (((from + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, $index_2_24)).hi - r.lo)) + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, local.tee $index_2_24($index_2_24 + 1))).hi - r.lo)) + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, local.tee $index_2_24($index_2_24 + 1))).hi - r.lo)) + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, local.tee $index_2_24($index_2_24 + 1))).hi - r.lo);
+                    $index_2_24 = $index_2_24 + 1;
                     continue l3;
                 };
             }; b4: block {
                 l5: loop {
-                    break_if b4 $sroa_$iter_0_index_13 >= end_26;
-                    ref_val_28 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_28.hi - ref_val_28.lo);
+                    break_if b4 $index_2_24 >= $licm_used_17;
+                    from = from + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, $index_2_24)).hi - r.lo);
+                    $index_2_24 = $index_2_24 + 1;
                     continue l5;
                 };
             }; from;
+            $index_2_5 = $index_2_5 + 1;
             continue l1;
         };
     };
@@ -404,14 +393,14 @@ fn "./opt_copy_lending_returned_parts.wado/suffix_width"($mv$src$repr, $mv$src$u
 }
 
 fn "./opt_copy_lending_returned_parts.wado/grown_width"($mv$src$repr, $mv$src$used, from) {
-    let $sroa_$iter_0_index_13: i32;
-    let $sroa_$iter_0_index_24: i32;
-    let end_36: i32;
-    let ref_val_38: ref "./opt_copy_lending_returned_parts.wado//Range";
-    let $sroa_$iter_0_repr_12: ref "Array<./opt_copy_lending_returned_parts.wado/Range>";
+    let $index_2_33: i32;
+    let $index_2_5: i32;
+    let $licm_used_17: i32;
+    let r: ref "./opt_copy_lending_returned_parts.wado//Range";
+    let $licm_repr_19: ref "Array<./opt_copy_lending_returned_parts.wado/Range>";
     let rest: ref "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Elem>";
-    let e_27: ref "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Range>";
-    let ref_val_22: ref "./opt_copy_lending_returned_parts.wado//Elem";
+    let e_6: ref "./opt_copy_lending_returned_parts.wado//Elem";
+    let $load_51: ref "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Range>";
     multivalue_bind [$mv$src$repr, $mv$src$used] = "./opt_copy_lending_returned_parts.wado/suffix$lend"($mv$src$repr, $mv$src$used, from);
     if @unlikely($mv$src$used >= builtin::array_len(local.tee rest(struct.new "core:prelude/list.wado//List<./opt_copy_lending_returned_parts.wado/Elem>" { repr: $mv$src$repr, used: $mv$src$used }).repr)) {
         cold_path;
@@ -420,39 +409,28 @@ fn "./opt_copy_lending_returned_parts.wado/grown_width"($mv$src$repr, $mv$src$us
     builtin::array_set<ref "./opt_copy_lending_returned_parts.wado//Elem">(rest.repr, $mv$src$used, struct.new "./opt_copy_lending_returned_parts.wado//Elem" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(122), used: 1 }, ranges: global:./opt_copy_lending_returned_parts.wado::$const_obj_0 });
     rest.used = local.tee $mv$src$used($mv$src$used + 1);
     from = 0;
+    $index_2_5 = 0;
     $mv$src$repr = rest.repr;
-    $sroa_$iter_0_index_24 = 0;
     b7: block {
         l8: loop {
-            break_if b7 $sroa_$iter_0_index_24 >= $mv$src$used;
-            ref_val_22 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Elem">($mv$src$repr, $sroa_$iter_0_index_24);
-            $sroa_$iter_0_index_24 = $sroa_$iter_0_index_24 + 1;
-            from = from + e_27 = ref_val_22.ranges; from = 0; end_36 = e_27.used; $sroa_$iter_0_repr_12 = e_27.repr; $sroa_$iter_0_index_13 = 0; b9: block {
+            break_if b7 $index_2_5 >= $mv$src$used;
+            e_6 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Elem">($mv$src$repr, $index_2_5);
+            from = from + from = 0; $index_2_33 = 0; $licm_used_17 = local.tee $load_51(e_6.ranges).used; $licm_repr_19 = $load_51.repr; b9: block {
                 l10: loop {
-                    break_if b9 (builtin::i64_extend_i32_s($sroa_$iter_0_index_13) + 3_i64) >= builtin::i64_extend_i32_s(end_36);
-                    ref_val_38 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_38.hi - ref_val_38.lo);
-                    ref_val_38 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_38.hi - ref_val_38.lo);
-                    ref_val_38 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_38.hi - ref_val_38.lo);
-                    ref_val_38 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_38.hi - ref_val_38.lo);
+                    break_if b9 (builtin::i64_extend_i32_s($index_2_33) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_17);
+                    from = (((from + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, $index_2_33)).hi - r.lo)) + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, local.tee $index_2_33($index_2_33 + 1))).hi - r.lo)) + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, local.tee $index_2_33($index_2_33 + 1))).hi - r.lo)) + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, local.tee $index_2_33($index_2_33 + 1))).hi - r.lo);
+                    $index_2_33 = $index_2_33 + 1;
                     continue l10;
                 };
             }; b11: block {
                 l12: loop {
-                    break_if b11 $sroa_$iter_0_index_13 >= end_36;
-                    ref_val_38 = builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($sroa_$iter_0_repr_12, $sroa_$iter_0_index_13);
-                    $sroa_$iter_0_index_13 = $sroa_$iter_0_index_13 + 1;
-                    from = from + (ref_val_38.hi - ref_val_38.lo);
+                    break_if b11 $index_2_33 >= $licm_used_17;
+                    from = from + (local.tee r(builtin::array_get_value<ref "./opt_copy_lending_returned_parts.wado//Range">($licm_repr_19, $index_2_33)).hi - r.lo);
+                    $index_2_33 = $index_2_33 + 1;
                     continue l12;
                 };
             }; from;
+            $index_2_5 = $index_2_5 + 1;
             continue l8;
         };
     };

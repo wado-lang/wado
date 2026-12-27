@@ -1,0 +1,48 @@
+// A loop over `&mut c` walks by `i32`, so a bound keyed by another type lends it
+// no element.
+
+fn count<C: Indexed + IndexMut<String>>(c: &mut C) -> i32 {
+    let mut n = 0;
+    for let _x of &mut *c {
+        n += 1;
+    }
+    return n;
+}
+
+struct Named {
+    items: List<i32>,
+}
+
+impl Index<i32> for Named {
+    type Output = i32;
+    fn index(&self, index: i32) -> &i32 {
+        yield &self.items[index];
+    }
+}
+
+impl Indexed for Named {
+    fn len(&self) -> i32 {
+        return self.items.len();
+    }
+}
+
+impl Index<String> for Named {
+    type Output = i32;
+    fn index(&self, index: String) -> &i32 {
+        yield &self.items[index.len()];
+    }
+}
+
+impl IndexMut<String> for Named {
+    fn index_mut(&mut self, index: String) -> &mut i32 {
+        yield &mut self.items[index.len()];
+    }
+}
+
+export fn run() {
+    let mut named = Named { items: [1, 2] };
+    assert count(&mut named) == 2;
+}
+
+__DATA__
+{"compile_error": "does not implement IntoIterator"}
