@@ -8,8 +8,10 @@ use { Extent } from "./extent.wado";
 use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention } from "./function/attention.wado";
+use { mat_mul_bnb4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
 use {
     decoder_attention,
+    latent_attention,
     multi_head_attention,
     projected_attention,
     quantized_attention,
@@ -83,6 +85,7 @@ use {
     number_range,
     one_hot,
     pad,
+    restore_padding,
     size,
     space_to_depth,
     tile,
@@ -91,6 +94,7 @@ use {
 } from "./function/layout.wado";
 use { likelihood_loss } from "./function/loss.wado";
 use { gated_low_rank_update, hyper_connection_low_rank_mix } from "./function/low_rank.wado";
+use { murmur_hash3, ngram_hash_mapping, ngram_repeat_block, varlen_ngram_hash_mapping } from "./function/ngram.wado";
 use {
     batch_normalization,
     contrib_group_norm,
@@ -105,6 +109,12 @@ use {
     skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
+use {
+    dequantize_with_order,
+    q_ordered_gelu,
+    q_ordered_layer_normalization,
+    quantize_with_order,
+} from "./function/ordered.wado";
 use {
     q_linear_activation,
     q_linear_add,
@@ -127,6 +137,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
+use { moe_group_router } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -424,6 +435,33 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftTorchEmbedding, needed: 2, stretched: [], write: torch_embedding },
     Function { op: _::ComMicrosoftIsAllFinite, needed: 1, stretched: [], write: is_all_finite },
     Function { op: _::ComMicrosoftSampleOp, needed: 1, stretched: [], write: echoed },
+    Function { op: _::ComMicrosoftMatMulBnb4, needed: 3, stretched: [], write: mat_mul_bnb4 },
+    Function { op: _::ComMicrosoftMatMulNBitsQLoRA, needed: 7, stretched: [], write: mat_mul_qlora },
+    // The skip, the scale and the biases among their operands are optional.
+    Function { op: _::ComMicrosoftMatMulNBitsMlp, needed: 1, stretched: [], write: mat_mul_mlp },
+    Function { op: _::ComMicrosoftMatMulNBitsQLoRAMlp, needed: 1, stretched: [], write: mat_mul_mlp },
+    Function { op: _::ComMicrosoftMatMulNBitsQkv, needed: 1, stretched: [], write: mat_mul_qkv },
+    Function { op: _::ComMicrosoftMatMulNBitsQLoRAQkv, needed: 1, stretched: [], write: mat_mul_qkv },
+    Function { op: _::ComMicrosoftMoEGroupRouter, needed: 2, stretched: [], write: moe_group_router },
+    // Its cache is optional, and the lengths follow it.
+    Function { op: _::ComMicrosoftMultiHeadLatentAttention, needed: 2, stretched: [], write: latent_attention },
+    Function { op: _::ComMicrosoftNGramRepeatBlock, needed: 2, stretched: [], write: ngram_repeat_block },
+    Function { op: _::ComMicrosoftNGramHashMapping, needed: 3, stretched: [], write: ngram_hash_mapping },
+    Function { op: _::ComMicrosoftVarlenNGramHashMapping, needed: 4, stretched: [], write: varlen_ngram_hash_mapping },
+    Function { op: _::ComMicrosoftMurmurHash3, needed: 1, stretched: [], write: murmur_hash3 },
+    Function { op: _::ComMicrosoftRestorePadding, needed: 2, stretched: [], write: restore_padding },
+    Function { op: _::ComMicrosoftQuantizeWithOrder, needed: 2, stretched: [], write: quantize_with_order },
+    Function { op: _::ComMicrosoftDequantizeWithOrder, needed: 2, stretched: [], write: dequantize_with_order },
+    Function { op: _::ComMicrosoftQOrderedGelu, needed: 3, stretched: [], write: q_ordered_gelu },
+    // Its bias is optional, and `scale_Y` follows it.
+    Function {
+        op: _::ComMicrosoftQOrderedLayerNormalization,
+        needed: 3,
+        stretched: [2, 3],
+        write: q_ordered_layer_normalization,
+    },
+    // Its second operand is optional, and the tables follow it.
+    Function { op: _::ComMicrosoftQEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
     Function { op: _::ComMicrosoftBiasAdd, needed: 3, stretched: [], write: bias_add },
     Function { op: _::ComMicrosoftBiasDropout, needed: 2, stretched: [], write: fused_dropout },
     Function { op: _::ComMicrosoftBitmaskBiasDropout, needed: 2, stretched: [], write: fused_dropout },

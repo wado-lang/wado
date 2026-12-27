@@ -384,8 +384,7 @@ internal fn conv_transpose(decomposed: &mut Decomposed, body: &mut FunctionBody)
 /// are operand 2, which the build must know, before its bias. onnxruntime reads
 /// them where `auto_pad` is `VALID` too.
 internal fn conv_transpose_with_dynamic_pads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    decomposed.ranked(2, 1)?;
-    decomposed.extent_is([2, 0], &Poly::constant(2 * spatial_axes(decomposed)? as i64))?;
+    decomposed.lists(2, 2 * spatial_axes(decomposed)? as i64)?;
     return transposed(decomposed, body, decomposed.numbers_of(2)?, 3);
 }
 
@@ -612,8 +611,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     );
     let mut y = body.shaped(&weighed, [batch, output, body.ints([weight[0]])]);
     if node.has_operand(3) {
-        decomposed.ranked(3, 1)?;
-        decomposed.extent_is([3, 0], &Poly::constant(weight[0]))?;
+        decomposed.lists(3, weight[0])?;
         y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
     }
     y = body.moved(&y, spatial + 2, spatial + 1, 1);

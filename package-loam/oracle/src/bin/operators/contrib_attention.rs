@@ -13,6 +13,13 @@ use super::{
 /// a score, so that adding it and writing it part.
 const FILL: f64 = -1.5;
 
+/// XLA fuses a product of halves into the sum that takes it, leaving it
+/// unrounded, where it compiles for AVX-512, and rounds it where it compiles for
+/// AVX2. A product by a wave of a `small` operand is at most a half, so fusing
+/// moves the sum by at most 2^-12, and the half it rounds to by at most one step
+/// below 1, 2^-11.
+const FUSED: f32 = 5e-4;
+
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     projected(add);
     quantized(add);
@@ -535,6 +542,6 @@ fn gemma_rotations(add: &mut impl FnMut(&str, Spec)) {
         }
         nodes.push(node("Add", &["P", "Q"], &["S"], &[]));
         nodes.push(node("Cast", &["S"], &["Y"], &[to(FLOAT16)]));
-        add(name, case);
+        add(name, case.summed_within(FUSED));
     }
 }

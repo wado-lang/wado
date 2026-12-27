@@ -6,6 +6,7 @@
 //! source function and run on the LSP path. Violations are returned.
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,7 +17,7 @@ use crate::component_model::{CmInterfaceRegistry, Demand};
 use crate::graph::Reachability;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FqTraitName, FqTypeName, TypeHead, is_wasi_fq, mangle_local_method,
+    DeclaredHead, FqTraitName, FqTypeName, RefKind, TypeHead, is_wasi_fq, mangle_local_method,
 };
 use crate::resolve::{Resolution, Resolutions};
 use crate::tir::{
@@ -24,6 +25,7 @@ use crate::tir::{
     TypeId, solve_row,
 };
 use crate::token::Span;
+use crate::trait_solver::Generality;
 use crate::type_table::{TypeSet, TypeTable};
 
 use crate::ast::{
@@ -230,32 +232,101 @@ struct Reach {
     owners: Vec<EffectRef>,
     /// The function called, whose own reach the call's includes.
     callee: Option<AstId>,
-    /// What the callee's type declares, standing for its reach where no body
-    /// was walked: a function value, or a host binding.
+    /// What the callee's type declares, standing for its reach where it has no
+    /// body: a function value, or a host binding.
     declared: Vec<EffectRef>,
+    /// What the effect parameters the callee's body reaches stood for at the
+    /// call.
+    stands: ParamStands,
     /// What a handler installed between the call and the place it is counted
     /// at answers, so it reaches no further.
     answered: IndexSet<EffectRef>,
 }
 
 impl Reach {
-    /// The effects whose operations the call reaches, given what each walked
-    /// body reaches.
+    /// The effects whose operations the call reaches, given what each body
+    /// reaches, each with what is answered on the way to it.
     fn reaches<'a>(
         &'a self,
-        summaries: &'a IndexMap<AstId, IndexSet<EffectRef>>,
-    ) -> impl Iterator<Item = &'a EffectRef> {
-        let body = self.callee.and_then(|callee| summaries.get(&callee));
+        summaries: &'a Summaries<'_>,
+    ) -> impl Iterator<Item = (&'a EffectRef, IndexSet<EffectRef>)> {
+        let body = self.callee.and_then(|callee| summaries.get(callee));
         let declared = if body.is_some() {
             &[][..]
         } else {
             &self.declared[..]
         };
+        let performed = body.into_iter().flatten().flat_map(|(effect, answered)| {
+            let answered: IndexSet<EffectRef> = answered.union(&self.answered).cloned().collect();
+            self.stands
+                .of(effect)
+                .into_iter()
+                .map(move |stood_for| (stood_for, answered.clone()))
+        });
         self.owners
             .iter()
             .chain(declared)
-            .chain(body.into_iter().flatten())
-            .filter(|effect| !self.answered.contains(*effect))
+            .map(|effect| (effect, self.answered.clone()))
+            .chain(performed)
+            .filter(|(effect, answered)| !answered.contains(*effect))
+    }
+}
+
+/// What the effect parameters a callee's body performs stand for at one call.
+#[derive(Clone, Default)]
+struct ParamStands {
+    /// Each parameter the callee declares that the call determines.
+    declared: IndexMap<EffectParam, IndexSet<EffectRef>>,
+    /// What a bound's trait leaves open, as the call's type arguments settle it.
+    brought: IndexSet<EffectRef>,
+    /// Whether some type argument settles nothing, being a type parameter of
+    /// the caller, whose own caller settles it.
+    open: bool,
+}
+
+impl ParamStands {
+    /// What `effect`, which the callee's body reaches, is at the call. A
+    /// parameter the callee does not declare is one a bound's trait leaves open.
+    fn of<'a>(&'a self, effect: &'a EffectRef) -> Vec<&'a EffectRef> {
+        let Some(param) = effect.as_param() else {
+            return vec![effect];
+        };
+        self.declared
+            .get(param)
+            .unwrap_or(&self.brought)
+            .iter()
+            .chain(self.open.then_some(effect))
+            .collect()
+    }
+}
+
+/// The effects one body reaches, each with what handlers answer on every way to
+/// it. That still counts for an effect parameter, which a caller may find to
+/// stand for one of them.
+pub type Reached = IndexMap<EffectRef, IndexSet<EffectRef>>;
+
+/// What each function body reaches through its calls, by the function.
+pub type ReachedEffects = IndexMap<AstId, Reached>;
+
+/// What a snapshot's build found of the bodies it checked, for the compiles
+/// that skip them.
+#[derive(Default)]
+pub(crate) struct CheckedBodies {
+    /// What each effect variable their calls minted was solved to.
+    pub(crate) rows: EffectRows,
+    pub(crate) reached: ReachedEffects,
+}
+
+/// What every body of the program reaches: those a snapshot's build walked, and
+/// those this check did.
+struct Summaries<'a> {
+    checked: &'a ReachedEffects,
+    walked: ReachedEffects,
+}
+
+impl Summaries<'_> {
+    fn get(&self, body: AstId) -> Option<&Reached> {
+        self.walked.get(&body).or_else(|| self.checked.get(&body))
     }
 }
 
@@ -277,7 +348,13 @@ struct BodyReach {
 }
 
 impl BodyReach {
-    fn note(&mut self, owners: Vec<EffectRef>, callee: Option<AstId>, declared: &[EffectRef]) {
+    fn note(
+        &mut self,
+        owners: Vec<EffectRef>,
+        callee: Option<AstId>,
+        declared: &[EffectRef],
+        stands: &ParamStands,
+    ) {
         if owners.is_empty() && callee.is_none() && declared.is_empty() {
             return;
         }
@@ -288,6 +365,7 @@ impl BodyReach {
             owners: owners.clone(),
             callee,
             declared: declared.to_vec(),
+            stands: stands.clone(),
             answered,
         };
         for scope in self.open.iter_mut().rev() {
@@ -530,20 +608,12 @@ fn resource_effect(resolutions: &Resolutions, def: DefId) -> EffectRef {
 /// handler-scope grants, and closure calls, over user-authored modules.
 #[must_use]
 pub fn check_effects_semantic(sem: &Semantics) -> Vec<EffectError> {
-    let mut out = Vec::new();
-    let Some(state) = sem.state.as_ref() else {
-        return out;
-    };
-    let data = OwnedEffectData::of_semantics(sem, state);
-    run_effect_checks(
-        sem,
-        &data.index(&sem.types),
-        &mut out,
-        &mut EffectRows::default(),
-        Lints::Off,
-        &mut Vec::new(),
-    );
-    out
+    let mut diags = SemanticDiagnostics::default();
+    if let Some(state) = sem.state.as_ref() {
+        let data = OwnedEffectData::of_semantics(sem, state);
+        run_effect_checks(sem, &data.index(&sem.types), Lints::Off, &mut diags);
+    }
+    diags.effects
 }
 
 /// Both Design-B semantic diagnostics, computed in one pass that builds the
@@ -562,14 +632,7 @@ pub fn check_semantics(
     };
     let data = OwnedEffectData::of_semantics(sem, state);
     let index = data.index(&sem.types);
-    run_effect_checks(
-        sem,
-        &index,
-        &mut diags.effects,
-        &mut diags.rows,
-        lints,
-        &mut diags.unhandled,
-    );
+    run_effect_checks(sem, &index, lints, &mut diags);
     run_purity_checks(sem, &index, &mut diags.purity);
     diags.exported_host_interfaces =
         library_exports.map(|exports| exported_host_interfaces(&index, exports));
@@ -585,6 +648,8 @@ pub struct SemanticDiagnostics {
     pub unhandled: Vec<UnhandledOperation>,
     /// What each effect variable the bodies' calls minted was solved to.
     pub rows: EffectRows,
+    /// What each body walked reaches, those of the served modules left out.
+    pub reached: ReachedEffects,
     /// The `wasi:*` interfaces a library's exports hold, for a library build.
     pub exported_host_interfaces: Option<IndexSet<String>>,
 }
@@ -606,16 +671,23 @@ fn is_effect_checked(src: &ModuleSource) -> bool {
     )
 }
 
-/// Walk every function / method / trait method with a body, appending effect
-/// violations. Shared by [`check_effects_semantic`] and [`check_semantics`].
+/// Walk every function / method / trait method with a body, recording all of
+/// [`SemanticDiagnostics`] but the purity check's and the exports'. Shared by
+/// [`check_effects_semantic`] and [`check_semantics`].
 fn run_effect_checks(
     sem: &Semantics,
     index: &EffectIndex,
-    out: &mut Vec<EffectError>,
-    solved: &mut EffectRows,
     lints: Lints,
-    warnings: &mut Vec<UnhandledOperation>,
+    diags: &mut SemanticDiagnostics,
 ) {
+    let SemanticDiagnostics {
+        effects: out,
+        unhandled: warnings,
+        rows: solved,
+        reached,
+        purity: _,
+        exported_host_interfaces: _,
+    } = diags;
     // A row solved while the bodies were elaborated is part of the solution
     // even where no walk below reaches the closure literal that minted it, as
     // for one in a trait default body.
@@ -623,11 +695,12 @@ fn run_effect_checks(
         sem.types
             .early_effect_rows()
             .iter()
+            .chain(&sem.checked.rows)
             .map(|(var, row)| (*var, row.clone())),
     );
     let mut log = ReachLog::default();
     let log = &mut log;
-    for (src, module) in &sem.modules {
+    for (src, module) in sem.judged_modules() {
         if !is_effect_checked(src) {
             continue;
         }
@@ -732,7 +805,9 @@ fn run_effect_checks(
             }
         }
     }
-    report_unhandled_operations(index, log, warnings);
+    let summaries = reach_summaries(log, &sem.checked.reached);
+    report_unhandled_operations(index, log, &summaries, warnings);
+    *reached = summaries.walked;
 }
 
 /// Warn at each handler scope whose body reaches an operation of a resource
@@ -743,6 +818,7 @@ fn run_effect_checks(
 fn report_unhandled_operations(
     index: &EffectIndex,
     log: &ReachLog,
+    summaries: &Summaries<'_>,
     warnings: &mut Vec<UnhandledOperation>,
 ) {
     let family_root: IndexMap<&EffectRef, DefId> = index
@@ -758,7 +834,6 @@ fn report_unhandled_operations(
             (effect, root)
         })
         .collect();
-    let summaries = reach_summaries(log);
     for (scope, module) in &log.scopes {
         let answered =
             |effect: &EffectRef| scope.installed.contains(effect) || scope.around.contains(effect);
@@ -767,7 +842,8 @@ fn report_unhandled_operations(
         let reached: IndexSet<&EffectRef> = scope
             .calls
             .iter()
-            .flat_map(|call| call.reaches(&summaries))
+            .flat_map(|call| call.reaches(summaries))
+            .map(|(effect, _)| effect)
             .collect();
         for effect in reached.into_iter().filter(|effect| !answered(effect)) {
             let Some(root) = family_root.get(effect) else {
@@ -799,27 +875,34 @@ fn report_unhandled_operations(
 }
 
 /// What each walked body reaches through its calls, transitively, past the
-/// handlers it installs itself.
-fn reach_summaries(log: &ReachLog) -> IndexMap<AstId, IndexSet<EffectRef>> {
-    let mut summaries: IndexMap<AstId, IndexSet<EffectRef>> = log
-        .bodies
-        .keys()
-        .map(|key| (*key, IndexSet::default()))
-        .collect();
+/// handlers it installs itself, given what the `checked` ones reach.
+fn reach_summaries<'a>(log: &ReachLog, checked: &'a ReachedEffects) -> Summaries<'a> {
+    let mut summaries = Summaries {
+        checked,
+        walked: log
+            .bodies
+            .keys()
+            .map(|key| (*key, Reached::default()))
+            .collect(),
+    };
+    // Each turn adds an effect or drops an answer some way to one lacks.
     loop {
-        let mut grew = false;
+        let mut changed = false;
         for (key, calls) in &log.bodies {
-            let reached: IndexSet<EffectRef> = summaries[key]
-                .iter()
-                .chain(calls.iter().flat_map(|call| call.reaches(&summaries)))
-                .cloned()
-                .collect();
-            if reached.len() != summaries[key].len() {
-                summaries[key] = reached;
-                grew = true;
+            let mut reached = summaries.walked[key].clone();
+            for (effect, answered) in calls.iter().flat_map(|call| call.reaches(&summaries)) {
+                if let Some(always) = reached.get_mut(effect) {
+                    let before = always.len();
+                    always.retain(|handled| answered.contains(handled));
+                    changed |= always.len() != before;
+                } else {
+                    reached.insert(effect.clone(), answered);
+                    changed = true;
+                }
             }
+            summaries.walked[key] = reached;
         }
-        if !grew {
+        if !changed {
             return summaries;
         }
     }
@@ -831,36 +914,62 @@ type TraitMethodKey = (DefId, String);
 /// Every loaded module's syntax, by its source.
 type Modules = IndexMap<ModuleSource, ast::Module>;
 
-/// One trait impl, by the head of the type it targets and the trait it
-/// implements.
+/// The head of the type a trait impl targets, and the trait it implements.
 type ImplKey = (FqTypeName, DefId);
 
 /// What one `impl Trait for Type`'s methods declare, and its target's
 /// arguments as written, rows included: an effect parameter of the impl is
 /// the row the receiver's argument has where the target writes it.
 struct ImplEffects {
+    precedence: Precedence,
     declared: Vec<EffectRef>,
     target_args: Vec<FqTypeName>,
     /// The impl's bounded parameters, whose impls fill its effect parameter.
     bounds: Rc<[ReceiverBound]>,
 }
 
-/// Impl block `def`'s target arguments as written, rows included.
+/// Impl block `def`'s target arguments as written, rows included. A function
+/// type, which has none, is its own.
 fn spelled_target_args(types: &TypeTable, def: DefId) -> Vec<FqTypeName> {
-    // A parameter bounded `<F: fn(...) with E>` writes its rows in the bound,
-    // which the receiver's function type meets at the same place, however
-    // deep in the argument it stands.
+    match function_target(types, def) {
+        Some(function) => vec![function],
+        None => types
+            .impl_target_args(def)
+            .iter()
+            .map(|&arg| spelled_with_bounds(types, arg))
+            .collect(),
+    }
+}
+
+/// The function type impl block `def` targets, past any reference, written
+/// outright or as the bound of its own parameter: `impl Tr for fn()`,
+/// `impl<F: fn()> Tr for F`.
+fn function_target(types: &TypeTable, def: DefId) -> Option<FqTypeName> {
+    iter::successors(
+        Some(spelled_with_bounds(types, types.impl_target_whole(def))),
+        referent,
+    )
+    .find(is_function)
+}
+
+/// What a reference name refers to.
+fn referent(name: &FqTypeName) -> Option<FqTypeName> {
+    name.split_reference().map(|(_, referent)| referent)
+}
+
+/// Whether `name` is a function type, behind no reference.
+fn is_function(name: &FqTypeName) -> bool {
+    name.references().is_empty() && matches!(name.head(), TypeHead::Function { .. })
+}
+
+/// `ty` spelled with each parameter bounded `<F: fn(...) with E>` as its bound,
+/// which is where its rows are written, however deep it stands.
+fn spelled_with_bounds(types: &TypeTable, ty: TypeId) -> FqTypeName {
+    let mut bounds = IndexMap::default();
+    collect_fn_bounds(types, ty, &mut bounds);
     types
-        .impl_target_args(def)
-        .iter()
-        .map(|&arg| {
-            let mut bounds = IndexMap::default();
-            collect_fn_bounds(types, arg, &mut bounds);
-            types
-                .fq_type_name(arg)
-                .rewrite(&|name| bounds.get(name).cloned())
-        })
-        .collect()
+        .fq_type_name(ty)
+        .rewrite(&|name| bounds.get(name).cloned())
 }
 
 /// The name of each closure-bounded parameter `ty` holds, with its bound's.
@@ -924,14 +1033,73 @@ struct ReceiverBound {
     traits: Vec<DefId>,
 }
 
-/// An impl whose target is its own bounded parameter, `impl<T: B> Trait for T`:
-/// what it brings to a type that has no impl of the trait of its own.
+/// An impl whose target names no declaration: its own parameter,
+/// `impl<T: B> Trait for T`, a function type, or a reference to either. A type
+/// takes it by its shape rather than by its name.
 struct BlanketImpl {
+    precedence: Precedence,
+    /// The references the target writes, outermost first.
+    references: Vec<RefKind>,
+    /// The function type the target is ([`function_target`]).
+    function: Option<FqTypeName>,
     /// What the impl's methods declare.
     declared: Vec<EffectRef>,
     /// The traits bounding the target parameter, each of which brings what the
     /// type's impl of it does.
     bounds: Vec<DefId>,
+}
+
+/// What selection between two impls answering for one type reads.
+struct Precedence {
+    /// The trait, with the arguments the impl gives it.
+    trait_name: FqTraitName,
+    /// How much of the general case the target covers, past its references for
+    /// a [`BlanketImpl`].
+    generality: Generality,
+    /// Whether a bound of the impl's may keep it from a type its target meets.
+    bounded: bool,
+}
+
+impl Precedence {
+    /// Whether `other` is selected over this impl for being more specific.
+    fn yields_to(&self, other: &Self) -> bool {
+        other.generality < self.generality && other.answers_in_place_of(self)
+    }
+
+    /// Whether this impl, its target met, surely answers what `other` would.
+    /// Impls giving the trait different arguments answer apart.
+    fn answers_in_place_of(&self, other: &Self) -> bool {
+        !self.bounded && self.trait_name == other.trait_name
+    }
+}
+
+/// A blanket impl that answers for a type argument.
+struct BlanketAnswer<'a> {
+    blanket: &'a BlanketImpl,
+    /// The spellings of what the argument is past the target's references.
+    held: &'a [TypeArg<'a>],
+    /// The one of them the impl's function type is met by.
+    function: Option<&'a FqTypeName>,
+}
+
+impl BlanketAnswer<'_> {
+    /// The effects the impl performs, besides what its bounds bring. An effect
+    /// parameter is the row the function has where the target writes it; one
+    /// neither a row nor a bound fills stays.
+    fn performed(&self) -> IndexSet<EffectRef> {
+        let mut out = IndexSet::default();
+        for effect in &self.blanket.declared {
+            let filled = effect.is_param()
+                && match (&self.blanket.function, self.function) {
+                    (Some(written), Some(held)) => rows_written_as(written, held, effect, &mut out),
+                    _ => !self.blanket.bounds.is_empty(),
+                };
+            if !filled {
+                out.insert(effect.clone());
+            }
+        }
+        out
+    }
 }
 
 /// Every bounded impl parameter the impl's target names.
@@ -1091,10 +1259,10 @@ pub(crate) struct OwnedEffectData {
     /// an `interface`. A call's arguments line up with another's parameters
     /// from the first.
     receiver_methods: IndexSet<AstId>,
-    /// Every effect an impl's methods declare, for resolving a trait head's
+    /// What each impl of a declared type performs, for resolving a trait head's
     /// effect hole against the type a call instantiates it with.
-    impl_effects: IndexMap<ImplKey, ImplEffects>,
-    /// The blanket impls of each trait, `impl<T: B> Trait for T`.
+    impl_effects: IndexMap<ImplKey, Vec<ImplEffects>>,
+    /// Each trait's blanket impls.
     blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block. What a
     /// handler binding performs when it installs the block.
@@ -1235,7 +1403,7 @@ impl OwnedEffectData {
         let mut receiver_bounds_by_method: IndexMap<AstId, Rc<[ReceiverBound]>> =
             IndexMap::default();
         let receiver_methods = receiver_methods(modules);
-        let mut impl_effects: IndexMap<ImplKey, ImplEffects> = IndexMap::default();
+        let mut impl_effects: IndexMap<ImplKey, Vec<ImplEffects>> = IndexMap::default();
         let mut blanket_impls: IndexMap<DefId, Vec<BlanketImpl>> = IndexMap::default();
         let mut block_effects: IndexMap<DefId, IndexSet<EffectRef>> = IndexMap::default();
         let mut forwarding_blocks: IndexSet<DefId> = IndexSet::default();
@@ -1289,37 +1457,49 @@ impl OwnedEffectData {
                         };
                         if let Some(facts) = facts
                             && let Some(trait_name) = &facts.trait_name
-                            && matches!(facts.struct_name.head(), TypeHead::Binder { .. })
-                            && let Some((_, trait_key)) = impl_key(&facts.struct_name, trait_name)
+                            && let Some(key) = impl_key(&facts.struct_name, trait_name)
                         {
-                            let bounds = bounds
-                                .iter()
-                                .filter(|bound| bound.path.as_deref() == Some(&[]))
-                                .flat_map(|bound| bound.traits.iter().copied())
-                                .filter(|bound| *bound != trait_key)
-                                .collect();
-                            blanket_impls
-                                .entry(trait_key)
-                                .or_default()
-                                .push(BlanketImpl {
-                                    declared: brought_to_head(trait_key),
+                            let def = defs.def_at(block.id);
+                            let is_parameter =
+                                matches!(facts.struct_name.head(), TypeHead::Binder { .. });
+                            let function = function_target(types, def);
+                            let target = types.fq_type_name(types.impl_target_whole(def));
+                            let precedence = Precedence {
+                                trait_name: trait_name.clone(),
+                                generality: if is_parameter {
+                                    Generality::Any
+                                } else if target.mentions_binder() {
+                                    Generality::Head
+                                } else {
+                                    Generality::Exact
+                                },
+                                bounded: bound_traits_per_slot(&block.type_params, resolutions)
+                                    .iter()
+                                    .any(|traits| !traits.is_empty()),
+                            };
+                            let declared = brought_to_head(key.1);
+                            if is_parameter || function.is_some() {
+                                // A function type's bounded parameters stand in
+                                // its signature, so none bounds the target.
+                                let bounds = bounds
+                                    .iter()
+                                    .filter(|_| is_parameter)
+                                    .flat_map(|bound| bound.traits.iter().copied())
+                                    .collect();
+                                blanket_impls.entry(key.1).or_default().push(BlanketImpl {
+                                    precedence,
+                                    references: target.references().to_vec(),
+                                    function,
+                                    declared,
                                     bounds,
                                 });
-                        }
-                        if let Some(key) = facts.and_then(|facts| {
-                            let trait_name = facts.trait_name.as_ref()?;
-                            impl_key(&facts.struct_name, trait_name)
-                        }) {
-                            let brought = brought_to_head(key.1);
-                            let entry = impl_effects.entry(key).or_insert_with(|| ImplEffects {
-                                declared: Vec::new(),
-                                target_args: spelled_target_args(types, defs.def_at(block.id)),
-                                bounds: Rc::clone(&bounds),
-                            });
-                            for effect in brought {
-                                if !entry.declared.contains(&effect) {
-                                    entry.declared.push(effect);
-                                }
+                            } else {
+                                impl_effects.entry(key).or_default().push(ImplEffects {
+                                    precedence,
+                                    declared,
+                                    target_args: spelled_target_args(types, def),
+                                    bounds: Rc::clone(&bounds),
+                                });
                             }
                         }
                         let def = defs.def_at(block.id);
@@ -1474,8 +1654,8 @@ struct EffectIndex<'a> {
     receiver_bounds: &'a IndexMap<AstId, Rc<[ReceiverBound]>>,
     /// The methods declaring `self`.
     receiver_methods: &'a IndexSet<AstId>,
-    /// Every effect one impl's methods declare.
-    impl_effects: &'a IndexMap<ImplKey, ImplEffects>,
+    /// What each impl of a declared type performs.
+    impl_effects: &'a IndexMap<ImplKey, Vec<ImplEffects>>,
     blanket_impls: &'a IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block.
     block_effects: &'a IndexMap<DefId, IndexSet<EffectRef>>,
@@ -2339,8 +2519,8 @@ struct CalleeEffects {
     dispatched: OperationDemands,
     /// What a method of a resource demands besides its declaration.
     resource: OperationDemands,
-    /// What each of the callee's effect parameters stood for at the call.
-    params: IndexMap<EffectParam, IndexSet<EffectRef>>,
+    /// What the effect parameters its body performs stood for at the call.
+    stands: ParamStands,
     /// The callee's declared return type, which the call's type instantiates.
     returns: Option<TypeId>,
     /// The function whose body the call runs, where a declaration names it.
@@ -2368,7 +2548,7 @@ fn call_site_effects(
         declared,
         dispatched: OperationDemands::default(),
         resource: OperationDemands::default(),
-        params: IndexMap::default(),
+        stands: ParamStands::default(),
         returns: None,
         body: None,
     };
@@ -2390,7 +2570,7 @@ fn call_site_effects(
         let resolved =
             resolve_effect_params(sem, effects, &params, false, None, args, &brought, rows);
         return vec![CalleeEffects {
-            params: resolved.params,
+            stands: resolved.stands,
             returns: index.fn_returns.get(&def).copied(),
             body: Some(def),
             ..bare(ident.name.clone(), resolved.required)
@@ -2429,7 +2609,7 @@ fn call_site_effects(
                     OperationDemands::default()
                 },
                 resource,
-                params: resolved.params,
+                stands: resolved.stands,
                 returns: index.callee_return(&func_ref),
                 body: index.template_body(&func_ref),
             }
@@ -2653,71 +2833,55 @@ impl EffectIndex<'_> {
             && self.open_traits.contains(&key)
         {
             brought.determined = true;
-            // The dispatch selected the impl's method, so what it declares is
-            // what the impl brings, an effect parameter of the impl's closed
-            // over the receiver's arguments: a function-typed one carries the
-            // row an adapter's `F: fn() with E` binds. One the arguments leave
-            // open is resolved from the method's bounds below. A trait's
-            // default method has only the receiver's impl to read. The
-            // receiver's name spells no unsolved row, so its arguments are read
-            // off the instantiation where there is one. A function-type target
-            // reads each walk's receiver, as an argument's rows are read off
-            // every walk.
-            let functions: Vec<Vec<FqTypeName>> = if method_info.receiver().is_function() {
-                receiver_types
+            // The receiver's name spells no unsolved row, so its arguments are
+            // read off the instantiation where there is one.
+            let receiver_args = || match func_ref.monomorph_info.as_ref() {
+                Some(info) if !info.impl_type_args.is_empty() => info
+                    .impl_type_args
                     .iter()
-                    .filter_map(|&r| self.types.function_position(r))
-                    .map(|function| vec![self.spelled_solved(function, rows)])
-                    .collect()
-            } else {
-                Vec::new()
+                    .map(|&arg| self.spelled_solved(arg, rows))
+                    .collect(),
+                _ => method_info.struct_type_args.clone(),
             };
-            let receiver_arg_lists: Vec<Vec<FqTypeName>> = match func_ref.monomorph_info.as_ref() {
-                Some(info) if !info.impl_type_args.is_empty() => vec![
-                    info.impl_type_args
-                        .iter()
-                        .map(|&arg| self.spelled_solved(arg, rows))
-                        .collect(),
-                ],
-                _ if !functions.is_empty() => functions,
-                _ => vec![method_info.struct_type_args.clone()],
-            };
-            let selected = impl_method.map(|(method, block)| {
-                let declared = self
-                    .fn_effects
-                    .get(&method)
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                let bounds = self
-                    .receiver_bounds
-                    .get(&method)
-                    .map(|b| &**b)
-                    .unwrap_or_default();
-                (declared, bounds, spelled_target_args(self.types, block))
-            });
-            let impl_entry = self.impl_effects.get(&(receiver, key));
-            for receiver_args in &receiver_arg_lists {
-                if let Some((declared, bounds, target_args)) = &selected {
+            if let Some((method, block)) = impl_method {
+                // The dispatch selected the impl's method, so what it declares
+                // is what the impl brings, an effect parameter of the impl's
+                // closed over the receiver's arguments: a function-typed one
+                // carries the row an adapter's `F: fn() with E` binds. One the
+                // arguments leave open is resolved from the method's bounds
+                // below. A function-type target reads each walk's receiver, as
+                // an argument's rows are read off every walk.
+                let arg_lists: Vec<Vec<FqTypeName>> =
+                    if function_target(self.types, block).is_some() {
+                        receiver_types
+                            .iter()
+                            .filter_map(|&r| self.spellings(r, rows).into_iter().find(is_function))
+                            .map(|function| vec![function])
+                            .collect()
+                    } else {
+                        vec![receiver_args()]
+                    };
+                let declared = self.fn_effects.get(&method).map(Vec::as_slice);
+                let bounds = self.receiver_bounds.get(&method).map(|b| &**b);
+                let target_args = spelled_target_args(self.types, block);
+                for args in &arg_lists {
                     brought.effects.extend(self.close_over_args(
-                        declared,
-                        bounds,
-                        target_args,
-                        receiver_args,
+                        declared.unwrap_or_default(),
+                        bounds.unwrap_or_default(),
+                        &target_args,
+                        args,
                         None,
                         UnfilledParam::Drop,
                     ));
-                } else {
-                    match impl_entry {
-                        Some(entry) => brought.effects.extend(self.close_over_args(
-                            &entry.declared,
-                            &entry.bounds,
-                            &entry.target_args,
-                            receiver_args,
-                            None,
-                            UnfilledParam::Keep,
-                        )),
-                        None => brought.open = true,
-                    }
+                }
+            } else if receiver_types.is_empty() {
+                // A trait's default method has only the receiver's impl to read.
+                self.bring(&[key], &[(receiver, &receiver_args())], &mut brought);
+            } else {
+                for &receiver in receiver_types {
+                    let spellings = self.spellings(receiver, rows);
+                    let arg: Vec<TypeArg<'_>> = spellings.iter().map(type_arg).collect();
+                    self.bring(&[key], &arg, &mut brought);
                 }
             }
         }
@@ -2758,9 +2922,8 @@ impl EffectIndex<'_> {
                     (None, None) => Vec::new(),
                     (None, Some([])) => vec![(receiver.clone(), receiver_args.as_slice())],
                     (None, Some(path)) => type_arg_at(&receiver_args, path)
-                        .map(type_arg)
-                        .into_iter()
-                        .collect(),
+                        .map(type_arg_spellings)
+                        .unwrap_or_default(),
                 };
             self.bring(&bound.traits, &arg, &mut brought);
         }
@@ -2785,23 +2948,21 @@ impl EffectIndex<'_> {
         brought
     }
 
-    /// `id` as an impl may name it, with its arguments: itself, reference or
-    /// not, then each base down its newtype chain, which it inherits impls
-    /// from.
+    /// `id` as an impl may name it, with its arguments: itself, then what it
+    /// refers to and each base down that type's newtype chain, whose impls it
+    /// takes where it has none.
     fn spellings(&self, id: TypeId, rows: &Rows) -> Vec<FqTypeName> {
         let mut out = Vec::new();
         let mut current = id;
         loop {
+            out.push(self.spelled_solved(current, rows));
             match self.types.get(current) {
-                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => current = *inner,
-                ResolvedType::Newtype { base_type, .. } => {
-                    out.push(self.spelled_solved(current, rows));
-                    current = *base_type;
-                }
-                _ => {
-                    out.push(self.spelled_solved(current, rows));
-                    return out;
-                }
+                ResolvedType::Ref(next)
+                | ResolvedType::MutRef(next)
+                | ResolvedType::Newtype {
+                    base_type: next, ..
+                } => current = *next,
+                _ => return out,
             }
         }
     }
@@ -2810,62 +2971,153 @@ impl EffectIndex<'_> {
     /// what `rows` solved it to: an impl names no variable. One left unsolved
     /// stands for the empty row, as it does once the check is done.
     fn spelled_solved(&self, id: TypeId, rows: &Rows) -> FqTypeName {
-        rows.spelled(&self.types.fq_type_name(id))
+        rows.spelled(&spelled_with_bounds(self.types, id))
     }
 
     /// Adds what the type argument `arg` of a parameter bounded by `traits`
     /// brings. An argument with no impl to read, or none at all, leaves the
     /// effect parameter open.
     ///
-    /// `arg` lists the argument's spellings, a newtype before the base it
-    /// inherits its impls from; the first with an impl of the trait answers.
+    /// `arg` lists the argument's spellings ([`Self::spellings`]); the first
+    /// with an impl of the trait answers. An `impl<T: B> Trait for &T` answers
+    /// besides: which of the two a reference selects turns on bounds no impl
+    /// block states (`RefMut`), so both count. So do an impl whose own bounds
+    /// may fail and the more general one it would be selected over.
     fn bring(&self, traits: &[DefId], arg: &[TypeArg<'_>], brought: &mut Brought) {
-        let reached = traits.iter().flat_map(|key| {
-            std::iter::once(key).chain(self.supertraits.get(key).into_iter().flatten())
-        });
+        let reached = traits
+            .iter()
+            .flat_map(|key| iter::once(key).chain(self.supertraits.get(key).into_iter().flatten()));
         for key in reached.filter(|key| self.open_traits.contains(*key)) {
             brought.determined = true;
-            match arg.iter().find_map(|(head, args)| {
-                Some((*args, self.impl_effects.get(&(head.clone(), *key))?))
-            }) {
-                Some((args, entry)) => {
-                    brought.effects.extend(self.close_over_args(
-                        &entry.declared,
-                        &entry.bounds,
-                        &entry.target_args,
-                        args,
-                        None,
-                        UnfilledParam::Keep,
-                    ));
+            let own = self.own_impls(*key, arg);
+            for (args, entry) in &own {
+                brought.effects.extend(self.close_over_args(
+                    &entry.declared,
+                    &entry.bounds,
+                    &entry.target_args,
+                    args,
+                    None,
+                    UnfilledParam::Keep,
+                ));
+            }
+            let mut answered = !own.is_empty();
+            for answer in self.blankets_for(*key, arg, &mut IndexSet::default()) {
+                let precedence = &answer.blanket.precedence;
+                if answer.blanket.references.is_empty()
+                    && own
+                        .iter()
+                        .any(|(_, entry)| entry.precedence.answers_in_place_of(precedence))
+                {
+                    continue;
                 }
-                None => match self.blanket_for(*key, arg) {
-                    Some(blanket) => {
-                        brought
-                            .effects
-                            .extend(blanket.declared.iter().filter(|e| !e.is_param()).cloned());
-                        self.bring(&blanket.bounds, arg, brought);
-                    }
-                    // A function type is concrete, so no impl is the bound
-                    // unmet, which the deferred bound check reports once its
-                    // row is solved.
-                    None if arg.first().is_some_and(|(head, _)| {
-                        matches!(head.head(), TypeHead::Function { .. })
-                    }) => {}
-                    None => brought.open = true,
-                },
+                answered = true;
+                brought.effects.extend(answer.performed());
+                self.bring(&answer.blanket.bounds, answer.held, brought);
+            }
+            // A function type is concrete, so no impl is the bound unmet, which
+            // the deferred bound check reports once its row is solved.
+            if !answered && !arg.first().is_some_and(|(head, _)| is_function(head)) {
+                brought.open = true;
             }
         }
     }
 
-    /// The blanket impl of `trait_key` that answers for `arg`: one whose
-    /// target bounds `arg` implements outright.
-    fn blanket_for(&self, trait_key: DefId, arg: &[TypeArg<'_>]) -> Option<&BlanketImpl> {
-        self.blanket_impls.get(&trait_key)?.iter().find(|blanket| {
-            blanket.bounds.iter().all(|bound| {
-                arg.iter()
-                    .any(|(head, _)| self.impl_effects.contains_key(&(head.clone(), *bound)))
+    /// The impls of `trait_key` selected for the first spelling of `arg` whose
+    /// declaration one names, each with that spelling's arguments. A function
+    /// type is told by its shape instead ([`Self::blankets_for`]).
+    fn own_impls<'b>(
+        &'b self,
+        trait_key: DefId,
+        arg: &[TypeArg<'b>],
+    ) -> Vec<(&'b [FqTypeName], &'b ImplEffects)> {
+        arg.iter()
+            .find_map(|(head, args)| {
+                let held = head.clone().with_args(args.to_vec());
+                let found: Vec<&ImplEffects> = self
+                    .impl_effects
+                    .get(&(head.clone(), trait_key))?
+                    .iter()
+                    .filter(|entry| {
+                        let target = head.clone().with_args(entry.target_args.clone());
+                        target.unifies_with(&held)
+                    })
+                    .collect();
+                let selected: Vec<_> = found
+                    .iter()
+                    .filter(|entry| {
+                        !found
+                            .iter()
+                            .any(|other| entry.precedence.yields_to(&other.precedence))
+                    })
+                    .map(|&entry| (*args, entry))
+                    .collect();
+                (!selected.is_empty()).then_some(selected)
             })
-        })
+            .unwrap_or_default()
+    }
+
+    /// The blanket impls of `trait_key` selected for `arg`, those behind
+    /// different references each on their own. A type parameter behind a
+    /// reference may hold any bound. `asked` lists the traits already being
+    /// asked about.
+    fn blankets_for<'b>(
+        &'b self,
+        trait_key: DefId,
+        arg: &'b [TypeArg<'b>],
+        asked: &mut IndexSet<DefId>,
+    ) -> Vec<BlanketAnswer<'b>> {
+        if !asked.insert(trait_key) {
+            return Vec::new();
+        }
+        let blankets = self.blanket_impls.get(&trait_key).into_iter().flatten();
+        let mut answers: Vec<BlanketAnswer<'b>> = blankets
+            .filter_map(|blanket| {
+                let depth = blanket.references.len();
+                // A `&mut` takes an impl on a `&`.
+                let at = arg.iter().position(|(head, _)| {
+                    head.references().len() >= depth
+                        && iter::zip(&blanket.references, head.references()).all(
+                            |(written, held)| {
+                                written == held || *written == RefKind::ImmutableReference
+                            },
+                        )
+                })?;
+                let held = &arg[at + depth..];
+                let function = match &blanket.function {
+                    Some(written) => Some(
+                        held.iter()
+                            .map(|(head, _)| head)
+                            .find(|head| is_function(head) && written.unifies_with(head))?,
+                    ),
+                    None => None,
+                };
+                let is_parameter = held
+                    .iter()
+                    .any(|(head, _)| matches!(head.head(), TypeHead::Binder { .. }));
+                let answers = blanket.bounds.iter().all(|bound| {
+                    if is_parameter {
+                        return depth > 0;
+                    }
+                    !self.open_traits.contains(bound)
+                        || !self.own_impls(*bound, held).is_empty()
+                        || !self.blankets_for(*bound, held, asked).is_empty()
+                });
+                answers.then_some(BlanketAnswer {
+                    blanket,
+                    held,
+                    function,
+                })
+            })
+            .collect();
+        asked.swap_remove(&trait_key);
+        let found: Vec<&BlanketImpl> = answers.iter().map(|answer| answer.blanket).collect();
+        answers.retain(|answer| {
+            !found.iter().any(|other| {
+                answer.blanket.references == other.references
+                    && answer.blanket.precedence.yields_to(&other.precedence)
+            })
+        });
+        answers
     }
 
     /// What an impl brings once its own effect parameter is filled from the
@@ -2876,7 +3128,7 @@ impl EffectIndex<'_> {
     /// variable in that row is solved where the effects are read. An argument
     /// that is neither leaves the parameter. A blanket impl's receiver, the
     /// type itself, answers the bound on the impl's target where `receiver`
-    /// spells it; a call leaves that to `blanket_for`.
+    /// spells it; a call leaves that to `blankets_for`.
     fn close_over_args(
         &self,
         declared: &[EffectRef],
@@ -2907,7 +3159,7 @@ impl EffectIndex<'_> {
                     }
                     Some(path) => {
                         if let Some(arg) = type_arg_at(args, path) {
-                            self.bring(&bound.traits, &[type_arg(arg)], &mut brought);
+                            self.bring(&bound.traits, &type_arg_spellings(arg), &mut brought);
                         }
                     }
                 }
@@ -2938,12 +3190,16 @@ impl EffectIndex<'_> {
             .unwrap_or_default();
         let target = self.types.fq_type_name(self.types.impl_target_whole(block));
         let spellings = self.spellings(handler, rows);
-        // A blanket impl's target is its own parameter, which no spelling of
-        // the handler names and which has no arguments to fill.
+        // No spelling of the handler names a target that is the impl's own
+        // parameter, which has no arguments to fill either.
         let args = spellings
             .iter()
-            .find(|spelling| spelling.head() == target.head())
-            .map(|spelling| spelling.args().to_vec())
+            .find_map(|spelling| {
+                if function_target(self.types, block).is_some() {
+                    return is_function(spelling).then(|| vec![spelling.clone()]);
+                }
+                (spelling.head() == target.head()).then(|| spelling.args().to_vec())
+            })
             .unwrap_or_default();
         let receiver: Vec<TypeArg<'_>> = spellings.iter().map(type_arg).collect();
         self.close_over_args(
@@ -3070,7 +3326,7 @@ fn resolve_effect_params(
     if own.is_empty() {
         return Resolved {
             required: callee_effects.to_vec(),
-            params: IndexMap::default(),
+            stands: ParamStands::default(),
         };
     }
     // `None` until an argument determines the parameter. An argument that
@@ -3134,8 +3390,7 @@ fn resolve_effect_params(
     }
     // What the type arguments bring, read through the rows solved so far.
     let brought_effects = rows.row(&brought.effects.iter().cloned().collect::<Vec<_>>());
-    // What each parameter stands for at this call, for a variable it became.
-    let params = concrete
+    let declared = concrete
         .iter()
         .filter_map(|(param, from_args)| {
             if from_args.is_none() && !brought.determined {
@@ -3174,15 +3429,19 @@ fn resolve_effect_params(
     }
     Resolved {
         required: resolved,
-        params,
+        stands: ParamStands {
+            declared,
+            brought: brought_effects.into_iter().collect(),
+            open: brought.open,
+        },
     }
 }
 
-/// What a call to one callee requires, and what each of its effect parameters
-/// stood for there.
+/// What a call to one callee requires, and what the effect parameters its body
+/// performs stood for there.
 struct Resolved {
     required: Vec<EffectRef>,
-    params: IndexMap<EffectParam, IndexSet<EffectRef>>,
+    stands: ParamStands,
 }
 
 /// For each effect parameter a row of `declared` names, the variables in the
@@ -3309,6 +3568,14 @@ type TypeArg<'a> = (FqTypeName, &'a [FqTypeName]);
 
 fn type_arg(arg: &FqTypeName) -> TypeArg<'_> {
     (arg.head_only(), arg.args())
+}
+
+/// `arg` as an impl may name it, where only its name is at hand: itself, then
+/// what it refers to.
+fn type_arg_spellings(arg: &FqTypeName) -> Vec<TypeArg<'_>> {
+    iter::successors(Some(arg.head_only()), referent)
+        .map(|head| (head, arg.args()))
+        .collect()
 }
 
 /// The type argument a non-empty `path` reaches in `args`: an index into
@@ -3515,7 +3782,7 @@ impl SemEffectWalker<'_> {
                         &self.rows,
                     );
                     let returns = self.index.callee_return(&dispatch.function_ref);
-                    self.solve_rows(returns, method_call.id, &resolved.params);
+                    self.solve_rows(returns, method_call.id, &resolved.stands);
                     self.report_resolved(
                         &dispatch.function_ref,
                         &resolved,
@@ -3537,7 +3804,7 @@ impl SemEffectWalker<'_> {
                         &self.rows,
                     );
                     let returns = self.index.callee_return(&func_ref);
-                    self.solve_rows(returns, static_call.id, &resolved.params);
+                    self.solve_rows(returns, static_call.id, &resolved.stands);
                     self.report_resolved(
                         &func_ref,
                         &resolved,
@@ -3630,10 +3897,11 @@ impl SemEffectWalker<'_> {
             &self.rows,
         );
         for site in sites {
-            self.solve_rows(site.returns, id, &site.params);
+            self.solve_rows(site.returns, id, &site.stands);
             let mut owners = site.dispatched.all();
             owners.extend(site.resource.all());
-            self.reach.note(owners, site.body, &site.declared);
+            self.reach
+                .note(owners, site.body, &site.declared, &site.stands);
             self.report_missing(&site.declared, &site.name, span);
             self.report_dispatched(&site.dispatched, &site.name, span);
             self.report_dispatched(&site.resource, &site.name, span);
@@ -3663,7 +3931,8 @@ impl SemEffectWalker<'_> {
         span: Span,
     ) {
         let body = self.index.template_body(func_ref);
-        self.reach.note(resource.all(), body, &resolved.required);
+        self.reach
+            .note(resource.all(), body, &resolved.required, &resolved.stands);
         self.report_missing(&resolved.required, callee, span);
         self.report_dispatched(resource, callee, span);
     }
@@ -3671,12 +3940,7 @@ impl SemEffectWalker<'_> {
     /// Record what each variable a call's type carries out stands for. Where
     /// the callee's declared return type names an effect parameter, the call's
     /// type holds the variable that parameter became at the call.
-    fn solve_rows(
-        &mut self,
-        returns: Option<TypeId>,
-        call: AstId,
-        params: &IndexMap<EffectParam, IndexSet<EffectRef>>,
-    ) {
+    fn solve_rows(&mut self, returns: Option<TypeId>, call: AstId, stands: &ParamStands) {
         let Some(declared) = returns else {
             return;
         };
@@ -3688,12 +3952,13 @@ impl SemEffectWalker<'_> {
             // A parameter nothing at the call determines stands for no effect:
             // the callee holds for every row it may take, the empty one among
             // them, as its body's flows are bounded to.
-            let stands: Vec<EffectRef> = params
+            let performed: Vec<EffectRef> = stands
+                .declared
                 .get(&param)
-                .map(|stands| stands.iter().cloned().collect())
+                .map(|performed| performed.iter().cloned().collect())
                 .unwrap_or_default();
             for var in vars {
-                self.rows.widen(var, &stands);
+                self.rows.widen(var, &performed);
             }
         }
     }
@@ -3855,14 +4120,17 @@ impl Rows {
     }
 }
 
-/// The row of each function type among `types`.
+/// The row of each type among `types` that is called as a function: one lent or
+/// named by a newtype included.
 fn fn_rows(table: &TypeTable, types: impl IntoIterator<Item = TypeId>) -> Vec<&[EffectRef]> {
     types
         .into_iter()
-        .filter_map(|type_id| match table.get(type_id) {
-            ResolvedType::Function { effects, .. } => Some(effects.as_slice()),
-            _ => None,
-        })
+        .filter_map(
+            |type_id| match table.get(table.callable_head(table.peel_refs(type_id))) {
+                ResolvedType::Function { effects, .. } => Some(effects.as_slice()),
+                _ => None,
+            },
+        )
         .collect()
 }
 
@@ -3935,7 +4203,7 @@ fn run_purity_checks(sem: &Semantics, index: &EffectIndex, out: &mut Vec<PurityE
     let Some(state) = sem.state.as_ref() else {
         return;
     };
-    for (src, module) in &sem.modules {
+    for (src, module) in sem.judged_modules() {
         if !is_effect_checked(src) {
             continue;
         }

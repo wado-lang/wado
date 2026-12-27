@@ -45,6 +45,15 @@ impl Decomposed {
         return self.elements[index] matches { Some(e) && !e.is_float() };
     }
 
+    /// Operand `index`, which the node cannot do without. It comes after one the
+    /// node may leave out, so a function's `needed` does not count it.
+    internal fn required(&self, index: i32) -> Result<String, String> {
+        if !self.node.has_operand(index) {
+            return Result::Err(`${self.node.site()}: is given no operand ${index}, which it needs`);
+        }
+        return Result::Ok(self.node.inputs[index]);
+    }
+
     /// Operand `index`'s element, which the body must be written for.
     internal fn element_of(&self, index: i32) -> Result<ElementKind, String> {
         let input = self.node.inputs[index];
@@ -129,14 +138,19 @@ impl Decomposed {
         let [s, l] = [
             `axis ${given[1]} of ${self.node.inputs[given[0]]}`, `axis ${into[1]} of ${self.node.inputs[into[0]]}`,
         ];
-        let held = match fit {
-            _::Equal => owe_equal(&mut self.owed, &site, &long, &short, `${s} must be ${l}`),
-            _::AtMost => {
-                let slack = long.try_sub(&short).ok_or(`${site}: ${long} - ${short} leaves i64`)?;
-                owe(&mut self.owed, &site, &slack, `${s} must be at most ${l}`);
-            },
+        return match fit {
+            _::Equal => owe_equal(&mut self.owed, &site, &long, &short, `${s} must be ${l}`).map_err(
+                &|reason| `${site}: ${reason}`,
+            ),
+            _::AtMost => self.at_most(&short, &long, `${s} must be at most ${l}`),
         };
-        return held.map_err(&|reason| `${site}: ${reason}`);
+    }
+
+    /// Owes that `short` is at most `long`, which `condition` says.
+    internal fn at_most(&mut self, short: &Poly, long: &Poly, condition: String) -> Result<(), String> {
+        let site = self.node.site();
+        let slack = long.try_sub(short).ok_or(`${site}: ${*long} - ${*short} leaves i64`)?;
+        return owe(&mut self.owed, &site, &slack, condition).map_err(&|reason| `${site}: ${reason}`);
     }
 
     /// Owes that operand `index` has the shape of operand `whole`.
@@ -161,6 +175,12 @@ impl Decomposed {
         let given = self.extents_of(index)?[axis].poly();
         let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
         return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
+    }
+
+    /// Owes that operand `index` is a list of `count` elements.
+    internal fn lists(&mut self, index: i32, count: i64) -> Result<(), String> {
+        self.ranked(index, 1)?;
+        return self.extent_is([index, 0], &Poly::constant(count));
     }
 
     /// The extent of axis `axis` of operand `index`, which the build must know.
@@ -407,6 +427,19 @@ impl FunctionBody {
     /// An int64 constant of `values`.
     internal fn ints(&mut self, values: List<i64>) -> String {
         return self.node(_::Constant, [], [ints_holder("value_ints", &values)]);
+    }
+
+    /// A constant list of `values` in the element the body computes in, which
+    /// `computes_in` has set.
+    internal fn floats(&mut self, values: List<f32>) -> String {
+        let written = self.node(_::Constant, [], [
+            Attr {
+                name: "value_floats",
+                values: values.into_iter().map(|v| `${v}`).collect(),
+                is_list: true,
+            },
+        ]);
+        return self.cast(written);
     }
 
     /// `alpha * x` where `x < 0`, and `x` elsewhere.
