@@ -1,0 +1,2451 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use LinearAttentionLinearGraph from "../LinearAttentionLinear.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionLinearCase {
+}
+
+impl OperatorCase for LinearAttentionLinearCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionLinear.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionLinearGraph::Model::new(LinearAttentionLinearGraph::Params::embedded(backend));
+        return Computed::floats(LinearAttentionLinearGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionLinearGraph::Params::embedded(cpu);
+        let output = LinearAttentionLinearGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionGatedGraph from "../LinearAttentionGated.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionGatedCase {
+}
+
+impl OperatorCase for LinearAttentionGatedCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionGated.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionGatedGraph::Model::new(LinearAttentionGatedGraph::Params::embedded(backend));
+        return Computed::floats(LinearAttentionGatedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionGatedGraph::Params::embedded(cpu);
+        let output = LinearAttentionGatedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionDeltaGraph from "../LinearAttentionDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionDeltaCase {
+}
+
+impl OperatorCase for LinearAttentionDeltaCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionDeltaGraph::Model::new(LinearAttentionDeltaGraph::Params::embedded(backend));
+        return Computed::floats(LinearAttentionDeltaGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionDeltaGraph::Params::embedded(cpu);
+        let output = LinearAttentionDeltaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionGatedDeltaGraph from "../LinearAttentionGatedDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionGatedDeltaCase {
+}
+
+impl OperatorCase for LinearAttentionGatedDeltaCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionGatedDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionGatedDeltaGraph::Model::new(LinearAttentionGatedDeltaGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LinearAttentionGatedDeltaGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionGatedDeltaGraph::Params::embedded(cpu);
+        let output = LinearAttentionGatedDeltaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionStateGraph from "../LinearAttentionState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionStateCase {
+}
+
+impl OperatorCase for LinearAttentionStateCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionStateGraph::Model::new(LinearAttentionStateGraph::Params::embedded(backend));
+        return Computed::floats(LinearAttentionStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionStateGraph::Params::embedded(cpu);
+        let output = LinearAttentionStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionGroupedScaledGraph from "../LinearAttentionGroupedScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionGroupedScaledCase {
+}
+
+impl OperatorCase for LinearAttentionGroupedScaledCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionGroupedScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionGroupedScaledGraph::Model::new(
+            LinearAttentionGroupedScaledGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LinearAttentionGroupedScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionGroupedScaledGraph::Params::embedded(cpu);
+        let output = LinearAttentionGroupedScaledGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionHalfGraph from "../LinearAttentionHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionHalfCase {
+}
+
+impl OperatorCase for LinearAttentionHalfCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionHalfGraph::Model::new(LinearAttentionHalfGraph::Params::embedded(backend));
+        return Computed::floats(LinearAttentionHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionHalfGraph::Params::embedded(cpu);
+        let output = LinearAttentionHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionBFloat16Graph from "../LinearAttentionBFloat16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionBFloat16Case {
+}
+
+impl OperatorCase for LinearAttentionBFloat16Case {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionBFloat16.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionBFloat16Graph::Model::new(
+            LinearAttentionBFloat16Graph::Params::embedded(backend),
+        );
+        return Computed::floats(LinearAttentionBFloat16Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionBFloat16Graph::Params::embedded(cpu);
+        let output = LinearAttentionBFloat16Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionLinearGraph from "../ContribLinearAttentionLinear.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionLinearCase {
+}
+
+impl OperatorCase for ContribLinearAttentionLinearCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionLinear.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionLinearGraph::Model::new(
+            ContribLinearAttentionLinearGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionLinearGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionLinearGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionLinearGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionGatedGraph from "../ContribLinearAttentionGated.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionGatedCase {
+}
+
+impl OperatorCase for ContribLinearAttentionGatedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionGated.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionGatedGraph::Model::new(ContribLinearAttentionGatedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribLinearAttentionGatedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionGatedGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionGatedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionDeltaGraph from "../ContribLinearAttentionDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionDeltaCase {
+}
+
+impl OperatorCase for ContribLinearAttentionDeltaCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionDeltaGraph::Model::new(ContribLinearAttentionDeltaGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribLinearAttentionDeltaGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionDeltaGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionDeltaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionGatedDeltaGraph from "../ContribLinearAttentionGatedDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionGatedDeltaCase {
+}
+
+impl OperatorCase for ContribLinearAttentionGatedDeltaCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionGatedDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionGatedDeltaGraph::Model::new(
+            ContribLinearAttentionGatedDeltaGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionGatedDeltaGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionGatedDeltaGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionGatedDeltaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionStateGraph from "../ContribLinearAttentionState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionStateCase {
+}
+
+impl OperatorCase for ContribLinearAttentionStateCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionStateGraph::Model::new(ContribLinearAttentionStateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribLinearAttentionStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionStateGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionGroupedScaledGraph from "../ContribLinearAttentionGroupedScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionGroupedScaledCase {
+}
+
+impl OperatorCase for ContribLinearAttentionGroupedScaledCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionGroupedScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionGroupedScaledGraph::Model::new(
+            ContribLinearAttentionGroupedScaledGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionGroupedScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionGroupedScaledGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionGroupedScaledGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionHalfGraph from "../ContribLinearAttentionHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionHalfCase {
+}
+
+impl OperatorCase for ContribLinearAttentionHalfCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionHalfGraph::Model::new(ContribLinearAttentionHalfGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(ContribLinearAttentionHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionHalfGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionBFloat16Graph from "../ContribLinearAttentionBFloat16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionBFloat16Case {
+}
+
+impl OperatorCase for ContribLinearAttentionBFloat16Case {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionBFloat16.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionBFloat16Graph::Model::new(
+            ContribLinearAttentionBFloat16Graph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionBFloat16Graph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionBFloat16Graph::Params::embedded(cpu);
+        let output = ContribLinearAttentionBFloat16Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionInverseGroupedGraph from "../ContribLinearAttentionInverseGrouped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionInverseGroupedCase {
+}
+
+impl OperatorCase for ContribLinearAttentionInverseGroupedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionInverseGrouped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionInverseGroupedGraph::Model::new(
+            ContribLinearAttentionInverseGroupedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionInverseGroupedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionInverseGroupedGraph::Params::embedded(cpu);
+        let output = ContribLinearAttentionInverseGroupedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionValueHeadsGraph from "../LinearAttentionValueHeads.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionValueHeadsCase {
+}
+
+impl OperatorCase for LinearAttentionValueHeadsCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionValueHeads.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionValueHeadsGraph::Model::new(LinearAttentionValueHeadsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LinearAttentionValueHeadsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionValueHeadsGraph::Params::embedded(cpu);
+        let output = LinearAttentionValueHeadsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionValueHeadsStateGraph from "../LinearAttentionValueHeadsState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionValueHeadsStateCase {
+}
+
+impl OperatorCase for LinearAttentionValueHeadsStateCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionValueHeadsState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionValueHeadsStateGraph::Model::new(
+            LinearAttentionValueHeadsStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LinearAttentionValueHeadsStateGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionValueHeadsStateGraph::Params::embedded(cpu);
+        let output = LinearAttentionValueHeadsStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LinearAttentionStatesGraph from "../LinearAttentionStates.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LinearAttentionStatesCase {
+}
+
+impl OperatorCase for LinearAttentionStatesCase {
+    fn oracle() -> String {
+        return #include_str("../LinearAttentionStates.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LinearAttentionStatesGraph::Model::new(LinearAttentionStatesGraph::Params::embedded(backend));
+        return Computed::floats(LinearAttentionStatesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LinearAttentionStatesGraph::Params::embedded(cpu);
+        let output = LinearAttentionStatesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionWindow1Graph from "../ContribLinearAttentionWindow1.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionWindow1Case {
+}
+
+impl OperatorCase for ContribLinearAttentionWindow1Case {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionWindow1.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionWindow1Graph::Model::new(
+            ContribLinearAttentionWindow1Graph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionWindow1Graph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionWindow1Graph::Params::embedded(cpu);
+        let output = ContribLinearAttentionWindow1Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionWindow2Graph from "../ContribLinearAttentionWindow2.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionWindow2Case {
+}
+
+impl OperatorCase for ContribLinearAttentionWindow2Case {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionWindow2.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionWindow2Graph::Model::new(
+            ContribLinearAttentionWindow2Graph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionWindow2Graph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionWindow2Graph::Params::embedded(cpu);
+        let output = ContribLinearAttentionWindow2Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribLinearAttentionWindow5Graph from "../ContribLinearAttentionWindow5.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribLinearAttentionWindow5Case {
+}
+
+impl OperatorCase for ContribLinearAttentionWindow5Case {
+    fn oracle() -> String {
+        return #include_str("../ContribLinearAttentionWindow5.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribLinearAttentionWindow5Graph::Model::new(
+            ContribLinearAttentionWindow5Graph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribLinearAttentionWindow5Graph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribLinearAttentionWindow5Graph::Params::embedded(cpu);
+        let output = ContribLinearAttentionWindow5Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetLinearGraph from "../GatedDeltaNetLinear.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetLinearCase {
+}
+
+impl OperatorCase for GatedDeltaNetLinearCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetLinear.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetLinearGraph::Model::new(GatedDeltaNetLinearGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetLinearGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetLinearGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetLinearGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetGatedGraph from "../GatedDeltaNetGated.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetGatedCase {
+}
+
+impl OperatorCase for GatedDeltaNetGatedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetGated.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetGatedGraph::Model::new(GatedDeltaNetGatedGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetGatedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetGatedGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetGatedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetDeltaGraph from "../GatedDeltaNetDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetDeltaCase {
+}
+
+impl OperatorCase for GatedDeltaNetDeltaCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetDeltaGraph::Model::new(GatedDeltaNetDeltaGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetDeltaGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetDeltaGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetDeltaGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetGatedDeltaGraph from "../GatedDeltaNetGatedDelta.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetGatedDeltaCase {
+}
+
+impl OperatorCase for GatedDeltaNetGatedDeltaCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetGatedDelta.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetGatedDeltaGraph::Model::new(
+            GatedDeltaNetGatedDeltaGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedDeltaNetGatedDeltaGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetGatedDeltaGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetGatedDeltaGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetStateGraph from "../GatedDeltaNetState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetStateCase {
+}
+
+impl OperatorCase for GatedDeltaNetStateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetStateGraph::Model::new(GatedDeltaNetStateGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetStateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetStateGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetScaledGraph from "../GatedDeltaNetScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetScaledCase {
+}
+
+impl OperatorCase for GatedDeltaNetScaledCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetScaledGraph::Model::new(GatedDeltaNetScaledGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetScaledGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetHalfGraph from "../GatedDeltaNetHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetHalfCase {
+}
+
+impl OperatorCase for GatedDeltaNetHalfCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetHalfGraph::Model::new(GatedDeltaNetHalfGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetHalfGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetHalfStateGraph from "../GatedDeltaNetHalfState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetHalfStateCase {
+}
+
+impl OperatorCase for GatedDeltaNetHalfStateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetHalfState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetHalfStateGraph::Model::new(GatedDeltaNetHalfStateGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetHalfStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetHalfStateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetHalfStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetRaggedGraph from "../GatedDeltaNetRagged.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetRaggedCase {
+}
+
+impl OperatorCase for GatedDeltaNetRaggedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetRagged.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetRaggedGraph::Model::new(GatedDeltaNetRaggedGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetRaggedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetRaggedGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetRaggedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetRaggedStateGraph from "../GatedDeltaNetRaggedState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetRaggedStateCase {
+}
+
+impl OperatorCase for GatedDeltaNetRaggedStateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetRaggedState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetRaggedStateGraph::Model::new(GatedDeltaNetRaggedStateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetRaggedStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetRaggedStateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetRaggedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetUpdateGraph from "../GatedDeltaNetUpdate.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetUpdateCase {
+}
+
+impl OperatorCase for GatedDeltaNetUpdateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetUpdate.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetUpdateGraph::Model::new(GatedDeltaNetUpdateGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetUpdateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetUpdateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetUpdateGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetUpdateKeyDecayGraph from "../GatedDeltaNetUpdateKeyDecay.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetUpdateKeyDecayCase {
+}
+
+impl OperatorCase for GatedDeltaNetUpdateKeyDecayCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetUpdateKeyDecay.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetUpdateKeyDecayGraph::Model::new(GatedDeltaNetUpdateKeyDecayGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetUpdateKeyDecayGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetUpdateKeyDecayGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetUpdateKeyDecayGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetUpdateRaggedGraph from "../GatedDeltaNetUpdateRagged.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetUpdateRaggedCase {
+}
+
+impl OperatorCase for GatedDeltaNetUpdateRaggedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetUpdateRagged.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetUpdateRaggedGraph::Model::new(GatedDeltaNetUpdateRaggedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetUpdateRaggedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetUpdateRaggedGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetUpdateRaggedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetUpdateInactiveGraph from "../GatedDeltaNetUpdateInactive.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetUpdateInactiveCase {
+}
+
+impl OperatorCase for GatedDeltaNetUpdateInactiveCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetUpdateInactive.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetUpdateInactiveGraph::Model::new(GatedDeltaNetUpdateInactiveGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetUpdateInactiveGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetUpdateInactiveGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetUpdateInactiveGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetBatchedGraph from "../GatedDeltaNetBatched.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetBatchedCase {
+}
+
+impl OperatorCase for GatedDeltaNetBatchedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetBatched.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetBatchedGraph::Model::new(GatedDeltaNetBatchedGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetBatchedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetBatchedGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetBatchedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetPackedGraph from "../GatedDeltaNetPacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetPackedCase {
+}
+
+impl OperatorCase for GatedDeltaNetPackedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetPacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetPackedGraph::Model::new(GatedDeltaNetPackedGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetPackedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetPackedGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetPackedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetPackedBatchedGraph from "../GatedDeltaNetPackedBatched.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetPackedBatchedCase {
+}
+
+impl OperatorCase for GatedDeltaNetPackedBatchedCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetPackedBatched.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetPackedBatchedGraph::Model::new(GatedDeltaNetPackedBatchedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetPackedBatchedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetPackedBatchedGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetPackedBatchedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetKeyDecayGraph from "../GatedDeltaNetKeyDecay.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetKeyDecayCase {
+}
+
+impl OperatorCase for GatedDeltaNetKeyDecayCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetKeyDecay.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetKeyDecayGraph::Model::new(GatedDeltaNetKeyDecayGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetKeyDecayGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetKeyDecayGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetKeyDecayGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetKeyBiasGraph from "../GatedDeltaNetKeyBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetKeyBiasCase {
+}
+
+impl OperatorCase for GatedDeltaNetKeyBiasCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetKeyBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetKeyBiasGraph::Model::new(GatedDeltaNetKeyBiasGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetKeyBiasGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetKeyBiasGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetKeyBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetKeyBiasFlatGraph from "../GatedDeltaNetKeyBiasFlat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetKeyBiasFlatCase {
+}
+
+impl OperatorCase for GatedDeltaNetKeyBiasFlatCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetKeyBiasFlat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetKeyBiasFlatGraph::Model::new(GatedDeltaNetKeyBiasFlatGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetKeyBiasFlatGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetKeyBiasFlatGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetKeyBiasFlatGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerGraph from "../GatedDeltaNetMixer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerGraph::Model::new(GatedDeltaNetMixerGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetMixerGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerApartGraph from "../GatedDeltaNetMixerApart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerApartCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerApartCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerApart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerApartGraph::Model::new(
+            GatedDeltaNetMixerApartGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedDeltaNetMixerApartGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &inputs.floats(9),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerApartGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerApartGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &cpu.upload(
+            &inputs.floats(9),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerConvStateGraph from "../GatedDeltaNetMixerConvState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerConvStateCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerConvStateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerConvState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerConvStateGraph::Model::new(GatedDeltaNetMixerConvStateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetMixerConvStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerConvStateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerConvStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerStateGraph from "../GatedDeltaNetMixerState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerStateCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerStateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerStateGraph::Model::new(
+            GatedDeltaNetMixerStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedDeltaNetMixerStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerStateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerLongGraph from "../GatedDeltaNetMixerLong.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerLongCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerLongCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerLong.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerLongGraph::Model::new(GatedDeltaNetMixerLongGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetMixerLongGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerLongGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerLongGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerLongStateGraph from "../GatedDeltaNetMixerLongState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerLongStateCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerLongStateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerLongState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerLongStateGraph::Model::new(GatedDeltaNetMixerLongStateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetMixerLongStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerLongStateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerLongStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerConvUpdate2Graph from "../GatedDeltaNetMixerConvUpdate2.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerConvUpdate2Case {
+}
+
+impl OperatorCase for GatedDeltaNetMixerConvUpdate2Case {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerConvUpdate2.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerConvUpdate2Graph::Model::new(
+            GatedDeltaNetMixerConvUpdate2Graph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedDeltaNetMixerConvUpdate2Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerConvUpdate2Graph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerConvUpdate2Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerConvUpdate4Graph from "../GatedDeltaNetMixerConvUpdate4.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerConvUpdate4Case {
+}
+
+impl OperatorCase for GatedDeltaNetMixerConvUpdate4Case {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerConvUpdate4.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerConvUpdate4Graph::Model::new(
+            GatedDeltaNetMixerConvUpdate4Graph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedDeltaNetMixerConvUpdate4Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerConvUpdate4Graph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerConvUpdate4Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerUpdateGraph from "../GatedDeltaNetMixerUpdate.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerUpdateCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerUpdateCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerUpdate.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerUpdateGraph::Model::new(GatedDeltaNetMixerUpdateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetMixerUpdateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerUpdateGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerUpdateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetMixerHalfGraph from "../GatedDeltaNetMixerHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetMixerHalfCase {
+}
+
+impl OperatorCase for GatedDeltaNetMixerHalfCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetMixerHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetMixerHalfGraph::Model::new(GatedDeltaNetMixerHalfGraph::Params::embedded(backend));
+        return Computed::floats(GatedDeltaNetMixerHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetMixerHalfGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetMixerHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetStateReplayGraph from "../GatedDeltaNetStateReplay.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetStateReplayCase {
+}
+
+impl OperatorCase for GatedDeltaNetStateReplayCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetStateReplay.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetStateReplayGraph::Model::new(GatedDeltaNetStateReplayGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatedDeltaNetStateReplayGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetStateReplayGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetStateReplayGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatedDeltaNetStateReplayKeyDecayGraph from "../GatedDeltaNetStateReplayKeyDecay.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatedDeltaNetStateReplayKeyDecayCase {
+}
+
+impl OperatorCase for GatedDeltaNetStateReplayKeyDecayCase {
+    fn oracle() -> String {
+        return #include_str("../GatedDeltaNetStateReplayKeyDecay.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatedDeltaNetStateReplayKeyDecayGraph::Model::new(
+            GatedDeltaNetStateReplayKeyDecayGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GatedDeltaNetStateReplayKeyDecayGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatedDeltaNetStateReplayKeyDecayGraph::Params::embedded(cpu);
+        let output = GatedDeltaNetStateReplayKeyDecayGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

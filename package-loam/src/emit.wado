@@ -50,7 +50,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { IfBranch, branches, branches_of, lowering_of } from "./lowering.wado";
+use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, RowScope, Rows, SLOTS, folded_rows, graph_operands, judged_rows } from "./rows.wado";
 use { expected } from "./safetensors.wado";
@@ -417,15 +417,20 @@ fn named_tensors(
     return tensors;
 }
 
-/// The tensors one scope computes and spells, then each branch's. A tensor
-/// two branches both name is one identifier, bound in each branch's block.
+/// The tensors one scope computes and spells, then each region's, which a loop
+/// gives inputs of its own. A tensor two branches both name is one identifier,
+/// bound in each branch's block.
 fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &Checked, literals: &List<String>) {
     for let operation of &graph.nodes {
         tensors.extend(&operation.results);
     }
     tensors.extend(literals);
-    for let [branch_graph, branch] of branches_of(graph, checked) {
-        scope_tensors(tensors, &branch_graph, &branch, &graph_literals(&branch_graph, &branch).spelled);
+    for let region of regions_of(graph, checked) {
+        for let vi of &region.graph.inputs {
+            tensors.push(vi.name);
+        }
+        let spelled = graph_literals(&region.graph, &region.checked).spelled;
+        scope_tensors(tensors, &region.graph, &region.checked, &spelled);
     }
 }
 
@@ -1060,7 +1065,7 @@ fn emit_compute(
     let returned_type = if crossing.several() {
         let mut fields: List<String> = [];
         for let [at, output] of returned.into_iter().enumerate() {
-            fields.push(`${names.get(&output)}: ${read_back(&output, typed_result(checked, &output, at))?}`);
+            fields.push(`${names.get(&output)}: ${read_back(&output, typed_at(checked, &output, "results", at))?}`);
         }
         if has_cache {
             lines.push(`let presents: ${CACHE}<${BACKEND_PARAM}> = ${cache_from_results(returned.len())};`);
@@ -1073,7 +1078,7 @@ fn emit_compute(
             OUTPUTS;
         }
     } else {
-        lines.push(`return ${read_back(&returned[0], typed_result(checked, &returned[0], 0))?};`);
+        lines.push(`return ${read_back(&returned[0], typed_at(checked, &returned[0], "results", 0))?};`);
         tensor_type(checked, &returned[0]);
     };
     compute
@@ -2008,12 +2013,12 @@ impl ProgramArgument {
     /// `place`, a reference to a value of the argument's type, as the program
     /// takes it.
     fn erased_from(&self, place: String) -> String {
-        return `Any::${any_case(&self.element)}(backend.relabeled::<${self.element}, ${self.axes}, Untyped>(${place}))`;
+        return erased_call(&self.element, &self.axes, &place);
     }
 
     /// The argument as `decoded` reads it at `at` of the erased `list`.
     fn taken_from(&self, list: String, at: i32) -> String {
-        return `typed::<${BACKEND_PARAM}, ${self.element}, ${self.axes}>(backend, &${list}[${at}])`;
+        return typed_from(&self.element, &self.axes, &list, at);
     }
 
     /// The parameter `recorded` makes of the argument, of the extents at `at`.
@@ -2022,10 +2027,24 @@ impl ProgramArgument {
     }
 }
 
-/// The program's `at`th result as `tensor`'s type.
-fn typed_result(checked: &Checked, tensor: &String, at: i32) -> String {
-    let axes = axis_list(&checked.shapes[*tensor]);
-    return `typed::<${BACKEND_PARAM}, ${checked.elements[*tensor]}, [${axes}]>(backend, &results[${at}])`;
+/// `place`, a reference to a tensor of `element` under `axes`, as an `Any`.
+fn erased_call(element: &ElementKind, axes: &String, place: &String) -> String {
+    return `Any::${any_case(element)}(backend.relabeled::<${*element}, ${*axes}, Untyped>(${*place}))`;
+}
+
+/// The `at`th of `list`, which holds an `Any` of `element`, under `axes`.
+fn typed_from(element: &ElementKind, axes: &String, list: &String, at: i32) -> String {
+    return `typed::<${BACKEND_PARAM}, ${*element}, ${*axes}>(backend, &${*list}[${at}])`;
+}
+
+/// The `at`th of `list` as `tensor`'s type.
+fn typed_at(checked: &Checked, tensor: &String, list: String, at: i32) -> String {
+    return typed_from(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &list, at);
+}
+
+/// `place`, a reference to `tensor`, as an `Any`.
+fn erased_at(checked: &Checked, tensor: &String, place: String) -> String {
+    return erased_call(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &place);
 }
 
 /// The `Cache` the program's results hold from `first` on.
@@ -2308,12 +2327,13 @@ fn owed_value(checked: &Checked, symbol: &String, grown: &List<Grown>) -> Option
     return value;
 }
 
-/// What `checked` owes and what each branch in it owes, scope by scope.
+/// What `checked` owes and what each region in it owes, scope by scope.
 fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
     let mut all: List<List<Condition>> = [checked.owed];
-    for let [_, [then_scope, else_scope]] of checked.branches.entries() {
-        all.extend(&scopes_owed(then_scope));
-        all.extend(&scopes_owed(else_scope));
+    for let scopes of checked.regions.values() {
+        for let within of scopes {
+            all.extend(&scopes_owed(within));
+        }
     }
     return all;
 }
@@ -2613,15 +2633,14 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols) -> Result<List<String>,
 fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<String>) -> List<String> {
     let mut found: List<String> = [];
     for let operation of &graph.nodes {
-        let Some(pair) = branches(operation, checked) else {
-            continue;
-        };
-        let condition = operation.operands[0];
-        if inputs.contains(&condition) && !found.contains(&condition) {
-            found.push(condition);
+        if operation.op matches { _::If } {
+            let condition = operation.operands[0];
+            if inputs.contains(&condition) && !found.contains(&condition) {
+                found.push(condition);
+            }
         }
-        for let b of pair {
-            for let c of held_conditions(&b.graph, &b.checked, inputs) {
+        for let region of regions(operation, checked) {
+            for let c of held_conditions(&region.graph, &region.checked, inputs) {
                 if !found.contains(&c) {
                     found.push(c);
                 }
@@ -2646,7 +2665,7 @@ fn checks_at(checked: &Checked, symbols: &mut Symbols, at_end: &mut Option<Symbo
 
 /// What each `If` in `graph` owes in the branch it takes, checked on the host
 /// against its condition, which must be one of `conditions`, the inputs the
-/// host holds.
+/// host holds. One in a loop owes it before the loop runs.
 fn branch_checks(
     graph: &Graph<CoreNode>,
     checked: &Checked,
@@ -2657,19 +2676,20 @@ fn branch_checks(
 ) -> Result<List<String>, EmitError> {
     let mut lines: List<String> = [];
     for let operation of &graph.nodes {
-        let Some(pair) = branches(operation, checked) else {
-            continue;
-        };
-        let condition = operation.operands[0];
         let mut owed: List<List<String>> = [];
-        for let b of pair {
-            let mut scope = checks_at(&b.checked, symbols, at_end)?;
-            scope.extend(&branch_checks(&b.graph, &b.checked, names, conditions, symbols, at_end)?);
+        for let region of regions(operation, checked) {
+            let mut scope = checks_at(&region.checked, symbols, at_end)?;
+            scope.extend(&branch_checks(&region.graph, &region.checked, names, conditions, symbols, at_end)?);
             owed.push(scope);
         }
         if owed.into_iter().all(&|o| o.is_empty()) {
             continue;
         }
+        if operation.op matches { Scan(_) } {
+            lines.extend(&owed[0]);
+            continue;
+        }
+        let condition = operation.operands[0];
         if !conditions.contains(&condition) {
             return Result::Err(EmitError::HiddenCondition(operation.results[0]));
         }
@@ -2718,6 +2738,9 @@ fn scope_body(
             },
             Branch(pair) => {
                 body.extend(&branch_block(operation, &pair, checked, names, exprs, symbols)?);
+            },
+            Loop([states, region]) => {
+                body.extend(&loop_block(operation, states, &region, checked, names, exprs, symbols)?);
             },
             Computed(op) => body.push(computed_call(operation, &op, checked, names, exprs, symbols)?),
             Attention(options) => body.extend(&attention_call(operation, &options, checked, names, exprs, symbols)?),
@@ -2974,7 +2997,7 @@ fn bound_to(output: &String, call: String, names: &Names, exprs: &mut Operands) 
 /// blocks.
 fn branch_block(
     operation: &CoreNode,
-    pair: &[IfBranch, IfBranch],
+    pair: &[CheckedRegion, CheckedRegion],
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
@@ -2993,7 +3016,10 @@ fn branch_block(
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, &mut || {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut || {`,
     };
-    let [then_rows, else_rows] = exprs.rows.branches_of(&results[0]);
+    let [then_rows, else_rows] = [
+        exprs.rows.region(&results[0], 0),
+        exprs.rows.region(&results[0], 1),
+    ];
     let mut lines: List<String> = [`let ${bound} = ${opening}`];
     lines.extend(&indented(branch_lines(results, &then_branch, then_rows, checked, names, exprs, symbols)?));
     lines.push("}, &mut || {");
@@ -3009,7 +3035,7 @@ fn branch_block(
 /// around it, yielding the `If`'s `results`.
 fn branch_lines(
     results: &List<String>,
-    taken: &IfBranch,
+    taken: &CheckedRegion,
     rows: RowScope,
     around: &Checked,
     names: &Names,
@@ -3018,20 +3044,7 @@ fn branch_lines(
 ) -> Result<List<String>, EmitError> {
     let graph = &taken.graph;
     let branch = &taken.checked;
-    let mut inner = Operands { values: exprs.values, borrowed: exprs.borrowed, rows };
-    // A branch checks against a copy of the shapes around it.
-    for let [tensor, _] of exprs.values.entries() {
-        let [Some(from), Some(to)] = [
-            around.shapes.get(*tensor),
-            branch.shapes.get(*tensor),
-        ] else {
-            continue;
-        };
-        if axis_list(&from) != axis_list(&to) {
-            inner.values[*tensor] = lifted_to(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
-            inner.borrowed.remove(*tensor);
-        }
-    }
+    let mut inner = region_operands(branch, rows, around, exprs);
     let mut lines = owed_checks(branch, symbols)?;
     lines.extend(&scope_body(graph, branch, names, &mut inner, &graph_literals(graph, branch), symbols)?);
     let mut yielded: List<String> = [];
@@ -3051,6 +3064,85 @@ fn branch_lines(
     let value = if yielded.len() == 1 { yielded[0] } else { `[${yielded.join(", ")}]` };
     // A conditional's branch is a closure, which returns its value.
     lines.push(`return ${value};`);
+    return Result::Ok(lines);
+}
+
+/// The operands around a region as the region, `within` its own scope and
+/// written as `rows` plans, reads them.
+fn region_operands(within: &Checked, rows: RowScope, around: &Checked, exprs: &Operands) -> Operands {
+    let mut inner = Operands { values: exprs.values, borrowed: exprs.borrowed, rows };
+    // A region checks against a copy of the shapes around it.
+    for let [tensor, _] of exprs.values.entries() {
+        let [Some(from), Some(to)] = [
+            around.shapes.get(*tensor),
+            within.shapes.get(*tensor),
+        ] else {
+            continue;
+        };
+        if axis_list(&from) != axis_list(&to) {
+            inner.values[*tensor] = lifted_to(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
+            inner.borrowed.remove(*tensor);
+        }
+    }
+    return inner;
+}
+
+/// A `Scan` of `states`, whose body is a closure over the states and the
+/// sequences' slices, each erased to cross the loop.
+fn loop_block(
+    operation: &CoreNode,
+    states: i32,
+    region: &CheckedRegion,
+    checked: &Checked,
+    names: &Names,
+    exprs: &mut Operands,
+    symbols: &mut Symbols,
+) -> Result<List<String>, EmitError> {
+    let { graph, checked: within } = region;
+    let results = &operation.results;
+    let mut operands: List<String> = [];
+    for let t of operation.operands {
+        operands.push(erased_at(checked, &t, exprs.reference(&t)));
+    }
+    let mut stacked: List<String> = [];
+    for let vi of graph.outputs.into_iter().skip(states) {
+        stacked.push(`[ElementKind::${any_case(&within.elements[vi.name])}, ${symbols.spell_shape(
+            &within.shapes[vi.name],
+        )?}]`);
+    }
+    let mut inner = region_operands(within, exprs.rows.region(&results[0], 0), checked, exprs);
+    let mut body: List<String> = [];
+    for let [i, vi] of graph.inputs.into_iter().enumerate() {
+        let taken = if i < states {
+            typed_at(within, &vi.name, "state", i);
+        } else {
+            typed_at(within, &vi.name, "slices", i - states);
+        };
+        body.push(bound_to(&vi.name, taken, names, &mut inner));
+    }
+    body.extend(&scope_body(graph, within, names, &mut inner, &graph_literals(graph, within), symbols)?);
+    let returned: List<String> = graph.outputs
+        .into_iter()
+        .map(|vi| erased_at(within, &vi.name, inner.reference(&vi.name)))
+        .collect();
+    body.push(`return [${returned.join(", ")}];`);
+    let bound: List<String> = results.into_iter().map(|o| names.get(&o)).collect();
+    let mut returning: List<String> = [];
+    for let [at, output] of results.into_iter().enumerate() {
+        returning.push(typed_at(checked, &output, "results", at));
+        exprs.values[output] = bound[at];
+    }
+    let initial = operands[0..<states].to_list().join(", ");
+    let sequences = operands[states..<operands.len()].to_list().join(", ");
+    // The block binds the erased results under one name in each scan.
+    let mut lines: List<String> = [
+        `let [${bound.join(", ")}] = scan: {`,
+        `    let results = backend.scanned(&[${initial}], &[${sequences}], &[${stacked.join(", ")}], &mut |state, slices| {`,
+    ];
+    lines.extend(&indented(indented(body)));
+    lines.push("    });");
+    lines.push(`    [${returning.join(", ")}]`);
+    lines.push("};");
     return Result::Ok(lines);
 }
 
@@ -3108,16 +3200,14 @@ fn graph_literals(graph: &Graph<CoreNode>, checked: &Checked) -> Literals {
 }
 
 /// Into `read`, what the graph returns and what an operation `build` adds
-/// reads as a tensor, in a branch's scope among them.
+/// reads as a tensor, in a region's scope among them.
 fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &Checked) {
     for let vi of &graph.outputs {
         read.insert(vi.name);
     }
     for let operation of graph.nodes {
-        if let Some(pair) = branches(&operation, checked) {
-            for let b of pair {
-                read_by_graph(read, &b.graph, &b.checked);
-            }
+        for let region of regions(&operation, checked) {
+            read_by_graph(read, &region.graph, &region.checked);
         }
         for let index of graph_operands(&operation) {
             if operation.has_operand(index) {
@@ -3324,13 +3414,13 @@ fn axis_names(graph: &Graph<CoreNode>, checked: &Checked) -> List<String> {
 }
 
 /// The axes every tensor a scope gave a shape carries, a constant a kernel
-/// reads among them, then those of each `If`'s branches.
+/// reads among them, then those of each region.
 fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &Checked) {
     for let [_, shape] of checked.shapes.entries() {
         push_markers(names, seen, &shape.axes);
     }
-    for let [branch_graph, branch] of branches_of(graph, checked) {
-        push_scope_axes(names, seen, &branch_graph, &branch);
+    for let region of regions_of(graph, checked) {
+        push_scope_axes(names, seen, &region.graph, &region.checked);
     }
 }
 

@@ -87,7 +87,7 @@ internal fn named_activation(
 }
 
 /// `given`, or what `op` defaults its float attribute `name` to.
-fn given_or_default(given: Option<f32>, op: OnnxOp, name: String) -> f32 {
+internal fn given_or_default(given: Option<f32>, op: OnnxOp, name: String) -> f32 {
     if let Some(value) = given {
         return value;
     }
@@ -103,11 +103,7 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let y = match node.op {
         _::LeakyRelu => body.leaky_relu(&x, decomposed.float_attr("alpha")?),
         _::PRelu => body.below_zero(&x, &body.binary(_::Mul, &x, &body.cast(node.inputs[1]))),
-        // `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
-        _::Elu => {
-            let expm1 = body.binary(_::Sub, &body.unary(_::Exp, &x), &body.constant(1.0));
-            body.below_zero(&x, &body.binary(_::Mul, &expm1, &body.constant(decomposed.float_attr("alpha")?)));
-        },
+        _::Elu => body.elu(&x, decomposed.float_attr("alpha")?),
         // Selu and Celu are written as `Operators.md` states them rather than
         // through Elu's form, which equals each but rounds differently in f32.
         // A trade between precision and speed, once measured, may favor sharing
@@ -134,7 +130,7 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         },
         _::HardSwish => body.binary(_::Mul, &x, &body.hard_sigmoid(&x, 1.0 / 6.0, 0.5)),
         _::Softplus => body.softplus(&x),
-        _::Softsign => body.binary(_::Div, &x, &body.binary(_::Add, &body.unary(_::Abs, &x), &body.constant(1.0))),
+        _::Softsign => body.softsign(&x),
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
         // "Swish(x) = x * sigmoid(alpha * x)", and `SwiGLU` is

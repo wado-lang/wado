@@ -1,0 +1,18 @@
+// `Holder<T>` with a pack `T` is a holder of a tuple, which `i32` is not.
+struct Holder<T> { v: T }
+
+impl<..T> Holder<T> {
+    fn all(&self) -> [..T] {
+        return self.v;
+    }
+}
+
+fn run() {
+    let h = Holder { v: 3 };
+    let _n = h.all();
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":12:14: analysis error: no method 'all' found on type 'Holder<i32>'"}

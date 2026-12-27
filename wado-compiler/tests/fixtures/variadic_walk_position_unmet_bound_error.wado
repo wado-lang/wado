@@ -1,0 +1,50 @@
+//! A walk's body is typed at the pack's element, so each other position of the
+//! tuple meets what the pack's declaration asks, whether or not the function is
+//! called.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+trait Show with () {
+    fn show(&self) -> i32;
+}
+
+struct Bad {}
+
+affine struct Handle {
+    to: &mut Bad,
+}
+
+fn beside_fixed<..F: Show>(t: [..F]) -> i32 {
+    let mut n = 0;
+    for let v of [Bad {}, ..t] {
+        n += v.show();
+    }
+    return n;
+}
+
+fn beside_pack<..F: Show, ..G>(a: [..F], b: [..G]) {
+    let _shown = [for let v of [..a, ..b] { v.show() }];
+}
+
+fn mapped<..F: Show>(t: [..F]) -> i32 {
+    let options = [for let v of t { Option::Some(v) }];
+    let mut n = 0;
+    for let o of [Option::Some(Bad {}), ..options] {
+        if let Some(v) = o {
+            n += v.show();
+        }
+    }
+    return n;
+}
+
+fn copied<..F>(t: [..F], h: Handle) -> i32 {
+    let mut n = 0;
+    for let v of [move h, ..t] {
+        let a = v;
+        let b = v;
+        n += 1;
+    }
+    return n;
+}
+
+__DATA__
+{"compile_error": ":18:5: analysis error: type 'Bad' does not implement trait 'Show' required by bound on 'F'; 25:18: type 'G' does not implement trait 'Show' required by bound on 'F'; 31:5: type 'Bad' does not implement trait 'Show' required by bound on 'F'; 41:5: affine type 'Handle' given for 'F', which may be copied; `affine F` would admit it"}

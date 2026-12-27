@@ -14,8 +14,8 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     rotations(add);
 }
 
-/// `y`, `x` rounded to `element`.
-fn rounded(x: &str, element: i32, y: &str) -> [Node; 2] {
+/// The nodes that write `y`, `x` rounded to `element`, in f32.
+pub(super) fn rounded(x: &str, element: i32, y: &str) -> [Node; 2] {
     let held = format!("{y}H");
     [
         node("Cast", &[x], &[&held], &[to(element)]),

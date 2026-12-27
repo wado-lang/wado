@@ -33,7 +33,7 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
-use { fused_conv, fused_gemm, fused_mat_mul } from "./function/fused.wado";
+use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
 use {
     bias_add,
     bias_softmax,
@@ -92,6 +92,12 @@ use {
     trilu,
     unfold_tensor,
 } from "./function/layout.wado";
+use {
+    gated_delta_net,
+    gated_delta_net_mixer,
+    gated_delta_net_state_replay,
+    linear_attention,
+} from "./function/linear_attention.wado";
 use { likelihood_loss } from "./function/loss.wado";
 use { gated_low_rank_update, hyper_connection_low_rank_mix } from "./function/low_rank.wado";
 use { murmur_hash3, ngram_hash_mapping, ngram_repeat_block, varlen_ngram_hash_mapping } from "./function/ngram.wado";
@@ -115,6 +121,15 @@ use {
     q_ordered_layer_normalization,
     quantize_with_order,
 } from "./function/ordered.wado";
+use { packed_attention, packed_multi_head_attention, varlen_causal_conv } from "./function/packed.wado";
+use {
+    dequantize_packed,
+    gather_packed,
+    mat_mul_packed,
+    pack,
+    packed_attention_projection,
+    unpack,
+} from "./function/packed_weight.wado";
 use {
     q_linear_activation,
     q_linear_add,
@@ -126,6 +141,7 @@ use {
     q_linear_where,
 } from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
+use { attn_lstm, dynamic_quantize_lstm, gru, lstm, rnn } from "./function/recurrence.wado";
 use {
     arg_extreme,
     composite_reduction,
@@ -137,7 +153,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
-use { moe_group_router } from "./function/routing.wado";
+use { moe, moe_group_router, moe_packed } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -145,12 +161,15 @@ use {
     rms_norm_rotary,
     rotary_embedding,
 } from "./function/rotary.wado";
-use { cosine_window, dft, mel_weight_matrix, stft } from "./function/signal.wado";
+use { scan } from "./function/scan.wado";
+use { merged_selections } from "./function/selection.wado";
+use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
 use {
     average_pool,
     causal_conv_with_state,
     col2im,
     contrib_causal_conv_with_state,
+    conv_state_replay,
     conv_transpose,
     conv_transpose_with_dynamic_pads,
     deform_conv,
@@ -354,6 +373,9 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::SoftmaxCrossEntropyLoss, needed: 2, stretched: [], write: likelihood_loss },
     Function { op: _::QuantizeLinear, needed: 2, stretched: [], write: quantize_linear },
     Function { op: _::DequantizeLinear, needed: 2, stretched: [], write: dequantize_linear },
+    Function { op: _::DequantizePacked, needed: 1, stretched: [], write: dequantize_packed },
+    Function { op: _::Pack, needed: 1, stretched: [], write: pack },
+    Function { op: _::Unpack, needed: 2, stretched: [], write: unpack },
     Function { op: _::DynamicQuantizeLinear, needed: 1, stretched: [], write: dynamic_quantize_linear },
     Function { op: _::MatMulInteger, needed: 2, stretched: [], write: mat_mul_integer },
     Function { op: _::ConvInteger, needed: 2, stretched: [], write: conv_integer },
@@ -435,6 +457,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftTorchEmbedding, needed: 2, stretched: [], write: torch_embedding },
     Function { op: _::ComMicrosoftIsAllFinite, needed: 1, stretched: [], write: is_all_finite },
     Function { op: _::ComMicrosoftSampleOp, needed: 1, stretched: [], write: echoed },
+    Function { op: _::ComMicrosoftRfft, needed: 1, stretched: [], write: rfft },
+    Function { op: _::ComMicrosoftPackedAttention, needed: 5, stretched: [], write: packed_attention },
+    // Its key, value and bias are optional, and its layout follows them.
+    Function {
+        op: _::ComMicrosoftPackedMultiHeadAttention,
+        needed: 1,
+        stretched: [],
+        write: packed_multi_head_attention,
+    },
+    Function { op: _::ComMicrosoftVarlenCausalConvWithState, needed: 3, stretched: [], write: varlen_causal_conv },
     Function { op: _::ComMicrosoftMatMulBnb4, needed: 3, stretched: [], write: mat_mul_bnb4 },
     Function { op: _::ComMicrosoftMatMulNBitsQLoRA, needed: 7, stretched: [], write: mat_mul_qlora },
     // The skip, the scale and the biases among their operands are optional.
@@ -443,6 +475,26 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftMatMulNBitsQkv, needed: 1, stretched: [], write: mat_mul_qkv },
     Function { op: _::ComMicrosoftMatMulNBitsQLoRAQkv, needed: 1, stretched: [], write: mat_mul_qkv },
     Function { op: _::ComMicrosoftMoEGroupRouter, needed: 2, stretched: [], write: moe_group_router },
+    // Its first bias is optional, and its second weight follows it.
+    Function { op: _::ComMicrosoftMoE, needed: 3, stretched: [], write: moe },
+    Function { op: _::ComMicrosoftGatherPacked, needed: 2, stretched: [], write: gather_packed },
+    Function { op: _::ComMicrosoftMatMulPacked, needed: 2, stretched: [], write: mat_mul_packed },
+    // Its up weights are optional, and its down weights follow them.
+    Function { op: _::ComMicrosoftMoEPacked, needed: 3, stretched: [], write: moe_packed },
+    Function {
+        op: _::ComMicrosoftPackedAttentionProjection,
+        needed: 9,
+        stretched: [],
+        write: packed_attention_projection,
+    },
+    Function { op: _::ComMicrosoftConvStateReplay, needed: 4, stretched: [], write: conv_state_replay },
+    Function { op: _::ComMicrosoftGemmFloat8, needed: 2, stretched: [], write: gemm_float8 },
+    Function {
+        op: _::ComMicrosoftPackedSparseAttentionIndexerMerge,
+        needed: 3,
+        stretched: [],
+        write: merged_selections,
+    },
     // Its cache is optional, and the lengths follow it.
     Function { op: _::ComMicrosoftMultiHeadLatentAttention, needed: 2, stretched: [], write: latent_attention },
     Function { op: _::ComMicrosoftNGramRepeatBlock, needed: 2, stretched: [], write: ngram_repeat_block },
@@ -495,6 +547,24 @@ global FUNCTIONS: List<Function> = [
         stretched: [],
         write: conv_transpose_with_dynamic_pads,
     },
+    Function { op: _::RNN, needed: 3, stretched: [], write: rnn },
+    Function { op: _::GRU, needed: 3, stretched: [], write: gru },
+    Function { op: _::LSTM, needed: 3, stretched: [], write: lstm },
+    Function { op: _::ComMicrosoftDynamicQuantizeLSTM, needed: 3, stretched: [], write: dynamic_quantize_lstm },
+    Function { op: _::ComMicrosoftAttnLSTM, needed: 3, stretched: [], write: attn_lstm },
+    Function { op: _::LinearAttention, needed: 3, stretched: [], write: linear_attention },
+    Function { op: _::ComMicrosoftLinearAttention, needed: 3, stretched: [], write: linear_attention },
+    Function { op: _::ComMicrosoftGatedDeltaNet, needed: 1, stretched: [], write: gated_delta_net },
+    // Its gate may be in its first operand, and the rest follow it.
+    Function { op: _::ComMicrosoftGatedDeltaNetMixer, needed: 1, stretched: [], write: gated_delta_net_mixer },
+    Function {
+        op: _::ComMicrosoftGatedDeltaNetStateReplay,
+        needed: 4,
+        stretched: [],
+        write: gated_delta_net_state_replay,
+    },
+    // The body checks its operands, of which opset 8 may leave the first out.
+    Function { op: _::Scan, needed: 0, stretched: [], write: scan },
     Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },
     Function { op: _::ComMicrosoftMaxpoolWithMask, needed: 2, stretched: [], write: masked_max_pool },
     Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
@@ -566,9 +636,9 @@ internal fn function_body(
     known: &HashMap<String, Known>,
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
-    let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
+    let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
-    if !packed_attention && function matches { null } {
+    if !packed && function matches { null } {
         return Result::Ok(null);
     }
     // `upgraded`, which every reader calls, refused a node without a form.

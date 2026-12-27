@@ -26,6 +26,10 @@ global READ: HashMap<String, List<String>> = {
     Abs: ["consumed_inputs"],
     Add: ["axis", "broadcast", "consumed_inputs"],
     ArgMax: ["axis", "keepdims", "select_last_index"],
+    BitCast: ["to"],
+    DequantizePacked: ["format", "output_dtype", "shape"],
+    Pack: ["axis", "bits", "group_size", "output_type", "radix"],
+    Unpack: ["axis", "bits", "group_size", "radix"],
     Cast: ["to", "saturate", "round_mode"],
     CastLike: ["saturate", "round_mode"],
     Clip: ["consumed_inputs", "max", "min"],
@@ -162,6 +166,41 @@ global READ: HashMap<String, List<String>> = {
     GatherND: ["batch_dims"],
     ScatterND: ["reduction"],
     ScatterElements: ["axis", "reduction"],
+    RNN: [
+        "activation_alpha", "activation_beta", "activations", "clip", "direction", "hidden_size", "layout",
+        "output_sequence",
+    ],
+    GRU: [
+        "activation_alpha", "activation_beta", "activations", "clip", "direction", "hidden_size", "layout",
+        "linear_before_reset", "output_sequence",
+    ],
+    LSTM: [
+        "activation_alpha", "activation_beta", "activations", "clip", "direction", "hidden_size", "input_forget",
+        "layout", "output_sequence",
+    ],
+    "com.microsoft.DynamicQuantizeLSTM": [
+        "activation_alpha", "activation_beta", "activations", "clip", "direction", "hidden_size", "input_forget",
+    ],
+    "com.microsoft.AttnLSTM": [
+        "activation_alpha", "activation_beta", "activations", "clip", "direction", "hidden_size", "input_forget",
+    ],
+    LinearAttention: ["chunk_size", "kv_num_heads", "q_num_heads", "scale", "update_rule", "v_num_heads"],
+    "com.microsoft.LinearAttention": [
+        "chunk_size", "kv_num_heads", "q_num_heads", "scale", "state_window", "update_rule",
+    ],
+    "com.microsoft.GatedDeltaNet": [
+        "beta_activation", "chunk_size", "gate_activation", "gate_lower_bound", "qk_l2_norm", "scale",
+        "state_update_capacity", "update_rule",
+    ],
+    "com.microsoft.GatedDeltaNetMixer": [
+        "epsilon", "norm_activation", "scale", "state_length", "state_update_capacity", "transpose_value_heads",
+    ],
+    "com.microsoft.GatedDeltaNetStateReplay": [],
+    // Refused at opset 8, which alone declares `directions`.
+    Scan: [
+        "body", "directions", "num_scan_inputs", "scan_input_axes", "scan_input_directions", "scan_output_axes",
+        "scan_output_directions",
+    ],
     Scatter: ["axis"],
     TensorScatter: ["axis", "mode"],
     ReverseSequence: ["batch_axis", "time_axis"],
@@ -275,11 +314,35 @@ global READ: HashMap<String, List<String>> = {
         "K", "Nkv", "Nq", "accuracy_level", "bits", "block_size", "epsilon", "lora_bits", "lora_block_size",
     ],
     "com.microsoft.MoEGroupRouter": ["group_topk", "n_group", "router_sentinel", "top_k", "topk_group"],
+    "com.microsoft.MoE": [
+        "activation_alpha", "activation_beta", "activation_type", "k", "normalize_routing_weights", "swiglu_fusion",
+        "swiglu_limit", "swiglu_limit_after_activation", "use_sparse_mixer",
+    ],
+    "com.microsoft.GatherPacked": ["K", "output_dtype", "packed_type"],
+    "com.microsoft.MatMulPacked": ["K", "N", "activation_type", "output_dtype", "packed_type", "softcap"],
+    "com.microsoft.MoEPacked": [
+        "activation_type", "down_type", "gate_type", "k", "normalize_routing_weights", "routed_scaling_factor",
+        "routing_epsilon", "routing_type", "situ_beta", "situ_linear_beta", "up_type",
+    ],
+    "com.microsoft.PackedAttentionProjection": [
+        "K", "N_gate", "N_kv", "N_q", "N_r", "N_sink", "wgate_packed_type", "wk_packed_type", "wq_packed_type",
+        "wr_packed_type", "wsink_packed_type", "wv_packed_type",
+    ],
+    "com.microsoft.ConvStateReplay": [],
+    "com.microsoft.GemmFloat8": ["activation", "alpha", "beta", "dtype", "transA", "transB"],
+    "com.microsoft.PackedSparseAttentionIndexerMerge": ["max_output_entries", "policy_mode"],
     "com.microsoft.MultiHeadLatentAttention": ["num_heads", "scale", "v_head_size", "v_offset"],
     "com.microsoft.NGramRepeatBlock": ["ngram_size"],
     "com.microsoft.NGramHashMapping": ["max_ngram_size", "n_head_per_ngram", "pad_id", "reset_on_eos"],
     "com.microsoft.VarlenNGramHashMapping": [
         "max_ngram_size", "n_head_per_ngram", "pad_id", "reset_on_eos", "state_update_capacity",
+    ],
+    "com.microsoft.Rfft": ["normalized", "onesided", "signal_ndim"],
+    "com.microsoft.PackedAttention": ["num_heads", "qkv_hidden_sizes", "scale"],
+    "com.microsoft.PackedMultiHeadAttention": ["mask_filter_value", "num_heads", "scale"],
+    "com.microsoft.VarlenCausalConvWithState": [
+        "activation", "delta_layout", "delta_offset", "dilation", "group_size", "output_scale", "skip_connection",
+        "state_slice_offset", "state_update_capacity", "total_state_channels",
     ],
     "com.microsoft.MurmurHash3": ["positive", "seed"],
     "com.microsoft.RestorePadding": [],

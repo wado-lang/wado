@@ -369,6 +369,17 @@ impl Attr {
         return Result::Ok(self.values);
     }
 
+    /// Every value read as a string.
+    pub fn strings(&self) -> Result<List<String>, AttrError> {
+        return self.texts(true, "strings");
+    }
+
+    /// The graph an operator runs. It holds weights of its own until `infer`
+    /// moves them to the graph around it.
+    pub fn subgraph(&self) -> Result<Graph<Node>, AttrError> {
+        return self.graph.ok_or(self.error("holds no graph, and the operator runs one"));
+    }
+
     fn error(&self, reason: String) -> AttrError {
         return AttrError { attr: self.name, reason };
     }
@@ -559,6 +570,16 @@ impl Node {
     /// `int_attr` for a string attribute.
     pub fn string_attr(&self, name: String) -> Result<String, AttrError> {
         return self.attr_at(name, null)?.string();
+    }
+
+    /// `int_attr` for a list of strings.
+    pub fn strings_attr(&self, name: String) -> Result<List<String>, AttrError> {
+        return self.attr_at(name, null)?.strings();
+    }
+
+    /// `int_attr` for a graph the operator runs.
+    pub fn graph_attr(&self, name: String) -> Result<Graph<Node>, AttrError> {
+        return self.attr_at(name, null)?.subgraph();
     }
 
     /// Whether the operator's newest form declares attribute `name`, for a
