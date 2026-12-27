@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798346904187,
+  "lastUpdate": 1798349935826,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102665,6 +102665,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ba861b4f2610a732fd8ad28a471a127fe6c5e73d"
         },
         "date": 1798346903078,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4a09ffbdf5a619e4a8dae2a254fd93c32efc03b5",
+          "message": "Merge pull request #3302 from wado-lang/ccr-07f8fec4-kubm6k\n\nchore(lean): name the deflate oracle for the oracles to come, and keep task names out of WEPs",
+          "timestamp": "2026-12-27T14:17:05+09:00",
+          "tree_id": "1fe797aed57346aecc08a2e3a8b7617cc8cd729d",
+          "url": "https://github.com/wado-lang/wado/commit/4a09ffbdf5a619e4a8dae2a254fd93c32efc03b5"
+        },
+        "date": 1798349934685,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
