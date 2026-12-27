@@ -2459,15 +2459,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether `trait_` can be asked of a type here: `Some(false)` where an
     /// argument is a variable still open, which carries the question to its
     /// answer, and `None` where one names nothing to ask at: a type already
-    /// reported, a pack, or a parameter of another declaration.
+    /// reported, or a parameter of another declaration.
     fn asks_here(&self, trait_: &TraitRef) -> Option<bool> {
         let scope = self.scope_type_param_ids();
         let table = self.tysys.type_table.borrow();
-        let nameless = trait_.args.iter().any(|&arg| {
-            table.names_no_type(arg)
-                || table.any_type_pack(arg, &|_| true)
-                || names_foreign_param(&table, arg, &scope)
-        });
+        let nameless = trait_
+            .args
+            .iter()
+            .any(|&arg| table.names_no_type(arg) || names_foreign_param(&table, arg, &scope));
         (!nameless).then(|| {
             let open = (trait_.args.iter()).any(|&arg| table.contains_infer_var(arg));
             !open
@@ -2499,11 +2498,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
-        // An element of an enclosing pack is no one type, yet its kind is its
-        // pack's: only a hole leaves the kind open, until it settles.
-        let settled = !self.tysys.type_table.borrow().contains_infer_var(type_arg)
-            || (self.tysys.solver()).is_rigid(&self.tysys, &self.annotate_ctx, type_arg);
-        if !settled {
+        if !self.is_settled(type_arg) {
             self.infer_holes.require(Obligation::Copyable {
                 ty: type_arg,
                 is_pack,
@@ -2550,9 +2545,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The single enforcement of trait bounds and `affine` marks on a generic
     /// decl's type args, shared by every generic-call kind and trait
-    /// reference so the rule cannot drift. Only an arg
-    /// that is one type in the frame is enforced: a rigid parameter meets a
-    /// bound from the bounds in force on it (spec-traits.md §Eligibility).
+    /// reference so the rule cannot drift. An arg still open waits for its
+    /// answer, and one already reported owes nothing. A parameter or a pack in
+    /// scope meets a bound from the bounds in force on it (spec-traits.md
+    /// §Eligibility).
     pub(super) fn enforce_type_arg_bounds(
         &mut self,
         params: &[ast::GenericParam],
@@ -2563,11 +2559,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let at = self.decl_use(params, type_args, site);
         self.owe_member_bounds(params, type_args, site, span);
         for (param, &type_arg) in params.iter().zip(type_args) {
+            let type_arg = self.apply_infer_holes(type_arg);
+            if self.tysys.type_table.borrow().names_no_type(type_arg) {
+                continue;
+            }
             let subjects = self.tysys.bound_subjects(param.is_pack, type_arg);
-            let rigid = self
-                .tysys
-                .solver()
-                .is_rigid(&self.tysys, &self.annotate_ctx, type_arg);
+            let settled = self.is_settled(type_arg);
             if !param.is_affine {
                 self.enforce_copyable(type_arg, param.is_pack, &param.name, span);
             }
@@ -2579,7 +2576,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // that slot's variable, and may settle it. The argument need
                 // not be this slot's variable (`List<?T>`, a pack's element),
                 // so no variable carries the bound already.
-                if !rigid || asks == Some(false) {
+                if !settled || asks == Some(false) {
                     let owed = SlotBound::of(bound, param);
                     self.defer_declared_bounds(param, type_arg, vec![owed], span);
                     continue;
@@ -2597,7 +2594,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     );
                 }
             }
-            if !rigid {
+            if !settled {
                 continue;
             }
             // A supertrait failure has the same one cause as the bound that

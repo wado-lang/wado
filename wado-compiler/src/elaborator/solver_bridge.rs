@@ -787,8 +787,8 @@ impl Lowering {
                 inner: Box::new(lower(*inner)?),
             }),
             ResolvedType::TypeParam { id, .. } => placed(*id).map(SolverType::Param),
-            // Outside a tuple, a pack is the whole list as one type: a rigid
-            // type carrying the pack's bounds, at the pack's slot.
+            // Outside a tuple, a pack stands only as the argument filling a
+            // pack's slot.
             ResolvedType::TypePack {
                 id,
                 mapped_elem: None,
@@ -2398,23 +2398,6 @@ impl SolverBridge {
             binders: binder_ids.clone(),
             unstated,
         }
-    }
-
-    /// Whether `type_id` is one type in `ctx`: no resolution or inference left
-    /// it open, and it names no binder `ctx` does not declare, nor a pack,
-    /// which stands for many.
-    pub(super) fn is_rigid(&self, tysys: &TypeSystem, ctx: &scope::Scope, type_id: TypeId) -> bool {
-        let table = tysys.type_table.borrow();
-        let binders = binder_types(ctx);
-        let place = place_binder(&binders, &table);
-        let rigid = |binder: Binder| {
-            let at = place(binder)?;
-            (!table.is_type_pack(binders[at as usize])).then_some(at)
-        };
-        matches!(
-            self.lowering.type_id(&table, type_id, &rigid),
-            Ok(_) | Err(Unsaid::Unsayable)
-        )
     }
 
     /// The question `type_implements_trait` answered, as the solver reads it.

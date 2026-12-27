@@ -1,0 +1,25 @@
+// An impl header has no body to put a bound off to, so each is judged there.
+trait Tag with () {
+    fn tag(&self) -> i32 {
+        return 1;
+    }
+}
+
+struct Holder<T: Tag> { v: T }
+
+impl<..T> Holder<[..T]> {
+    fn first(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Holder<Undefined> {
+    fn second(&self) -> i32 {
+        return 1;
+    }
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":16:13: analysis error: unknown type 'Undefined'; 10:11: type '[..T]' does not implement trait 'Tag' required by bound on 'T'"}
