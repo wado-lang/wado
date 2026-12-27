@@ -1455,9 +1455,24 @@ pub const CONTEXT_STRUCT: &str = "$Context";
 /// The parameter or local holding a `&$Context`.
 pub const CONTEXT_LOCAL: &str = "$context";
 
-/// The global holding the context of the import call or the wait during which
-/// the host may call back, and null outside of one.
-pub const HOST_CONTEXT_GLOBAL: &str = "$host_context";
+/// The struct of one call or wait during which the host may call back, with the
+/// context it was made in.
+pub const HOST_CALL_STRUCT: &str = "$HostCall";
+
+/// The global holding the latest `$HostCall`, and null outside of one.
+pub const HOST_CALLS_GLOBAL: &str = "$host_calls";
+
+/// The function ending a `$HostCall`.
+pub const LEAVE_HOST_CALL: &str = "$leave_host_call";
+
+/// The function answering with the context a callback of the host's starts in:
+/// one where the handler `slot` holds is installed, or the latest call's.
+pub fn host_context_name(slot: Option<u32>) -> String {
+    match slot {
+        Some(slot) => format!("$host_context__{slot}"),
+        None => "$host_context".to_string(),
+    }
+}
 
 /// Build the per-operation effect-dispatch wrapper function name.
 ///

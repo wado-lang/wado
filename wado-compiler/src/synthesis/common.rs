@@ -725,6 +725,39 @@ pub fn option_some(value: TirExpr, option_type_id: TypeId, items: &CompilerItems
     )
 }
 
+/// Whether `option` holds a value.
+pub fn is_some(option: TirExpr, items: &CompilerItems) -> TirExpr {
+    let (_, _, case_name, case_index) = items.require_variant_case(CompilerItem::OptionSome);
+    TirExpr::new(
+        TirExprKind::VariantTest {
+            expr: Box::new(option),
+            case_index,
+            case_name: case_name.to_string(),
+        },
+        TypeTable::BOOL,
+        synth_span(),
+    )
+}
+
+/// The value `option` holds, where [`is_some`] said that it holds one.
+pub fn some_payload(option: TirExpr, table: &TypeTable) -> TirExpr {
+    let payload_type = table
+        .as_option(option.type_id)
+        .expect("only an option has a payload to read");
+    let (_, _, _, case_index) = table
+        .compiler_items()
+        .require_variant_case(CompilerItem::OptionSome);
+    TirExpr::new(
+        TirExprKind::VariantPayload {
+            expr: Box::new(option),
+            case_index,
+            payload_type,
+        },
+        payload_type,
+        synth_span(),
+    )
+}
+
 /// Create a `null` (`Option::None`) expression. See [`option_some`] for
 /// the registry-lookup contract.
 pub fn option_none(option_type_id: TypeId, items: &CompilerItems) -> TirExpr {

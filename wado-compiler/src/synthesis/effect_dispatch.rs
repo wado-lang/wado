@@ -19,26 +19,15 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-<<<<<<< HEAD
-    DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
+    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
     dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
     effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
-||||||| d21750a7ef3
-    DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
-    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
-    minted_name,
-=======
-    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
-    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
-    minted_name,
->>>>>>> origin/main
 };
 use crate::package::Package;
 use crate::synthesis::common::{
-    alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, mut_ref_expr,
-    option_none, option_some, panic_call, ref_expr, synth_span, unreachable_call,
+    alloc_local, alloc_named_local, assign, expr_stmt, is_some, let_mut_stmt, local_ref,
+    mut_ref_expr, option_none, option_some, panic_call, ref_expr, some_payload, synth_span,
+    unreachable_call,
 };
 use crate::synthesis::list_view::lending_function;
 use crate::tir::{
@@ -611,6 +600,7 @@ fn synthesize_dispatch_wrappers(
                 interface_fq: interface.clone(),
                 function_key: key,
                 wrapper: plan.wrapper_names[&op.name].clone(),
+                slot: plan.slot,
             })
         })
         .collect();
@@ -1709,7 +1699,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
     for exit in exits {
         stmts.push(TirStmt::new(
             TirStmtKind::If {
-                condition: exit.slot.is_filled(),
+                condition: exit.slot.is_filled(&env.type_table),
                 then_block: TirBlock::new(vec![exit.jump], body_span),
                 else_block: None,
             },
@@ -1717,7 +1707,10 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         ));
     }
     match result_slot {
-        Some(slot) => stmts.push(TirStmt::new(TirStmtKind::Expr(slot.take()), body_span)),
+        Some(slot) => stmts.push(TirStmt::new(
+            TirStmtKind::Expr(slot.take(&env.type_table)),
+            body_span,
+        )),
         None if is_never => stmts.push(TirStmt::new(
             TirStmtKind::Expr(unreachable_call(result_type, span)),
             span,
@@ -1735,9 +1728,6 @@ struct ExitSlot {
     local: u32,
     name: String,
     option_type: TypeId,
-    payload_type: TypeId,
-    some_index: u32,
-    some_name: String,
 }
 
 impl ExitSlot {
@@ -1748,21 +1738,11 @@ impl ExitSlot {
         ctx: &mut LowerCtx,
     ) -> Self {
         let option_type = type_table.borrow_mut().make_option(payload_type);
-        let (some_name, some_index) = {
-            let tt = type_table.borrow();
-            let (_, _, name, index) = tt
-                .compiler_items()
-                .require_variant_case(CompilerItem::OptionSome);
-            (name.to_string(), index)
-        };
         let local = ctx.alloc_local(option_type);
         Self {
             local,
             name: minted_name(what, local),
             option_type,
-            payload_type,
-            some_index,
-            some_name,
         }
     }
 
@@ -1784,29 +1764,12 @@ impl ExitSlot {
         expr_stmt(assign(self.place(), some))
     }
 
-    fn is_filled(&self) -> TirExpr {
-        TirExpr::new(
-            TirExprKind::VariantTest {
-                expr: Box::new(self.place()),
-                case_index: self.some_index,
-                case_name: self.some_name.clone(),
-            },
-            TypeTable::BOOL,
-            synth_span(),
-        )
+    fn is_filled(&self, type_table: &Rc<RefCell<TypeTable>>) -> TirExpr {
+        is_some(self.place(), type_table.borrow().compiler_items())
     }
 
-    fn take(&self) -> TirExpr {
-        TirExpr::new(
-            TirExprKind::VariantPayload {
-                expr: Box::new(self.place()),
-                case_index: self.some_index,
-                payload_type: self.payload_type,
-            },
-            self.payload_type,
-            synth_span(),
-        )
-        .moved()
+    fn take(&self, type_table: &Rc<RefCell<TypeTable>>) -> TirExpr {
+        some_payload(self.place(), &type_table.borrow()).moved()
     }
 }
 
@@ -1863,7 +1826,7 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             let payload_type = carried.as_ref().map_or(TypeTable::UNIT, |v| v.type_id);
             let slot = ExitSlot::new(payload_type, "exit", self.type_table, self.ctx);
             let parked = match carried {
-                Some(value) => std::mem::replace(value, slot.take()),
+                Some(value) => std::mem::replace(value, slot.take(self.type_table)),
                 None => TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
             };
             let fill = TirStmt {

@@ -60,7 +60,7 @@ pub(crate) fn minted_callee(func: &TirFunction) -> bool {
 pub(crate) struct Roots {
     wasm_modules: IndexSet<ModuleSource>,
     /// The operations' dispatchers.
-    dispatchers: IndexSet<FreeFunctionName>,
+    dispatchers: IndexSet<FunctionId>,
     /// [`COMPARISONS`] as the set an impl's trait is tested against.
     comparisons: IndexSet<DefId>,
     /// [`COMPARED`] as the set an impl's receiver is tested against.
@@ -93,9 +93,7 @@ impl Roots {
             dispatchers: flat
                 .handler_slots
                 .dispatchers()
-                .map(|(name, _)| {
-                    FreeFunctionName::from_module_source(&flat.entry_module_source, name)
-                })
+                .map(|(name, _)| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
             comparisons: COMPARISONS
                 .iter()
@@ -303,17 +301,11 @@ fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
         }
         bodies.insert(key, func_rc);
     }
-<<<<<<< HEAD
-    let mut reached: IndexSet<FreeFunctionName> = IndexSet::default();
+    let mut reached: IndexSet<FunctionId> = IndexSet::default();
     // An installed handler runs only through an operation that reads its slot,
     // so what it names waits for one.
-    let mut installed: IndexMap<u32, Vec<FreeFunctionName>> = IndexMap::default();
+    let mut installed: IndexMap<u32, Vec<FunctionId>> = IndexMap::default();
     let mut performed: IndexSet<u32> = IndexSet::default();
-||||||| d21750a7ef3
-    let mut reached: IndexSet<FreeFunctionName> = IndexSet::default();
-=======
-    let mut reached: IndexSet<FunctionId> = IndexSet::default();
->>>>>>> origin/main
     while let Some(key) = work.pop() {
         if !reached.insert(key.clone()) {
             continue;

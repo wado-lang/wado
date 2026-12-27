@@ -80,31 +80,36 @@ was called from inside the `with`, and
 import. A handler that a component calls through a dependency's import is
 another.
 
-The host cannot carry the context across, so one global does, and only here:
+Dropping a resource that a dependency defines is one as well, since its
+destructor may call a handler.
 
-- A call of an import that may call back sets the global to the caller's
-  context, and puts the previous value back when the call returns.
-- The function through which the host enters reads it, and passes it on as an
-  argument.
+The host cannot carry the context across, so one global does, and only here. It
+heads a chain of the calls during which the host may call back:
 
-A web import returns before its caller can wait, so these settings nest, and the
-global is empty whenever no such import is running. An import that suspends
-therefore leaves it alone. A listener that waits hands control back to the
-dispatch that ran it, and the listeners after it still find the dispatcher's
-context. Threads that run in parallel need one such global each.
+- Such a call adds itself to the chain with its caller's context, and leaves the
+  chain when it returns.
+- The function through which the host enters takes a context from the chain, and
+  passes it on as an argument.
+
+A web import returns before its caller can wait, so these calls nest, and the
+latest one is the one that called back. An import that suspends therefore leaves
+the chain alone. A listener that waits hands control back to the dispatch that
+ran it, and the listeners after it still find the dispatcher's context. Threads
+that run in parallel need one such chain each.
 
 One wait is part of the call. A dependency whose `async` function the program
 calls may call a handler of the program while the program waits, and
 [the handler installed around the call answers](./spec-modules.md#wasm-module-and-component-imports).
-A program with such a dependency therefore sets the global to the waiting task's
-context when a wait begins, and empties it when the wait ends. Its other tasks
-are unaffected, since each has its own context as an argument.
+In a program with such a dependency, a wait therefore joins the chain too. Its
+other tasks are unaffected, since each has its own context as an argument.
 
-Waits of different tasks overlap instead of nesting, so a wait does not put the
-previous value back. That value may be the context of a task that has finished
-since, and a later callback would find it. A call from the dependency is not
-told apart by task either: with two tasks waiting for it, the call may reach the
-handler of the wrong one, or none.
+Waits of different tasks overlap instead of nesting. A wait that ends before a
+later one is emptied, so that no callback finds the handler of a task that has
+moved on, and leaves the chain with the later one. A dependency's call takes the
+latest context in the chain that holds a handler for it, so a wait of a task
+with no such handler hides nothing. The call is not told apart by task beyond
+that: with two tasks waiting that both hold one, it may reach the handler of the
+wrong task.
 
 ### The records
 
@@ -187,7 +192,7 @@ What each body starts with follows from who calls it:
 | A function that needs the context, and every closure       | The parameter |
 | An export's adapter, a test, a worker's `respond`          | Empty         |
 | A global's initializer                                     | Empty         |
-| A callback's export, a dispatcher's entry for a dependency | The global's  |
+| A callback's export, a dispatcher's entry for a dependency | The chain's   |
 
 A dispatcher that also answers a dependency's import has two callers, the
 program and the host. The host gets an entry function of its own, whose
@@ -215,8 +220,8 @@ optimizer pass makes an exception for any of them.
 One global remains where the host may call back, and NIR treats it like any
 other. The store before an import call survives because the optimizer takes an
 import for one that may read any global. In TIR the value-copy analysis has to
-know this global: it holds a context only during a call, so a handler stored in
-it does not outlive its `with`.
+know this global: a call in the chain holds a context only while it lasts, so a
+handler stored there does not outlive its `with`.
 
 ### Cost
 

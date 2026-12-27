@@ -8,30 +8,28 @@
 //!
 //! Code no Wado function calls starts with the empty context. So does a
 //! callback, unless the host makes it during a call of the program's: such a
-//! call leaves its context in a global for the callback to read. See WEP
-//! 2026-12-26 (Handler Context).
+//! call leaves its context to the callback, as `synthesis::host_calls` says.
+//! See WEP 2026-12-26 (Handler Context).
 
 use crate::ast::Visibility;
-use crate::canonical::CmCallTarget;
+use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
 use crate::compiler_item::CompilerItem;
-use crate::component_model::CmFunctionInfo;
+use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::module_source::ModuleSource;
 use crate::name::{
-    CONTEXT_LOCAL, CONTEXT_STRUCT, FreeFunctionName, HOST_CONTEXT_GLOBAL, global_init_target,
-    is_cm_callback_func_name,
+    CONTEXT_LOCAL, CONTEXT_STRUCT, FunctionId, global_init_target, is_cm_callback_func_name,
 };
 use crate::prelower_reach::{function_key, minted_callee};
 use crate::reflect_marker::bridge_callee;
 use crate::synthesis::common::{
-    block, case_arm, expr_stmt, let_stmt, local_ref, option_none, option_some, ref_expr,
-    struct_literal, synth_param, synth_span,
+    block, expr_stmt, let_stmt, local_ref, option_none, ref_expr, struct_literal, synth_param,
+    synth_span,
 };
+use crate::synthesis::host_calls::HostCalls;
 use crate::tir::{
-    CallArg, ContextInstall, DeclarationLookup, FunctionKind, FunctionRef, GlobalInit, StructDef,
-    TirBlock, TirExpr, TirExprKind, TirField, TirFunction, TirGlobal, TirLocal, TirStmt, TirStruct,
-    TypeId, field_access,
+    CallArg, ContextInstall, DeclarationLookup, FunctionKind, FunctionRef, StructDef, TirBlock,
+    TirExpr, TirExprKind, TirField, TirFunction, TirLocal, TirStruct, TypeId, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_block_locals, remap_locals};
 use crate::type_table::TypeTable;
@@ -52,6 +50,10 @@ pub fn pass_handlers(flat: &mut FlatPackage) {
     let mut needs = Needs::solve(flat, &live, &crossings);
     let context = Context::mint(flat, &live);
     needs.follow_types(&mut flat.type_table.borrow_mut());
+    let sought: IndexSet<Option<u32>> = (needs.entries.iter())
+        .map(|&entry| context.sought(entry))
+        .collect();
+    let host_calls = (!sought.is_empty()).then(|| HostCalls::mint(flat, &context, &sought));
     let table = flat.type_table.borrow();
     let writer = Writer {
         flat,
@@ -59,6 +61,7 @@ pub fn pass_handlers(flat: &mut FlatPackage) {
         context: &context,
         needs: &needs,
         crossings: &crossings,
+        host_calls,
     };
     for func in &flat.functions {
         writer.write_function(&mut func.borrow_mut());
@@ -92,7 +95,7 @@ fn live_slots(flat: &FlatPackage) -> Vec<u32> {
 }
 
 /// The slot `func` reads, if it is an operation's dispatcher.
-fn dispatched_slot(flat: &FlatPackage, func: &FreeFunctionName) -> Option<u32> {
+fn dispatched_slot(flat: &FlatPackage, func: &FunctionId) -> Option<u32> {
     (func.module_source == flat.entry_module_source)
         .then(|| flat.handler_slots.read_by(&func.name))
         .flatten()
@@ -122,16 +125,17 @@ impl TirMutVisitor for Dissolver {
 enum Crossing {
     /// The page may run a listener before a web import returns.
     Web,
-    /// A dependency may call a handler of the program before it returns.
+    /// A dependency may call a handler of the program before it returns, or
+    /// while the task waits for it.
     Dependency,
-    /// The task waits, and a dependency it called may call a handler meanwhile.
-    Wait,
 }
 
 /// The calls during which the host may call the program back.
 struct Crossings {
     /// The imports that may, by identifier.
     imports: IndexMap<String, Crossing>,
+    /// The resources whose destructor may.
+    drops: IndexSet<DefId>,
     /// Whether a dependency may call back during a wait: only a call of an
     /// `async` function leaves it running then.
     answers_while_waiting: bool,
@@ -145,33 +149,48 @@ impl Crossings {
             found: Crossings,
         }
         impl Imports<'_> {
-            /// Whether a dependency providing `func` imports an interface a
-            /// handler of the program answers.
-            fn may_call_handler(&self, func: &CmFunctionInfo) -> bool {
-                func.interface().is_some_and(|interface| {
-                    self.flat
-                        .cm_interface_registry
-                        .host_leaf_imports_for(&interface.path)
-                        .iter()
-                        .any(|import| self.answered.contains(import.as_str()))
-                })
+            /// Whether a dependency providing `interface` imports one a handler
+            /// of the program answers.
+            fn may_call_handler(&self, interface: &str) -> bool {
+                self.flat
+                    .cm_interface_registry
+                    .host_leaf_imports_for(interface)
+                    .iter()
+                    .any(|import| self.answered.contains(import.as_str()))
+            }
+
+            fn visit_target(&mut self, target: &CmCallTarget) {
+                let registry = &self.flat.cm_interface_registry;
+                match target {
+                    CmCallTarget::Import(id) => {
+                        let func = registry
+                            .get_function(id)
+                            .expect("an adapter calls a registered import");
+                        let provider = func.interface().map(|interface| &interface.path);
+                        if registry.is_extern_import(func) {
+                            self.found.imports.insert(id.clone(), Crossing::Web);
+                        } else if provider.is_some_and(|path| self.may_call_handler(path)) {
+                            self.found.imports.insert(id.clone(), Crossing::Dependency);
+                            self.found.answers_while_waiting |= func.is_async;
+                        }
+                    }
+                    CmCallTarget::Canonical(CanonicalIntrinsic::ResourceDrop(resource)) => {
+                        let table = self.flat.type_table.borrow();
+                        let owner = registry
+                            .interface_of_decl(table.defs().ast_id(resource.def()))
+                            .expect("a dropped resource is registered");
+                        if self.may_call_handler(owner) {
+                            self.found.drops.insert(resource.def());
+                        }
+                    }
+                    CmCallTarget::Canonical(_) => {}
+                }
             }
         }
         impl TirRefVisitor for Imports<'_> {
             fn visit_expr(&mut self, expr: &TirExpr) {
-                if let TirExprKind::CmRawCall { target, .. } = &expr.kind
-                    && let CmCallTarget::Import(id) = &**target
-                {
-                    let registry = &self.flat.cm_interface_registry;
-                    let func = registry
-                        .get_function(id)
-                        .expect("an adapter calls a registered import");
-                    if registry.is_extern_import(func) {
-                        self.found.imports.insert(id.clone(), Crossing::Web);
-                    } else if self.may_call_handler(func) {
-                        self.found.imports.insert(id.clone(), Crossing::Dependency);
-                        self.found.answers_while_waiting |= func.is_async;
-                    }
+                if let TirExprKind::CmRawCall { target, .. } = &expr.kind {
+                    self.visit_target(target);
                 }
                 self.walk_expr(expr);
             }
@@ -181,6 +200,7 @@ impl Crossings {
             answered: flat.component_plan.answered_interfaces(),
             found: Crossings {
                 imports: IndexMap::default(),
+                drops: IndexSet::default(),
                 answers_while_waiting: false,
             },
         };
@@ -196,6 +216,10 @@ impl Crossings {
         let waits = match kind {
             TirExprKind::CmRawCall { target, .. } => match &**target {
                 CmCallTarget::Import(id) => return self.imports.get(id).copied(),
+                CmCallTarget::Canonical(CanonicalIntrinsic::ResourceDrop(resource)) => {
+                    let calls = self.drops.contains(&resource.def());
+                    return calls.then_some(Crossing::Dependency);
+                }
                 CmCallTarget::Canonical(intrinsic) => intrinsic.suspends(),
             },
             TirExprKind::Call { func, .. } => {
@@ -204,32 +228,34 @@ impl Crossings {
             }
             _ => false,
         };
-        (waits && self.answers_while_waiting).then_some(Crossing::Wait)
+        (waits && self.answers_while_waiting).then_some(Crossing::Dependency)
     }
 }
 
 /// Who calls a function, where no Wado code does.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum HostEntry {
     /// A closure's callback, which a web import may run before it returns.
     Web,
-    /// A handler's entry for a dependency.
-    Dependency,
+    /// A dependency's entry to the handler this slot holds.
+    Dependency(u32),
     /// Anything the host calls on its own account, and a global's initializer.
     Alone,
 }
 
 fn host_entry(flat: &FlatPackage, func: &TirFunction) -> Option<HostEntry> {
-    let answers_dependency = || {
+    let answered = || {
         flat.component_plan
             .guest_callbacks
             .iter()
-            .any(|callback| callback.core_func_name == func.name)
+            .find(|callback| callback.core_func_name == func.name)
     };
     if is_cm_callback_func_name(&func.name) {
         Some(HostEntry::Web)
-    } else if func.is_cm_export && answers_dependency() {
-        Some(HostEntry::Dependency)
+    } else if func.is_cm_export
+        && let Some(callback) = answered()
+    {
+        Some(HostEntry::Dependency(callback.slot))
     } else if func.is_cm_export
         || (func.is_export && flat.wasm_module_sources.contains_key(&func.module_source))
         || global_init_target(&func.name).is_some()
@@ -244,7 +270,7 @@ fn host_entry(flat: &FlatPackage, func: &TirFunction) -> Option<HostEntry> {
 /// function type.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Node {
-    Function(FreeFunctionName),
+    Function(FunctionId),
     Value(TypeId),
 }
 
@@ -252,10 +278,8 @@ enum Node {
 #[derive(Default)]
 struct Needs {
     nodes: IndexSet<Node>,
-    /// Whether some entry of the host's reads the context an import call
-    /// leaves it, per who calls that entry.
-    web: bool,
-    dependency: bool,
+    /// The entries that need the context of the call during which they run.
+    entries: IndexSet<HostEntry>,
 }
 
 impl Needs {
@@ -306,12 +330,10 @@ impl Needs {
                 }
             }
             performs = false;
-            let reads = |by: HostEntry| {
-                entries
-                    .iter()
-                    .any(|(entry, node)| *entry == by && needs.nodes.contains(node))
-            };
-            (needs.web, needs.dependency) = (reads(HostEntry::Web), reads(HostEntry::Dependency));
+            let needing = entries
+                .iter()
+                .filter(|(entry, node)| *entry != HostEntry::Alone && needs.nodes.contains(node));
+            needs.entries = needing.map(|(entry, _)| *entry).collect();
             work.extend(
                 crossing
                     .iter()
@@ -340,7 +362,7 @@ impl Needs {
             .collect();
     }
 
-    fn function(&self, key: &FreeFunctionName) -> bool {
+    fn function(&self, key: &FunctionId) -> bool {
         self.nodes.contains(&Node::Function(key.clone()))
     }
 
@@ -351,10 +373,11 @@ impl Needs {
     /// Whether `crossing` leaves its context to the host: only for an entry
     /// that reads it.
     fn crossing(&self, crossing: Crossing) -> bool {
-        match crossing {
-            Crossing::Web => self.web,
-            Crossing::Dependency | Crossing::Wait => self.dependency,
-        }
+        self.entries.iter().any(|entry| match entry {
+            HostEntry::Web => crossing == Crossing::Web,
+            HostEntry::Dependency(_) => crossing == Crossing::Dependency,
+            HostEntry::Alone => unreachable!("it starts with the empty context"),
+        })
     }
 
     /// Whether the call `func` names reaches a function that needs it, through
@@ -369,10 +392,10 @@ fn callees<'a>(
     table: &'a TypeTable,
     func: &'a FunctionRef,
     type_args: &'a [TypeId],
-) -> impl Iterator<Item = FreeFunctionName> + 'a {
+) -> impl Iterator<Item = FunctionId> + 'a {
     let bridge = bridge_callee(table, func, type_args)
-        .map(|bridge| FreeFunctionName::from_module_source(&bridge.module_source, &bridge.name));
-    std::iter::once(FreeFunctionName::from_module_source(
+        .map(|bridge| FunctionId::from_module_source(&bridge.module_source, &bridge.name));
+    std::iter::once(FunctionId::from_module_source(
         &func.module_source,
         &func.name,
     ))
@@ -423,8 +446,7 @@ impl TirRefVisitor for Edges<'_> {
                 name,
                 ..
             } => {
-                let held =
-                    Node::Function(FreeFunctionName::from_module_source(module_source, name));
+                let held = Node::Function(FunctionId::from_module_source(module_source, name));
                 let value = Node::Value(function_type(self.table, expr.type_id));
                 self.callers.entry(held).or_default().push(value);
             }
@@ -441,36 +463,31 @@ impl TirRefVisitor for Edges<'_> {
     }
 }
 
-/// The record type of the installed handlers, and the global the host's entries
-/// read one from.
-struct Context {
+/// The record type of the installed handlers.
+pub(super) struct Context {
     /// `$Context`.
     record: TypeId,
     /// `&$Context`, what every context argument is.
-    ty: TypeId,
-    /// `Option<&$Context>`, the type of the global a host entry reads.
-    host: TypeId,
+    pub(super) ty: TypeId,
     /// Each live slot, with its field's name and type, in field order.
     fields: IndexMap<u32, (String, TypeId)>,
     /// The fields of a context with no handler installed.
     empty: Vec<(String, TirExpr)>,
-    module: ModuleSource,
 }
 
 impl Context {
-    /// Declare the record and the global, and give every function type the
-    /// context as its last parameter.
+    /// Declare the record, and give every function type the context as its last
+    /// parameter.
     fn mint(flat: &mut FlatPackage, live: &[u32]) -> Self {
         let module = flat.entry_module_source.clone();
         let span = synth_span();
-        let (def, record, ty, host) = {
+        let (def, record, ty) = {
             let mut table = flat.type_table.borrow_mut();
             let def = StructDef::Anon(
                 table.intern_synthetic_struct(module.clone(), CONTEXT_STRUCT.to_string()),
             );
             let record = table.make_struct(def);
-            let ty = table.make_ref(record);
-            (def, record, ty, table.make_option(ty))
+            (def, record, table.make_ref(record))
         };
         let mut fields: IndexMap<u32, (String, TypeId)> = live
             .iter()
@@ -483,7 +500,7 @@ impl Context {
             def,
             type_args: Vec::new(),
             name: CONTEXT_STRUCT.to_string(),
-            module_source: module.clone(),
+            module_source: module,
             visibility: Visibility::Private,
             type_params: Vec::new(),
             monomorph_info: None,
@@ -506,23 +523,11 @@ impl Context {
             .values()
             .map(|(name, ty)| (name.clone(), option_none(*ty, table.compiler_items())))
             .collect();
-        flat.globals.push(TirGlobal {
-            name: HOST_CONTEXT_GLOBAL.to_string(),
-            ty: host,
-            init: GlobalInit::Direct(TirExpr::new(TirExprKind::Null, host, span)),
-            param: None,
-            wado_mutable: true,
-            visibility: Visibility::Private,
-            module_source: module.clone(),
-            span,
-        });
         Self {
             record,
             ty,
-            host,
             fields,
             empty,
-            module,
         }
     }
 
@@ -534,28 +539,33 @@ impl Context {
 
     /// A literal rather than a global holding one, so the optimizer sees that
     /// no handler answers.
-    fn empty(&self) -> TirExpr {
+    pub(super) fn empty(&self) -> TirExpr {
         self.built(self.empty.iter().cloned())
     }
 
-    fn host(&self) -> TirExpr {
-        let kind = TirExprKind::GlobalVarGet {
-            module_source: self.module.clone(),
-            name: HOST_CONTEXT_GLOBAL.to_string(),
-        };
-        TirExpr::new(kind, self.host, synth_span())
+    /// What `slot` of `context` holds, or `None` where no handler of its effect
+    /// is ever installed.
+    pub(super) fn slot(&self, context: TirExpr, slot: u32, table: &TypeTable) -> Option<TirExpr> {
+        let (index, _, (name, ty)) = self.fields.get_full(&slot)?;
+        let index = u32::try_from(index).expect("a program's effects are few");
+        Some(field_access(
+            context,
+            index,
+            name.clone(),
+            *ty,
+            synth_span(),
+            table,
+        ))
     }
 
-    fn set_host(&self, value: TirExpr) -> TirStmt {
-        expr_stmt(TirExpr::new(
-            TirExprKind::GlobalVarSet {
-                module_source: self.module.clone(),
-                name: HOST_CONTEXT_GLOBAL.to_string(),
-                value: Box::new(value),
-            },
-            TypeTable::UNIT,
-            synth_span(),
-        ))
+    /// The slot by which the context of a call during which `entry` runs is
+    /// found, or `None` where the latest call's is the one.
+    fn sought(&self, entry: HostEntry) -> Option<u32> {
+        match entry {
+            HostEntry::Dependency(slot) => self.fields.contains_key(&slot).then_some(slot),
+            HostEntry::Web => None,
+            HostEntry::Alone => unreachable!("it runs during no call of the program's"),
+        }
     }
 
     fn param(&self) -> TirLocal {
@@ -608,6 +618,8 @@ struct Writer<'a> {
     context: &'a Context,
     needs: &'a Needs,
     crossings: &'a Crossings,
+    /// The calls the entries that need a context run during, where one does.
+    host_calls: Option<HostCalls>,
 }
 
 impl Writer<'_> {
@@ -640,10 +652,12 @@ impl Writer<'_> {
         let mut start = None;
         match entry {
             None if needed => frame.current = Current::Held(position),
-            Some(HostEntry::Web | HostEntry::Dependency) if needed => {
-                let local = frame.add(CONTEXT_LOCAL, self.context.ty);
+            Some(entry @ (HostEntry::Web | HostEntry::Dependency(_))) if needed => {
+                let ty = self.context.ty;
+                let local = frame.add(CONTEXT_LOCAL, ty);
                 frame.current = Current::Held(local);
-                start = Some(self.host_context(local, &mut frame));
+                let found = self.host_calls().start(self.context.sought(entry));
+                start = Some(let_stmt(CONTEXT_LOCAL, local, ty, found));
             }
             _ => {}
         }
@@ -666,52 +680,10 @@ impl Writer<'_> {
         }
     }
 
-    /// `let ctx = match $host_context { Some(c) => c, None => &$Context { .. } }`.
-    fn host_context(&self, local: u32, frame: &mut Frame) -> TirStmt {
-        let (some, none) = {
-            let items = self.table.compiler_items();
-            let case = |item| {
-                let (_, _, name, index) = items.require_variant_case(item);
-                (name.to_string(), index)
-            };
-            (
-                case(CompilerItem::OptionSome),
-                case(CompilerItem::OptionNone),
-            )
-        };
-        let Context { ty, host, .. } = *self.context;
-        let held = frame.add(CONTEXT_LOCAL, ty);
-        let value = |expr| vec![expr_stmt(expr)];
-        let mut arms = vec![
-            case_arm(
-                host,
-                some.0,
-                some.1,
-                ty,
-                Some((CONTEXT_LOCAL.to_string(), held)),
-                value(local_ref(held, CONTEXT_LOCAL, ty)),
-            ),
-            case_arm(
-                host,
-                none.0,
-                none.1,
-                TypeTable::UNIT,
-                None,
-                value(self.context.empty()),
-            ),
-        ];
-        for arm in &mut arms {
-            arm.body.type_id = ty;
-        }
-        let choice = TirExpr::new(
-            TirExprKind::Match {
-                expr: Box::new(self.context.host()),
-                arms,
-            },
-            ty,
-            synth_span(),
-        );
-        let_stmt(CONTEXT_LOCAL, local, ty, choice)
+    fn host_calls(&self) -> &HostCalls {
+        self.host_calls
+            .as_ref()
+            .expect("minted for the entries that need a context")
     }
 }
 
@@ -752,16 +724,10 @@ impl BodyWriter<'_, '_> {
     /// its effect is ever installed.
     fn read_slot(&mut self, slot: u32) -> Option<TirExpr> {
         let shared = self.shared;
-        let (index, _, (name, ty)) = shared.context.fields.get_full(&slot)?;
-        let index = u32::try_from(index).expect("a program's effects are few");
-        Some(field_access(
-            self.read(),
-            index,
-            name.clone(),
-            *ty,
-            synth_span(),
-            shared.table,
-        ))
+        if !shared.context.fields.contains_key(&slot) {
+            return None;
+        }
+        shared.context.slot(self.read(), slot, shared.table)
     }
 
     /// `body` under the context here with `installs` replaced. Where nothing in
@@ -797,37 +763,23 @@ impl BodyWriter<'_, '_> {
         body
     }
 
-    /// Leave the context in the global a host entry reads for as long as the
-    /// call `expr` lasts.
-    fn cross(&mut self, expr: &mut TirExpr, crossing: Crossing) {
-        let context = self.shared.context;
-        let table = self.shared.table;
-        let given = option_some(self.read(), context.host, table.compiler_items());
-        let mut stmts = Vec::new();
-        // Calls of imports nest. Waits of different tasks overlap, so what was
-        // there may be the context of a task that has ended since.
-        let after = if crossing == Crossing::Wait {
-            option_none(context.host, table.compiler_items())
-        } else {
-            let saved = self.frame.add("$saved_context", context.host);
-            stmts.push(let_stmt(
-                "$saved_context",
-                saved,
-                context.host,
-                context.host(),
-            ));
-            local_ref(saved, "$saved_context", context.host)
-        };
-        stmts.push(context.set_host(given));
+    /// Leave the context to the host's entries for as long as the call `expr`
+    /// lasts.
+    fn cross(&mut self, expr: &mut TirExpr) {
+        let given = self.read();
+        let Self { shared, frame } = self;
+        let add = |name: &str, ty| frame.add(name, ty);
+        let (enter, leave) = shared.host_calls().around(given, shared.table, add);
+        let mut stmts = Vec::from(enter);
         let (ty, span) = (expr.type_id, expr.span);
         let call = expr.take();
         if ty == TypeTable::UNIT {
             stmts.push(expr_stmt(call));
-            stmts.push(context.set_host(after));
+            stmts.push(leave);
         } else {
             let answer = self.frame.add("$answer", ty);
             stmts.push(let_stmt("$answer", answer, ty, call));
-            stmts.push(context.set_host(after));
+            stmts.push(leave);
             stmts.push(expr_stmt(local_ref(answer, "$answer", ty)));
         }
         *expr = TirExpr::new(TirExprKind::Block(block(stmts)), ty, span);
@@ -895,8 +847,8 @@ impl TirMutVisitor for BodyWriter<'_, '_> {
             _ => {}
         }
         let crossed = shared.crossings.of_call(shared.flat, &expr.kind);
-        if let Some(crossing) = crossed.filter(|&crossing| shared.needs.crossing(crossing)) {
-            self.cross(expr, crossing);
+        if crossed.is_some_and(|crossing| shared.needs.crossing(crossing)) {
+            self.cross(expr);
         }
     }
 }

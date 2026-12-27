@@ -23,6 +23,8 @@ enum Step {
     Deref,
     /// `x.f`.
     Field(u32),
+    /// The payload of `x`, a variant.
+    Payload,
     /// `x[i]`, whose index this walk does not evaluate.
     Element,
 }
@@ -70,6 +72,7 @@ fn named_place(body: &Body, op: Operand) -> Option<NamedPlace> {
             ExprKind::FieldAccess {
                 expr, field_index, ..
             } => (Some(Step::Field(*field_index)), *expr),
+            ExprKind::VariantPayload { expr, .. } => (Some(Step::Payload), *expr),
             ExprKind::Index { expr, .. } => (Some(Step::Element), *expr),
             _ => {
                 return Some(NamedPlace {
@@ -105,6 +108,7 @@ pub(super) fn projected_borrows(body: &Body) -> IndexSet<ExprId> {
     for e in reachable_exprs(body) {
         let base = match &body.exprs[e].kind {
             ExprKind::FieldAccess { expr, .. }
+            | ExprKind::VariantPayload { expr, .. }
             | ExprKind::Index { expr, .. }
             | ExprKind::Unary {
                 op: NirUnaryOp::Deref,
@@ -139,15 +143,15 @@ fn unary_step(op: NirUnaryOp) -> Option<Step> {
 
 impl NamedPlace {
     /// The field path from the root, root-first. `None` where a step reaches
-    /// storage no path spells — an element, whose index this walk leaves
-    /// unevaluated.
+    /// storage no path spells — a payload, or an element, whose index this walk
+    /// leaves unevaluated.
     fn field_path(&self) -> Option<Vec<u32>> {
         let mut path = Vec::with_capacity(self.steps.len());
         for (step, _) in self.steps.iter().rev() {
             match step {
                 Step::Field(index) => path.push(*index),
                 Step::Ref { .. } | Step::Deref => {}
-                Step::Element => return None,
+                Step::Payload | Step::Element => return None,
             }
         }
         Some(path)

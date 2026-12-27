@@ -1,0 +1,84 @@
+// A payload read off a variant of a known case is a compile-time constant like
+// any other, so an assertion over one folds away with its message, although the
+// message still names the variant. A payload written in place is no constant.
+
+variant Shape {
+    Circle(i32),
+    Point,
+}
+
+struct Named {
+    list: List<i32>,
+}
+
+fn list_len(named: Option<Named>) -> i32 {
+    if let Some(n) = named {
+        return n.list.len();
+    }
+    return -1;
+}
+
+fn bump(n: &mut i32) {
+    *n += 1;
+}
+
+fn grow(shape: &mut Shape) {
+    if let Circle(r) = shape {
+        *r += 1;
+    }
+}
+
+fn radius(shape: Shape) -> i32 {
+    return match shape {
+        Circle(r) => r,
+        _::Point => 0,
+    };
+}
+
+test "a payload compares as the constant it is" {
+    let a = Shape::Circle(1);
+    let b = Shape::Circle(1);
+    assert a == b, "scalar payload";
+}
+
+test "a payload holding storage reads as the constant it is" {
+    let v = Option::Some(Named { list: [1] });
+    assert list_len(v) == 1, "aggregate payload";
+}
+
+test "a payload written in place is read as written" {
+    let mut a = Shape::Circle(1);
+    if let Circle(r) = &mut a {
+        *r = 5;
+    }
+    assert radius(a) == 5;
+
+    let mut b = Shape::Circle(1);
+    if let Circle(r) = &mut b {
+        bump(move r);
+    }
+    assert radius(b) == 2;
+
+    let mut c = Shape::Circle(1);
+    grow(&mut c);
+    assert radius(c) == 2;
+
+    let mut d = Option::Some(Named { list: [1] });
+    if let Some(n) = &mut d {
+        n.list.push(2);
+    }
+    assert list_len(d) == 2;
+
+    let e = Option::Some(Named { list: [1] });
+    if let Some(mut n) = e {
+        n.list.push(2);
+        assert n.list.len() == 2;
+    }
+    assert list_len(e) == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_not_expect:O2": ["scalar payload", "aggregate payload"]
+}

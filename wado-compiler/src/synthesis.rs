@@ -10,6 +10,7 @@ pub mod cm_binding;
 pub mod common;
 pub mod effect_dispatch;
 pub mod handler_context;
+mod host_calls;
 pub mod list_view;
 pub mod reflect_bridge;
 pub mod serde_synth;

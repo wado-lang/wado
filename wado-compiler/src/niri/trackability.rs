@@ -444,6 +444,9 @@ pub(super) fn aggregate_safe_locals(
                 expr,
             } if projected.contains(&e) => read_value(*expr, &mut value_reads),
             ExprKind::FieldAccess { expr, .. }
+            | ExprKind::VariantPayload { expr, .. }
+            | ExprKind::VariantTag { expr }
+            | ExprKind::VariantTest { expr, .. }
             | ExprKind::Match { expr, .. }
             | ExprKind::Switch {
                 scrutinee: expr, ..
@@ -931,6 +934,9 @@ pub(super) fn leading_call(body: &Body, e: ExprId) -> Option<ExprId> {
             condition: next, ..
         }
         | ExprKind::FieldAccess { expr: next, .. }
+        | ExprKind::VariantPayload { expr: next, .. }
+        | ExprKind::VariantTag { expr: next }
+        | ExprKind::VariantTest { expr: next, .. }
         | ExprKind::Binary { left: next, .. } => *next,
         ExprKind::Assign { target, value } if named_local(body, (*target).into()).is_some() => {
             *value

@@ -10,19 +10,9 @@ use crate::lexer::WILDCARD;
 use crate::ast::Visibility;
 use crate::module_source::ModuleSource;
 use crate::name::{
-<<<<<<< HEAD
-    CONTEXT_LOCAL, FqTraitName, FqTypeName, LocalMethodName, MethodName, closure_call_method_info,
+    CONTEXT_LOCAL, FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info,
     closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
-    functor_specialization_suffix, is_fn_type_name, mangle_local_method,
-||||||| d21750a7ef3
-    FqTraitName, FqTypeName, LocalMethodName, MethodName, closure_call_method_info,
-    closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
-    functor_specialization_suffix, is_fn_type_name, mangle_local_method,
-=======
-    FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info, closure_call_name,
-    closure_capture_field, closure_functor_struct_name, discarded_param_name,
     functor_specialization_suffix, mangle_local_method,
->>>>>>> origin/main
 };
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, LetStorage,

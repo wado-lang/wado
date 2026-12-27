@@ -1,0 +1,28 @@
+// A dependency's destructor calls a guest effect the program answers: the
+// handler installed where the handle drops answers it.
+use { debug_println } from "core:cli";
+use { Boxes, Log } from "./sub/wasm_import_cm_guest_effect_dtor.wat" with { type: "wat" };
+
+struct Named { name: String }
+
+impl Log for Named {
+    fn dropped(&self, id: u32) {
+        debug_println(`${self.name} ${id}`);
+        resume ()
+    }
+}
+
+export fn run() {
+    let outer = Named { name: "outer" };
+    let inner = Named { name: "inner" };
+    with Log => &outer do {
+        let _kept = Boxes::make(1);
+        with Log => &inner do {
+            let _made = Boxes::make(2);
+        }
+        debug_println("end");
+    }
+}
+
+__DATA__
+{"stdout": "inner 2\nend\nouter 1\n"}

@@ -1,0 +1,43 @@
+// A dependency that calls back while its caller waits finds the caller's
+// handler, however many waits of other requests begin and end meanwhile.
+
+use { Request, Response, ErrorCode, Headers, StatusCode, Trailers } from "wasi:http";
+use { MonotonicClock } from "wasi:clocks";
+use { Late, Tag } from "./sub/wasm_import_cm_guest_effect_async.wat" with { type: "wat" };
+
+struct Named {}
+
+impl Tag for Named {
+    fn tag(&self) -> u32 { resume 41 }
+}
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode>
+with (Request, Response, MonotonicClock) {
+    if request.get_path_with_query() == Some("/named") {
+        let named = Named {};
+        with Tag => &named do {
+            for let _ of 0..<10 {
+                assert Late::stamp().wait() == 42;
+            }
+        }
+    } else {
+        for let _ of 0..<60 {
+            MonotonicClock::wait_for(1_000_000).wait();
+        }
+    }
+
+    let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [mut response, _tx_future] = Response::new(Headers::new(), null, move trailers_rx);
+    response.set_status_code(200 as StatusCode).unwrap();
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+__DATA__
+{
+    "wasi:http/service": {
+        "during": { "path": "/named" },
+        "request": { "path": "/" },
+        "status": 200
+    }
+}

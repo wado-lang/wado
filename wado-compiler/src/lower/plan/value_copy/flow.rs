@@ -32,7 +32,7 @@ use crate::compiler_trace;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::HOST_CONTEXT_GLOBAL;
+use crate::name::HOST_CALLS_GLOBAL;
 use crate::parallel::Executor;
 use crate::tir::{
     BuiltinDeclaration, BuiltinDeclarations, CaptureSource, ClosureFunctor, FunctionKind,
@@ -529,9 +529,9 @@ struct Body<'p, 'a> {
     hands_out_payload: bool,
     /// What escapes to code out of sight: its set is every location that may.
     escape: u32,
-    /// What the host's context global holds: code out of sight may run a
-    /// handler in it during the call or the wait that set it, but nothing
-    /// keeps one past that.
+    /// What the chain of host calls holds: code out of sight may run a handler
+    /// in it during the call or the wait that put it there, but nothing keeps
+    /// one past that.
     installed: u32,
     /// Each enclosing labeled block's value, and the storage it hands out.
     labels: Vec<(String, u32, u32)>,
@@ -622,7 +622,7 @@ impl<'p, 'a> Body<'p, 'a> {
                 },
             );
         }
-        // The host may run this body during a call that set the global.
+        // The host may run this body during a call in the chain.
         b.g.copy(escape, installed);
         if func.is_closure_call() {
             let first = func.params.first().expect("a `$call` takes `self`");
@@ -647,7 +647,7 @@ impl<'p, 'a> Body<'p, 'a> {
 
     /// The node standing for a global, both its storage and its value.
     fn global(&self, module: &ModuleSource, name: &str) -> u32 {
-        if name == HOST_CONTEXT_GLOBAL && module == self.package.entry_module {
+        if name == HOST_CALLS_GLOBAL && module == self.package.entry_module {
             self.installed
         } else {
             self.escape
