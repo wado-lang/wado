@@ -106,9 +106,7 @@ fn read_lookarounds(
     slots: &mut List<i32>,
 ) {
     for let index of &program.marked {
-        let Some(reads) = &lookarounds[*index].reads else {
-            unreachable();
-        };
+        let reads = &lookarounds[*index].reads[0];
         let at = slots[reads.from];
         if at < 0 {
             continue;

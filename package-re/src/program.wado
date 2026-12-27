@@ -116,8 +116,9 @@ internal struct LookaroundPrograms {
     /// text, from where a match would end, tells every position it holds at.
     internal holds: Program,
     /// The body read in its own direction, for the groups it holds, which
-    /// only one that is not negated leaves set.
-    internal reads: Option<Reads>,
+    /// only one that is not negated leaves set: one, or none. It is no
+    /// `Option`, a `&` of which would copy the program for each match.
+    internal reads: List<Reads>,
 }
 
 internal struct Reads {
@@ -196,11 +197,11 @@ internal fn compile_lookarounds(
         };
         let holds = compile(&l.body, groups, against, *flags, used)?;
         used += holds.states();
-        let mut reads: Option<Reads> = null;
+        let mut reads: List<Reads> = [];
         if *keeps_groups && let Some([from, until]) = slots_read(l) {
             let program = compile(&l.body, groups, own, *flags, used)?;
             used += program.states();
-            reads = Some(Reads { program, from, until });
+            reads.push(Reads { program, from, until });
         }
         programs.push(LookaroundPrograms { negated: l.negated, holds, reads });
     }
