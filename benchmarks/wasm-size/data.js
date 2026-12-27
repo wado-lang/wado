@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798361954725,
+  "lastUpdate": 1798367420223,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103017,6 +103017,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a48938efa07f3b00a8fd5a89061437aa3a4e28dd"
         },
         "date": 1798361954196,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "599422c3a76592ffe37257aa54948b0c0df9f91e",
+          "message": "Merge pull request #3310 from wado-lang/loam-recurrence\n\nfeat(loam): compile recurrent models, RNN, GRU, LSTM and Scan, on every backend",
+          "timestamp": "2026-12-27T19:10:48+09:00",
+          "tree_id": "c795e4bd810ac7ae69000953e702c875fdb4ee05",
+          "url": "https://github.com/wado-lang/wado/commit/599422c3a76592ffe37257aa54948b0c0df9f91e"
+        },
+        "date": 1798367419469,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
