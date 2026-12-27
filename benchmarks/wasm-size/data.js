@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798383758130,
+  "lastUpdate": 1798384920818,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103301,6 +103301,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d21750a7ef3d8921aa746fb6d9e8f80235c7a92b",
+          "message": "Merge pull request #3309 from wado-lang/gfx/kind-ride-243e4a\n\nperf(gale)!: generating a parser takes 8.7% less fuel",
+          "timestamp": "2026-12-28T00:00:58+09:00",
+          "tree_id": "e0b862006dfd3dfcc7f4c336814e1a41589c2e97",
+          "url": "https://github.com/wado-lang/wado/commit/d21750a7ef3d8921aa746fb6d9e8f80235c7a92b"
+        },
+        "date": 1798384919757,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 345593,
             "unit": "bytes"
           }
         ]
