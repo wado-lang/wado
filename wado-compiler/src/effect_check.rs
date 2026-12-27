@@ -1236,7 +1236,7 @@ pub(crate) struct OwnedEffectData {
     /// Every effect an impl's methods declare, for resolving a trait head's
     /// effect hole against the type a call instantiates it with.
     impl_effects: IndexMap<ImplKey, ImplEffects>,
-    /// The blanket impls of each trait, `impl<T: B> Trait for T`.
+    /// Each trait's blanket impls.
     blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block. What a
     /// handler binding performs when it installs the block.
@@ -1438,8 +1438,8 @@ impl OwnedEffectData {
                                 matches!(facts.struct_name.head(), TypeHead::Binder { .. });
                             let function = function_target(types, def);
                             if is_parameter || function.is_some() {
-                                // A parameter target names no other parameter,
-                                // and a function type's own bound none of these.
+                                // A function type's bounded parameters stand in
+                                // its signature, so none bounds the target.
                                 let bounds = bounds
                                     .iter()
                                     .filter(|_| is_parameter)
@@ -3128,8 +3128,8 @@ impl EffectIndex<'_> {
             .unwrap_or_default();
         let target = self.types.fq_type_name(self.types.impl_target_whole(block));
         let spellings = self.spellings(handler, rows);
-        // A blanket impl's target is its own parameter, which no spelling of
-        // the handler names and which has no arguments to fill.
+        // No spelling of the handler names a target that is the impl's own
+        // parameter, which has no arguments to fill either.
         let args = spellings
             .iter()
             .find_map(|spelling| {
