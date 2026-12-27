@@ -56,7 +56,7 @@ internal fn runs(program: &Program, lookarounds: i32) -> bool {
 }
 
 /// What a DFA's scan tells.
-internal enum Scan {
+internal enum DfaScan {
     /// Where the leftmost-first match ends: a thread starts at every position
     /// until a match is found, and the threads keep the Pike VM's order.
     End,
@@ -73,7 +73,7 @@ internal enum Scan {
     Every,
 }
 
-impl Scan {
+impl DfaScan {
     /// Whether it asks which match is preferred, so that a state keeps the
     /// Pike VM's order.
     fn prefers(&self) -> bool {
@@ -83,7 +83,7 @@ impl Scan {
 
 internal struct Dfa {
     program: Program,
-    scan: Scan,
+    scan: DfaScan,
     /// How many bits of lookarounds a transition reads above its byte: the
     /// pattern's count where the program holds a lookaround, and else none.
     looks: i32,
@@ -128,7 +128,7 @@ internal struct Dfa {
 
 impl Dfa {
     /// The DFA of `program`, whose pattern holds `lookarounds`.
-    internal fn new(program: Program, scan: Scan, lookarounds: &List<LookaroundPrograms>) -> Dfa
+    internal fn new(program: Program, scan: DfaScan, lookarounds: &List<LookaroundPrograms>) -> Dfa
         contract runs(&program, lookarounds.len())
     {
         let mut starts_class: List<bool> = List::filled(257, false);
@@ -372,7 +372,7 @@ impl Dfa {
                 },
                 // A new start has the lowest priority, and none is tried once
                 // a match is found.
-                _::Match => found = found || self.scan == Scan::End,
+                _::Match => found = found || self.scan == DfaScan::End,
                 // An assertion about the scan's end, which is not here.
                 _ => {
                 },
@@ -447,7 +447,7 @@ impl Dfa {
     }
 
     /// Where the leftmost-first match at or after `start` ends, or the one at
-    /// `start` under `Scan::EndHere`; or, under `earliest`, where any match
+    /// `start` under `DfaScan::EndHere`; or, under `earliest`, where any match
     /// does. `text` is not empty, `oracle` is its own where the program reads a
     /// lookaround, and the answer means nothing once the DFA gave up.
     internal fn scan_forward(&mut self, text: StrSlice, oracle: &Oracle, start: i32, earliest: bool) -> Option<i32>
@@ -616,7 +616,7 @@ impl Dfa {
     internal fn mark(&mut self, text: StrSlice, oracle: &mut Oracle, index: i32)
         contract !text.is_empty()
     {
-        assert self.scan == Scan::Every;
+        assert self.scan == DfaScan::Every;
         let settled = if self.looks == 0 { 0 } else { -1 << index + 1 };
         let lookarounds = &oracle.bits;
         let shift = 8 + self.looks;
