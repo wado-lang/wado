@@ -1,0 +1,74 @@
+// `cur.src` is never written, though `cur` is declared `mut` and `cur.pos` is.
+// What the loop hoists of it names one value with the field, lent or passed, so
+// each callee learns that a slice of a whole string starts at 0.
+
+struct Cursor {
+    src: StrSlice,
+    pos: i32,
+}
+
+impl Cursor {
+    fn new<S: AsStrSlice>(text: S) -> Cursor {
+        return Cursor { src: text.as_str_slice(), pos: 0 };
+    }
+
+    fn at_end(&self) -> bool {
+        return self.pos >= self.src.len();
+    }
+}
+
+struct Words {
+    src: StrSlice,
+    ends: List<i32>,
+}
+
+impl Words {
+    fn new(src: StrSlice) -> Words {
+        return Words { ends: List::with_capacity(src.len() / 4 + 1), src };
+    }
+}
+
+#[inline(never)]
+fn word_end(src: StrSlice, from: i32) -> i32 {
+    let mut at = from;
+    while at < src.len() && src.byte_at(at) != b' ' {
+        at += 1;
+    }
+    return at;
+}
+
+#[inline(never)]
+fn first_byte(src: &StrSlice, at: i32) -> u8 {
+    return if at < src.len() { src.byte_at(at) } else { 0 };
+}
+
+#[inline(never)]
+fn words<S: AsStrSlice>(text: S) -> Words {
+    let mut cur = Cursor::new(text);
+    let mut out = Words::new(cur.src);
+    while !cur.at_end() {
+        let start = cur.pos;
+        let mut end = start + 1;
+        if first_byte(&cur.src, start) != b' ' {
+            end = word_end(cur.src, start);
+            out.ends.push(end);
+        }
+        cur.pos = end;
+    }
+    return out;
+}
+
+global mut TEXT: String = "";
+
+export fn run() {
+    TEXT = "one three  fourth";
+    let found = words(&TEXT);
+    assert found.ends == [3, 9, 17];
+    assert found.src.len() == 17;
+}
+
+__DATA__
+{
+    "wir_pass": {"O2": ["nir/copy_prop"]},
+    "wir_expect:O2": ["word_end$specialized", "first_byte$specialized"]
+}

@@ -37,8 +37,9 @@ impl ActionFacts {
         yield &self.rules;
     }
 
-    pub fn find_rule_attrs<S: AsStrSlice>(&self, name: S) -> Option<&RuleAttrs> {
-        return self.index_by_name.get_str(name).map(&|i| &self.rules[i]);
+    /// Where `rule_attrs` holds the rule `name`.
+    pub fn rule_attrs_index<S: AsStrSlice>(&self, name: S) -> Option<i32> {
+        return self.index_by_name.get_str(name);
     }
 
     /// The id naming the `pred_<id>` fn that predicate `id` calls: the first

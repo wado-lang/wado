@@ -66,13 +66,13 @@ internal fn render_lexer_dump(assembled: &Grammar) -> String {
     o.text.push_str(`grammar ${grammar.name} (lexer)\n\n`);
     let mut next_replay = 0;
     for let mut i = 0; i < routes.len(); i += 1 {
-        let name = &grammar.lexer_rules[i].name;
-        render_rule(&mut o, name, &routes[i], &plans.rules[i]);
+        let name = grammar.lexer_rules[i].name;
+        render_rule(&mut o, &name, &routes[i], &plans.rules[i]);
         // Replays are in rule order. A static matcher shares its replay's plan,
         // so only a rule without one shows the replay's own.
-        if next_replay < plans.replays.len() && plans.replays[next_replay].rule == *name {
+        if next_replay < plans.replays.len() && plans.replays[next_replay].rule == name {
             if !plans.rules[i] matches { Some(m) && m.body matches { Static(_) } } {
-                decision_line(&mut o, `replay ${apply_fn_name(name)}`);
+                decision_line(&mut o, `replay ${apply_fn_name(&name)}`);
                 render_body(&mut o, &plans.replays[next_replay].plan, /*top=*/ true);
             }
             next_replay += 1;
@@ -131,7 +131,7 @@ fn calls_text(plan: &LexerModeDispatch, calls: &List<i32>) -> String {
     if calls.is_empty() {
         return "nothing";
     }
-    return calls.iter_ref().map(|c| plan.calls[*c].fn_name).collect().join(", ");
+    return calls.into_iter().map(|c| plan.calls[c].fn_name).collect().join(", ");
 }
 
 fn render_rule(o: &mut DumpOut, name: &String, route: &LexerRuleRoute, matcher: &Option<LexerMatcherFn>) {
@@ -288,14 +288,14 @@ fn then_text(rest: &LexerSeqPlan) -> String {
 fn render_elem(o: &mut DumpOut, plan: &LexerElemPlan) {
     match plan {
         Body(ip) => {
-            let Some(name) = &ip.fragment else {
+            let Some(name) = ip.fragment else {
                 render_body(o, &ip.body, /*top=*/ false);
                 return;
             };
             // The fragment inlined here: the report prefixes it with that
             // reference, as the emit nests it there.
             let saved = o.scope;
-            o.scope = `${o.scope}${*name} › `;
+            o.scope = `${o.scope}${name} › `;
             render_body(o, &ip.body, /*top=*/ false);
             o.scope = saved;
         },
@@ -417,20 +417,20 @@ fn seq_text(seq: &LexerSeqPlan, depth: i32) -> String {
         return "ε";
     }
     let mut s = String::with_capacity(16);
-    let mut cur = seq;
-    loop {
-        for let step of &cur.steps {
-            if !s.is_empty() {
-                s.push(' ');
-            }
-            s.push_str(&step_text(step, depth));
+    push_steps(&mut s, seq, depth);
+    return s;
+}
+
+/// `seq`'s steps, spaced. A non-greedy repeat ends its sequence and holds the
+/// rest as its exit try.
+fn push_steps(out: &mut String, seq: &LexerSeqPlan, depth: i32) {
+    for let step of &seq.steps {
+        if !out.is_empty() {
+            out.push(' ');
         }
-        // A non-greedy repeat ends its sequence and holds the rest as its exit try.
-        let n = cur.steps.len();
-        if n > 0 && let Repeat(rp) = &cur.steps[n - 1] && let Some(rest) = &rp.rest {
-            cur = rest;
-        } else {
-            return s;
+        out.push_str(&step_text(step, depth));
+        if let Repeat(rp) = step && let Some(rest) = &rp.rest {
+            push_steps(out, rest, depth);
         }
     }
 }
@@ -524,7 +524,7 @@ fn ranges_text(ranges: &List<CharRange>) -> String {
             s.push('…');
             break;
         }
-        let r = &ranges[i];
+        let r = ranges[i];
         push_escaped_char(&mut s, r.start);
         if r.end != r.start {
             s.push('-');

@@ -618,10 +618,10 @@ fn succeeded(out: &Output) -> bool {
 
 /// Generate and compile the recognizer; the failure, if any.
 internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preopens) {
-    let jar = &recognizer.jar;
-    let request = &recognizer.request;
-    let work = &recognizer.work;
-    if let Err(e) = fs::create_dir_all(work) {
+    let jar = recognizer.jar;
+    let request = recognizer.request;
+    let work = recognizer.work;
+    if let Err(e) = fs::create_dir_all(&work) {
         return Some(failed(`oracle: ${e}\n`));
     }
     // The lexer goes first, so its `.tokens` exists when the parser's
@@ -633,7 +633,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
     }
     sources.push(request.grammar);
     for let g of &sources {
-        let path = `${*work}/${g.name}.g4`;
+        let path = `${work}/${g.name}.g4`;
         if let Err(e) = fs::write(&path, &g.text) {
             return Some(failed(`oracle: ${e}\n`));
         }
@@ -647,7 +647,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
             },
         };
         let name = fs::Path::parse(src).unwrap().file_name().unwrap();
-        if let Err(e) = fs::write(`${*work}/${name}`, &bytes) {
+        if let Err(e) = fs::write(`${work}/${name}`, &bytes) {
             return Some(failed(`oracle: ${e}\n`));
         }
     }
@@ -659,7 +659,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
                 return Some(failed(message));
             },
         };
-        if let Err(e) = fs::write(`${*work}/${super_class}.java`, &stub) {
+        if let Err(e) = fs::write(`${work}/${super_class}.java`, &stub) {
             return Some(failed(`oracle: ${e}\n`));
         }
     }
@@ -667,7 +667,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
     // `-Xexact-output-dir` keeps every output in `work` whatever the grammar's
     // own path, and `-lib` is where the parser finds its lexer's `.tokens`.
     let codegen = Command::new("java")
-        .args(["-jar", jar.path, "-Dlanguage=Java", "-no-listener", "-Xexact-output-dir", "-o", *work, "-lib", *work])
+        .args(["-jar", jar.path, "-Dlanguage=Java", "-no-listener", "-Xexact-output-dir", "-o", work, "-lib", work])
         .args(grammars)
         .output();
     match codegen {
@@ -681,17 +681,17 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
         },
     }
 
-    let java_files = match fs::read_dir(work) {
+    let java_files = match fs::read_dir(&work) {
         Ok(entries) => entries
             .into_iter()
             .filter(|e| e.name.ends_with(".java"))
-            .map(|e| `${*work}/${e.name}`)
+            .map(|e| `${work}/${e.name}`)
             .collect(),
         Err(e) => {
             return Some(failed(`oracle: ${e}\n`));
         },
     };
-    return match Command::new("javac").args(["-cp", jar.path, "-d", *work]).args(java_files).output() {
+    return match Command::new("javac").args(["-cp", jar.path, "-d", work]).args(java_files).output() {
         Ok(out) && succeeded(&out) => null,
         Ok(out) => Some(failed(`oracle: javac failed\n${output_text(&out)}`)),
         Err(e) => Some(failed(`oracle: ${e}\n`)),
@@ -700,10 +700,10 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
 
 /// What the compiled recognizer answers for `input`.
 internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran with (Process, Preopens) {
-    let jar = &recognizer.jar;
-    let request = &recognizer.request;
-    let work = &recognizer.work;
-    let input_path = `${*work}/input.txt`;
+    let jar = recognizer.jar;
+    let request = recognizer.request;
+    let work = recognizer.work;
+    let input_path = `${work}/input.txt`;
     if let Err(e) = fs::write(&input_path, input) {
         return failed(`oracle: ${e}\n`);
     }
@@ -712,7 +712,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
             Tree(rule) => [rule, "-tree"],
             _::Tokens => ["tokens", "-tokens"],
         };
-        let classpath = `${jar.path}:${*work}`;
+        let classpath = `${jar.path}:${work}`;
         // The input is read and the answer printed as UTF-8 whatever the
         // locale, or a non-ASCII character comes back as `?`.
         return match Command::new("java")
@@ -728,7 +728,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
     };
 
     if request.probe_super {
-        return probe_report(request, work, testrig);
+        return probe_report(&request, &work, testrig);
     }
     let out = match testrig([]) {
         Ok(out) => out,

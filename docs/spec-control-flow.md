@@ -341,8 +341,8 @@ The binding is a copy of each element
 ([Value Semantics](./spec-memory.md#value-semantics)), so changing it does not
 change the collection.
 
-`for let x of &xs` and `for let x of &mut xs` copy no element: each turn is lent
-one until the turn ends. Where no `IntoIterator` answers for the reference, the
+In `for let x of &xs` and `for let x of &mut xs`, each turn is lent one element
+until the turn ends. Where no `IntoIterator` answers for the reference, the
 loop walks an [`Indexed`](./spec-standard-traits.md#sequence-and-asslice) type
 by index, from 0 up to `len()`, through its `Index<i32>` or its `IndexMut<i32>`.
 `List`, `Array` and `Slice` are `Indexed`, and a map is not. `len()` is asked

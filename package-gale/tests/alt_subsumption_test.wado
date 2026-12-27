@@ -8,7 +8,7 @@ fn subsumed_in<S: AsStrSlice>(src: S, rule: S) -> List<bool> {
     let g = parse(src).unwrap();
     let mut an = GrammarAnalysis::new(&g.parser_rules);
     let r = an.find_rule(rule).unwrap();
-    let Group(grp) = &r.alternatives[0].elements[0] else {
+    let Group(grp) = r.value.alternatives[0].elements[0] else {
         unreachable();
     };
     let alts = grp.alternatives;

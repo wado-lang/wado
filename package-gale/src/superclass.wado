@@ -14,7 +14,7 @@ use {
     Alternative,
     Element,
     Grammar,
-    push_alt_actions,
+    each_alt_action,
     LexerRule,
     LexerAlternative,
     LexerElement,
@@ -22,7 +22,7 @@ use {
     LexerNotElement,
     find_lexer_rule,
 } from "./ir.wado";
-use { AltAction, ActionKind, NamedAction, is_lexer_members } from "./ir_vocab.wado";
+use { ActionKind, NamedAction, is_lexer_members } from "./ir_vocab.wado";
 use { scan_string, scan_template, inert_at, split_top_level_commas, copy_char } from "./g4/scan.wado";
 use { to_snake_case, LEXER_VIEW_HERE, LEXER_VIEW_TYPE } from "./ident.wado";
 use { MemberDecls } from "./java2wado/jmembers.wado";
@@ -92,17 +92,13 @@ fn push_lexer_elem_bodies(elem: &LexerElement, out: &mut List<SuperBody>) {
 fn parser_bodies(grammar: &Grammar) -> List<SuperBody> {
     let mut out: List<SuperBody> = [];
     for let rule of &grammar.parser_rules {
-        for let prequel of &[&rule.init_action, &rule.after_action] {
-            if let Some(a) = *prequel {
+        for let prequel of [rule.init_action, rule.after_action] {
+            if let Some(a) = prequel {
                 out.push(SuperBody { text: a.text, kind: ActionKind::Action });
             }
         }
-        let mut actions: List<&AltAction> = [];
         for let alt of &rule.alternatives {
-            push_alt_actions(alt, &mut actions);
-        }
-        for let a of &actions {
-            out.push(SuperBody { text: a.source.text, kind: a.kind });
+            each_alt_action(alt, &mut |a| out.push(SuperBody { text: a.source.text, kind: a.kind }));
         }
     }
     return out;
@@ -342,8 +338,8 @@ internal fn collect_lexer_super_ops(grammar: &Grammar) -> List<SuperOp> {
 /// lets a `language = Java` `superClass` grammar run its actions at all.
 internal fn lexer_action_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
     return lexer_bodies(grammar)
-        .iter_ref()
-        .all(&|b: &SuperBody| !b.kind matches { _::Action } || body_is_base_calls_only(&b.text, base_name));
+        .into_iter()
+        .all(&|b: SuperBody| !b.kind matches { _::Action } || body_is_base_calls_only(&b.text, base_name));
 }
 
 /// Whether a lexer body still names `this` after wiring, with nothing to receive
@@ -357,7 +353,7 @@ internal fn lexer_bodies_name_unwired_base(grammar: &Grammar) -> bool {
         && grammar_has_lexer_members(grammar) {
         return false;
     }
-    return lexer_bodies(grammar).iter_ref().any(&|b: &SuperBody| body_names_this(&b.text));
+    return lexer_bodies(grammar).into_iter().any(&|b: SuperBody| body_names_this(&b.text));
 }
 
 /// Whether the grammar declares `options { superClass = ... }` for either
@@ -368,8 +364,8 @@ internal fn grammar_has_superclass(grammar: &Grammar) -> bool {
 
 fn grammar_has_lexer_members(grammar: &Grammar) -> bool {
     return grammar.named_actions
-        .iter_ref()
-        .any(&|a: &NamedAction| is_lexer_members(a, &grammar.kind) && !a.body.text.trim().is_empty());
+        .into_iter()
+        .any(&|a: NamedAction| is_lexer_members(&a, &grammar.kind) && !a.body.text.trim().is_empty());
 }
 
 /// Why a lexer base cannot be wired, or empty when it can. The message names
@@ -477,7 +473,7 @@ fn rewrite_parser_elem<S: AsStrSlice>(elem: &Element, base_name: S) -> Element {
 /// Whether every parser action / predicate body is base-calls-only, which is
 /// what lets a `language = Java` `superClass` grammar run them at all.
 internal fn parser_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
-    return parser_bodies(grammar).iter_ref().all(&|b: &SuperBody| body_is_base_calls_only(&b.text, base_name));
+    return parser_bodies(grammar).into_iter().all(&|b: SuperBody| body_is_base_calls_only(&b.text, base_name));
 }
 
 /// Whether a rule's match fn (transitively, through referenced fragments)
@@ -589,7 +585,7 @@ fn elem_bodies_contain<S: AsStrSlice>(
         },
         RuleRef(name) => {
             if let Some(r) = find_lexer_rule(all_rules, name) {
-                return rule_bodies_contain(r, all_rules, needle, actions, visited);
+                return rule_bodies_contain(&r, all_rules, needle, actions, visited);
             }
         },
         _ => {
@@ -607,8 +603,8 @@ internal fn lexer_names_view(rules: &List<LexerRule>, members: &MemberDecls) -> 
             return true;
         }
     }
-    return members.fields.iter_ref().any(&|f| f.ty.contains(LEXER_VIEW_TYPE) || f.init.contains(LEXER_VIEW_TYPE))
-        || members.methods.iter_ref().any(&|m| m.source.contains(LEXER_VIEW_TYPE));
+    return members.fields.into_iter().any(&|f| f.ty.contains(LEXER_VIEW_TYPE) || f.init.contains(LEXER_VIEW_TYPE))
+        || members.methods.into_iter().any(&|m| m.source.contains(LEXER_VIEW_TYPE));
 }
 
 /// The ambient operation call for a call site, reading the locals in scope
