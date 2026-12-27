@@ -39,7 +39,7 @@ jobs:
       # A seed of its own each night, so the oracle judges a new corpus.
       - name: Judge core:deflate against the specification
         if: always()
-        run: mise run lean-deflate-check "$GITHUB_RUN_ID" 1000
+        run: mise run lean-oracle-deflate "$GITHUB_RUN_ID" 1000
       # Only a scheduled run starts it: the task dispatches this workflow after
       # merging its fix, and a failure there waits for the next night.
       - name: Start the Lean fix task

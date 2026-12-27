@@ -14,6 +14,7 @@ pub mod ast_index;
 pub mod attribute;
 pub mod bind;
 pub mod binding_free_let_else;
+mod body_checks;
 pub mod builtin_facts;
 pub mod builtin_registry;
 pub mod call_args;
@@ -129,6 +130,7 @@ pub mod unparse;
 pub mod unportable_import;
 pub mod unresolved_types;
 pub mod unused_import;
+pub mod unused_must_use;
 pub mod unused_variable;
 pub mod wasm_module_calls;
 pub mod wir;
@@ -193,6 +195,7 @@ use synthesis::SynthesisError;
 use synthesis::cm_binding::validate_boundary_signatures;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
+use unused_must_use::unused_must_use_diagnostics;
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
 pub use write_check::{WriteError, check_writes};
@@ -259,6 +262,7 @@ use std::rc::Rc;
 
 use wado_path_pattern::WadoPath;
 
+use crate::body_checks::check_bodies;
 use crate::hashmap::{IndexMap, IndexSet};
 
 /// Result of compiling a Wado source file
@@ -941,6 +945,7 @@ pub fn lint_diagnostics(
     out.extend(hex_suffix_lookalike_diagnostics(sem, lints));
     out.extend(binding_free_let_else_diagnostics(sem, lints));
     out.extend(float_literal_pattern_diagnostics(sem, lints));
+    out.extend(unused_must_use_diagnostics(sem, lints));
     // An unused verdict reads the absence of a use, which a partial snapshot
     // cannot tell from one its error left unrecorded.
     if unused && sem.is_complete() {
@@ -1782,12 +1787,10 @@ fn provider_directives(
     (directives, refused)
 }
 
-/// The effect, purity and affine move checks, which read `Semantics`: the AST,
-/// its recorded facts, and the TIR of every clean body, dead ones included, so
-/// they see every source function and share their logic with the LSP.
-/// Every pipeline runs them before synthesis: a later phase assumes a program
-/// they passed. Under [`Exports::Recorded`], answers the `wasi:*` interfaces
-/// the library's exports hold.
+/// Run [`check_bodies`] and report what it finds. Every pipeline does so before
+/// synthesis: a later phase assumes a program the checks passed. Under
+/// [`Exports::Recorded`], answers the `wasi:*` interfaces the library's exports
+/// hold.
 fn check_effects_and_moves<H: CompilerHost>(
     sem: &mut semantics::Semantics,
     exports: Exports,
@@ -1797,61 +1800,23 @@ fn check_effects_and_moves<H: CompilerHost>(
     let _span = logger.span("effect-check");
     let library_exports: Option<Vec<_>> = (exports == Exports::Recorded)
         .then(|| lib_export_functions(&sem.entry_module_source, &sem.modules).collect());
-    let diags = {
-        let _span = logger.span("effect-check/effects");
-        effect_check::check_semantics(sem, library_exports.as_deref(), lints)
-    };
-    let move_errors = {
-        let _span = logger.span("effect-check/moves");
-        affine_move_check::check_affine_moves_semantic(sem)
-    };
-    let write_errors = {
-        let _span = logger.span("effect-check/writes");
-        write_check::check_writes(sem)
-    };
-    let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
-        scoped_places::scoped_place_diagnostics(sem, lints)
-            .into_iter()
-            .partition(|diag| diag.severity == Severity::Error);
-    sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty()
-        || !move_errors.is_empty()
-        || !write_errors.is_empty()
-        || !scoped_errors.is_empty();
-    for error in write_errors {
-        let _ = logger.error(error);
-    }
-    for error in scoped_errors {
-        let _ = logger.error(error);
-    }
-    for warning in scoped_warnings {
+    let found = check_bodies(sem, library_exports.as_deref(), lints, logger);
+    sem.write_back_effect_rows(&found.rows);
+    for warning in found.warnings {
         logger.warn_at(
             warning.code,
             warning.message,
-            warning.span.expect("a scoped write has a span"),
+            warning.span.expect("a scope has a span"),
         );
     }
-    for error in diags.effects {
-        let _ = logger.error(error);
-    }
-    for error in diags.purity {
-        let _ = logger.error(error);
-    }
-    for warning in diags.unhandled {
-        let diag = Diagnostic::from(warning);
-        logger.warn_at(
-            diag.code,
-            diag.message,
-            diag.span.expect("a scope has a span"),
-        );
-    }
-    for error in move_errors {
+    let had_error = !found.errors.is_empty();
+    for error in found.errors {
         let _ = logger.error(error);
     }
     if had_error {
         return Err(Bail);
     }
-    Ok(diags.exported_host_interfaces)
+    Ok(found.exported_host_interfaces)
 }
 
 /// Run the checks every pipeline runs before synthesis over an analyzed
@@ -2036,6 +2001,7 @@ fn build_after_load<H: CompilerHost>(
                 .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
+        None if is_test_world => LivenessScope::TestRun,
         None => LivenessScope::Compilation,
     };
     let mut sem = semantics::semantics_with_logger(
@@ -2123,7 +2089,7 @@ fn build_after_load<H: CompilerHost>(
                 reach: reach.clone(),
             })
             .collect(),
-        LivenessScope::Compilation => {
+        LivenessScope::Compilation | LivenessScope::TestRun => {
             let world = (options.lib_world.as_deref())
                 .or(options.target_world.as_deref())
                 .unwrap_or(DEFAULT_WORLD);
@@ -2667,8 +2633,9 @@ fn build_after_load<H: CompilerHost>(
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
-        let judged_whole = (import_bounds.iter())
-            .map(|bound| bound.entry.clone())
+        let judged_whole = (flat.functions.iter())
+            .map(|func| func.borrow().module_source.clone())
+            .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
             .collect();
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
         refuse_instances(mono.refused_templates(), logger)?;
@@ -2690,7 +2657,7 @@ fn build_after_load<H: CompilerHost>(
     let alone = IndexMap::default();
     let judged_apart = match &liveness_scope {
         LivenessScope::Package(package) => &package.judged_apart,
-        LivenessScope::Compilation => &alone,
+        LivenessScope::Compilation | LivenessScope::TestRun => &alone,
     };
     if !world_imports::check_world_imports(
         &flat,

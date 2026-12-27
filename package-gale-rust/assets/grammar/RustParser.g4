@@ -560,6 +560,7 @@ expressionWithBlock
     : outerAttribute+ expressionWithBlock // technical
     | blockExpression
     | asyncBlockExpression
+    | constBlockExpression
     | unsafeBlockExpression
     | loopExpression
     | ifExpression
@@ -604,6 +605,11 @@ statements
 
 asyncBlockExpression
     : KW_ASYNC KW_MOVE? blockExpression
+    ;
+
+// LOCAL: a const block (Rust 1.79), absent upstream.
+constBlockExpression
+    : KW_CONST blockExpression
     ;
 
 unsafeBlockExpression

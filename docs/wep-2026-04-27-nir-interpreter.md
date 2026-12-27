@@ -206,7 +206,7 @@ than by what looks important.
   could not give, `ctfe_stmt` the statement a frame abandoned at, and
   `region_seed` every refusal along the fold path, under the function it walked.
   The remark reports the region, the traces the call and the statement inside it.
-- `mise run report-const-regions` counts the remarks over the benchmark and
+- A report counts the remarks over the benchmark and
   `wasm-size` corpora and the Wado packages.
 
 What the remark names is a call on the region's own path. A call under a

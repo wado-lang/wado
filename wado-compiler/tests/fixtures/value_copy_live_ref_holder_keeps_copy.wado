@@ -76,7 +76,7 @@ fn match_binding() -> i32 {
 fn live_iterator() -> i32 {
     let a: List<i32> = [1, 2];
     let mut b: List<i32> = [];
-    let mut it = (&a).into_iter();
+    let mut it = a.iter_ref();
     let s = a;
     b = s;
     b[0] = 7;
@@ -86,7 +86,7 @@ fn live_iterator() -> i32 {
 fn iterator_handed_away() -> i32 {
     let a: List<i32> = [1, 2];
     let mut b: List<i32> = [];
-    let held = Option::Some((&a).into_iter());
+    let held = Option::Some(a.iter_ref());
     let s = a;
     b = s;
     b[0] = 7;
@@ -119,7 +119,7 @@ fn element_field_ref() -> i32 {
 // storage is not what `next` hands back, the element it leads to is.
 fn element_out_of_iterator() -> i32 {
     let xs: List<P> = [P { a: 1, b: 1 }];
-    let mut it = (&xs).into_iter();
+    let mut it = xs.iter_ref();
     let first = it.next().unwrap();
     let mut moved = xs;
     moved[0].a = 9;

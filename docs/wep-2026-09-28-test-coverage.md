@@ -6,7 +6,7 @@
 package author has no way to find the function no test calls, the `match` arm
 no input reaches, or the error path a `?` never took.
 
-The first user is the standard library. `mise run test-stdlib` runs its tests,
+The first user is the standard library. Its tests run on every change,
 and every Wado program runs its code, so the standard library should be fully
 covered: every region run by some test, or marked as one no test can reach.
 
@@ -319,10 +319,10 @@ function that never ran lists its body alone, `fn 0`, since nothing in it ran
 either. A name repeated within a file takes `#2`, `#3`, … in source order.
 `--coverage=baseline` writes the file.
 
-`mise run test-stdlib-coverage <level>` runs the stdlib tests with `--coverage`
-and `tools/stdlib-coverage.json`. CI runs it in the `O0` and `O3` jobs in
+A coverage run takes the stdlib tests at one level with `--coverage` and
+`tools/stdlib-coverage.json`. CI runs it in the `O0` and `O3` jobs in
 place of their plain stdlib run, since a coverage run is a stdlib run too.
-`mise run update-baselines` rewrites the file.
+Updating the baselines rewrites the file.
 The baseline starts as whatever the first run leaves uncovered, and the work
 toward 100% is emptying it: a test for each region that can run, and
 `unreachable()` or `#[coverage(off)]` for each that cannot. Code is never bent to

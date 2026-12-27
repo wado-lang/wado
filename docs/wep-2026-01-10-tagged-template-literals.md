@@ -524,7 +524,7 @@ introduces a mechanism; each item names the existing one it extends.
   `primaryNoStruct`: a path headed by an identifier or `Self` and ending in a
   member (`tagMember`), or a bare `tagName`, then the template. The grammar
   cannot see the gap, so the whitespace case is a `compile_error` fixture under
-  `check-grammar`'s second invariant. `Wado.highlights.scm` captures `tagName`
+  the grammar check's second invariant. `Wado.highlights.scm` captures `tagName`
   and `tagMember` as `@function`, and the LSP's call heuristic reads an adjacent template as a
   call, so both sides colour the tag alike.
 
@@ -585,8 +585,7 @@ serial advances on read, so a template nested inside a hole mints its own
   the arguments, and `state_reflect_facts` states it visible from every module.
   A hole its field holds by `&` is written under `DeclKey::HoleByRef`, so each
   hole is written once and a nest of templates stays as large as its source.
-- `trait_query`: `OnBoundTrait::ReflectTemplate`, `on_bound_of`, and
-  `reflect_members_visible` answering true.
+- `trait_query`: `OnBoundTrait::ReflectTemplate` and `on_bound_of`.
 - The seal list in `orchestration.rs` names `ReflectTemplate`.
 
 ### Synthesis (`synthesis/traits.rs`, `synthesis/template.rs`)

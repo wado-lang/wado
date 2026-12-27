@@ -56,9 +56,7 @@ pub(crate) struct Roots {
     drop: Option<DefId>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
     named: IndexSet<FreeFunctionName>,
-    /// The modules besides the entry module whose every body reaches the
-    /// checks that follow monomorphization: a package compile's members that
-    /// name their own world.
+    /// The modules `LivenessScope::judges_whole` answers for.
     judged_whole: IndexSet<ModuleSource>,
 }
 
@@ -123,10 +121,7 @@ impl Roots {
     /// erased types, which no instance spells before erasure. A bridge and an
     /// impl belong to one type, so they wait for a scanned body to hold it.
     pub(crate) fn before_monomorphize(&self, func: &TirFunction, type_table: &TypeTable) -> Entry {
-        // The entry module and `judged_whole` are judged whole, so their every
-        // body reaches the checks that follow monomorphization, called or not.
         let root = self.entry_point(func)
-            || func.module_source.is_entry_point()
             || self.judged_whole.contains(&func.module_source)
             || (func.compiler_item.is_some() && func.method_info.is_none())
             || is_effect_default(&func.name)
