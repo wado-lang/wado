@@ -5862,6 +5862,26 @@ pub struct ImplBlock {
     pub span: Span,
 }
 
+impl ImplBlock {
+    /// Write each bare pack of the header as the tuple it names, `Box<T>`
+    /// under `impl<..T>` as `Box<[..T]>`, so no reader of the header takes the
+    /// name for a scalar parameter's.
+    pub(crate) fn spell_out_bare_packs(&mut self) {
+        if !self.type_params.iter().any(|param| param.is_pack) {
+            return;
+        }
+        let whole_list = |named: &NamedType| {
+            (self.type_params.iter())
+                .any(|param| param.is_pack && param.name == named.name)
+                .then(|| Type::Tuple(vec![Type::TypePackSpread(named.clone())]))
+        };
+        let target = self.ty.substituted(&whole_list);
+        let trait_type = (self.trait_type.as_ref()).map(|ty| ty.substituted(&whole_list));
+        self.ty = target;
+        self.trait_type = trait_type;
+    }
+}
+
 #[cfg(test)]
 mod ast_id_tests {
     use super::*;
