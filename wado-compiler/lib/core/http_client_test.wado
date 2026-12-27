@@ -559,6 +559,59 @@ test "a whole read of a body cut short is an error, however it decodes" {
     assert [bytes, text, json] == [true, true, true];
 }
 
+test "a whole read past its limit stops there and tells the host" {
+    let mut host = MockHost {
+        chunks: [b"12", b"34", b"56"],
+    };
+    let result = with &mut host do {
+        let mut res = client().request("/").unwrap();
+        let result = res.bytes(3);
+        builtin::drop(move res);
+        result;
+    };
+    host.end_writes();
+    let Err(e) = result else {
+        unreachable();
+    };
+    assert e matches { BodyTooLarge(3) };
+    assert `${e}` == "the response body is longer than 3 bytes";
+    assert host.chunks == [b"56"];
+    assert host.done matches { Some(Err(_)) };
+}
+
+test "every whole read takes the limit, and a body may reach it" {
+    let mut host = MockHost {
+        chunks: [b"12", b"34"],
+    };
+    with &mut host do {
+        let mut res = client().request("/").unwrap();
+        assert res.bytes(4).unwrap() == b"1234";
+        builtin::drop(move res);
+    };
+    host.end_writes();
+    host = MockHost {
+        chunks: [b"1234"],
+    };
+    let text = with &mut host do {
+        let mut res = client().request("/").unwrap();
+        let result = res.text(3);
+        builtin::drop(move res);
+        result matches { Err(BodyTooLarge(3)) };
+    };
+    host.end_writes();
+    host = MockHost {
+        chunks: [b"1234"],
+    };
+    let json = with &mut host do {
+        let mut res = client().request("/").unwrap();
+        let result = res.json::<i32>(3);
+        builtin::drop(move res);
+        result matches { Err(BodyTooLarge(3)) };
+    };
+    host.end_writes();
+    assert [text, json] == [true, true];
+}
+
 test "a body that never says how it ended is cut short" {
     let mut host = MockHost {
         chunks: [b"a"],

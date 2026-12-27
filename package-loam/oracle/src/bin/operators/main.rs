@@ -28,10 +28,12 @@ mod attention;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod fused_activation;
 mod gate;
 mod image;
 mod indexing;
 mod layout;
+mod low_rank;
 mod normalization;
 mod quantization;
 mod reduction;
@@ -425,9 +427,15 @@ fn one(op: &str, inputs: &[&str], attrs: &[(&str, Attr)]) -> Vec<Node> {
 /// where a Cast back to f32 follows, so it runs the graph that ends at the f16
 /// output.
 fn over_halves(c: Spec, floats: &[&str]) -> Spec {
-    let casts: Vec<Node> = floats
+    let held: Vec<(&str, i32)> = floats.iter().map(|n| (*n, FLOAT16)).collect();
+    narrowed(c, &held)
+}
+
+/// `over_halves` where `held` names the element each operand is cast to.
+fn narrowed(c: Spec, held: &[(&str, i32)]) -> Spec {
+    let casts: Vec<Node> = held
         .iter()
-        .map(|n| node("Cast", &[n], &[&format!("H{n}")], &[to(FLOAT16)]))
+        .map(|(n, element)| node("Cast", &[n], &[&format!("H{n}")], &[to(*element)]))
         .collect();
     let [only] = c.nodes.as_slice() else {
         panic!("a case over halves must hold one node")
@@ -438,7 +446,7 @@ fn over_halves(c: Spec, floats: &[&str]) -> Spec {
             .inputs
             .iter()
             .map(|i| {
-                if floats.contains(&i.as_str()) {
+                if held.iter().any(|(n, _)| n == i) {
                     format!("H{i}")
                 } else {
                     i.clone()
@@ -471,6 +479,45 @@ fn over_halves(c: Spec, floats: &[&str]) -> Spec {
             ..Oracle::default()
         }),
         ..c
+    }
+}
+
+/// The case `c`, over halves where `half`, as `over_halves` makes it, which
+/// onnxruntime runs by the `nodes` of the operator's definition, as `held_in`
+/// does. They write `M`, which is rounded once.
+fn defined(c: Spec, half: bool, inits: &[(&str, T)], nodes: &[Node]) -> Spec {
+    let element = if half { FLOAT16 } else { FLOAT };
+    let mut nodes = nodes.to_vec();
+    nodes.push(node("Cast", &["M"], &["MH"], &[to(element)]));
+    nodes.push(node("Cast", &["MH"], &["Y"], &[to(FLOAT)]));
+    held_in(c, |_| element, inits, &nodes)
+}
+
+/// The case `c`, each operand it is fed held in the element `element` gives it,
+/// which onnxruntime runs by the `nodes` of the operator's definition. They read
+/// operand `A` in f32 as `WA`, and write `Y` in f32.
+fn held_in(c: Spec, element: impl Fn(&str) -> i32, inits: &[(&str, T)], nodes: &[Node]) -> Spec {
+    let names: Vec<String> = c.inputs.iter().map(|(n, _)| n.clone()).collect();
+    let held: Vec<(&str, i32)> = names.iter().map(|n| (n.as_str(), element(n))).collect();
+    let mut all = Vec::new();
+    for (n, element) in &held {
+        let [narrow, wide] = ["H", "W"].map(|step| format!("{step}{n}"));
+        all.push(node("Cast", &[n], &[&narrow], &[to(*element)]));
+        all.push(node("Cast", &[&narrow], &[&wide], &[to(FLOAT)]));
+    }
+    all.extend_from_slice(nodes);
+    let case = if held.iter().all(|(_, element)| *element == FLOAT) {
+        c
+    } else {
+        narrowed(c, &held)
+    };
+    Spec {
+        oracle: Some(Oracle {
+            inits: Some(named(inits)),
+            nodes: Some(all),
+            ..Oracle::default()
+        }),
+        ..case
     }
 }
 
@@ -1467,11 +1514,13 @@ fn families() -> Vec<Family> {
             attention::cases(&mut add);
             contrib_attention::cases(&mut add);
         }),
-        Family::new("contrib", |mut add| {
-            contrib::cases(&mut add);
-            gate::cases(&mut add);
-        }),
+        Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
+        Family::new("gate", |mut add| {
+            gate::cases(&mut add);
+            fused_activation::cases(&mut add);
+            low_rank::cases(&mut add);
+        }),
         Family::new("image", |mut add| {
             image::cases(&mut add);
             region::cases(&mut add);

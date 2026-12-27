@@ -209,7 +209,7 @@ sooner, read as `read_stream` reads them. No copy asks for a byte past
 
 #### `pub fn read_streams_prefix(streams: &List<&Stream<u8>>, lens: &List<i32>) -> List<LinearArray<u8>> with Stream`
 
-- `contract streams.len() == lens.len(), lens.into_iter().all(&|len| *len >= 0)`
+- `contract streams.len() == lens.len(), lens.into_iter().all(&|len| len >= 0)`
 
 The first `lens[i]` bytes each of `streams[i]` delivers, or every byte
 where it ends sooner, as `read_stream_prefix` reads them, but read at

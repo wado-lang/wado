@@ -1,9 +1,9 @@
-//! The products and convolutions of bytes, whose sums are exact integers.
+//! The products, sums and convolutions of bytes, which are exact integers.
 
 use { Attr } from "../graph.wado";
 use { Poly, owe } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { Centered, byte_of, covering, listed_along, quantized, rescaled, single } from "./quantization.wado";
 use { channels_last, spatial_axes, weight_extents } from "./window.wado";
 
@@ -14,6 +14,31 @@ internal fn mat_mul_integer(decomposed: &mut Decomposed, body: &mut FunctionBody
     let a = left_matrix(decomposed, body, 2, 2)?;
     let sums = matrix_sums(decomposed, body, &a, [1, 3])?;
     body.output(body.cast_to(sums, ElementKind::I32), &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `MulInteger`: "C (int32) = (A - A_zero_point) * (B - B_zero_point)", whose
+/// zero points each are "a scalar". The product of two bytes is exact in f32.
+internal fn mul_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    let a = Centered::of(decomposed, body, [0, 1], |d, b| single(d, b, 1))?;
+    let b = Centered::of(decomposed, body, [2, 3], |d, b| single(d, b, 3))?;
+    let y = body.binary(_::Mul, &a.tensor, &b.tensor);
+    body.output(body.cast_to(y, ElementKind::I32), &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `ReduceSumInteger`: "the sum of the low-precision input tensor's element along
+/// the provided axes", in int32 of int8. Of uint8 it is a uint32.
+internal fn reduce_sum_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let axes = decomposed.ints_attr("axes")?;
+    let keepdims = decomposed.int_attr("keepdims")?;
+    if byte_of(decomposed, 0)? matches { _::U8 } {
+        return Result::Err(`${node.site()}: sums uint8 as uint32, which is not compiled`);
+    }
+    let wide = body.cast_to(node.inputs[0], ElementKind::I32);
+    body.output(body.node(_::ReduceSum, [wide, body.ints(axes)], [int_holder("keepdims", keepdims)]), &node);
     return Result::Ok(());
 }
 

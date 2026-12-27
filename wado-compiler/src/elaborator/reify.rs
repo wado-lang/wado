@@ -3930,7 +3930,8 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `for let v of &mut c` walked by index:
+    /// `for let v of &mut c` walked by index, as `for let v of &c` is through
+    /// `&`:
     ///
     /// ```text
     /// $for_of: { let $c = &mut c; let mut $i = 0;

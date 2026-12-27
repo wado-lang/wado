@@ -46,7 +46,7 @@ internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody
 internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let to = real_element(decomposed, "output_dtype")?;
-    let from = element_of(decomposed, 0)?;
+    let from = decomposed.element_of(0)?;
     let whole = from matches { _::I32 };
     if !whole {
         byte_of(decomposed, 0)?;
@@ -198,8 +198,8 @@ internal fn listed_along(
 /// operand `index` it is subtracted from.
 fn zero_point_checked(decomposed: &Decomposed, index: i32, zero_point: i32) -> Result<(), String> {
     let node = decomposed.node;
-    let element = element_of(decomposed, index)?;
-    let given = element_of(decomposed, zero_point)?;
+    let element = decomposed.element_of(index)?;
+    let given = decomposed.element_of(zero_point)?;
     if given != element {
         return Result::Err(
             `${node.site()}: the zero point ${node.inputs[zero_point]} is ${given}, and ${node.inputs[index]} is ${element}`,
@@ -351,17 +351,9 @@ fn is_byte(element: ElementKind) -> bool {
     return element matches { _::U8 | _::I8 };
 }
 
-/// Operand `index`'s element, which the body must be written for.
-fn element_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
-    let node = decomposed.node;
-    return decomposed.elements[index].ok_or(
-        `${node.site()}: operand ${node.inputs[index]} has no element type the build knows`,
-    );
-}
-
-/// `element_of`, held to the bytes.
+/// The element of operand `index`, held to the bytes.
 internal fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
-    let element = element_of(decomposed, index)?;
+    let element = decomposed.element_of(index)?;
     if !is_byte(element) {
         let node = decomposed.node;
         return Result::Err(`${node.site()}: operand ${node.inputs[index]} is ${element}, where Loam takes u8 or i8`);
@@ -374,7 +366,7 @@ internal fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, 
 fn real_element(decomposed: &mut Decomposed, name: String) -> Result<ElementKind, String> {
     let element = match element_named(decomposed, name, 23)? {
         Some(e) => e,
-        null => element_of(decomposed, 1)?,
+        null => decomposed.element_of(1)?,
     };
     if !element.is_float() {
         return Result::Err(`${decomposed.node.site()}: it computes in ${element}, which is no float`);

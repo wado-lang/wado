@@ -1,8 +1,9 @@
 //! The `stale_reference` lint: a use of a copy after a write to what it copied.
 //! A `&` of a type replaced on assignment is a copy of the value, and a closure
-//! copies the variables it reads, so either sees the old value. It runs on the
-//! monomorphized functions, so a generic body is checked per instance, with the
-//! type argument the instance made a copy of. See
+//! copies the variables it reads, so either sees the old value. A slice shares
+//! its source's storage, and what it reads after a write there is unspecified.
+//! It runs on the monomorphized functions, so a generic body is checked per
+//! instance, with the type argument the instance made a copy of. See
 //! `docs/wep-2026-11-27-writable-references.md`.
 
 use crate::Lints;
@@ -10,11 +11,14 @@ use crate::ast::{AstVisitor, Attribute, Expr, attrs_allow, inner_attrs_allow, li
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::lower::plan::value_copy::funcset::FuncKeyMap;
+use crate::lower::plan::value_copy::{mut_ref_params, register_type_templates};
 use crate::module_source::ModuleSource;
 use crate::name;
 use crate::semantics::Semantics;
 use crate::tir::{
-    TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
+    TirUnaryOp, TypeId,
 };
 use crate::tir_place::{Step, local_index, past_deref, step};
 use crate::tir_visitor::TirRefVisitor;
@@ -92,6 +96,8 @@ pub fn stale_reference_diagnostics(
     flat: &FlatPackage,
     scope: &StaleReferenceScope,
 ) -> Vec<Diagnostic> {
+    register_type_templates(flat);
+    let mut_ref_params = mut_ref_params(flat);
     let type_table = flat.type_table.borrow();
     let mut seen: IndexSet<(ModuleSource, u32, u32)> = IndexSet::default();
     let mut out = Vec::new();
@@ -104,6 +110,7 @@ pub fn stale_reference_diagnostics(
         let mut walk = Walk {
             func: &func,
             type_table: &type_table,
+            mut_ref_params: &mut_ref_params,
             held: Held::default(),
             found: Vec::new(),
         };
@@ -221,6 +228,9 @@ enum Copier {
     Reference,
     /// A closure, of a variable it reads. Every write leaves it behind.
     Closure,
+    /// A slice, or an iterator, of the sequence whose storage it shares. Every
+    /// write leaves what it reads unspecified.
+    Slice,
 }
 
 /// A copy a local holds, or a closure in it: the place copied and its type.
@@ -269,6 +279,15 @@ impl StaleRead {
                 format!("a `&` of `{}`", type_table.name(self.taken.copied)),
             ),
             Copier::Closure => ("write", "a closure that only reads a variable".to_string()),
+            Copier::Slice => {
+                return format!(
+                    "{} shares the storage of `{}`, written at {}:{}, so what it \
+                     reads is unspecified{instance}; take it after the write, or \
+                     copy its elements before; `#[allow(stale_reference)]` waives \
+                     this",
+                    self.holder, self.taken.spelled, self.written.line, self.written.column,
+                );
+            }
         };
         format!(
             "{} holds a copy of `{}` from before the {write} at {}:{}, \
@@ -296,6 +315,7 @@ struct Held {
 struct Walk<'a> {
     func: &'a TirFunction,
     type_table: &'a TypeTable,
+    mut_ref_params: &'a FuncKeyMap<Vec<bool>>,
     held: Held,
     found: Vec<StaleRead>,
 }
@@ -306,6 +326,8 @@ impl Walk<'_> {
     }
 
     fn take(&mut self, holder: u32, value: &TirExpr) {
+        // Read first: `rest = rest.slice(…)` shares what `rest` did.
+        let sliced = self.sliced(value);
         self.held.copies.swap_remove(&holder);
         self.held.stale.swap_remove(&holder);
         self.held.lent.swap_remove(&holder);
@@ -324,8 +346,47 @@ impl Walk<'_> {
                 if let Some(captured) = self.captured(value) {
                     self.held.copies.insert(holder, captured.copies);
                     self.held.lent.insert(holder, captured.lent);
+                } else if let Some(taken) = sliced {
+                    self.held.copies.insert(holder, vec![taken]);
                 }
             }
+        }
+    }
+
+    /// The sequence whose storage the value of `expr` shares: the one its method
+    /// was called on, or the one a slice it was called on shares. What a free
+    /// function returns may share none of its arguments' storage.
+    fn sliced(&self, expr: &TirExpr) -> Option<Taken> {
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => {
+                let taken = self.held.copies.get(index)?.first()?;
+                (taken.copier == Copier::Slice).then(|| taken.clone())
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
+                expr: inner,
+            } => self.sliced(inner),
+            TirExprKind::Call { func, args, .. } if func.is_method() => {
+                let receiver = &args.first()?.expr;
+                let taken = self.sliced(receiver).or_else(|| {
+                    let source = match &receiver.kind {
+                        TirExprKind::Unary {
+                            op: TirUnaryOp::Ref,
+                            expr: lent,
+                        } => lent,
+                        _ => receiver,
+                    };
+                    let mut taken = self.taken(Copier::Slice, source)?;
+                    if self.type_table.is_spelled_reference(source.type_id) {
+                        taken.place.steps.push(Step::Deref);
+                    }
+                    Some(taken)
+                })?;
+                self.type_table
+                    .shares_storage(expr.type_id, taken.copied)
+                    .then_some(taken)
+            }
+            _ => None,
         }
     }
 
@@ -407,6 +468,20 @@ impl Walk<'_> {
         Some(("this closure".to_string(), arg.span, captured))
     }
 
+    /// Count as written what each `&mut` handed to the call as it stands points
+    /// to. One the call takes, `&mut place`, is counted where it is written.
+    fn lend_on(&mut self, callee: &FunctionRef, args: &[CallArg], span: Span) {
+        let Some(row) = self.mut_ref_params.get(&callee.module_source, &callee.name) else {
+            return;
+        };
+        for (arg, _) in args.iter().zip(row).filter(|(_, is_mut_ref)| **is_mut_ref) {
+            if let Some(mut place) = Place::of(&arg.expr, self.type_table) {
+                place.steps.push(Step::Deref);
+                self.write_place(&place, span);
+            }
+        }
+    }
+
     fn taken(&self, copier: Copier, copied: &TirExpr) -> Option<Taken> {
         let place = Place::of(copied, self.type_table)?;
         self.is_source_local(place.local).then(|| Taken {
@@ -440,7 +515,7 @@ impl Walk<'_> {
         }
     }
 
-    /// Mark the closures a write in `target` leaves behind.
+    /// Mark the closures and the slices a write in `target` leaves behind.
     fn write(&mut self, target: &TirExpr, span: Span) {
         let mut target = target;
         loop {
@@ -459,7 +534,7 @@ impl Walk<'_> {
     fn write_place(&mut self, written: &Place, span: Span) {
         let Held { copies, stale, .. } = &mut self.held;
         for (&holder, taken) in copies {
-            for taken in taken.iter().filter(|t| t.copier == Copier::Closure) {
+            for taken in taken.iter().filter(|t| t.copier != Copier::Reference) {
                 if matches!(written.effect_on(&taken.place), Effect::Replaces) {
                     stale.entry(holder).or_insert_with(|| (taken.clone(), span));
                 }
@@ -571,8 +646,9 @@ impl TirRefVisitor for Walk<'_> {
                 self.visit_expr(target);
                 self.write(target, expr.span);
             }
-            TirExprKind::Call { args, .. } => {
+            TirExprKind::Call { func, args, .. } => {
                 self.walk_expr_in_frame(expr);
+                self.lend_on(func, args, expr.span);
                 self.beside(args.iter().map(|arg| &arg.expr));
             }
             TirExprKind::IndirectCall { args, .. } => {

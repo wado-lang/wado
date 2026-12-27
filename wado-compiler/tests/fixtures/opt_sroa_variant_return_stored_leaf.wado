@@ -16,7 +16,7 @@ struct Table {
 
 impl Table {
     fn dispatch(&self, key: i32) -> Option<i32> {
-        for let e of &self.entries {
+        for let e of self.entries.iter_ref() {
             if e.key == key {
                 return Option::Some(e.idx);
             }

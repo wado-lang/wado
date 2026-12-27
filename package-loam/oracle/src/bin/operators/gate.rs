@@ -1,11 +1,25 @@
 //! The cases of onnxruntime's gates and the normalizations that go with them.
 
-use loam_oracle::model::{Attr, BFLOAT16, FLOAT, FLOAT16, Node, node};
+use loam_oracle::model::{Attr, BFLOAT16, FLOAT, Node, node};
 
 use super::contrib_attention::small;
-use super::{Oracle, Spec, T, f, float, floats, halves, i, int64, ints, named, over_halves, s, to};
+use super::{
+    Oracle, Spec, T, defined, f, float, floats, halves, i, int64, ints, named, over_halves, s, to,
+};
 
-const NAMES: [&str; 6] = ["A", "B", "C", "D", "E", "G"];
+const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "G", "H"];
+
+/// `y`, `x` over the root of its mean square and `epsilon` along its last axis.
+pub(super) fn unit(x: &str, epsilon: &str, y: &str) -> [Node; 5] {
+    let [square, mean, sum, root] = ["2", "M", "P", "R"].map(|step| format!("{y}{step}"));
+    [
+        node("Mul", &[x, x], &[&square], &[]),
+        node("ReduceMean", &[&square], &[&mean], &[("axes", ints(&[-1]))]),
+        node("Add", &[&mean, epsilon], &[&sum], &[]),
+        node("Sqrt", &[&sum], &[&root], &[]),
+        node("Div", &[x, &root], &[y], &[]),
+    ]
+}
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     scaled_silus(add);
@@ -20,7 +34,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
 }
 
 /// `op` over `fed`, its output `output` the one the case checks.
-fn gating(op: &str, fed: Vec<T>, attrs: &[(&str, Attr)], output: usize) -> Spec {
+pub(super) fn gating(op: &str, fed: Vec<T>, attrs: &[(&str, Attr)], output: usize) -> Spec {
     let names = &NAMES[..fed.len()];
     let inputs: Vec<(&str, T)> = names.iter().copied().zip(fed).collect();
     let outputs = [["Y", ""], ["O", "Y"]][output];
@@ -207,7 +221,7 @@ fn engram_gates(add: &mut impl FnMut(&str, Spec)) {
     add("EngramGateDefaultEpsilon", of(tiny(&[1, 3, 2, 4]), &[], 0));
     add(
         "EngramGateHalf",
-        over_halves(of(keys(), &epsilon, 1), &NAMES),
+        over_halves(of(keys(), &epsilon, 1), &NAMES[..6]),
     );
 }
 
@@ -264,16 +278,6 @@ fn residual(mixed: Residual) -> Spec {
     let rows = held.map(|h| format!("{h}U"));
     let rows = rows.each_ref().map(String::as_str);
     oracle.push(node("Concat", &rows, &["X"], &[("axis", i(2))]));
-    let unit = |x: &str, epsilon: &str, y: &str| {
-        let [square, mean, sum, root] = ["2", "M", "P", "R"].map(|step| format!("{y}{step}"));
-        [
-            node("Mul", &[x, x], &[&square], &[]),
-            node("ReduceMean", &[&square], &[&mean], &[("axes", ints(&[-1]))]),
-            node("Add", &[&mean, epsilon], &[&sum], &[]),
-            node("Sqrt", &[&sum], &[&root], &[]),
-            node("Div", &[x, &root], &[y], &[]),
-        ]
-    };
     if mixed.fixed {
         oracle.push(node("MatMul", &["A", "X"], &["M"], &[]));
     } else {
@@ -370,64 +374,34 @@ fn gated_biases(add: &mut impl FnMut(&str, Spec)) {
         floats(&[1, 2, 1, 1], &[0.7, -1.2]),
     ];
     let gated = gating("GatedRelativePositionBias", fed, &[("num_heads", i(2))], 0);
-    let cases = [
-        ("GatedRelativePositionBias", gated.clone()),
-        ("GatedRelativePositionBiasHalf", over_halves(gated, &NAMES)),
+    let inits = [
+        ("HEADS", int64(&[4], &[2, 3, 2, 2])),
+        ("HALVES", int64(&[5], &[2, 2, 3, 2, 3])),
+        ("LAST", int64(&[1], &[-1])),
+        ("ONE", floats(&[], &[1.0])),
+        ("TWO", floats(&[], &[2.0])),
     ];
-    for (name, mut case) in cases {
-        let half = case.oracle.is_some();
-        let [query, bias, positions, weight, line, eco] =
-            NAMES.map(|n| if half { format!("W{n}") } else { n.to_string() });
-        let mut nodes = Vec::new();
-        if half {
-            for n in NAMES {
-                nodes.push(node("Cast", &[n], &[&format!("H{n}")], &[to(FLOAT16)]));
-                nodes.push(node(
-                    "Cast",
-                    &[&format!("H{n}")],
-                    &[&format!("W{n}")],
-                    &[to(FLOAT)],
-                ));
-            }
-        }
-        nodes.extend([
-            node("Add", &[&query, &bias], &["Q"], &[]),
-            node("Reshape", &["Q", "HEADS"], &["QH"], &[]),
-            node(
-                "Transpose",
-                &["QH"],
-                &["QT"],
-                &[("perm", ints(&[0, 2, 1, 3]))],
-            ),
-            node("MatMul", &["QT", &weight], &["P"], &[]),
-            node("Add", &["P", &line], &["L"], &[]),
-            node("Reshape", &["L", "HALVES"], &["LH"], &[]),
-            node("ReduceSum", &["LH", "LAST"], &["T"], &[("keepdims", i(0))]),
-            node("Sigmoid", &["T"], &["GATES"], &[]),
-            node("Split", &["GATES"], &["U", "R"], &[("axis", i(3))]),
-            node("Mul", &["R", &eco], &["RE"], &[]),
-            node("Sub", &["RE", "ONE"], &["RS"], &[]),
-            node("Mul", &["U", "RS"], &["UR"], &[]),
-            node("Add", &["UR", "TWO"], &["F"], &[]),
-            node("Mul", &["F", &positions], &["M"], &[]),
-            node(
-                "Cast",
-                &["M"],
-                &["Y"],
-                &[to(if half { FLOAT16 } else { FLOAT })],
-            ),
-        ]);
-        case.oracle = Some(Oracle {
-            inits: Some(named(&[
-                ("HEADS", int64(&[4], &[2, 3, 2, 2])),
-                ("HALVES", int64(&[5], &[2, 2, 3, 2, 3])),
-                ("LAST", int64(&[1], &[-1])),
-                ("ONE", floats(&[], &[1.0])),
-                ("TWO", floats(&[], &[2.0])),
-            ])),
-            nodes: Some(nodes),
-            ..case.oracle.unwrap_or_default()
-        });
-        add(name, case);
+    let turned = [("perm", ints(&[0, 2, 1, 3]))];
+    let nodes = [
+        node("Add", &["WA", "WB"], &["Q"], &[]),
+        node("Reshape", &["Q", "HEADS"], &["QH"], &[]),
+        node("Transpose", &["QH"], &["QT"], &turned),
+        node("MatMul", &["QT", "WD"], &["P"], &[]),
+        node("Add", &["P", "WE"], &["L"], &[]),
+        node("Reshape", &["L", "HALVES"], &["LH"], &[]),
+        node("ReduceSum", &["LH", "LAST"], &["T"], &[("keepdims", i(0))]),
+        node("Sigmoid", &["T"], &["GATES"], &[]),
+        node("Split", &["GATES"], &["U", "R"], &[("axis", i(3))]),
+        node("Mul", &["R", "WG"], &["RE"], &[]),
+        node("Sub", &["RE", "ONE"], &["RS"], &[]),
+        node("Mul", &["U", "RS"], &["UR"], &[]),
+        node("Add", &["UR", "TWO"], &["FACTOR"], &[]),
+        node("Mul", &["FACTOR", "WC"], &["M"], &[]),
+    ];
+    for (name, half) in [
+        ("GatedRelativePositionBias", false),
+        ("GatedRelativePositionBiasHalf", true),
+    ] {
+        add(name, defined(gated.clone(), half, &inits, &nodes));
     }
 }

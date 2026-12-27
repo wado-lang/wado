@@ -132,7 +132,7 @@ pub affine trait Iterator with _ {
         return null;
     }
 
-    #[unavailable("write `&mut iter`: an iterator of any type takes it, and only a `RefMut` one could be returned")]
+    #[unavailable("an adapter takes the iterator by value; to advance it where it is, loop over it")]
     fn by_ref(&mut self);
 
     /// Returns an adapter that skips elements for which `pred` returns false.
@@ -427,18 +427,6 @@ pub affine trait IntoIterator with _ {
 
     /// Starts a walk over the value, leaving it as it is.
     fn into_iter(&self) -> Self::Iter;
-}
-
-/// A `&mut` to an iterator is an iterator that advances the one it points to,
-/// so an adapter or a consumer bounded by `Iterator`, handed `&mut iter`,
-/// leaves `iter` where it stopped. An adapter holds the `&mut`, which only a
-/// `RefMut` iterator can be held by.
-impl<affine I: Iterator + RefMut> Iterator for &mut I {
-    type Item = I::Item;
-
-    fn next(&mut self) -> Option<I::Item> with _ {
-        return (**self).next();
-    }
 }
 
 /// What `for let x of e` walks when `e` is an affine collection of a type

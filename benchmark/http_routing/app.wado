@@ -90,8 +90,8 @@ test "routes" {
     ] {
         let [trailers, end] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
         let [request, _] = Request::new(Headers::new(), null, move trailers, null);
-        request.set_method(method);
-        request.set_path_with_query(Option::Some(path));
+        request.set_method(method).unwrap();
+        request.set_path_with_query(Option::Some(path)).unwrap();
         assert dispatch(move request).status == 200;
         (move end).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
     }
@@ -117,7 +117,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
     let [response, _response_tx] = Response::new(move resp_headers, Option::Some(move body_rx), move trailers_future);
     // A response starts at 200, so only another status costs a call.
     if resp.status != 200 {
-        response.set_status_code(resp.status);
+        response.set_status_code(resp.status).unwrap();
     }
 
     task return Result::Ok(move response);

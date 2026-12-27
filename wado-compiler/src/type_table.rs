@@ -2950,6 +2950,22 @@ impl TypeTable {
         self.reaches_in(ty, Reach::Data(kind), None, &mut IndexSet::default())
     }
 
+    /// Whether a value of `ty` shares the storage of the sequence of type
+    /// `source` it was taken from, as a slice and an iterator do. A sequence
+    /// that is itself an element holds storage of another element type.
+    #[must_use]
+    pub fn shares_storage(&self, ty: TypeId, source: TypeId) -> bool {
+        let element = if self.is_string(source) {
+            Some(Self::U8)
+        } else {
+            self.seq_element(source)
+        };
+        element.is_some_and(|element| {
+            let storage = Reach::SharedStorage(element);
+            self.reaches_in(ty, storage, None, &mut IndexSet::default())
+        })
+    }
+
     /// Whether `ty`, as written inside the template `frame` instantiates,
     /// reaches `target`. `walked` holds what the walk is already inside, which
     /// adds nothing.
@@ -3006,6 +3022,15 @@ impl TypeTable {
                 return self.reaches_in(*inner, Reach::BeneathRef, frame, walked);
             }
             ResolvedType::Ref(inner)
+                if matches!(
+                    (target, self.get(self.representation_head(*inner))),
+                    (Reach::SharedStorage(elem), ResolvedType::BuiltinArray(held))
+                        if bind(*held) == Some(elem)
+                ) =>
+            {
+                return true;
+            }
+            ResolvedType::Ref(inner)
             | ResolvedType::MutRef(inner)
             | ResolvedType::BuiltinArray(inner) => {
                 return self.reaches_in(*inner, target, frame, walked);
@@ -3045,7 +3070,7 @@ impl TypeTable {
                 return self.reaches_in(*base_type, target, frame, walked);
             }
             ResolvedType::Function { .. } | ResolvedType::Resource { .. } => {
-                return !matches!(target, Reach::Data(_));
+                return !matches!(target, Reach::Data(_) | Reach::SharedStorage(_));
             }
             ResolvedType::TypeParam { .. }
             | ResolvedType::InferVar(_)
@@ -8319,6 +8344,9 @@ enum Reach {
     /// without running code: a function's captures and a resource's state are
     /// reached only by the code behind them.
     Data(TypeId),
+    /// A `&` among the value's data to an array of this element type: the
+    /// storage of a sequence the value shares rather than owns.
+    SharedStorage(TypeId),
 }
 
 /// An answer about each type, computed once. Valid while the facts the answer

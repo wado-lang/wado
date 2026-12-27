@@ -229,6 +229,8 @@ pub enum Code {
     UnusedVariable,
     /// A function or closure parameter is never read.
     UnusedParameter,
+    /// A statement discards a value of a type declared `#[must_use]`.
+    UnusedMustUse,
     /// A binder takes a name that already reaches a declaration or an enclosing
     /// binding.
     ShadowedName,
@@ -438,6 +440,7 @@ impl std::fmt::Display for Code {
             Code::UnconditionalTrap => "UNCONDITIONAL_TRAP",
             Code::HexSuffixLookalike => "HEX_SUFFIX_LOOKALIKE",
             Code::BindingFreeLetElse => "BINDING_FREE_LET_ELSE",
+            Code::UnusedMustUse => "UNUSED_MUST_USE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
             Code::LostWrite => "LOST_WRITE",
