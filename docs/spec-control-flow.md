@@ -339,24 +339,21 @@ its owner.
 
 The binding is a copy of each element
 ([Value Semantics](./spec-memory.md#value-semantics)), so changing it does not
-change the collection. `for let x of &xs` and `for let x of &mut xs` bind
-references instead, as
-[iteration by reference](./spec-standard-traits.md#value-semantics) states.
-Over elements replaced on assignment, `for let x of &mut xs` binds a
-[scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope) instead. Where no
-`IntoIterator` answers for the `&mut` operand, the loop walks by index a
-[`Sequence`](./spec-standard-traits.md#sequence-and-asslice) that implements
-`IndexMut<i32>`: a turn is lent the element until it ends. `List` and `Array`
-are such, and a map is not.
+change the collection.
 
-> Not yet implemented: such a loop is a compile error. Each iteration binds it
-> anew, so a closure or a reference taken in one iteration keeps that
-> iteration's element.
+`for let x of &xs` and `for let x of &mut xs` copy no element: each turn is lent
+one until the turn ends. Where no `IntoIterator` answers for the reference, the
+loop walks an [`Indexed`](./spec-standard-traits.md#sequence-and-asslice) type
+by index, from 0 up to `len()`, through its `Index<i32>` or its `IndexMut<i32>`.
+`List`, `Array` and `Slice` are `Indexed`, and a map is not. `len()` is asked
+each turn, so the walk visits an element the body appends, and ends where a list
+the body shrinks now ends. Over elements replaced on assignment,
+`for let x of &mut xs` binds a
+[scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope).
 
-Iterating a `List` reads the list's own storage, so a body that shrinks the
-list it walks breaks the contract a shrinking list puts on its
-[views](./spec-types.md#slice-semantics). The walk covers the elements the list
-held when it began: an element the body appends is not visited.
+`for let x of xs` over a sequence shares its storage as a
+[slice](./spec-types.md#slice-semantics) does. So which elements it visits once
+the body writes to `xs` is unspecified.
 
 The binding must match every element, as a `let` pattern must (see
 [Patterns That Cannot Fail](./spec-patterns.md#patterns-that-cannot-fail)). A

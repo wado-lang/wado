@@ -1,0 +1,21 @@
+// A reference reaches a value blanket's static through its pointee, as it
+// does the blanket's methods.
+
+trait Shown with () { fn shown(&self) -> i32; }
+trait Tag with () { fn tag() -> i32; }
+trait Other with () { fn other(&self) -> i32; }
+
+struct S { n: i32 }
+
+impl Shown for S { fn shown(&self) -> i32 { return self.n; } }
+impl<T: Shown> Tag for T { fn tag() -> i32 { return 5; } }
+impl Other for &S { fn other(&self) -> i32 { return Self::tag(); } }
+
+type R = &S;
+
+test "through `Self` in an impl on the reference" {
+    let s = S { n: 1 };
+    assert (&s).other() == 5;
+}
+test "through the trait's own turbofish" { assert Tag::<Self = &S>::tag() == 5; }
+test "through a newtype over the reference" { assert R::tag() == 5; }

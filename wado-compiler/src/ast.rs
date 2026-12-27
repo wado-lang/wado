@@ -2112,6 +2112,8 @@ pub mod lint {
     pub const UNUSED_IMPORTS: &str = "unused_imports";
     /// A variable or parameter nothing reads.
     pub const UNUSED_VARIABLES: &str = "unused_variables";
+    /// A discarded value of a type declared `#[must_use]`.
+    pub const UNUSED_MUST_USE: &str = "unused_must_use";
     /// A trait head that says nothing about what its impls may do.
     pub const UNDECIDED_EFFECTS: &str = "undecided_effects";
     /// An `#[ambient]` outside the standard library.
@@ -2166,18 +2168,15 @@ fn args_name(args: &[AttrArg], lint: &str) -> bool {
         .any(|arg| matches!(arg, AttrArg::Ident(word) if word.name == lint))
 }
 
-/// The arguments of every `#[ambient(…)]` among `attrs`.
-pub fn ambient_args(attrs: &[Attribute]) -> impl Iterator<Item = (&AttrArg, &Attribute)> {
-    (attrs.iter().filter(|attr| attr.name == AMBIENT))
-        .flat_map(|attr| attr.args.iter().map(move |arg| (arg, attr)))
-}
-
-/// The effects `#[ambient(…)]` names bare, each a node of its own.
+/// The effects each `#[ambient(…)]` among `attrs` names, each a node of its
+/// own. The schema refuses an argument of another shape.
 pub fn ambient_names(attrs: &[Attribute]) -> impl Iterator<Item = &Ident> {
-    ambient_args(attrs).filter_map(|(arg, _)| match arg {
-        AttrArg::Ident(name) => Some(name),
-        _ => None,
-    })
+    (attrs.iter().filter(|attr| attr.name == AMBIENT))
+        .flat_map(|attr| &attr.args)
+        .filter_map(|arg| match arg {
+            AttrArg::Ident(name) => Some(name),
+            _ => None,
+        })
 }
 
 impl Attribute {
