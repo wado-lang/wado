@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798339888580,
+  "lastUpdate": 1798346904187,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102621,6 +102621,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/93d49e8657568d5a1624b83a4d3a649da3c8b4e8"
         },
         "date": 1798339887586,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba861b4f2610a732fd8ad28a471a127fe6c5e73d",
+          "message": "Merge pull request #3299 from wado-lang/loam-ngrams\n\nfeat(loam): add ten operators over token ids and cublasLt's layouts",
+          "timestamp": "2026-12-27T13:26:40+09:00",
+          "tree_id": "33ce8f633bb6b82d4699f1f42f1351cb5f97182e",
+          "url": "https://github.com/wado-lang/wado/commit/ba861b4f2610a732fd8ad28a471a127fe6c5e73d"
+        },
+        "date": 1798346903078,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
