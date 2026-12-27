@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798354533868,
+  "lastUpdate": 1798358323118,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102885,6 +102885,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2e245acd8e5195c9631dfd6e4d10da19a62ebf8d"
         },
         "date": 1798354533280,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342649,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d28291ca9a95d945941879c67e59bfad3bab0bd3",
+          "message": "Merge pull request #3306 from wado-lang/loam-packed-attention\n\nfeat(loam): attend, convolve and route experts over packed requests",
+          "timestamp": "2026-12-27T16:41:40+09:00",
+          "tree_id": "ae74c2ebf248e9413a2c602ce43617f4bc2a55dc",
+          "url": "https://github.com/wado-lang/wado/commit/d28291ca9a95d945941879c67e59bfad3bab0bd3"
+        },
+        "date": 1798358322070,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
