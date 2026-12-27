@@ -546,7 +546,7 @@ so this spans both currencies: a `DefId`, and a `Symbol` row, which carries the
 declaring node. Adding to the list is a design change — the alternative is
 always to give the caller the reference site. Each public entry below is listed
 under `disallowed-methods` in `clippy.toml`, so a new caller fails
-`mise run clippy` until it carries an `expect` naming its reason.
+Clippy until it carries an `expect` naming its reason.
 
 The one scope, which every other entry exists by not being:
 
@@ -938,7 +938,7 @@ the e2e fixtures passing.
   derivation's list, and `impl_target(&str)`, `impl_target_at` and
   `static_receiver_key` are deleted. The name-to-declaration entries left
   in the list are listed under `disallowed-methods` in `clippy.toml`, so a
-  new caller fails `mise run clippy`. Each listed entry's own callers
+  new caller fails Clippy. Each listed entry's own callers
   carry an `expect` naming the reason.
 
 ## Known gap: a CM type can reach outer scope with no identity

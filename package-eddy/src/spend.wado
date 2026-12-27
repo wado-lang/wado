@@ -110,7 +110,7 @@ fn spend(model: &String, name: &String, r: &Reviewed) -> Option<Spend> {
 /// returned, or evenly where none returned any. Every turn but the last makes
 /// a call, so a turn with none is one of a record that kept no turns.
 fn charge_turn(s: &mut Spend, calls: &List<Call>, turn: i32, dollars: f64) {
-    let made: List<&Call> = calls.into_iter().filter(|c| c.turn == turn).collect();
+    let made: List<Call> = calls.into_iter().filter(|c| c.turn == turn).collect();
     if made.is_empty() {
         s.charge(&"untracked calls", dollars);
         return;

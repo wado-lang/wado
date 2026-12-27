@@ -6,6 +6,10 @@
 // and a later insert of the same key can take its slot over. `compact` drops
 // the dead once they outnumber the live.
 
+/// The most entries room is reserved for. An `i32` then holds the length of
+/// any index over them: a hash table's slots, a tree's nodes times their stride.
+internal global MAX_ENTRIES: i32 = 1 << 29;
+
 /// Entries in insertion order, one array per field. Entry `i < count` is
 /// `keys[i]`, `values[i]`, and dead unless `alive[i]`. Arrays rather than
 /// lists: an entry read is one `array.get`.
@@ -43,6 +47,17 @@ impl<K, V> EntryLog<K, V> {
         self.alive[e] = true;
         self.count = e + 1;
         self.size += 1;
+    }
+
+    /// Room for `entries` in all, dead ones included. Grows by doubling at
+    /// least, so reserving a little at a time stays linear.
+    internal fn reserve(&mut self, entries: i32)
+        contract 0 <= entries <= MAX_ENTRIES
+    {
+        let cap = self.keys.len();
+        if entries > cap {
+            self.grow(i32::max(entries, cap * 2));
+        }
     }
 
     /// Room for `cap` entries, the `count` there are kept.

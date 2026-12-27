@@ -1,4 +1,4 @@
-// `for let r of &xs` binds `let repr = &xs.repr` for the iterator. Once SROA
+// `xs.iter_ref()` binds `let repr = &xs.repr` for the iterator. Once SROA
 // splits `xs`, that is `let repr = &$sroa_xs_repr`, a reference to a local the
 // `push` loop reassigns. Nothing reassigns it between the binding and its one
 // read, so the iterator is split into locals rather than allocated.
@@ -14,8 +14,8 @@ fn crosses(n: i32) -> bool {
             threes.push(i);
         }
     }
-    for let e of &evens {
-        for let t of &threes {
+    for let e of evens.iter_ref() {
+        for let t of threes.iter_ref() {
             if *e != *t {
                 return true;
             }

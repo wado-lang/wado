@@ -1,0 +1,156 @@
+// An impl on a function type performs what the function it is called on does:
+// whichever way the target writes the type, and whichever way a call reaches the
+// impl, the effects in the function's row are the caller's to hold.
+use { println, Stdout } from "core:cli";
+
+trait Go with _ {
+    fn go(&self);
+}
+
+impl<effect E, F: fn() with E> Go for F {
+    fn go(&self) with E {
+        (*self)();
+    }
+}
+
+fn go<G: Go>(g: &G) with _ {
+    g.go();
+}
+
+trait Lent with _ {
+    fn lent(&self);
+}
+
+impl<effect E, F: fn() with E> Lent for &F {
+    fn lent(&self) with E {
+        (*self)();
+    }
+}
+
+fn lent<L: Lent>(l: L) with _ {
+    l.lent();
+}
+
+trait Fed with _ {
+    fn fed(&self);
+}
+
+impl<effect E, T: Default> Fed for fn(T) with E {
+    fn fed(&self) with E {
+        (*self)(T::default());
+    }
+}
+
+fn fed<F: Fed>(f: &F) with _ {
+    f.fed();
+}
+
+// A default method reaches the impl, and so does a blanket impl over it.
+trait Twice with _ {
+    fn once(&self);
+    fn twice(&self) {
+        self.once();
+        self.once();
+    }
+}
+
+impl<T: Go> Twice for T {
+    fn once(&self) with _ {
+        self.go();
+    }
+}
+
+fn twice<T: Twice>(t: &T) with _ {
+    t.twice();
+}
+
+struct Held<F> { f: F }
+
+impl<effect E, F: fn() with E> Go for Held<F> {
+    fn go(&self) with E {
+        (self.f)();
+    }
+}
+
+fn called() {
+    let f = || println("x");
+    f.go();
+    Go::go(&f);
+}
+
+fn through_a_bound() {
+    let f = || println("x");
+    go(&f);
+    lent(&f);
+}
+
+fn through_a_written_function_type() {
+    let f = |x: i32| println(`${x}`);
+    f.fed();
+    fed(&f);
+}
+
+fn through_a_blanket() {
+    let f = || println("x");
+    f.twice();
+    twice(&f);
+}
+
+fn through_its_own_parameter<effect E, F: fn() with E>(f: &F, held: &Held<F>) {
+    f.go();
+    go(f);
+    held.go();
+}
+
+// None of these performs anything it does not declare.
+fn quiet() {
+    let f = || {};
+    f.go();
+    go(&f);
+    lent(&f);
+    f.twice();
+    twice(&f);
+    let g = |_x: i32| {};
+    g.fed();
+    fed(&g);
+}
+
+fn forwards<effect E, F: fn() with E>(f: &F, held: &Held<F>) with E {
+    f.go();
+    go(f);
+    held.go();
+}
+
+export fn run() with Stdout {
+    called();
+    through_a_bound();
+    through_a_written_function_type();
+    through_a_blanket();
+    let f = || println("x");
+    let held = Held { f: || println("x") };
+    f.go();
+    held.go();
+    quiet();
+}
+
+__DATA__
+{
+    "compile_error": ":77:5: analysis error: missing effect 'Stdout' required by 'go'",
+    "compile_errors_contains": [
+        ":78:5: analysis error: missing effect 'Stdout' required by 'Go::go'",
+        ":83:5: analysis error: missing effect 'Stdout' required by 'go'",
+        ":84:5: analysis error: missing effect 'Stdout' required by 'lent'",
+        ":89:5: analysis error: missing effect 'Stdout' required by 'fed'",
+        ":90:5: analysis error: missing effect 'Stdout' required by 'fed'",
+        ":95:5: analysis error: missing effect 'Stdout' required by 'twice'",
+        ":96:5: analysis error: missing effect 'Stdout' required by 'twice'",
+        ":100:5: analysis error: missing effects required by 'go': its trait leaves them to the impl, so declare `with _`",
+        ":101:5: analysis error: missing effects required by 'go': its trait leaves them to the impl, so declare `with _`",
+        ":102:5: analysis error: missing effects required by 'go': its trait leaves them to the impl, so declare `with _`"
+    ],
+    "compile_errors_not_contains": [
+        ":108:5: ", ":109:5: ", ":110:5: ", ":111:5: ", ":112:5: ", ":114:5: ", ":115:5: ",
+        ":119:5: ", ":120:5: ", ":121:5: ", ":131:5: ", ":132:5: "
+    ],
+    "compile_error_codes": ["MISSING_EFFECT"]
+}

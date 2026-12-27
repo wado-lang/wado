@@ -84,12 +84,12 @@ fn fetched(url: String) -> ByteList with Client {
 fn sent(url: &Url) -> Response with Client {
     let headers = Headers::new();
     // api.github.com refuses a request that names no agent.
-    headers.append("user-agent", b"wado-lang/package-loam" as FieldValue);
+    headers.append("user-agent", b"wado-lang/package-loam" as FieldValue).unwrap();
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [req, sending] = Request::new(move headers, null, move trailers_rx, null);
-    req.set_scheme(Option::Some(Scheme::Https));
-    req.set_authority(Option::Some(url.authority()));
-    req.set_path_with_query(Option::Some(url.path_with_query()));
+    req.set_scheme(Option::Some(Scheme::Https)).unwrap();
+    req.set_authority(Option::Some(url.authority())).unwrap();
+    req.set_path_with_query(Option::Some(url.path_with_query())).unwrap();
     let subtask = Client::send(move req);
     (move trailers_tx).write(Result::Ok(null));
     let resp = match (move subtask).wait() {
