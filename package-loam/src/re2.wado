@@ -3,6 +3,7 @@
 //! https://github.com/google/re2/wiki/Syntax. The groups capture nothing: no
 //! operator reads one.
 
+use { GeneralCategoryGroup, Script, ranges, simple_fold_closure } from "core:icu";
 use { Regex } from "wado-lang:re";
 
 /// `pattern`, RE2's, in ECMA-262's syntax. Refused where RE2 refuses it, and
@@ -25,15 +26,13 @@ struct Flags {
     is_ungreedy: bool = false,
 }
 
-/// An inclusive range of code points.
-type Span = [u32, u32];
-
 global LAST: u32 = 0x10FFFF;
 
 /// A named class of ASCII, as the page gives it.
 struct Class {
     name: String,
-    spans: List<Span>,
+    /// Inclusive ranges of code points, lowest first.
+    spans: List<[u32, u32]>,
 }
 
 global CLASSES: List<Class> = [
@@ -164,28 +163,32 @@ global PERL: List<Class> = [
     },
 ];
 
-/// The code points `spans` leave out, `spans` lowest first.
-fn others(spans: &List<Span>) -> List<Span> {
-    let mut found: List<Span> = [];
+/// The code points `spans`, lowest first, leave out. Where the flags fold it, a
+/// set holds every case of its members before it is negated.
+fn others(spans: &List<[u32, u32]>, flags: &Flags) -> List<[u32, u32]> {
+    let whole = if flags.folds { simple_fold_closure(*spans) } else { *spans };
+    let mut found: List<[u32, u32]> = [];
     let mut from: u32 = 0;
-    for let [low, high] of *spans {
+    for let [low, high] of whole {
         if from < low {
             found.push([from, low - 1]);
         }
         from = high + 1;
     }
-    found.push([from, LAST]);
+    if from <= LAST {
+        found.push([from, LAST]);
+    }
     return found;
 }
 
 /// The class `name` of `among`, or what it leaves out where `is_negated`.
-fn spans_of(among: &List<Class>, name: &String, is_negated: bool) -> Option<List<Span>> {
+fn spans_of(among: &List<Class>, name: &String, is_negated: bool, flags: &Flags) -> Option<List<[u32, u32]>> {
     let class = among.into_iter().find(&|c| c.name == *name)?;
-    return Option::Some(if is_negated { others(&class.spans) } else { class.spans });
+    return Option::Some(if is_negated { others(&class.spans, flags) } else { class.spans });
 }
 
 /// `spans` as the inside of an ECMA-262 class.
-fn inside(spans: &List<Span>) -> String {
+fn inside(spans: &List<[u32, u32]>) -> String {
     let mut text = "";
     for let [low, high] of *spans {
         text.push_str(&code_point(low));
@@ -369,7 +372,7 @@ impl Reader {
         let c = self.next()?;
         return match c {
             '(' => self.group(flags, depth),
-            '[' => Result::Ok(Option::Some(Item { text: folded(self.class()?, flags) })),
+            '[' => Result::Ok(Option::Some(Item { text: folded(self.class(&*flags)?, flags) })),
             '.' => Result::Ok(
                 Option::Some(Item { text: if flags.dot_takes_newline { "[^]" } else { #"[^\n]"# } }),
             ),
@@ -446,19 +449,19 @@ impl Reader {
             _ => {
             },
         }
-        if let Some(set) = self.set()? {
-            return Result::Ok(Option::Some(Item { text: `[${set}]` }));
+        if let Some(set) = self.set(flags)? {
+            return Result::Ok(Option::Some(Item { text: folded(`[${set}]`, flags) }));
         }
         return Result::Ok(Option::Some(literal(self.character()?, flags)));
     }
 
     /// The class an escape names, whose `\` was read, as the inside of an
     /// ECMA-262 class, or `None` where it names a character.
-    fn set(&mut self) -> Result<Option<String>, String> {
+    fn set(&mut self, flags: &Flags) -> Result<Option<String>, String> {
         let Some(c) = self.peek() else {
             return Result::Ok(null);
         };
-        if let Some(spans) = spans_of(&PERL, &`${c.to_ascii_lowercase()}`, c.is_ascii_uppercase()) {
+        if let Some(spans) = spans_of(&PERL, &`${c.to_ascii_lowercase()}`, c.is_ascii_uppercase(), flags) {
             self.at += 1;
             return Result::Ok(Option::Some(inside(&spans)));
         }
@@ -471,10 +474,23 @@ impl Reader {
             name = self.until('}')?;
         }
         let property = name.trim_prefix("^").to_string();
-        // A general category is one letter or two, and any other name a script.
-        let value = if property.len() <= 2 { property } else { `Script=${property}` };
         let is_negated = (c == 'P') != (property != name);
-        return Result::Ok(Option::Some(`\\${if is_negated { "P" } else { "p" }}{${value}}`));
+        let [value, spans] = if property == "Any" {
+            [
+                "Any", [
+                    [0, LAST],
+                ] as List<[u32, u32]>,
+            ];
+        } else if let Ok(category) = GeneralCategoryGroup::from_str(&property) {
+            [property, ranges(category)];
+        } else if let Ok(script) = Script::from_str(&property) {
+            [`Script=${property}`, ranges(script)];
+        } else {
+            return Result::Err(self.error(`names the property \`${property}\``));
+        };
+        return Result::Ok(
+            Option::Some(if is_negated { inside(&others(&spans, flags)) } else { `\\p{${value}}` }),
+        );
     }
 
     /// The character an escape names, whose `\` was read.
@@ -506,7 +522,7 @@ impl Reader {
             },
             // "literal *, for any punctuation character *"
             _ => {
-                return if '!' <= c <= '~' && !c.is_ascii_alphanumeric() {
+                return if c <= '\u{7F}' && !c.is_ascii_alphanumeric() {
                     Result::Ok(c);
                 } else {
                     Result::Err(refused(&*self));
@@ -517,7 +533,7 @@ impl Reader {
     }
 
     /// A class whose `[` was read.
-    fn class(&mut self) -> Result<String, String> {
+    fn class(&mut self, flags: &Flags) -> Result<String, String> {
         let is_negated = self.took("^");
         let mut text = "";
         let mut is_first = true;
@@ -527,19 +543,15 @@ impl Reader {
                 return Result::Ok(`[${if is_negated { "^" } else { "" }}${text}]`);
             }
             is_first = false;
-            if self.took("[:") {
-                let is_other = self.took("^");
-                let name = self.until(':')?;
-                let Some(spans) = spans_of(&CLASSES, &name, is_other) else {
-                    return Result::Err(self.error(`names the class \`[:${name}:]\``));
+            if let Some(written) = self.class_name() {
+                let name = written.trim_prefix("^").to_string();
+                let Some(spans) = spans_of(&CLASSES, &name, name != written, flags) else {
+                    return Result::Err(self.error(`names the class \`[:${written}:]\``));
                 };
-                if !self.took("]") {
-                    return Result::Err(self.error("leaves a class open"));
-                }
                 text.push_str(&inside(&spans));
                 continue;
             }
-            let low = match self.member()? {
+            let low = match self.member(flags)? {
                 Set(set) => {
                     text.push_str(&set);
                     continue;
@@ -550,7 +562,7 @@ impl Reader {
             // A `-` before the `]` is itself.
             if self.peek() == Option::Some('-') && self.source.get(self.at + 1) != Option::Some(']') {
                 self.at += 1;
-                let One(high) = self.member()? else {
+                let One(high) = self.member(flags)? else {
                     return Result::Err(self.error("ends a range in a class"));
                 };
                 text.push_str(&`-${code_point(high as u32)}`);
@@ -558,12 +570,31 @@ impl Reader {
         }
     }
 
+    /// The name between the `[:` and `:]` next, which it then passes, or `None`
+    /// where no `:]` follows, and so the `[` is itself.
+    fn class_name(&mut self) -> Option<String> {
+        let start = self.at;
+        if !self.took("[:") {
+            return null;
+        }
+        let from = self.at;
+        while !self.is_done() {
+            let end = self.at;
+            if self.took(":]") {
+                return Option::Some(self.spelled(from..<end));
+            }
+            self.at += 1;
+        }
+        self.at = start;
+        return null;
+    }
+
     /// What a class lists next.
-    fn member(&mut self) -> Result<Member, String> {
+    fn member(&mut self, flags: &Flags) -> Result<Member, String> {
         if !self.took(#"\"#) {
             return Result::Ok(Member::One(self.next()?));
         }
-        if let Some(set) = self.set()? {
+        if let Some(set) = self.set(flags)? {
             return Result::Ok(Member::Set(set));
         }
         return Result::Ok(Member::One(self.character()?));
@@ -584,8 +615,7 @@ fn literal(c: char, flags: &Flags) -> Item {
     return Item { text: folded(code_point(c as u32), flags) };
 }
 
-/// `text`, an atom, in either case where the flags fold it. Only the characters
-/// a pattern spells fold: "Perl character classes (all ASCII-only)".
+/// `text`, an atom, in either case where the flags fold it.
 fn folded(text: String, flags: &Flags) -> String {
     return if flags.folds { `(?i:${text})` } else { text };
 }

@@ -6,7 +6,6 @@
 use { HashMap, HashSet } from "core:collections";
 use { PlacedExperts } from "./emit_experts.wado";
 use { Extent, Solved, solved } from "./extent.wado";
-use { Graph } from "./graph.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
@@ -164,25 +163,18 @@ internal struct Carrier {
     internal axis: i32,
 }
 
-/// Each symbol an input's axis carries, read off an input outside the cache
-/// where one carries it: a cache `compute` holds is at a capacity.
-internal fn symbol_carriers<N>(
-    graph: &Graph<N>,
-    shapes: &HashMap<String, Shape>,
-    cached: &HashSet<String>,
-) -> List<Carrier> {
+/// Each symbol an axis of the tensors `groups` lists carries, read off the first
+/// group that carries it.
+internal fn symbol_carriers(groups: &List<List<String>>, shapes: &HashMap<String, Shape>) -> List<Carrier> {
     let mut found: List<Carrier> = [];
     let mut read = HashSet::<String>::new();
-    for let from_cache of [false, true] {
+    for let group of *groups {
         let mut extents: List<Extent> = [];
         let mut sites: List<[String, i32]> = [];
-        for let vi of &graph.inputs {
-            if cached.contains(vi.name) != from_cache {
-                continue;
-            }
-            for let [axis, a] of shapes.get(vi.name).unwrap().axes.into_iter().enumerate() {
+        for let tensor of group {
+            for let [axis, a] of shapes.get(tensor).unwrap().axes.into_iter().enumerate() {
                 extents.push(a.extent);
-                sites.push([vi.name, axis]);
+                sites.push([tensor, axis]);
             }
         }
         for let s of solved(&extents, &read) {

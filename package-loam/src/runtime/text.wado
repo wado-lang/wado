@@ -2,7 +2,7 @@
 
 use { HashMap } from "core:collections";
 use { Locale } from "core:icu";
-use { Regex } from "wado-lang:re";
+use { Match, Regex } from "wado-lang:re";
 use { Tensor, advance, element_count } from "./tensor.wado";
 
 /// A bool under the axes of `t` that `Out` names: how a program takes the
@@ -213,7 +213,7 @@ pub fn texts_tokenized<In, Out>(x: &Tensor<String, In>, tokens: TokenRule, rows:
         let own: List<StrSlice> = match &tokens {
             _::Characters => characters(text.as_str_slice()),
             Between(_) => between(text.as_str_slice(), &patterns),
-            Matching(_) => matched(text.as_str_slice(), &patterns[0]),
+            Matching(_) => longest_matches(text.as_str_slice(), &patterns[0]).into_iter().map(|m| m.as_str()).collect(),
         };
         let kept: List<String> = own
             .into_iter()
@@ -248,27 +248,29 @@ fn between(text: StrSlice, separators: &List<Regex>) -> List<StrSlice> {
     for let separator of separators {
         let mut finer: List<StrSlice> = [];
         for let part of parts {
-            for let piece of separator.split(part) {
-                finer.push(piece);
+            let mut at = 0;
+            for let cut of longest_matches(part, separator) {
+                finer.push(part.slice(at, cut.start()));
+                at = cut.end();
             }
+            finer.push(part.slice(at, part.len()));
         }
         parts = finer;
     }
     return parts;
 }
 
-/// The matches of `token` in `text`, each the longest at the first place one
-/// starts after the last.
-fn matched(text: StrSlice, token: &Regex) -> List<StrSlice> {
-    let mut found: List<StrSlice> = [];
+/// The matches of `pattern` in `text`, each the longest at the first place one
+/// starts after the last, without the empty ones.
+fn longest_matches(text: StrSlice, pattern: &Regex) -> List<Match> {
+    let mut found: List<Match> = [];
     let mut at = 0;
-    while let Some(first) = token.find_from(text, at) {
-        let longest = token.longest_at(text, first.start()).unwrap();
+    while let Some(first) = pattern.find_from(text, at) {
+        let longest = pattern.longest_at(text, first.start()).unwrap();
         at = longest.end();
         if longest.start() < longest.end() {
-            found.push(longest.as_str());
+            found.push(longest);
         } else if at < text.len() {
-            // An empty match is no token, so the search goes on past a character.
             at += text.char_at_byte(at).len_utf8();
         } else {
             break;

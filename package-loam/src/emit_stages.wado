@@ -8,6 +8,7 @@ use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wado
 use { CoreNode } from "./core.wado";
 use {
     EmitError,
+    SpelledAxis,
     check_of,
     emit_outputs,
     emit_stage,
@@ -18,10 +19,11 @@ use {
     tensor_type,
 } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
-use { Graph, Rank, ValueInfo } from "./graph.wado";
+use { Graph } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS, module_names } from "./idents.wado";
 use { Checked } from "./infer.wado";
-use { Stage, open_shapes } from "./stages.wado";
+use { Condition } from "./poly.wado";
+use { Stage, open_shapes, owed_between } from "./stages.wado";
 
 /// The source of a generated module: its entry's, and that of each other file,
 /// by the name the entry imports it under.
@@ -102,17 +104,16 @@ pub fn emit_stages(
     return Result::Ok(Generated { entry: w.to_string(), others });
 }
 
-/// Where the entry reads each symbol: a length of an input, or of a tensor the
-/// host made.
+/// Where the entry reads each symbol: a length of an input, or else of the first
+/// tensor the host makes that carries it.
 fn length_carriers(graph: &Graph<CoreNode>, checked: &Checked, stages: &List<Stage>) -> List<Carrier> {
-    let mut held = graph.inputs;
+    let mut held: List<List<String>> = [graph.inputs.into_iter().map(|vi| vi.name).collect()];
     for let stage of stages {
         for let operation of stage.host {
-            held.push(ValueInfo { name: operation.results[0], dtype: "", rank: Rank::Unranked });
+            held.push(operation.results);
         }
     }
-    let read = Graph { ..*graph, inputs: held };
-    return symbol_carriers(&read, &open_shapes(graph, checked), &HashSet::new());
+    return symbol_carriers(&held, &open_shapes(graph, checked));
 }
 
 fn stage_name(at: i32) -> String {
@@ -167,8 +168,8 @@ fn emit_held(w: &mut CodeWriter, programs: &List<i32>) {
     });
 }
 
-/// `compute`: the checks of the inputs, then each stage: what the host computes,
-/// the conditions whose lengths it is the first to hold, and the program.
+/// `compute`: the checks of the inputs, then each stage: what the host computes
+/// and the program.
 fn emit_run(
     w: &mut CodeWriter,
     graph: &Graph<CoreNode>,
@@ -193,12 +194,20 @@ fn emit_run(
     compute.add_param({ name: "model", type: `&mut ${MODEL}<${BACKEND_PARAM}>` });
 
     let extent_of = |tensor: &String, axis: i32| `${*tensor}.extents[${axis}]`;
-    let mut lengths = Symbols::of(&length_carriers(graph, checked, stages), names, checked.counts, extent_of);
+    let carriers = length_carriers(graph, checked, stages);
     let checks = input_checks(graph, &checked.shapes, names, &HashSet::new(), extent_of);
-    let mut body = Body { lines: checks.host };
+    let mut pending: List<Check> = checks.spelled.into_iter().map(|axis| Check::Spelled(axis)).collect();
+    pending.extend(&owed_between(checked, stages).into_iter().map(|c| Check::Owed(c)).collect());
+    let mut body = Body {
+        lines: checks.host,
+        carriers,
+        lengths: Symbols::of(&carriers, names, checked.counts, extent_of),
+        pending,
+    };
     body.lines.extend(&checks.agreements);
-    let spelled = checks.spelled_checks(&mut lengths)?;
-    body.owe(&lengths, spelled);
+    for let vi of &graph.inputs {
+        body.holds(&vi.name)?;
+    }
     for let [at, stage] of stages.into_iter().enumerate() {
         for let operation of stage.host {
             let result = operation.results[0];
@@ -206,12 +215,8 @@ fn emit_run(
             let call = host_call(&operation, &held);
             body.lines.push(`let ${ident}: ${tensor_type(checked, &result)} = ${call};`);
             held[result] = `&${ident}`;
+            body.holds(&result)?;
         }
-        let mut owed: List<String> = [];
-        for let c of &stage.owed {
-            owed.push(check_of(c, &mut lengths)?);
-        }
-        body.owe(&lengths, owed);
         let Some(program) = &stage.program else {
             continue;
         };
@@ -227,6 +232,7 @@ fn emit_run(
             held[vi.name] = `&${passed_name(at)}${field}`;
         }
     }
+    body.settled()?;
     let output = |tensor: &String| `renamed(${held[*tensor]})`;
     let returned = &graph.outputs;
     if returned.len() > 1 {
@@ -249,21 +255,73 @@ fn emit_run(
     return Result::Ok(());
 }
 
-/// The lines of `compute`, and the lengths bound so far.
+/// What a run checks of the lengths between the stages.
+variant Check {
+    Spelled(SpelledAxis),
+    Owed(Condition),
+}
+
+impl Check {
+    fn symbols(&self) -> List<String> {
+        return match self {
+            Spelled(axis) => axis.length.symbols(),
+            Owed(c) => c.slack.symbols(),
+        };
+    }
+
+    fn line(&self, lengths: &mut Symbols) -> Result<String, EmitError> {
+        return match self {
+            Spelled(axis) => axis.check(lengths),
+            Owed(c) => check_of(c, lengths),
+        };
+    }
+}
+
+/// The lines of `compute`. Each check comes as soon as every length it reads is
+/// at hand, so an operation of the host runs after what it relies on.
 struct Body {
     lines: List<String>,
+    carriers: List<Carrier>,
+    lengths: Symbols,
+    pending: List<Check>,
+    at_hand: HashSet<String> = HashSet::new(),
     bound: HashSet<String> = HashSet::new(),
 }
 
 impl Body {
-    /// Adds the checks `owed`, after each length they are the first to read.
-    fn owe(&mut self, lengths: &Symbols, owed: List<String>) {
-        for let binding of lengths.bindings() {
+    /// Adds the checks that `tensor`, now at hand, is the last to carry a length
+    /// of.
+    fn holds(&mut self, tensor: &String) -> Result<(), EmitError> {
+        for let c of self.carriers {
+            if c.input == *tensor {
+                self.at_hand.insert(c.solved.symbol);
+            }
+        }
+        let mut due: List<String> = [];
+        let mut waiting: List<Check> = [];
+        for let check of self.pending {
+            if check.symbols().into_iter().all(&|s| self.at_hand.contains(s)) {
+                due.push(check.line(&mut self.lengths)?);
+            } else {
+                waiting.push(check);
+            }
+        }
+        self.pending = waiting;
+        for let binding of self.lengths.bindings() {
             if self.bound.insert(binding) {
                 self.lines.push(binding);
             }
         }
-        self.lines.extend(&owed);
+        self.lines.extend(&due);
+        return Result::Ok(());
+    }
+
+    /// Refused where a check reads a length no tensor at hand carries.
+    fn settled(&mut self) -> Result<(), EmitError> {
+        for let check of self.pending {
+            check.line(&mut self.lengths)?;
+        }
+        return Result::Ok(());
     }
 }
 

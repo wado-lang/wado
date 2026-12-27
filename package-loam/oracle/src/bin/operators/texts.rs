@@ -338,6 +338,11 @@ fn matches(add: &mut impl FnMut(&str, Spec)) {
         "(?i)straSSe[a-c]",
         &["STRASSEB", "strassea", "strasse"],
     );
+    held(
+        "RegexFullMatchFoldedSets",
+        r"(?i)[^\W_]+-\p{Lu}+\ \P{Lu}+",
+        &["tasK-abc 12", "ta_k-abc 1", "k-a a"],
+    );
     held("RegexFullMatchDot", "a.b", &["a\nb", "a b", "a鳥b", "a\rb"]);
     held("RegexFullMatchDotAll", "(?s)a.b", &["a\nb", "ab"]);
     held("RegexFullMatchLines", "(?m)^a$\n^b$", &["a\nb", "a\nbc"]);
@@ -587,6 +592,14 @@ fn separated(add: &mut impl FnMut(&str, Spec)) {
         rows(false, 1),
         &["#", "a", "b", "c", "cb", "x", "y"],
     );
+    // The longest match separates, whichever alternative is first.
+    held(
+        "TokenizerSeparatedLongest",
+        (&[2], &["xaby", "aab"]),
+        &["a|ab"],
+        rows(false, 1),
+        &["#", "x", "y", "by", "b"],
+    );
     held(
         "TokenizerCharacters",
         (&[2], &["a鳥 ", ""]),
@@ -739,9 +752,13 @@ fn vectors(add: &mut impl FnMut(&str, Spec)) {
         ("weights", reals(&[0.5, 2.0, 1.5, 3.0])),
     ]);
     let words = ["the", "a", "cat", "", "the", "cat", "The", ""];
-    let vector = vec![node("TfIdfVectorizer", &["S0"], &["Y"], &attrs)];
+    let vector = || vec![node("TfIdfVectorizer", &["S0"], &["Y"], &attrs)];
     add(
         "TfIdfVectorizerTexts",
-        over(&[(&[2, 4], &words)], vector).out(FLOAT),
+        over(&[(&[2, 4], &words)], vector()).out(FLOAT),
+    );
+    add(
+        "TfIdfVectorizerTextsRow",
+        over(&[(&[8], &words)], vector()).out(FLOAT),
     );
 }

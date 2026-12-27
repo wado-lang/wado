@@ -201,6 +201,10 @@ test "Tokenizer applies its separators in turn" {
     agrees_on_cpu::<cases::TokenizerOverlappingCase>();
 }
 
+test "Tokenizer separates at the longest match" {
+    agrees_on_cpu::<cases::TokenizerSeparatedLongestCase>();
+}
+
 test "Tokenizer of characters" {
     agrees_on_cpu::<cases::TokenizerCharactersCase>();
 }
@@ -319,4 +323,12 @@ test "TfIdfVectorizer of a pool of pairs alone" {
 
 test "TfIdfVectorizer of strings" {
     agrees_on_cpu::<cases::TfIdfVectorizerTextsCase>();
+}
+
+test "TfIdfVectorizer of one row of strings" {
+    agrees_on_cpu::<cases::TfIdfVectorizerTextsRowCase>();
+}
+
+test "RegexFullMatch folds a set before it negates it" {
+    agrees_on_cpu::<cases::RegexFullMatchFoldedSetsCase>();
 }

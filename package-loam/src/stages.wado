@@ -21,9 +21,18 @@ pub struct Stage {
     pub host: List<CoreNode>,
     /// `None` where only the host computes anything here.
     pub program: Option<Program>,
-    /// The conditions no program owes that this stage is the first to hold every
-    /// length of.
-    pub owed: List<Condition>,
+}
+
+/// The conditions of `checked` that the pass checks between its programs: what
+/// no program owes, and what an operation of the host relies on.
+pub fn owed_between(checked: &Checked, stages: &List<Stage>) -> List<Condition> {
+    return checked.owed
+        .into_iter()
+        .filter(
+            |c| stages.into_iter().any(&|s| s.host.into_iter().any(&|o| o.owed.contains(&c)))
+                || !stages.into_iter().any(&|s| s.program matches { Some(p) && p.checked.owed.contains(&c) }),
+        )
+        .collect();
 }
 
 /// A graph a device runs whole.
@@ -128,12 +137,7 @@ pub fn stages(graph: &Graph<CoreNode>, checked: &Checked) -> Result<List<Stage>,
             let { graph: cut, checked: proved, .. } = reinfer(part).map_err(&|e| `${e}`)?;
             program = Option::Some(Program { graph: cut, checked: proved });
         }
-        found.push(Stage { host: placed.those(&|stage, o| stage == at && is_host(o)), program, owed: [] });
-    }
-    for let c of &checked.owed {
-        if !found.into_iter().any(&|s| s.program matches { Some(p) && p.checked.owed.contains(c) }) {
-            found[placed.of_symbols(&c.slack.symbols())].owed.push(*c);
-        }
+        found.push(Stage { host: placed.those(&|stage, o| stage == at && is_host(o)), program });
     }
     return Result::Ok(found);
 }

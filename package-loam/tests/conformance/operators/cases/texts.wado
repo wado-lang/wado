@@ -657,6 +657,36 @@ impl OperatorCase for RegexFullMatchFoldedCase {
     }
 }
 
+use RegexFullMatchFoldedSetsGraph from "../RegexFullMatchFoldedSets.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RegexFullMatchFoldedSetsCase {
+}
+
+impl OperatorCase for RegexFullMatchFoldedSetsCase {
+    fn oracle() -> String {
+        return #include_str("../RegexFullMatchFoldedSets.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RegexFullMatchFoldedSetsGraph::Model::new(RegexFullMatchFoldedSetsGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(RegexFullMatchFoldedSetsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RegexFullMatchFoldedSetsCase::computed(cpu, inputs);
+    }
+}
+
 use RegexFullMatchDotGraph from "../RegexFullMatchDot.onnx"
     with {
         type: "onnx",
@@ -1821,6 +1851,36 @@ impl OperatorCase for TokenizerOverlappingCase {
     }
 }
 
+use TokenizerSeparatedLongestGraph from "../TokenizerSeparatedLongest.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TokenizerSeparatedLongestCase {
+}
+
+impl OperatorCase for TokenizerSeparatedLongestCase {
+    fn oracle() -> String {
+        return #include_str("../TokenizerSeparatedLongest.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TokenizerSeparatedLongestGraph::Model::new(TokenizerSeparatedLongestGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(TokenizerSeparatedLongestGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return TokenizerSeparatedLongestCase::computed(cpu, inputs);
+    }
+}
+
 use TokenizerCharactersGraph from "../TokenizerCharacters.onnx"
     with {
         type: "onnx",
@@ -2440,5 +2500,35 @@ impl OperatorCase for TfIdfVectorizerTextsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         return TfIdfVectorizerTextsCase::computed(cpu, inputs);
+    }
+}
+
+use TfIdfVectorizerTextsRowGraph from "../TfIdfVectorizerTextsRow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TfIdfVectorizerTextsRowCase {
+}
+
+impl OperatorCase for TfIdfVectorizerTextsRowCase {
+    fn oracle() -> String {
+        return #include_str("../TfIdfVectorizerTextsRow.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TfIdfVectorizerTextsRowGraph::Model::new(
+            TfIdfVectorizerTextsRowGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TfIdfVectorizerTextsRowGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return TfIdfVectorizerTextsRowCase::computed(cpu, inputs);
     }
 }

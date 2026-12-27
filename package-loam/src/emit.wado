@@ -209,7 +209,13 @@ impl Prepared {
         }
         let literals = graph_literals(graph, checked);
         let crossing = Crossing::of(graph, cache_pairs(graph, cache)?);
-        let carriers = symbol_carriers(graph, &checked.shapes, &crossing.cached);
+        // A cache `compute` holds is at a capacity, so a length is read off one
+        // only where no other input carries it.
+        let mut by_cache: List<List<String>> = [[], []];
+        for let vi of &graph.inputs {
+            by_cache[crossing.cached.contains(vi.name) as i32].push(vi.name);
+        }
+        let carriers = symbol_carriers(&by_cache, &checked.shapes);
         let names = Names::of(named_tensors(graph, checked, &literals.spelled, &carriers), &mut minted)?;
         let kept = kept_literals(&literals, checked);
         let grown = grown_lengths(checked, &crossing, &carriers)?;
@@ -2513,7 +2519,9 @@ fn emit_entry(
             );
         }
     }
-    owed.extend(&checks.spelled_checks(&mut symbols)?);
+    for let spelled of checks.spelled {
+        owed.push(spelled.check(&mut symbols)?);
+    }
     owed.extend(&owed_checks(checked, &mut symbols)?);
     entry.emit(
         w,
@@ -3365,12 +3373,22 @@ fn host_literal(checked: &Checked, tensor: &String, data: String, extents: Strin
 
 /// An input axis whose length the graph spells as arithmetic over symbols,
 /// which a run checks once it has bound them.
-struct SpelledAxis {
+internal struct SpelledAxis {
     tensor: String,
     axis: String,
     /// The axis's extent as the run reads it off the input.
     extent: String,
-    length: Poly,
+    internal length: Poly,
+}
+
+impl SpelledAxis {
+    /// The check of it, which reads what `symbols` binds.
+    internal fn check(&self, symbols: &mut Symbols) -> Result<String, EmitError> {
+        let { tensor, axis, extent, length } = self;
+        return Result::Ok(
+            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(length)?}));`,
+        );
+    }
 }
 
 /// The checks that stop a pass naming the axis an input disagrees on, before
@@ -3384,23 +3402,8 @@ internal struct InputChecks {
     internal host: List<String>,
     /// That the axes of one symbol are of one length.
     internal agreements: List<String>,
-    /// The axes whose length is arithmetic over symbols, for `spelled_checks`.
-    spelled: List<SpelledAxis>,
-}
-
-impl InputChecks {
-    /// The checks of the axes whose length is arithmetic, which read what
-    /// `symbols` binds.
-    internal fn spelled_checks(&self, symbols: &mut Symbols) -> Result<List<String>, EmitError> {
-        let mut lines: List<String> = [];
-        for let spelled of self.spelled {
-            let SpelledAxis { tensor, axis, extent, length } = spelled;
-            lines.push(
-                wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?}));`,
-            );
-        }
-        return Result::Ok(lines);
-    }
+    /// The axes whose length is arithmetic over symbols.
+    internal spelled: List<SpelledAxis>,
 }
 
 /// The extent of axis `axis` of `input`, which the backend holds.

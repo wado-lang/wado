@@ -111,8 +111,13 @@ internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBo
     }
     body.computes_in(ElementKind::F32);
     let last = decomposed.last_axis(0)?;
-    let x = decomposed.batched(body, 0, 2)?;
-    let digits = pool.digits(decomposed, body, &x)?;
+    // Numbered first: no device adds an axis to strings.
+    let mut digits = pool.digits(decomposed, body, &node.inputs[0])?;
+    if last == 0 {
+        digits = body.binary(_::Unsqueeze, &digits, &body.ints([0]));
+    } else {
+        decomposed.ranked(0, 2)?;
+    }
 
     let width = pool.width;
     let mut found: List<String> = [];
@@ -120,7 +125,7 @@ internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBo
         found.push(columns_of(decomposed, body, &pool, &grams, &digits)?);
     }
     // A run the pool does not hold counts toward a last column, left out below.
-    let rows = body.extents(&x, 0, Option::Some(1));
+    let rows = body.extents(&digits, 0, Option::Some(1));
     let empty = body.binary(_::Expand, &body.constant(0.0), &body.joined([rows, body.ints([width + 1])]));
     let mut y = empty;
     if !found.is_empty() {

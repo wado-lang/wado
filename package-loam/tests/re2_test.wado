@@ -36,7 +36,7 @@ test "Perl's classes are ASCII's" {
     assert fits(#"\S"#, "\u{A0}");
     assert fits(#"[\S]"#, "\u{A0}");
     assert !fits(#"[^\s\d]"#, "3");
-    assert !fits(#"(?i)\w"#, "\u{17F}");
+    assert !fits(#"\w"#, "\u{17F}");
 }
 
 test "a named class is of ASCII, negated or not" {
@@ -110,4 +110,36 @@ test "U swaps what a repetition prefers" {
 test "a repetition repeats one expression" {
     assert refused("*a").contains("nothing to repeat");
     assert refused("a**").contains("repeats a repetition");
+}
+
+test "under i a set takes the other cases of what it holds, and its negation what is left" {
+    for let folding of [
+        #"[^\W_]"#, #"\w"#, #"[[:lower:]]"#, #"[[:upper:]]"#, #"[^[:^alpha:]]"#, #"\p{Lu}"#, #"[\p{Ll}]"#, #"[^\P{Lu}]"#,
+    ] as List<String> {
+        assert fits(`(?i)${folding}+`, "tasKſ"), folding;
+        assert !fits(`(?i)${folding}`, "!"), folding;
+    }
+    for let left of [#"\W"#, #"[\W_]"#, #"[^\w]"#, #"[[:^alpha:]]"#, #"\P{Lu}"#, #"[^\p{Lu}]"#] as List<String> {
+        assert fits(`(?i)${left}`, "!"), left;
+        assert !fits(`(?i)${left}`, "s"), left;
+        assert !fits(`(?i)${left}`, "ſ"), left;
+    }
+    assert !fits(#"(?i)\d"#, "a");
+}
+
+test "a bracket before a colon is itself where nothing closes a name" {
+    assert fits("[[:,]+", "[:,");
+    assert fits("[[:]", ":");
+    assert refused("[[:a]b:]+").contains("[:a]b:]");
+}
+
+test "an escape names itself where it is of no letter or digit" {
+    assert fits(#"hello\ world\~"#, "hello world~");
+    assert refused(#"a\é"#).contains("\\é");
+}
+
+test "a property of two letters may be a script" {
+    assert fits(#"\p{Yi}"#, "ꀀ");
+    assert fits(#"\p{Any}"#, "a");
+    assert !fits(#"\P{Any}"#, "a");
 }
