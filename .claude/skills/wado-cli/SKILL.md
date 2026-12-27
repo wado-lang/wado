@@ -229,10 +229,10 @@ states the rule.
 
 A run aims to stay within four fifths of the machine's memory, or its cgroup's
 limit. It measures its own process alone, not a runner `--on` starts, and one
-file larger than the limit still outgrows it. Memory bounds the default `--parallel`. In a run that returns what it frees,
-every compile but the oldest waits while memory is short, so a digest that
-stands still on a small machine is not a hang. Under `--retain-memory` nothing
-waits.
+file larger than the limit still outgrows it. Memory bounds the default
+`--parallel`. In a run that returns what it frees, every compile but the oldest
+waits while memory is short, so a digest that stands still on a small machine is
+not a hang. Under `--retain-memory` nothing waits.
 
 `--coverage` prints a per-file summary after the run. `coverage.json` names,
 for each region, the tests that ran it. `wado dump --coverage-plan file.wado`

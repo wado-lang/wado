@@ -12,7 +12,8 @@ use crate::call_args::CallArgs;
 use crate::hashmap::IndexMap;
 use crate::nir::{FuncId, NirParam, NirUnaryOp};
 use crate::nir_arena::{
-    ArenaCallArg, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatKind, StmtId, StmtKind,
+    ArenaCallArg, BlockId, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatKind, StmtId,
+    StmtKind,
 };
 
 use super::place::{
@@ -114,10 +115,16 @@ fn reachable_stmts(body: &Body) -> Vec<StmtId> {
     stmts
 }
 
-/// What a walk reads wherever in the arena it appears, whatever the walk
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct ArenaReadsKey {
+    root: BlockId,
+    nodes: [(u64, u64); 3],
+}
+
+/// What a walk reads wherever in the tree it appears, whatever the walk
 /// performs: the arguments of a builtin that writes nothing, a parameter that
-/// only reads, and every statement's operand. None of them depends on the
-/// body's root, so the frames over one body's regions and the runs of one
+/// only reads, and every statement's operand. A region's walk reads what its
+/// body's does, so the frames over one body's regions and the runs of one
 /// callee share it while the body is unchanged.
 pub(super) struct ArenaReads {
     /// The arena's size, which a body read against these must share.
@@ -129,10 +136,17 @@ pub(super) struct ArenaReads {
 }
 
 impl ArenaReads {
-    /// What [`Self::of`] reads of `body`, by contents: its expressions and its
-    /// statements, and nothing a block or a promoted value holds.
-    pub(super) fn key(body: &Body) -> [(u64, u64); 2] {
-        [body.exprs.contents(), body.stmts.contents()]
+    /// What [`Self::of`] reads of `body`, by contents: the nodes its walk goes
+    /// through, and nothing a pattern or a promoted value holds.
+    pub(super) fn key(body: &Body) -> ArenaReadsKey {
+        ArenaReadsKey {
+            root: body.root(),
+            nodes: [
+                body.exprs.contents(),
+                body.stmts.contents(),
+                body.blocks.contents(),
+            ],
+        }
     }
 
     pub(super) fn of(
@@ -146,8 +160,8 @@ impl ArenaReads {
                 places.insert(e);
             }
         };
-        for (_, node) in body.exprs.iter_with_orphans() {
-            let ExprKind::Call { func_id, args, .. } = &node.kind else {
+        for e in reachable_exprs(body) {
+            let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind else {
                 continue;
             };
             if let Some(builtin) = ctfe_builtins.and_then(|map| map.get(func_id))
@@ -168,7 +182,7 @@ impl ArenaReads {
             }
         }
         let mut stmt_operands = EntitySet::with_capacity(body.exprs.len());
-        for (_, stmt) in body.stmts.iter_with_orphans() {
+        for s in reachable_stmts(body) {
             let (StmtKind::Return { value: Some(op) }
             | StmtKind::Break {
                 value: Some(op), ..
@@ -176,7 +190,7 @@ impl ArenaReads {
             | StmtKind::Let {
                 value: Some(op), ..
             }
-            | StmtKind::Expr(op)) = &stmt.kind
+            | StmtKind::Expr(op)) = &body.stmts[s].kind
             else {
                 continue;
             };
@@ -385,11 +399,8 @@ enum Reach {
 /// reads. The read positions are listed rather than inferred from the absence of
 /// the others, so an untaught node kind costs a fold and never a wrong one.
 ///
-/// The two sides scan different populations. Mentions and disqualifications come
-/// from the reachable body alone, an orphaned mention being unable to run. The
-/// reads [`ArenaReads`] holds sweep the whole arena instead: an in-place rewrite
-/// shares ids between a live node and the displaced parent that held it, so a
-/// mention's only witness may sit in a node nothing live refers to.
+/// Mentions, disqualifications and the reads [`ArenaReads`] holds all come from
+/// the reachable body, an orphaned mention being unable to run.
 pub(super) fn aggregate_safe_locals(
     body: &Body,
     facts: ProgramFacts<'_>,
