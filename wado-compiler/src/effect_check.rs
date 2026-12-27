@@ -914,8 +914,7 @@ type TraitMethodKey = (DefId, String);
 /// Every loaded module's syntax, by its source.
 type Modules = IndexMap<ModuleSource, ast::Module>;
 
-/// One trait impl, by the head of the type it targets and the trait it
-/// implements.
+/// The head of the type a trait impl targets, and the trait it implements.
 type ImplKey = (FqTypeName, DefId);
 
 /// What one `impl Trait for Type`'s methods declare, and its target's
@@ -1260,7 +1259,7 @@ pub(crate) struct OwnedEffectData {
     /// an `interface`. A call's arguments line up with another's parameters
     /// from the first.
     receiver_methods: IndexSet<AstId>,
-    /// Every effect an impl's methods declare, for resolving a trait head's
+    /// What each impl of a declared type performs, for resolving a trait head's
     /// effect hole against the type a call instantiates it with.
     impl_effects: IndexMap<ImplKey, Vec<ImplEffects>>,
     /// Each trait's blanket impls.
@@ -1655,7 +1654,7 @@ struct EffectIndex<'a> {
     receiver_bounds: &'a IndexMap<AstId, Rc<[ReceiverBound]>>,
     /// The methods declaring `self`.
     receiver_methods: &'a IndexSet<AstId>,
-    /// Every effect one impl's methods declare.
+    /// What each impl of a declared type performs.
     impl_effects: &'a IndexMap<ImplKey, Vec<ImplEffects>>,
     blanket_impls: &'a IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block.
@@ -3032,7 +3031,7 @@ impl EffectIndex<'_> {
         arg: &[TypeArg<'b>],
     ) -> Vec<(&'b [FqTypeName], &'b ImplEffects)> {
         arg.iter()
-            .filter_map(|(head, args)| {
+            .find_map(|(head, args)| {
                 let held = head.clone().with_args(args.to_vec());
                 let found: Vec<&ImplEffects> = self
                     .impl_effects
@@ -3054,7 +3053,6 @@ impl EffectIndex<'_> {
                     .collect();
                 (!selected.is_empty()).then_some(selected)
             })
-            .next()
             .unwrap_or_default()
     }
 
