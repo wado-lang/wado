@@ -24,13 +24,7 @@ fn pick(limit: i32, f: &Field) -> String {
 export fn run() {
     let f = Field { field_name: "id_str" };
     let name = pick(100, &f);
-    // Not an `assert`: quoting `name` walks it with an iterator that stores a
-    // reference, which keeps it out of a global. The second read is there so
-    // `sink` keeps its parameter rather than being specialized to the constant.
-    let n = sink(&name, builtin::black_box(1));
-    if n != 7 {
-        panic(`${name}: ${n}`);
-    }
+    assert sink(&name, builtin::black_box(1)) == 7;
 }
 
 __DATA__
