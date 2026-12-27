@@ -377,14 +377,10 @@ impl Attr {
         return self.texts(true, "strings");
     }
 
-    /// The graph an operator runs, whose weights `infer` moved to the graph
-    /// around it.
+    /// The graph an operator runs. It holds weights of its own until `infer`
+    /// moves them to the graph around it.
     pub fn subgraph(&self) -> Result<Graph<Node>, AttrError> {
-        let Some(graph) = self.graph else {
-            return Result::Err(self.error("holds no graph, and the operator runs one"));
-        };
-        assert graph.initializers.is_empty();
-        return Result::Ok(graph);
+        return self.graph.ok_or(self.error("holds no graph, and the operator runs one"));
     }
 
     fn error(&self, reason: String) -> AttrError {
