@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798391714413,
+  "lastUpdate": 1798407591266,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103389,6 +103389,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 345590,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "571919d6d47eac734ac7871a2e8ac4e0b861cf38",
+          "message": "Merge pull request #3318 from wado-lang/compiler-memory\n\nperf(cli): run every package test in 9 GiB instead of 13, so a 16 GB machine finishes them",
+          "timestamp": "2026-12-28T06:23:05+09:00",
+          "tree_id": "fe85144825270216f8f28776ca1265df8835c6e3",
+          "url": "https://github.com/wado-lang/wado/commit/571919d6d47eac734ac7871a2e8ac4e0b861cf38"
+        },
+        "date": 1798407590595,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
             "unit": "bytes"
           }
         ]
