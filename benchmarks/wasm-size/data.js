@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798413349979,
+  "lastUpdate": 1798414583392,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103501,6 +103501,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7e6745153a5dc9607ee3c0ec158e7f914abe9e47"
         },
         "date": 1798413349299,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0a2c1f588d0bb5dcf56ad63ae619df2a6d21c39d",
+          "message": "Merge pull request #3312 from wado-lang/loam-top-k\n\nfeat(loam): compile TopK and onnxruntime's sparse attentions, as Phi-3-small uses, on every backend",
+          "timestamp": "2026-12-28T08:17:35+09:00",
+          "tree_id": "c8fc0bb30a5b1ec7640d4d18eaa5507b170b987d",
+          "url": "https://github.com/wado-lang/wado/commit/0a2c1f588d0bb5dcf56ad63ae619df2a6d21c39d"
+        },
+        "date": 1798414582495,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
