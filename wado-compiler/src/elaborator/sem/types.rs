@@ -1077,29 +1077,42 @@ pub(crate) struct GenericInstantiation {
     pub(crate) is_union: bool,
 }
 
-/// A single mutating outer-binding captured by a closure. The closure
-/// pre-pass materialises a
-/// `let $ref_<var_name> = &mut <var_name>;` in the outer scope before
-/// opening the closure body; reify replays the same `add_local` at the
-/// same point. The fields below carry every value the replay needs.
-#[derive(Clone)]
-pub(crate) struct MutCapture {
-    /// Original outer-binding name (the source-level identifier).
-    pub(crate) var_name: String,
-    /// Synthesised reference binding name (`$ref_<var_name>`).
-    pub(crate) ref_name: String,
-    /// `TypeId` of the inner value (`T`).
-    pub(crate) inner_type: TypeId,
-    /// `TypeId` of the mut-ref (`&mut T`).
-    pub(crate) ref_type: TypeId,
+/// How a closure holds a variable it captures.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CaptureMode {
+    /// As the variable itself: its binding is never written.
+    Unchanging,
+    /// As a copy of the `mut` variable, taken where the closure is made.
+    Copied,
+    /// As a `&mut` of the `mut` variable, whose type this is.
+    Lent(TypeId),
 }
 
-/// One entry in the closure's capture list: the binding it holds and the type
-/// annotate settled on, which hole inference may still substitute into.
+/// One entry in the closure's capture list: the binding it holds, how, and the
+/// type of its value, which hole inference may still substitute into.
 #[derive(Clone)]
 pub(crate) struct CaptureEntry {
     pub(crate) name: String,
     pub(crate) type_id: TypeId,
+    pub(crate) mode: CaptureMode,
+}
+
+/// What a closure is lent, which is why it cannot be kept.
+#[derive(Debug, Clone)]
+pub struct ClosureLend {
+    pub variable: String,
+    pub reason: LendReason,
+}
+
+/// Why a closure is lent a variable rather than copying it, the strongest
+/// last: calling one that writes a variable is a write itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LendReason {
+    /// The variable is of an affine type, which has no copy.
+    Affine,
+    /// The variable is a function that may only be lent on.
+    Lent,
+    Written,
 }
 
 /// What [`super::super::Elaborator::resolve_closure`] settles for reify and the
@@ -1109,16 +1122,10 @@ pub(crate) struct CaptureEntry {
 /// [`TypeAnnotations::closure_captures`].
 #[derive(Clone)]
 pub(crate) struct ClosureCaptureInfo {
-    /// Mut-captures the outer scope must materialise before the closure
-    /// body opens, in declaration order. Reify replays each as
-    /// `let $ref_<var> = &mut <var>;`.
-    pub(crate) mut_captures: Vec<MutCapture>,
-    /// Final capture list the closure surfaces to its caller, in the
-    /// order `FunctionContext::get_captures` produced.
+    /// The closure's environment, in slot order.
     pub(crate) captures: Vec<CaptureEntry>,
-    /// True when any capture mutates its outer binding. Drives the
-    /// `fn mut(...)` vs `fn(...)` choice at the closure type.
-    pub(crate) is_mutating: bool,
+    /// The strongest reason the closure cannot be kept, if any.
+    pub(crate) lent: Option<ClosureLend>,
     /// The `|…| -> Type` annotation, resolved in the scope the closure was
     /// written in. `None` when the closure declares no return type.
     ///

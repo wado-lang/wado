@@ -1,40 +1,10 @@
-//! What the conformance tests share: building a case as the generator would
-//! and running it, and reading the tensors the ONNX backend test data ships
-//! beside each model, one bare `TensorProto` to a `.pb` file.
+//! What the conformance tests share: reading the tensors the ONNX backend test
+//! data ships beside each model, one bare `TensorProto` to a `.pb` file, and
+//! comparing what Loam computes with them.
 
 use { HashMap } from "core:collections";
-use { eval, EvalHost } from "core:eval";
-use { emit } from "wado-lang:loam/src/emit.wado";
-use { Graph, Known, Node, Stored } from "wado-lang:loam/src/graph.wado";
-use { infer } from "wado-lang:loam/src/infer.wado";
+use { Known, Stored } from "wado-lang:loam/src/graph.wado";
 use { known_tensor, read_tensor } from "wado-lang:loam/src/onnx_proto.wado";
-
-/// The head of a program `ran` runs over the generated `source`: the module,
-/// and what a `run` prints with.
-pub fn program_over(source: &String) -> String {
-    return `${*source}
-use { println, Stdout } from "core:cli";
-`;
-}
-
-/// The module the generator writes for `graph`, or why the build refuses it.
-pub fn generated(graph: Graph<Node>) -> Result<String, String> {
-    let { graph, checked, .. } = infer(graph).map_err(|e| `${e}`)?;
-    return emit(&graph, &checked, &"wado-lang:loam").map_err(|e| `${e}`);
-}
-
-/// What `program` prints under `eval`, followed, where it does not exit
-/// cleanly, by how it stopped.
-pub fn ran(program: String) -> String with EvalHost {
-    return match eval(program) {
-        Ok(out) => if out.status matches { Exited(0) } {
-            out.stdout;
-        } else {
-            `${out.stdout}${out.status:?}: ${out.stderr}`;
-        },
-        Err(e) => `${e:?}`,
-    };
-}
 
 /// `bytes` as the one file `name` a `Params::load` reads.
 pub fn one_file(name: String, bytes: ByteList) -> HashMap<String, ByteList> {
@@ -84,8 +54,9 @@ pub global QMOE_LAYERS_EXPERT_BYTES: i64 = 64 * 16 + 64 * 4 + 64 * 4 + 32 * 16 +
 
 /// `Sqrt` of a negative element is NaN, and the two implementations agreeing
 /// means agreeing on where those sit, which `==` never reports. An infinity is
-/// equal or not close at all, since the difference of two is NaN.
-pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANCE) {
+/// equal or not close at all, since the difference of two is NaN. `tolerance` is
+/// relative to an element past 1, and `drift` is not, whatever the element.
+pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANCE, drift: f32 = 0.0) {
     assert got.len() == want.len();
     for let mut i = 0; i < want.len(); i += 1 {
         assert got[i].is_nan() == want[i].is_nan();
@@ -96,7 +67,7 @@ pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANC
         if tolerance == EXACT {
             assert got[i].to_bits() == want[i].to_bits();
         } else if got[i] != want[i] {
-            assert f32::abs(got[i] - want[i]) < tolerance * f32::max(1.0, f32::abs(want[i]));
+            assert f32::abs(got[i] - want[i]) < f32::max(drift, tolerance * f32::max(1.0, f32::abs(want[i])));
         }
     }
 }

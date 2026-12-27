@@ -1,0 +1,11 @@
+// A namespace is an import's local name, so a declaration cannot share it.
+use utils from "./sub/spec_modules_utils.wado";
+
+fn utils() -> i32 { return 1; }
+
+test {
+    assert utils() == 1 && utils::helper_function() == 42;
+}
+
+__DATA__
+{"compile_error": "import of 'utils' collides with the declaration at 4:1"}

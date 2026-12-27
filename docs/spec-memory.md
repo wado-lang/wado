@@ -53,8 +53,8 @@ A program never chooses where a value lives. There is no stack or heap to pick
 between. A value needs no annotation to outlive its scope, because the garbage
 collector keeps alive every value a reference can reach.
 
-A closure that outlives the scope that declared it needs no rule of its own:
-the collector keeps what it captured alive. How a closure copies is in
+A closure that outlives the scope that declared it needs no rule of its own: it
+holds copies of what it captured. How a closure copies is in
 [Closures Are Values](./spec-functions.md#closures-are-values).
 
 A call across a component boundary copies its arguments and its result, so the
@@ -150,11 +150,8 @@ of a `&`. With the rule that
 [a `&T` grants reading alone](./spec-expressions.md#variable-mutability),
 nothing a `&T` reaches is written through it.
 
-That promise ends at a [shared cell](#shared-cells) and at a closure. A closure
-may write a variable it captured or a cell it holds, whichever of `fn` and
-`fn mut` it is, and it stays copyable. A closure that captures a `&mut`
-[refers into an affine local](./spec-affine.md#references-into-affine-values),
-so it does not outlive that local's scope.
+That promise ends at a [shared cell](#shared-cells), and so at a closure holding
+one: calling a `&fn(…)` may write the cell.
 
 Where the expected type is `&mut T`, a `&mut T` reached through a writable
 place is reborrowed: the position takes a second reference to the same
@@ -276,10 +273,6 @@ A generic body that holds a `&T` across an assignment to its place therefore
 answers by the kind of `T`: it reads the new value of a `struct` and the old
 value of an `i32`.
 
-A closure's capture is not a `&P`. A closure captures the variable, and reads
-what the variable holds when it runs
-([Capture](./spec-functions.md#capture)).
-
 #### `&mut` Lasts for a Scope
 
 A `&mut P` of a type replaced on assignment is taken only where the syntax
@@ -295,9 +288,8 @@ fixes the point its value goes back to the place:
   ([Semantics](./spec-control-flow.md#semantics) says which operands).
 
 Binding one to a variable, storing one in a value and returning one are compile
-errors. A closure that captures a scope's binding holds it, so storing or
-returning the closure, or handing it to a callee that keeps it, is an error too;
-calling it inside the scope is not. A destructuring `let` and a `let … else`
+errors. A closure naming a scope's binding is lent it, so it
+[cannot be kept](./spec-functions.md#capture) either. A destructuring `let` and a `let … else`
 bind variables with no arm to end, so such a binding under a `&mut` scrutinee
 is an error too. State that outlives a scope is a [shared cell](#shared-cells).
 The rule is by type alone: a local, a field and an element take the same

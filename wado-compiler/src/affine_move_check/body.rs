@@ -1519,7 +1519,7 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// A closure body is a body of its own, which captures by reference: it
+    /// A closure body is a body of its own, which owns nothing it captures: it
     /// sees what the frame moved before it, and moves only its own locals.
     fn visit_closure(
         &mut self,

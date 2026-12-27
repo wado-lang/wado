@@ -232,7 +232,7 @@ impl TypeSystem {
 
     /// How the call `expr` lends its result, where it calls a projection.
     /// `methods` and `statics` answer the declaration a dispatch recorded.
-    pub(super) fn call_lends(
+    pub(crate) fn call_lends(
         &self,
         expr: &Expr,
         methods: impl FnOnce(AstId) -> Option<DefId>,
@@ -925,7 +925,6 @@ impl TypeSystem {
             }
 
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 effects,
@@ -940,7 +939,7 @@ impl TypeSystem {
                 } else {
                     self.type_table
                         .borrow_mut()
-                        .make_function_with_mut(is_mut, new_params, new_return, effects)
+                        .make_function(new_params, new_return, effects)
                 }
             }
 

@@ -3,7 +3,7 @@
 //! [`crate::tir_place`] is over TIR. A cast is a value, as in Rust, so it is a
 //! root.
 
-use crate::ast::{AstId, Expr, IdentExpr, IndexExpr, UnaryOp};
+use crate::ast::{AstId, Expr, IndexExpr, UnaryOp};
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
@@ -69,13 +69,24 @@ pub fn root(mut expr: &Expr) -> &Expr {
     expr
 }
 
-/// The binding `expr` is a place of without crossing a dereference: `x` of
-/// `x.f[i]`, and `None` where it roots elsewhere.
-pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
-    match base_through(expr, |step| step != Step::Deref) {
-        Expr::Ident(ident) => Some(ident),
-        _ => None,
+/// Whether `expr` names storage: a variable, what a reference points to or a
+/// cell holds, and a field or element of any, the reference read implicitly or
+/// not, or the place a projection lends: `x`, `self.f`, `f().g[i]`.
+/// `names_elsewhere` answers whether an expression's value is a reference or a
+/// cell, and `lends` whether it calls a projection.
+pub fn names_storage(
+    expr: &Expr,
+    names_elsewhere: impl Fn(&Expr) -> bool,
+    lends: impl Fn(&Expr) -> bool,
+) -> bool {
+    let mut at = expr;
+    while let Some((step, base)) = step(at) {
+        if step == Step::Deref || names_elsewhere(base) {
+            return true;
+        }
+        at = base;
     }
+    matches!(at, Expr::Ident(_)) || lends(at)
 }
 
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`

@@ -2,12 +2,7 @@
 //! Dimensions are extents without identity, since an ONNX shape is positional.
 
 use { HashMap, HashSet } from "core:collections";
-use { Enumeration } from "wado-lang:grog";
-use onnx from "./onnx.proto"
-    with {
-        generator: { module: "wado-lang:grog" },
-    };
-use { kind_of_dtype } from "./element.wado";
+use { Named } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
@@ -82,22 +77,17 @@ pub struct ValueInfo {
     pub data: Option<ByteList> = null,
 }
 
-/// The `TensorProto.DataType` an attribute's number names, as `Cast`'s `to`
-/// carries one. `None` for a number the enum does not declare.
-pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
-    let Ok(n) = i32::try_from(number) else {
-        return null;
-    };
-    return onnx::TensorProtoDataType::from_number(n);
-}
-
-/// An integer standing for one element, as `int32_data` and the text form write
-/// a half: its bit pattern, which must fit `width` bytes.
-pub fn bit_pattern(tensor: &String, dtype: &String, v: i32, width: i32) -> Result<u32, String> {
-    if v < 0 || v >= 1 << 8 * width {
-        return Result::Err(`${tensor}: ${v} is not a ${dtype} bit pattern`);
+/// The bits of the `element` that the integer `v` stands for, as `int32_data`
+/// and the text form write a byte, by its value, and a half, by its bits.
+pub fn bit_pattern(tensor: &String, element: ElementKind, v: i32) -> Result<u32, String>
+    contract element.width() < 4
+{
+    let count = 1 << 8 * element.width();
+    let least = if element matches { _::I8 } { -count / 2 } else { 0 };
+    if !(least <= v < least + count) {
+        return Result::Err(`${tensor}: ${v} is not a ${element.dtype()} bit pattern`);
     }
-    return Result::Ok(v as u32);
+    return Result::Ok((v & count - 1) as u32);
 }
 
 /// Whether `text` is a float the text form spells as a word, as ONNX's parser
@@ -159,6 +149,8 @@ impl Known {
     pub fn element(&self) -> ElementKind {
         return match [&self.elements, self.stored] {
             [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
+            [Ints(_) | Symbolic(_), _::Uint8] => ElementKind::U8,
+            [Ints(_) | Symbolic(_), _::Int8] => ElementKind::I8,
             [Ints(_) | Symbolic(_), _] => ElementKind::I64,
             [Floats(_), _::Float16] => ElementKind::F16,
             [Floats(_), _::BFloat16] => ElementKind::BF16,
@@ -174,20 +166,34 @@ impl Known {
 pub enum Stored {
     /// int64, float or bool, each computed as it is stored.
     Computed,
-    /// Computed in `i64` at the build, but wrapping at 32 bits where int64 does
-    /// not.
+    /// An integer computed in `i64` at the build, but wrapping at its own width.
     Int32,
+    Uint8,
+    Int8,
     Float16,
     BFloat16,
 }
 
 impl Stored {
-    /// The half type `dtype` names, or `None` for any other.
-    pub fn half(dtype: &String) -> Option<Stored> {
-        return match kind_of_dtype(dtype) {
-            Some(_::F16) => Option::Some(Stored::Float16),
-            Some(_::BF16) => Option::Some(Stored::BFloat16),
-            _ => null,
+    pub fn of(element: ElementKind) -> Stored {
+        return match element {
+            _::F32 | _::I64 | _::Bool => Stored::Computed,
+            _::I32 => Stored::Int32,
+            _::U8 => Stored::Uint8,
+            _::I8 => Stored::Int8,
+            _::F16 => Stored::Float16,
+            _::BF16 => Stored::BFloat16,
+        };
+    }
+
+    /// What an integer stored so keeps of `v`: its low bits.
+    pub fn wrapped(&self, v: i64) -> i64 {
+        return match self {
+            _::Computed => v,
+            _::Int32 => v as i32 as i64,
+            _::Uint8 => v as u8 as i64,
+            _::Int8 => v as i8 as i64,
+            _::Float16 | _::BFloat16 => unreachable(),
         };
     }
 
@@ -227,7 +233,7 @@ impl Eq for Elements {
     fn eq(&self, other: &Elements) -> bool {
         return match [self, other] {
             [Floats(a), Floats(b)] => a.len() == b.len()
-                && (0..<a.len()).into_iter().all(|i| a[i].to_bits() == b[i].to_bits()),
+                && (0..<a.len()).into_iter().all(&|i| a[i].to_bits() == b[i].to_bits()),
             [Ints(a), Ints(b)] => *a == *b,
             [Symbolic(a), Symbolic(b)] => *a == *b,
             [Bools(a), Bools(b)] => *a == *b,
@@ -304,7 +310,7 @@ impl Attr {
     pub fn ints(&self) -> Result<List<i64>, AttrError> {
         let mut values: List<i64> = [];
         for let text of self.numbers()? {
-            values.push(int_of(&text).map_err(|reason| self.error(reason))?);
+            values.push(int_of(&text).map_err(&|reason| self.error(reason))?);
         }
         return Result::Ok(values);
     }
@@ -313,19 +319,19 @@ impl Attr {
     pub fn floats(&self) -> Result<List<f32>, AttrError> {
         let mut values: List<f32> = [];
         for let text of self.numbers()? {
-            values.push(float_of(&text).map_err(|reason| self.error(reason))?);
+            values.push(float_of(&text).map_err(&|reason| self.error(reason))?);
         }
         return Result::Ok(values);
     }
 
     /// The one value an operator reads as an integer.
     pub fn int(&self) -> Result<i64, AttrError> {
-        return int_of(&self.one_of(self.numbers()?)?).map_err(|reason| self.error(reason));
+        return int_of(&self.one_of(self.numbers()?)?).map_err(&|reason| self.error(reason));
     }
 
     /// `int` for a float attribute.
     pub fn float(&self) -> Result<f32, AttrError> {
-        return float_of(&self.one_of(self.numbers()?)?).map_err(|reason| self.error(reason));
+        return float_of(&self.one_of(self.numbers()?)?).map_err(&|reason| self.error(reason));
     }
 
     /// The one value an operator reads as a string.
@@ -478,7 +484,7 @@ impl Node {
     /// How many operands the node gives before the first it leaves absent,
     /// which ONNX writes as an empty name.
     pub fn leading_operands(&self) -> i32 {
-        return self.inputs.position(|input| input == "").unwrap_or(self.inputs.len());
+        return self.inputs.position(&|input| input == "").unwrap_or(self.inputs.len());
     }
 
     /// Whether the node was given operand `index`. ONNX writes an absent
@@ -530,9 +536,24 @@ impl Node {
         return self.attr_at(name, null)?.ints();
     }
 
+    /// `int_attr` for a list of floats.
+    pub fn floats_attr(&self, name: String) -> Result<List<f32>, AttrError> {
+        return self.attr_at(name, null)?.floats();
+    }
+
     /// `int_attr` for a float attribute.
     pub fn float_attr(&self, name: String) -> Result<f32, AttrError> {
         return self.attr_at(name, null)?.float();
+    }
+
+    /// The `scale` an operator of `com.microsoft` is given, of which onnxruntime
+    /// reads 0 as none.
+    pub fn asked_scale(&self) -> Result<Option<f32>, AttrError> {
+        if self.attr("scale") matches { null } {
+            return Result::Ok(null);
+        }
+        let scale = self.float_attr("scale")?;
+        return Result::Ok(if scale == 0.0 { null } else { Option::Some(scale) });
     }
 
     /// `int_attr` for a string attribute.
@@ -548,7 +569,7 @@ impl Node {
 }
 
 /// `name`'s default in `op`'s form at `opset`, as the attribute that spells it.
-fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Option<Attr> {
+internal fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Option<Attr> {
     let Some(form) = operator_form(op, opset) else {
         return null;
     };
@@ -575,6 +596,66 @@ internal fn default_holder(declared: &AttributeForm, values: List<String>) -> At
 /// its target shape. No kernel computes in these, so none is ever a weight.
 pub fn is_build_time(dtype: &String) -> bool {
     return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
+}
+
+/// Which of a graph's initializers the build reads. Any other is a weight.
+pub struct ReadAtBuild {
+    /// The operands that shape what an operator gives, of whatever type.
+    shaping: HashSet<String>,
+}
+
+impl ReadAtBuild {
+    /// Those `nodes` read, the graph's own, a branch's inside them included.
+    pub fn by(nodes: &List<Node>) -> ReadAtBuild {
+        let mut read = ReadAtBuild { shaping: HashSet::<String>::new() };
+        read.add(nodes);
+        return read;
+    }
+
+    /// A node reads only what comes before it, so the last goes first: an
+    /// `Identity` is reached once what reads its output has been.
+    fn add(&mut self, nodes: &List<Node>) {
+        for let back of 1..=nodes.len() {
+            let n = &nodes[nodes.len() - back];
+            let hands_on = n.op matches { _::Identity } && n.has_operand(0) && n.has_output(0);
+            if hands_on && self.shaping.contains(n.outputs[0]) {
+                self.shaping.insert(n.inputs[0]);
+            }
+            for let i of shaping_operands(n.op) {
+                if n.has_operand(i) {
+                    self.shaping.insert(n.inputs[i]);
+                }
+            }
+            for let a of &n.attrs {
+                if let Some(branch) = &a.graph {
+                    self.add(&branch.nodes);
+                }
+            }
+        }
+    }
+
+    /// Whether initializer `name`, of `dtype`, is one.
+    pub fn holds(&self, name: &String, dtype: &String) -> bool {
+        return is_build_time(dtype) || self.shaping.contains(*name);
+    }
+}
+
+/// Why the build stops at initializer `name`, which it reads, where it reads no
+/// elements of `dtype`.
+pub fn unread_element(name: &String, dtype: &String) -> String {
+    return `${*name}: a ${*dtype} tensor, and the build reads its values`;
+}
+
+/// The float operands of `op` that its output's extents, or which elements it
+/// reads, follow from.
+fn shaping_operands(op: OnnxOp) -> List<i32> {
+    return match op {
+        _::MelWeightMatrix => [3, 4],
+        _::Range | _::ComMicrosoftRange => [0, 1, 2],
+        _::Resize => [1, 2],
+        _::Upsample => [1],
+        _ => [],
+    };
 }
 
 /// A graph of `N`: the ONNX nodes a reader gives, or the core operations stage

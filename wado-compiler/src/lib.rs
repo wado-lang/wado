@@ -129,6 +129,7 @@ pub mod unparse;
 pub mod unportable_import;
 pub mod unresolved_types;
 pub mod unused_import;
+pub mod unused_must_use;
 pub mod unused_variable;
 pub mod wasm_module_calls;
 pub mod wir;
@@ -193,6 +194,7 @@ use synthesis::SynthesisError;
 use synthesis::cm_binding::validate_boundary_signatures;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
+use unused_must_use::unused_must_use_diagnostics;
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
 pub use write_check::{WriteError, check_writes};
@@ -360,7 +362,7 @@ fn bind_monomorphized<H: CompilerHost>(
         synthesis::cm_binding::rewrite_async_primitives_monomorphized(flat, &validated, unbound);
         let bound = flat.functions.len();
         mono.resume(flat);
-        refuse_instances(mono.expanding_recursion(), logger)?;
+        refuse_instances(mono.refused_templates(), logger)?;
         if flat.functions.len() == bound {
             return Ok(());
         }
@@ -941,6 +943,7 @@ pub fn lint_diagnostics(
     out.extend(hex_suffix_lookalike_diagnostics(sem, lints));
     out.extend(binding_free_let_else_diagnostics(sem, lints));
     out.extend(float_literal_pattern_diagnostics(sem, lints));
+    out.extend(unused_must_use_diagnostics(sem, lints));
     // An unused verdict reads the absence of a use, which a partial snapshot
     // cannot tell from one its error left unrecorded.
     if unused && sem.is_complete() {
@@ -2036,6 +2039,7 @@ fn build_after_load<H: CompilerHost>(
                 .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
+        None if is_test_world => LivenessScope::TestRun,
         None => LivenessScope::Compilation,
     };
     let mut sem = semantics::semantics_with_logger(
@@ -2123,7 +2127,7 @@ fn build_after_load<H: CompilerHost>(
                 reach: reach.clone(),
             })
             .collect(),
-        LivenessScope::Compilation => {
+        LivenessScope::Compilation | LivenessScope::TestRun => {
             let world = (options.lib_world.as_deref())
                 .or(options.target_world.as_deref())
                 .unwrap_or(DEFAULT_WORLD);
@@ -2667,11 +2671,12 @@ fn build_after_load<H: CompilerHost>(
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
-        let judged_whole = (import_bounds.iter())
-            .map(|bound| bound.entry.clone())
+        let judged_whole = (flat.functions.iter())
+            .map(|func| func.borrow().module_source.clone())
+            .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
             .collect();
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
-        refuse_instances(mono.expanding_recursion(), logger)?;
+        refuse_instances(mono.refused_templates(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
@@ -2690,7 +2695,7 @@ fn build_after_load<H: CompilerHost>(
     let alone = IndexMap::default();
     let judged_apart = match &liveness_scope {
         LivenessScope::Package(package) => &package.judged_apart,
-        LivenessScope::Compilation => &alone,
+        LivenessScope::Compilation | LivenessScope::TestRun => &alone,
     };
     if !world_imports::check_world_imports(
         &flat,

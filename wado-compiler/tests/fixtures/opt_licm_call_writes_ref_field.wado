@@ -33,12 +33,11 @@ fn through_global(r: &P) -> i32 {
 }
 
 #[inline(never)]
-fn through_closure(r: &P, f: fn mut()) -> i32 {
+fn through_closure(r: &P, f: &mut fn()) -> i32 {
     let mut s = 0;
-    let mut g = f;
     for let mut i = 0; i < 3; i += 1 {
         s += r.x;
-        g();
+        f();
     }
     return s;
 }
@@ -62,8 +61,8 @@ export fn run() with Stdout {
     println(`${through_global(&G)}`);
 
     let mut p = P { x: 1, y: 0 };
-    let g = || { p.x += 1; };
-    println(`${through_closure(&p, g)}`);
+    let mut g = || { p.x += 1; };
+    println(`${through_closure(&p, &mut g)}`);
 
     let mut o = Outer { inner: P { x: 1, y: 0 }, pad: 0 };
     let r = &o.inner;

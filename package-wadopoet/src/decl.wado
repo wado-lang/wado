@@ -398,7 +398,7 @@ impl FnSpec {
     }
 
     /// Writes the function, its body written by `body`.
-    pub fn emit<effect E>(&self, w: &mut CodeWriter, mut body: fn mut(&mut CodeWriter) with E) with E {
+    pub fn emit<effect E>(&self, w: &mut CodeWriter, body: &mut fn(&mut CodeWriter) with E) with E {
         let mut pre = String::new();
         for let line of head_lines(&self.head.doc, &self.head.attrs) {
             pre.push_str(&line);
@@ -550,7 +550,7 @@ impl ImplSpec {
     }
 
     /// Writes the impl, its body written by `body`.
-    pub fn emit<effect E>(&self, w: &mut CodeWriter, mut body: fn mut(&mut CodeWriter) with E) with E {
+    pub fn emit<effect E>(&self, w: &mut CodeWriter, body: &mut fn(&mut CodeWriter) with E) with E {
         self.head.emit(w);
         let head = `impl${generic_list(&self.generics)}`;
         if let Some(t) = &self.trait_name {

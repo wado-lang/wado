@@ -762,7 +762,7 @@ fn emit_module_use(w: &mut CodeWriter, module: &GrammarModule) {
 fn modules_of(chunks: Slice<TestChunk>) -> List<GrammarModule> {
     let mut modules: List<GrammarModule> = [];
     for let chunk of chunks {
-        if !modules.iter_ref().any(|m: &GrammarModule| m.name == chunk.module.name) {
+        if !modules.iter_ref().any(&|m: &GrammarModule| m.name == chunk.module.name) {
             modules.push(chunk.module);
         }
     }
@@ -1998,19 +1998,19 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
     let pending_root = `${compat_root_dir()}/oracle-pending`;
     let grammars_root = `${compat_root_dir()}/${grammars_subdir()}`;
     let stripped_dir = "package-gale/build/oracle-stripped";
-    if !fs::try_exists(&pending_root).map_err(|e| `${e}`)? {
+    if !fs::try_exists(&pending_root).map_err(&|e| `${e}`)? {
         println("extract: no oracle-pending/ — nothing to invoke the oracle on.");
         return Ok(());
     }
-    let categories = fs::read_dir(&pending_root).map_err(|e| `${e}`)?;
-    fs::create_dir_all(stripped_dir).map_err(|e| `${e}`)?;
+    let categories = fs::read_dir(&pending_root).map_err(&|e| `${e}`)?;
+    fs::create_dir_all(stripped_dir).map_err(&|e| `${e}`)?;
     let mut pending = 0;
     let mut ok = 0;
     let mut oracle_err = 0;
     let mut unreadable = 0;
     for let category of categories {
         let category_dir = `${pending_root}/${category.name}`;
-        let files = fs::read_dir(&category_dir).map_err(|e| `${e}`)?;
+        let files = fs::read_dir(&category_dir).map_err(&|e| `${e}`)?;
         for let file of files {
             let Some(name) = file.name.strip_suffix(".input") else {
                 continue;

@@ -44,8 +44,11 @@ test "workload" {
 test "fuel" {
     let resp = json_from_bytes::<TwitterResponse, _>(#include_bytes("../json_twitter/twitter.json")).unwrap();
     let cbor = cbor_to_bytes::<TwitterResponse>(&resp).unwrap();
-    measure("serde/cbor/twitter/ser", || cbor_to_bytes::<TwitterResponse>(&resp).unwrap().len());
-    let count = measure("serde/cbor/twitter/de", || cbor_from_bytes::<TwitterResponse, _>(cbor).unwrap().statuses.len());
+    measure("serde/cbor/twitter/ser", &mut || cbor_to_bytes::<TwitterResponse>(&resp).unwrap().len());
+    let count = measure(
+        "serde/cbor/twitter/de",
+        &mut || cbor_from_bytes::<TwitterResponse, _>(cbor).unwrap().statuses.len(),
+    );
     assert count == 100;
 }
 
@@ -63,8 +66,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
     };
     b.println(`${json_size} bytes JSON -> ${cbor.len()} bytes CBOR payload`);
 
-    b.run("ser", || cbor_to_bytes::<TwitterResponse>(&resp).unwrap().len());
-    let count = b.run("de", || cbor_from_bytes::<TwitterResponse, _>(cbor).unwrap().statuses.len());
+    b.run("ser", &mut || cbor_to_bytes::<TwitterResponse>(&resp).unwrap().len());
+    let count = b.run("de", &mut || cbor_from_bytes::<TwitterResponse, _>(cbor).unwrap().statuses.len());
     assert count == 100;
     b.println(`round-tripped ${count} total statuses`);
 }

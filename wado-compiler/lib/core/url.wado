@@ -440,7 +440,7 @@ fn parse_authority<S: AsStrSlice>(authority: S, url: &mut Url) -> Result<(), Par
 /// WHATWG URL's forbidden domain code points. `%` is the one let through, since
 /// the host is not percent-decoded.
 fn domain(host: StrSlice) -> Result<String, ParseError> {
-    if host.find_char(|c| c <= '\u{20}' || c == '\u{7f}' || "#/:<>?@[\\]^|".contains_char(c)) matches { Some(_) } {
+    if host.find_char(&|c| c <= '\u{20}' || c == '\u{7f}' || "#/:<>?@[\\]^|".contains_char(c)) matches { Some(_) } {
         return Result::Err(ParseError::InvalidHost);
     }
     return Result::Ok(host.to_ascii_lowercase());
@@ -454,7 +454,7 @@ fn ipv6_literal<S: AsStrSlice>(host: S) -> Result<String, ParseError> {
     if host.is_empty() {
         return Result::Err(ParseError::MissingHost);
     }
-    if !host.contains(":") || host.find_char(|c| !c.is_hexdigit() && c != ':' && c != '.') matches { Some(_) } {
+    if !host.contains(":") || host.find_char(&|c| !c.is_hexdigit() && c != ':' && c != '.') matches { Some(_) } {
         return Result::Err(ParseError::InvalidHost);
     }
     return Result::Ok(host.to_ascii_lowercase());

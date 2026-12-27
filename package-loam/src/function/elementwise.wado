@@ -1,31 +1,36 @@
 //! The functions that compute each element from the operands' own at its place.
 
-use { Attr } from "../graph.wado";
+use { Attr, default_attr } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
 
-/// `Gelu`, and `GeGLU`, "Y = Gelu(A) * B". Computed in f32 and rounded once,
+/// `Gelu`; `GeGLU`, "Y = Gelu(A) * B"; and onnxruntime's `Gelu`, `BiasGelu` and
+/// `FastGelu`, of which the last is the tanh form, and the last two take a bias
+/// "that will be added to X before GELU". Computed in f32 and rounded once,
 /// since a half would round `erf` or `tanh` near -1 to it, and the tanh form's
 /// cube past a half's range.
 internal fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
     body.computes_in(ElementKind::F32);
-    let x = body.cast(given);
-    let inner = match decomposed.string_attr("approximate")? {
-        "none" => body.unary(_::Erf, &body.binary(_::Mul, &x, &body.constant(f32::sqrt(0.5)))),
-        "tanh" => {
-            let cube = body.binary(_::Mul, &body.binary(_::Mul, &x, &x), &x);
-            let widened = body.binary(_::Add, &x, &body.binary(_::Mul, &cube, &body.constant(0.044715)));
-            body.unary(_::Tanh, &body.binary(_::Mul, &widened, &body.constant(f32::sqrt(2.0 / f32::PI))));
-        },
+    let mut x = body.cast(given);
+    if node.op matches { _::ComMicrosoftBiasGelu | _::ComMicrosoftFastGelu } && node.has_operand(1) {
+        decomposed.ranked(1, 1)?;
+        x = body.binary(_::Add, &x, &body.cast(node.inputs[1]));
+    }
+    let approximate = match node.op {
+        _::ComMicrosoftGelu | _::ComMicrosoftBiasGelu => "none",
+        _::ComMicrosoftFastGelu => "tanh",
+        _ => decomposed.string_attr("approximate")?,
+    };
+    let mut product = match approximate {
+        "none" => body.gelu(&x),
+        "tanh" => body.fast_gelu(&x),
         other => {
             return Result::Err(`${node.site()}: approximate ${other} is neither none nor tanh`);
         },
     };
-    let half = body.binary(_::Mul, &x, &body.constant(0.5));
-    let mut product = body.binary(_::Mul, &half, &body.binary(_::Add, &inner, &body.constant(1.0)));
     if node.op == OnnxOp::GeGLU {
         product = body.binary(_::Mul, &product, &body.cast(node.inputs[1]));
     }
@@ -51,17 +56,52 @@ internal fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     return Result::Ok(());
 }
 
-/// Each of these computes the function `Operators.md` defines, a float in f32
-/// rounded once, and an integer, which `PRelu` and `Sign` take, in i64, exactly.
+/// `x` through the operator another names as its activation, by the parameters
+/// it gives, each of which is otherwise that operator's default. `None` for a
+/// name that is no activation here.
+internal fn named_activation(
+    body: &mut FunctionBody,
+    x: &String,
+    name: &String,
+    parameters: [Option<f32>, Option<f32>],
+) -> Option<String> {
+    let [alpha, beta] = parameters;
+    return Option::Some(match *name {
+        "Relu" => body.unary(_::Relu, x),
+        "Tanh" => body.unary(_::Tanh, x),
+        "Sigmoid" => body.unary(_::Sigmoid, x),
+        "LeakyRelu" => body.leaky_relu(x, given_or_default(alpha, _::LeakyRelu, "alpha")),
+        "HardSigmoid" => body.hard_sigmoid(
+            x,
+            given_or_default(alpha, _::HardSigmoid, "alpha"),
+            given_or_default(beta, _::HardSigmoid, "beta"),
+        ),
+        "Clip" => {
+            let raised = body.binary(_::Max, x, &body.constant(alpha.unwrap_or(f32::MIN)));
+            body.binary(_::Min, &raised, &body.constant(beta.unwrap_or(f32::MAX)));
+        },
+        _ => {
+            return null;
+        },
+    });
+}
+
+/// `given`, or what `op` defaults its float attribute `name` to.
+fn given_or_default(given: Option<f32>, op: OnnxOp, name: String) -> f32 {
+    if let Some(value) = given {
+        return value;
+    }
+    return default_attr(op, &name, null).unwrap().float().unwrap();
+}
+
+/// Each of these computes the function `Operators.md` defines, or for
+/// `QuickGelu` onnxruntime's `ContribOperators.md`: a float in f32 rounded once,
+/// and an integer, which `PRelu` and `Sign` take, in i64, exactly.
 internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = body.widened(decomposed, 0);
     let y = match node.op {
-        _::LeakyRelu => body.below_zero(&x, &body.binary(
-            _::Mul,
-            &x,
-            &body.constant(decomposed.float_attr("alpha")?),
-        )),
+        _::LeakyRelu => body.leaky_relu(&x, decomposed.float_attr("alpha")?),
         _::PRelu => body.below_zero(&x, &body.binary(_::Mul, &x, &body.cast(node.inputs[1]))),
         // `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
         _::Elu => {
@@ -98,10 +138,10 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
         // "Swish(x) = x * sigmoid(alpha * x)", and `SwiGLU` is
-        // "Y = Swish_alpha(A) * B".
-        _::Swish | _::SwiGLU => {
-            let alpha = body.constant(decomposed.float_attr("alpha")?);
-            let swish = body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
+        // "Y = Swish_alpha(A) * B". onnxruntime's `QuickGelu` is "x *
+        // Sigmoid(alpha * x)".
+        _::Swish | _::SwiGLU | _::ComMicrosoftQuickGelu => {
+            let swish = body.swish(&x, decomposed.float_attr("alpha")?);
             if node.op == OnnxOp::SwiGLU {
                 body.binary(_::Mul, &swish, &body.cast(node.inputs[1]));
             } else {
@@ -140,22 +180,8 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
             ], []);
         },
         // "If input > 0, output 1. if input < 0, output -1. if input == 0,
-        // output 0." A NaN, which is none of these, comes out as itself, and
-        // -0 as 0, as onnxruntime gives each.
-        _::Sign => {
-            let zero = body.constant(0.0);
-            let zeroed = body.node(_::Where, [body.binary(_::Equal, &x, &zero), zero, x], []);
-            let below = body.node(_::Where, [
-                body.binary(_::Less, &x, &zero),
-                body.constant(-1.0),
-                zeroed,
-            ], []);
-            body.node(_::Where, [
-                body.binary(_::Greater, &x, &body.constant(0.0)),
-                body.constant(1.0),
-                below,
-            ], []);
-        },
+        // output 0."
+        _::Sign => body.sign(&x),
         _ => unreachable(),
     };
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
@@ -228,23 +254,30 @@ internal fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
         // A seed only draws the numbers training reads.
         decomposed.attr("seed");
     }
-    if node.has_operand(2)
-        && !decomposed.known[2] matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
-        return Result::Err(
-            `${node.site()}: training_mode is not known false at build time, and training draws random numbers`,
-        );
-    }
-    let wants_mask = node.outputs.len() > 1 && node.outputs[1] != "";
+    infers(decomposed, 2)?;
+    let wants_mask = node.has_output(1);
     if wants_mask && decomposed.since < 7 {
         return Result::Err(`${node.site()}: its mask is not filled in inference before opset 7`);
     }
     let x = node.inputs[0];
-    if node.outputs[0] != "" {
+    if node.has_output(0) {
         body.output(x, &node);
     }
     if wants_mask {
         let kept = if decomposed.since < 10 { body.constant(0.0) } else { body.truth(decomposed.since >= 12) };
         body.output_to(_::Expand, [kept, body.unary(_::Shape, &x)], node.outputs[1]);
+    }
+    return Result::Ok(());
+}
+
+/// Refuses a dropout whose `training_mode`, operand `index`, the build does not
+/// know to be false.
+internal fn infers(decomposed: &Decomposed, index: i32) -> Result<(), String> {
+    if decomposed.node.has_operand(index)
+        && !decomposed.known[index] matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
+        return Result::Err(
+            `${decomposed.node.site()}: training_mode is not known false at build time, and training draws random numbers`,
+        );
     }
     return Result::Ok(());
 }
@@ -352,9 +385,7 @@ internal fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
 /// How many bits the integer operand 0 of a bitwise operator holds.
 fn integer_bits(decomposed: &Decomposed) -> Result<i32, String> {
     let node = &decomposed.node;
-    let Some(element) = decomposed.elements[0] else {
-        return Result::Err(`${node.site()}: the element of ${node.inputs[0]} is not known`);
-    };
+    let element = decomposed.element_of(0)?;
     if element.is_float() || element == ElementKind::Bool {
         return Result::Err(
             `${node.site()}: operand ${node.inputs[0]} is ${element}, and ${node.op} reads an integer's bits`,
@@ -363,12 +394,54 @@ fn integer_bits(decomposed: &Decomposed) -> Result<i32, String> {
     return Result::Ok(8 * element.width());
 }
 
-/// `IsNaN`: "Returns which elements of the input are NaN". A NaN is the one
-/// value not equal to itself.
+/// `SampleOp`, a "Sample echo operator".
+internal fn echoed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.output(decomposed.node.inputs[0], &decomposed.node);
+    return Result::Ok(());
+}
+
+/// `IsNaN`: "Returns which elements of the input are NaN".
 internal fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.output(nan_in(body, &decomposed.node.inputs[0]), &decomposed.node);
+    return Result::Ok(());
+}
+
+/// Which elements of `x` are NaN, the one value not equal to itself.
+fn nan_in(body: &mut FunctionBody, x: &String) -> String {
+    return body.negated(&body.binary(_::Equal, x, x));
+}
+
+/// Which elements of `x` are an infinity of either sign.
+fn infinite_in(body: &mut FunctionBody, x: &String) -> String {
+    return body.binary(_::Equal, &body.unary(_::Abs, x), &body.constant(f32::INFINITY));
+}
+
+/// `IsAllFinite`: "Its value is true if all input tensors are finite", or, by its
+/// flags, if none holds an infinity, or none a NaN. No element is counted twice,
+/// so a count is 0 exactly where none is held.
+internal fn is_all_finite(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let x = node.inputs[0];
-    body.output(body.negated(&body.binary(_::Equal, &x, &x)), &node);
+    let only_infinities = decomposed.int_attr("isinf_only")? != 0;
+    let only_nans = decomposed.int_attr("isnan_only")? != 0;
+    if only_infinities && only_nans {
+        return Result::Err(`${node.site()}: checks only for an infinity and only for a NaN`);
+    }
+    body.computes_in(ElementKind::F32);
+    let mut held: List<String> = [];
+    for let [index, given] of node.inputs.into_iter().enumerate() {
+        let x = body.cast(given);
+        let mut found: List<String> = [];
+        if !only_nans {
+            found.push(infinite_in(body, &x));
+        }
+        if !only_infinities {
+            found.push(nan_in(body, &x));
+        }
+        let all: List<i64> = (0..<decomposed.extents_of(index)?.len() as i64).into_iter().collect();
+        let counted = body.reduced_away(_::ReduceSum, &body.cast(body.folded(_::Or, found)), all);
+        held.push(body.binary(_::Equal, &counted, &body.constant(0.0)));
+    }
+    body.output(body.folded(_::And, held), &node);
     return Result::Ok(());
 }
 
@@ -381,7 +454,7 @@ internal fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let negative = decomposed.int_attr("detect_negative")? != 0;
     let positive = decomposed.int_attr("detect_positive")? != 0;
     let y = match [negative, positive] {
-        [true, true] => body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY)),
+        [true, true] => infinite_in(body, &x),
         [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
         [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
         // Detecting neither sign holds no element: nothing is below -inf.

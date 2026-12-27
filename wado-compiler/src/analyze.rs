@@ -6,9 +6,10 @@
 //! 3. Name resolution (binding identifiers to their definitions)
 
 use crate::ast::{
-    AstId, AstVisitor, CmImport, Function, FunctionSite, GenericParam, ImportAttributes,
+    AstId, AstVisitor, CmImport, Function, FunctionSite, GenericParam, Ident, ImportAttributes,
     InterfaceDecl, Item, Module, UseDecl, UseItem, UseNameSpelling, Visibility, WorldExport,
-    cm_import_of, cm_interface_name_of, for_each_function, walk_generic_params, walk_item,
+    bound_name, cm_import_of, cm_interface_name_of, for_each_function, walk_generic_params,
+    walk_item,
 };
 use crate::attribute::{AttributeFault, check, for_each_attribute};
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
@@ -49,6 +50,15 @@ fn is_wasm_asset_use_decl(use_decl: &UseDecl) -> bool {
 fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) -> bool {
     let remote = is_remote(source) || (from.is_remote() && is_cwd_relative(source));
     remote || (names_package(source) && attrs.git().is_none())
+}
+
+/// One name a `use` imports, as it is written.
+struct Specifier<'a> {
+    /// The node of the name in the source module.
+    site: AstId,
+    name: &'a str,
+    name_span: Span,
+    alias: Option<&'a Ident>,
 }
 
 /// Every item and type or effect parameter `module` declares under a name only
@@ -842,7 +852,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                             .imports
                             .iter()
                             .map(|i| WorldImportSymbol {
-                                interface_name: i.interface_name.clone(),
+                                interface_name: i.interface.name.clone(),
                             })
                             .collect(),
                         exports: world
@@ -850,7 +860,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                             .iter()
                             .map(|e| match e {
                                 WorldExport::Interface(iface) => WorldExportSymbol::Interface {
-                                    interface_name: iface.interface_name.clone(),
+                                    interface_name: iface.interface.name.clone(),
                                 },
                                 WorldExport::Function(func) => WorldExportSymbol::Function {
                                     name: func.name.clone(),
@@ -1235,13 +1245,13 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         else {
                             continue;
                         };
-                        let export_name = alias.as_ref().unwrap_or(name);
                         self.symbols.register_reexport(
                             module_source,
-                            export_name,
+                            bound_name(name, alias.as_ref()),
                             &source_module,
                             name,
                             use_decl.visibility,
+                            alias.as_ref().map(|alias| alias.id),
                         );
                     }
                     UseItem::InterfaceFunctions {
@@ -1251,17 +1261,17 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                     } => {
                         for func_item in functions {
                             let source_name = mangle_local_method(interface_name, &func_item.name);
-                            let export_name = func_item.alias.as_ref().unwrap_or(&func_item.name);
                             self.symbols.register_reexport(
                                 module_source,
-                                export_name,
+                                bound_name(&func_item.name, func_item.alias.as_ref()),
                                 &source_module,
                                 &source_name,
                                 use_decl.visibility,
+                                func_item.alias.as_ref().map(|alias| alias.id),
                             );
                         }
                     }
-                    UseItem::Wildcard | UseItem::Namespace { .. } => {
+                    UseItem::Wildcard | UseItem::Namespace(_) => {
                         // Wildcard/namespace import: no individual names to re-export
                     }
                 }
@@ -1301,6 +1311,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         module_source,
                         &mangle_local_method(&iface.name, op),
                         iface.visibility,
+                        None,
                     );
                 }
                 [_] => {}
@@ -1441,11 +1452,10 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         from: &ModuleSource,
         module_source: &ModuleSource,
         lookup_name: &str,
-        import_name: &str,
-        name_span: Span,
-        local_span: Span,
+        specifier: &Specifier<'_>,
         visibility: Visibility,
     ) -> Result<(), Bail> {
+        let name_span = specifier.name_span;
         let Some(symbol) = self.symbols.lookup_in_module(module_source, lookup_name) else {
             let key = (module_source.clone(), lookup_name.to_string());
             let error = match self.ambiguous_names.get(&key) {
@@ -1466,8 +1476,13 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         let key = symbol.defined_at;
         self.check_import_visibility(from, module_source, lookup_name, name_span)?;
         self.check_reexport_widening(from, module_source, lookup_name, visibility, name_span)?;
+        let import_name = bound_name(specifier.name, specifier.alias);
+        let local_span = specifier.alias.map_or(name_span, |alias| alias.span);
         self.reject_import_collision(from, import_name, local_span)?;
-        self.symbols.register_import(from, import_name, key);
+        let exported =
+            (self.symbols).register_specifier(specifier.site, module_source, lookup_name);
+        let alias = specifier.alias.map(|alias| alias.id).or(exported);
+        self.symbols.register_import(from, import_name, key, alias);
         Ok(())
     }
 
@@ -1603,12 +1618,11 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             for use_item in &use_decl.items {
                 match use_item {
                     UseItem::Simple {
+                        id,
                         name,
                         spelling,
                         name_span,
                         alias,
-                        local_span,
-                        ..
                     } => {
                         let Some(lookup) = self.lookup_name(
                             from_module_source,
@@ -1625,9 +1639,12 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                             from_module_source,
                             &module_source,
                             name,
-                            alias.as_ref().unwrap_or(name),
-                            *name_span,
-                            *local_span,
+                            &Specifier {
+                                site: *id,
+                                name,
+                                name_span: *name_span,
+                                alias: alias.as_ref(),
+                            },
                             use_decl.visibility,
                         )?;
                         if use_decl.is_export {
@@ -1636,24 +1653,30 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                                 &module_source,
                                 name,
                                 *name_span,
-                                alias.as_ref().map(|alias| (alias.as_str(), *local_span)),
+                                alias.as_ref(),
                                 all_modules,
                             );
                         }
                     }
                     UseItem::InterfaceFunctions {
+                        id,
                         interface_name,
                         functions,
                         ..
                     } => {
+                        self.symbols
+                            .register_specifier(*id, &module_source, interface_name);
                         for func_item in functions {
                             self.import_symbol(
                                 from_module_source,
                                 &module_source,
                                 &mangle_local_method(interface_name, &func_item.name),
-                                func_item.alias.as_ref().unwrap_or(&func_item.name),
-                                func_item.name_span,
-                                func_item.local_span,
+                                &Specifier {
+                                    site: func_item.id,
+                                    name: &func_item.name,
+                                    name_span: func_item.name_span,
+                                    alias: func_item.alias.as_ref(),
+                                },
                                 use_decl.visibility,
                             )?;
                             if use_decl.is_export {
@@ -1672,11 +1695,8 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         // Wildcard import: module is loaded for side effects only,
                         // no symbols to register
                     }
-                    UseItem::Namespace {
-                        name: ns,
-                        name_span,
-                    } => {
-                        self.reject_undeclarable_name(from_module_source, ns, *name_span)?;
+                    UseItem::Namespace(ns) => {
+                        self.reject_import_collision(from_module_source, &ns.name, ns.span)?;
                         // Register each reachable member under its `ns$member`
                         // alias, matching how the elaborator canonicalizes
                         // `ns::member` at lookup time
@@ -1684,11 +1704,16 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         let symbols: Vec<(String, AstId)> = self
                             .symbols
                             .reachable_members(from_module_source, &module_source)
-                            .map(|(name, sym)| (namespace_member_alias(ns, &name), sym.defined_at))
+                            .map(|(name, sym)| (name, sym.defined_at))
                             .collect();
-                        for (alias, sym_key) in symbols {
-                            self.symbols
-                                .register_import(from_module_source, &alias, sym_key);
+                        for (name, sym_key) in symbols {
+                            let alias = self.symbols.export_alias(&module_source, &name);
+                            self.symbols.register_import(
+                                from_module_source,
+                                &namespace_member_alias(&ns.name, &name),
+                                sym_key,
+                                alias,
+                            );
                         }
                     }
                 }
@@ -1713,13 +1738,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         target: &ModuleSource,
         name: &str,
         span: Span,
-        alias: Option<(&str, Span)>,
+        alias: Option<&Ident>,
         all_modules: &hashmap::IndexMap<ModuleSource, Module>,
     ) {
         let Some(symbol) = self.symbols.lookup_in_module(target, name) else {
             return; // `import_symbol` reported it.
         };
-        let (published, published_span) = alias.unwrap_or((name, span));
+        let published = bound_name(name, alias);
+        let published_span = alias.map_or(span, |alias| alias.span);
         let name = name.to_string();
         let unpublishable = |why| AnalyzeError::ExportUseUnpublishable {
             name: name.clone(),

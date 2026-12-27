@@ -38,8 +38,8 @@ test "workload" {
 
 test "fuel" {
     let data = #include_bytes("../json_twitter/twitter.json");
-    let compressed = measure("codec/zlib/compress", || compress(&data, Format::Zlib));
-    let decompressed = measure("codec/zlib/decompress", || decompress(&compressed, Format::Zlib).unwrap());
+    let compressed = measure("codec/zlib/compress", &mut || compress(&data, Format::Zlib));
+    let decompressed = measure("codec/zlib/decompress", &mut || decompress(&compressed, Format::Zlib).unwrap());
     assert decompressed.len() == data.len();
 }
 
@@ -50,8 +50,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
         input_size: Option::Some(data.len()),
     };
 
-    let compressed = b.run("compress", || compress(&data, Format::Zlib));
-    let decompressed = b.run("decompress", || decompress(&compressed, Format::Zlib).unwrap());
+    let compressed = b.run("compress", &mut || compress(&data, Format::Zlib));
+    let decompressed = b.run("decompress", &mut || decompress(&compressed, Format::Zlib).unwrap());
 
     b.println(`compressed: ${data.len()} -> ${compressed.len()} bytes`);
     assert decompressed.len() == data.len(), "decompressed size mismatch";

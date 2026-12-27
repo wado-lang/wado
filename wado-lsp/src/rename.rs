@@ -5,9 +5,14 @@
 //! declaration sites and every reference the analysis recorded. It runs only
 //! over an analysis without errors, since an error can hide a reference.
 //!
+//! An alias or a namespace a `use` gives (`foo as bar`, `use ns from "…"`) is a
+//! name of its own, spelled by the module writing it and, where it is
+//! re-exported, by those importing it. Renaming it leaves the declaration
+//! alone ([`Semantics::given_name`]).
+//!
 //! An occurrence is edited where its text spells the name, or a path ending in
-//! it. A reference through an import alias, or through `Self`, names the
-//! declaration without spelling it and is left alone. A shorthand field names a
+//! it. A reference through an alias, or through `Self`, names the declaration
+//! without spelling it and is left alone. A shorthand field names a
 //! field and a binding at once, so it is expanded: `{ x }` becomes `{ new: x }`
 //! when the field is renamed and `{ x: new }` when the binding is.
 //!
@@ -32,13 +37,15 @@ use indexmap::IndexMap;
 use wado_compiler::ast::{
     AstId, AstIdSpace, AstVisitor, Attribute, EnumCase, EnumDecl, Expr, FlagsDecl, FlagsVariant,
     Function, GlobalDecl, InterfaceDecl, Item, Module, NamePolicy, Pattern, StructDecl,
-    StructField, VariantCase, VariantDecl, walk_expr, walk_function, walk_item, walk_pattern,
+    StructField, UseItem, VariantCase, VariantDecl, walk_expr, walk_function, walk_item,
+    walk_pattern,
 };
 use wado_compiler::attribute;
 use wado_compiler::lexer::is_valid_ident;
 use wado_compiler::module_source::ModuleSource;
 use wado_compiler::remote::Integrity;
-use wado_compiler::semantics::Semantics;
+use wado_compiler::semantics::{Cursor, Semantics};
+use wado_compiler::symbol::SymbolKind;
 use wado_compiler::symbol_notation::SymbolNotation;
 use wado_compiler::token::Span;
 use wado_compiler::{
@@ -266,6 +273,8 @@ struct Occurrence {
     /// 1-based, the column in codepoints.
     line: u32,
     column: u32,
+    /// Whether it spells the renamed name, rather than an alias of it.
+    spells: bool,
 }
 
 /// An edit, and where the renamed name starts within its `new_text`.
@@ -309,7 +318,29 @@ impl Draft {
     }
 }
 
-/// The declaration `target` names in `sem`. `text_of` answers a module's text.
+/// What a rename at `cursor` renames: the alias or namespace a `use` gives,
+/// where the name there spells one, else the declaration it names.
+fn renamed_by(sem: &Semantics, cursor: &Cursor<'_>) -> Option<AstId> {
+    sem.given_name(cursor.key()).or_else(|| cursor.def_key())
+}
+
+/// Whether `def` is the alias or namespace a `use` gives, a name of its own
+/// that declares nothing.
+fn is_given(sem: &Semantics, def: AstId) -> bool {
+    sem.given_name(def) == Some(def)
+}
+
+/// Where `def` writes its own name.
+fn name_span(sem: &Semantics, def: AstId) -> Option<Span> {
+    if is_given(sem, def) {
+        sem.span_of_id(def)
+    } else {
+        sem.name_span_of(def)
+    }
+}
+
+/// The name `target` names in `sem`: a declaration, or the alias or namespace
+/// a `use` gives. `text_of` answers a module's text.
 pub(crate) fn target_def(
     sem: &Semantics,
     target: &RenameTarget<'_>,
@@ -317,7 +348,15 @@ pub(crate) fn target_def(
 ) -> Result<AstId, RenameError> {
     match target {
         RenameTarget::Symbol(notation) => match sem.resolve_symbol_notation(notation) {
-            Ok(def) => Ok(def.ast_id),
+            // A free name a re-export gives is that alias's, not the
+            // declaration's it reaches.
+            Ok(def) => Ok(notation
+                .receiver
+                .is_none()
+                .then(|| sem.resolve_notation_module(&notation.module))
+                .flatten()
+                .and_then(|module| sem.exported_given_name(&module, &notation.member))
+                .unwrap_or(def.ast_id)),
             Err(SymbolResolveError::ModuleNotLoaded) => Err(RenameError::ModuleNotFound {
                 module: notation.module.clone(),
             }),
@@ -364,11 +403,10 @@ pub(crate) fn target_def(
     }
 }
 
-/// The declaration a rename at the 1-based `line` and codepoint `column` of
-/// `module`, whose text is `text`, renames, and the bytes there spelling its
-/// name. `None` where no name there spells one: not on a name, or on one that
-/// reaches the declaration through an alias or `Self`, which renaming it is not
-/// what was pointed at.
+/// What a rename at the 1-based `line` and codepoint `column` of `module`,
+/// whose text is `text`, renames, and the bytes there spelling its name. `None`
+/// where nothing there spells one: not on a name, or on `Self`, which renaming
+/// the declaration it reaches is not what was pointed at.
 pub(crate) fn name_at(
     sem: &Semantics,
     module: &ModuleSource,
@@ -378,13 +416,12 @@ pub(crate) fn name_at(
     text_of: impl Fn(&ModuleSource) -> Option<String>,
 ) -> Option<(AstId, Range<usize>)> {
     let cursor = sem.cursor_at(module, line, column)?;
-    let def = cursor.def_key()?;
+    let def = renamed_by(sem, &cursor)?;
     let old = old_name(sem, def, &text_of)?;
     // On a declaration the cursor's node is the whole declaration, so only its
     // name names it.
     let span = if cursor.key() == def {
-        sem.name_span_of(def)
-            .filter(|name| name.contains(line, column))
+        name_span(sem, def).filter(|name| name.contains(line, column))
     } else {
         cursor.span()
     }?;
@@ -395,7 +432,7 @@ pub(crate) fn name_at(
 /// Whether every declaration renaming `def` renames lies in the entry's
 /// package, which alone a rename edits.
 pub(crate) fn within_package(sem: &Semantics, def: AstId) -> bool {
-    sem.member_family(def).into_iter().all(|member| {
+    sem.name_family(def).into_iter().all(|member| {
         sem.module_of_id(member)
             .is_some_and(ModuleSource::is_entry_package)
     })
@@ -426,7 +463,7 @@ pub(crate) fn draft(
             module: declaring.to_string(),
         });
     }
-    let occurrences = occurrences(sem, &sem.member_family(def));
+    let occurrences = occurrences(sem, def);
     let mut texts: IndexMap<ModuleSource, String> = IndexMap::new();
     for occurrence in &occurrences {
         if !occurrence.module.is_entry_package() {
@@ -445,12 +482,15 @@ pub(crate) fn draft(
     let mut shorthands: IndexMap<ModuleSource, IndexMap<usize, AstId>> = IndexMap::new();
     let mut edits: IndexMap<ModuleSource, Vec<PlannedEdit>> = IndexMap::new();
     let mut declared = false;
-    for occurrence in &occurrences {
+    let published = published_sites(sem);
+    let mut republished = false;
+    for occurrence in occurrences.iter().filter(|o| o.spells) {
         let text = &texts[&occurrence.module];
         let Some(name) = spelled_at(text, &(occurrence.start..occurrence.end), &old_name) else {
             continue;
         };
         declared |= occurrence.id == def;
+        republished |= published.contains(&occurrence.id);
         let keys = shorthands
             .entry(occurrence.module.clone())
             .or_insert_with(|| shorthand_keys(sem, &occurrence.module));
@@ -509,6 +549,12 @@ pub(crate) fn draft(
                 }),
         );
     }
+    if republished && !notices.iter().any(|n| n.change == NameChange::Export) {
+        notices.push(RenameNotice {
+            declaration: old_name.clone(),
+            change: NameChange::Export,
+        });
+    }
     Ok(Draft {
         def,
         old_name,
@@ -552,9 +598,9 @@ pub(crate) fn verify(
     let (line, column) = byte_line_column(&texts[&declaration.module], draft.moved(declaration));
     let renamed_def = renamed
         .cursor_at(&declaration.module, line, column)
-        .and_then(|cursor| cursor.def_key());
+        .and_then(|cursor| renamed_by(renamed, &cursor));
     let actual: IndexMap<(String, usize), String> = renamed_def
-        .map(|def| occurrences(renamed, &renamed.member_family(def)))
+        .map(|def| occurrences(renamed, def))
         .unwrap_or_default()
         .iter()
         .map(|o| {
@@ -620,8 +666,9 @@ fn offset(at: usize, shift: isize) -> usize {
         .expect("an edit moves no position before the file's start")
 }
 
-/// The declaration and reference sites of every declaration in `family`.
-fn occurrences(sem: &Semantics, family: &[AstId]) -> Vec<Occurrence> {
+/// The declaration and reference sites of what renaming `def` renames.
+fn occurrences(sem: &Semantics, def: AstId) -> Vec<Occurrence> {
+    let given = is_given(sem, def).then_some(def);
     let mut out = Vec::new();
     let mut push = |id: AstId, span: Option<Span>| {
         let (Some(span), Some(module)) = (span, sem.module_of_id(id)) else {
@@ -638,9 +685,16 @@ fn occurrences(sem: &Semantics, family: &[AstId]) -> Vec<Occurrence> {
             end: bytes.end,
             line: span.line,
             column: span.column,
+            spells: sem.given_name(id) == given,
         });
     };
-    for &def in family {
+    if given.is_some() {
+        for site in sem.sites_of_given_name(def) {
+            push(site, sem.span_of_id(site));
+        }
+        return out;
+    }
+    for def in sem.name_family(def) {
         push(def, declaration_span(sem, def));
         for use_id in sem.references_to(def) {
             push(use_id, sem.span_of_id(use_id));
@@ -649,21 +703,43 @@ fn occurrences(sem: &Semantics, family: &[AstId]) -> Vec<Occurrence> {
     out
 }
 
+/// The specifiers of each `export use` that spell the name the component
+/// exports.
+fn published_sites(sem: &Semantics) -> BTreeSet<AstId> {
+    sem.modules
+        .values()
+        .flat_map(Module::use_decls)
+        .filter(|decl| decl.is_export)
+        .flat_map(|decl| &decl.items)
+        .filter_map(|item| match item {
+            UseItem::Simple { id, alias, .. } => Some(alias.as_ref().map_or(*id, |alias| alias.id)),
+            UseItem::InterfaceFunctions { .. } | UseItem::Namespace(_) | UseItem::Wildcard => None,
+        })
+        .collect()
+}
+
 fn declaration_span(sem: &Semantics, def: AstId) -> Option<Span> {
     sem.name_span_of(def)
         .or_else(|| sem.symbol_at(def).and_then(|s| s.span))
 }
 
-/// The name `def` is declared under, as its declaration spells it.
+/// The name `def` is declared under, as its declaration spells it. `None` where
+/// it has none that could be another.
 fn old_name(
     sem: &Semantics,
     def: AstId,
     text_of: &impl Fn(&ModuleSource) -> Option<String>,
 ) -> Option<String> {
-    let span = sem.name_span_of(def)?;
+    let span = name_span(sem, def)?;
     let text = text_of(sem.module_of_id(def)?)?;
     let name = text.get(span_bytes(&span))?;
-    is_valid_ident(name).then(|| name.to_string())
+    // A receiver has no other name to take; a field called `self` has.
+    let receiver = name == "self"
+        && matches!(
+            sem.symbol_at(def).map(|symbol| &symbol.kind),
+            Some(SymbolKind::Variable(_))
+        );
+    (is_valid_ident(name) && !receiver).then(|| name.to_string())
 }
 
 /// The bytes of `range` in `text` that spell `name`: all of it, or the last
@@ -1344,7 +1420,7 @@ mod tests {
     /// `old` for that declaration alone.
     fn renames_everywhere(files: &[(&str, &str)], old: &str) {
         let new = "renamed";
-        let expected: Vec<(String, String)> = files
+        let mut expected: Vec<(String, String)> = files
             .iter()
             .filter(|(_, text)| text.contains(old))
             .map(|(path, text)| {
@@ -1353,6 +1429,7 @@ mod tests {
             })
             .collect();
         assert!(!expected.is_empty(), "no file spells `{old}`");
+        expected.sort();
         for (path, text) in files {
             for (start, _) in text.match_indices(old) {
                 let (line, column) = byte_line_column(text, start);
@@ -1398,6 +1475,31 @@ pub fn metres() -> Metres { return 2.0; }
             renames_everywhere(&files, old);
         }
         renames_everywhere(&[("./a.wado", a)], "Local");
+    }
+
+    #[test]
+    fn a_resource_with_its_methods() {
+        let a = "#[cm(\"example:ui/target\", linearity = \"unrestricted\", repr = \"externref\", classes = \"0..=1\")]
+pub resource Target {
+    #[cm(\"example:ui/target#id\")]
+    fn number(&self) -> i32;
+}
+#[cm(\"example:ui/widget\", linearity = \"unrestricted\", repr = \"externref\", classes = \"1..=1\")]
+pub resource Widget extends Target {
+    #[cm(\"example:ui/widget#size\")]
+    fn width(&self) -> i32;
+}
+pub fn size(w: Widget) -> i32 with (Target, Widget) { return w.width() + w.number(); }
+pub fn part(t: Target) -> bool { return t matches { _: Widget }; }
+";
+        let b = "use { Target, Widget } from \"./a.wado\";
+use ns from \"./a.wado\";
+pub fn both(t: Target, w: ns::Widget) -> i32 with (Target, Widget) { return t.number() + w.width(); }
+pub struct Held { pub it: ns::Target, pub other: Option<Widget> }
+";
+        for old in ["Target", "Widget", "number", "width"] {
+            renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], old);
+        }
     }
 
     #[test]
@@ -1665,16 +1767,511 @@ pub fn half(num: i32) -> i32
     }
 
     #[test]
-    fn a_name_through_an_alias_is_not_the_declaration() {
-        let b = "pub fn helper() -> i32 { return 1; }\n";
-        let a = "use { helper as h } from \"./b.wado\";\nfn f() -> i32 { return h(); }\n";
-        let err = rename(
+    fn the_name_an_import_gives() {
+        let a = "pub global LIMIT: i32 = 3;
+pub fn double(n: i32) -> i32 { return n * 2; }
+pub struct Dot { pub x: i32 }
+impl Dot { pub fn make() -> Dot { return Dot { x: 1 }; } }
+pub variant Shape { Round(i32), Blank }
+pub trait Area with () { type Unit; fn size(&self) -> i32; }
+pub interface Ticker { fn tick() -> i32; }
+";
+        let b = "use {
+    LIMIT as BOUND, double as twice, Dot as Spot, Shape as Form, Area as Extent,
+    Ticker as Clock, Ticker::{tick as beat},
+} from \"./a.wado\";
+struct Fixed { at: i32 }
+impl Clock for Fixed { fn tick(&mut self) -> i32 { resume self.at } }
+impl Extent for Fixed { type Unit = i32; fn size(&self) -> i32 { return self.at; } }
+pub fn value() -> i32 {
+    let f: fn(i32) -> i32 = twice;
+    return f(BOUND) + twice(1);
+}
+pub fn spot(s: &Spot) -> List<Spot> {
+    let Spot { x } = *s;
+    return [Spot { x }, Spot::make(), *s as Spot];
+}
+pub fn form(f: Form) -> i32 { return match f { Form::Round(n) => n, _ => 0 }; }
+pub fn blank() -> Form { return Form::Blank; }
+pub fn size<T: Extent>(t: &T) -> i32 { return Extent::size(t); }
+pub fn once() -> i32 with Clock { return beat() + Clock::tick(); }
+pub fn run() -> i32 {
+    let mut fixed = Fixed { at: 1 };
+    let mut out = 0;
+    with Clock => &mut fixed do { out = once(); }
+    return out;
+}
+pub fn at_bound(n: i32) -> bool { return n matches { == BOUND }; }
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        for old in [
+            "BOUND", "twice", "Spot", "Form", "Extent", "Clock", "beat", "LIMIT", "double", "Dot",
+            "Shape", "Area", "Ticker",
+        ] {
+            renames_everywhere(&files, old);
+        }
+    }
+
+    /// `f` is imported under a name of the re-exporting module's own, which
+    /// its importers spell and the declaration does not.
+    #[test]
+    fn the_name_a_re_export_gives() {
+        let a = "pub fn double(n: i32) -> i32 { return n * 2; }
+pub struct Dot { pub x: i32 }
+";
+        let facade = "pub use { double as twice, Dot as Spot } from \"./a.wado\";\n";
+        let outer = "pub use { twice, Spot } from \"./facade.wado\";\n";
+        let b = "use { twice, Spot } from \"./outer.wado\";
+use { twice as again } from \"./facade.wado\";
+use ns from \"./outer.wado\";
+pub fn four() -> i32 { return twice(1) + ns::twice(1) + again(1); }
+pub fn spot(s: Spot) -> ns::Spot { return ns::Spot { x: s.x }; }
+";
+        let files = [
+            ("./a.wado", a),
+            ("./facade.wado", facade),
+            ("./outer.wado", outer),
+            ("./b.wado", b),
+        ];
+        for old in ["twice", "Spot", "again", "double", "Dot"] {
+            renames_everywhere(&files, old);
+        }
+    }
+
+    /// The alias and the declaration are two names, whatever they spell.
+    /// A notation naming a re-export's alias renames the alias alone.
+    #[test]
+    fn a_notation_naming_an_alias() {
+        let a = "pub fn double(n: i32) -> i32 { return n * 2; }\n";
+        let facade = "pub use { double as twice } from \"./a.wado\";\n";
+        let files = [("./a.wado", a), ("./facade.wado", facade)];
+        for (notation, expected) in [
+            (
+                "./facade.wado#twice",
+                vec![(
+                    "file:///facade.wado".to_string(),
+                    facade.replace("twice", "renamed"),
+                )],
+            ),
+            (
+                "./a.wado#double",
+                vec![
+                    ("file:///a.wado".to_string(), a.replace("double", "renamed")),
+                    (
+                        "file:///facade.wado".to_string(),
+                        facade.replace("double", "renamed"),
+                    ),
+                ],
+            ),
+        ] {
+            let notation = wado_compiler::symbol_notation::parse(notation).unwrap();
+            let mut renamed = rename(&files, &RenameTarget::Symbol(&notation), "renamed").unwrap();
+            renamed.sort();
+            assert_eq!(renamed, expected);
+        }
+    }
+
+    /// The name an `export use` writes is the one the component exports,
+    /// whichever declaration it reaches.
+    #[test]
+    fn the_name_an_export_use_gives_is_noted_as_exported() {
+        let public = "pub struct Dot { pub x: i32 }\n";
+        let exported = "export struct Dot { pub x: i32 }\n";
+        let same = "export use { Dot } from \"./a.wado\";\n";
+        let aliased = "export use { Dot as Spot } from \"./a.wado\";\n";
+        let unexported = "pub use { Dot as Spot } from \"./a.wado\";\n";
+        for (a, facade, column, noted) in [
+            (public, aliased, 21, 1),
+            (public, aliased, 14, 0),
+            (public, same, 14, 1),
+            (public, unexported, 18, 0),
+            (exported, same, 14, 1),
+        ] {
+            let renamed = plan(
+                &[("./a.wado", a), ("./facade.wado", facade)],
+                &at("./facade.wado", 1, column),
+                "renamed",
+                WireNames::Follow,
+            )
+            .unwrap();
+            assert_eq!(
+                changes(&renamed)
+                    .iter()
+                    .filter(|change| **change == NameChange::Export)
+                    .count(),
+                noted,
+                "{a}{facade} at {column}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_constant_a_pattern_reads_through_a_namespace() {
+        let a = "pub global LIMIT: i32 = 7;\n";
+        let facade = "pub use { LIMIT as BOUND } from \"./a.wado\";\n";
+        let b = "use ns from \"./facade.wado\";
+pub fn at(n: i32) -> bool { return n matches { == ns::BOUND }; }
+pub fn below(n: i32) -> bool { return n matches { 0..<ns::BOUND }; }
+";
+        let files = [("./a.wado", a), ("./facade.wado", facade), ("./b.wado", b)];
+        for old in ["LIMIT", "BOUND", "ns"] {
+            renames_everywhere(&files, old);
+        }
+    }
+
+    #[test]
+    fn an_import_a_default_reads_past_a_parameter_of_its_name() {
+        let b = "pub global LIMIT: i32 = 7;\n";
+        let a = "use { LIMIT as cap } from \"./b.wado\";
+pub fn own(cap: i32 = cap) -> i32 { return cap; }
+pub fn later(a: i32 = cap, cap: i32 = 1) -> i32 { return a + cap; }
+";
+        let out = rename(
             &[("./a.wado", a), ("./b.wado", b)],
-            &at("./a.wado", 2, 24),
+            &at("./a.wado", 1, 16),
             "k",
         )
-        .unwrap_err();
-        assert_eq!(err, RenameError::NoSymbol);
+        .unwrap();
+        assert_eq!(
+            out[0].1,
+            a.replace("as cap", "as k").replace("i32 = cap", "i32 = k")
+        );
+    }
+
+    /// Two imports may share a name where one is a namespace: ahead of `::` the
+    /// name is the namespace's.
+    #[test]
+    fn a_namespace_beside_a_function_of_its_name() {
+        let b = "pub enum Level { Hi, Lo }
+pub trait Say { fn say(&self) -> i32 with (); }
+pub struct Rec { pub n: i32 }
+pub global MAX: i32 = 3;
+pub fn log(n: i32) -> i32 { return n; }
+";
+        let a = "use log from \"./b.wado\";
+use { log } from \"./b.wado\";
+pub struct S {}
+impl log::Say for S { fn say(&self) -> i32 { return log(1); } }
+pub fn bound<T: log::Say>(t: &T) -> i32 { return t.say(); }
+pub fn case(l: log::Level) -> bool { return l matches { log::Level::Hi | log::Lo }; }
+pub fn constant(n: i32) -> bool { return n matches { == log::MAX }; }
+pub fn range(n: i32) -> bool { return n matches { 0..<log::MAX }; }
+pub fn record() -> i32 { let log::Rec { n } = log::Rec { n: log::log(4) }; return n; }
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        let namespace = rename(&files, &at("./a.wado", 1, 5), "ns").unwrap();
+        assert_eq!(
+            namespace[0].1,
+            a.replace("use log", "use ns").replace("log::", "ns::")
+        );
+        assert_eq!(namespace.len(), 1);
+        let function = rename(&files, &at("./b.wado", 5, 8), "emit").unwrap();
+        assert_eq!(
+            function[0].1,
+            a.replace("{ log }", "{ emit }").replace("log(", "emit(")
+        );
+    }
+
+    /// An import outranks the prelude, whose types these two are.
+    #[test]
+    fn a_namespace_of_a_prelude_name() {
+        let b = "pub enum Level { Hi, Lo }
+pub trait Say { fn say(&self) -> i32 with (); }
+pub struct Rec { pub n: i32 }
+pub fn make() -> Rec { return Rec { n: 2 }; }
+";
+        for name in ["Error", "Option"] {
+            let a = "use NAME from \"./b.wado\";
+pub struct S {}
+impl NAME::Say for S { fn say(&self) -> i32 { return NAME::make().n; } }
+pub fn case(l: NAME::Level) -> bool { return l matches { NAME::Level::Hi }; }
+pub fn record() -> i32 { let NAME::Rec { n } = NAME::Rec { n: 4 }; return n; }
+"
+            .replace("NAME", name);
+            let files = [("./a.wado", a.as_str()), ("./b.wado", b)];
+            let out = rename(&files, &at("./a.wado", 1, 5), "ns").unwrap();
+            assert_eq!(out[0].1, a.replace(name, "ns"));
+            assert_eq!(out.len(), 1);
+        }
+    }
+
+    #[test]
+    fn an_alias_spelled_as_its_declaration() {
+        let b = "pub fn helper() -> i32 { return 1; }\n";
+        let a = "use { helper as helper } from \"./b.wado\";\nfn f() -> i32 { return helper(); }\n";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        let out = rename(&files, &at("./b.wado", 1, 8), "k").unwrap();
+        assert_eq!(out[0].1, a.replace("{ helper as", "{ k as"));
+        assert_eq!(out[1].1, b.replace("helper", "k"));
+        for position in [at("./a.wado", 1, 17), at("./a.wado", 2, 24)] {
+            let out = rename(&files, &position, "k").unwrap();
+            assert_eq!(out.len(), 1);
+            assert_eq!(
+                out[0].1,
+                a.replace("as helper", "as k")
+                    .replace("return helper", "return k")
+            );
+        }
+    }
+
+    #[test]
+    fn a_local_hiding_an_alias_is_not_the_alias() {
+        let b = "pub global LIMIT: i32 = 3;\n";
+        let a = "use { LIMIT as cap } from \"./b.wado\";
+#[allow(shadowed_name)]
+pub fn f() -> i32 {
+    let was = cap;
+    let cap = 1;
+    return cap + was;
+}
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        let out = rename(&files, &at("./a.wado", 4, 15), "top").unwrap();
+        assert_eq!(
+            out[0].1,
+            a.replace("as cap", "as top").replace("= cap;", "= top;")
+        );
+        let out = rename(&files, &at("./a.wado", 6, 12), "low").unwrap();
+        assert_eq!(
+            out[0].1,
+            a.replace("let cap", "let low")
+                .replace("cap + was", "low + was")
+        );
+    }
+
+    #[test]
+    fn an_ambient_effect() {
+        let a = "pub interface Ticker { fn tick() -> i32 { return 1; } }
+#[ambient(Ticker)]
+pub fn one() -> i32 { return Ticker::tick(); }
+";
+        let b = "use { Ticker as Clock } from \"./a.wado\";
+#[ambient(Clock)]
+pub fn two() -> i32 { return Clock::tick(); }
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        for old in ["Ticker", "Clock"] {
+            renames_everywhere(&files, old);
+        }
+    }
+
+    #[test]
+    fn a_namespace_wherever_it_qualifies() {
+        let a = "pub global LIMIT: i32 = 3;
+pub struct Dot { pub x: i32 }
+impl Dot { pub const ZERO: i32 = 0; pub fn make() -> Dot { return Dot { x: 1 }; } }
+pub struct Cell<T> { pub held: T }
+impl<T> Cell<T> { pub fn new(held: T) -> Cell<T> { return Cell { held }; } }
+pub variant Shape { Round(i32), Blank }
+pub variant Choice<T> { One(T), Nothing }
+pub trait Area with () { fn size(&self) -> i32; }
+pub interface Ticker { fn tick() -> i32; }
+";
+        let b = "use geo from \"./a.wado\";
+use other from \"./a.wado\";
+use { Ticker } from \"./a.wado\";
+struct Fixed { at: i32 }
+impl geo::Ticker for Fixed { fn tick(&mut self) -> i32 { resume self.at } }
+impl geo::Area for Fixed { fn size(&self) -> i32 { return self.at + geo::LIMIT; } }
+impl geo::Area for geo::Dot { fn size(&self) -> i32 { return geo::Dot::ZERO; } }
+pub fn dot(d: &geo::Dot) -> List<geo::Dot> {
+    let geo::Dot { x } = *d;
+    return [geo::Dot { x }, geo::Dot::make(), other::Dot::make()];
+}
+pub fn cell() -> geo::Cell<i32> {
+    let made = geo::Cell::<i32>::new(1);
+    let made2 = geo::Cell::<i32> { held: made.held };
+    return made2;
+}
+pub fn shape(s: geo::Shape) -> i32 {
+    return match s { geo::Shape::Round(n) => n, geo::Shape::Blank => geo::LIMIT };
+}
+pub fn choice() -> geo::Choice<i32> { return geo::Choice::<i32>::Nothing; }
+pub fn size<T: geo::Area>(t: &T) -> i32 { return geo::Area::size(t); }
+pub fn once() -> i32 with Ticker { return geo::Ticker::tick(); }
+pub fn run() -> i32 {
+    let mut fixed = Fixed { at: 1 };
+    let mut out = 0;
+    with geo::Ticker => &mut fixed do { out = once(); }
+    return out;
+}
+pub fn at_limit(n: i32) -> bool { return n matches { == geo::LIMIT }; }
+";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        for old in ["geo", "other", "Dot", "LIMIT", "Area", "Ticker", "Shape"] {
+            renames_everywhere(&files, old);
+        }
+    }
+
+    #[test]
+    fn a_label_with_its_breaks() {
+        let a = "pub fn find(xs: List<i32>) -> i32 {
+    let mut hit = 0;
+    search: {
+        for let x of xs { if x > 1 { hit = x; break search; } }
+        hit = -1;
+    }
+    let even = pick: {
+        for let x of xs { if x % 2 == 0 { break pick: x; } }
+        0
+    };
+    return hit + even;
+}
+pub fn nested(b: bool) -> i32 {
+    let mut n = 0;
+    outer: {
+        inner: { if b { break outer; } n = 1; break inner; }
+        n += 1;
+    }
+    return n;
+}
+";
+        for old in ["search", "pick", "outer", "inner"] {
+            renames_everywhere(&[("./a.wado", a)], old);
+        }
+    }
+
+    #[test]
+    fn a_label_a_nested_block_reuses() {
+        let a = "pub fn f(b: bool) -> i32 {
+    let mut n = 0;
+    out: {
+        out: { if b { break out; } n = 1; }
+        if b { break out; }
+        n = 2;
+    }
+    return n;
+}
+";
+        let out = rename(&[("./a.wado", a)], &at("./a.wado", 5, 22), "end").unwrap();
+        assert_eq!(
+            out[0].1,
+            a.replace("    out: {\n        out", "    end: {\n        out")
+                .replace("break out; }\n        n = 2", "break end; }\n        n = 2")
+        );
+        let a = "pub fn f() -> i32 {
+    let mut n = 0;
+    out: { far: { n = 1; break out; } n = 2; }
+    return n;
+}
+";
+        let err = rename(&[("./a.wado", a)], &at("./a.wado", 3, 5), "far").unwrap_err();
+        assert!(matches!(err, RenameError::ChangesMeaning { .. }), "{err}");
+    }
+
+    /// Each pattern form, and each construct that binds one.
+    #[test]
+    fn every_pattern_binding() {
+        let a = "pub struct P { x: i32, y: i32 }
+pub variant E { Num(i32), Neg(i32), Two([i32, i32]) }
+pub fn f(p: P, e: E, opt: Option<i32>, xs: List<P>, it: List<i32>) -> i32 {
+    let [left, mut right] = [1, 2];
+    right += left;
+    let { x: across, y: down } = p;
+    let sum = match e { Num(either) | Neg(either) => either, Two([low, high]) => low + high };
+    let Some(sure) = opt else { return 0; };
+    let mut walk = it.into_iter();
+    while let Some(mut step) = walk.next() { step += 1; right += step; }
+    for let { x: near, .. } of xs { right += near; }
+    let many = opt matches { Some(big) && big > 9 };
+    if let Some(typed: i32) = opt && let whole = typed + 1 { right += whole; }
+    let add = |first: i32, second: i32| first + second;
+    if many { right += add(1, 1); }
+    return right + across + down + sum + sure;
+}
+pub fn same<..T>(all: [..T]) -> [..T] { return [for let part of all { part }]; }
+";
+        for old in [
+            "left", "right", "across", "down", "either", "low", "high", "sure", "walk", "step",
+            "near", "many", "big", "all", "part", "typed", "whole", "first", "second",
+        ] {
+            renames_everywhere(&[("./a.wado", a)], old);
+        }
+    }
+
+    /// A parameter of each kind of item, from its projections as well.
+    #[test]
+    fn a_type_parameter_of_every_item() {
+        let a = "pub trait Source<Key> with () {
+    type Item;
+    type Buf<Elem: Eq>: Eq;
+    fn get(&self, key: Key) -> Self::Item;
+    fn hold<Unit: Eq>(&self, one: Unit) -> Self::Buf<Unit>;
+}
+pub struct Held<Inner> { inner: Inner }
+pub variant Maybe<Just> { Some2(Just), Nothing }
+pub type Many<Each> = List<Each>;
+impl<Own: Eq> Source<i32> for Held<Own> {
+    type Item = List<Own>;
+    type Buf<Thing: Eq> = Many<Thing>;
+    fn get(&self, key: i32) -> List<Own> { return [self.inner]; }
+    fn hold<Piece: Eq>(&self, one: Piece) -> Many<Piece> { return [one] as Many<Piece>; }
+}
+pub fn read<Src: Source<i32>>(s: &Src) -> Src::Item {
+    let got: Src::Item = s.get(1);
+    return got;
+}
+pub fn all<Src2: Source<i32, Item = Val>, Val>(s: List<Src2>) -> List<Src2::Item> {
+    let mut out: List<Val> = [];
+    for let one of s { out.push(one.get(1)); }
+    return out;
+}
+";
+        for old in [
+            "Key", "Elem", "Unit", "Inner", "Just", "Each", "Own", "Thing", "Piece", "Src2", "Val",
+            "Buf",
+        ] {
+            renames_everywhere(&[("./a.wado", a)], old);
+        }
+        let one = a.replace("Src2", "Other");
+        renames_everywhere(&[("./a.wado", &one)], "Src");
+    }
+
+    #[test]
+    fn a_parameter_of_every_function() {
+        let a = "pub interface Ticker { fn tick(step: i32) -> i32; }
+struct Fixed { at: i32 }
+impl Ticker for Fixed { fn tick(&mut self, by: i32) -> i32 { resume self.at + by } }
+impl Fixed { fn far(&self, off: i32) -> i32 { return self.at + off; } }
+pub fn run(start: i32) -> i32 {
+    type Local = i32;
+    let mut fixed = Fixed { at: start };
+    let mut out: Local = 0;
+    with Ticker => &mut fixed do { out = Ticker::tick(2) as Local; }
+    return out as i32 + fixed.far(1);
+}
+";
+        for old in ["step", "by", "off", "start", "Local"] {
+            renames_everywhere(&[("./a.wado", a)], old);
+        }
+    }
+
+    #[test]
+    fn a_world_and_the_exports_naming_it() {
+        let a = "pub world Tool { export fn run(); }\nexport(Tool::run) fn main() {}\n";
+        let b = "use { Tool as Kit } from \"./a.wado\";\nuse ns from \"./a.wado\";\nexport(Kit::run) fn one() {}\n";
+        let files = [("./a.wado", a), ("./b.wado", b)];
+        for old in ["Tool", "Kit"] {
+            renames_everywhere(&files, old);
+        }
+        let b = "use ns from \"./a.wado\";\nexport(ns::Tool::run) fn one() {}\n";
+        renames_everywhere(&[("./a.wado", a), ("./b.wado", b)], "ns");
+    }
+
+    /// A name no declaration of the package gives.
+    #[test]
+    fn a_name_that_declares_nothing_is_refused() {
+        let a = "struct P { x: i32 }
+impl P { fn get(&self) -> Self { return Self::of(self.x); } fn of(x: i32) -> P { return P { x }; } }
+test \"named\" { let n: i32 = 1; assert n == 1; }
+";
+        for name in [
+            "self)", "Self {", "Self::of", "self.x", "named", "i32 = 1", "assert",
+        ] {
+            let (line, column) = byte_line_column(a, a.find(name).unwrap());
+            let err = rename(&[("./a.wado", a)], &at("./a.wado", line, column), "k").unwrap_err();
+            assert_eq!(err, RenameError::NoSymbol, "`{name}`");
+        }
     }
 
     #[test]

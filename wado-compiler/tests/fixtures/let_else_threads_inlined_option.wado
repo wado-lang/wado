@@ -10,7 +10,7 @@ struct Act {
 #[inline(never)]
 fn first_at(acts: &List<Act>, from: i32) -> i32 {
     let mut out = 0;
-    let Some(a) = acts.iter_ref().find(|a| a.kind == 1) else {
+    let Some(a) = acts.iter_ref().find(&|a| a.kind == 1) else {
         return out;
     };
     if a.at >= from {
@@ -22,7 +22,7 @@ fn first_at(acts: &List<Act>, from: i32) -> i32 {
 // A `null` exit selects an explicit `None` arm ahead of the `Some` arm.
 #[inline(never)]
 fn found_at(acts: &List<Act>) -> i32 {
-    return match acts.iter_ref().find(|a| a.kind == 1) {
+    return match acts.iter_ref().find(&|a| a.kind == 1) {
         null => -1,
         Some(a) => a.at,
     };

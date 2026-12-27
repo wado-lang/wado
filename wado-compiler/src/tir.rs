@@ -184,21 +184,14 @@ pub fn is_open_row(row: &[EffectRef]) -> bool {
     row.iter().any(|e| e.is_param() || e.is_var())
 }
 
-/// Whether a function type's head and row fit where a function type's are
-/// expected, as a subtype's: a `fn` fits where a `fn mut` is, and a row fits
-/// where one covering it is. A row an effect parameter or variable leaves
-/// open is the effect check's to resolve.
+/// Whether a function type's row fits where a function type's is expected, as a
+/// subtype's: where one covering it is. A row an effect parameter or variable
+/// leaves open is the effect check's to resolve.
 #[must_use]
-pub fn fn_head_fits(
-    (actual_mut, actual_row): (bool, &[EffectRef]),
-    (expected_mut, expected_row): (bool, &[EffectRef]),
-) -> bool {
-    (!actual_mut || expected_mut)
-        && (is_open_row(expected_row)
-            || actual_row.iter().any(EffectRef::is_var)
-            || actual_row
-                .iter()
-                .all(|effect| expected_row.contains(effect)))
+pub fn row_fits(actual: &[EffectRef], expected: &[EffectRef]) -> bool {
+    is_open_row(expected)
+        || actual.iter().any(EffectRef::is_var)
+        || actual.iter().all(|effect| expected.contains(effect))
 }
 
 /// A type parameter or pack: the declaration binding it, and its slot there.
@@ -820,9 +813,6 @@ pub enum ResolvedType {
     Ref(TypeId),
     MutRef(TypeId),
     Function {
-        /// `true` for `fn mut(...)` (closure type that may mutate its captures).
-        /// `false` for `fn(...)` (read-only).
-        is_mut: bool,
         params: Vec<TypeId>,
         return_type: TypeId,
         effects: Vec<EffectRef>,
@@ -4064,8 +4054,7 @@ pub enum FrameLocals<'a> {
 }
 
 impl FrameLocals<'_> {
-    /// `None` past the table, which a synthesized frame may leave empty: its
-    /// slots cannot be told apart from a fresh one, so it gets no proxy.
+    /// `None` past the table, which a synthesized frame may leave empty.
     pub fn local(&self, index: u32) -> Option<(&str, TypeId)> {
         let index = index as usize;
         match self {

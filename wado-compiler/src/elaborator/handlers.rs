@@ -7,7 +7,7 @@
 
 use crate::ast;
 use crate::compiler_host::CompilerHost;
-use crate::tir::{EffectRef, ResolvedType, StructDef, TypeId};
+use crate::tir::{EffectRef, ResolvedType, StructDef, TraitRef, TypeId};
 
 use super::Elaborator;
 use super::sig::HeaderFill;
@@ -19,7 +19,7 @@ use crate::elaborator::solver_bridge::{
     ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder,
 };
 use crate::hashmap;
-use crate::name::{DeclaredHead, FqTraitName, FqTypeName, TUPLE_TYPE_NAME};
+use crate::name::{DeclaredHead, TUPLE_TYPE_NAME};
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Annotate `with E1 => h1, ... do { body }`. Walks each handler
@@ -312,13 +312,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn collect_effect_impls_for_type(
         &self,
         handler_type: TypeId,
-    ) -> (
-        Vec<HandlerEffectEntry>,
-        Vec<(Vec<Option<DefId>>, FqTraitName)>,
-    ) {
+    ) -> (Vec<HandlerEffectEntry>, Vec<(Vec<Option<DefId>>, TraitRef)>) {
         let defs = self.tysys.resolutions.defs();
         let mut out: Vec<HandlerEffectEntry> = Vec::new();
-        let mut ties: Vec<(Vec<Option<DefId>>, FqTraitName)> = Vec::new();
+        let mut ties: Vec<(Vec<Option<DefId>>, TraitRef)> = Vec::new();
         let mut seen: hashmap::IndexSet<(DefId, Vec<TypeId>)> = hashmap::IndexSet::default();
 
         let trait_env = &self.tysys.trait_env;
@@ -410,14 +407,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         effect_decl: DefId,
         trait_type_args: &[TypeId],
     ) -> Option<InstanceOrder> {
-        let tt = self.tysys.type_table.borrow();
-        let args: Vec<FqTypeName> = trait_type_args
-            .iter()
-            .map(|&arg| tt.fq_type_name(arg))
-            .collect();
-        self.tysys
-            .solver()
-            .instance_order(&tt, handler_type, effect_decl, &args)
+        self.tysys.solver().instance_order(
+            &self.tysys.type_table.borrow(),
+            handler_type,
+            &TraitRef::new(effect_decl, trait_type_args.to_vec()),
+        )
     }
 }
 

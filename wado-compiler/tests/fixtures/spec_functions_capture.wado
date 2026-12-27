@@ -1,15 +1,21 @@
-// A closure captures by reference, reads at call time, and shares its captures
-// with every copy.
+// A closure copies the variables it reads, and is lent the ones it writes.
 
-test "a capture is a reference" {
+fn both(f: fn() -> i32, g: fn() -> i32) -> List<fn() -> i32> { return [f, g]; }
+
+#[allow(stale_reference)]
+test "a read variable is copied" {
+    let mut rate = 2;
+    let scale = |x: i32| x * rate;   // holds a copy of `rate`
+    rate = 10;
+    assert scale(3) == 6;
+}
+
+test "a written variable is lent" {
     let mut count = 0;
-    let mut inc = || count += 1;   // writes count; type fn mut() -> ()
-    let get = || count;             // reads count; type fn() -> i32
+    let mut inc = || count += 1;     // is lent `count`
     inc();
     inc();
-    assert get() == 2;
-    count = 10;
-    assert get() == 10;
+    assert count == 2;
 }
 
 test "a capture reaches any enclosing frame" {
@@ -22,19 +28,18 @@ test "a capture reaches any enclosing frame" {
     assert count == 1;
 }
 
-test "a snapshot" {
-    let mut original = 1;
-    let snapshot = original;     // a copy, independent of `original`
-    let f = || snapshot * 2;
-    original = 5;
-    assert f() == 2;
+test "state in a cell" {
+    let hits = Shared::new(0);
+    let kept = both(|| { hits.value += 1; return hits.value; }, || hits.value);
+    kept[0]();
+    kept[0]();
+    assert kept[1]() == 2;
+    assert hits.value == 2;
 }
 
 test "closures are values" {
-    let mut count = 0;
-    let mut c1 = || count += 1;
-    let mut c2 = c1;             // a copy writing the same `count`
-    c1();
-    c2();
-    assert count == 2;
+    let n = 1;
+    let add = |x: i32| x + n;
+    let same = add;
+    assert add(1) + same(2) == 5;
 }

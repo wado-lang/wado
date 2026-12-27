@@ -450,7 +450,7 @@ pub async fn build_world_components(
             .expect("the build semaphore is never closed");
         let knobs = knobs.clone();
         // A compile blocks its thread for its whole run, so each one gets a
-        // blocking thread and a runtime of its own, as `wado test`'s do.
+        // blocking thread and a runtime of its own.
         builds.spawn_blocking(move || {
             let _slot = slot;
             tokio::runtime::Builder::new_current_thread()

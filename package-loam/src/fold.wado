@@ -4,13 +4,13 @@
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
 use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
-use { Named } from "./element.wado";
-use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
+use { AttrError, Elements, Known, Node, Stored } from "./graph.wado";
 use { Binary, Comparison, binary_i64, compared_f32, compared_i64 } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
     ElementKind,
+    UnaryOp,
     checked_element_count,
     element_count,
     from_end,
@@ -50,7 +50,7 @@ pub fn fold<Op>(
             if x.element() == to {
                 return Result::Ok(Option::Some(*x));
             }
-            cast(x, to.number())?;
+            cast(x, to);
         },
         _::Range => range(x, &operands[1], &operands[2])?,
         Fill(value) => constant_of_shape(&value, x)?,
@@ -73,9 +73,10 @@ pub fn fold<Op>(
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
         Slice(cuts) => slice(x, &cuts),
-        Unary(_) | Binary(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+        Unary(kind) => exactly(kind, x),
+        Binary(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
-    return Result::Ok(found.map(|k| in_width(k, operation)));
+    return Result::Ok(found.map(&|k| in_width(k, operation)));
 }
 
 /// Whether the elements `op` reads agree as its definition requires: one element
@@ -95,7 +96,7 @@ fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
     };
 }
 
-/// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
+/// `k` as its ONNX element holds it: an integer keeps the low bits of each
 /// value, which the run derives where only it knows the value, as `operation`
 /// computes it, and a half rounds each value to one it holds.
 pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
@@ -103,7 +104,7 @@ pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
         [_::Computed, _] => {
             return k;
         },
-        [_::Int32, Ints(v)] => Elements::Ints(v.into_iter().map(|c| c as i32 as i64).collect()),
+        [integer, Ints(v)] => Elements::Ints(v.into_iter().map(|c| integer.wrapped(c)).collect()),
         [_::Int32, Symbolic(v)] => {
             let site = operation.site();
             Elements::integers(v.into_iter().map(|p| Poly::wrapped32(&p, &site)).collect());
@@ -260,16 +261,16 @@ pub fn constant(node: &Node) -> Result<Known, String> {
         return Result::Ok(t);
     }
     if let Some(a) = node.attr("value_int") {
-        return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(|e| `${e}`)?]) });
+        return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(&|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_ints") {
-        return Result::Ok(Known::ints(a.ints().map_err(|e| `${e}`)?));
+        return Result::Ok(Known::ints(a.ints().map_err(&|e| `${e}`)?));
     }
     if let Some(a) = node.attr("value_float") {
-        return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(|e| `${e}`)?]) });
+        return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(&|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_floats") {
-        let values = a.floats().map_err(|e| `${e}`)?;
+        let values = a.floats().map_err(&|e| `${e}`)?;
         return Result::Ok(Known {
             extents: [values.len()],
             elements: Elements::Floats(values),
@@ -283,7 +284,7 @@ pub fn constant(node: &Node) -> Result<Known, String> {
 pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
     let r = rank as i64;
     let end = match node.attr("end") {
-        Some(a) => clamped(a.int().map_err(|e| `${e}`)?, r, 0, r),
+        Some(a) => clamped(a.int().map_err(&|e| `${e}`)?, r, 0, r),
         null => r,
     };
     let start = clamped(int_attr(node, "start")?, r, 0, r);
@@ -500,55 +501,45 @@ fn slice(x: &Known, cuts: &List<Cut>) -> Option<Known> {
 /// truncation toward zero, `in_width` takes an int32's low 32 bits and rounds
 /// a float to the half it is cast to, and anything nonzero becomes `true`. A
 /// symbolic integer stays one. The run converts one to anything else.
-fn cast(x: &Known, to: i64) -> Result<Option<Known>, String> {
-    let target = data_type(to);
-    let stored = match target {
-        Some(_::Int32) => Stored::Int32,
-        Some(_::Float16) => Stored::Float16,
-        Some(_::Bfloat16) => Stored::BFloat16,
-        _ => Stored::Computed,
-    };
+fn cast(x: &Known, to: ElementKind) -> Option<Known> {
+    let stored = Stored::of(to);
     if x.elements matches { Symbolic(_) } {
-        return Result::Ok(if target matches { Some(_::Int32 | _::Int64) } {
-            Option::Some(Known { ..*x, stored });
-        } else {
-            null;
-        });
-    }
-    // An integer would round to f32 and then to the half; the run rounds once.
-    // The build holds no u8.
-    if target matches { Some(_::Float16 | _::Bfloat16) } && !x.elements matches { Floats(_) }
-        || target matches { Some(_::Uint8) } {
-        return Result::Ok(null);
+        return if to matches { _::I32 | _::I64 } { Option::Some(Known { ..*x, stored }) } else { null };
     }
     let count = x.len();
-    let elements = match target {
-        Some(_::Float | _::Float16 | _::Bfloat16) => {
+    let elements = match to {
+        // An integer would round to f32 and then to the half; the run rounds
+        // once.
+        _::F16 | _::BF16 && !x.elements matches { Floats(_) } => {
+            return null;
+        },
+        // `in_width` would wrap a float past a byte, which the run saturates.
+        _::U8 | _::I8 => {
+            return null;
+        },
+        _::F32 | _::F16 | _::BF16 => {
             let mut out = List::<f32>::with_capacity(count);
             for let i of 0..<count {
                 out.push(as_float(&x.elements, i));
             }
             Elements::Floats(out);
         },
-        Some(_::Int32 | _::Int64) => {
+        _::I32 | _::I64 => {
             let mut out = List::<i64>::with_capacity(count);
             for let i of 0..<count {
                 out.push(as_int(&x.elements, i));
             }
             Elements::Ints(out);
         },
-        Some(_::Bool) => {
+        _::Bool => {
             let mut out = List::<bool>::with_capacity(count);
             for let i of 0..<count {
                 out.push(as_float(&x.elements, i) != 0.0);
             }
             Elements::Bools(out);
         },
-        _ => {
-            return Result::Err(`\`to\` is element type ${to}, which the build does not compute in`);
-        },
     };
-    return Result::Ok(Option::Some(Known { extents: x.extents, elements, stored }));
+    return Option::Some(Known { extents: x.extents, elements, stored });
 }
 
 /// Element `i` as a float. `cast` has taken the symbolic case already.
@@ -776,6 +767,25 @@ fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T
     return out;
 }
 
+/// `op` of each of `x`'s floats where a float holds every value it gives, or
+/// `None` where the run computes it. An exporter rounds a scaled extent so.
+fn exactly(op: UnaryOp, x: &Known) -> Option<Known> {
+    let Floats(values) = x.elements else {
+        return null;
+    };
+    let apply: fn(f32) -> f32 = match op {
+        _::Floor => |v| f32::floor(v),
+        _::Ceil => |v| f32::ceil(v),
+        _::Round => |v| f32::round_ties_even(v),
+        _::Neg => |v| -v,
+        _::Abs => |v| f32::abs(v),
+        _::Relu | _::Sigmoid | _::Tanh | _::Erf | _::Exp | _::Log | _::Sqrt | _::Sin | _::Cos | _::Tan | _::Asin | _::Acos | _::Atan | _::Sinh | _::Cosh | _::Asinh | _::Acosh | _::Atanh => {
+            return null;
+        },
+    };
+    return Option::Some(Known { ..*x, elements: Elements::Floats(values.into_iter().map(apply).collect()) });
+}
+
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it, or
 /// `None` where the run spreads them.
 fn arithmetic<Op>(
@@ -974,7 +984,7 @@ global MOST_SPREAD: i32 = 65_536;
 /// `operands` over, or `None` where it leaves that to the run.
 fn spread_count(extents: &List<i32>, operands: &List<Known>) -> Result<Option<i32>, String> {
     let count = listed_count(extents)?;
-    let spreads = !operands.into_iter().any(|o| o.len() >= count);
+    let spreads = !operands.into_iter().any(&|o| o.len() >= count);
     return Result::Ok(if spreads && count > MOST_SPREAD { null } else { Option::Some(count) });
 }
 
@@ -1064,12 +1074,12 @@ pub fn axes_of(
     attr: String,
 ) -> Result<Option<List<i64>>, String> {
     if node.has_operand(index) {
-        return ints_of(&known_tensor(&node.inputs[index], known)?).map(|v| Option::Some(v));
+        return ints_of(&known_tensor(&node.inputs[index], known)?).map(&|v| Option::Some(v));
     }
     let Some(a) = node.attr(attr) else {
         return Result::Ok(null);
     };
-    return a.ints().map(|v| Option::Some(v)).map_err(|e| `${e}`);
+    return a.ints().map(&|v| Option::Some(v)).map_err(&|e| `${e}`);
 }
 
 /// The integers operand `index` holds, which the operator requires and the
@@ -1092,10 +1102,10 @@ pub fn polys_at(
     attr: String,
 ) -> Result<Option<List<Poly>>, String> {
     if node.has_operand(index) {
-        return operand_polys(node, known, index).map(|v| Option::Some(v));
+        return operand_polys(node, known, index).map(&|v| Option::Some(v));
     }
     return axes_of(node, known, index, attr).map(
-        |read| read.map(|v| v.into_iter().map(|c| Poly::constant(c)).collect()),
+        &|read| read.map(&|v| v.into_iter().map(|c| Poly::constant(c)).collect()),
     );
 }
 
@@ -1109,7 +1119,7 @@ internal fn known_at_run_time(tensor: &String) -> String {
 }
 
 fn int_attr(node: &Node, name: String) -> Result<i64, String> {
-    return node.int_attr(name).map_err(|e| `${e}`);
+    return node.int_attr(name).map_err(&|e| `${e}`);
 }
 
 fn axis_index(axis: i64, rank: i32) -> Result<i32, String> {

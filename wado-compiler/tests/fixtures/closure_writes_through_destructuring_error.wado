@@ -1,0 +1,20 @@
+// Destructuring a `&mut` binds a `&mut`, so a closure doing it writes the
+// variable destructured.
+
+struct Point { x: i32 }
+struct Line { start: Point, end: Point }
+
+fn apply(f: &fn()) { f(); }
+
+fn bump(line: &mut Line) {
+    let step = || { let { start, .. } = line; start.x += 1; };
+    apply(&step);
+}
+
+test {
+    let mut line = Line { start: Point { x: 1 }, end: Point { x: 2 } };
+    bump(&mut line);
+}
+
+__DATA__
+{"compile_error":"cannot lend with `&` a closure that writes `line`; lend it with `&mut`"}

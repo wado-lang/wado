@@ -34,19 +34,19 @@ fn through_callee(base: &Rec) -> String {
 }
 
 #[inline(never)]
-fn through_closure(base: &Rec, mut f: fn mut()) -> String {
+fn through_closure(base: &Rec, f: &mut fn()) -> String {
     let r = *base;
     f();
     return r.name;
 }
 
 #[inline(never)]
-fn call_it(mut f: fn mut()) {
+fn call_it(f: &mut fn()) {
     f();
 }
 
 #[inline(never)]
-fn through_handed_closure(base: &Rec, f: fn mut()) -> String {
+fn through_handed_closure(base: &Rec, f: &mut fn()) -> String {
     let r = *base;
     call_it(f);
     return r.name;
@@ -91,10 +91,10 @@ export fn run() with Stdout {
     let y = through_callee(&HELD);
     let mut c = Rec { name: "c" };
     let q: &Rec = &c;
-    let z = through_closure(q, || c.name.push_str("!"));
+    let z = through_closure(q, &mut || c.name.push_str("!"));
     let mut d = Rec { name: "d" };
     let s: &Rec = &d;
-    let w = through_handed_closure(s, || d.name.push_str("!"));
+    let w = through_handed_closure(s, &mut || d.name.push_str("!"));
     let mut e = Rec { name: "e" };
     let t: &Rec = &e;
     let v = through_held_reference(t, &mut e);

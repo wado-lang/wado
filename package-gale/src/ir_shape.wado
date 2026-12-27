@@ -71,7 +71,7 @@ internal fn is_single_alt_group(alts: &List<Alternative>) -> bool {
 /// all-or-none labeling). Drives the per-rule `<Rule>Alt` enum emission and
 /// the parser's `set_alt` stamping; unlabeled rules stay byte-identical.
 internal fn rule_alts_labeled(alts: &List<Alternative>) -> bool {
-    return !alts.is_empty() && alts.iter_ref().all(|a: &Alternative| a.label matches { Some(_) });
+    return !alts.is_empty() && alts.iter_ref().all(&|a: &Alternative| a.label matches { Some(_) });
 }
 
 /// Every group except a `GroupClass::Transparent` one is storable: multi-alt
@@ -115,7 +115,7 @@ internal fn classify_group(alts: &List<Alternative>) -> GroupClass
 
 /// Whether any alternative of `alts` carries an action or a predicate.
 fn group_alts_have_actions(alts: &List<Alternative>) -> bool {
-    return alts.iter_ref().any(|a: &Alternative| !a.actions.is_empty());
+    return alts.iter_ref().any(&|a: &Alternative| !a.actions.is_empty());
 }
 
 /// Count how many general groups are in an element list.

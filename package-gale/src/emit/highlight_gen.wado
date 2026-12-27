@@ -29,7 +29,7 @@ internal fn gen_highlight(
         fr.add_param({ name: "result", type: "&ParseResult" });
         fr.add_param({ name: "input", type: "S" });
         fr.set_return_type("String");
-        fr.emit(w, |w| {
+        fr.emit(w, &mut |w| {
             w.line("let mut visitor = HighlightVisitor::new(&HIGHLIGHT_MAPPING);");
             w.line("highlight_walk(&mut visitor, &result.tokens, &result.cst);");
             w.line("visitor.hl_cover_unvisited(&result.tokens);");
@@ -37,7 +37,7 @@ internal fn gen_highlight(
         });
         w.blank();
 
-        highlight_entry(settings).emit(w, |w| {
+        highlight_entry(settings).emit(w, &mut |w| {
             if settings.prediction.verifies() {
                 w.line("let result = parse(input).unwrap();");
             } else {
@@ -47,7 +47,7 @@ internal fn gen_highlight(
         });
     } else {
         // Lexer-only grammar: no `parse` / tree, so highlight the raw stream.
-        highlight_entry(settings).emit(w, |w| {
+        highlight_entry(settings).emit(w, &mut |w| {
             w.line("let mut visitor = HighlightVisitor::new(&HIGHLIGHT_MAPPING);");
             w.line("let tokens = tokenize(input);");
             w.begin("for let mut _i = 0; _i < tokens.len(); _i += 1");
@@ -426,7 +426,7 @@ fn gen_highlight_mapping(
                 w.line(`[],  // ${slot}`);
                 continue;
             }
-            by_kind[kind].sort_by(|a: &ResolvedOverride, b: &ResolvedOverride| a.order.cmp(&b.order));
+            by_kind[kind].sort_by(&|a: &ResolvedOverride, b: &ResolvedOverride| a.order.cmp(&b.order));
             w.line(`[  // ${slot}`);
             w.indent();
             for let ov of &by_kind[kind] {
@@ -447,7 +447,7 @@ fn gen_highlight_mapping(
     }
 
     let mut rule_captures = resolved.rule_captures;
-    rule_captures.sort_by(|a: &ResolvedRuleCapture, b: &ResolvedRuleCapture| a.order.cmp(&b.order));
+    rule_captures.sort_by(&|a: &ResolvedRuleCapture, b: &ResolvedRuleCapture| a.order.cmp(&b.order));
     let mut rule_capture_rows: List<String> = [];
     for let rc of &rule_captures {
         rule_capture_rows.push(
@@ -466,6 +466,6 @@ fn gen_highlight_mapping(
 
     let mut f = FnSpec::new("capture_vocabulary", Vis::Pub);
     f.set_return_type("List<String>");
-    f.emit(w, |w| w.line("return HIGHLIGHT_MAPPING.capture_names;"));
+    f.emit(w, &mut |w| w.line("return HIGHLIGHT_MAPPING.capture_names;"));
     w.blank();
 }

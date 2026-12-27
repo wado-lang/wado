@@ -1,0 +1,34 @@
+// A struct literal at the end of a block, after the statements that build its
+// other fields, hands the callee its constant fields as a bare literal does.
+
+use { println, Stdout } from "core:cli";
+
+struct Window {
+    items: List<i32>,
+    start: i32,
+    end: i32,
+}
+
+#[inline(never)]
+fn total(w: &Window) -> i32 {
+    let mut sum = 0;
+    for let mut i = w.start; i < w.end; i += 1 { sum += w.items[i]; }
+    return sum;
+}
+
+export fn run() with Stdout {
+    let seed = builtin::black_box(5);
+    let sum = total(&build: {
+        let mut items: List<i32> = [];
+        for let i of 0..<4 { items.push(seed + i); }
+        Window { items, start: 0, end: 4 }
+    });
+    println(`${sum}`);
+}
+
+__DATA__
+{
+    "stdout": "26\n",
+    "wir_pass": {"O2": ["nir/param_specialize"]},
+    "wir_expect:O2": ["total$specialized"]
+}

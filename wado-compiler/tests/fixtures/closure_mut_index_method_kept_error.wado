@@ -1,0 +1,14 @@
+// A `&mut self` method on an element of a capture writes the capture, so the
+// closure is lent it, and a parameter that may keep the closure refuses it.
+
+fn call(f: fn()) {
+    f();
+}
+
+export fn run() {
+    let mut grid: List<List<i32>> = [[]];
+    call(|| grid[0].push(3));
+}
+
+__DATA__
+{"compile_error": "cannot store, return or pass by value a closure that is lent `grid`: it writes `grid`"}

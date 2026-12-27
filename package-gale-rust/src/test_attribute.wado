@@ -41,10 +41,10 @@ fn holds_only_under_test(predicate: StrSlice) -> bool {
         return true;
     }
     if let Some(terms) = arguments_of(predicate, "all") {
-        return terms.iter_ref().any(|t| holds_only_under_test(*t));
+        return terms.iter_ref().any(&|t| holds_only_under_test(*t));
     }
     if let Some(terms) = arguments_of(predicate, "any") {
-        return !terms.is_empty() && terms.iter_ref().all(|t| holds_only_under_test(*t));
+        return !terms.is_empty() && terms.iter_ref().all(&|t| holds_only_under_test(*t));
     }
     return false;
 }

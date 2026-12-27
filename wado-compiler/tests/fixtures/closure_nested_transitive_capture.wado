@@ -12,7 +12,7 @@ fn apply1(f: fn(i32) -> i32, v: i32) -> i32 {
     return f(v);
 }
 
-fn apply_mut(mut f: fn mut()) {
+fn apply_mut(f: &mut fn()) {
     f();
 }
 
@@ -56,8 +56,8 @@ test "capture crosses three closure frames" {
 
 test "an inner closure writes the enclosing function's local" {
     let mut count = 0;
-    apply_mut(|| {
-        apply_mut(|| count += 1);
+    apply_mut(&mut || {
+        apply_mut(&mut || count += 1);
         count += 10;
     });
     assert count == 11;
@@ -65,8 +65,8 @@ test "an inner closure writes the enclosing function's local" {
 
 test "a nested write alone boxes the binding" {
     let mut count = 0;
-    apply_mut(|| {
-        apply_mut(|| count += 1);
+    apply_mut(&mut || {
+        apply_mut(&mut || count += 1);
     });
     assert count == 1;
 }
@@ -125,9 +125,9 @@ test "a slot mix-up would not even typecheck" {
 
 test "a nested write crosses three frames" {
     let mut count = 0;
-    apply_mut(|| {
-        apply_mut(|| {
-            apply_mut(|| count += 1);
+    apply_mut(&mut || {
+        apply_mut(&mut || {
+            apply_mut(&mut || count += 1);
         });
     });
     assert count == 1;
@@ -135,9 +135,9 @@ test "a nested write crosses three frames" {
 
 test "two nested closures write one binding" {
     let mut count = 0;
-    apply_mut(|| {
-        apply_mut(|| count += 1);
-        apply_mut(|| count += 10);
+    apply_mut(&mut || {
+        apply_mut(&mut || count += 1);
+        apply_mut(&mut || count += 10);
     });
     assert count == 11;
 }
@@ -152,8 +152,8 @@ test "a nested closure only reading a mut binding stays fn" {
 
 test "a shadowing local is not the boxed outer one" {
     let mut a = 0;
-    apply_mut(|| {
-        apply_mut(|| a += 1);
+    apply_mut(&mut || {
+        apply_mut(&mut || a += 1);
         let a = 5;
         assert apply(|| a) == 5;
     });
@@ -163,7 +163,7 @@ test "a shadowing local is not the boxed outer one" {
 test "an if-let binding does not reach the else branch" {
     let mut n = 0;
     let absent: Option<i32> = null;
-    apply_mut(|| {
+    apply_mut(&mut || {
         if let Some(n) = absent {
             let _ = n;
         } else {
@@ -176,7 +176,7 @@ test "an if-let binding does not reach the else branch" {
 test "an if-let binding does not outlive the expression" {
     let mut n = 0;
     let one: Option<i32> = Some(1);
-    apply_mut(|| {
+    apply_mut(&mut || {
         let v = if let Some(n) = one { n } else { 0 };
         n = v;
     });

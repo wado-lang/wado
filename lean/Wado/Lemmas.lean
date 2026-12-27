@@ -577,7 +577,7 @@ theorem u32_rem (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (h0 : b ≠ 0) :
     simp; intro e; have := congrArg UInt32.toNat e; simp [Nat.mod_eq_of_lt hb] at this; omega
   simp only [WDiv.rem, this, Bool.false_eq_true, ↓reduceIte, UInt32.ofNat_mod ha hb]
 
-theorem i32_rem (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (h1 : 1 < b) :
+theorem i32_rem (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (h1 : 0 < b) :
     WDiv.rem (Int32.ofNat a) (Int32.ofNat b) = (pure (Int32.ofNat (a % b)) : M Int32) := by
   have hz : (Int32.ofNat b == 0) = false := by
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_beq _ _ hb (by decide)]; simp; omega

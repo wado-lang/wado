@@ -11,7 +11,7 @@ struct Item {
 
 #[inline(never)]
 fn lookup(items: &List<Item>, key: i32) -> Item {
-    return match items.iter_ref().find(|it: &Item| it.key == key) {
+    return match items.iter_ref().find(&|it: &Item| it.key == key) {
         Some(it) => *it,
         _::None => Item { key, name: "none" },
     };
@@ -19,7 +19,7 @@ fn lookup(items: &List<Item>, key: i32) -> Item {
 
 #[inline(never)]
 fn intern(names: &mut List<[String, String]>, key: String) -> String {
-    if let Some(hit) = names.iter_ref().find(|kn| kn.0 == key) {
+    if let Some(hit) = names.iter_ref().find(&|kn| kn.0 == key) {
         return hit.1;
     }
     let name = `f${names.len()}`;

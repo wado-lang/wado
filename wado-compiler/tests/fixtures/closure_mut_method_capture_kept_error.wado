@@ -1,0 +1,14 @@
+// A closure calling a `&mut self` method on a capture writes it, so the closure
+// is lent it, and a parameter that may keep the closure refuses it.
+
+fn call(f: fn(i32)) {
+    f(1);
+}
+
+export fn run() {
+    let mut seen: List<i32> = [];
+    call(|v: i32| seen.push(v));
+}
+
+__DATA__
+{"compile_error": "cannot store, return or pass by value a closure that is lent `seen`: it writes `seen`"}

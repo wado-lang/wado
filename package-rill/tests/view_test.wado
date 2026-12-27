@@ -24,16 +24,16 @@ test "a view builds its element's attributes, text and children in call order" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let count = signal(1);
-        let mut clicks = 0;
+        let clicks = Shared::new(0);
         let card = new_element("div");
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(
                 View::of(card)
                     .attr("class", "card")
                     .children([
                         element("h2").children(["Title"]),
                         element("p").children(["Count: ", || `${count.get()}`]),
-                        element("button").children(["+"]).on("click", |_: Event| clicks += 1),
+                        element("button").children(["+"]).on("click", |_: Event| clicks.value += 1),
                     ])
                     .children([element("footer").attr("title", || `${count.get()}`)]),
             );
@@ -46,7 +46,7 @@ test "a view builds its element's attributes, text and children in call order" {
         assert card.get_html() == "<h2>Title</h2><p>Count: 2</p><button>+</button><footer title=\"2\"></footer>";
 
         card.last_child().unwrap().previous_sibling().unwrap().dispatch_event(Event::new("click"));
-        assert clicks == 1;
+        assert clicks.value == 1;
     };
 }
 
@@ -55,7 +55,7 @@ test "a bound attribute is absent while its closure answers None" {
     with &mut dom do {
         let title: Signal<Option<String>> = signal(null);
         let mut built: Option<Element> = null;
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             built = Option::Some(build(element("p").attr("title", || title.get())));
         });
         let p = built.unwrap();
@@ -78,7 +78,7 @@ test "a view builds nothing until it is built" {
         let view = View::of(root).children([element("h1").children(["Todos"])]);
         assert root.get_html() == "";
 
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(view);
         });
         assert root.get_html() == "<h1>Todos</h1>";
@@ -90,7 +90,7 @@ test "a node ref hands over the element the view built" {
     with &mut dom do {
         let made = node_ref();
         let mut built: Option<Element> = null;
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             built = Option::Some(build(element("p").node_ref(made)));
         });
         assert made.get() == built.unwrap();
@@ -107,7 +107,7 @@ test "show puts its subtree where it stands among the children while the conditi
     with &mut dom do {
         let list = new_element("ul");
         let empty = signal(true);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([
                 item(1),
                 show(|| empty.get(), || element("li").children(["none"])),
@@ -131,11 +131,11 @@ test "show keeps its subtree while the condition stays true" {
     with &mut dom do {
         let box = new_element("div");
         let count = signal(1);
-        let mut renders = 0;
-        let _dispose = scope(|| {
+        let renders = Shared::new(0);
+        let _dispose = scope(&mut || {
             build(View::of(box).children([
                 show(|| count.get() > 0, || {
-                    renders += 1;
+                    renders.value += 1;
                     return element("p");
                 }),
             ]));
@@ -144,7 +144,7 @@ test "show keeps its subtree while the condition stays true" {
 
         count.set(2);
         flush();
-        assert renders == 1;
+        assert renders.value == 1;
         assert box.first_child().unwrap() == shown;
     };
 }
@@ -155,11 +155,11 @@ test "show disposes of its subtree when it hides it" {
         let box = new_element("div");
         let visible = signal(true);
         let label = signal("a");
-        let mut cleanups = 0;
-        let _dispose = scope(|| {
+        let cleanups = Shared::new(0);
+        let _dispose = scope(&mut || {
             build(View::of(box).children([
                 show(|| visible.get(), || {
-                    on_cleanup(|| cleanups += 1);
+                    on_cleanup(|| cleanups.value += 1);
                     return element("p").attr("title", || label.get());
                 }),
             ]));
@@ -170,7 +170,7 @@ test "show disposes of its subtree when it hides it" {
 
         visible.set(false);
         flush();
-        assert cleanups == 1;
+        assert cleanups.value == 1;
         label.set("b");
         flush();
         assert shown.get_attribute("title") == Option::Some("a");
@@ -181,7 +181,7 @@ test "show takes its subtree out when its owner is disposed of" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let box = new_element("div");
-        let mut dispose = scope(|| {
+        let dispose = scope(&mut || {
             build(View::of(box).children(["x", show(|| true, || element("p"))]));
         });
         assert box.get_html() == "x<p></p>";
@@ -197,12 +197,12 @@ test "show survives a cleanup in its subtree disposing of its owner" {
     with &mut dom do {
         let box = new_element("div");
         let visible = signal(true);
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        dispose_owner = scope(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        dispose_owner.value = scope(&mut || {
             build(View::of(box).children([
                 show(|| visible.get(), || {
-                    on_cleanup(|| dispose_owner());
+                    on_cleanup(|| (dispose_owner.value)());
                     return element("p");
                 }),
             ]));
@@ -221,13 +221,13 @@ test "show disposes of what render made after render disposed of its owner" {
         let box = new_element("div");
         let visible = signal(false);
         let label = signal("a");
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
         let made = node_ref();
-        dispose_owner = scope(|| {
+        dispose_owner.value = scope(&mut || {
             build(View::of(box).children([
                 show(|| visible.get(), || {
-                    dispose_owner();
+                    (dispose_owner.value)();
                     return element("p").attr("title", || label.get()).node_ref(made);
                 }),
             ]));
@@ -248,15 +248,15 @@ test "each renders no further once render disposed of its owner, and disposes of
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([]);
         let label = signal("a");
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        let mut made: List<NodeRef> = [];
-        dispose_owner = scope(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        let made: Shared<List<NodeRef>> = Shared::new([]);
+        dispose_owner.value = scope(&mut || {
             build(View::of(list).children([
                 each(|| items.get(), |value: i32| {
-                    dispose_owner();
+                    (dispose_owner.value)();
                     let row = node_ref();
-                    made.push(row);
+                    made.value.push(row);
                     return item(value).attr("title", || label.get()).node_ref(row);
                 }),
             ]));
@@ -266,8 +266,8 @@ test "each renders no further once render disposed of its owner, and disposes of
         flush();
         label.set("b");
         flush();
-        assert made.len() == 1;
-        for let row of made {
+        assert made.value.len() == 1;
+        for let row of made.value {
             assert row.get().get_attribute("title") == Option::Some("a");
         }
         assert !list.has_child_nodes();
@@ -280,21 +280,21 @@ test "each keeps no rows once a removed row's cleanup disposed of its owner" {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1]);
         let label = signal("a");
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        let mut made: List<NodeRef> = [];
-        let mut cleanups = 0;
-        dispose_owner = scope(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        let made: Shared<List<NodeRef>> = Shared::new([]);
+        let cleanups = Shared::new(0);
+        dispose_owner.value = scope(&mut || {
             build(View::of(list).children([
                 each(|| items.get(), |value: i32| {
                     if value == 1 {
                         on_cleanup(|| {
-                            cleanups += 1;
-                            dispose_owner();
+                            cleanups.value += 1;
+                            (dispose_owner.value)();
                         });
                     }
                     let row = node_ref();
-                    made.push(row);
+                    made.value.push(row);
                     return item(value).attr("title", || label.get()).node_ref(row);
                 }),
             ]));
@@ -304,8 +304,8 @@ test "each keeps no rows once a removed row's cleanup disposed of its owner" {
         flush();
         label.set("b");
         flush();
-        assert cleanups == 1;
-        assert made[1].get().get_attribute("title") == Option::Some("a");
+        assert cleanups.value == 1;
+        assert made.value[1].get().get_attribute("title") == Option::Some("a");
         assert !list.has_child_nodes();
     };
 }
@@ -315,16 +315,16 @@ test "switch shows the subtree render makes for the key, and swaps it when the k
     with &mut dom do {
         let box = new_element("div");
         let mode = signal("view");
-        let mut cleanups: List<String> = [];
-        let mut renders = 0;
-        let mut dispose = scope(|| {
+        let cleanups: Shared<List<String>> = Shared::new([]);
+        let renders = Shared::new(0);
+        let dispose = scope(&mut || {
             build(
                 View::of(box).children(
                     [
                         "[",
                         switch(|| mode.get(), |key| {
-                            renders += 1;
-                            on_cleanup(|| cleanups.push(key));
+                            renders.value += 1;
+                            on_cleanup(|| cleanups.value.push(key));
                             return element(if key == "edit" { "input" } else { "span" });
                         }),
                         "]",
@@ -336,20 +336,20 @@ test "switch shows the subtree render makes for the key, and swaps it when the k
 
         mode.set("view");
         flush();
-        assert renders == 1;
+        assert renders.value == 1;
 
         mode.set("edit");
         flush();
         assert box.get_html() == "[<input>]";
-        assert cleanups == ["view"];
+        assert cleanups.value == ["view"];
 
         mode.set("view");
         flush();
-        assert renders == 3;
+        assert renders.value == 3;
         assert box.get_html() == "[<span></span>]";
 
         dispose();
-        assert cleanups == ["view", "edit", "view"];
+        assert cleanups.value == ["view", "edit", "view"];
         assert box.get_html() == "[]";
     };
 }
@@ -359,48 +359,48 @@ test "show asks when once to show what was hidden" {
     with &mut dom do {
         let box = new_element("div");
         let requests = signal(0);
-        let mut pending = 0;
-        let mut asked = 0;
-        let _dispose = scope(|| {
+        let pending = Shared::new(0);
+        let asked = Shared::new(0);
+        let _dispose = scope(&mut || {
             build(View::of(box).children([
                 show(|| {
-                    asked += 1;
+                    asked.value += 1;
                     requests.get();
-                    let answer = pending > 0;
-                    pending = 0;
+                    let answer = pending.value > 0;
+                    pending.value = 0;
                     return answer;
                 }, || element("p")),
             ]));
         });
 
-        pending = 1;
+        pending.value = 1;
         requests.set(1);
         flush();
-        assert asked == 2;
+        assert asked.value == 2;
         assert box.has_child_nodes();
     };
 }
 
 test "switch renders nothing once its key disposed of the owner" {
-    let mut dom = SurfaceDom::new();
-    with &mut dom do {
+    let dom = Shared::new(SurfaceDom::new());
+    with &mut dom.value do {
         let box = new_element("div");
         let mode = signal(1);
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        let mut renders = 0;
-        dispose_owner = scope(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        let renders = Shared::new(0);
+        dispose_owner.value = scope(&mut || {
             build(View::of(box).children([
                 switch(|| {
                     let key = mode.get();
                     if key == 2 {
-                        with &mut dom do {
-                            dispose_owner();
+                        with &mut dom.value do {
+                            (dispose_owner.value)();
                         };
                     }
                     return key;
                 }, |_| {
-                    renders += 1;
+                    renders.value += 1;
                     return element("p");
                 }),
             ]));
@@ -408,7 +408,7 @@ test "switch renders nothing once its key disposed of the owner" {
 
         mode.set(2);
         flush();
-        assert renders == 1;
+        assert renders.value == 1;
         assert !box.has_child_nodes();
     };
 }
@@ -418,11 +418,11 @@ test "switch renders the key a cleanup of the last subtree wrote" {
     with &mut dom do {
         let box = new_element("div");
         let mode = signal(1);
-        let mut rendered: List<i32> = [];
-        let _dispose = scope(|| {
+        let rendered: Shared<List<i32>> = Shared::new([]);
+        let _dispose = scope(&mut || {
             build(View::of(box).children([
                 switch(|| mode.get(), |key| {
-                    rendered.push(key);
+                    rendered.value.push(key);
                     if key == 1 {
                         on_cleanup(|| mode.set(3));
                     }
@@ -433,7 +433,7 @@ test "switch renders the key a cleanup of the last subtree wrote" {
 
         mode.set(2);
         flush();
-        assert rendered == [1, 3];
+        assert rendered.value == [1, 3];
     };
 }
 
@@ -442,15 +442,15 @@ test "switch renders no next subtree once the last one's cleanup disposed of its
     with &mut dom do {
         let box = new_element("div");
         let mode = signal(1);
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        let mut renders = 0;
-        dispose_owner = scope(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        let renders = Shared::new(0);
+        dispose_owner.value = scope(&mut || {
             build(View::of(box).children([
                 switch(|| mode.get(), |key| {
-                    renders += 1;
+                    renders.value += 1;
                     if key == 1 {
-                        on_cleanup(|| dispose_owner());
+                        on_cleanup(|| (dispose_owner.value)());
                     }
                     return element("p");
                 }),
@@ -459,7 +459,7 @@ test "switch renders no next subtree once the last one's cleanup disposed of its
 
         mode.set(2);
         flush();
-        assert renders == 1;
+        assert renders.value == 1;
         assert !box.has_child_nodes();
     };
 }
@@ -469,7 +469,7 @@ test "each follows a new order with the nodes it had" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2, 3]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([each(|| items.get(), item)]));
         });
         let rows = elements_in(list);
@@ -486,7 +486,7 @@ test "each keeps its rows among the element's other children" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([
                 item(0),
                 each(|| items.get(), item),
@@ -510,7 +510,7 @@ test "a bound text owns one text node, and leaves the element's other children" 
     with &mut dom do {
         let label = new_element("p");
         let count = signal(0);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(label).children([element("b").children(["Count: "]), || `${count.get()}`]));
         });
         let shown = label.last_child().unwrap();
@@ -529,7 +529,7 @@ test "a bound text takes its text node out when it is disposed of" {
         let label = new_element("p");
         let shown = signal(true);
         let text = signal("x");
-        let _dispose = scope(|| observe(|| {
+        let _dispose = scope(&mut || observe(|| {
             if shown.get() {
                 build(View::of(label).children([|| text.get()]));
             }
@@ -570,7 +570,7 @@ test "each moves only the rows out of place" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2, 3, 4, 5]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([each(|| items.get(), item)]));
         });
 
@@ -596,7 +596,7 @@ test "each takes back a row moved out of its parent" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([each(|| items.get(), item)]));
         });
         new_element("ol").append_child(elements_in(list)[1]);
@@ -612,7 +612,7 @@ test "each restores its order after render moved a row" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([
                 each(|| items.get(), |value: i32| {
                     if value == 0 {
@@ -634,7 +634,7 @@ test "each restores its order after render moved a row while it was built" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2, 3]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([
                 each(|| items.get(), |value: i32| {
                     if value == 3 {
@@ -649,18 +649,18 @@ test "each restores its order after render moved a row while it was built" {
 }
 
 test "show leaves nothing behind once its first run disposed of its owner" {
-    let mut dom = SurfaceDom::new();
-    with &mut dom do {
+    let dom = Shared::new(SurfaceDom::new());
+    with &mut dom.value do {
         let box = new_element("div");
         let go = signal(false);
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        dispose_owner = scope(|| observe(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        dispose_owner.value = scope(&mut || observe(|| {
             if go.get() {
                 build(View::of(box).children([
                     show(|| {
-                        with &mut dom do {
-                            dispose_owner();
+                        with &mut dom.value do {
+                            (dispose_owner.value)();
                         };
                         return true;
                     }, || element("p")),
@@ -678,17 +678,17 @@ test "each claims no further once render disposed of its owner while hydrating" 
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let list = new_element("ul");
-        let _built = scope(|| {
+        let _built = scope(&mut || {
             build(View::of(list).children([each(|| [1, 2] as List<i32>, item)]));
         });
         let go = signal(false);
-        let mut dispose_owner: fn mut() with Dom = || {
-        };
-        dispose_owner = scope(|| observe(|| {
+        let dispose_owner: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        dispose_owner.value = scope(&mut || observe(|| {
             if go.get() {
                 hydrate(View::of(list).children([
                     each(|| [1, 2] as List<i32>, |value: i32| {
-                        dispose_owner();
+                        (dispose_owner.value)();
                         return item(value);
                     }),
                 ]));
@@ -706,7 +706,7 @@ test "each puts its rows back after other code emptied its parent" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([each(|| items.get(), item)]));
         });
         while let Some(child) = list.first_child() {
@@ -725,7 +725,7 @@ test "show and switch put back what they hold after other code emptied their par
         let box = new_element("div");
         let visible = signal(false);
         let mode = signal(1);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(
                 View::of(box).children(
                     [
@@ -751,7 +751,7 @@ test "each restores its order after a row moved within its parent" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([each(|| items.get(), item)]));
         });
         list.append_child(list.first_child().unwrap());
@@ -767,11 +767,11 @@ test "each disposes of the row of an item that left" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 2, 3]);
-        let mut left: List<i32> = [];
-        let _dispose = scope(|| {
+        let left: Shared<List<i32>> = Shared::new([]);
+        let _dispose = scope(&mut || {
             build(View::of(list).children([
                 each(|| items.get(), |value: i32| {
-                    on_cleanup(|| left.push(value));
+                    on_cleanup(|| left.value.push(value));
                     return item(value);
                 }),
             ]));
@@ -780,7 +780,7 @@ test "each disposes of the row of an item that left" {
         items.set([1, 3]);
         flush();
         assert children_text(list) == "13";
-        assert left == [2];
+        assert left.value == [2];
     };
 }
 
@@ -789,7 +789,7 @@ test "each gives equal items a row each" {
     with &mut dom do {
         let list = new_element("ul");
         let items: Signal<List<i32>> = signal([1, 1]);
-        let _dispose = scope(|| {
+        let _dispose = scope(&mut || {
             build(View::of(list).children([each(|| items.get(), item)]));
         });
         assert children_text(list) == "11";
@@ -870,12 +870,12 @@ fn page_view(root: Element, page: Page) -> View {
 // own, so a write reaches only the hydrated bindings.
 
 fn hydrated(root: Element) -> Page with Dom {
-    let _built = scope(|| {
+    let _built = scope(&mut || {
         build(page_view(root, new_page()));
     });
     serve(root);
     let page = new_page();
-    let _hydrated = scope(|| {
+    let _hydrated = scope(&mut || {
         hydrate(page_view(root, page));
     });
     return page;
@@ -885,14 +885,14 @@ test "hydrate claims every element the served page holds, and makes none" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let root = new_element("main");
-        let _built = scope(|| {
+        let _built = scope(&mut || {
             build(page_view(root, new_page()));
         });
         serve(root);
         let served = root.get_html();
         let elements = elements_in(root);
 
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(page_view(root, new_page()));
         });
         assert root.get_html() == served;
@@ -947,7 +947,7 @@ test "a hydrated each moves none of the rows it claimed" {
 
         let mut insertions = Insertions { count: 0 };
         with Node => &mut insertions do {
-            let _hydrated = scope(|| {
+            let _hydrated = scope(&mut || {
                 hydrate(View::of(list).children([each(|| [1, 2] as List<i32>, item)]));
             });
         };
@@ -973,11 +973,11 @@ test "hydrate checks the attribute value the view leaves, not one it overwrites"
                     .attr("lang", "static"),
             ],
         );
-        let _built = scope(|| {
+        let _built = scope(&mut || {
             build(view());
         });
         let built = root.get_html();
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(view());
         });
         assert root.get_html() == built;
@@ -993,7 +993,7 @@ test "hydrate traps on a served attribute the view does not leave" {
         let served = new_element("p");
         served.set_attribute("class", "other");
         root.append_child(served);
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(View::of(root).children([element("p").attr("class", "final")]));
         });
     };
@@ -1008,12 +1008,12 @@ test "a hydrated each restores its order after render moved a claimed row" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let list = new_element("ul");
-        let _built = scope(|| {
+        let _built = scope(&mut || {
             build(View::of(list).children([each(|| [1, 2, 3] as List<i32>, item)]));
         });
         serve(list);
         let rows = elements_in(list);
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(View::of(list).children([
                 each(|| [1, 2, 3] as List<i32>, |value: i32| {
                     if value == 3 {
@@ -1050,7 +1050,7 @@ test "hydrate traps on a served element of another tag" {
     with &mut dom do {
         let root = new_element("main");
         root.append_child(new_element("p"));
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(View::of(root).children([element("div")]));
         });
     };
@@ -1062,7 +1062,7 @@ test "hydrate traps on a served element its view does not build" {
     with &mut dom do {
         let root = new_element("main");
         root.append_child(new_element("p"));
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(View::of(root).children(["x"]));
         });
     };
@@ -1073,7 +1073,7 @@ test "hydrate traps on a served page missing an element its view builds" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let root = new_element("main");
-        let _hydrated = scope(|| {
+        let _hydrated = scope(&mut || {
             hydrate(View::of(root).children([element("p")]));
         });
     };
@@ -1083,11 +1083,11 @@ test "hydrate traps on a served page missing an element its view builds" {
 // many mismatches it met.
 
 fn rebuilt(view: View) -> i32 with Dom {
-    let mut mismatches = 0;
-    let _hydrated = scope(|| {
-        hydrate_reporting(view, |_: String| mismatches += 1);
+    let mismatches = Shared::new(0);
+    let _hydrated = scope(&mut || {
+        hydrate_reporting(view, |_: String| mismatches.value += 1);
     });
-    return mismatches;
+    return mismatches.value;
 }
 
 test "a served element of another tag is built anew, its bindings live" {
@@ -1200,7 +1200,7 @@ test "a page served as built meets no mismatch" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let root = new_element("main");
-        let _built = scope(|| {
+        let _built = scope(&mut || {
             build(page_view(root, new_page()));
         });
         serve(root);

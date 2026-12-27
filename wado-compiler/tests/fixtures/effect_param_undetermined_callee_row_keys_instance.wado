@@ -26,13 +26,13 @@ impl Store {
 struct Programs {}
 
 impl Programs {
-    fn run(&mut self, mut host: fn mut(i32) -> i32 with _) -> i32 with _ {
+    fn run(&mut self, host: &mut fn(i32) -> i32 with _) -> i32 with _ {
         return host(2);
     }
 }
 
 fn compute<S: Source>(programs: &mut Programs, store: &mut Store, source: &S) -> i32 with _ {
-    return programs.run(|step| store.fetched(source, step));
+    return programs.run(&mut |step| store.fetched(source, step));
 }
 
 test {

@@ -746,29 +746,29 @@ defaulting to `List<Self::Item>`.
 
 Counts the number of remaining elements in the iterator.
 
-#### `fn map<U, effect E, F: fn mut(Self::Item) -> U with E>(self, f: F) -> IterMap<Self, F> with ()`
+#### `fn map<U, effect E, F: fn(Self::Item) -> U with E>(self, f: F) -> IterMap<Self, F> with ()`
 
 Transforms each element using a function.
 
-#### `fn fold<Acc>(&mut self, init: Acc, mut f: fn mut(Acc, Self::Item) -> Acc with _) -> Acc with _`
+#### `fn fold<Acc>(&mut self, init: Acc, f: &fn(Acc, Self::Item) -> Acc with _) -> Acc with _`
 
 Like `reduce`, but takes an explicit initial accumulator instead of using the first element.
 Always returns a value (unlike `reduce`, which returns None for empty iterators).
 
-#### `fn for_each(&mut self, mut f: fn mut(Self::Item) with _) with _`
+#### `fn for_each(&mut self, f: &mut fn(Self::Item) with _) with _`
 
 Calls `f` for every remaining element. Consumes the iterator.
 
-#### `fn find(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> Option<Self::Item> with _`
+#### `fn find(&mut self, pred: &fn(Self::Item) -> bool with _) -> Option<Self::Item> with _`
 
 Returns the first element for which `pred` returns true, advancing the iterator up to that point.
 
-#### `fn any(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> bool with _`
+#### `fn any(&mut self, pred: &fn(Self::Item) -> bool with _) -> bool with _`
 
 Returns true if `pred` returns true for at least one element (∃). False for empty iterators.
 Short-circuits: stops advancing the iterator as soon as a matching element is found.
 
-#### `fn all(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> bool with _`
+#### `fn all(&mut self, pred: &fn(Self::Item) -> bool with _) -> bool with _`
 
 Returns true if `pred` returns true for every element (∀). True for empty iterators.
 Short-circuits: stops advancing the iterator as soon as a non-matching element is found.
@@ -781,11 +781,11 @@ Advances the entire iterator and returns the last element, or None if empty.
 
 Returns the nth element (0-indexed), advancing the iterator up to and including it.
 
-#### `fn position(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> Option<i32> with _`
+#### `fn position(&mut self, pred: &fn(Self::Item) -> bool with _) -> Option<i32> with _`
 
 Returns the 0-based index of the first element for which `pred` returns true, or None.
 
-#### `fn reduce(&mut self, mut f: fn mut(Self::Item, Self::Item) -> Self::Item with _) -> Option<Self::Item> with _`
+#### `fn reduce(&mut self, f: &fn(Self::Item, Self::Item) -> Self::Item with _) -> Option<Self::Item> with _`
 
 Reduces elements to a single value without an initial accumulator.
 Returns None if the iterator is empty.
@@ -794,7 +794,7 @@ Returns None if the iterator is empty.
 
 ``#[unavailable("write `&mut iter`: an iterator of any type takes it, and only a `RefMut` one could be returned")]``
 
-#### `fn filter<effect E, F: fn mut(Self::Item) -> bool with E>(self, pred: F) -> IterFilter<Self, F> with ()`
+#### `fn filter<effect E, F: fn(Self::Item) -> bool with E>(self, pred: F) -> IterFilter<Self, F> with ()`
 
 Returns an adapter that skips elements for which `pred` returns false.
 
@@ -840,19 +840,19 @@ The smallest remaining element, the first on ties. None for an empty iterator.
 
 The largest remaining element, the last on ties. None for an empty iterator.
 
-#### `fn min_by(&mut self, mut cmp: fn mut(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _`
+#### `fn min_by(&mut self, cmp: &fn(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _`
 
 The smallest remaining element under `cmp`, the first on ties.
 
-#### `fn max_by(&mut self, mut cmp: fn mut(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _`
+#### `fn max_by(&mut self, cmp: &fn(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _`
 
 The largest remaining element under `cmp`, the last on ties.
 
-#### `fn min_by_key<K: Ord>(&mut self, mut key: fn mut(Self::Item) -> K with _) -> Option<Self::Item> with _`
+#### `fn min_by_key<K: Ord>(&mut self, key: &fn(Self::Item) -> K with _) -> Option<Self::Item> with _`
 
 The remaining element with the smallest `key`, the first on ties.
 
-#### `fn max_by_key<K: Ord>(&mut self, mut key: fn mut(Self::Item) -> K with _) -> Option<Self::Item> with _`
+#### `fn max_by_key<K: Ord>(&mut self, key: &fn(Self::Item) -> K with _) -> Option<Self::Item> with _`
 
 The remaining element with the largest `key`, the last on ties.
 
@@ -1034,7 +1034,7 @@ literals stops folding to one.
 
 #### `fn contains_char(&self, ch: char) -> bool`
 
-#### `fn find_char(&self, pred: fn mut(char) -> bool with _) -> Option<i32> with _`
+#### `fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _`
 
 #### `fn repeat(&self, n: i32) -> String`
 
@@ -1087,7 +1087,7 @@ range.
 
 #### `fn last(&self) -> Option<Self::Elem>`
 
-#### `fn position(&self, mut pred: fn mut(Self::Elem) -> bool with _) -> Option<i32> with _`
+#### `fn position(&self, pred: &fn(Self::Elem) -> bool with _) -> Option<i32> with _`
 
 ### `pub trait AsSlice: Sequence with ()`
 
@@ -4934,7 +4934,7 @@ Returns the byte index of the last occurrence of `pat`, or None.
 
 Returns true if the string contains the given character.
 
-#### `pub fn find_char(&self, pred: fn mut(char) -> bool with _) -> Option<i32> with _`
+#### `pub fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _`
 
 Returns the byte index of the first character matching the predicate, or None.
 
@@ -5340,7 +5340,7 @@ The character starting at `byte_index`, counted from the view's start.
 
 #### `pub fn contains_char(&self, ch: char) -> bool`
 
-#### `pub fn find_char(&self, mut pred: fn mut(char) -> bool with _) -> Option<i32> with _`
+#### `pub fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _`
 
 #### `pub fn repeat(&self, n: i32) -> String`
 
@@ -5862,9 +5862,9 @@ Walks by reference: an element yielded by value is copied out.
 Yields `&mut T` only where `T: RefMut`: a scalar element has no
 addressable cell, so a write through the reference would be lost.
 
-#### `pub fn sorted_by(&self, cmp: fn mut(&T, &T) -> Ordering with _) -> List<T> with _`
+#### `pub fn sorted_by(&self, cmp: &fn(&T, &T) -> Ordering with _) -> List<T> with _`
 
-#### `pub fn sort_by(&mut self, mut cmp: fn mut(&T, &T) -> Ordering with _) with _`
+#### `pub fn sort_by(&mut self, cmp: &fn(&T, &T) -> Ordering with _) with _`
 
 In-place sort with comparator. Stable, O(n log n) worst case. `cmp` is
 handed references as `iter_ref` hands them out: a `Ref` element in
@@ -6349,7 +6349,7 @@ Returns the contained value, panicking with `msg` if None.
 
 Returns the contained value, or `default` if None.
 
-#### `pub fn map<affine U>(self, mut f: fn mut(T) -> U with _) -> Option<U> with _`
+#### `pub fn map<affine U>(self, f: &fn(T) -> U with _) -> Option<U> with _`
 
 Applies `f` to the contained value, leaving None untouched.
 
@@ -6413,11 +6413,11 @@ Returns the contained Err value, panicking with `msg` (and the Ok value) if Ok.
 
 Returns the contained Ok value, or `default` if Err.
 
-#### `pub fn map<affine U>(self, mut f: fn mut(T) -> U with _) -> Result<U, E> with _`
+#### `pub fn map<affine U>(self, f: &fn(T) -> U with _) -> Result<U, E> with _`
 
 Applies `f` to the contained Ok value, leaving an Err untouched.
 
-#### `pub fn map_err<affine F>(self, mut f: fn mut(E) -> F with _) -> Result<T, F> with _`
+#### `pub fn map_err<affine F>(self, f: &fn(E) -> F with _) -> Result<T, F> with _`
 
 Applies `f` to the contained Err value, leaving an Ok untouched.
 

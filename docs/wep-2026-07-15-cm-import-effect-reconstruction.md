@@ -203,6 +203,13 @@ correct; `with Marl` was cheap because it was dishonest.
 - The effect set the type-checker demands equals the host imports the composed
   binary actually has.
 
+## Known gaps
+
+- Where a program calls an `async` function of a dependency whose effect a
+  handler answers, its tasks do not keep their handlers apart. A task that runs
+  while another waits finds the other's handlers. With two tasks waiting for the
+  dependency, a call it makes may reach the handler of the wrong one, or none.
+
 ## Supersedes
 
 Each supersession is scoped — host-satisfied (WASI) interfaces and host-provided

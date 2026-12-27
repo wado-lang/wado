@@ -8,7 +8,7 @@ use crate::type_table::TypeTable;
 
 use super::Templates;
 use super::func_inst::instance_substitution;
-use super::state::{ExpandingTemplate, Monomorphizer};
+use super::state::{Monomorphizer, RefusedTemplate};
 
 impl Monomorphizer {
     /// The reached templates refused by [`ExpandingSteps`] over the type
@@ -17,7 +17,7 @@ impl Monomorphizer {
         &self,
         templates: &Templates,
         type_table: &mut TypeTable,
-    ) -> Vec<ExpandingTemplate> {
+    ) -> Vec<RefusedTemplate> {
         let mut steps = ExpandingSteps::default();
         let reached = (templates.by_id.iter())
             .filter(|(id, _)| self.functions.reached_templates.contains(*id));
@@ -41,13 +41,8 @@ impl Monomorphizer {
             .map(|id| {
                 let func = templates
                     .get(id)
-                    .expect("a writer is a registered template")
-                    .borrow();
-                ExpandingTemplate {
-                    module_source: func.module_source.clone(),
-                    name: func.name.clone(),
-                    span: func.span,
-                }
+                    .expect("a writer is a registered template");
+                RefusedTemplate::of(&func.borrow())
             })
             .collect()
     }

@@ -495,7 +495,7 @@ fn append_all(buf: &mut ByteList, src: &ByteList) {
 
 fn emit_sorted_map(buf: &mut ByteList, entries: &mut List<[ByteList, ByteList]>) {
     // RFC 8949 §4.2.1 orders map keys by the bytewise order of their encoded form.
-    entries.sort_by(|a: &[ByteList, ByteList], b: &[ByteList, ByteList]| a.0.cmp(&b.0));
+    entries.sort_by(&|a: &[ByteList, ByteList], b: &[ByteList, ByteList]| a.0.cmp(&b.0));
     write_head(buf, MAJOR_MAP, entries.len() as u64);
     for let mut i = 0; i < entries.len(); i += 1 {
         append_all(buf, &entries[i].0);

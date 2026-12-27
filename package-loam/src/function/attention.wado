@@ -1,0 +1,184 @@
+//! The default domain's attention.
+
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Heads, by_group, by_head, extended, packed, query_positions, scored } from "./heads.wado";
+
+/// `Attention`: the scaled product of the queries and the keys, capped, masked
+/// and softened, times the values, each query head reading the key and value
+/// head its group shares. The query heads of a group
+/// lie side by side, so they are rows of one product and no key is repeated.
+internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let given = node.inputs[0];
+    let rank = decomposed.extents_of(0)?.len();
+    for let index of [1, 2] as List<i32> {
+        decomposed.ranked(index, rank)?;
+        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
+    }
+    let q = by_head(decomposed, body, 0, "q_num_heads")?;
+    let mut k = by_head(decomposed, body, 1, "kv_num_heads")?;
+    let mut v = by_head(decomposed, body, 2, "kv_num_heads")?;
+    if q.count % k.count != 0 {
+        return Result::Err(`${site}: ${k.count} key heads do not divide the ${q.count} query heads`);
+    }
+    if v.count != k.count {
+        return Result::Err(`${site}: ${k.count} key heads read ${v.count} value heads`);
+    }
+    let cached = node.has_operand(4);
+    if cached != node.has_operand(5) {
+        return Result::Err(`${site}: is given one of past_key and past_value, which go together`);
+    }
+    if cached {
+        decomposed.ranked(4, 4)?;
+        decomposed.ranked(5, 4)?;
+        k = extended(body, &node.inputs[4], &k);
+        v = extended(body, &node.inputs[5], &v);
+    }
+    body.outputs_after(&node, [k.tensor, v.tensor]);
+
+    body.computes_in(ElementKind::F32);
+    let mut scale: Option<f32> = null;
+    if decomposed.attr("scale") matches { Some(_) } {
+        scale = Option::Some(decomposed.float_attr("scale")?);
+    }
+    let raw = scored(body, &q, &k, scale);
+    let softcap = decomposed.float_attr("softcap")?;
+    let mut capped = raw;
+    if softcap != 0.0 {
+        let cap = body.constant(softcap);
+        capped = body.binary(_::Mul, &cap, &body.unary(_::Tanh, &body.binary(_::Div, &raw, &cap)));
+    }
+    let biased = masked(decomposed, body, &capped, &q, &k)?;
+    // The softmax is in f32 where a half is asked for too, as onnxruntime's is.
+    if decomposed.attr("softmax_precision") matches { Some(_) } {
+        decomposed.element_attr("softmax_precision")?;
+    }
+    let mut chances = body.node(_::Softmax, [biased], [int_holder("axis", -1)]);
+    if biased != capped {
+        // "A fully-masked query row (no key attended [...]) produces a zero
+        // output row, not `NaN`."
+        let barred = body.binary(_::Equal, &biased, &body.constant(f32::NEG_INFINITY));
+        chances = body.node(_::Where, [barred, body.constant(0.0), chances], []);
+    }
+    let shown = match decomposed.int_attr("qk_matmul_output_mode")? {
+        0 => raw,
+        1 => capped,
+        2 => biased,
+        3 => chances,
+        mode => {
+            return Result::Err(`${site}: qk_matmul_output_mode ${mode} is none of 0 to 3`);
+        },
+    };
+    if node.has_output(3) {
+        body.output_to(_::CastLike, [shown, given], node.outputs[3]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+
+    let mut y = by_group(body, &Heads { ..q, tensor: chances }, k.count, &body.cast(v.tensor));
+    if rank == 3 {
+        y = packed(body, &Heads { tensor: y, count: q.count, width: v.width });
+    }
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
+/// `scores` with "`-inf`" where a query does not attend a key, and a mask of
+/// floats added: `scores` itself where nothing masks.
+fn masked(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    scores: &String,
+    q: &Heads,
+    k: &Heads,
+) -> Result<String, String> {
+    let node = decomposed.node;
+    let causal = decomposed.int_attr("is_causal")? != 0;
+    let mut bounds: [i64, i64] = [-1, -1];
+    if decomposed.since >= 25 {
+        bounds = [
+            decomposed.int_attr("left_window_size")?,
+            decomposed.int_attr("right_window_size")?,
+        ];
+    }
+    let mut attended: List<String> = [];
+    let mut lengths: Option<String> = null;
+    if node.has_operand(6) {
+        // "A padding mask can be derived from this."
+        decomposed.ranked(6, 1)?;
+        decomposed.fitted([6, 0], [0, 0], _::Equal)?;
+        let valid = body.binary(_::Unsqueeze, &node.inputs[6], &body.ints([1, 2, 3]));
+        attended.push(body.binary(_::Less, &body.positions_along(&k.tensor, 2, 3), &valid));
+        lengths = Option::Some(valid);
+    }
+    if causal || bounds.0 >= 0 || bounds.1 >= 0 {
+        // "A query at absolute position `p = offset + query_index`."
+        let past = if node.has_operand(4) { Option::Some(node.inputs[4]) } else { Option::None };
+        let mut p = query_positions(body, q, &past);
+        if past matches { null } && let Some(valid) = lengths {
+            let offset = body.binary(_::Sub, &valid, &body.extent(&q.tensor, 2));
+            p = body.binary(_::Add, &p, &offset);
+        }
+        let j = body.positions_along(&k.tensor, 2, 3);
+        if bounds.0 >= 0 {
+            attended.push(body.binary(_::LessOrEqual, &body.binary(_::Sub, &p, &body.whole(bounds.0)), &j));
+        }
+        // "`j <= i + offset`", which a causal query's right bound of 0 is.
+        let right = if causal { 0 as i64 } else { bounds.1 };
+        if right >= 0 {
+            attended.push(body.binary(_::LessOrEqual, &j, &body.binary(_::Add, &p, &body.whole(right))));
+        }
+    }
+    let mut added: Option<String> = null;
+    if node.has_operand(3) {
+        if decomposed.elements[3] matches { Some(e) && e == ElementKind::Bool } {
+            attended.push(lengthened(decomposed, body, &node.inputs[3], &body.truth(false))?);
+        } else {
+            added = Option::Some(
+                lengthened(decomposed, body, &body.cast(node.inputs[3]), &body.constant(f32::NEG_INFINITY))?,
+            );
+        }
+    }
+    let mut y = *scores;
+    if !attended.is_empty() {
+        y = body.node(_::Where, [
+            body.folded(_::And, attended),
+            y,
+            body.constant(f32::NEG_INFINITY),
+        ], []);
+    }
+    if let Some(bias) = &added {
+        y = body.binary(_::Add, &y, bias);
+    }
+    return Result::Ok(y);
+}
+
+/// `mask`, operand 3, as long as the keys: "The last dimension can also be
+/// shorter than `total_sequence_length` and will be padded to
+/// `total_sequence_length` with negative infinity", or `none` where the mask
+/// says which keys take part.
+fn lengthened(decomposed: &Decomposed, body: &mut FunctionBody, mask: &String, none: &String) -> Result<String, String> {
+    let node = decomposed.node;
+    let extents = decomposed.extents_of(3)?;
+    let last = extents.len() - 1;
+    let sequence = decomposed.extents_of(1)?.len() - 2;
+    let mut total = decomposed.extents_of(1)?[sequence].poly();
+    if node.has_operand(4) {
+        let past = decomposed.extents_of(4)?[2].poly();
+        total = total.try_add(&past).ok_or(`${node.site()}: ${total} + ${past} leaves i64`)?;
+    }
+    if last < 0 || extents[last].is_one() {
+        return Result::Ok(*mask);
+    }
+    let given = extents[last].poly();
+    let short = total.try_sub(&given).ok_or(`${node.site()}: ${total} - ${given} leaves i64`)?;
+    // Lengths the build cannot tell apart are owed to be one where they meet.
+    let short = short.as_constant().unwrap_or(0);
+    if short < 0 {
+        return Result::Err(`${node.site()}: the mask has ${given} positions, and the keys ${total}`);
+    }
+    return Result::Ok(body.resized(mask, last, [0, short], none));
+}

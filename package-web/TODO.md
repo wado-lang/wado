@@ -141,8 +141,6 @@ lower is then available to each interface the slice adds.
 - A host answering an enum value the snapshot does not declare traps the
   program: jsdom's `document.visibilityState` is `"prerender"`.
 - CI runs the glue on jsdom only, never in a browser.
-- jco 1.30.0 fails an export that a listener reenters during
-  `dispatch_event`.
 - `SurfaceDom` neither removes a listener nor ignores one added twice.
 - `SurfaceDom` keeps every `NodeIterator` it creates for the document's life,
   and each removal visits them all: nothing drops an iterator the program no

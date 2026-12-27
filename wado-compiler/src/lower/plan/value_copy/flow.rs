@@ -297,9 +297,8 @@ struct Solved {
 
 /// The structural key of a function type: two values of one shape may run the
 /// same functions, whichever id the table interned each under. Only the
-/// parameters and the result key it: a `fn` coerces to a `fn mut`, and a
-/// closure is minted with an effect row of its own that the value it reaches
-/// need not state.
+/// parameters and the result key it: a closure is minted with an effect row of
+/// its own that the value it reaches need not state.
 type Shape = Vec<String>;
 
 fn shape(type_id: TypeId, type_table: &TypeTable) -> Shape {

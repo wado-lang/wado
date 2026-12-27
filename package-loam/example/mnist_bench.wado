@@ -37,5 +37,5 @@ export fn run() with (Stdout, MonotonicClock) {
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
     let x = image();
     let mut b = Benchmark { name: "MNIST-12 compute on the CPU", work_per_iter: Option::Some(1.0), unit: "images" };
-    b.run("", || mnist::compute(&mut cpu, &x, &mut model).data[0]);
+    b.run("", &mut || mnist::compute(&mut cpu, &x, &mut model).data[0]);
 }

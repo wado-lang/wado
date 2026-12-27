@@ -630,7 +630,7 @@ fn mut_reachable_contains(
 enum ReachableWrites {
     /// An unresolved indirect call: any global **and** any captured location.
     ///
-    /// This is the pass's only account of closure captures. A `fn mut()` value
+    /// This is the pass's only account of closure captures. A `fn()` value
     /// carries them in a functor struct its *type* does not mention, so no
     /// type-directed query can see them, and invoking it is the only way to
     /// reach them. Every query over `Opaque` MUST therefore answer

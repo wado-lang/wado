@@ -864,6 +864,7 @@ impl Translator<'_> {
             locals: Vec::new(),
             prefer_fixed_string_repr: false,
             param_name: global.param.as_ref().map(|p| p.name.clone()),
+            role: global.role,
         }
     }
 

@@ -96,7 +96,7 @@ fn printed<S: AsStrSlice>(grammar: S, body: String, items: String = "") -> Strin
 /// What the traced parser generated from `grammar` logs while `body` runs.
 fn traced<S: AsStrSlice>(grammar: S, body: String) -> String with EvalHost {
     let source = gen_with(grammar, &GenerateOptions { trace: true }).source;
-    return run_beside(source, `trace_to_stderr(|| ${body});\n`).stderr;
+    return run_beside(source, `trace_to_stderr(&mut || ${body});\n`).stderr;
 }
 
 /// Runs `body` beside the parser `source` and the `items` declared with it.
@@ -755,7 +755,7 @@ test "longest leaves an ambiguity the simulator decides by default to the tourna
     let longest = gen_with(OPAQUE_PREFIX_G4, &LONGEST);
     assert !longest.source.contains("ATN_SIM");
     assert longest.source.contains("scan_a__alt_0(_sd_tokens, _sd_pos)");
-    assert !longest.diagnostics.iter_ref().any(|d: &Diagnostic| d.kind matches { _::SimulatorRequired });
+    assert !longest.diagnostics.iter_ref().any(&|d: &Diagnostic| d.kind matches { _::SimulatorRequired });
 }
 
 // `c` takes what `f` takes with a `U A` at least, and wins the tie by its
@@ -812,7 +812,7 @@ test "verify walks the mismatched parse's tree as byte spans, for the reducer" {
         source,
         "let p = parse(\"Z Z X\").unwrap_err().parse;
 let mut out = String::new();
-p.walk(|kind, start, end| out.push_str(`(${kind} ${start}-${end} `), || out.push_str(\") \"), |_, _, start, end| out.push_str(`${start}-${end} `));
+p.walk(&mut |kind, start, end| out.push_str(`(${kind} ${start}-${end} `), &mut || out.push_str(\") \"), &mut |_, _, start, end| out.push_str(`${start}-${end} `));
 println(out);
 ",
     ).stdout;

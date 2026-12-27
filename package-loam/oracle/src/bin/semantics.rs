@@ -9,6 +9,7 @@
 use std::fmt::Write;
 use std::path::PathBuf;
 
+use loam_oracle::generated::Generated;
 use loam_oracle::model::{
     Attr, Dim, FLOAT, Graph, INT32, INT64, Node, f32_tensor, model_proto, node, tensor_proto,
     value_info,
@@ -506,13 +507,13 @@ fn main() {
             .expect("usage: semantics <conformance directory>"),
     );
     let dir = here.join("semantics");
-    std::fs::create_dir_all(&dir).expect("the semantics directory must be writable");
+    let mut files = Generated::new(dir.clone());
     let environment = onnxruntime();
     for (name, nodes) in cases() {
-        let path = dir.join(format!("{name}.onnx"));
-        std::fs::write(&path, model(name, &nodes)).expect("the model must be writable");
+        let file = format!("{name}.onnx");
+        files.write(&file, model(name, &nodes));
         let mut session = single_threaded(&environment)
-            .commit_from_file(&path)
+            .commit_from_file(dir.join(file))
             .expect("onnxruntime must load the model");
         let inputs: Vec<String> = session
             .inputs()
@@ -551,7 +552,7 @@ fn main() {
             )
             .expect("a String takes any write");
         }
-        std::fs::write(dir.join(format!("{name}.txt")), lines)
-            .expect("the expectations must be writable");
+        files.write(&format!("{name}.txt"), lines);
     }
+    files.finish();
 }

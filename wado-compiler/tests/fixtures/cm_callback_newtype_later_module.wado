@@ -16,9 +16,9 @@ impl Target for Echo {
 test "a callback newtype from another module crosses as a callback" {
     let mut echo = Echo {};
     let target = Target::backed_by("target");
-    let mut events = 0;
+    let events = Shared::new(0);
     with Target => &mut echo do {
-        target.listen(|_| events += 1);
+        target.listen(|_| events.value += 1);
     }
-    assert events == 1;
+    assert events.value == 1;
 }

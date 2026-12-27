@@ -5,7 +5,7 @@
 //! otherwise download them.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -45,18 +45,19 @@ fn printed_by(command: Command, path: &str) -> String {
     String::from_utf8(output.stdout).expect("the program prints text")
 }
 
-/// What `wado test --on` this crate's runner reports of the tests at `path`,
+/// What `wado test --on` this crate's runner reports of the tests at `paths`,
 /// which pass. A failed test is on stdout, and a runner that cannot start on
 /// stderr.
-fn tested_on_the_runner(args: &[&str], path: &str) -> String {
+fn tested_on_the_runner(args: &[&str], paths: &[PathBuf]) -> String {
     let mut command =
         Command::new(std::env::var_os("WADO").expect("`mise run test-pjrt` sets WADO"));
     command
         .arg("test")
         .args(args)
         .arg("--on")
-        .arg(env!("CARGO_BIN_EXE_wado-run-pjrt"));
-    let output = output_of(command, path);
+        .arg(env!("CARGO_BIN_EXE_wado-run-pjrt"))
+        .args(paths);
+    let output = command.output().expect("running wado test");
     let stdout = String::from_utf8(output.stdout).expect("the report is text");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -132,7 +133,8 @@ fn a_program_reaches_what_it_reaches_under_wado_run() {
 #[test]
 #[ignore = "needs a plugin: run `mise run test-pjrt`"]
 fn a_test_handed_to_the_runner_reaches_the_device() {
-    let stdout = tested_on_the_runner(&[], "tests/device/device_test.wado");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/device/device_test.wado");
+    let stdout = tested_on_the_runner(&[], &[path]);
     assert!(stdout.contains("5 passed, 0 failed"), "{stdout}");
 }
 
@@ -210,14 +212,22 @@ fn loams_programs_compute_what_its_cpu_graph_does() {
 }
 
 /// Each operator case `StableHLO` settles computes on the device what onnxruntime
-/// does. Unoptimized, which compiles the file in under half the time.
+/// does. Unoptimized, which compiles the files in under half the time.
 #[test]
 #[ignore = "needs a plugin: run `mise run test-pjrt`"]
 fn loams_operators_compute_what_onnxruntime_does() {
-    tested_on_the_runner(
-        &["-O0"],
-        "../package-loam/tests/conformance/operators_pjrt_test.wado",
+    let operators =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../package-loam/tests/conformance/operators");
+    let files: Vec<PathBuf> = std::fs::read_dir(operators)
+        .expect("Loam's operator tests are there")
+        .map(|entry| entry.expect("a readable entry").path())
+        .filter(|path| path.to_string_lossy().ends_with("_pjrt_test.wado"))
+        .collect();
+    assert!(
+        !files.is_empty(),
+        "the oracle writes a file for each family"
     );
+    tested_on_the_runner(&["-O0"], &files);
 }
 
 /// A checkpoint larger than the guest may grow to, over two files, loads onto

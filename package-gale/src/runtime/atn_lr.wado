@@ -154,7 +154,7 @@ fn atn_push_cont_admits(sim: &mut AtnSim, first: &List<i32>, neg: &List<i32>, op
     for let t of first {
         sim.state_cont_first[row + *t / 64] |= 1 as i64 << (*t % 64) as i64;
     }
-    let any_but = if open || neg.iter_ref().any(|x| *x != neg[0]) {
+    let any_but = if open || neg.iter_ref().any(&|x| *x != neg[0]) {
         ATN_CONT_ANY;
     } else if neg.is_empty() {
         ATN_CONT_NONE;

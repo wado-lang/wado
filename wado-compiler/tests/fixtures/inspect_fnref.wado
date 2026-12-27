@@ -17,8 +17,7 @@ fn fmt_alt(f: fn(i32) -> i32) -> String {
 }
 
 fn fmt_alt_ref(f: &fn(i32) -> i32) -> String {
-    // Deref to render the underlying closure; `fmt_ref` renders the `&`.
-    return `${*f:#?}`;
+    return `${f:#?}`;
 }
 
 fn fmt_ref(f: &fn(i32) -> i32) -> String {
@@ -37,11 +36,10 @@ test "bare fn-ref :#? renders as a forwarding closure" {
     assert fmt_alt(double) == "|x: i32| double(x)";
 }
 
-// Explicit `&fn_name` — a genuine `&fn(...)` reference. Deref'ing inside
-// `fmt_alt_ref` and pretty-printing the underlying `fn(...)` value yields the
-// same forwarding closure source as the bare-name case.
-test "explicit &fn-ref deref :#? matches the bare form" {
-    assert fmt_alt_ref(&double) == "|x: i32| double(x)";
+// Explicit `&fn_name` — a genuine `&fn(...)` reference — renders the same
+// forwarding closure source behind its `&`.
+test "explicit &fn-ref :#? renders the bare form behind a `&`" {
+    assert fmt_alt_ref(&double) == "&|x: i32| double(x)";
 }
 
 // User-written closure that happens to be shape-identical to the

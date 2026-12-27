@@ -6,21 +6,19 @@ struct Pair {
     right: String,
 }
 
-fn run(body: fn mut()) {
-    let mut body = body;
+fn run(body: &mut fn()) {
     body();
 }
 
-fn give(handler: fn mut(i32)) {
-    let mut handler = handler;
+fn give(handler: &mut fn(i32)) {
     handler(40);
 }
 
 test "an inner closure's parameter and local" {
     let mut seen = 0;
-    run(|| {
+    run(&mut || {
         let pair = Pair { left: 1, right: "one" };
-        give(|given: i32| {
+        give(&mut |given: i32| {
             let sum = given + pair.left;
             seen = sum + pair.right.len();
         });
@@ -48,9 +46,9 @@ test "a closure assigns its parameter a diverging value and a plain one" {
 
 test "an inner closure's second local" {
     let mut seen = "";
-    run(|| {
+    run(&mut || {
         let pair = Pair { left: 2, right: "two" };
-        run(|| {
+        run(&mut || {
             let doubled = pair.left * 2;
             let label = `${pair.right}:${doubled}`;
             seen = label;

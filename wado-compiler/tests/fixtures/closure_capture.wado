@@ -1,7 +1,6 @@
-// How a closure captures: the kind is inferred from what the body does, a
-// writing body makes the closure `fn mut`, and a capture reaches the enclosing
-// frame without deciding anything for the locals it does not name.
-// See docs/wep-2026-01-16-closure-implementation.md.
+// How a closure captures: the body decides, copying the variables it reads and
+// being lent the ones it writes, and a capture decides nothing for the locals
+// it does not name.
 
 struct Point {
     x: i32,
@@ -18,11 +17,11 @@ struct S {
 }
 
 struct Counter {
-    f: fn mut(),
+    f: fn(),
 }
 
 struct Inner {
-    f: fn mut(),
+    f: fn(),
 }
 
 struct Outer {
@@ -33,24 +32,20 @@ fn source() -> List<S> {
     return [S { items: [1], tag: 0 }];
 }
 
-fn run_twice(mut f: fn mut(i32) -> i32) -> i32 {
+fn run_twice(f: &mut fn(i32) -> i32) -> i32 {
     let a = f(10);
     let b = f(20);
     return a + b;
 }
 
-fn make_counter() -> Counter {
-    let mut count = 0;
-    let inc = || {
-        count += 1;
-    };
-    return Counter { f: inc };
+fn make_counter(count: Shared<i32>) -> Counter {
+    return Counter { f: || { count.value += 1; } };
 }
 
 fn any_matching(rows: &List<i32>, probe: &List<i32>) -> bool {
-    return rows.into_iter().any(|r: &i32| {
+    return rows.into_iter().any(&|r: &i32| {
         let want = *r;
-        return probe.into_iter().any(|c: &i32| *c == want);
+        return probe.into_iter().any(&|c: &i32| *c == want);
     });
 }
 
@@ -84,17 +79,17 @@ fn incr(x: &mut i32) {
     *x += 1;
 }
 
-fn count_arg<T>(v: T) -> i32 {
+fn count_arg<T>(_v: &mut T) -> i32 {
     return 1;
 }
 
-test "a read-only body captures by reference and the closure is fn" {
+test "a read-only body copies what it captures" {
     let n = 5;
     let get = || n;
     assert get() == 5;
 }
 
-test "a writing body captures &mut and the closure is fn mut" {
+test "a writing body is lent what it writes" {
     let mut count = 0;
     let mut inc = || {
         count += 1;
@@ -104,26 +99,25 @@ test "a writing body captures &mut and the closure is fn mut" {
     assert count == 2;
 }
 
-test "copying a closure copies its env of references" {
-    let mut count = 0;
-    let mut c1 = || { count += 1; };
-    let mut c2 = c1;
+test "a copy of a closure holds the same cell" {
+    let count = Shared::new(0);
+    let c1 = || { count.value += 1; };
+    let c2 = c1;
     c1();
     c2();
-    assert count == 2;
+    assert count.value == 2;
 }
 
 test "an intermediate local snapshots a value" {
-    // Wado has no `move` keyword; value semantics make the copy deep.
     let original = 100;
     let snapshot = original;
     let f = || snapshot * 2;
     assert f() == 200;
 }
 
-test "a fn mut closure as a parameter" {
+test "a writing closure as an argument" {
     let mut total = 0;
-    let result = run_twice(|x: i32| {
+    let result = run_twice(&mut |x: i32| {
         total += x;
         return total;
     });
@@ -131,9 +125,9 @@ test "a fn mut closure as a parameter" {
     assert total == 30;
 }
 
-test "a fn mut closure in a local binding" {
+test "a writing closure in an annotated binding" {
     let mut count = 0;
-    let mut inc: fn mut() -> i32 = || {
+    let mut inc: fn() -> i32 = || {
         count += 1;
         return count;
     };
@@ -144,10 +138,7 @@ test "a fn mut closure in a local binding" {
 }
 
 // A closure body mutating a captured binding through a compound l-value must
-// still name the root binding as mutated. Without the root-ident walk in
-// `collect_mutated_vars` the closure was typed `fn`, no `&mut` capture was
-// materialised, and the write landed on a by-value copy — visible at -O2+,
-// where value-copy elision kicks in.
+// still name the root binding as written, or the write lands on a copy.
 
 test "assignment to a captured field" {
     let mut p = Point { x: 0, y: 0 };
@@ -186,9 +177,7 @@ test "assignment down a nested field path" {
     assert pair.p.x == 5;
 }
 
-// `collect_mutated_vars_stmt` fell through to its catch-all for loop
-// statements, so the `$ref_<var>` desugar never fired and the closure was
-// mis-typed `fn`.
+// A write counts wherever in the body it stands.
 
 test "mutation inside a c-style for" {
     let mut count = 0;
@@ -239,8 +228,6 @@ test "mutation inside a labeled block" {
     assert tally == 10;
 }
 
-// The same catch-all swallowed the expression forms a closure's body may take.
-
 test "mutation inside a match used as the closure's expression body" {
     let mut count = 0;
     let mut on_label = |label: i32| match label {
@@ -280,53 +267,44 @@ test "mutation beside an index read and a method call" {
     assert counter == 2;
 }
 
-// Calling a `fn mut` closure requires `mut` on the *root binding* of its place
-// expression — and nothing at all when the root is a temporary (issue #1098).
+// A kept closure writes no variable, so no binding it is called through needs
+// `mut`.
 
-test "a fn mut through a call-result root needs no binding" {
-    (make_counter().f)();
+test "a kept closure is called through a call result" {
+    let count = Shared::new(0);
+    (make_counter(count).f)();
+    assert count.value == 1;
 }
 
-test "a mut root binding allows the call through a field path" {
-    let mut count = 0;
-    let inc = || {
-        count += 1;
-    };
-    let mut h = Counter { f: inc };
+test "a kept closure is called through a field path" {
+    let count = Shared::new(0);
+    let h = make_counter(count);
     (h.f)();
     (h.f)();
-    assert count == 2;
+    assert count.value == 2;
 }
 
-test "a mut root binding allows the call down a nested field path" {
-    let mut count = 0;
-    let inc = || {
-        count += 1;
-    };
-    let mut o = Outer { inner: Inner { f: inc } };
+test "a kept closure is called down a nested field path" {
+    let count = Shared::new(0);
+    let o = Outer { inner: Inner { f: make_counter(count).f } };
     (o.inner.f)();
-    assert count == 1;
+    assert count.value == 1;
 }
 
-test "a mut root binding allows the call through an index path" {
-    let mut count = 0;
-    let inc = || {
-        count += 1;
-    };
-    let mut arr = [inc];
+test "a kept closure is called through an index path" {
+    let count = Shared::new(0);
+    let inc = make_counter(count).f;
+    let arr = [inc];
     arr[0]();
     arr[0]();
-    assert count == 2;
+    assert count.value == 2;
 
-    let mut boxed = [Counter { f: inc }];
+    let boxed = [Counter { f: inc }];
     (boxed[0].f)();
-    assert count == 3;
+    assert count.value == 3;
 }
 
-test "two closures over one binding get one slot each" {
-    // Each closure reserves its own `$ref_a` slot and the capture list records
-    // that index; reify writing to a slot it picked by name sent both closures
-    // to the same one.
+test "two closures over one binding are each lent it" {
     let mut a = 0;
     let mut f = || {
         a += 1;
@@ -339,12 +317,9 @@ test "two closures over one binding get one slot each" {
     assert a == 2;
 }
 
-test "a mutating capture written straight into an argument" {
-    // `resolve_closure` reserves the `$ref_v` slot the capture materialises
-    // into and reify added a second, so the `&mut` was written to a slot the
-    // capture never read. Only a closure literal passed directly reached it.
+test "a closure lent straight to a generic parameter" {
     let mut n = 0;
-    assert count_arg(|| { n += 1; }) == 1;
+    assert count_arg(&mut || { n += 1; }) == 1;
 }
 
 test "a closure taking a &mut ref to its own local" {
@@ -386,7 +361,7 @@ test "a nested closure over a local derived in the outer body" {
     let rows: List<i32> = [1, 2, 3];
     let hits = rows.into_iter().filter(|r: i32| {
         let doubled = r * 2;
-        return rows.into_iter().any(|c: i32| c == doubled);
+        return rows.into_iter().any(&|c: i32| c == doubled);
     }).count();
     assert hits == 1;
 }
@@ -424,11 +399,13 @@ test "a local the closure does not capture is untouched by it" {
     assert out[0].len() == 2;
 }
 
-test "a capture read after the closure sees writes through the original" {
+#[allow(stale_reference)]
+test "a closure misses a later write to the variable it copied" {
     let mut src = source();
     let count = || src.len();
     src.push(S { items: [3], tag: 2 });
-    assert count() == 2;
+    assert count() == 1;
+    assert src.len() == 2;
 }
 
 test "a closure over one local leaves a sibling loop free to move" {

@@ -4,13 +4,11 @@
 use super::sig::AssocConstSig;
 use crate::hashmap::{IndexMap, IndexSet};
 
-use crate::ast::{
-    self, AstId, AstVisitor, Condition, Expr, IfExpr, LabeledBlockExpr, Literal, MatchArm,
-};
+use crate::ast::{self, AstId, Condition, Expr, IfExpr, LabeledBlockExpr, Literal, MatchArm};
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, RefKind, mangle_generic_name, split_local_method};
+use crate::name::{RefKind, mangle_generic_name, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -31,8 +29,8 @@ use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::type_resolution::ArgList;
 use super::typecheck::{
-    Dereference, MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition,
-    check_assignable, meetings,
+    Dereference, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable,
+    equations,
 };
 use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
@@ -56,8 +54,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-use crate::source_place;
-use crate::tir::StructDef;
+use crate::tir::{StructDef, TraitRef};
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
 use std::cmp::Ordering;
@@ -139,7 +136,7 @@ pub(super) fn int_literal_repr(lit: &ast::LiteralExpr) -> Option<&str> {
 /// or a range — and so takes only its type arguments from the type expected of
 /// it.
 fn names_its_type(expr: &Expr) -> bool {
-    matches!(expr, Expr::Range(_)) || matches!(expr, Expr::StructLiteral(lit) if lit.name.is_some())
+    matches!(expr, Expr::Range(_)) || matches!(expr, Expr::StructLiteral(lit) if lit.path.is_some())
 }
 
 /// The literal `-NUM` negates, which both range checks read as one literal so
@@ -455,7 +452,6 @@ fn ref_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<Strin
 
 /// A function type's parts, borrowed from the table.
 struct FnParts<'a> {
-    is_mut: bool,
     params: &'a [TypeId],
     return_type: TypeId,
     effects: &'a [EffectRef],
@@ -464,12 +460,10 @@ struct FnParts<'a> {
 fn fn_parts(tt: &TypeTable, id: TypeId) -> Option<FnParts<'_>> {
     match tt.get(tt.representation_head(id)) {
         ResolvedType::Function {
-            is_mut,
             params,
             return_type,
             effects,
         } => Some(FnParts {
-            is_mut: *is_mut,
             params,
             return_type: *return_type,
             effects,
@@ -491,8 +485,8 @@ fn fn_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<String
 
 /// Why a value of function type `from` is not one of `to`: every parameter
 /// and the return type must differ only by newtype steps. `widening` also
-/// admits `fn` to `fn mut` and added effects, which a cast may do but a
-/// function type nested in a signature may not.
+/// admits added effects, which a cast may do but a function type nested in a
+/// signature may not.
 fn fn_step_refusal(
     tt: &TypeTable,
     from: &FnParts<'_>,
@@ -501,14 +495,6 @@ fn fn_step_refusal(
 ) -> Option<String> {
     if from.params.len() != to.params.len() {
         return Some("the function types take different numbers of parameters".to_string());
-    }
-    if from.is_mut != to.is_mut {
-        if !widening {
-            return Some("one function type is `fn mut` and the other `fn`".to_string());
-        }
-        if from.is_mut {
-            return Some("`as` widens `fn` to `fn mut`, never the reverse".to_string());
-        }
     }
     // A variable is a row the effect check solves and bounds there.
     let missing = |a: &[EffectRef], b: &[EffectRef]| {
@@ -713,6 +699,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .get(&ast_id)
             .map_or(type_id, |conversion| conversion.literal_type);
         self.record_expression_type(ast_id, own_type);
+        if expected_type.is_some_and(|t| self.tysys.type_table.borrow().is_mut_ref(t)) {
+            self.record_handed_out(expr, own_type, ctx);
+        }
         if matches!(
             expr,
             Expr::Call(_)
@@ -831,7 +820,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             Expr::LabeledBlock(lb) => self.resolve_branching(expected_type, |this, expected| {
                 let overlays_before = this.tuple_overlay_counts();
-                let mut frame = ctx.enter_labeled_block(lb.label.clone(), expected);
+                let mut frame = ctx.enter_labeled_block(&lb.label, expected);
                 // The trailing statement is a branch beside the `break`s.
                 this.resolve_block_value(&lb.block, &mut frame, expected);
                 let target = frame.finish();
@@ -901,7 +890,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .or_else(|| self.agreed_branch_type(&branch_types))
             .unwrap_or_else(|| self.tysys.representative_branch_type(&branch_types));
 
-        self.report_unresolved_null_breaks(result_type, &lb.block, &lb.label);
+        self.report_unresolved_null_breaks(result_type, &lb.block, &lb.label.name);
 
         let branches: Vec<(TypeId, Span)> = branch_types
             .into_iter()
@@ -925,7 +914,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         tail_type: TypeId,
         overlays_before: &IndexMap<AstId, usize>,
     ) -> TypeId {
-        let values: Vec<&ast::Expr> = break_values(&lb.block, &lb.label)
+        let values: Vec<&ast::Expr> = break_values(&lb.block, &lb.label.name)
             .into_iter()
             .filter(|v| breaks.iter().any(|&(id, _)| id == Some(v.id())))
             .collect();
@@ -1258,6 +1247,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A variable the body answered since the binding was typed reads
             // as its answer, as every later use of the binding means it.
             let ty = self.apply_infer_holes(ty);
+            if let Some(lend) = ctx.binding(&ident.name).and_then(|b| b.lent.clone()) {
+                self.check_lent(ident.id, ident.span, &lend, ctx);
+            }
             return self.value_without_turbofish(ident, ty);
         }
 
@@ -3032,7 +3024,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut arm_bodies: Vec<(TypeId, Span)> = match_expr
             .arms
             .iter()
-            .map(|arm| self.resolve_match_arm(arm, scrutinee_type, ctx, expected_type))
+            .map(|arm| {
+                self.resolve_match_arm(arm, &match_expr.expr, scrutinee_type, ctx, expected_type)
+            })
             .collect();
         let expected_type = self.settled_result_expectation(expected_type);
 
@@ -3133,12 +3127,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_match_arm(
         &mut self,
         arm: &MatchArm,
+        scrutinee: &Expr,
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> (TypeId, Span) {
         let ctx = &mut ctx.enter_scope();
-        self.resolve_if_pattern(&arm.pattern, scrutinee_type, ctx, arm.span);
+        self.resolve_if_pattern(&arm.pattern, scrutinee, scrutinee_type, ctx, arm.span);
         if let Some(g) = arm.guard.as_ref() {
             self.resolve_condition_expr(g, ctx);
         }
@@ -3673,17 +3668,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The outer bindings `closure` may write, its nested closures included. A
-    /// place names its root ident (`point.x`, `arr[i]` name the root).
-    pub(super) fn collect_capture_writes(closure: &ast::ClosureExpr) -> CaptureWrites {
-        let mut collector = CaptureWritesCollector {
-            writes: CaptureWrites::default(),
-            shadowed: Vec::new(),
-        };
-        collector.closure_body(closure);
-        collector.writes
-    }
-
     /// Whether the cast holds whatever the hints would say: an operand that
     /// yields no value or already failed, a newtype step, or one a
     /// `ReflectNewtype` bound proves for every type that settles it.
@@ -3967,7 +3951,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A literal with no name is a shape — unless the target declares a
         // struct, in which case `{ x: 1 }` *is* `Point { x: 1 }`. One body
         // decides that; how the declaration was reached is the only difference.
-        let implicit_decl = if struct_lit.name.is_some() {
+        let implicit_decl = if struct_lit.path.is_some() {
             None
         } else {
             let Some(def) = self.implicit_struct_target(expected_type) else {
@@ -3978,16 +3962,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // `ns::Struct` canonicalizes to its `ns$Struct` alias for the registry
         // lookups below (struct_fields, symbols, …).
-        let name: Option<String> = struct_lit.name.as_ref().map(|raw| {
+        let name: Option<String> = struct_lit.path.as_ref().map(|path| {
             self.sem
                 .imports
-                .canonical_ns_ref(raw)
-                .unwrap_or_else(|| raw.clone())
+                .canonical_ns_ref(&path.name)
+                .unwrap_or_else(|| path.name.clone())
         });
-
-        if let Some(name_id) = struct_lit.name_id {
-            self.record_type_name_reference(name_id);
-        }
 
         // Which declaration the written name means is the resolve pass's
         // answer, keyed on the name's own site: the module that wrote it is
@@ -3997,9 +3977,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // reads the declaration; the name and module are renderings of it, for
         // the mangled instance name and the diagnostics.
         let struct_decl = implicit_decl.or_else(|| {
-            struct_lit
-                .name_id
-                .and_then(|id| self.tysys.resolutions.declared(id))
+            (struct_lit.path.as_ref()).and_then(|path| self.tysys.resolutions.declared(path.id()))
         });
         let declared = struct_decl.and_then(|def| self.lookup_struct_fields_of_decl(def));
         // The canonical name, not the import alias — and for a function-local
@@ -4033,8 +4011,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // resolves as that annotation and takes its place, arity and bound
         // checks included.
         let turbofish_type = (!struct_lit.type_args.is_empty()).then(|| {
-            let (site, written) = struct_lit
-                .name_id
+            let (site, written) = (struct_lit.path.as_ref().map(ast::TypePath::id))
                 .zip(name.as_deref())
                 .expect("only a named literal parses a turbofish");
             self.with_writable_holes(|e| {
@@ -4859,15 +4836,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// type the literal's site expects is no party to that: it fills the same
     /// variable, and what a field says against it is the site's to report.
     fn meet_struct_field(&mut self, value: TypeId, declared: TypeId, span: Span) {
-        let mut met = Meetings::default();
-        meetings(
+        let met = equations(
             value,
             declared,
-            &self.tysys.type_table.borrow(),
+            &mut self.tysys.type_table.borrow_mut(),
             MeetRules::PLAIN,
-            &mut met,
         );
-        for (value, slot) in met.pairs {
+        for (value, slot) in met {
             let first = self.apply_infer_holes(slot);
             let disagrees = {
                 let table = self.tysys.type_table.borrow();
@@ -5025,8 +5000,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let (source, is_enumerate) = util::split_enumerate(&comp.iterable);
         let iterable_type = self.resolve_expr(source, ctx, None);
-        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, ctx.pack_walks)
-        else {
+        let walk = ctx.pack_walks;
+        let Some((pack, elem_type)) = self.tysys.comprehension_pack(iterable_type, walk) else {
             let type_name = self.tysys.type_table.borrow().name(iterable_type);
             let _ = self.emit(TypeError::InvalidPattern {
                 message: format!(
@@ -5062,7 +5037,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return iterable_type;
         }
         let mut type_table = self.tysys.type_table.borrow_mut();
-        let mapped = type_table.map_pack(pack, body_type);
+        let mapped = type_table.map_pack_by_step(pack, walk, body_type);
         type_table.make_tuple(vec![mapped])
     }
 
@@ -5417,12 +5392,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
-            let from = self.tysys.type_table.borrow().from_trait_fq(inner_err_type);
+            let from = self
+                .tysys
+                .type_table
+                .borrow()
+                .from_trait_ref(inner_err_type);
             if self
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, outer_err_type, &from)
             {
-                self.resolve_from_call(outer_err_type, inner_err_type, &from, qm_id);
+                self.resolve_from_call(outer_err_type, inner_err_type, qm_id);
             } else {
                 let (outer, inner) = {
                     let tt = self.tysys.type_table.borrow();
@@ -5453,10 +5432,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         target_type: TypeId,
         from_type: TypeId,
-        from: &FqTraitName,
         qm_id: AstId,
     ) {
         let tt = self.tysys.type_table.borrow();
+        let from = tt.from_trait_ref(from_type);
         // Reify reads the names below back as written, so an unsolved type
         // would mangle into a callee no monomorphization produces.
         assert!(
@@ -5467,7 +5446,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .then(|| tt.fq_type_name(target_type));
         drop(tt);
 
-        let (impl_def, module_source) = self.find_from_impl(target_type, from);
+        let (impl_def, module_source) = self.find_from_impl(target_type, &from);
         let target_receiver = match (impl_def, param_binder) {
             (Some(def), _) => {
                 self.impl_receiver(&self.tysys.trait_env.impl_headers[&def], target_type)
@@ -5489,7 +5468,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     &self.tysys.resolutions,
                 )
                 .expect("a `From` impl names its trait"),
-            None => from.clone(),
+            None => self.tysys.type_table.borrow().trait_ref_name(&from),
         };
         // A generic block's function is instantiated at what the target binds,
         // and at every slot where the source the trait reference names settles
@@ -5543,7 +5522,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn find_from_impl(
         &self,
         target_type: TypeId,
-        from: &FqTraitName,
+        from: &TraitRef,
     ) -> (Option<DefId>, ModuleSource) {
         let keys =
             self.tysys
@@ -5888,159 +5867,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
 
         struct_type
-    }
-}
-
-/// The outer bindings a closure body may write, found before its walk so the
-/// frame owning each can box it for every closure between.
-#[derive(Default)]
-pub(super) struct CaptureWrites {
-    pub(super) assigned: IndexSet<String>,
-    /// Taken `&mut` or a method's receiver: a write only where the walk
-    /// finds a `&mut` of this storage.
-    pub(super) mut_referenced: IndexSet<String>,
-}
-
-/// Records the outer bindings a closure body may write, walking it under its
-/// own binders. Unhandled syntax falls through to `AstVisitor`'s `walk_*`.
-struct CaptureWritesCollector {
-    writes: CaptureWrites,
-    /// Names bound inside the closure and in scope at this point of the walk. A
-    /// write to one names that binding, not the outer one it shadows.
-    shadowed: Vec<String>,
-}
-
-impl CaptureWritesCollector {
-    /// The outer binding `place` roots at, unless the closure binds that name.
-    fn outer_root<'e>(&self, place: &'e ast::Expr) -> Option<&'e str> {
-        source_place::binding(place)
-            .map(|id| id.name.as_str())
-            .filter(|name| !self.shadowed.iter().any(|s| s == name))
-    }
-
-    fn record_target(&mut self, target: &ast::Expr) {
-        if let Some(name) = self.outer_root(target) {
-            self.writes.assigned.insert(name.to_string());
-        }
-    }
-
-    fn record_mut_ref(&mut self, place: &ast::Expr) {
-        if let Some(name) = self.outer_root(place) {
-            self.writes.mut_referenced.insert(name.to_string());
-        }
-    }
-
-    /// Walk `body` and drop whatever it bound afterwards. Every `walk_*` default
-    /// visits a binder's pattern after the value it destructures, so a name
-    /// enters scope exactly where the source puts it.
-    fn scoped(&mut self, body: impl FnOnce(&mut Self)) {
-        let depth = self.shadowed.len();
-        body(self);
-        self.shadowed.truncate(depth);
-    }
-
-    /// Walk a closure's body under its own parameters. A write to one of those
-    /// names is that parameter's, not the outer binding it shadows.
-    fn closure_body(&mut self, closure: &ast::ClosureExpr) {
-        self.scoped(|s| {
-            s.shadowed
-                .extend(closure.params.iter().map(|p| p.name.clone()));
-            s.visit_expr(&closure.body);
-        });
-    }
-
-    /// Walk a condition and the block its bindings reach. They reach that block
-    /// and nothing else — an `else` arm and the statements after do not see them.
-    fn conditional(&mut self, condition: &ast::Condition, then_block: &ast::Block) {
-        self.scoped(|c| {
-            c.visit_condition(condition);
-            c.visit_block(then_block);
-        });
-    }
-}
-
-impl AstVisitor<'_> for CaptureWritesCollector {
-    fn visit_expr(&mut self, expr: &ast::Expr) {
-        match expr {
-            ast::Expr::Assign(a) => {
-                for place in a.places() {
-                    self.record_target(place);
-                }
-                // Still descend into the target (it may contain
-                // sub-expressions like `arr[bump()] = ...`) and the value.
-                ast::walk_expr(self, expr);
-            }
-            ast::Expr::CompoundAssign(ca) => {
-                self.record_target(&ca.target);
-                ast::walk_expr(self, expr);
-            }
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::MutRef => {
-                self.record_mut_ref(&u.expr);
-                ast::walk_expr(self, expr);
-            }
-            ast::Expr::MethodCall(call) => {
-                self.record_mut_ref(&call.receiver);
-                ast::walk_expr(self, expr);
-            }
-            ast::Expr::Closure(c) => self.closure_body(c),
-            ast::Expr::If(e) => {
-                self.conditional(&e.condition, &e.then_block);
-                if let Some(eb) = &e.else_block {
-                    self.visit_block(eb);
-                }
-            }
-            // A `matches` pattern binds for its guard, a comprehension's for its
-            // body, and neither outlives the expression.
-            ast::Expr::Matches(_) | ast::Expr::TupleComprehension(_) => {
-                self.scoped(|s| ast::walk_expr(s, expr));
-            }
-            _ => ast::walk_expr(self, expr),
-        }
-    }
-
-    fn visit_pattern(&mut self, pattern: &ast::Pattern) {
-        let shadowed = &mut self.shadowed;
-        ast::for_each_pattern_name(pattern, &mut |name, _| shadowed.push(name.to_string()));
-    }
-
-    fn visit_block(&mut self, block: &ast::Block) {
-        self.scoped(|s| ast::walk_block(s, block));
-    }
-
-    fn visit_stmt(&mut self, stmt: &ast::Stmt) {
-        match stmt {
-            // A `let`'s binding reaches the rest of its block, which
-            // `visit_block` closes.
-            ast::Stmt::Let(_) => ast::walk_stmt(self, stmt),
-            ast::Stmt::If(s) => {
-                self.conditional(&s.condition, &s.then_block);
-                if let Some(eb) = &s.else_block {
-                    self.visit_block(eb);
-                }
-            }
-            // A loop calls `next` on its operand, as a method call does on its
-            // receiver.
-            ast::Stmt::ForOf(s) => {
-                self.record_mut_ref(&s.iterable);
-                self.scoped(|c| ast::walk_stmt(c, stmt));
-            }
-            // Every other statement's bindings — a `for` init, a `for-of`
-            // pattern, a `while let` — reach no further than the statement.
-            _ => self.scoped(|s| ast::walk_stmt(s, stmt)),
-        }
-    }
-
-    fn visit_match_expr(&mut self, m: &ast::MatchExpr) {
-        self.visit_expr(&m.expr);
-        for arm in &m.arms {
-            self.scoped(|s| {
-                s.visit_pattern(&arm.pattern);
-                if let Some(guard) = &arm.guard {
-                    s.visit_expr(guard);
-                }
-                s.visit_expr(&arm.body);
-            });
-        }
     }
 }
 

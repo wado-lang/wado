@@ -826,7 +826,7 @@ struct CaseShape {
 impl Deserialize for CaseShape {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<CaseShape, DeserializeError> {
         let mut va = d.begin_variant("CaseShape", 2)?;
-        return va.is_unit().map(|unit| CaseShape { unit });
+        return va.is_unit().map(&|unit| CaseShape { unit });
     }
 }
 
@@ -1147,7 +1147,7 @@ struct ReadLastWins<T> {
 impl<T: Deserialize> Deserialize for ReadLastWins<T> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<ReadLastWins<T>, DeserializeError> {
         let mut relaxed = LastWins { inner: d };
-        return T::deserialize(&mut relaxed).map(|value| ReadLastWins { value });
+        return T::deserialize(&mut relaxed).map(&|value| ReadLastWins { value });
     }
 }
 

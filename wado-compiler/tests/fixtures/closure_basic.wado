@@ -306,12 +306,12 @@ test "mutable capture" {
 }
 
 test "shared mutable state" {
-    let mut count = 0;
-    let mut inc = || {
-        count += 1;
+    let count = Shared::new(0);
+    let inc = || {
+        count.value += 1;
     };
 
-    let get = || count;
+    let get = || count.value;
 
     inc();
     inc();
@@ -548,7 +548,7 @@ test "iterator chain" {
     assert result[4] == 100;
     assert result.len() == 5;
 
-    let sum = nums.iter_value().map(|x: i32| x * 2).fold(0, |acc: i32, x: i32| acc + x);
+    let sum = nums.iter_value().map(|x: i32| x * 2).fold(0, &|acc: i32, x: i32| acc + x);
     assert sum == 110;
 }
 
@@ -570,13 +570,13 @@ test "iterator filter" {
 test "iterator fold" {
     let nums: List<i32> = [1, 2, 3, 4, 5];
 
-    let sum = nums.iter_value().fold(0, |acc: i32, x: i32| acc + x);
+    let sum = nums.iter_value().fold(0, &|acc: i32, x: i32| acc + x);
     assert sum == 15;
 
-    let product = nums.iter_value().fold(1, |acc: i32, x: i32| acc * x);
+    let product = nums.iter_value().fold(1, &|acc: i32, x: i32| acc * x);
     assert product == 120;
 
-    let max = nums.iter_value().fold(i32::MIN, |acc: i32, x: i32| {
+    let max = nums.iter_value().fold(i32::MIN, &|acc: i32, x: i32| {
         if x > acc {
             return x;
         }
@@ -584,7 +584,7 @@ test "iterator fold" {
     });
     assert max == 5;
 
-    let count = nums.iter_value().fold(0, |acc: i32, x: i32| {
+    let count = nums.iter_value().fold(0, &|acc: i32, x: i32| {
         if x > 2 {
             return acc + 1;
         }
@@ -609,7 +609,7 @@ test "iterator map" {
 test "sort_by ascending" {
     let mut nums: List<i32> = [5, 3, 8, 1, 9, 2, 7, 4, 6];
 
-    nums.sort_by(|a: &i32, b: &i32| {
+    nums.sort_by(&|a: &i32, b: &i32| {
         if *a < *b {
             return Ordering::Less;
         }
@@ -627,7 +627,7 @@ test "sort_by ascending" {
 test "sort_by descending" {
     let mut nums: List<i32> = [5, 3, 8, 1, 9, 2, 7, 4, 6];
 
-    nums.sort_by(|a: &i32, b: &i32| {
+    nums.sort_by(&|a: &i32, b: &i32| {
         if *a > *b {
             return Ordering::Less;
         }
@@ -644,7 +644,7 @@ test "sort_by descending" {
 
 test "sorted_by" {
     let original: List<i32> = [3, 1, 4, 1, 5, 9, 2, 6];
-    let asc = original.sorted_by(|a: &i32, b: &i32| {
+    let asc = original.sorted_by(&|a: &i32, b: &i32| {
         if *a < *b {
             return Ordering::Less;
         }

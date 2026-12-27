@@ -126,7 +126,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     let rule_count = lowered.parser_rules.len();
     let needs_atn = marks.needs_atn();
     let rescanned = analysis.rule_rescans();
-    let any_lr = lowered.parser_rules.iter_ref().any(|r| r matches { LeftRecursive(_) });
+    let any_lr = lowered.parser_rules.iter_ref().any(&|r| r matches { LeftRecursive(_) });
     let lr_names: List<String> = lowered.parser_rules
         .iter_ref()
         .filter(|r| r matches { LeftRecursive(_) })
@@ -175,10 +175,10 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
             .collect(),
         rule_reaches_simulator: close_over_callers(&analysis.scannable_callees(), marks.rule_asks_simulator),
         scan_memo: rescanned.contains(&true) || any_lr,
-        lr_frames: lowered.parser_rules.iter_ref().any(|r| r matches { LeftRecursive(l) && l.mid_operand_gated() }),
+        lr_frames: lowered.parser_rules.iter_ref().any(&|r| r matches { LeftRecursive(l) && l.mid_operand_gated() }),
         rescanned,
         speculates: !settings.emit_actions
-            || analysis.actions().rule_attrs().iter_ref().all(|r| r.action_bodies.is_empty()),
+            || analysis.actions().rule_attrs().iter_ref().all(&|r| r.action_bodies.is_empty()),
         lr_loop_entry_decisions: lr_decs,
         atn_rule_body_decisions: body_decs,
         atn_call_site_returns: if needs_atn { atn.call_site_returns } else { [] },
@@ -413,7 +413,7 @@ fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMa
 
 fn body_reads_any<S: AsStrSlice>(bodies: &List<String>, base: S, want_node: bool) -> bool {
     let member = if want_node { "ctx" } else { "text" };
-    return bodies.iter_ref().any(|b: &String| action_reads_rule_member(b, base, member));
+    return bodies.iter_ref().any(&|b: &String| action_reads_rule_member(b, base, member));
 }
 
 /// Every rule call in the rule's bodies, as `[dedup_base, field]`.

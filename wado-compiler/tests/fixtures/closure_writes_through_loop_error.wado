@@ -1,0 +1,19 @@
+// A loop over a `&mut` hands out a `&mut` to each element, so a closure
+// running one writes the variable walked.
+
+struct Point { x: i32 }
+
+fn apply(f: &fn()) { f(); }
+
+fn bump(points: &mut List<Point>) {
+    let step = || { for let p of points { p.x += 1; } };
+    apply(&step);
+}
+
+test {
+    let mut points: List<Point> = [Point { x: 1 }];
+    bump(&mut points);
+}
+
+__DATA__
+{"compile_error":"cannot lend with `&` a closure that writes `points`; lend it with `&mut`"}

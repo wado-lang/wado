@@ -362,9 +362,9 @@ test "ParseResult walk visits nodes and tokens in order, leaving out what recove
     let result = ParseResult { cst: b.finish(), tokens: ts, diagnostics: [] };
     let mut events: List<String> = [];
     result.walk(
-        |kind, start, end| events.push(`open ${kind} ${start}..${end}`),
-        || events.push("close"),
-        |index, kind, start, end| events.push(`token #${index} ${kind} ${start}..${end}`),
+        &mut |kind, start, end| events.push(`open ${kind} ${start}..${end}`),
+        &mut || events.push("close"),
+        &mut |index, kind, start, end| events.push(`token #${index} ${kind} ${start}..${end}`),
     );
     assert events == ["open 0 0..5", "token #0 0 0..1", "open 1 4..5", "token #2 0 4..5", "close", "close"] as List<String>;
 }

@@ -33,13 +33,13 @@ pub affine trait Iterator with _ {
     }
 
     /// Transforms each element using a function.
-    fn map<U, effect E, F: fn mut(Self::Item) -> U with E>(self, f: F) -> IterMap<Self, F> with () {
+    fn map<U, effect E, F: fn(Self::Item) -> U with E>(self, f: F) -> IterMap<Self, F> with () {
         return IterMap { inner: move self, f };
     }
 
     /// Like `reduce`, but takes an explicit initial accumulator instead of using the first element.
     /// Always returns a value (unlike `reduce`, which returns None for empty iterators).
-    fn fold<Acc>(&mut self, init: Acc, mut f: fn mut(Acc, Self::Item) -> Acc with _) -> Acc with _ {
+    fn fold<Acc>(&mut self, init: Acc, f: &fn(Acc, Self::Item) -> Acc with _) -> Acc with _ {
         let mut acc = init;
         while let Some(item) = self.next() {
             acc = f(acc, item);
@@ -48,14 +48,14 @@ pub affine trait Iterator with _ {
     }
 
     /// Calls `f` for every remaining element. Consumes the iterator.
-    fn for_each(&mut self, mut f: fn mut(Self::Item) with _) with _ {
+    fn for_each(&mut self, f: &mut fn(Self::Item) with _) with _ {
         while let Some(item) = self.next() {
             f(item);
         }
     }
 
     /// Returns the first element for which `pred` returns true, advancing the iterator up to that point.
-    fn find(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> Option<Self::Item> with _ {
+    fn find(&mut self, pred: &fn(Self::Item) -> bool with _) -> Option<Self::Item> with _ {
         while let Some(item) = self.next() {
             if pred(item) {
                 return Option::Some(item);
@@ -66,7 +66,7 @@ pub affine trait Iterator with _ {
 
     /// Returns true if `pred` returns true for at least one element (∃). False for empty iterators.
     /// Short-circuits: stops advancing the iterator as soon as a matching element is found.
-    fn any(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> bool with _ {
+    fn any(&mut self, pred: &fn(Self::Item) -> bool with _) -> bool with _ {
         while let Some(item) = self.next() {
             if pred(item) {
                 return true;
@@ -77,7 +77,7 @@ pub affine trait Iterator with _ {
 
     /// Returns true if `pred` returns true for every element (∀). True for empty iterators.
     /// Short-circuits: stops advancing the iterator as soon as a non-matching element is found.
-    fn all(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> bool with _ {
+    fn all(&mut self, pred: &fn(Self::Item) -> bool with _) -> bool with _ {
         while let Some(item) = self.next() {
             if !pred(item) {
                 return false;
@@ -108,7 +108,7 @@ pub affine trait Iterator with _ {
     }
 
     /// Returns the 0-based index of the first element for which `pred` returns true, or None.
-    fn position(&mut self, mut pred: fn mut(Self::Item) -> bool with _) -> Option<i32> with _ {
+    fn position(&mut self, pred: &fn(Self::Item) -> bool with _) -> Option<i32> with _ {
         let mut idx = 0;
         while let Some(item) = self.next() {
             if pred(item) {
@@ -121,7 +121,7 @@ pub affine trait Iterator with _ {
 
     /// Reduces elements to a single value without an initial accumulator.
     /// Returns None if the iterator is empty.
-    fn reduce(&mut self, mut f: fn mut(Self::Item, Self::Item) -> Self::Item with _) -> Option<Self::Item> with _ {
+    fn reduce(&mut self, f: &fn(Self::Item, Self::Item) -> Self::Item with _) -> Option<Self::Item> with _ {
         if let Some(first) = self.next() {
             let mut acc = first;
             while let Some(item) = self.next() {
@@ -136,7 +136,7 @@ pub affine trait Iterator with _ {
     fn by_ref(&mut self);
 
     /// Returns an adapter that skips elements for which `pred` returns false.
-    fn filter<effect E, F: fn mut(Self::Item) -> bool with E>(self, pred: F) -> IterFilter<Self, F> with () {
+    fn filter<effect E, F: fn(Self::Item) -> bool with E>(self, pred: F) -> IterFilter<Self, F> with () {
         return IterFilter { inner: move self, pred };
     }
 
@@ -193,7 +193,7 @@ pub affine trait Iterator with _ {
     }
 
     /// The smallest remaining element under `cmp`, the first on ties.
-    fn min_by(&mut self, mut cmp: fn mut(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _ {
+    fn min_by(&mut self, cmp: &fn(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _ {
         if let Some(first) = self.next() {
             let mut best = first;
             while let Some(item) = self.next() {
@@ -207,7 +207,7 @@ pub affine trait Iterator with _ {
     }
 
     /// The largest remaining element under `cmp`, the last on ties.
-    fn max_by(&mut self, mut cmp: fn mut(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _ {
+    fn max_by(&mut self, cmp: &fn(&Self::Item, &Self::Item) -> Ordering with _) -> Option<Self::Item> with _ {
         if let Some(first) = self.next() {
             let mut best = first;
             while let Some(item) = self.next() {
@@ -221,7 +221,7 @@ pub affine trait Iterator with _ {
     }
 
     /// The remaining element with the smallest `key`, the first on ties.
-    fn min_by_key<K: Ord>(&mut self, mut key: fn mut(Self::Item) -> K with _) -> Option<Self::Item> with _ {
+    fn min_by_key<K: Ord>(&mut self, key: &fn(Self::Item) -> K with _) -> Option<Self::Item> with _ {
         if let Some(first) = self.next() {
             let mut best = first;
             let mut best_key = key(first);
@@ -238,7 +238,7 @@ pub affine trait Iterator with _ {
     }
 
     /// The remaining element with the largest `key`, the last on ties.
-    fn max_by_key<K: Ord>(&mut self, mut key: fn mut(Self::Item) -> K with _) -> Option<Self::Item> with _ {
+    fn max_by_key<K: Ord>(&mut self, key: &fn(Self::Item) -> K with _) -> Option<Self::Item> with _ {
         if let Some(first) = self.next() {
             let mut best = first;
             let mut best_key = key(first);
@@ -262,7 +262,7 @@ pub struct IterMap<affine I: Iterator, F> {
     pub f: F,
 }
 
-impl<affine I: Iterator, U, effect E, F: fn mut(I::Item) -> U with E> Iterator for IterMap<I, F> {
+impl<affine I: Iterator, U, effect E, F: fn(I::Item) -> U with E> Iterator for IterMap<I, F> {
     type Item = U;
 
     fn next(&mut self) -> Option<Self::Item> with E {
@@ -280,7 +280,7 @@ pub struct IterFilter<affine I: Iterator, F> {
     pub pred: F,
 }
 
-impl<affine I: Iterator, effect E, F: fn mut(I::Item) -> bool with E> Iterator for IterFilter<I, F> {
+impl<affine I: Iterator, effect E, F: fn(I::Item) -> bool with E> Iterator for IterFilter<I, F> {
     type Item = I::Item;
 
     fn next(&mut self) -> Option<Self::Item> with E {
@@ -466,7 +466,7 @@ impl<T: Add<Output = T>> Sum for T {
     type Elem = T;
 
     fn sum_iter<affine I: Iterator<Item = T>>(iter: &mut I) -> Option<T> with _ {
-        return iter.reduce(|a: T, b: T| a + b);
+        return iter.reduce(&|a: T, b: T| a + b);
     }
 }
 
@@ -481,7 +481,7 @@ impl<T: Mul<Output = T>> Product for T {
     type Elem = T;
 
     fn product_iter<affine I: Iterator<Item = T>>(iter: &mut I) -> Option<T> with _ {
-        return iter.reduce(|a: T, b: T| a * b);
+        return iter.reduce(&|a: T, b: T| a * b);
     }
 }
 
@@ -497,11 +497,11 @@ impl<T: Ord> Extremum for T {
     type Elem = T;
 
     fn min_iter<affine I: Iterator<Item = T>>(iter: &mut I) -> Option<T> with _ {
-        return iter.min_by(|a: &T, b: &T| a.cmp(b));
+        return iter.min_by(&|a: &T, b: &T| a.cmp(b));
     }
 
     fn max_iter<affine I: Iterator<Item = T>>(iter: &mut I) -> Option<T> with _ {
-        return iter.max_by(|a: &T, b: &T| a.cmp(b));
+        return iter.max_by(&|a: &T, b: &T| a.cmp(b));
     }
 }
 

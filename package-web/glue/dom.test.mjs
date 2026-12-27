@@ -109,6 +109,16 @@ test("the host answers identity, narrowing and a listener while `run` waits", as
   // captured, and the listener added with `once` heard the first.
   assert.equal(found.records, "1 2 1 true");
 
+  // The dispatcher keeps its handler while the listener it ran waits. The
+  // listener keeps it too, and leaves none behind once it ends.
+  assert.equal(found.dispatcher, "cheerful");
+  while (found.held === "cheerful") {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert.equal(found.held, "cheerful still");
+  document.getElementById("input").dispatchEvent(new Event("mood"));
+  assert.equal(found.mood, "none");
+
   const div = document.getElementById("div");
   assert.deepEqual(div.ariaLabelledByElements, [document.getElementById("input"), div]);
   div.dispatchEvent(new Event("click"));

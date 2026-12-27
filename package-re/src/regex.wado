@@ -80,7 +80,7 @@ fn collect_names(node: &Node, names: &mut List<Option<String>>) {
     if let Group(g) = *node && let Some(i) = g.index && let Some(name) = g.name {
         names[i] = Some(name);
     }
-    each_child(node, |n| collect_names(n, names));
+    each_child(node, &mut |n| collect_names(n, names));
 }
 
 /// Fills in the groups of each lookaround that held on the way to the match

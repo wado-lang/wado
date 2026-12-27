@@ -265,7 +265,7 @@ test "token_from rejects the bytes that would bias it" {
 test "with_buffered installs a block for the body" {
     let mut host = CountingRandom {};
     let n = with Random => &mut host do {
-        with_buffered(|| {
+        with_buffered(&mut || {
             let mut total = 0;
             for let mut i = 0; i < 50; i += 1 {
                 total += bytes(16).len();
@@ -296,7 +296,7 @@ test "with_buffered passes the body's own effects through" {
     let mut host = CountingRandom {};
     let mut tally = Counter {};
     let last = with Tally => &mut tally, Random => &mut host do {
-        with_buffered(|| {
+        with_buffered(&mut || {
             assert bytes(4).len() == 4;
             return Tally::bump();
         });
@@ -308,7 +308,7 @@ test "with_buffered passes the body's own effects through" {
 test "with_buffered takes the block size" {
     let mut host = CountingRandom {};
     with Random => &mut host do {
-        with_buffered(|| {
+        with_buffered(&mut || {
             for let mut i = 0; i < 8; i += 1 {
                 assert Random::get_random_bytes(16).len() == 16;
             }

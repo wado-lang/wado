@@ -23,7 +23,7 @@ export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let mut checksum: f32 = 0.0;
     let mut bench = Benchmark { name: "gpt-oss-20b experts on one core" };
     bench.input_size = Option::Some(EXPERTS * EXPERT_BYTES);
-    bench.run("40 experts", || {
+    bench.run("40 experts", &mut || {
         for let e of 0..<EXPERTS {
             checksum += expert_row(&up, &down, e, &x, &routing)[7];
         }

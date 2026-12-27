@@ -127,16 +127,16 @@ included).
 resource Target {
     #[cm("example:demo/target#listen")]
     #[cm_params("self", "listener")]
-    fn listen(&self, listener: fn mut(i32));
+    fn listen(&self, listener: fn(i32));
 }
 
 test {
     let target = mock_target();
-    let mut seen: List<i32> = [];
+    let seen = Shared::new(0);
     with Target => &mut EchoTarget {} do {
-        target.listen(|v| seen.push(v));
+        target.listen(|v| seen.value += v);
     }
-    assert seen == [7];                 // `EchoTarget` calls the listener with 7
+    assert seen.value == 7;             // `EchoTarget` calls the listener with 7
 }
 ```
 
@@ -159,7 +159,9 @@ test {
   what the closure does. The component lifts none of them, so `wado wit` lists
   none.
 - The host may call a callback during an import call, which reenters the
-  component, or while `run` is suspended.
+  component, or while `run` is suspended. During the call, it reaches the effect
+  handlers installed around the call. While `run` is suspended, it reaches none.
+  A callback that waits keeps the handlers it reached, and the caller its own.
 - A callback runs outside any Component Model task. It may perform an effect a
   synchronously lowered world import backs.
 - Where a Wado handler answers the `#[cm]` interface instead of the host, the
@@ -612,7 +614,7 @@ let n: Option<Node> = r;                    // ERROR: Option is invariant
 
 ```wado
 let r: Option<HtmlInputElement> = Option::Some(input);
-let n: Option<Node> = r.map(|el| el as Node);  // OK: each element is upcast
+let n: Option<Node> = r.map(&|el| el as Node);  // OK: each element is upcast
 assert n matches { Some(_: HtmlInputElement) };
 ```
 

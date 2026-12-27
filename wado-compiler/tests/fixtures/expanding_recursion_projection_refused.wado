@@ -1,0 +1,34 @@
+// A function that calls itself at an associated type of its own parameter is
+// refused as one whose instances never end where each such type is larger.
+struct Wrap<T> {
+    value: T,
+}
+
+trait Grow with () {
+    type Next: Grow;
+    fn next(&self) -> Self::Next;
+}
+
+impl<T> Grow for Wrap<T> {
+    type Next = Wrap<Wrap<T>>;
+    fn next(&self) -> Self::Next {
+        return Wrap { value: *self };
+    }
+}
+
+fn walk<G: Grow>(n: i32, g: G) -> i32 {
+    if n == 0 {
+        return 0;
+    }
+    return walk(n - 1, g.next());
+}
+
+export fn run() {
+    assert walk(3, Wrap { value: 1 }) == 0;
+}
+
+__DATA__
+{
+    "compile_error": "expanding_recursion_projection_refused.wado:19:1: analysis error: 'walk' reaches itself through a type argument built over its own type parameter, so each instance needs a larger one and they never end",
+    "compile_error_codes": ["EXPANDING_RECURSION"]
+}

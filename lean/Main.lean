@@ -93,7 +93,7 @@ def Cursor.answer (c : Cursor) (fromDecode : Bool) : IO (Answer × Cursor) := do
   let (header, c) ← c.header
   return (.ok payload rest header, c)
 
-/-- A field FNAME or FCOMMENT as `TranslatedGzip.TextAgrees` judges it: empty
+/-- A field FNAME or FCOMMENT as `TranslatedInflateGzip.TextAgrees` judges it: empty
 where the spec has none, and the spec's bytes where they are UTF-8. Wado
 replaces bytes that are not, which the spec leaves open. -/
 def textAgrees (wado : ByteArray) : Option ByteArray → Bool
@@ -101,7 +101,7 @@ def textAgrees (wado : ByteArray) : Option ByteArray → Bool
   | some s => !Utf8.validFrom s s.size 0 || wado == s
 
 /-- core:deflate's header against the spec's, field by field, as
-`TranslatedGzip.HeaderAgrees` states them. -/
+`TranslatedInflateGzip.HeaderAgrees` states them. -/
 def headerAgrees : Option WadoHeader → Option GzipHeader → Bool
   | none, none => true
   | some w, some h =>

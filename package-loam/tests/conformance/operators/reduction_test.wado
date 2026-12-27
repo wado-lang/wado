@@ -1,0 +1,400 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/reduction.wado";
+
+test "ReduceSumSquare over an axis named as an attribute" {
+    agrees_on_cpu::<cases::ReduceSumSquareKeptCase>();
+}
+
+test "ReduceSumSquare over an axis named as an operand, dropping it" {
+    agrees_on_cpu::<cases::ReduceSumSquareOperandCase>();
+}
+
+test "ReduceSumSquare over int64 sums exactly" {
+    agrees_on_cpu::<cases::ReduceSumSquareInt64Case>();
+}
+
+test "ReduceL1 over int64 sums the magnitudes exactly" {
+    agrees_on_cpu::<cases::ReduceL1Int64Case>();
+}
+
+test "ReduceL2 over int64 truncates the root of an exact sum" {
+    agrees_on_cpu::<cases::ReduceL2Int64Case>();
+}
+
+test "ReduceL2 over int64 takes the exact root of a sum past f32's mantissa" {
+    agrees_on_cpu::<cases::ReduceL2Int64WideCase>();
+}
+
+test "ReduceLogSum over int64 truncates the log of an exact sum" {
+    agrees_on_cpu::<cases::ReduceLogSumInt64Case>();
+}
+
+test "ReduceL1 over int32 sums the magnitudes exactly" {
+    agrees_on_cpu::<cases::ReduceL1Int32Case>();
+}
+
+test "ReduceL1 over two axes" {
+    agrees_on_cpu::<cases::ReduceL1Case>();
+}
+
+test "ReduceL2 over every axis" {
+    agrees_on_cpu::<cases::ReduceL2AllCase>();
+}
+
+test "ReduceLogSum over an axis, dropping it" {
+    agrees_on_cpu::<cases::ReduceLogSumCase>();
+}
+
+test "ReduceLogSum over no axes takes the log of each element" {
+    agrees_on_cpu::<cases::ReduceLogSumNoopCase>();
+}
+
+test "ReduceMax over an axis named as an attribute" {
+    agrees_on_cpu::<cases::ReduceMaxKeptCase>();
+}
+
+test "ReduceMax over axes named as an operand, dropping them" {
+    agrees_on_cpu::<cases::ReduceMaxOperandCase>();
+}
+
+test "ReduceMax without axes reduces every axis" {
+    agrees_on_cpu::<cases::ReduceMaxAllCase>();
+}
+
+test "ReduceMax with noop_with_empty_axes and no axes is the input" {
+    agrees_on_cpu::<cases::ReduceMaxNoopCase>();
+}
+
+test "ReduceMax over an empty axis is minus infinity" {
+    agrees_on_cpu::<cases::ReduceMaxEmptyCase>();
+}
+
+test "ReduceMax over int64 compares exactly" {
+    agrees_on_cpu::<cases::ReduceMaxInt64Case>();
+}
+
+test "ReduceMax over an empty axis of int32 is its least value" {
+    agrees_on_cpu::<cases::ReduceMaxInt32EmptyCase>();
+}
+
+test "ReduceMax over halves" {
+    agrees_on_cpu::<cases::ReduceMaxHalfCase>();
+}
+
+test "ReduceMin over an axis named as an attribute" {
+    agrees_on_cpu::<cases::ReduceMinKeptCase>();
+}
+
+test "ReduceMin over axes named as an operand, dropping them" {
+    agrees_on_cpu::<cases::ReduceMinOperandCase>();
+}
+
+test "ReduceMin without axes reduces every axis" {
+    agrees_on_cpu::<cases::ReduceMinAllCase>();
+}
+
+test "ReduceMin with noop_with_empty_axes and no axes is the input" {
+    agrees_on_cpu::<cases::ReduceMinNoopCase>();
+}
+
+test "ReduceMin over an empty axis is infinity" {
+    agrees_on_cpu::<cases::ReduceMinEmptyCase>();
+}
+
+test "ReduceMin over int64 compares exactly" {
+    agrees_on_cpu::<cases::ReduceMinInt64Case>();
+}
+
+test "ReduceMin over an empty axis of int32 is its greatest value" {
+    agrees_on_cpu::<cases::ReduceMinInt32EmptyCase>();
+}
+
+test "ReduceMin over halves" {
+    agrees_on_cpu::<cases::ReduceMinHalfCase>();
+}
+
+test "ReduceProd over an axis named as an attribute" {
+    agrees_on_cpu::<cases::ReduceProdKeptCase>();
+}
+
+test "ReduceProd over axes named as an operand, dropping them" {
+    agrees_on_cpu::<cases::ReduceProdOperandCase>();
+}
+
+test "ReduceProd without axes reduces every axis" {
+    agrees_on_cpu::<cases::ReduceProdAllCase>();
+}
+
+test "ReduceProd with noop_with_empty_axes and no axes is the input" {
+    agrees_on_cpu::<cases::ReduceProdNoopCase>();
+}
+
+test "ReduceProd over an empty axis is 1" {
+    agrees_on_cpu::<cases::ReduceProdEmptyCase>();
+}
+
+test "ReduceProd over int64 multiplies exactly" {
+    agrees_on_cpu::<cases::ReduceProdInt64Case>();
+}
+
+// onnxruntime rounds this product to 9223372030926248960, so the case holds
+// Loam to the exact 9223372030926249001.
+
+test "ReduceProd over int64 holds a product past 2^53 exactly" {
+    agrees_on_cpu::<cases::ReduceProdInt64WideCase>();
+}
+
+test "ReduceProd over an empty axis of int32 is 1" {
+    agrees_on_cpu::<cases::ReduceProdInt32EmptyCase>();
+}
+
+test "ReduceProd over halves" {
+    agrees_on_cpu::<cases::ReduceProdHalfCase>();
+}
+
+test "GlobalAveragePool over two spatial axes" {
+    agrees_on_cpu::<cases::GlobalAveragePoolCase>();
+}
+
+test "GlobalAveragePool over one spatial axis" {
+    agrees_on_cpu::<cases::GlobalAveragePool1dCase>();
+}
+
+test "MeanVarianceNormalization over its default axes" {
+    agrees_on_cpu::<cases::MeanVarianceNormalizationCase>();
+}
+
+test "MeanVarianceNormalization over named axes" {
+    agrees_on_cpu::<cases::MeanVarianceNormalizationAxesCase>();
+}
+
+test "MeanVarianceNormalization at opset 9, with no epsilon" {
+    agrees_on_cpu::<cases::MeanVarianceNormalization9Case>();
+}
+
+test "MeanVarianceNormalization over a constant channel at opset 13" {
+    agrees_on_cpu::<cases::MeanVarianceNormalizationConstantCase>();
+}
+
+// onnxruntime divides 0 by 0. Loam's f32 mean of the channel's four 0.1s is an
+// ulp off, so each value lies an ulp from it and divides to ±1.
+
+#[TODO]
+test "MeanVarianceNormalization over a constant channel at opset 9" {
+    agrees_on_cpu::<cases::MeanVarianceNormalization9ConstantCase>();
+}
+
+test "ReduceL2 over halves whose squares pass a half's range" {
+    agrees_on_cpu::<cases::ReduceL2HalfCase>();
+}
+
+test "LogSoftmax along the last axis by default" {
+    agrees_on_cpu::<cases::LogSoftmaxCase>();
+}
+
+test "LogSoftmax along the first axis" {
+    agrees_on_cpu::<cases::LogSoftmaxFrontCase>();
+}
+
+test "LogSoftmax where a softmax rounds to 0 is still finite" {
+    agrees_on_cpu::<cases::LogSoftmaxFarCase>();
+}
+
+test "LogSoftmax before opset 13 normalizes every axis from its own on" {
+    agrees_on_cpu::<cases::LogSoftmaxFlattenedCase>();
+}
+
+test "LogSoftmax over halves" {
+    agrees_on_cpu::<cases::LogSoftmaxHalfCase>();
+}
+
+test "ReduceLogSumExp over an axis named as an attribute" {
+    agrees_on_cpu::<cases::ReduceLogSumExpCase>();
+}
+
+test "ReduceLogSumExp over axes named as an operand, dropping them" {
+    agrees_on_cpu::<cases::ReduceLogSumExpOperandCase>();
+}
+
+test "ReduceLogSumExp without axes reduces every axis to a scalar" {
+    agrees_on_cpu::<cases::ReduceLogSumExpAllCase>();
+}
+
+test "ReduceLogSumExp with noop_with_empty_axes and no axes is the input" {
+    agrees_on_cpu::<cases::ReduceLogSumExpNoopCase>();
+}
+
+test "ReduceLogSumExp of elements whose exp overflows is finite" {
+    agrees_on_cpu::<cases::ReduceLogSumExpFarCase>();
+}
+
+test "ReduceLogSumExp of infinite elements" {
+    agrees_on_cpu::<cases::ReduceLogSumExpInfiniteCase>();
+}
+
+test "ReduceLogSumExp over an empty axis is minus infinity" {
+    agrees_on_cpu::<cases::ReduceLogSumExpEmptyCase>();
+}
+
+test "Hardmax marks the first of equal greatest elements" {
+    agrees_on_cpu::<cases::HardmaxCase>();
+}
+
+test "Hardmax along an axis others follow" {
+    agrees_on_cpu::<cases::HardmaxMiddleCase>();
+}
+
+test "Hardmax along an axis counted from the end" {
+    agrees_on_cpu::<cases::HardmaxNegativeCase>();
+}
+
+test "Hardmax before opset 13 ranks every axis from its own on as one" {
+    agrees_on_cpu::<cases::HardmaxFlattenedCase>();
+}
+
+test "ArgMin takes the first of equal least elements" {
+    agrees_on_cpu::<cases::ArgMinCase>();
+}
+
+test "ArgMin dropping its axis" {
+    agrees_on_cpu::<cases::ArgMinDroppedCase>();
+}
+
+test "GlobalMaxPool over two spatial axes" {
+    agrees_on_cpu::<cases::GlobalMaxPoolCase>();
+}
+
+test "GlobalMaxPool over one spatial axis" {
+    agrees_on_cpu::<cases::GlobalMaxPool1dCase>();
+}
+
+test "GlobalLpPool over two spatial axes takes the 2-norm" {
+    agrees_on_cpu::<cases::GlobalLpPoolCase>();
+}
+
+test "GlobalLpPool over one spatial axis" {
+    agrees_on_cpu::<cases::GlobalLpPool1dCase>();
+}
+
+test "GlobalLpPool of the 1-norm" {
+    agrees_on_cpu::<cases::GlobalLpPoolOneCase>();
+}
+
+test "GlobalLpPool of the 3-norm" {
+    agrees_on_cpu::<cases::GlobalLpPoolThreeCase>();
+}
+
+test "LpNormalization of a row whose norm is 0 is 0" {
+    agrees_on_cpu::<cases::LpNormalizationCase>();
+}
+
+test "LpNormalization by the 1-norm along a middle axis" {
+    agrees_on_cpu::<cases::LpNormalizationOneCase>();
+}
+
+test "CumSum along the first axis" {
+    agrees_on_cpu::<cases::CumSumCase>();
+}
+
+test "CumSum along the last axis" {
+    agrees_on_cpu::<cases::CumSumLastCase>();
+}
+
+test "CumSum leaving out each element's own" {
+    agrees_on_cpu::<cases::CumSumExclusiveCase>();
+}
+
+test "CumSum from the end" {
+    agrees_on_cpu::<cases::CumSumReverseCase>();
+}
+
+test "CumSum from the end leaving out each element's own" {
+    agrees_on_cpu::<cases::CumSumExclusiveReverseCase>();
+}
+
+test "CumSum of int64" {
+    agrees_on_cpu::<cases::CumSumInt64Case>();
+}
+
+test "CumSum of halves" {
+    agrees_on_cpu::<cases::CumSumOfHalvesCase>();
+}
+
+test "CumProd along the first axis" {
+    agrees_on_cpu::<cases::CumProdCase>();
+}
+
+test "CumProd along the last axis" {
+    agrees_on_cpu::<cases::CumProdLastCase>();
+}
+
+test "CumProd leaving out each element's own" {
+    agrees_on_cpu::<cases::CumProdExclusiveCase>();
+}
+
+test "CumProd from the end" {
+    agrees_on_cpu::<cases::CumProdReverseCase>();
+}
+
+test "CumProd from the end leaving out each element's own" {
+    agrees_on_cpu::<cases::CumProdExclusiveReverseCase>();
+}
+
+test "CumProd of int64" {
+    agrees_on_cpu::<cases::CumProdInt64Case>();
+}
+
+test "CumProd of halves" {
+    agrees_on_cpu::<cases::CumProdOfHalvesCase>();
+}
+
+test "LogCumSumExp along the last axis" {
+    agrees_on_cpu::<cases::LogCumSumExpCase>();
+}
+
+test "LogCumSumExp of elements far apart, infinite and NaN" {
+    agrees_on_cpu::<cases::LogCumSumExpSpecialCase>();
+}
+
+test "ArgMax of int64 an f32 cannot tell apart" {
+    agrees_on_cpu::<cases::ArgMaxInt64Case>();
+}
+
+test "ArgMax takes the last of equal greatest elements" {
+    agrees_on_cpu::<cases::ArgMaxLastCase>();
+}
+
+test "ArgMax of int32 dropping its axis" {
+    agrees_on_cpu::<cases::ArgMaxLastInt32DroppedCase>();
+}
+
+test "ArgMin of int64 an f32 cannot tell apart" {
+    agrees_on_cpu::<cases::ArgMinInt64Case>();
+}
+
+test "ArgMin takes the last of equal least elements" {
+    agrees_on_cpu::<cases::ArgMinLastCase>();
+}
+
+test "ArgMin of int32 dropping its axis" {
+    agrees_on_cpu::<cases::ArgMinLastInt32DroppedCase>();
+}
+
+test "ReduceMax of bools" {
+    agrees_on_cpu::<cases::ReduceMaxOfBoolsCase>();
+}
+
+test "ReduceMin of bools" {
+    agrees_on_cpu::<cases::ReduceMinOfBoolsCase>();
+}
+
+test "ReduceMax over an empty axis of bools is false" {
+    agrees_on_cpu::<cases::ReduceMaxOfNoBoolsCase>();
+}
+
+test "ReduceMin over an empty axis of bools is true" {
+    agrees_on_cpu::<cases::ReduceMinOfNoBoolsCase>();
+}

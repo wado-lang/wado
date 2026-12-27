@@ -37,7 +37,7 @@ bench.target_ms = 0;
 bench.work_per_iter = Option::Some(100.0);
 bench.unit = "numbers";
 
-let total = bench.run("1..=100", || {
+let total = bench.run("1..=100", &mut || {
     let mut n = 0;
     for let i of 1..=100 {
         n += i;
@@ -47,7 +47,7 @@ let total = bench.run("1..=100", || {
 assert total == 5050;
 
 // One `run` per phase; each reports its own line.
-let doubled = bench.run("double", || total * 2);
+let doubled = bench.run("double", &mut || total * 2);
 assert doubled == 10100;
 ```
 
@@ -127,7 +127,7 @@ Unit label for the throughput figure when `work_per_iter` is set
 (e.g. `"conversions"`, `"px"`, `"numbers"`). Ignored when throughput
 falls back to a byte rate or to `ops/s`.
 
-#### `pub fn run<T, effect E>(&mut self, label: String, mut f: fn mut() -> T with E) -> T with (Stdout, MonotonicClock, E)`
+#### `pub fn run<T, effect E>(&mut self, label: String, f: &mut fn() -> T with E) -> T with (Stdout, MonotonicClock, E)`
 
 Run a single phase and report its throughput.
 

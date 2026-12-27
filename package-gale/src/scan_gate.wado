@@ -82,7 +82,7 @@ fn parser_member<S: AsStrSlice>(target: S) -> Option<String> {
     if field.is_empty() {
         return null;
     }
-    if field.find_char(|c| !is_ident_char(c)) matches { Some(_) } {
+    if field.find_char(&|c| !is_ident_char(c)) matches { Some(_) } {
         return null;
     }
     return Option::Some(field.to_string());
@@ -122,7 +122,7 @@ fn one_assignment<S: AsStrSlice>(text: S) -> Option<[String, String]> {
 /// Longest field first, for the prefix reason below.
 internal fn scan_gate_condition<S: AsStrSlice>(code: S, fields: &List<String>) -> String {
     let mut out = code.to_string();
-    for let f of fields.sorted_by(|a: &String, b: &String| b.len().cmp(&a.len())) {
+    for let f of fields.sorted_by(&|a: &String, b: &String| b.len().cmp(&a.len())) {
         out = out.replace(`${PARSER_HANDLE}.${f}`, `${SCAN_GATE_HANDLE}.${f}`);
     }
     return out;
@@ -142,10 +142,10 @@ internal fn scan_gate_condition<S: AsStrSlice>(code: S, fields: &List<String>) -
 /// anywhere answers yes inside `depth`.
 internal fn reads_only_scan_gate_fields<S: AsStrSlice>(code: S, fields: &List<String>) -> bool {
     let mut rest = code.to_string();
-    for let f of fields.sorted_by(|a: &String, b: &String| b.len().cmp(&a.len())) {
+    for let f of fields.sorted_by(&|a: &String, b: &String| b.len().cmp(&a.len())) {
         rest = rest.replace(`${SCAN_GATE_HANDLE}.${f}`, "");
     }
-    return ident_words(&rest).iter_ref().all(|w| is_constant_word(w));
+    return ident_words(&rest).iter_ref().all(&|w| is_constant_word(w));
 }
 
 fn is_constant_word(word: &String) -> bool {

@@ -84,7 +84,7 @@ fn generate(id: &String, series: &List<Series>) -> List<List<String>> {
             best.push(s.rows[s.best()]);
         }
     }
-    best.sort_by(|a, b| a.ms().cmp(&b.ms()));
+    best.sort_by(&|a, b| a.ms().cmp(&b.ms()));
     let mut rows: List<List<String>> = [];
     for let r of &best {
         rows.push([
@@ -120,7 +120,7 @@ fn missing_rows(old: &String, rows: &List<List<String>>) -> List<String> {
     // The header and the rule come first.
     for let line of old.lines().filter(|l| l.starts_with("| ")).skip(2) {
         let cell = line.split("|").nth(1).unwrap().trim().to_string();
-        if !rows.into_iter().any(|row| row[0] == cell) {
+        if !rows.into_iter().any(&|row| row[0] == cell) {
             missing.push(cell);
         }
     }

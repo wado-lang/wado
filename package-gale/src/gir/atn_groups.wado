@@ -54,7 +54,7 @@ internal fn atn_groups(atn: &Atn) -> AtnGroups {
             continue;
         }
         let found = PairWalk::new(atn, open, close, &index).exits(atn, &index);
-        if !found.values().any(|e| e.nests) {
+        if !found.values().any(&|e| e.nests) {
             continue;
         }
         closers[open] = close;

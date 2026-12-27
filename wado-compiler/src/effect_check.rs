@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::attribute::AMBIENT;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::{Lints, demanded_imports};
 
@@ -29,7 +28,7 @@ use crate::type_table::{TypeSet, TypeTable};
 
 use crate::ast::{
     self, AstId, AstVisitor, Attribute, Block, CmImport, EffectHandlerBinding, Expr, Function,
-    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, cm_import_of,
+    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, ambient_names, cm_import_of,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind};
@@ -346,7 +345,7 @@ pub enum Impurity {
     /// create.
     Move(String),
     /// A `contract` clause calls the named function value, which may write
-    /// through a `&mut` it captured, `fn` and `fn mut` alike.
+    /// what it captured: a cell, or through a `&mut`.
     CallValue(String),
 }
 
@@ -2265,28 +2264,19 @@ fn admitted_effects(
     out: &mut Vec<EffectError>,
 ) -> Vec<EffectRef> {
     let mut admitted = Vec::new();
-    for (name, span) in ambient_effect_names(attrs).filter(|(name, _)| *name != AMBIENT_EVERY) {
-        match effect_named_in(name, module, index) {
+    for name in ambient_names(attrs).filter(|name| name.name != AMBIENT_EVERY) {
+        match effect_named_in(&name.name, module, index) {
             Some(effect) => admitted.push(effect),
             None => out.push(EffectError {
                 callee: owner.to_string(),
-                missing_effect: name.to_string(),
+                missing_effect: name.name.clone(),
                 fault: EffectFault::UnknownAmbient,
-                span,
+                span: name.span,
                 module: module.source_path(),
             }),
         }
     }
     admitted
-}
-
-/// The effect names `#[ambient(E, F)]` lists on an item, each with the
-/// attribute's span.
-fn ambient_effect_names(attrs: &[Attribute]) -> impl Iterator<Item = (&str, Span)> {
-    attrs
-        .iter()
-        .filter(|attr| attr.name == AMBIENT)
-        .flat_map(|attr| attr.args.iter().map(|arg| (arg.as_str(), attr.span)))
 }
 
 /// The `#[ambient]` argument admitting every effect.
@@ -2297,7 +2287,7 @@ const RESOURCE_DROP: &str = "drop";
 
 /// Whether `#[ambient(_)]` waives every effect the item performs.
 fn ambient_admits_every(attrs: &[Attribute]) -> bool {
-    ambient_effect_names(attrs).any(|(name, _)| name == AMBIENT_EVERY)
+    ambient_names(attrs).any(|name| name.name == AMBIENT_EVERY)
 }
 
 /// Best-effort display name for a call's callee, for the diagnostic message.
@@ -3982,8 +3972,8 @@ fn run_purity_checks(sem: &Semantics, index: &EffectIndex, out: &mut Vec<PurityE
                 }
                 Item::Global(global) => {
                     // An unknown name is the effect check's to report.
-                    walker.granted = ambient_effect_names(&global.attributes)
-                        .filter_map(|(name, _)| effect_named_in(name, src, index))
+                    walker.granted = ambient_names(&global.attributes)
+                        .filter_map(|name| effect_named_in(&name.name, src, index))
                         .collect();
                     walker.grants_every = ambient_admits_every(&global.attributes);
                     walker.check(PureContext::GlobalInitializer, &global.initializer);
@@ -4094,13 +4084,14 @@ impl<'a> PurityWalker<'a> {
     /// create.
     fn flag_clause_write(&mut self, site: WriteSite<'_>) {
         match site {
+            // A closure the clause writes is walked with it, so its writes are
+            // judged where they stand, wherever it is called.
+            WriteSite::Place(value) | WriteSite::Lent(value) | WriteSite::Opaque(value)
+                if self.is_clause_closure(value) => {}
             WriteSite::Place(place) | WriteSite::Unresolved(place) => self.flag_write(place),
             // A `&mut place` operand is that place's `Place` site. Any other
             // operand reaching a `&mut` passes on one the clause did not take.
             WriteSite::Lent(Expr::Unary(unary)) if unary.op == ast::UnaryOp::MutRef => {}
-            // A closure the clause writes is walked with it, so its writes are
-            // judged where they stand, wherever it is called.
-            WriteSite::Lent(value) | WriteSite::Opaque(value) if self.is_clause_closure(value) => {}
             WriteSite::Lent(operand) => self.flag_mutate(operand),
             WriteSite::Opaque(callee) => {
                 let name = unparse_expr_source(callee);
@@ -4145,13 +4136,18 @@ impl<'a> PurityWalker<'a> {
             .is_some_and(|span| clause.encloses(&span))
     }
 
-    /// Whether `expr` is a closure the clause being walked writes, or a
-    /// binding it initializes with one.
+    /// Whether `expr` is a closure the clause being walked writes, a binding it
+    /// initializes with one, or a lend of either.
     fn is_clause_closure(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::Closure(_))
-            || self
+        match expr {
+            Expr::Closure(_) => true,
+            Expr::Unary(unary) if matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef) => {
+                self.is_clause_closure(&unary.expr)
+            }
+            _ => self
                 .binding_span(expr)
-                .is_some_and(|span| self.clause_closures.contains(&span))
+                .is_some_and(|span| self.clause_closures.contains(&span)),
+        }
     }
 
     /// Where the binding `expr` names is declared.

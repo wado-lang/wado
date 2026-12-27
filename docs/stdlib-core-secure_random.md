@@ -23,7 +23,7 @@ assert token_hex().len() == 64;
 assert token_from(&b"0123456789", 6).len() == 6;
 
 // The small draws inside the body can share a host call.
-with_buffered(|| {
+with_buffered(&mut || {
     assert bytes(16).len() == 16;
 });
 ```
@@ -60,7 +60,7 @@ one-time code or an invite code, where the alphabet has to be readable.
 
 The alphabet is ASCII and at most 256 bytes; a repeated byte weights it.
 
-### `pub fn with_buffered<T, effect E>(mut body: fn mut() -> T with (Random, E), pool_bytes: i32 = POOL_BYTES) -> T with (Random, E)`
+### `pub fn with_buffered<T, effect E>(body: &mut fn() -> T with (Random, E), pool_bytes: i32 = POOL_BYTES) -> T with (Random, E)`
 
 - `contract pool_bytes > 0`
 

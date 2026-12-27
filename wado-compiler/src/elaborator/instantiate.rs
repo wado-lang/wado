@@ -255,7 +255,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             inferred.push(true);
         }
         // Once every slot has its variable, which a closure bound may name
-        // (`F: fn mut(T) -> U`), as it may the enclosing impl's parameters,
+        // (`F: fn(T) -> U`), as it may the enclosing impl's parameters,
         // which the receiver settles.
         let fn_bounds: Vec<(TypeId, TypeId)> = {
             let mut table = self.tysys.type_table.borrow_mut();
@@ -547,10 +547,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The bounds `param` declares at the use, as its variable carries them.
     pub(super) fn slot_bounds(&mut self, param: &GenericParam, at: &DeclUse<'_>) -> Vec<SlotBound> {
-        let bounds = self.bounds_at_use(param, at);
-        let table = self.tysys.type_table.borrow();
-        (bounds.iter())
-            .map(|bound| SlotBound::of(&table, bound, param))
+        (self.bounds_at_use(param, at).iter())
+            .map(|bound| SlotBound::of(bound, param))
             .collect()
     }
 

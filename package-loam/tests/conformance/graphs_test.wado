@@ -623,7 +623,7 @@ test "a row that picks an end token keeps returning the first of the ends" {
     let cpu = &mut CpuBackend {};
     let tokens = decoded_tokens(cpu, [1, 2], [9], &Sampling { temperature: 1.0, seed: 3 });
     let end = tokens[3];
-    let first = tokens.into_iter().position(|t| t == end).unwrap();
+    let first = tokens.into_iter().position(&|t| t == end).unwrap();
     let ended = decoded_tokens(cpu, [1, 2], [9], &Sampling {
         temperature: 1.0,
         seed: 3,
@@ -676,5 +676,5 @@ test "a sampler of the conformance programs ends its row" {
     let sampling = samplers()[4];
     let tokens = stepped_tokens(&mut CpuBackend {}, [2, 6, 1], 8, &sampling);
     assert tokens[tokens.len() - 1] == sampling.ends[0];
-    assert tokens.into_iter().any(|t| t == sampling.ends[1]);
+    assert tokens.into_iter().any(&|t| t == sampling.ends[1]);
 }

@@ -86,7 +86,7 @@ fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<S
         return null;
     };
     let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
-    return named.strip_prefix(&side).map(|p| p.to_string());
+    return named.strip_prefix(&side).map(&|p| p.to_string());
 }
 
 /// A C-style quoted string's text: its escapes are single characters or three
@@ -155,7 +155,7 @@ impl AddedLines {
                     if path.is_empty() {
                         unplaced += 1;
                     } else {
-                        lines.update(path, [], |l| l.push(n));
+                        lines.update(path, [], &|l| l.push(n));
                     }
                     n += 1;
                 },
@@ -178,7 +178,7 @@ impl AddedLines {
         let Some(lines) = self.lines.get_ref_str(path) else {
             return false;
         };
-        return lines.iter_ref().any(|l| first <= *l && *l <= last);
+        return lines.iter_ref().any(&|l| first <= *l && *l <= last);
     }
 }
 

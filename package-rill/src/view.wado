@@ -11,7 +11,7 @@ use { Dom, Element, Event, EventTarget, Node } from "wado-lang:web";
 /// children, in the order they were written.
 pub struct View {
     origin: Origin,
-    steps: List<fn mut(&mut Build) with (Track, Dom)>,
+    steps: List<fn(Shared<Build>) with (Track, Dom)>,
 }
 
 /// What a view builds on: an element it makes, or one made elsewhere.
@@ -56,7 +56,7 @@ fn mismatch(what: String)
 
 /// Hydrates `view`, handing each mismatch to `report` and building anew what
 /// differs.
-internal fn hydrate_reporting(view: View, report: fn mut(String)) -> Element with (Track, Dom) {
+internal fn hydrate_reporting(view: View, report: fn(String)) -> Element with (Track, Dom) {
     let Adopted(node) = view.origin else {
         panic("hydrate builds on a served element, which `View::of` names");
     };
@@ -77,7 +77,7 @@ internal fn hydrate_reporting(view: View, report: fn mut(String)) -> Element wit
 /// every step has run.
 struct Build {
     node: Element,
-    report: Option<fn mut(String)>,
+    report: Option<fn(String)>,
     claiming: bool,
     served: List<Node>,
     passed: i32,
@@ -86,7 +86,7 @@ struct Build {
 }
 
 impl Build {
-    fn new(node: Element, report: Option<fn mut(String)>, claiming: bool) -> Build with Dom {
+    fn new(node: Element, report: Option<fn(String)>, claiming: bool) -> Build with Dom {
         assert !claiming || report matches { Some(_) }, "a build claims only while it hydrates";
         let mut served: List<Node> = [];
         let mut served_attributes = HashMap::<String, String>::new();
@@ -119,7 +119,7 @@ impl Build {
     }
 
     fn report(&mut self, what: String) with Dom {
-        let mut report = self.report.unwrap();
+        let report = self.report.unwrap();
         report(`<${self.node.local_name()}> ${what}`);
     }
 
@@ -184,18 +184,17 @@ impl Build {
 
 fn run_steps(
     node: Element,
-    report: Option<fn mut(String)>,
+    report: Option<fn(String)>,
     claiming: bool,
-    steps: List<fn mut(&mut Build) with (Track, Dom)>,
+    steps: List<fn(Shared<Build>) with (Track, Dom)>,
 ) with (Track, Dom) {
-    let mut at = Build::new(node, report, claiming);
+    let at = Shared::new(Build::new(node, report, claiming));
     for let step of steps {
-        let mut step = step;
-        step(&mut at);
+        step(at);
     }
-    if at.claiming {
-        at.finish();
-        at.check_attributes();
+    if at.value.claiming {
+        at.value.finish();
+        at.value.check_attributes();
     }
 }
 
@@ -247,7 +246,7 @@ impl View {
         return View { origin: Origin::Adopted(node), steps: [] };
     }
 
-    fn then(&self, step: fn mut(&mut Build) with (Track, Dom)) -> View {
+    fn then(&self, step: fn(Shared<Build>) with (Track, Dom)) -> View {
         let mut next = *self;
         next.steps.push(step);
         return next;
@@ -259,18 +258,17 @@ impl View {
         contract is_stored_as_written(name), "an attribute name must be lowercase, as an HTML element stores it"
     {
         let attr = value.into_attr();
-        return self.then(|at: &mut Build| {
+        return self.then(|at: Shared<Build>| {
             match attr {
                 Static(value) => {
-                    if at.claiming {
-                        at.attributes[name] = Option::Some(value);
+                    if at.value.claiming {
+                        at.value.attributes[name] = Option::Some(value);
                     }
-                    at.node.set_attribute(name, value);
+                    at.value.node.set_attribute(name, value);
                 },
                 Bound(value) => {
-                    let mut value = value;
-                    at.attributes[name] = null;
-                    let target = at.node;
+                    at.value.attributes[name] = null;
+                    let target = at.value.node;
                     observe(|| {
                         match value() {
                             Some(set) => target.set_attribute(name, set),
@@ -285,26 +283,25 @@ impl View {
     /// Adds `kids` after the children added so far, in order. Each may be a
     /// different kind of child; see [`IntoChild`].
     pub fn children<..C: IntoChild>(&self, kids: [..C]) -> View {
-        let mut steps: List<fn mut(&mut Build) with (Track, Dom)> = [];
+        let mut steps: List<fn(Shared<Build>) with (Track, Dom)> = [];
         for let kid of kids {
             steps.push(kid.into_child().step);
         }
-        return self.then(|at: &mut Build| {
+        return self.then(|at: Shared<Build>| {
             for let step of steps {
-                let mut step = step;
                 step(at);
             }
         });
     }
 
-    pub fn on(&self, type: String, handler: fn mut(Event) with (Track, Dom)) -> View {
-        return self.then(|at: &mut Build| on(at.node, type, handler));
+    pub fn on(&self, type: String, handler: fn(Event) with (Track, Dom)) -> View {
+        return self.then(|at: Shared<Build>| on(at.value.node, type, handler));
     }
 
     /// Hands the element to `target` once it is built or claimed.
     pub fn node_ref(&self, target: NodeRef) -> View {
-        return self.then(|at: &mut Build| {
-            target.slot.value = Option::Some(at.node);
+        return self.then(|at: Shared<Build>| {
+            target.slot.value = Option::Some(at.value.node);
         });
     }
 }
@@ -312,7 +309,7 @@ impl View {
 /// What an attribute is set to: once, or kept at what a closure answers.
 pub variant Attr {
     Static(String),
-    Bound(fn mut() -> Option<String> with Track),
+    Bound(fn() -> Option<String> with Track),
 }
 
 /// A value `View::attr` sets an attribute to.
@@ -332,20 +329,7 @@ impl IntoAttr for fn() -> String with Track {
     }
 }
 
-impl IntoAttr for fn mut() -> String with Track {
-    fn into_attr(self) -> Attr {
-        let mut value = self;
-        return Attr::Bound(|| Option::Some(value()));
-    }
-}
-
 impl IntoAttr for fn() -> Option<String> with Track {
-    fn into_attr(self) -> Attr {
-        return Attr::Bound(|| self());
-    }
-}
-
-impl IntoAttr for fn mut() -> Option<String> with Track {
     fn into_attr(self) -> Attr {
         return Attr::Bound(self);
     }
@@ -354,7 +338,7 @@ impl IntoAttr for fn mut() -> Option<String> with Track {
 /// One child of an element, built where the build has reached among the
 /// element's children.
 pub struct Child {
-    step: fn mut(&mut Build) with (Track, Dom),
+    step: fn(Shared<Build>) with (Track, Dom),
 }
 
 /// A value `View::children` takes: a `View`, a `String` for a text node, a
@@ -373,8 +357,8 @@ impl IntoChild for Child {
 impl IntoChild for View {
     fn into_child(self) -> Child {
         return Child {
-            step: |at: &mut Build| {
-                build_in(at, self);
+            step: |at: Shared<Build>| {
+                build_in(&mut at.value, self);
             },
         };
     }
@@ -382,17 +366,11 @@ impl IntoChild for View {
 
 impl IntoChild for String {
     fn into_child(self) -> Child {
-        return Child { step: |at: &mut Build| at.insert(Dom::document().create_text_node(self)) };
+        return Child { step: |at: Shared<Build>| at.value.insert(Dom::document().create_text_node(self)) };
     }
 }
 
 impl IntoChild for fn() -> String with Track {
-    fn into_child(self) -> Child {
-        return bound_text(|| self());
-    }
-}
-
-impl IntoChild for fn mut() -> String with Track {
     fn into_child(self) -> Child {
         return bound_text(self);
     }
@@ -400,12 +378,11 @@ impl IntoChild for fn mut() -> String with Track {
 
 /// A text node kept at what `content` answers, taken out when the binding is
 /// disposed of.
-fn bound_text(content: fn mut() -> String with Track) -> Child {
-    let mut content = content;
+fn bound_text(content: fn() -> String with Track) -> Child {
     return Child {
-        step: |at: &mut Build| {
+        step: |at: Shared<Build>| {
             let shown = Dom::document().create_text_node("");
-            at.insert(shown);
+            at.value.insert(shown);
             on_cleanup(|| detach(shown));
             observe(|| shown.set_data(content()));
         },
@@ -414,23 +391,22 @@ fn bound_text(content: fn mut() -> String with Track) -> Child {
 
 /// Shows what `render` makes while `when` answers true. It renders anew each
 /// time it shows, and disposes of what it hides.
-pub fn show(when: fn mut() -> bool with Track, render: fn mut() -> View with (Track, Dom)) -> Child {
-    let mut render = render;
-    return Child { step: |at: &mut Build| place(at, when, |visible| visible, |_| render()) };
+pub fn show(when: fn() -> bool with Track, render: fn() -> View with (Track, Dom)) -> Child {
+    return Child { step: |at: Shared<Build>| place(at, when, |visible| visible, |_| render()) };
 }
 
 /// Shows what `render` makes for the key `key` answers. It keeps that subtree
 /// while the key stays equal, and disposes of it for the next one when the key
 /// changes.
-pub fn switch<K: Eq>(key: fn mut() -> K with Track, render: fn mut(K) -> View with (Track, Dom)) -> Child {
-    return Child { step: |at: &mut Build| place(at, key, |_| true, render) };
+pub fn switch<K: Eq>(key: fn() -> K with Track, render: fn(K) -> View with (Track, Dom)) -> Child {
+    return Child { step: |at: Shared<Build>| place(at, key, |_| true, render) };
 }
 
 /// Keeps one child per item, in the items' order. An item equal to one
 /// already shown keeps its child, and whatever `render` made for an item that
 /// left is disposed of.
-pub fn each<T: Eq>(items: fn mut() -> List<T> with Track, render: fn mut(T) -> View with (Track, Dom)) -> Child {
-    return Child { step: |at: &mut Build| keep_rows(at, items, render) };
+pub fn each<T: Eq>(items: fn() -> List<T> with Track, render: fn(T) -> View with (Track, Dom)) -> Child {
+    return Child { step: |at: Shared<Build>| keep_rows(at, items, render) };
 }
 
 /// The element a view hands over once it is built or claimed. A copy is the
@@ -455,10 +431,9 @@ impl NodeRef {
 
 /// Listens on `target`, and flushes once the handler returns: the handler's
 /// writes are one batch.
-pub fn on(target: EventTarget, type: String, handler: fn mut(Event) with (Track, Dom)) with Dom {
-    let mut handler = handler;
+pub fn on(target: EventTarget, type: String, handler: fn(Event) with (Track, Dom)) with Dom {
     target.add_event_listener(type, |event: Event| {
-        untracked(|| handler(event));
+        untracked(&mut || handler(event));
         flush();
     });
 }
@@ -481,84 +456,86 @@ fn hold_in(parent: Element, anchor: Node) with Dom {
 /// A subtree and what disposes of what was made with it.
 struct Rendered {
     node: Element,
-    dispose: fn mut() with Dom,
+    dispose: fn() with Dom,
 }
 
 /// Builds what `render` makes in a scope of its own: at the point `at` has
 /// reached while `in_place`, so a claiming build claims it, and anew otherwise.
-fn render_owned(at: &mut Build, in_place: bool, render: fn mut() -> View with (Track, Dom)) -> Rendered with Dom {
-    let mut render = render;
+fn render_owned(at: Shared<Build>, in_place: bool, render: &fn() -> View with (Track, Dom)) -> Rendered with Dom {
     let mut node: Option<Element> = null;
-    let dispose = scope(|| {
+    let dispose = scope(&mut || {
         let view = render();
-        node = Option::Some(if in_place { build_in(at, view) } else { build(view) });
+        node = Option::Some(if in_place { build_in(&mut at.value, view) } else { build(view) });
     });
     return Rendered { node: node.unwrap(), dispose };
 }
 
 fn remove(rendered: Rendered) with Dom {
-    let mut dispose = rendered.dispose;
-    dispose();
+    (rendered.dispose)();
     detach(rendered.node);
+}
+
+/// What `place` shows, which its binding and its cleanup share.
+struct Placed<K> {
+    /// Whether the binding has yet to run.
+    building: bool,
+    shown_for: Option<K>,
+    shown: Option<Rendered>,
+    disposed: bool,
 }
 
 /// Clears `shown` before removing it, so a cleanup that reaches `shown` again
 /// finds nothing left to hide.
-fn hide(shown: &mut Option<Rendered>) with Dom {
-    let Some(current) = *shown else {
+fn hide<K>(placed: Shared<Placed<K>>) with Dom {
+    let Some(current) = placed.value.shown else {
         return;
     };
-    *shown = null;
+    placed.value.shown = null;
     remove(current);
 }
 
 /// Shows what `render` makes for the key, for a key `shows` admits, at the
 /// point `at` has reached.
 fn place<K: Eq>(
-    at: &mut Build,
-    key: fn mut() -> K with Track,
+    at: Shared<Build>,
+    key: fn() -> K with Track,
     shows: fn(K) -> bool,
-    render: fn mut(K) -> View with (Track, Dom),
+    render: fn(K) -> View with (Track, Dom),
 ) with (Track, Dom) {
-    let parent = at.node;
-    let mut key = key;
-    let mut render = render;
+    let parent = at.value.node;
     // Holds the place, so siblings added later stay after the subtree.
     let anchor = Dom::document().create_text_node("");
-    let mut building = true;
-    let mut shown_for: Option<K> = null;
-    let mut shown: Option<Rendered> = null;
-    let mut disposed = false;
+    let placed = Shared::new(Placed::<K> { building: true, shown_for: null, shown: null, disposed: false });
     on_cleanup(|| {
-        disposed = true;
-        hide(&mut shown);
+        placed.value.disposed = true;
+        hide(placed);
         detach(anchor);
     });
     observe(|| {
-        let in_place = building;
-        building = false;
+        let in_place = placed.value.building;
+        placed.value.building = false;
         let mut current = key();
-        if let Some(was) = shown_for && was == current {
+        if let Some(was) = placed.value.shown_for && was == current {
             return;
         }
-        if shown matches { Some(_) } {
-            hide(&mut shown);
+        if placed.value.shown matches { Some(_) } {
+            hide(placed);
             // A cleanup of what was shown may have written what `key` reads.
-            if !disposed {
+            if !placed.value.disposed {
                 current = key();
             }
         }
         // `key` or a cleanup may have disposed of the binding's owner.
-        if disposed {
+        if placed.value.disposed {
             return;
         }
-        shown_for = Option::Some(current);
+        placed.value.shown_for = Option::Some(current);
         if !shows(current) {
             return;
         }
-        let made = render_owned(at, in_place, || render(current));
+        let made = render_owned(at, in_place, &|| render(current));
         // So may `render`.
-        if disposed {
+        if placed.value.disposed {
             remove(made);
             return;
         }
@@ -566,10 +543,10 @@ fn place<K: Eq>(
             hold_in(parent, anchor);
             parent.insert_before(made.node, Option::Some(anchor as Node));
         }
-        shown = Option::Some(made);
+        placed.value.shown = Option::Some(made);
     });
-    if !disposed {
-        at.insert(anchor);
+    if !placed.value.disposed {
+        at.value.insert(anchor);
     }
 }
 
@@ -592,37 +569,41 @@ fn clear_rows<T>(rows: &mut List<Row<T>>) with Dom {
     remove_rows(leaving);
 }
 
+/// The rows `keep_rows` shows, which its binding and its cleanup share.
+struct Kept<T> {
+    /// Whether the binding has yet to run.
+    building: bool,
+    rows: List<Row<T>>,
+    disposed: bool,
+}
+
 fn keep_rows<T: Eq>(
-    at: &mut Build,
-    items: fn mut() -> List<T> with Track,
-    render: fn mut(T) -> View with (Track, Dom),
+    at: Shared<Build>,
+    items: fn() -> List<T> with Track,
+    render: fn(T) -> View with (Track, Dom),
 ) with (Track, Dom) {
-    let parent = at.node;
-    let mut items = items;
-    let mut render = render;
+    let parent = at.value.node;
     // Ends the rows, so siblings added later stay after them.
     let anchor = Dom::document().create_text_node("");
-    let mut building = true;
-    let mut rows: List<Row<T>> = [];
-    let mut disposed = false;
+    let state = Shared::new(Kept::<T> { building: true, rows: [], disposed: false });
     on_cleanup(|| {
-        disposed = true;
-        clear_rows(&mut rows);
+        state.value.disposed = true;
+        clear_rows(&mut state.value.rows);
         detach(anchor);
     });
     observe(|| {
-        let in_place = building;
-        building = false;
+        let in_place = state.value.building;
+        state.value.building = false;
         let mut kept: List<Row<T>> = [];
         // Each kept row's index among the rows before, -1 for a new one.
         let mut was: List<i32> = [];
-        let shown = rows.len();
+        let shown = state.value.rows.len();
         let mut left: List<i32> = (0..<shown).into_iter().collect();
         for let item of items() {
             let mut found = false;
-            for let i of 0..<rows.len() {
-                if rows[i].item == item {
-                    kept.push(rows.remove(i));
+            for let i of 0..<state.value.rows.len() {
+                if state.value.rows[i].item == item {
+                    kept.push(state.value.rows.remove(i));
                     was.push(left.remove(i));
                     found = true;
                     break;
@@ -633,20 +614,20 @@ fn keep_rows<T: Eq>(
             }
             // A row built in place stands as if it had been shown in order.
             was.push(if in_place { kept.len() } else { -1 });
-            kept.push(Row { item, rendered: render_owned(at, in_place, || render(item)) });
-            if disposed {
+            kept.push(Row { item, rendered: render_owned(at, in_place, &|| render(item)) });
+            if state.value.disposed {
                 break;
             }
         }
-        clear_rows(&mut rows);
+        clear_rows(&mut state.value.rows);
         // `render` or a cleanup may have disposed of the binding's owner,
         // whose cleanup removed only the rows not yet kept.
-        if disposed {
+        if state.value.disposed {
             remove_rows(kept);
             return;
         }
         if in_place {
-            at.insert(anchor);
+            at.value.insert(anchor);
         } else {
             hold_in(parent, anchor);
         }
@@ -678,7 +659,7 @@ fn keep_rows<T: Eq>(
             }
             next = Option::Some(node);
         }
-        rows = kept;
+        state.value.rows = kept;
     });
 }
 

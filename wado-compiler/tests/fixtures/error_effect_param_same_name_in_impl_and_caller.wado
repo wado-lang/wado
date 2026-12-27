@@ -5,13 +5,13 @@ use { println } from "core:cli";
 
 trait Held with _ {
     type Out;
-    fn held(&self) -> Self::Out;
+    fn held(self) -> Self::Out;
 }
 
 impl<effect E> Held for fn() with E {
     type Out = fn() with E;
-    fn held(&self) -> Self::Out {
-        return *self;
+    fn held(self) -> Self::Out {
+        return self;
     }
 }
 

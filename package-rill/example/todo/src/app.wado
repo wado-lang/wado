@@ -55,10 +55,10 @@ fn todo_row(todos: Signal<List<Todo>>, todo: Todo) -> View {
 /// root and `hydrate` for one served with the page. Returns what stops its
 /// bindings and takes out the rows and the summary. The other nodes stay, and
 /// so do the listeners.
-pub fn mount(root: Element, attach: fn(View) -> Element with (Track, Dom)) -> fn mut() with Dom with Dom {
-    return scope(|| {
+pub fn mount(root: Element, attach: fn(View) -> Element with (Track, Dom)) -> fn() with Dom with Dom {
+    return scope(&mut || {
         let todos: Signal<List<Todo>> = signal([]);
-        let mut next_id = 1;
+        let next_id = Shared::new(1);
         let remaining: Memo<i32> = memo(|| {
             let mut left = 0;
             for let todo of todos.get() {
@@ -79,8 +79,8 @@ pub fn mount(root: Element, attach: fn(View) -> Element with (Track, Dom)) -> fn
                 return;
             }
             let mut list = todos.get();
-            list.push(Todo { id: next_id, title, done: signal(false) });
-            next_id += 1;
+            list.push(Todo { id: next_id.value, title, done: signal(false) });
+            next_id.value += 1;
             todos.set(list);
             input.set_value("");
         };

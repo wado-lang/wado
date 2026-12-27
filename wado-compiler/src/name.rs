@@ -682,6 +682,11 @@ pub fn cm_callback_func_name(name: &str) -> String {
     format!("{INTERNAL_PREFIX}cm_callback__{name}")
 }
 
+/// Whether [`cm_callback_func_name`] gave `name`.
+pub fn is_cm_callback_func_name(name: &str) -> bool {
+    name.starts_with(&cm_callback_func_name(""))
+}
+
 /// An interface's basename: the last label of its interface name, without the
 /// version, in `PascalCase` (`a:x/trip@0.1.0` is `Trip`).
 pub fn interface_basename(interface: &ast::CmImport) -> String {
@@ -1059,11 +1064,16 @@ pub fn is_for_body_label(label: &str) -> bool {
         .is_some_and(|serial| serial.parse::<u32>().is_ok())
 }
 
-/// The reference proxy an owning frame binds for a binding a closure captures
-/// by reference.
+/// The `&mut` of a variable a closure is lent, bound beside the closure.
 #[must_use]
 pub fn capture_ref_name(var_name: &str) -> String {
     format!("{INTERNAL_PREFIX}ref_{var_name}")
+}
+
+/// The copy of a `mut` variable a closure reads, bound beside the closure.
+#[must_use]
+pub fn capture_copy_name(var_name: &str) -> String {
+    format!("{INTERNAL_PREFIX}copy_{var_name}")
 }
 
 /// The local a constant pattern compared by `Eq` holds its scrutinee in.
@@ -1440,6 +1450,24 @@ pub fn dispatch_struct_name(label: &str) -> String {
 /// - `dispatch_global_name("./c.wado/Counter")` → `"$effect_./c.wado/Counter"`
 pub fn dispatch_global_name(label: &str) -> String {
     format!("$effect_{label}")
+}
+
+/// The function that calls the suspending `import` with the effect-dispatch
+/// globals saved and emptied.
+pub fn suspension_wrapper_name(import: &str) -> String {
+    format!("$suspend/{import}")
+}
+
+/// The function that calls the web `import` and puts the caller's
+/// effect-dispatch globals back.
+pub fn host_call_wrapper_name(import: &str) -> String {
+    format!("$host_call/{import}")
+}
+
+/// The function the host calls `callback` through, which empties the
+/// effect-dispatch globals as it ends.
+pub fn callback_wrapper_name(callback: &str) -> String {
+    format!("$callback/{callback}")
 }
 
 /// Build the per-operation effect-dispatch wrapper function name.

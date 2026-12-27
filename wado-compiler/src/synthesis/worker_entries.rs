@@ -149,7 +149,6 @@ enum EntryKind {
 /// The kind of entry a value of type `ty` would be, effects aside.
 fn kind_of(type_table: &TypeTable, message: TypeId, ty: TypeId) -> Option<EntryKind> {
     let ResolvedType::Function {
-        is_mut: false,
         params,
         return_type,
         ..

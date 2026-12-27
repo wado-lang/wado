@@ -404,7 +404,7 @@ fn a_callback_leaves_the_world_as_it_was() {
          interface Target {\n\
              #[cm(\"example:demo/target#listen\")]\n\
              #[cm_params(\"listener\")]\n\
-             fn listen(listener: fn mut(i32));\n\
+             fn listen(listener: fn(i32));\n\
          }\n\
          export fn run() with Target {\n\
              Target::listen(|_: i32| {});\n\

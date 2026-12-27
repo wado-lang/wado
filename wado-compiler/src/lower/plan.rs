@@ -11,8 +11,8 @@ use crate::parallel::Executor;
 use value_copy::callgraph::SpecializedCalls;
 
 pub mod boxing;
-pub mod capture_ref;
 pub mod closure;
+pub mod for_header;
 pub mod globals;
 pub mod lift_mut;
 pub mod mut_ref_writeback;
@@ -38,8 +38,7 @@ pub fn check(
     })?;
     // The write-back and boxing ask which types are affine.
     value_copy::register_type_templates(flat);
-    // Ahead of every analysis, which then reads the proxy as any other reference.
-    capture_ref::capture_observed_by_ref(flat);
+    for_header::redeclare_per_iteration(flat);
     // Nothing is specialized before closure lifting.
     let unspecialized = SpecializedCalls::default();
     let calls = in_span(profiler, "lower/callgraph", || {

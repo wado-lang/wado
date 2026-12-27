@@ -18,13 +18,13 @@ export fn run() with Stdout {
     for let f of &h.fs {
         seen.push((*f)(2));
     }
-    let mut counters: List<fn mut() -> i32> = [];
-    let mut n = 0;
+    let mut counters: List<fn() -> i32> = [];
+    let n = Shared::new(0);
     counters.push(|| {
-        n += 5;
-        return n;
+        n.value += 5;
+        return n.value;
     });
-    for let mut c of counters {
+    for let c of counters {
         seen.push(c());
     }
     let o: Option<fn(i32) -> i32> = Option::Some(|v: i32| v * 10);

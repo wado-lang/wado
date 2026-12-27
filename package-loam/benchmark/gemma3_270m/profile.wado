@@ -73,7 +73,7 @@ fn report(times: &List<KernelTime>) with Stdout {
     for let [kernel, [dispatches, nanoseconds]] of by_kind.entries() {
         kinds.push([*kernel, *dispatches, *nanoseconds]);
     }
-    kinds.sort_by(|a, b| b.2.cmp(&a.2));
+    kinds.sort_by(&|a, b| b.2.cmp(&a.2));
     println(`device ${total / 1000} us`);
     for let [kernel, dispatches, nanoseconds] of kinds {
         println(`${kernel:<18} ${dispatches:>6} x ${nanoseconds / 1000:>8} us ${share(nanoseconds, total):>5.1}%`);

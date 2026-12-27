@@ -812,7 +812,7 @@ fn parse_config(text: String) -> Result<Config, ParseIntError> {
 
 fn read_config(path: String) -> Result<Config, ConfigError> with Preopens {
     let content = fs::read_to_string(path)
-        .map_err(|e| ConfigError::Io(e))?;
+        .map_err(&|e| ConfigError::Io(e))?;
     let config = parse_config(content)?;
     return Ok(config);
 }

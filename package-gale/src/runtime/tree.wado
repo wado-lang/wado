@@ -134,7 +134,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(|d| d.is_error());
+        return self.diagnostics.iter_ref().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -143,9 +143,9 @@ impl ParseResult {
 
     pub fn walk(
         &self,
-        mut open: fn mut(NodeKind, i32, i32) with _,
-        mut close: fn mut() with _,
-        mut token: fn mut(i32, TokenKind, i32, i32) with _,
+        open: &mut fn(NodeKind, i32, i32) with _,
+        close: &mut fn() with _,
+        token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
         let cst = &self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {

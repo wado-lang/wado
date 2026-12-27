@@ -1,0 +1,80 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/normalization.wado";
+
+test "LayerNormalization over the last two axes, scaled and shifted" {
+    agrees_on_cpu::<cases::LayerNormalizationCase>();
+}
+
+test "LayerNormalization over the last axis, without a shift" {
+    agrees_on_cpu::<cases::LayerNormalizationLastCase>();
+}
+
+test "RMSNormalization over the last two axes" {
+    agrees_on_cpu::<cases::RMSNormalizationCase>();
+}
+
+test "LayerNormalization from an axis counted from the front" {
+    agrees_on_cpu::<cases::LayerNormalizationFrontCase>();
+}
+
+test "RMSNormalization from an axis counted from the front" {
+    agrees_on_cpu::<cases::RMSNormalizationFrontCase>();
+}
+
+test "InstanceNormalization over two spatial axes" {
+    agrees_on_cpu::<cases::InstanceNormalizationCase>();
+}
+
+test "InstanceNormalization over one spatial axis with a large epsilon" {
+    agrees_on_cpu::<cases::InstanceNormalization1dCase>();
+}
+
+test "GroupNormalization of two groups scales each channel" {
+    agrees_on_cpu::<cases::GroupNormalizationCase>();
+}
+
+test "GroupNormalization of one group over one spatial axis" {
+    agrees_on_cpu::<cases::GroupNormalization1dCase>();
+}
+
+// onnxruntime scales the normalized halves before rounding them, so the case
+// holds Loam to the definition, which rounds them first.
+
+test "GroupNormalization over halves whose squares pass a half's range" {
+    agrees_on_cpu::<cases::GroupNormalizationHalfCase>();
+}
+
+test "BatchNormalization over two spatial axes" {
+    agrees_on_cpu::<cases::BatchNormalizationCase>();
+}
+
+test "BatchNormalization of a matrix ignores its momentum" {
+    agrees_on_cpu::<cases::BatchNormalizationMatrixCase>();
+}
+
+test "BatchNormalization of a vector takes it as one channel" {
+    agrees_on_cpu::<cases::BatchNormalizationVectorCase>();
+}
+
+test "BatchNormalization with spatial 0 has a statistic for each element" {
+    agrees_on_cpu::<cases::BatchNormalizationPerElementCase>();
+}
+
+test "BatchNormalization at opset 6 in test mode" {
+    agrees_on_cpu::<cases::BatchNormalization6Case>();
+}
+
+test "LRN over an even number of channels" {
+    agrees_on_cpu::<cases::LRNEvenCase>();
+}
+
+test "LRN with its defaults" {
+    agrees_on_cpu::<cases::LRNCase>();
+}
+
+test "LRN of halves" {
+    agrees_on_cpu::<cases::LRNOfHalvesCase>();
+}

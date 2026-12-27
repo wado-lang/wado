@@ -62,7 +62,7 @@ fn fn_stub_names(text: &str) -> Vec<&str> {
         .skip(1)
         .filter_map(|rest| rest.split_once('"'))
         .map(|(name, _)| name)
-        .filter(|name| name.starts_with("fn(") || name.starts_with("fn mut("))
+        .filter(|name| name.starts_with("fn("))
         .collect()
 }
 

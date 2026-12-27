@@ -156,7 +156,7 @@ fn collect_marked(node: &Node, marked: &mut List<i32>) {
         }
         return;
     }
-    each_child(node, |n| collect_marked(n, marked));
+    each_child(node, &mut |n| collect_marked(n, marked));
 }
 
 /// The programs of each lookaround in `tree`, by index, where `main` is the
@@ -204,7 +204,7 @@ fn collect_lookarounds(node: &Node, flags: Flag, keeps_groups: bool, found: &mut
     } else {
         flags;
     };
-    each_child(node, |n| collect_lookarounds(n, flags_inside, kept_inside, found));
+    each_child(node, &mut |n| collect_lookarounds(n, flags_inside, kept_inside, found));
 }
 
 /// The slots `[from, until)` of the groups `l` leaves set: those in its body,
@@ -326,7 +326,7 @@ fn group_span(node: &Node) -> Option<[i32, i32]> {
     if let Group(g) = *node && let Some(i) = g.index {
         widen(Some([i, i]));
     }
-    each_child(node, |n| widen(group_span(n)));
+    each_child(node, &mut |n| widen(group_span(n)));
     return span;
 }
 

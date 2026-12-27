@@ -21,7 +21,7 @@ pub fn collect_paths(
     flags: List<String>,
 ) -> List<String> with (Stderr, Preopens) {
     let mut paths: List<String> = [];
-    let has_extension = |path: &String| extensions.iter_ref().any(|e| path.ends_with(e));
+    let has_extension = |path: &String| extensions.iter_ref().any(&|e| path.ends_with(e));
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--paths-from" {
             assert i + 1 < argv.len(), "--paths-from needs a file";

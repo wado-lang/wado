@@ -15,7 +15,7 @@ use { Preopens } from "core:fs";
 fn tree_of(source: &String) -> ReduceTree<NodeKind> {
     let p = verified(source).unwrap_err().parse;
     let mut tree = ReduceTree::<NodeKind>::new();
-    p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
+    p.walk(&mut |k, s, e| tree.open(k, s, e), &mut || tree.close(), &mut |_, _, s, e| tree.leaf(s, e));
     return tree;
 }
 
@@ -38,7 +38,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     };
     eprintln(`reducing: ${target}`);
     let mut tests = 0;
-    let reduced = reduce(source, tree_of, |text| {
+    let reduced = reduce(source, tree_of, &mut |text| {
         tests += 1;
         return match verified(text) {
             Err(m) => m.decision == target.decision && m.picker == target.picker,

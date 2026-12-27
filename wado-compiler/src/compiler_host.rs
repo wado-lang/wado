@@ -150,6 +150,9 @@ pub enum Code {
     /// A generic type whose instances name ever larger instances of
     /// themselves, so a program would need infinitely many types
     ExpandingRecursion,
+    /// A generic function instantiated at a type argument deeper or larger
+    /// than the compiler takes
+    InstanceTypeLimit,
     /// Invalid type cast
     InvalidCast,
     /// Generic function reference cannot be typed at this position:
@@ -226,6 +229,8 @@ pub enum Code {
     UnusedVariable,
     /// A function or closure parameter is never read.
     UnusedParameter,
+    /// A statement discards a value of a type declared `#[must_use]`.
+    UnusedMustUse,
     /// A binder takes a name that already reaches a declaration or an enclosing
     /// binding.
     ShadowedName,
@@ -399,6 +404,7 @@ impl std::fmt::Display for Code {
             Code::ContractWrite => "CONTRACT_WRITE",
             Code::UnknownType => "UNKNOWN_TYPE",
             Code::ExpandingRecursion => "EXPANDING_RECURSION",
+            Code::InstanceTypeLimit => "INSTANCE_TYPE_LIMIT",
             Code::InvalidCast => "INVALID_CAST",
             Code::ModuleNotFound => "MODULE_NOT_FOUND",
             Code::CircularDependency => "CIRCULAR_DEPENDENCY",
@@ -434,6 +440,7 @@ impl std::fmt::Display for Code {
             Code::UnconditionalTrap => "UNCONDITIONAL_TRAP",
             Code::HexSuffixLookalike => "HEX_SUFFIX_LOOKALIKE",
             Code::BindingFreeLetElse => "BINDING_FREE_LET_ELSE",
+            Code::UnusedMustUse => "UNUSED_MUST_USE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
             Code::LostWrite => "LOST_WRITE",

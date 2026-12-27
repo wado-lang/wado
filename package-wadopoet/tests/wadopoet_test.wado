@@ -141,11 +141,11 @@ test "intern_fn defines each distinct key once, where write_interned is" {
     let mut defined = 0;
     let mut define = |w: &mut CodeWriter, name: String| {
         defined += 1;
-        FnSpec::new(name).emit(w, |w| w.line("return;"));
+        FnSpec::new(name).emit(w, &mut |w| w.line("return;"));
     };
-    let a = w.intern_fn("x", "f", define);
-    let b = w.intern_fn("y", "f", define);
-    let again = w.intern_fn("x", "f", define);
+    let a = w.intern_fn("x", "f", &mut define);
+    let b = w.intern_fn("y", "f", &mut define);
+    let again = w.intern_fn("x", "f", &mut define);
     w.line("// body");
     w.write_interned();
     assert a == "f0" && b == "f1" && again == "f0";
@@ -155,7 +155,7 @@ test "intern_fn defines each distinct key once, where write_interned is" {
 
 test "an interned function prunable and never called is pruned" {
     let mut w = CodeWriter::new();
-    w.intern_fn("x", "f", |w, name| FnSpec::new(name).set_prunable().emit(w, |w| w.line("work();")));
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).set_prunable().emit(w, &mut |w| w.line("work();")));
     w.write_interned();
     w.prune();
     assert w.to_string() == "";
@@ -165,14 +165,14 @@ test "an interned function prunable and never called is pruned" {
 test "intern_fn after prune traps, as prune may have dropped what a key names" {
     let mut w = CodeWriter::new();
     w.prune();
-    w.intern_fn("x", "f", |w, name| FnSpec::new(name).emit(w, |w| w.line("work();")));
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |w| w.line("work();")));
 }
 
 test "a function interned while another is defined is queued beside it, under a name of its own" {
     let mut w = CodeWriter::new();
-    let outer = w.intern_fn("outer", "f", |w, name| {
-        let inner = w.intern_fn("inner", "f", |w, name| FnSpec::new(name).emit(w, |w| w.line("return;")));
-        FnSpec::new(name).emit(w, |w| w.line(`${inner}();`));
+    let outer = w.intern_fn("outer", "f", &mut |w, name| {
+        let inner = w.intern_fn("inner", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |w| w.line("return;")));
+        FnSpec::new(name).emit(w, &mut |w| w.line(`${inner}();`));
     });
     w.write_interned();
     assert outer == "f0";
@@ -182,10 +182,10 @@ test "a function interned while another is defined is queued beside it, under a 
 test "interned names stay distinct where one prefix extends another" {
     let mut w = CodeWriter::new();
     let mut names: List<String> = [];
-    names.push(w.intern_fn("y", "f1", |w, name| FnSpec::new(name).emit(w, |_| {
+    names.push(w.intern_fn("y", "f1", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
     })));
     for let i of 0..<11 {
-        names.push(w.intern_fn(`k${i}`, "f", |w, name| FnSpec::new(name).emit(w, |_| {
+        names.push(w.intern_fn(`k${i}`, "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
         })));
     }
     for let i of 0..<names.len() {
@@ -199,7 +199,7 @@ test "interned names stay distinct where one prefix extends another" {
 #[expect_trap]
 test "write_interned refuses an open block" {
     let mut w = CodeWriter::new();
-    w.intern_fn("x", "f", |w, name| FnSpec::new(name).emit(w, |_| {
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
     }));
     w.begin("impl T");
     w.write_interned();
@@ -208,7 +208,7 @@ test "write_interned refuses an open block" {
 #[expect_trap]
 test "to_string refuses an interned definition never written" {
     let mut w = CodeWriter::new();
-    w.intern_fn("x", "f", |w, name| FnSpec::new(name).emit(w, |_| {
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
     }));
     w.to_string();
 }
@@ -237,7 +237,7 @@ test "manual indent/dedent" {
 }
 
 /// A private unit function `name(p: i32)` whose body `body` writes.
-fn unit_fn(w: &mut CodeWriter, name: String, prunable: bool, body: fn(&mut CodeWriter)) {
+fn unit_fn(w: &mut CodeWriter, name: String, prunable: bool, body: &mut fn(&mut CodeWriter)) {
     let mut f = FnSpec::new(name);
     f.add_param({ name: "p", type: "i32" });
     if prunable {
@@ -266,21 +266,21 @@ test "append indents what it splices to the current depth" {
 
 test "prune drops a prunable function nothing kept calls, and what only it references" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "kept", false, |b| {
+    unit_fn(&mut w, "kept", false, &mut |b| {
         b.line("used(p);");
         b.note("used");
     });
-    unit_fn(&mut w, "used", true, |b| b.ret());
-    unit_fn(&mut w, "dead", true, |b| b.call(call_of("dead_callee", ["p"])));
-    unit_fn(&mut w, "dead_callee", true, |b| b.ret());
+    unit_fn(&mut w, "used", true, &mut |b| b.ret());
+    unit_fn(&mut w, "dead", true, &mut |b| b.call(call_of("dead_callee", ["p"])));
+    unit_fn(&mut w, "dead_callee", true, &mut |b| b.ret());
     w.prune();
     assert w.to_string() == "fn kept(p: i32) {\n    used(p);\n}\n\nfn used(p: i32) {\n    return;\n}\n\n";
 }
 
 test "prune inlines a one-statement body where its parameters are passed" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| b.call(call_of("one", ["p"])));
-    unit_fn(&mut w, "one", true, |b| {
+    unit_fn(&mut w, "outer", false, &mut |b| b.call(call_of("one", ["p"])));
+    unit_fn(&mut w, "one", true, &mut |b| {
         b.stmt("take(p);");
         b.note("TABLE");
         b.ret();
@@ -292,8 +292,8 @@ test "prune inlines a one-statement body where its parameters are passed" {
 
 test "prune keeps a one-line body the generator did not write as a movable statement" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| b.call(call_of("guard", ["p"])));
-    unit_fn(&mut w, "guard", true, |b| {
+    unit_fn(&mut w, "outer", false, &mut |b| b.call(call_of("guard", ["p"])));
+    unit_fn(&mut w, "guard", true, &mut |b| {
         b.line("if p < 0 { return; }");
         b.ret();
     });
@@ -304,14 +304,14 @@ test "prune keeps a one-line body the generator did not write as a movable state
 
 test "prune prints the joined pre-statements of a forwarded call once" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| {
+    unit_fn(&mut w, "outer", false, &mut |b| {
         b.call(CallStmt {
             pre: ["a(p);"],
             callee: "helper",
             args: ["p"],
         });
     });
-    unit_fn(&mut w, "helper", true, |b| {
+    unit_fn(&mut w, "helper", true, &mut |b| {
         b.call(CallStmt {
             pre: ["b(p);"],
             callee: "target",
@@ -319,7 +319,7 @@ test "prune prints the joined pre-statements of a forwarded call once" {
         });
         b.ret();
     });
-    unit_fn(&mut w, "target", false, |b| b.ret());
+    unit_fn(&mut w, "target", false, &mut |b| b.ret());
     w.prune();
     let expected = "fn outer(p: i32) {\n    a(p);\n    b(p);\n    target(p);\n}\n\nfn target(p: i32) {\n    return;\n}\n\n";
     assert w.to_string() == expected;
@@ -329,19 +329,19 @@ test "prune leaves only the names kept code references" {
     let mut w = CodeWriter::new();
     // `dead` reaches `target` through two forwarders whose notes do not
     // adjoin, so forwarding joins them into a new run of names.
-    unit_fn(&mut w, "dead", true, |b| b.call(call_of("a", ["p"])));
-    unit_fn(&mut w, "a", true, |b| {
+    unit_fn(&mut w, "dead", true, &mut |b| b.call(call_of("a", ["p"])));
+    unit_fn(&mut w, "a", true, &mut |b| {
         b.note("TABLE_A");
         b.call(call_of("b", ["p"]));
         b.ret();
     });
-    unit_fn(&mut w, "kept", false, |b| b.note("TABLE_KEPT"));
-    unit_fn(&mut w, "b", true, |b| {
+    unit_fn(&mut w, "kept", false, &mut |b| b.note("TABLE_KEPT"));
+    unit_fn(&mut w, "b", true, &mut |b| {
         b.note("TABLE_B");
         b.call(call_of("target", ["p"]));
         b.ret();
     });
-    unit_fn(&mut w, "target", false, |b| b.ret());
+    unit_fn(&mut w, "target", false, &mut |b| b.ret());
     w.prune();
     let refs = w.references();
     assert refs.contains("TABLE_KEPT");
@@ -350,7 +350,7 @@ test "prune leaves only the names kept code references" {
 
 test "every blank line after a function body is written" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "f", false, |b| b.ret());
+    unit_fn(&mut w, "f", false, &mut |b| b.ret());
     w.blank();
     w.line("global G: i32 = 0;");
     assert w.to_string() == "fn f(p: i32) {\n    return;\n}\n\n\nglobal G: i32 = 0;\n";
@@ -358,15 +358,15 @@ test "every blank line after a function body is written" {
 
 test "prune can leave a writer empty" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "dead", true, |b| b.ret());
+    unit_fn(&mut w, "dead", true, &mut |b| b.ret());
     w.prune();
     assert w.to_string() == "";
 }
 
 test "prune forwards a call through a body that only calls, with its pre-statements" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| b.call(call_of("helper", ["p"], CallForm::Return)));
-    unit_fn(&mut w, "helper", true, |b| {
+    unit_fn(&mut w, "outer", false, &mut |b| b.call(call_of("helper", ["p"], CallForm::Return)));
+    unit_fn(&mut w, "helper", true, &mut |b| {
         b.call(CallStmt {
             pre: ["p.site = 3;"],
             callee: "target",
@@ -374,7 +374,7 @@ test "prune forwards a call through a body that only calls, with its pre-stateme
         });
         b.ret();
     });
-    unit_fn(&mut w, "target", false, |b| b.ret());
+    unit_fn(&mut w, "target", false, &mut |b| b.ret());
     w.prune();
     let expected = "fn outer(p: i32) {\n    p.site = 3;\n    return target(p, 7);\n}\n\nfn target(p: i32) {\n    return;\n}\n\n";
     assert w.to_string() == expected;
@@ -382,9 +382,9 @@ test "prune forwards a call through a body that only calls, with its pre-stateme
 
 test "prune renames a call to a function returning another's result on its own parameters" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| b.call(call_of("alias", ["q"], CallForm::Bind("let r = "))));
-    unit_fn(&mut w, "alias", true, |b| b.call(call_of("target", ["p"], CallForm::Return)));
-    unit_fn(&mut w, "target", false, |b| b.ret());
+    unit_fn(&mut w, "outer", false, &mut |b| b.call(call_of("alias", ["q"], CallForm::Bind("let r = "))));
+    unit_fn(&mut w, "alias", true, &mut |b| b.call(call_of("target", ["p"], CallForm::Return)));
+    unit_fn(&mut w, "target", false, &mut |b| b.ret());
     w.prune();
     let expected = "fn outer(p: i32) {\n    let r = target(q);\n}\n\nfn target(p: i32) {\n    return;\n}\n\n";
     assert w.to_string() == expected;
@@ -392,8 +392,8 @@ test "prune renames a call to a function returning another's result on its own p
 
 test "prune keeps a call whose arguments a forwarded body cannot take" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| b.call(call_of("helper", ["q"])));
-    unit_fn(&mut w, "helper", true, |b| {
+    unit_fn(&mut w, "outer", false, &mut |b| b.call(call_of("helper", ["q"])));
+    unit_fn(&mut w, "helper", true, &mut |b| {
         b.call(CallStmt {
             pre: ["p.site = 3;"],
             callee: "target",
@@ -401,7 +401,7 @@ test "prune keeps a call whose arguments a forwarded body cannot take" {
         });
         b.ret();
     });
-    unit_fn(&mut w, "target", false, |b| b.ret());
+    unit_fn(&mut w, "target", false, &mut |b| b.ret());
     w.prune();
     assert w.to_string().contains("helper(q);");
     assert w.to_string().contains("fn helper(");
@@ -409,18 +409,18 @@ test "prune keeps a call whose arguments a forwarded body cannot take" {
 
 test "a call forwarded through a chain keeps what each forwarder notes" {
     let mut w = CodeWriter::new();
-    unit_fn(&mut w, "outer", false, |b| b.call(call_of("a", ["p"])));
-    unit_fn(&mut w, "a", true, |b| {
+    unit_fn(&mut w, "outer", false, &mut |b| b.call(call_of("a", ["p"])));
+    unit_fn(&mut w, "a", true, &mut |b| {
         b.note("TABLE_A");
         b.call(call_of("b", ["p"]));
         b.ret();
     });
-    unit_fn(&mut w, "b", true, |b| {
+    unit_fn(&mut w, "b", true, &mut |b| {
         b.note("TABLE_B");
         b.call(call_of("target", ["p"]));
         b.ret();
     });
-    unit_fn(&mut w, "target", false, |b| b.ret());
+    unit_fn(&mut w, "target", false, &mut |b| b.ret());
     w.prune();
     assert w.to_string() == "fn outer(p: i32) {\n    target(p);\n}\n\nfn target(p: i32) {\n    return;\n}\n\n";
     let refs = w.references();
@@ -551,7 +551,7 @@ test "a declaration's doc comment and attributes precede it, and its members' th
     f.emit(&mut w);
     n.emit(&mut w);
     g.emit(&mut w);
-    i.emit(&mut w, |w| m.emit(w, |w| w.line("return 0.0;")));
+    i.emit(&mut w, &mut |w| m.emit(w, &mut |w| w.line("return 0.0;")));
     assert w.to_string() == "/// A point.
 ///
 /// In the plane.
@@ -616,7 +616,7 @@ test "what every spec writes above a declaration compiles" {
     i.set_doc("Bits.").add_attr("coverage(off)");
     let mut m = FnSpec::new("read");
     m.set_doc("Readable.").set_return_type("Perms");
-    i.emit(&mut w, |w| m.emit(w, |w| w.line("return Perms::Read;")));
+    i.emit(&mut w, &mut |w| m.emit(w, &mut |w| w.line("return Perms::Read;")));
     let run = "HITS += 1; let b: Bag<i32> = [1]; let j: Maybe<i32> = Just(2); print(`${Perms::read() as u32}${b.len()}${HITS}${j matches { Just(2) }}`);";
     assert printed(run, w.to_string()) == "111true";
 }
@@ -625,7 +625,7 @@ test "prune drops a function's doc comment and attributes with it" {
     let mut w = CodeWriter::new();
     let mut f = FnSpec::new("dead");
     f.set_doc("Gone.").add_attr("inline").set_prunable();
-    f.emit(&mut w, |w| w.ret());
+    f.emit(&mut w, &mut |w| w.ret());
     w.line("global G: i32 = 0;");
     w.prune();
     assert w.to_string() == "global G: i32 = 0;\n";
@@ -684,7 +684,7 @@ test "FnSpec simple" {
     f.set_return_type("i32");
 
     let mut w = CodeWriter::new();
-    f.emit(&mut w, |w| w.line("return a + b;"));
+    f.emit(&mut w, &mut |w| w.line("return a + b;"));
     let expected = "fn add(a: i32, b: i32) -> i32 {\n    return a + b;\n}\n";
     assert w.to_string() == expected;
 }
@@ -692,7 +692,7 @@ test "FnSpec simple" {
 /// The line `f` opens its body with, without the brace.
 fn signature_of(f: &FnSpec) -> String {
     let mut w = CodeWriter::new();
-    f.emit(&mut w, |_| {
+    f.emit(&mut w, &mut |_| {
     });
     return w.to_string().trim_suffix(" {\n}\n").to_string();
 }
@@ -723,7 +723,7 @@ test "FnSpec no return type" {
     f.set_receiver("&mut self");
 
     let mut w = CodeWriter::new();
-    f.emit(&mut w, |w| w.line("self.x = 0;"));
+    f.emit(&mut w, &mut |w| w.line("self.x = 0;"));
     let expected = "fn reset(&mut self) {\n    self.x = 0;\n}\n";
     assert w.to_string() == expected;
 }
@@ -812,13 +812,13 @@ test "struct + impl + fn composition" {
     let mut f = FnSpec::new("new");
     f.add_param({ name: "input", type: "&String" });
     f.set_return_type("Lexer");
-    f.emit(&mut w, |w| w.line("return Lexer { chars: input.chars().collect(), pos: 0 };"));
+    f.emit(&mut w, &mut |w| w.line("return Lexer { chars: input.chars().collect(), pos: 0 };"));
     w.blank();
 
     let mut f2 = FnSpec::new("at_end");
     f2.set_receiver("&self");
     f2.set_return_type("bool");
-    f2.emit(&mut w, |w| w.line("return self.pos >= self.chars.len();"));
+    f2.emit(&mut w, &mut |w| w.line("return self.pos >= self.chars.len();"));
 
     w.end();
 
@@ -1030,7 +1030,7 @@ test "ImplSpec basic" {
     let i = ImplSpec::new("Point");
     let mut f = FnSpec::new("origin");
     f.set_return_type("Point");
-    i.emit(&mut w, |w| f.emit(w, |w| w.line("return Point { x: 0, y: 0 };")));
+    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return Point { x: 0, y: 0 };")));
     let expected = "impl Point {\n    fn origin() -> Point {\n        return Point { x: 0, y: 0 };\n    }\n}\n";
     assert w.to_string() == expected;
 }
@@ -1042,7 +1042,7 @@ test "ImplSpec trait impl" {
     f.set_receiver("&self");
     f.add_param({ name: "other", type: "&Self" });
     f.set_return_type("bool");
-    i.emit(&mut w, |w| f.emit(w, |w| w.line("return self.x == other.x && self.y == other.y;")));
+    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return self.x == other.x && self.y == other.y;")));
     let expected = "impl Eq for Point {\n    fn eq(&self, other: &Self) -> bool {\n        return self.x == other.x && self.y == other.y;\n    }\n}\n";
     assert w.to_string() == expected;
 }
@@ -1056,7 +1056,7 @@ test "a generic struct and its impl compile" {
     i.add_generic("T: Default");
     let mut f = FnSpec::new("fresh", Vis::Pub);
     f.set_return_type("Holder<T>");
-    i.emit(&mut w, |w| f.emit(w, |w| w.line("return Holder { value: T::default() };")));
+    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return Holder { value: T::default() };")));
     let source = w.to_string();
     assert source.starts_with("pub struct Holder<T: Default> {\n");
     assert source.contains("impl<T: Default> Holder<T> {\n");
@@ -1077,7 +1077,7 @@ test "struct + impl trait composition" {
     let mut f = FnSpec::new("title");
     f.set_receiver("&self");
     f.set_return_type("String");
-    i.emit(&mut w, |w| f.emit(w, |w| w.line("return self.name;")));
+    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return self.name;")));
 
     let items = `trait Summary with () {
     fn title(&self) -> String;

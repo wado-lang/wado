@@ -1,0 +1,21 @@
+// A `&mut` a field holds is written where it is handed on, so a closure doing
+// it writes the variable holding the field.
+
+struct Point { x: i32 }
+affine struct Cursor { at: &mut Point }
+
+fn apply(f: &fn()) { f(); }
+fn bump(p: &mut Point) { p.x += 1; }
+
+fn step(cursor: Cursor) {
+    let advance = || bump(cursor.at);
+    apply(&advance);
+}
+
+test {
+    let mut p = Point { x: 1 };
+    step(Cursor { at: &mut p });
+}
+
+__DATA__
+{"compile_error":"cannot lend with `&` a closure that writes `cursor`; lend it with `&mut`"}

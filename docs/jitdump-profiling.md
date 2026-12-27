@@ -52,7 +52,7 @@ For example:
 
 ```sh
 perf annotate -i perf.jit.data -s run
-perf annotate -i perf.jit.data -s inflate_raw_ex
+perf annotate -i perf.jit.data -s inflate_codes
 ```
 
 This disassembles the function and shows per-instruction sample percentages. Use this to identify hot loops within inlined code.

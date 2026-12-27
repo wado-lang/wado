@@ -139,12 +139,12 @@ fn bench_keys<M: BenchMap<K>, K>(
     bench.work_per_iter = Option::Some((n * rounds) as f64);
     let built = build::<M, K>(keys);
 
-    bench.run(`${label} insert`, || repeat(rounds, || build::<M, K>(keys).size()));
-    bench.run(`${label} get present`, || repeat(rounds, || sum_present(&built, keys)));
-    bench.run(`${label} contains_key absent`, || repeat(rounds, || count_present(&built, misses)));
-    bench.run(`${label} iterate`, || repeat(rounds, || built.total()));
-    bench.run(`${label} copy and write one`, || repeat(rounds, || copy_and_write(&built, keys)));
-    bench.run(`${label} remove half and reinsert`, || {
+    bench.run(`${label} insert`, &mut || repeat(rounds, || build::<M, K>(keys).size()));
+    bench.run(`${label} get present`, &mut || repeat(rounds, || sum_present(&built, keys)));
+    bench.run(`${label} contains_key absent`, &mut || repeat(rounds, || count_present(&built, misses)));
+    bench.run(`${label} iterate`, &mut || repeat(rounds, || built.total()));
+    bench.run(`${label} copy and write one`, &mut || repeat(rounds, || copy_and_write(&built, keys)));
+    bench.run(`${label} remove half and reinsert`, &mut || {
         return repeat(rounds, || remove_half_reinsert(&built, keys));
     });
 }

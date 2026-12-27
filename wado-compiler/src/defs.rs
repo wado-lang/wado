@@ -6,7 +6,7 @@
 
 use crate::ast;
 use crate::ast::{
-    AstId, AstVisitor, ImplBlock, Item, Module, Stmt, UseItem, Visibility, walk_item,
+    AstId, AstVisitor, ImplBlock, Item, Module, Stmt, UseItem, Visibility, bound_name, walk_item,
 };
 use crate::component_model::cm_definition;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -377,7 +377,7 @@ impl DefTable {
         {
             for use_item in &decl.items {
                 if let UseItem::Simple { name, alias, .. } = use_item {
-                    let published = alias.as_ref().unwrap_or(name);
+                    let published = bound_name(name, alias.as_ref());
                     if let Some(symbol) = symbols.lookup_in_module(module, published)
                         && let Some(def) = self.of_ast_id(symbol.defined_at)
                     {

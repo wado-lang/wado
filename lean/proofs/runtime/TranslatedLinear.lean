@@ -86,6 +86,15 @@ theorem input_at_yields (data : ByteArray) (input : Lin) (P k F : Nat)
     show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, pure_bind]
   exact load_u8_yields P k data 0 data.size F (Nat.zero_le _) hk
 
+theorem at_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (k F : Nat)
+    (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
+    (hs : data.size < 2 ^ 31) (hk : k < data.size) :
+    Yields F («core:linear/core:linear/LinearArray<u8>::at» lowered (Int32.ofNat k)) data[k]!
+      (Holds P data 0 data.size) := by
+  simp only [«core:linear/core:linear/LinearArray<u8>::at», «core:linear/core:linear/LinearArray<u8>::len», hlen]
+  wado_step
+  exact input_at_yields data lowered P k F hp hk
+
 theorem at_yields (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : Nat → Option Nat)
     (hp : t.block.ptr = Int32.ofNat Q) (hk : f k = some v) :
     Yields F («core:linear/core:linear/LinearArray<i32>::at$unchecked» t (Int32.ofNat k)) (Int32.ofNat v)

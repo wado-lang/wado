@@ -125,6 +125,18 @@ _Fields are private._
 
 Creates a new empty TreeMap.
 
+#### `pub fn with_capacity(capacity: i32) -> TreeMap<K, V>`
+
+- `contract capacity >= 0`
+
+An empty map that takes `capacity` entries without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more entries.
+
 #### `pub fn len(&self) -> i32`
 
 Returns the number of key-value pairs in the map.
@@ -144,7 +156,7 @@ The value already stored under `key`, or `value` inserted and returned.
 The shape of TC39's `Map.prototype.getOrInsert`; for whether it
 inserted, use `try_insert`.
 
-#### `pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _`
+#### `pub fn update(&mut self, key: K, init: V, f: &fn(&mut V) with _) with _`
 
 Hands `f` the value stored under `key`, `init` inserted first where the
 key is absent, to write: one lookup for what Rust writes
@@ -270,6 +282,18 @@ _Fields are private._
 
 Creates a new empty TreeSet.
 
+#### `pub fn with_capacity(capacity: i32) -> TreeSet<T>`
+
+- `contract capacity >= 0`
+
+An empty set that takes `capacity` elements without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more elements.
+
 #### `pub fn len(&self) -> i32`
 
 Returns the number of elements in the set.
@@ -370,6 +394,19 @@ An empty map hashing under the host's seed.
 
 An empty map hashing with `seed`.
 
+#### `pub fn with_capacity(capacity: i32) -> HashMap<K, V>`
+
+- `contract capacity >= 0`
+
+An empty map, hashing under the host's seed, that takes `capacity`
+entries without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more entries.
+
 #### `pub fn len(&self) -> i32`
 
 `#[compiler_item("hash_map_len")]`
@@ -389,7 +426,7 @@ The losing insert keeps the existing value, unlike `map[key] = value`.
 
 The value already stored under `key`, or `value` inserted and returned.
 
-#### `pub fn update(&mut self, key: K, init: V, mut f: fn mut(&mut V) with _) with _`
+#### `pub fn update(&mut self, key: K, init: V, f: &fn(&mut V) with _) with _`
 
 Hands `f` the value stored under `key`, `init` inserted first where the
 key is absent, to write: one lookup for what Rust writes
@@ -514,6 +551,19 @@ An empty set hashing under the host's seed.
 
 An empty set hashing with `seed`.
 
+#### `pub fn with_capacity(capacity: i32) -> HashSet<T>`
+
+- `contract capacity >= 0`
+
+An empty set, hashing under the host's seed, that takes `capacity`
+elements without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more elements.
+
 #### `pub fn len(&self) -> i32`
 
 Returns the number of elements in the set.
@@ -594,6 +644,18 @@ _Fields are private._
 
 An empty index.
 
+#### `pub fn with_capacity(capacity: i32) -> HashIndex`
+
+- `contract capacity >= 0`
+
+An empty index that takes `capacity` rows without growing.
+
+#### `pub fn reserve(&mut self, additional: i32)`
+
+- `contract additional >= 0`
+
+Reserves capacity for at least `additional` more rows.
+
 #### `pub fn spread(hash: u64) -> u64`
 
 `hash` with a difference in any bit carried into the top ones. A
@@ -607,11 +669,11 @@ closes both.
 
 The number of rows indexed.
 
-#### `pub fn find(&self, hash: u64, is_row: fn(i32) -> bool) -> i32`
+#### `pub fn find(&self, hash: u64, is_row: &fn(i32) -> bool) -> i32`
 
 The row `is_row` accepts among those indexed under `hash`, or `-1`.
 
-#### `pub fn find_or_insert(&mut self, hash: u64, is_row: fn(i32) -> bool, row: i32) -> i32`
+#### `pub fn find_or_insert(&mut self, hash: u64, is_row: &fn(i32) -> bool, row: i32) -> i32`
 
 - `contract row >= 0`
 

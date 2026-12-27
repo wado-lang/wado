@@ -217,7 +217,7 @@ fn remotes_of(text: &String) -> Result<List<[String, String]>, String> with Preo
     let mut set = SchemaSet::new();
     set.insert(base, root);
     let mut remotes: List<[String, String]> = [];
-    let loaded = set.load(&base, |u| {
+    let loaded = set.load(&base, &mut |u| {
         let unserved = `refers to ${*u}, which the suite does not serve`;
         let Some(under) = `${*u}`.strip_prefix(&REMOTE_BASE) else {
             return Result::<Schema, String>::Err(unserved);

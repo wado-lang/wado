@@ -333,6 +333,42 @@ impl CanonicalIntrinsic {
             .is_some_and(|intrinsic| intrinsic.ends_handle())
     }
 
+    /// Whether other tasks may run before the canonical returns, which its
+    /// `core:builtin` declaration states as `suspend`. The stream and future
+    /// copies are lowered `async`, so they return at once.
+    #[must_use]
+    pub fn suspends(&self) -> bool {
+        match self {
+            Self::StreamCancelRead(_)
+            | Self::StreamCancelWrite(_)
+            | Self::FutureCancelRead(_)
+            | Self::FutureCancelWrite(_)
+            | Self::WaitableSetWait
+            | Self::ThreadYield
+            | Self::SubtaskCancel => true,
+            Self::StreamNew(_)
+            | Self::StreamRead(_)
+            | Self::StreamWrite(_)
+            | Self::StreamDropReadable(_)
+            | Self::StreamDropWritable(_)
+            | Self::FutureNew(_)
+            | Self::FutureRead(_)
+            | Self::FutureWrite(_)
+            | Self::FutureDropReadable(_)
+            | Self::FutureDropWritable(_)
+            | Self::WaitableSetNew
+            | Self::WaitableSetPoll
+            | Self::WaitableSetDrop
+            | Self::WaitableJoin
+            | Self::SubtaskDrop
+            | Self::ErrorContextNew
+            | Self::ErrorContextDebugMessage
+            | Self::ErrorContextDrop
+            | Self::TaskReturn(_)
+            | Self::ResourceDrop(_) => false,
+        }
+    }
+
     /// Whether the intrinsic ends the handle it takes.
     #[must_use]
     pub fn ends_handle(&self) -> bool {

@@ -33,7 +33,7 @@ fn checked_graph() -> CheckedGraph {
 fn check(stored: List<StoredTensor>) -> Result<(), String> {
     let { graph, checked, .. } = checked_graph();
     return check_checkpoint(&graph, &checked.shapes, &header_of(write_safetensors(&stored)).unwrap()).map_err(
-        |e| `${e}`,
+        &|e| `${e}`,
     );
 }
 
@@ -88,13 +88,13 @@ test "a weight named as the format's metadata stays in the graph, which can name
 fn check_sharded(index: String, given: List<[String, List<StoredTensor>]>) -> Result<(), String> {
     let { graph, checked, .. } = checked_graph();
     let index = read_index(&index)?;
-    let placed = placement(&graph, &index).map_err(|e| `${e}`)?;
+    let placed = placement(&graph, &index).map_err(&|e| `${e}`)?;
     let mut shards: List<CheckpointFile> = [];
     for let [path, stored] of given {
         shards.push(CheckpointFile { path, header: write_safetensors(&stored) });
     }
     return check_shards(&graph, &checked.shapes, &"index.json", &index, &placed, shards).map_err(
-        |r| `${r.path}: ${r.reason}`,
+        &|r| `${r.path}: ${r.reason}`,
     );
 }
 

@@ -969,7 +969,7 @@ fn probe_super_source(grammar: &String, super_class: String) -> Result<String, S
     // like `this.f(getText())` has a name and no signature. Say so here rather
     // than let javac report a missing symbol.
     for let name of sorted_unique(member_refs(&flat)) {
-        if !calls.into_iter().any(|c: String| c.starts_with(&name)) {
+        if !calls.into_iter().any(&|c: String| c.starts_with(&name)) {
             return Err(
                 `oracle: cannot infer a signature for ${name}...) — its argument\noracle: list is not a plain literal. Supply the base class with --super.\n`,
             );

@@ -68,7 +68,7 @@ impl Cache {
         file: &String,
         read: fn(&String) -> Result<List<Decl>, String> with Preopens,
     ) -> Result<List<Decl>, String> with Preopens {
-        let meta = fs::metadata(file).map_err(|e| `${e}`)?;
+        let meta = fs::metadata(file).map_err(&|e| `${e}`)?;
         // Without a modification time, nothing tells a change apart.
         let Some(modified) = meta.modified else {
             return read(file);
@@ -114,11 +114,11 @@ impl Cache {
         if !self.changed {
             return Result::Ok(());
         }
-        if let Some(dir) = fs::Path::parse(path).map_err(|e| `${e}`)?.parent() {
-            fs::create_dir_all(dir).map_err(|e| `${e}`)?;
+        if let Some(dir) = fs::Path::parse(path).map_err(&|e| `${e}`)?.parent() {
+            fs::create_dir_all(dir).map_err(&|e| `${e}`)?;
         }
         let stored = Stored { extractor: self.extractor, entries: self.entries };
-        let text = json::to_string(&stored).map_err(|e| `${e}`)?;
-        return fs::write(path, &text).map_err(|e| `${e}`);
+        let text = json::to_string(&stored).map_err(&|e| `${e}`)?;
+        return fs::write(path, &text).map_err(&|e| `${e}`);
     }
 }

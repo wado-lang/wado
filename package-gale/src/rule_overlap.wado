@@ -36,7 +36,7 @@ internal fn overlap_groups_of(
     multi_alt: bool,
     analysis: &mut GrammarAnalysis,
     follow: &RuleFollow,
-    meets_gate: fn(&Alternative) -> bool,
+    meets_gate: &fn(&Alternative) -> bool,
 ) -> RuleOverlap {
     let mut first_sets: List<List<i32>> = [];
     for let idx of non_lr_indices {
@@ -50,7 +50,7 @@ internal fn overlap_groups_of(
         &first_sets,
         analysis,
     );
-    let gated = non_lr_indices.iter_ref().any(|i| meets_gate(&rule.alternatives[*i]));
+    let gated = non_lr_indices.iter_ref().any(&|i| meets_gate(&rule.alternatives[*i]));
     let end_follow: List<i32> = if multi_alt && !gated { follow.exact_kinds(&rule.name) } else { [] };
     admit_rule_follow_into_nullable(&mut classes, &mut first_sets, &end_follow);
     let groups = compute_overlap_groups_of(&classes);
@@ -77,7 +77,7 @@ fn reaches_ambiguity(node: &PredictionNode) -> bool {
     return match node {
         Ambiguous(_) => true,
         Consume(c) => reaches_ambiguity(&c.child),
-        Dispatch(d) => d.branches.iter_ref().any(|b| reaches_ambiguity(&b.child)),
+        Dispatch(d) => d.branches.iter_ref().any(&|b| reaches_ambiguity(&b.child)),
         Leaf(_) => false,
     };
 }

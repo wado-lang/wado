@@ -4,33 +4,33 @@
 
 use { println, Stdout } from "core:cli";
 
-fn take(mut f: fn mut()) -> i32 {
+fn take(f: &mut fn()) -> i32 {
     f();
     return 1;
 }
 
-fn text(mut f: fn mut()) -> String {
+fn text(f: &mut fn()) -> String {
     f();
     return "abc";
 }
 
 fn lone_hole() -> i32 {
     let mut c = 1;
-    let s = `${take(|| { c = 2; })}`;
+    let s = `${take(&mut || { c = 2; })}`;
     assert s == "1";
     return c;
 }
 
 fn lone_string_hole() -> i32 {
     let mut c = 1;
-    let s = `${text(|| { c = 3; })}`;
+    let s = `${text(&mut || { c = 3; })}`;
     assert s == "abc";
     return c;
 }
 
 fn len_receiver() -> i32 {
     let mut c = 1;
-    let n = text(|| { c = 4; }).len();
+    let n = text(&mut || { c = 4; }).len();
     assert n == 3;
     return c;
 }

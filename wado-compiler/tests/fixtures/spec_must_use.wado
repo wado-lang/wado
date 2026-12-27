@@ -1,0 +1,37 @@
+// The specification's examples of `#[must_use]` and its lint.
+
+fn save() -> Result<(), String> {
+    return Err("disk full");
+}
+
+fn sync() -> Result<(), String> {
+    save();              // warns: the error is lost
+    let _ = save();      // discarded on purpose
+    save()?;             // handled: the caller gets it
+    return Ok(());
+}
+
+#[must_use]
+enum Delivery { Sent, Bounced }
+
+fn send(to: String) -> Delivery {
+    return if to.is_empty() { Bounced } else { Sent };
+}
+
+fn notify() {
+    send("ann");         // warns: a `Bounced` would go unseen
+}
+
+test {
+    assert sync().is_err();
+    notify();
+}
+
+__DATA__
+{
+    "test": {},
+    "warnings_contains": [
+        "this `Result<(), String>` is never used",
+        "this `Delivery` is never used"
+    ]
+}

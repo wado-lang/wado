@@ -152,7 +152,7 @@ test "span lifecycle fires and events parent to the current span" {
     let mut sink = CaptureSink {};
     with Log => &mut sink do {
         let s = span(Level::Info, `request`);
-        in_span(&s, || {
+        in_span(&s, &mut || {
             error(`inside`);
         });
         error(`outside`);
@@ -171,7 +171,7 @@ test "span lifecycle fires and events parent to the current span" {
 test "in_span returns the body value and runs exit on an early return" {
     let mut sink = CaptureSink {};
     let n = with Log => &mut sink do {
-        in_span(&span(Level::Info, `early`), || {
+        in_span(&span(Level::Info, `early`), &mut || {
             if true {
                 return 7;
             }
@@ -189,10 +189,10 @@ test "nested spans parent to the innermost span" {
     let mut sink = CaptureSink {};
     with Log => &mut sink do {
         let outer = span(Level::Info, `outer`);
-        in_span(&outer, || {
+        in_span(&outer, &mut || {
             error(`in outer`);
             let inner = span(Level::Info, `inner`);
-            in_span(&inner, || {
+            in_span(&inner, &mut || {
                 error(`in inner`);
             });
             error(`back in outer`);
@@ -207,7 +207,7 @@ test "current() reports the active span and null outside" {
     let mut sink = CaptureSink {};
     with Log => &mut sink do {
         assert current() matches { null };
-        in_span(&span(Level::Info, `s`), || {
+        in_span(&span(Level::Info, `s`), &mut || {
             assert current() matches { Some(_) };
         });
         assert current() matches { null };
@@ -288,7 +288,7 @@ test "a forwarding layer passes span operations through untouched" {
     with Log => &mut sink do {
         with Log => &ctx do {
             let s = span(Level::Info, `request`);
-            in_span(&s, || {
+            in_span(&s, &mut || {
                 s.record({ user: "alice" });
                 error(`inside`);
             });
@@ -414,7 +414,7 @@ test "the writing sinks track spans like any subscriber" {
     with Log => &mut sink do {
         let s = span(Level::Info, `request`);
         assert s.id() == 1;
-        in_span(&s, || {
+        in_span(&s, &mut || {
             assert current() matches { Some(_) };
         });
         assert current() matches { null };
@@ -437,7 +437,7 @@ test "logging with no sink installed neither traps nor is silent" {
 
 test "spans work against the default subscriber" {
     assert current() matches { null };
-    let n = in_span(&span(Level::Info, `default span`), || {
+    let n = in_span(&span(Level::Info, `default span`), &mut || {
         assert current() matches { Some(_) };
         return 5;
     });
@@ -591,7 +591,7 @@ fn exercise_sink() -> bool with Log {
     let s = span(Level::Info, `s`);
     s.record({ k: 1 });
     s.follows_from(&s);
-    in_span(&s, || {
+    in_span(&s, &mut || {
         error(`inside`);
     });
     Log::event(text_event(Level::Error, "direct", Value::Null));

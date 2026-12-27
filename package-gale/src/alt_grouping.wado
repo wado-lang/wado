@@ -91,7 +91,7 @@ internal fn alt_classes_of(alts: &List<Alternative>, analysis: &mut GrammarAnaly
 internal fn sort_group_by_specificity(group: &mut List<i32>, first_sets: &List<List<i32>>) {
     // A smaller first set is the more specific alt, so it is tried first.
     let sets = first_sets;
-    group.sort_by(|a: &i32, b: &i32| {
+    group.sort_by(&|a: &i32, b: &i32| {
         let sa = sets[*a].len();
         let sb = sets[*b].len();
         if sa != sb {
@@ -164,7 +164,7 @@ internal fn sort_group_by_element_count(group: &mut List<i32>, alts: &List<Alter
     // The source-order tie-break is what makes the tournament's first-tried
     // alt deterministic.
     let all = alts;
-    group.sort_by(|a: &i32, b: &i32| {
+    group.sort_by(&|a: &i32, b: &i32| {
         let pa = alt_sort_priority(&all[*a]);
         let pb = alt_sort_priority(&all[*b]);
         if pa != pb {

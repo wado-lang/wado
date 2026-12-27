@@ -58,13 +58,17 @@ impl ExpertLayout {
 
     /// What planning reads of these layers, a pool of a weight holding at
     /// most `most(weight)` slots.
-    fn shape(&self, most: fn(&StoredExperts) -> i32) -> ExpertShape {
+    fn shape(&self, most: &fn(&StoredExperts) -> i32) -> ExpertShape {
+        let mut most_slots = i32::MAX;
+        for let w of &self.layers[0] {
+            most_slots = i32::min(most_slots, most(w));
+        }
         return ExpertShape {
             layers: self.layers.len(),
             experts: self.experts,
             slot_bytes: self.slot_bytes(),
             steps: self.steps,
-            most_slots: self.layers[0].into_iter().map(|w| most(&w)).min().unwrap(),
+            most_slots,
         };
     }
 }
@@ -164,7 +168,7 @@ fn runs_of(shape: &ExpertShape, slots: i32) -> Result<List<LayerRun>, LoadError>
             given += share;
             runs.push(LayerRun { first, count: end - first, slots: experts + 1 + share });
         }
-        if runs.into_iter().all(|run| run.slots <= shape.most_slots) {
+        if runs.into_iter().all(&|run| run.slots <= shape.most_slots) {
             return Result::Ok(kept(&runs));
         }
         if shape.most_slots > experts {
@@ -234,7 +238,8 @@ impl SharedSlots {
         contract 0 <= layer < self.layers
     {
         self.clock += 1;
-        let keys: List<i32> = picked.into_iter().map(|e| layer * self.experts + *e).collect();
+        let experts = self.experts;
+        let keys: List<i32> = picked.into_iter().map(|e| layer * experts + *e).collect();
         let mut slots: List<i32> = [];
         for let [i, key] of keys.into_iter().enumerate() {
             self.picked[key] += 1;
@@ -263,7 +268,7 @@ impl SharedSlots {
     /// The slot holding `expert` of the run's layer `layer`, or -1.
     fn slot_of(&self, layer: i32, expert: i32) -> i32 {
         let key = layer * self.experts + expert;
-        return self.held.into_iter().position(|h| h == key).unwrap_or(-1);
+        return self.held.into_iter().position(&|h| h == key).unwrap_or(-1);
     }
 
     /// The slots no expert holds yet.
@@ -487,10 +492,11 @@ impl HeldExperts {
         budget: Budget,
         g: &mut G,
     ) -> Result<HeldExperts, LoadError> with _ {
-        let shapes: List<ExpertShape> = layouts.into_iter().map(|l| {
+        let mut shapes: List<ExpertShape> = [];
+        for let l of &layouts {
             assert l.layers.len() == l.steps.len() && l.layers.len() == l.weights.len();
-            return l.shape(|w| g.pool_slots(w.kind, &w.extents));
-        }).collect();
+            shapes.push(l.shape(&|w| g.pool_slots(w.kind, &w.extents)));
+        }
         let bytes = match budget {
             Bytes(bytes) => bytes,
             Leaving(passes) => match g.free_bytes() {
@@ -636,10 +642,10 @@ impl HeldExperts {
             let host_layer = g.host_layer(&weights[layout.weights[shared.run.first][0]], step);
             host.unread(host_layer);
             self.unread.insert(host_layer);
-            let slot_of: List<i64> = (0..<experts)
-                .into_iter()
-                .map(|e| shared.slots.slot_of(layer - shared.run.first, e) as i64)
-                .collect();
+            let mut slot_of: List<i64> = [];
+            for let e of 0..<experts {
+                slot_of.push(shared.slots.slot_of(layer - shared.run.first, e) as i64);
+            }
             return slots_and_order(g, slot_of, [], experts, true);
         }
         g.reading(if host_may_compute { read } else { &[read[0]] });
@@ -657,7 +663,10 @@ impl HeldExperts {
         let mut slot_of = List::<i64>::filled(experts, -1);
         let slot_bytes = layout.slot_bytes();
         let first = shared.run.first;
-        let mut pools: List<Any<G>> = layout.weights[first].into_iter().map(|p| weights[p]).collect();
+        let mut pools: List<Any<G>> = [];
+        for let p of layout.weights[first] {
+            pools.push(weights[p]);
+        }
         let step_fills = match &on_host {
             Some(host) && host.holds_whole() => self.step_fills,
             // Workers hold only rows, so a fill reads the files: at 2 a step,
@@ -709,7 +718,7 @@ impl HeldExperts {
             let Some(host) = g.experts_on_host(&self.layouts[layout].quantized) else {
                 continue;
             };
-            for let [host_layer, picks] of host.taken_seen(|l| self.unread.contains(l)) {
+            for let [host_layer, picks] of host.taken_seen(&|l| self.unread.contains(l)) {
                 let Some([r, layer]) = self.of_step.get(host_layer.step) else {
                     unreachable();
                 };

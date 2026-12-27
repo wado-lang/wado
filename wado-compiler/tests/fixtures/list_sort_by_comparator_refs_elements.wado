@@ -8,13 +8,13 @@ struct P { x: i32, name: String }
 
 export fn run() with Stdout {
     let mut ps: List<P> = [P { x: 2, name: "b" }, P { x: 1, name: "a" }];
-    let mut seen: List<&P> = [];
-    ps.sort_by(|l, r| {
-        seen.push(l);
+    let seen: Shared<List<&P>> = Shared::new([]);
+    ps.sort_by(&|l, r| {
+        seen.value.push(l);
         return l.x.cmp(&r.x);
     });
     ps[1].x = 77;
-    println(`${ps[0].name} ${ps[1].name} ${seen[0].name} ${seen[0].x}`);
+    println(`${ps[0].name} ${ps[1].name} ${seen.value[0].name} ${seen.value[0].x}`);
 }
 
 __DATA__

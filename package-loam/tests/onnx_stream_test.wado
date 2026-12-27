@@ -3,6 +3,8 @@ use onnx from "../src/onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { Spelling, check_in_place } from "../src/compile.wado";
+use { Elements } from "../src/graph.wado";
 use { Slim, leave_weights } from "../src/onnx_stream.wado";
 use { read } from "../src/onnx_proto.wado";
 
@@ -30,14 +32,19 @@ impl Stream<u8> for Trickle {
     ..trap
 }
 
-fn walked(content: ByteList) -> Result<Slim, String> with (Stream, StreamWritable) {
+/// What `read` makes of `content` served a few bytes at a time.
+fn trickled<T>(content: ByteList, read: fn(Stream<u8>) -> T with Stream) -> T with (Stream, StreamWritable) {
     // Made before `Trickle` is installed, since it traps on `new`.
     let [stream, writer] = Stream::<u8>::new();
     (move writer).drop();
     let mut source = Trickle { content, at: 0 };
     return with &mut source do {
-        leave_weights(move stream);
+        read(move stream);
     };
+}
+
+fn walked(content: ByteList) -> Result<Slim, String> with (Stream, StreamWritable) {
+    return trickled(content, |stream| leave_weights(move stream));
 }
 
 fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
@@ -46,15 +53,26 @@ fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
 
 fn weight(name: String, raw: ByteList) -> onnx::TensorProto {
     return onnx::TensorProto {
-        dims: [2],
+        dims: [raw.len() as i64 / 4],
         data_type: typed(Float),
         name: Option::Some(name),
         raw_data: Option::Some(raw),
     };
 }
 
-global V: ByteList = b"\x00\x00\x80\x3f\x00\x00\x00\x40";
-global W: ByteList = b"\x00\x00\x40\x40\x00\x00\x80\x40";
+/// Weights past the length the walk keeps in the model.
+global V: ByteList = repeated(b"\x00\x00\x80\x3f\x00\x00\x00\x40");
+global W: ByteList = repeated(b"\x00\x00\x40\x40\x00\x00\x80\x40");
+/// The scales 1, 1, 2 and 2.
+global SCALES: ByteList = b"\x00\x00\x80\x3f\x00\x00\x80\x3f\x00\x00\x00\x40\x00\x00\x00\x40";
+
+fn repeated(raw: ByteList) -> ByteList {
+    let mut all: ByteList = [];
+    for let _ of 0..<9 {
+        all.extend(&raw);
+    }
+    return all;
+}
 
 fn model() -> ByteList {
     return grog::encode(&onnx::ModelProto {
@@ -98,9 +116,9 @@ test "a raw data ahead of the data type saying it is a weight's is kept" {
     // `raw_data` comes first.
     let mut tensor = grog::encode(&onnx::TensorProto { raw_data: Option::Some(V) });
     tensor.extend(&grog::encode(&onnx::TensorProto {
-        dims: [2],
         data_type: typed(Float),
         name: Option::Some("V"),
+        dims: [V.len() as i64 / 4],
     }));
     let mut graph: ByteList = [5 << 3 | 2, tensor.len() as u8];
     graph.extend(&tensor);
@@ -110,6 +128,79 @@ test "a raw data ahead of the data type saying it is a weight's is kept" {
 
     assert slim.ranges.is_empty();
     assert read(&slim.model).unwrap().initializers[0].data == Option::Some(V);
+}
+
+test "the floats that shape an output are kept, and read at build time" {
+    let slim = walked(grog::encode(&onnx::ModelProto {
+        graph: Option::Some(onnx::GraphProto {
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("Resize"),
+                    input: ["X", "", "S"],
+                    output: ["Y"],
+                },
+            ],
+            initializer: [
+                weight("S", SCALES),
+                weight("W", W),
+            ],
+        }),
+        opset_import: [
+            onnx::OperatorSetIdProto { version: Option::Some(13) },
+        ],
+    })).unwrap();
+
+    let graph = read(&slim.model).unwrap();
+    assert graph.constants["S"].elements == Elements::Floats([1.0, 1.0, 2.0, 2.0]);
+    assert graph.initializers.len() == 1 && graph.initializers[0].name == "W";
+}
+
+test "a short weight is read out of the file as a long one is" {
+    let bytes = grog::encode(&onnx::ModelProto {
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("g"),
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("Resize"),
+                    input: ["K", "", "S"],
+                    output: ["R"],
+                },
+                onnx::NodeProto {
+                    op_type: Option::Some("Relu"),
+                    input: ["R"],
+                    output: ["Y"],
+                },
+            ],
+            initializer: [
+                onnx::TensorProto {
+                    ..weight("K", SCALES),
+                    dims: [1, 1, 2, 2],
+                },
+                weight("S", SCALES),
+            ],
+            output: [
+                onnx::ValueInfoProto {
+                    name: Option::Some("Y"),
+                    type: Option::Some(onnx::TypeProto {
+                        value: Option::Some(TensorType(onnx::TypeProtoTensor { elem_type: typed(Float) })),
+                    }),
+                },
+            ],
+        }),
+        opset_import: [
+            onnx::OperatorSetIdProto { version: Option::Some(13) },
+        ],
+    });
+    let model = trickled(
+        bytes,
+        |content| check_in_place(&"m.onnx", Spelling::Proto, move content, &{ embed: false }),
+    ).unwrap();
+
+    assert model.graph.initializers.len() == 1 && model.graph.initializers[0].data matches { null };
+    let ranges = model.graph.in_place.unwrap().ranges;
+    assert ranges.len() == 1;
+    let kept = ranges["K"];
+    assert bytes[kept.start..<kept.end].to_list() as ByteList == SCALES;
 }
 
 test "a wire type protobuf does not define names itself, not a group" {

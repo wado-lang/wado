@@ -2,9 +2,9 @@
 //! world calls, which calls the author's `fn generate(req: Request<T>)`.
 use crate::ast::{
     AttrArg, Attribute, Block, CallExpr, EffectHandlerBinding, EffectName, Expr, ExprStmt,
-    Function, GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
+    Function, GenericType, Ident, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
     ReturnKeyword, ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type,
-    UnaryExpr, UnaryOp, UseDecl, UseItem, Visibility, WithHandlerExpr,
+    TypePath, UnaryExpr, UnaryOp, UseDecl, UseItem, Visibility, WithHandlerExpr, bound_name,
 };
 use crate::attribute::COVERAGE;
 use crate::compiler_host::CompilerHost;
@@ -158,9 +158,7 @@ pub fn inject_kiln_request_adapter(
     };
     let request_lit = Expr::StructLiteral(Box::new(StructLiteralExpr {
         id: module.alloc_ast_id(),
-        name: Some(kiln_adapter_path("Request")),
-        name_id: Some(module.alloc_ast_id()),
-        name_span: Some(span),
+        path: Some(adapter_type_path(module, "Request", span)),
         type_args: Vec::new(),
         fields: vec![primary_field, inputs_field, module_field, options_field],
         spreads: Vec::new(),
@@ -216,10 +214,11 @@ pub fn inject_kiln_request_adapter(
         source: StrLit::new("core:kiln"),
         source_span: span,
         source_id: module.alloc_ast_id(),
-        items: vec![UseItem::Namespace {
+        items: vec![UseItem::Namespace(Ident {
+            id: module.alloc_ast_id(),
             name: KILN_ADAPTER_NAMESPACE.to_string(),
-            name_span: span,
-        }],
+            span,
+        })],
         items_span: Some(span),
         attributes: None,
         span,
@@ -269,7 +268,11 @@ pub fn inject_kiln_request_adapter(
         // No text of the author's lies under it to count.
         attrs: vec![Attribute {
             name: COVERAGE.to_string(),
-            args: vec![AttrArg::Ident("off".to_string())],
+            args: vec![AttrArg::Ident(Ident {
+                id: module.alloc_ast_id(),
+                name: "off".to_string(),
+                span,
+            })],
             cm_boundary: None,
             span,
         }],
@@ -320,13 +323,20 @@ fn moved(module: &mut Module, name: &str, span: Span) -> Expr {
     }))
 }
 
+/// `core:kiln`'s type `name`, as a struct literal names it.
+fn adapter_type_path(module: &mut Module, name: &str, span: Span) -> TypePath {
+    TypePath::new(vec![Ident {
+        id: module.alloc_ast_id(),
+        name: kiln_adapter_path(name),
+        span,
+    }])
+}
+
 /// `core:kiln`'s `name {}`, for a struct with no fields.
 fn empty_struct_literal(module: &mut Module, name: &str, span: Span) -> Expr {
     Expr::StructLiteral(Box::new(StructLiteralExpr {
         id: module.alloc_ast_id(),
-        name: Some(kiln_adapter_path(name)),
-        name_id: Some(module.alloc_ast_id()),
-        name_span: Some(span),
+        path: Some(adapter_type_path(module, name, span)),
         type_args: Vec::new(),
         fields: Vec::new(),
         spreads: Vec::new(),
@@ -363,9 +373,9 @@ impl<'a> KilnRequestNames<'a> {
             for use_item in &decl.items {
                 match use_item {
                     UseItem::Simple { name, alias, .. } if name == "Request" => {
-                        names.bound.push(alias.as_deref().unwrap_or(name));
+                        names.bound.push(bound_name(name, alias.as_ref()));
                     }
-                    UseItem::Namespace { name, .. } => names.namespaces.push(name),
+                    UseItem::Namespace(ns) => names.namespaces.push(&ns.name),
                     _ => {}
                 }
             }

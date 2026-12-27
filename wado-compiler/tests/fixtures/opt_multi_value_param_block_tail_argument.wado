@@ -16,8 +16,8 @@ impl Table {
     }
 
     #[inline("never")]
-    fn lookup<S: AsStrSlice>(&self, key: S) -> Option<i32> {
-        let e = self.find(key.as_str_slice());
+    fn lookup<S: AsStrSlice>(&self, key: S, from: i32) -> Option<i32> {
+        let e = self.find(vouched key.as_str_slice().slice(from, key.len()));
         if e < 0 {
             return null;
         }
@@ -28,8 +28,9 @@ impl Table {
 export fn run() {
     let t = Table { width: builtin::black_box(2) };
     let probe: String = builtin::black_box("bb");
-    assert t.lookup(&probe) matches { Some(1) };
-    assert t.lookup(&"zzz") matches { null };
+    let from = builtin::black_box(0);
+    assert t.lookup(&probe, from) matches { Some(1) };
+    assert t.lookup(&"zzz", from) matches { null };
     // Compares bytes, so dead field elimination keeps `StrSlice::repr`.
     assert probe.as_str_slice() == "bb";
 }
@@ -38,5 +39,5 @@ __DATA__
 {
     "stdout": "",
     "wir_pass": {"O2": ["nir/copy_prop"]},
-    "wir_expect:O2": ["Table::find$sroa[self.width]\"(self, 0, $mv$key$used)"]
+    "wir_expect:O2": ["Table::find$sroa[self.width]\"(self, from, $mv$key$used)"]
 }

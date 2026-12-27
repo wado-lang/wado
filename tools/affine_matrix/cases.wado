@@ -290,7 +290,7 @@ impl Case {
         let mut cases: List<Case> = [];
         for let [consumer, context] of pairs {
             let case = Case { producer: Literal, companion: None, value: Tok, consumer, context, flag: true };
-            if !cases.into_iter().any(|c| c.consumer == consumer && c.context == context) {
+            if !cases.into_iter().any(&|c| c.consumer == consumer && c.context == context) {
                 cases.push(case);
             }
         }
@@ -346,7 +346,7 @@ impl Case {
         if self.producer matches { _::Param } {
             f.add_param({ name: "t", type: "Tok" });
         }
-        f.emit(w, |w| {
+        f.emit(w, &mut |w| {
             w.line(`log_stdout("case ${index}");`);
             let companion = `let s = Tok { id: ${companion_id(index)} };`;
             if self.companion matches { _::Before } {

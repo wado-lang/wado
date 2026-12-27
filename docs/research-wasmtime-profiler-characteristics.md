@@ -177,11 +177,11 @@ function. This enables `perf annotate` to disassemble the function and attribute
 sample counts to individual instructions:
 
 ```
-perf annotate --input perf.jit.data -s inflate_raw_ex
+perf annotate --input perf.jit.data -s inflate_codes
 ```
 
-This tells you not just "inflate_raw_ex is hot" but _which loop or instruction
-within inflate_raw_ex_ is the bottleneck.
+This tells you not just "inflate_codes is hot" but _which loop or instruction
+within inflate_codes_ is the bottleneck.
 
 PerfMap only maps address ranges to function names. `perf report` shows which function
 is hot, but cannot zoom in further.

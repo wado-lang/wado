@@ -397,7 +397,7 @@ internal fn check_rule_shapes(grammar: &Grammar) -> Result<(), ParseError> {
 fn check_left_recursion_ends(grammar: &Grammar) -> Result<(), ParseError> {
     for let rule of &grammar.parser_rules {
         let leads = |a: &Alternative| alt_leads_with_self_ref(&a.elements, &rule.name);
-        if rule.alternatives.iter_ref().any(leads) && rule.alternatives.iter_ref().all(leads) {
+        if rule.alternatives.iter_ref().any(&leads) && rule.alternatives.iter_ref().all(&leads) {
             return Result::Err(
                 ParseError::new(
                     `left-recursive rule "${rule.name}" must have an alternative that does not start with "${rule.name}"`,
@@ -476,7 +476,7 @@ fn epsilon_closure_error<S: AsStrSlice>(rule_name: S) -> ParseError {
 }
 
 fn elements_hold_epsilon_closure(elements: &List<Element>, ctx: &LeftCornerCtx) -> bool {
-    return elements.iter_ref().any(|e: &Element| element_holds_epsilon_closure(e, ctx));
+    return elements.iter_ref().any(&|e: &Element| element_holds_epsilon_closure(e, ctx));
 }
 
 fn element_holds_epsilon_closure(elem: &Element, ctx: &LeftCornerCtx) -> bool {
@@ -484,7 +484,7 @@ fn element_holds_epsilon_closure(elem: &Element, ctx: &LeftCornerCtx) -> bool {
         TokenRef(_) | Literal(_) | Wildcard(_) | RuleRef(_) => false,
         Not(n) => element_holds_epsilon_closure(&n.element, ctx),
         Label(l) => element_holds_epsilon_closure(&l.element, ctx),
-        Group(g) => g.alternatives.iter_ref().any(|a: &Alternative| elements_hold_epsilon_closure(&a.elements, ctx)),
+        Group(g) => g.alternatives.iter_ref().any(&|a: &Alternative| elements_hold_epsilon_closure(&a.elements, ctx)),
         Repeat(rep) => {
             if rep.kind matches { _::Star | _::Plus }
                 && element_nullable(&rep.element, &ctx.index, &ctx.nullable, false) {
@@ -512,7 +512,7 @@ fn alt_holds_eof_closure<S: AsStrSlice>(
 }
 
 fn elements_hold_eof_closure(elements: &List<Element>, rules: &List<ParserRule>, ctx: &LeftCornerCtx) -> bool {
-    return elements.iter_ref().any(|e| element_holds_eof_closure(e, rules, ctx));
+    return elements.iter_ref().any(&|e| element_holds_eof_closure(e, rules, ctx));
 }
 
 fn element_holds_eof_closure(elem: &Element, rules: &List<ParserRule>, ctx: &LeftCornerCtx) -> bool {
@@ -520,7 +520,7 @@ fn element_holds_eof_closure(elem: &Element, rules: &List<ParserRule>, ctx: &Lef
         TokenRef(_) | Literal(_) | Wildcard(_) | RuleRef(_) => false,
         Not(n) => element_holds_eof_closure(&n.element, rules, ctx),
         Label(l) => element_holds_eof_closure(&l.element, rules, ctx),
-        Group(g) => g.alternatives.iter_ref().any(|a| elements_hold_eof_closure(&a.elements, rules, ctx)),
+        Group(g) => g.alternatives.iter_ref().any(&|a| elements_hold_eof_closure(&a.elements, rules, ctx)),
         Repeat(rep) => rep.kind matches { _::Star | _::Plus }
             && element_starts_with_eof(&rep.element, rules, ctx, &mut List::filled(rules.len(), false))
             || element_holds_eof_closure(&rep.element, rules, ctx),
@@ -540,7 +540,7 @@ fn element_starts_with_eof(
         Literal(_) | Wildcard(_) | Not(_) => false,
         Label(l) => element_starts_with_eof(&l.element, rules, ctx, entered),
         Repeat(rep) => element_starts_with_eof(&rep.element, rules, ctx, entered),
-        Group(g) => g.alternatives.iter_ref().any(|a| sequence_starts_with_eof(&a.elements, 0, rules, ctx, entered)),
+        Group(g) => any_starts_with_eof(&g.alternatives, rules, ctx, entered),
         RuleRef(r) => match ctx.index.get(r.name) {
             Some(i) => rule_starts_with_eof(i, rules, ctx, entered),
             null => false,
@@ -553,7 +553,21 @@ fn rule_starts_with_eof(i: i32, rules: &List<ParserRule>, ctx: &LeftCornerCtx, e
         return false;
     }
     entered[i] = true;
-    return rules[i].alternatives.iter_ref().any(|a| sequence_starts_with_eof(&a.elements, 0, rules, ctx, entered));
+    return any_starts_with_eof(&rules[i].alternatives, rules, ctx, entered);
+}
+
+fn any_starts_with_eof(
+    alternatives: &List<Alternative>,
+    rules: &List<ParserRule>,
+    ctx: &LeftCornerCtx,
+    entered: &mut List<bool>,
+) -> bool {
+    for let a of alternatives {
+        if sequence_starts_with_eof(&a.elements, 0, rules, ctx, entered) {
+            return true;
+        }
+    }
+    return false;
 }
 
 fn sequence_starts_with_eof(
@@ -608,7 +622,7 @@ fn lexer_rule_nullable<S: AsStrSlice>(name: S, nullable: &HashMap<String, bool>)
 }
 
 fn lexer_elements_all_nullable(elements: &List<LexerElement>, nullable: &HashMap<String, bool>) -> bool {
-    return elements.iter_ref().all(|e: &LexerElement| lexer_element_nullable(e, nullable));
+    return elements.iter_ref().all(&|e: &LexerElement| lexer_element_nullable(e, nullable));
 }
 
 fn lexer_element_nullable(elem: &LexerElement, nullable: &HashMap<String, bool>) -> bool {
@@ -616,7 +630,7 @@ fn lexer_element_nullable(elem: &LexerElement, nullable: &HashMap<String, bool>)
         Literal(text) => text.is_empty(),
         CharRange(_) | CharClass(_) | _::AnyChar | Not(_) => false,
         RuleRef(name) => lexer_rule_nullable(name, nullable),
-        Group(alts) => alts.iter_ref().any(|a: &LexerAlternative| lexer_elements_all_nullable(&a.elements, nullable)),
+        Group(alts) => alts.iter_ref().any(&|a: &LexerAlternative| lexer_elements_all_nullable(&a.elements, nullable)),
         Repeat(rep) => match rep.kind {
             _::Star | _::Optional => true,
             _::Plus => lexer_element_nullable(&rep.element, nullable),
@@ -625,7 +639,7 @@ fn lexer_element_nullable(elem: &LexerElement, nullable: &HashMap<String, bool>)
 }
 
 fn lexer_elements_hold_epsilon_closure(elements: &List<LexerElement>, nullable: &HashMap<String, bool>) -> bool {
-    return elements.iter_ref().any(|e: &LexerElement| lexer_element_holds_epsilon_closure(e, nullable));
+    return elements.iter_ref().any(&|e: &LexerElement| lexer_element_holds_epsilon_closure(e, nullable));
 }
 
 fn lexer_element_holds_epsilon_closure(elem: &LexerElement, nullable: &HashMap<String, bool>) -> bool {
@@ -634,7 +648,7 @@ fn lexer_element_holds_epsilon_closure(elem: &LexerElement, nullable: &HashMap<S
         Not(n) => lexer_element_holds_epsilon_closure(&n.element, nullable),
         Group(alts) => alts
             .iter_ref()
-            .any(|a: &LexerAlternative| lexer_elements_hold_epsilon_closure(
+            .any(&|a: &LexerAlternative| lexer_elements_hold_epsilon_closure(
                 &a.elements,
                 nullable,
             )),
@@ -1565,7 +1579,7 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
     }
 
     // The jar numbers a delegate's `tokens { }` after the composite's.
-    let tokens_base = acc.lexer_rules.iter_ref().fold(0, |next, lr| match lr.tokens_at {
+    let tokens_base = acc.lexer_rules.iter_ref().fold(0, &|next, lr| match lr.tokens_at {
         Some(t) => i32::max(next, t + 1),
         null => next,
     });
@@ -1648,15 +1662,15 @@ fn drop_empty_modes(g: &mut Grammar) {
 }
 
 fn find_parser_rule<S: AsStrSlice>(all_rules: &List<ParserRule>, name: S) -> Option<&ParserRule> {
-    return all_rules.iter_ref().find(|r: &ParserRule| name.eq_str(&r.name));
+    return all_rules.iter_ref().find(&|r: &ParserRule| name.eq_str(&r.name));
 }
 
 fn find_lexer_rule_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> i32 {
-    return all_rules.iter_ref().position(|r| name.eq_str(&r.name)).unwrap_or(-1);
+    return all_rules.iter_ref().position(&|r| name.eq_str(&r.name)).unwrap_or(-1);
 }
 
 internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
-    return all_rules.iter_ref().find(|r: &LexerRule| name.eq_str(&r.name));
+    return all_rules.iter_ref().find(&|r: &LexerRule| name.eq_str(&r.name));
 }
 
 /// `g`'s lexer rules with their mode indices and channel ids rebased onto the
@@ -1754,7 +1768,7 @@ internal fn lexer_alias_text(rule: &LexerRule) -> Option<String> {
         return null;
     }
     let alt = &rule.body[0];
-    if alt.elements.len() != 1 || alt.actions.iter_ref().any(|a| a.before_index == 0) {
+    if alt.elements.len() != 1 || alt.actions.iter_ref().any(&|a| a.before_index == 0) {
         return null;
     }
     if let Literal(text) = &alt.elements[0] {

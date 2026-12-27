@@ -486,6 +486,8 @@ Only the declaration is waived, not the capability. A listed effect the host pro
 
 It is for what must work from any function: output, which `log_stdout` (`#[ambient(Stdout)]`) and `log_stderr` (`#[ambient(Stderr)]`) write, and effects no caller can tell apart from none, such as the seed `HashMap::new` reads. Whether a call whose result goes unused runs is [unspecified](./spec-overview.md#behavior-classes), so its output may never appear.
 
+`log_stdout`, `log_stderr` and the message of a panic or a failed `assert` go to the host past every installed [handler](#handlers), those of `Stdout`, `Stderr` and `Stream<u8>` included.
+
 <!-- {"fixture":"spec_effects_ambient.wado"} -->
 
 ```wado
@@ -554,7 +556,7 @@ performs:
 <!-- {"fixture":"effect_param_carried_by_type.wado"} -->
 
 ```wado
-fn mapped<U, effect E, F: fn mut(i32) -> U with E>(f: F) -> Mapped<SliceValueIter<i32>, F> {
+fn mapped<U, effect E, F: fn(i32) -> U with E>(f: F) -> Mapped<SliceValueIter<i32>, F> {
     let xs: List<i32> = [1, 2];
     return Mapped { inner: xs.iter_value(), f };
 }
@@ -573,9 +575,8 @@ test {
 ```
 
 A loop over `mapped(|x: i32| x + 1)` demands nothing. `mapped(loud)` with
-`loud: fn mut(i32) -> i32 with Stdout` is a
-`Mapped<…, fn mut(i32) -> i32 with Stdout>`, and a loop over it demands
-`Stdout`.
+`loud: fn(i32) -> i32 with Stdout` is a `Mapped<…, fn(i32) -> i32 with Stdout>`,
+and a loop over it demands `Stdout`.
 
 That row is part of the value's type. Two instances whose arguments differ only
 in a row are two types, and a bound on the argument selects the impl written for
@@ -1004,6 +1005,8 @@ with Counter => &outer do {
 ```
 
 Bindings on one `with` line install in source order, so a later binding for an effect sits inside an earlier one for the same effect. The later one answers, and the earlier one is the next handler out.
+
+A handler answers only the task that installed it. While its body waits, the instance may run another task, such as a second request to a service. That task finds none of the first one's handlers, and its own never answer the first.
 
 A `with` in a global initializer covers that initializer and nothing after it.
 

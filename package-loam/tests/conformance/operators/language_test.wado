@@ -1,0 +1,159 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/language.wado";
+
+test "GroupQueryAttention over a prompt with no past" {
+    agrees_on_cpu::<cases::GqaPromptCase>();
+}
+
+test "GroupQueryAttention reads its query, key and value packed in one operand" {
+    agrees_on_cpu::<cases::GqaPackedCase>();
+}
+
+test "GroupQueryAttention reads its lengths from a mask's values" {
+    agrees_on_cpu::<cases::GqaMaskedLengthsCase>();
+}
+
+test "GroupQueryAttention reads no key past the length a padded mask gives" {
+    agrees_on_cpu::<cases::GqaMaskedPaddingCase>();
+}
+
+test "GroupQueryAttention of one position after a past" {
+    agrees_on_cpu::<cases::GqaPastCase>();
+}
+
+test "GroupQueryAttention of several positions after a past" {
+    agrees_on_cpu::<cases::GqaPastPromptCase>();
+}
+
+test "GroupQueryAttention rotates queries and keys by their positions" {
+    agrees_on_cpu::<cases::GqaRotaryCase>();
+}
+
+test "GroupQueryAttention's present key holds the rotated keys after the past" {
+    agrees_on_cpu::<cases::GqaRotaryPresentKeyCase>();
+}
+
+test "GroupQueryAttention of halves rotates the present key in f32" {
+    agrees_on_cpu::<cases::GqaHalfRotaryPresentKeyCase>();
+}
+
+test "GroupQueryAttention's present value holds the values after the past" {
+    agrees_on_cpu::<cases::GqaPresentValueCase>();
+}
+
+test "GroupQueryAttention with a local window reads the last positions only" {
+    agrees_on_cpu::<cases::GqaWindowCase>();
+}
+
+test "GroupQueryAttention's local window reaches into the past" {
+    agrees_on_cpu::<cases::GqaWindowPastCase>();
+}
+
+test "GroupQueryAttention scales then caps its scores" {
+    agrees_on_cpu::<cases::GqaScaleSoftcapCase>();
+}
+
+test "GroupQueryAttention adds its bias to the scores" {
+    agrees_on_cpu::<cases::GqaBiasCase>();
+}
+
+test "GroupQueryAttention rotates and adds its bias" {
+    agrees_on_cpu::<cases::GqaRotaryBiasCase>();
+}
+
+test "GroupQueryAttention adds each head's sink to its softmax's denominator" {
+    agrees_on_cpu::<cases::GqaSinkCase>();
+}
+
+test "GroupQueryAttention with a sink over a window" {
+    agrees_on_cpu::<cases::GqaSinkWindowCase>();
+}
+
+test "GroupQueryAttention of halves with a sink" {
+    agrees_on_cpu::<cases::GqaHalfSinkCase>();
+}
+
+test "MatMulNBits reads each block less its packed zero point, times its scale, the last block cut short" {
+    agrees_on_cpu::<cases::NBitsCase>();
+}
+
+test "MatMulNBits without zero points centers each value at half its range, and adds its bias" {
+    agrees_on_cpu::<cases::NBitsBiasCase>();
+}
+
+test "MatMulNBits packs four values of 2 bits into a byte" {
+    agrees_on_cpu::<cases::NBits2Case>();
+}
+
+test "MatMulNBits over halves adds its bias before rounding once" {
+    agrees_on_cpu::<cases::NBitsHalfBiasCase>();
+}
+
+test "MatMulNBits of 8 bits holds a value in each byte" {
+    agrees_on_cpu::<cases::NBits8Case>();
+}
+
+test "MatMulNBits packs 4 bits by default" {
+    agrees_on_cpu::<cases::NBitsDefaultBitsCase>();
+}
+
+/// A `QMoE` around a zero point of 8 sums terms of either sign to values far
+/// smaller than the terms, so in f32 onnxruntime's sits up to 2.3e-6 from the
+/// value computed in f64, and Loam's up to 2.6e-6. Held to onnxruntime, Loam
+/// may part from it by their sum.
+global QMOE_TOLERANCE: f32 = 5e-6;
+
+test "QMoE over more picks than experts weighs each expert's rows" {
+    agrees_on_cpu::<cases::QMoePromptCase>(QMOE_TOLERANCE);
+}
+
+test "QMoE of one token runs the experts it picks" {
+    agrees_on_cpu::<cases::QMoeStepCase>(QMOE_TOLERANCE);
+}
+
+// onnxruntime weighs the picks as normalized whether or not
+// `normalize_routing_weights` is set, so the case holds Loam to the definition.
+
+test "QMoE without normalized routing weighs each pick by its softmax over every expert" {
+    agrees_on_cpu::<cases::QMoeUnnormalizedCase>(QMOE_TOLERANCE);
+}
+
+test "QMoE reads each block less its packed zero point" {
+    agrees_on_cpu::<cases::QMoeZeroPointsCase>();
+}
+
+test "QMoE of halves over more picks than experts" {
+    agrees_on_cpu::<cases::QMoeHalfCase>();
+}
+
+test "QMoE of one token of halves" {
+    agrees_on_cpu::<cases::QMoeHalfStepCase>();
+}
+
+/// Over two `QMoE` layers onnxruntime sits up to 4e-4 from the value computed
+/// in f64, so `QMoeLayers` holds Loam to that value, from which Loam's f32 sits
+/// up to 6.5e-6.
+global QMOE_LAYERS_TOLERANCE: f32 = 1e-5;
+
+test "QMoE layers sharing pools that hold 6 of their 8 experts" {
+    agrees_on_cpu::<cases::QMoeLayersCase>(QMOE_LAYERS_TOLERANCE);
+}
+
+test "GatherBlockQuantized dequantizes the rows it takes, an index past the table reading zeros" {
+    agrees_on_cpu::<cases::GatherBlocksCase>();
+}
+
+test "GatherBlockQuantized without zero points centers each value at half its range" {
+    agrees_on_cpu::<cases::GatherBlocksCenteredCase>();
+}
+
+test "GatherBlockQuantized gathers rows and quantizes along them by default" {
+    agrees_on_cpu::<cases::GatherBlocksDefaultAxesCase>();
+}
+
+test "GatherBlockQuantized packs 4 bits in blocks of 128 by default" {
+    agrees_on_cpu::<cases::GatherBlocksDefaultPackingCase>();
+}

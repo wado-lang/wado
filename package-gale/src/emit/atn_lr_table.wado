@@ -63,7 +63,7 @@ internal fn lr_table(sim: &AtnSim, decision: i32, kinds: i32, eof: i32) -> LrTab
             contested.push(t);
         } else if admitting.len() == 1 {
             let alt = admitting[0];
-            if let Some(i) = enters.iter_ref().position(|e: &LrEnter| e.alt == alt) {
+            if let Some(i) = enters.iter_ref().position(&|e: &LrEnter| e.alt == alt) {
                 enters[i].tokens.push(t);
             } else {
                 enters.push(LrEnter {
@@ -103,7 +103,7 @@ internal fn gen_lr_decide_fn(
     f.set_return_type("i32");
     f.emit(
         w,
-        |w| {
+        &mut |w| {
             // A numeric `type(N)` lexes a kind past the table, which a wildcard suffix
             // may still take.
             w.begin(`if pos < tokens.len() && tokens[pos] < ${table.kinds}`);

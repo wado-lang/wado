@@ -396,7 +396,7 @@ fn ipv6_pieces(part: StrSlice, v4_last: bool) -> i32 {
         if i == last && v4_last && p.find(".") matches { Some(_) } {
             return if is_ipv4(p) { last + 2 } else { -1 };
         }
-        if p.is_empty() || p.len() > 4 || !p.bytes().all(|c| c.is_hexdigit()) {
+        if p.is_empty() || p.len() > 4 || !p.bytes().all(&|c| c.is_hexdigit()) {
             return -1;
         }
     }
@@ -413,7 +413,7 @@ fn is_ipv4(s: &String) -> bool {
         if o.is_empty()
             || o.len() > 3
             || o.len() > 1 && o.byte_at(0) == b'0'
-            || !o.bytes().all(|c| c.is_ascii_digit())
+            || !o.bytes().all(&|c| c.is_ascii_digit())
             || i32::from_str(o).unwrap() > 255 {
             return false;
         }
@@ -429,8 +429,8 @@ fn is_ip_future(s: StrSlice) -> bool {
     return dot >= 2
         && dot + 1 < s.len()
         && (s.byte_at(0) == b'v' || s.byte_at(0) == b'V')
-        && s.slice(1, dot).bytes().all(|c| c.is_hexdigit())
-        && s.slice(dot + 1, s.len()).bytes().all(|c| is_unreserved(c) || is_sub_delim(c) || c == b':');
+        && s.slice(1, dot).bytes().all(&|c| c.is_hexdigit())
+        && s.slice(dot + 1, s.len()).bytes().all(&|c| is_unreserved(c) || is_sub_delim(c) || c == b':');
 }
 
 #[synopsis]

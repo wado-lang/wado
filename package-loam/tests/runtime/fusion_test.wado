@@ -262,7 +262,7 @@ test "a normalization only a launch's products read is their prologue" {
     assert launches.contains(&`joined ${q.id} ${k.id} from ${normal.id}`);
     assert launches.contains(&`paired ${gate.id} ${y.id} from ${other.id}`);
     assert !launches.contains(&`kernel ${normal.id}`) && !launches.contains(&`kernel ${other.id}`);
-    let Some(at) = plan.launches.position(|l| l matches { Joined(_) }) else {
+    let Some(at) = plan.launches.position(&|l| l matches { Joined(_) }) else {
         unreachable();
     };
     let Joined(ks) = plan.launches[at] else {
@@ -416,7 +416,7 @@ test "only a node that computes from an argument is launched" {
 fn tanh_loop(r: &mut Recorder) -> Recorded {
     let x = r.parameter::<f32, Untyped>([4]);
     let count = r.parameter::<i64, []>([]);
-    let last = r.repeated(&count, &[Any::F32(x)], |_, state| {
+    let last = r.repeated(&count, &[Any::F32(x)], &mut |_, state| {
         let s = typed::<Recorder, f32, Untyped>(r, &state[0]);
         return [Any::F32(r.unary(Unary::Tanh, &s))];
     });

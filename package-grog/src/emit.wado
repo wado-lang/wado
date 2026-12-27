@@ -133,15 +133,15 @@ impl EnumPlan {
         }
         if !self.aliases.is_empty() {
             w.blank();
-            ImplSpec::new(&self.name).emit(w, |w| {
+            ImplSpec::new(&self.name).emit(w, &mut |w| {
                 for let alias of &self.aliases {
                     w.line(`pub const ${alias.0}: ${self.name} = ${self.name}::${alias.1};`);
                 }
             });
         }
         w.blank();
-        ImplSpec::new_trait(`${RUNTIME}::Enumeration`, &self.name).emit(w, |w| {
-            FnSpec::new("number").set_receiver("&self").set_return_type("i32").emit(w, |w| {
+        ImplSpec::new_trait(`${RUNTIME}::Enumeration`, &self.name).emit(w, &mut |w| {
+            FnSpec::new("number").set_receiver("&self").set_return_type("i32").emit(w, &mut |w| {
                 w.begin("return match self");
                 for let c of &self.cases {
                     w.line(`${self.name}::${c.name} => ${c.number},`);
@@ -155,7 +155,7 @@ impl EnumPlan {
             FnSpec::new("from_number")
                 .add_param({ name: "number", type: "i32" })
                 .set_return_type(`Option<${self.name}>`)
-                .emit(w, |w| {
+                .emit(w, &mut |w| {
                     w.begin("return match number");
                     for let c of &self.cases {
                         w.line(`${c.number} => Option::Some(${self.name}::${c.name}),`);
@@ -168,7 +168,7 @@ impl EnumPlan {
                     w.end_with(";");
                 });
             w.blank();
-            FnSpec::new("first").set_return_type(&self.name).emit(w, |w| {
+            FnSpec::new("first").set_return_type(&self.name).emit(w, &mut |w| {
                 w.line(`return ${self.name}::${self.cases[0].name};`);
             });
         });
@@ -180,20 +180,20 @@ impl EnumPlan {
     /// is on the wire.
     fn write_order(&self, w: &mut CodeWriter) {
         w.blank();
-        ImplSpec::new_trait("Eq", &self.name).emit(w, |w| {
+        ImplSpec::new_trait("Eq", &self.name).emit(w, &mut |w| {
             FnSpec::new("eq")
                 .set_receiver("&self")
                 .add_param({ name: "other", type: `&${self.name}` })
                 .set_return_type("bool")
-                .emit(w, |w| w.line("return self.number() == other.number();"));
+                .emit(w, &mut |w| w.line("return self.number() == other.number();"));
         });
         w.blank();
-        ImplSpec::new_trait("Ord", &self.name).emit(w, |w| {
+        ImplSpec::new_trait("Ord", &self.name).emit(w, &mut |w| {
             FnSpec::new("cmp")
                 .set_receiver("&self")
                 .add_param({ name: "other", type: `&${self.name}` })
                 .set_return_type("Ordering")
-                .emit(w, |w| w.line("return self.number().cmp(&other.number());"));
+                .emit(w, &mut |w| w.line("return self.number().cmp(&other.number());"));
         });
     }
 }
@@ -304,7 +304,7 @@ impl MessagePlan {
         w.blank();
         ImplSpec::new(&self.spec.name).emit(
             w,
-            |w| {
+            &mut |w| {
                 for let mut i = 0; i < repeated.len(); i += 1 {
                     let [field, a, element] = repeated[i];
                     if i > 0 {
@@ -316,7 +316,7 @@ impl MessagePlan {
                         .set_return_type(`${RUNTIME}::Messages<${element}>`)
                         .emit(
                             w,
-                            |w| {
+                            &mut |w| {
                                 w.line(
                                     `return ${RUNTIME}::each::<${element}>(move input, ${a.number}, ${RUNTIME}::WireType::${wire});`,
                                 );
@@ -336,12 +336,12 @@ impl MessagePlan {
         let name = &self.spec.name;
         self.write_each(w);
         w.blank();
-        ImplSpec::new_trait(`${RUNTIME}::Message`, name).emit(w, |w| {
+        ImplSpec::new_trait(`${RUNTIME}::Message`, name).emit(w, &mut |w| {
             FnSpec::new("size")
                 .set_receiver("&self")
                 .add_param({ name: "s", type: `&mut ${RUNTIME}::Sizer` })
                 .set_return_type("i64")
-                .emit(w, |w| {
+                .emit(w, &mut |w| {
                     w.line(`let mut n = self.${UNKNOWN_FIELDS}.len() as i64;`);
                     self.calls(w, "n += s.");
                     w.line("return n;");
@@ -350,7 +350,7 @@ impl MessagePlan {
             FnSpec::new("write")
                 .set_receiver("&self")
                 .add_param({ name: "w", type: `&mut ${RUNTIME}::Writer` })
-                .emit(w, |w| {
+                .emit(w, &mut |w| {
                     self.calls(w, "w.");
                     w.line(`w.raw(&self.${UNKNOWN_FIELDS});`);
                 });
@@ -361,9 +361,9 @@ impl MessagePlan {
                 .add_param({ name: "number", type: "i32" })
                 .add_param({ name: "r", type: `&mut ${RUNTIME}::Reader<B>` })
                 .set_return_type(`Result<bool, ${RUNTIME}::DecodeError>`)
-                .emit(w, |w| self.write_merge_body(w));
+                .emit(w, &mut |w| self.write_merge_body(w));
             w.blank();
-            FnSpec::new("unknown_fields").set_receiver("&mut self").set_return_type("&mut ByteList").emit(w, |w| {
+            FnSpec::new("unknown_fields").set_receiver("&mut self").set_return_type("&mut ByteList").emit(w, &mut |w| {
                 w.line(`yield &mut self.${UNKNOWN_FIELDS};`);
             });
         });
@@ -481,7 +481,7 @@ impl Emitter {
     }
 
     fn take(&mut self, name: String, owner: String, line: i32) -> Result<String, EmitError> {
-        return self.taken.claim(&name, &owner).map_err(|clash| {
+        return self.taken.claim(&name, &owner).map_err(&|clash| {
             return EmitError::Invalid(
                 `${line}: '${clash.claimant}' and '${clash.holder}' are both named ${clash.name} once flattened`,
             );
@@ -615,7 +615,7 @@ impl Emitter {
             }
             variants.push(v);
         }
-        slots.sort_by(|a, b| a.number().cmp(&b.number()));
+        slots.sort_by(&|a, b| a.number().cmp(&b.number()));
         return Result::Ok(MessagePlan { spec, oneofs: variants, slots });
     }
 
@@ -901,7 +901,7 @@ fn pascal(name: &String) -> String {
     let mut out = "";
     let mut previous = ' ';
     for let part of name.split("_") {
-        let mixed = part.chars().any(|c| c.is_ascii_lowercase()) && part.chars().any(|c| c.is_ascii_uppercase());
+        let mixed = part.chars().any(&|c| c.is_ascii_lowercase()) && part.chars().any(&|c| c.is_ascii_uppercase());
         let mut first = true;
         for let c of part.chars() {
             // `2017_11_3` keeps its separators, or it would read as `2017_1_13`.

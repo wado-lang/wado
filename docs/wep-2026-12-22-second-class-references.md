@@ -434,7 +434,7 @@ examples there quote fixtures that compile.
   without it.
 - [x] Projections exist, and indexing goes through them.
 - [x] `Shared<T>` is a `struct` with `value`.
-- [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
+- [x] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
 - [ ] Iterators and slices are values.
 - [ ] Gale holds no stored or returned reference, and is no slower for it. It
@@ -471,6 +471,14 @@ examples there quote fixtures that compile.
   is an error when lent to a function that replaces it.
 - A cell of a bare `null` inside a generic `struct`, given where the same
   `struct` of an `Option<T>` is expected, panics the compiler.
+- `for let x of cells[0].value`, where the cell holds an iterator of a type
+  replaced on assignment, is an error. The roadmap's step on iterators closes
+  this.
+- A function generic over `T` may copy what a `&T` lends it, so
+  `fn keep<T>(x: &T) -> T { return *x; }` hands back a closure that was only
+  lent. The roadmap's step that makes a reference no type closes it.
+- Two closures that write one variable may be lent to one call, which nothing
+  refuses. The roadmap's step that makes a reference no type does.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.

@@ -1,0 +1,33 @@
+// A function that reaches itself through a bound's method is refused as one
+// whose instances never end: which method it calls depends on the type
+// argument, so only the instances show the recursion.
+struct Wrap<T> {
+    value: T,
+}
+
+trait Step with () {
+    fn step(&self, n: i32) -> i32;
+}
+
+impl<T> Step for Wrap<T> {
+    fn step(&self, n: i32) -> i32 {
+        if n == 0 {
+            return 0;
+        }
+        return go(n - 1, Wrap { value: *self });
+    }
+}
+
+fn go<S: Step>(n: i32, s: S) -> i32 {
+    return s.step(n);
+}
+
+export fn run() {
+    assert go(3, Wrap { value: 1 }) == 0;
+}
+
+__DATA__
+{
+    "compile_error": "expanding_recursion_trait_dispatch_refused.wado:21:1: analysis error: 'go' reaches itself through a type argument built over its own type parameter, so each instance needs a larger one and they never end",
+    "compile_error_codes": ["EXPANDING_RECURSION"]
+}

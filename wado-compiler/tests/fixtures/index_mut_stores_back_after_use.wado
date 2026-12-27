@@ -248,7 +248,7 @@ test "destructuring stores each lent element back in turn" {
     assert p.n == 3;
 }
 
-fn read_after(t: &mut Tally, read: fn() -> i32 = || t.n) -> i32 {
+fn read_after(t: &mut Tally, read: &fn() -> i32 = &|| t.n) -> i32 {
     t.n += 1;
     return read();
 }

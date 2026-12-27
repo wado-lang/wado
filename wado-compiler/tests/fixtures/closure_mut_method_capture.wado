@@ -1,9 +1,9 @@
 // A `&mut self` method on a capture writes it as an assignment does: the closure
-// is a `fn mut`, and the write lands in the binding, not a copy.
+// is lent the binding, and the write lands in it, not a copy.
 
 use { println, Stdout } from "core:cli";
 
-fn call(mut f: fn mut(i32)) {
+fn call(f: &mut fn(i32)) {
     f(1);
 }
 
@@ -13,9 +13,9 @@ struct Log {
 
 export fn run() with Stdout {
     let mut seen: List<i32> = [];
-    call(|v: i32| seen.push(v));
+    call(&mut |v: i32| seen.push(v));
     let mut log = Log { items: [] };
-    call(|v: i32| log.items.push(v + 1));
+    call(&mut |v: i32| log.items.push(v + 1));
     let mut outer = |v: i32| {
         let mut inner = || seen.push(v);
         inner();

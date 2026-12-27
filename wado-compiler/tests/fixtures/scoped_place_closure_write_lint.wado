@@ -8,14 +8,14 @@ struct P {
     x: i32,
 }
 
-fn apply(r: &mut i32, mut f: fn mut()) {
+fn apply(r: &mut i32, f: &mut fn()) {
     f();
     *r += 1;
 }
 
 export fn run() with Stdout {
     let mut p = P { x: 0 };
-    apply(&mut p.x, || {
+    apply(&mut p.x, &mut || {
         p.x = 100;
     });
     println(`${p.x}`);

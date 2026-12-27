@@ -139,15 +139,6 @@ theorem Prefix.done {x : List UInt8} {ts : List Token} (h : Prefix x x.length ts
 
 /-! ## `literal_tokens` -/
 
-theorem at_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (k F : Nat)
-    (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
-    (hs : data.size < 2 ^ 31) (hk : k < data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::at» lowered (Int32.ofNat k)) data[k]!
-      (Holds P data 0 data.size) := by
-  simp only [«core:linear/core:linear/LinearArray<u8>::at», «core:linear/core:linear/LinearArray<u8>::len», hlen]
-  wado_step
-  exact input_at_yields data lowered P k F hp hk
-
 theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (n F : Nat)
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) :

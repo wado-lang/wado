@@ -28,7 +28,7 @@ fn through_global(y: &List<S>) -> i32 {
 }
 
 #[inline(never)]
-fn through_closure(y: &List<S>, mut f: fn mut()) -> i32 {
+fn through_closure(y: &List<S>, f: &mut fn()) -> i32 {
     let mut x = *y;
     x.truncate(1);
     f();
@@ -69,7 +69,7 @@ export fn run() with Stdout {
     println(`${through_global(&G)}`);
 
     let mut c = fresh();
-    let k = through_closure(&c, || { c[0].v = 99; });
+    let k = through_closure(&c, &mut || { c[0].v = 99; });
     println(`${k}`);
 
     let mut d = fresh();

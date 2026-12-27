@@ -429,11 +429,9 @@ fn synthesize_dispatch_struct(
         struct_type_id = tt.make_struct(struct_head);
         inner_ref_type_id = tt.make_ref(struct_type_id);
         nullable_ref_type_id = tt.make_option(inner_ref_type_id);
-        // A `fn mut`, since a handler whose method takes `&mut self` writes
-        // what its closure holds; a `fn` closure fits one as well.
         for op in &meta.operations {
             let param_types: Vec<TypeId> = op.params.iter().map(|p| p.type_id).collect();
-            let op_func_type = tt.make_function_with_mut(true, param_types, op.return_type, vec![]);
+            let op_func_type = tt.make_function(param_types, op.return_type, vec![]);
             op_field_types.push(op_func_type);
         }
     }
@@ -2408,13 +2406,7 @@ fn build_handler_op_closure(
     };
 
     let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
-    // A `&mut self` handler method writes the handler the closure holds.
-    let func_type = type_table.borrow_mut().make_function_with_mut(
-        target.takes_mut_self,
-        param_types,
-        closure_ret,
-        vec![],
-    );
+    let func_type = (type_table.borrow_mut()).make_function(param_types, closure_ret, vec![]);
 
     TirExpr::new(
         TirExprKind::Closure {
@@ -2575,7 +2567,8 @@ fn build_forward_closure(
 /// Runs before `cm_binding`, so it matches the two pre-adapter shapes the
 /// elaborator emits: a `Call` naming its operation (`TemplateId::Operation`)
 /// for `Effect::op(…)`, and a method call naming a resource's operation. Calls
-/// inside `$effect_dispatch__*` are left alone.
+/// inside `$effect_dispatch__*`, and in what
+/// [bypasses handlers](CompilerItem::bypasses_handlers), are left alone.
 fn rewrite_call_sites_to_wrappers(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
@@ -2601,7 +2594,11 @@ fn rewrite_calls_in_functions(
 ) {
     for func_rc in functions {
         let mut func = func_rc.borrow_mut();
-        if func.is_dispatch_wrapper {
+        if func.is_dispatch_wrapper
+            || func
+                .compiler_item
+                .is_some_and(CompilerItem::bypasses_handlers)
+        {
             continue;
         }
         if let Some(body) = &mut func.body {
@@ -3176,7 +3173,6 @@ struct HandlerMethodTarget {
     method_info: LocalMethodName,
     template: Option<TemplateId>,
     takes_self: bool,
-    takes_mut_self: bool,
 }
 
 /// Every `impl` block of an effect or resource in `effect_index`, with the
@@ -3224,13 +3220,6 @@ fn build_handler_impl_index(
             let Some(entry) = out.get_mut(&block) else {
                 continue;
             };
-            let takes_mut_self = func.params.first().is_some_and(|p| {
-                p.is_self()
-                    && matches!(
-                        module.type_table.borrow().get(p.type_id),
-                        ResolvedType::MutRef(_)
-                    )
-            });
             entry.methods.insert(
                 method_info.method_name.clone(),
                 HandlerMethodTarget {
@@ -3238,7 +3227,6 @@ fn build_handler_impl_index(
                     method_info: method_info.clone(),
                     template: func.template_id(),
                     takes_self: func.takes_self(),
-                    takes_mut_self,
                 },
             );
         }

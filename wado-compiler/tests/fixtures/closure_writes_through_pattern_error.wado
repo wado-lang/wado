@@ -1,0 +1,19 @@
+// A pattern matching a `&mut` binds a `&mut`, so a closure taking one writes
+// the variable matched.
+
+struct Point { x: i32 }
+
+fn apply(f: &fn()) { f(); }
+
+fn bump(slot: &mut Option<Point>) {
+    let step = || { if let Some(p) = slot { p.x += 1; } };
+    apply(&step);
+}
+
+test {
+    let mut slot: Option<Point> = Option::Some(Point { x: 1 });
+    bump(&mut slot);
+}
+
+__DATA__
+{"compile_error":"cannot lend with `&` a closure that writes `slot`; lend it with `&mut`"}

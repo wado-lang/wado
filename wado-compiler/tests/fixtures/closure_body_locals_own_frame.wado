@@ -19,7 +19,7 @@ fn keep(xs: List<i32>) -> List<i32> {
     return xs;
 }
 
-fn call(mut f: fn mut(i32) -> i32, x: i32) -> i32 {
+fn call(f: &mut fn(i32) -> i32, x: i32) -> i32 {
     return f(x);
 }
 
@@ -43,7 +43,7 @@ export fn run() with Stdout {
     };
     a.push(2);
     push_into(&mut h.v, 11);
-    println(`${f(5)} ${call(f, 6)}`);
+    println(`${f(5)} ${call(&mut f, 6)}`);
     println(`a=${a:?} b=${b:?} h=${h.v:?}`);
 }
 

@@ -345,7 +345,7 @@ fn groups(chars: &List<char>, from: i32, to: i32, last: bool, leading: Leading) 
         for let k of start..<i {
             piece.push(chars[k]);
         }
-        if 1 <= piece.len() && piece.len() <= 4 && piece.iter_ref().all(|c| c.is_hexdigit()) {
+        if 1 <= piece.len() && piece.len() <= 4 && piece.iter_ref().all(&|c| c.is_hexdigit()) {
             count += 1;
         } else {
             if !(last && i == to && whole(Scan { chars: piece }, |s| dotted_quad(s, leading))) {

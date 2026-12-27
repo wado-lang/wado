@@ -173,7 +173,7 @@ impl BpeTokenizer {
                         t.bytes_of[id] = b;
                     }
                 }
-                assert unknown >= 0 || t.byte_ids.into_iter().all(|id| id >= 0), "a character the vocabulary lacks needs its bytes' tokens or an unknown token";
+                assert unknown >= 0 || t.byte_ids.into_iter().all(&|id| id >= 0), "a character the vocabulary lacks needs its bytes' tokens or an unknown token";
             },
         }
         return t;
@@ -321,7 +321,7 @@ impl BpeTokenizer {
             return;
         }
         let utf8 = c.encode_utf8();
-        if utf8.into_iter().all(|b| self.byte_ids[b as i32] >= 0) {
+        if utf8.into_iter().all(&|b| self.byte_ids[b as i32] >= 0) {
             for let b of utf8 {
                 parts.push(self.byte_ids[b as i32]);
             }

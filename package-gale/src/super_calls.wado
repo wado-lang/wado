@@ -17,7 +17,7 @@ internal fn body_names_word<S: AsStrSlice>(body: S, word: &String) -> bool {
     while i < n {
         let [end, spans] = inert_at(&src, i, n);
         if end > i {
-            if spans.iter_ref().any(|s: &[i32, i32]| body_names_word(src.slice(s.0, s.1), word)) {
+            if spans.iter_ref().any(&|s: &[i32, i32]| body_names_word(src.slice(s.0, s.1), word)) {
                 return true;
             }
             i = end;

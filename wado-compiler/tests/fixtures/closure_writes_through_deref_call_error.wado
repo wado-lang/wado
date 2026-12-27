@@ -1,0 +1,16 @@
+// `(*f)()` calls what `f()` calls, so a closure making it writes `f`.
+
+fn apply(f: &fn()) { f(); }
+
+fn run(f: &mut fn()) {
+    let call = || (*f)();
+    apply(&call);
+}
+
+test {
+    let mut n = 0;
+    run(&mut || n += 1);
+}
+
+__DATA__
+{"compile_error":"cannot lend with `&` a closure that writes `f`; lend it with `&mut`"}

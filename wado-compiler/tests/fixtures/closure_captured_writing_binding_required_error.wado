@@ -1,0 +1,18 @@
+// A captured callee is the same binding as the outer one, so calling a closure
+// that writes a variable through it still requires that binding to be `mut`.
+// Sibling of closure_mut_binding_required_error.wado, one frame in.
+
+fn apply_mut(f: &mut fn()) {
+    f();
+}
+
+test "a captured writing closure still needs a mut binding" {
+    let mut count = 0;
+    let inc = || {
+        count += 1;
+    };
+    apply_mut(&mut || inc());
+}
+
+__DATA__
+{"compile_error": "cannot call 'inc', a closure that writes a variable, through a non-`mut` binding; use `let mut inc`"}

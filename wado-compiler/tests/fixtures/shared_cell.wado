@@ -195,20 +195,20 @@ test "a cell bound by a pattern under a & is still the cell" {
 
 struct Task {
     runs: i32,
-    step: fn mut(),
+    step: fn(),
 }
 
-test "a fn mut a cell holds is called without mut" {
-    let mut count = 0;
-    let task = Shared::new(Task { runs: 0, step: || { count += 1; } });
+test "a closure a cell holds is called through it" {
+    let count = Shared::new(0);
+    let task = Shared::new(Task { runs: 0, step: || { count.value += 1; } });
     (task.value.step)();
     (task.value.step)();
     task.value.runs += 2;
-    assert count == 2;
+    assert count.value == 2;
     assert task.value.runs == 2;
 }
 
-test "a closure captures a cell and writes it without being fn mut" {
+test "a closure writing a cell it captures is bound without mut" {
     let c = Shared::new(0);
     let inc = || { c.value += 1; };
     inc();

@@ -80,7 +80,7 @@ impl LexerSeqPlan {
     /// Whether the steps from `from` on match wherever they start: greedy `?`
     /// and `*` loops, which stop rather than fail, with no predicate between.
     pub fn always_matches_from(&self, from: i32) -> bool {
-        if self.actions.iter_ref().any(|a| a.kind matches { _::Predicate } && a.before_index >= from) {
+        if self.actions.iter_ref().any(&|a| a.kind matches { _::Predicate } && a.before_index >= from) {
             return false;
         }
         for let mut i = from; i < self.steps.len(); i += 1 {
@@ -573,22 +573,22 @@ internal fn elem_plan_carries(plan: &LexerElemPlan, kind: ActionKind) -> bool {
 fn body_plan_carries(plan: &LexerBodyPlan, kind: ActionKind) -> bool {
     return match plan {
         Single(seq) => seq_plan_carries(seq, kind),
-        Alts(ap) => ap.arms.iter_ref().any(|arm| seq_plan_carries(arm, kind)),
+        Alts(ap) => ap.arms.iter_ref().any(&|arm| seq_plan_carries(arm, kind)),
     };
 }
 
 fn seq_plan_carries(plan: &LexerSeqPlan, kind: ActionKind) -> bool {
-    if plan.actions.iter_ref().any(|a| a.kind == kind) {
+    if plan.actions.iter_ref().any(&|a| a.kind == kind) {
         return true;
     }
     return plan.steps
         .iter_ref()
         .any(
-            |step| match step {
+            &|step| match step {
                 Repeat(rp) => elem_plan_carries(&rp.inner, kind)
                     || rp.rest matches { Some(rest) && seq_plan_carries(&rest, kind) },
                 Group(gp) => match &gp.shape {
-                    Scored(arms) => arms.iter_ref().any(|arm| seq_plan_carries(arm, kind)),
+                    Scored(arms) => arms.iter_ref().any(&|arm| seq_plan_carries(arm, kind)),
                     FirstMatch(body) => body_plan_carries(body, kind),
                 },
                 Elem(ep) => elem_plan_carries(ep, kind),

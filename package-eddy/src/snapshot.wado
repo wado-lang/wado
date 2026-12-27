@@ -267,7 +267,7 @@ fn drop_other_submodules(
     kept: &List<[String, String]>,
 ) with (Process, Preopens) {
     for let [path, _] of submodules {
-        if kept.into_iter().any(|k| k.0 == *path) {
+        if kept.into_iter().any(&|k| k.0 == *path) {
             continue;
         }
         fs::remove_dir_all(`${*root}/${path}`).unwrap();
@@ -333,7 +333,7 @@ fn mise_bin_dirs(root: &String, data_dir: &String) -> Result<List<String>, Strin
         .grant_read(*root)
         .env("MISE_DATA_DIR", *data_dir)
         .output()
-        .map_err(|e| `${e}`)?;
+        .map_err(&|e| `${e}`)?;
     if out.status != Exited(0) {
         return Err(`${out.status:?}: ${String::from_utf8_lossy(out.stderr).trim()}`);
     }

@@ -217,7 +217,7 @@ fn render_lr_loop_entry(out: &mut String, l: &LeftRecursiveRule, analysis: &Gram
 /// partition lowering decided and the tree builder it ran.
 fn render_prediction(out: &mut String, rule: &Rule, grammar: &Grammar, ctx: &mut LowerContext) {
     let header = &rule_header(rule);
-    let surface = grammar.parser_rules.iter_ref().find(|r| r.name == header.name);
+    let surface = grammar.parser_rules.iter_ref().find(&|r| r.name == header.name);
     let surface = match surface {
         Some(r) => r,
         null => {

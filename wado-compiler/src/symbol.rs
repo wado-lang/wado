@@ -239,6 +239,19 @@ pub struct ReExportTarget {
     /// Visibility of the re-export binding itself (the re-exporting module's
     /// `pub use`/`internal use`), independent of the original symbol's visibility.
     pub visibility: Visibility,
+    /// The alias the re-export writes, where it writes one.
+    pub alias: Option<AstId>,
+}
+
+/// What an imported name means.
+#[derive(Debug, Clone, Copy)]
+struct Import {
+    /// The declaring node of the symbol.
+    key: AstId,
+    /// The alias whose spelling the name is: the import's own, or the one the
+    /// source module exports the symbol under. `None` for a name spelled as
+    /// its declaration.
+    alias: Option<AstId>,
 }
 
 /// The symbol table
@@ -257,12 +270,15 @@ pub struct SymbolTable {
     /// Re-exports: module → exported name → re-export target
     reexports: IndexMap<ModuleSource, IndexMap<String, ReExportTarget>>,
     /// Imported symbols, scoped per importing module: module → imported name →
-    /// declaring `AstId`. Each module sees only the names it explicitly
+    /// what it means. Each module sees only the names it explicitly
     /// `use`s (plus the implicit prelude, resolved as a fallback in
     /// [`Self::lookup`]). This is *not* a program-wide map: a name imported
     /// by one module is not visible to another, so same-named imports in
     /// different modules cannot collide.
-    imports: IndexMap<ModuleSource, IndexMap<String, AstId>>,
+    imports: IndexMap<ModuleSource, IndexMap<String, Import>>,
+    /// Each `use` specifier naming what its source module exports under an
+    /// alias, and that alias.
+    specifier_aliases: IndexMap<AstId, AstId>,
     /// Builtin type names declared anywhere in the prelude's implementation,
     /// each with its declaring node. They are read without an import, so the
     /// prelude tier takes them and [`Self::is_prelude_type`] reserves them.
@@ -357,11 +373,63 @@ impl SymbolTable {
     ///
     /// This makes the symbol accessible by its short name (without module
     /// prefix) when resolving names referenced from `importing_module`.
-    pub fn register_import(&mut self, importing_module: &ModuleSource, name: &str, key: AstId) {
+    /// `alias` is the one whose spelling `name` is.
+    pub fn register_import(
+        &mut self,
+        importing_module: &ModuleSource,
+        name: &str,
+        key: AstId,
+        alias: Option<AstId>,
+    ) {
         self.imports
             .entry(importing_module.clone())
             .or_default()
-            .insert(name.to_string(), key);
+            .insert(name.to_string(), Import { key, alias });
+    }
+
+    /// Record that the `use` specifier `site` names what `source` exports as
+    /// `name`, and answer the alias that name spells, where it spells one.
+    pub fn register_specifier(
+        &mut self,
+        site: AstId,
+        source: &ModuleSource,
+        name: &str,
+    ) -> Option<AstId> {
+        let alias = self.export_alias(source, name);
+        if let Some(alias) = alias {
+            self.specifier_aliases.insert(site, alias);
+        }
+        alias
+    }
+
+    /// Each `use` specifier spelling an alias its source module exports, and
+    /// that alias.
+    pub fn specifier_aliases(&self) -> impl Iterator<Item = (AstId, AstId)> {
+        self.specifier_aliases
+            .iter()
+            .map(|(site, alias)| (*site, *alias))
+    }
+
+    /// The alias spelling `name`, which `module_source` exports: its own
+    /// re-export's, or one further along the chain an unaliased re-export
+    /// starts. `None` for a name spelled as its declaration, or reaching none.
+    pub fn export_alias(&self, module_source: &ModuleSource, name: &str) -> Option<AstId> {
+        // A chain that reaches a declaration is no cycle, so the walk ends.
+        self.lookup_in_module(module_source, name)?;
+        let mut at = (module_source, name);
+        while !self.is_defined_in_module(at.0, at.1) {
+            let reexport = self.get_reexport(at.0, at.1)?;
+            if reexport.alias.is_some() {
+                return reexport.alias;
+            }
+            at = (&reexport.source_module, &reexport.source_name);
+        }
+        None
+    }
+
+    /// The alias whose spelling the name `name` imported by `module` is.
+    pub fn import_alias(&self, module: &ModuleSource, name: &str) -> Option<AstId> {
+        self.imports.get(module)?.get(name)?.alias
     }
 
     /// Register a re-export in a module
@@ -375,6 +443,7 @@ impl SymbolTable {
         source_module: &ModuleSource,
         source_name: &str,
         visibility: Visibility,
+        alias: Option<AstId>,
     ) {
         let module_reexports = self.reexports.entry(module_source.clone()).or_default();
         module_reexports.insert(
@@ -383,6 +452,7 @@ impl SymbolTable {
                 source_module: source_module.clone(),
                 source_name: source_name.to_string(),
                 visibility,
+                alias,
             },
         );
     }
@@ -570,8 +640,8 @@ impl SymbolTable {
     pub fn get_struct_aliases(&self) -> Vec<(String, ModuleSource, String)> {
         let mut aliases = Vec::new();
         for names in self.imports.values() {
-            for (alias_name, key) in names {
-                if let Some(symbol) = self.symbols.get(key)
+            for (alias_name, import) in names {
+                if let Some(symbol) = self.symbols.get(&import.key)
                     && matches!(symbol.kind, SymbolKind::Struct(_))
                     && alias_name != &symbol.name
                 {
@@ -598,7 +668,7 @@ impl SymbolTable {
             .get(module)
             .into_iter()
             .flatten()
-            .filter_map(|(name, key)| Some((name.as_str(), self.symbols.get(key)?)))
+            .filter_map(|(name, import)| Some((name.as_str(), self.symbols.get(&import.key)?)))
     }
 
     /// The symbol `module` explicitly `use`d under the local name `name`.
@@ -608,7 +678,7 @@ impl SymbolTable {
         self.imports
             .get(module)
             .and_then(|names| names.get(name))
-            .and_then(|key| self.symbols.get(key))
+            .and_then(|import| self.symbols.get(&import.key))
     }
 
     /// Look up a symbol in a specific module
@@ -828,7 +898,7 @@ mod tests {
             None,
         );
 
-        table.register_import(&importer, "println", key);
+        table.register_import(&importer, "println", key, None);
 
         let symbol = table.imported(&importer, "println");
         assert!(symbol.is_some());
@@ -857,7 +927,7 @@ mod tests {
             None,
         );
 
-        table.register_import(&geometry, "OtherPoint", key);
+        table.register_import(&geometry, "OtherPoint", key, Some(AstId::fresh()));
 
         let aliases = table.get_struct_aliases();
         assert_eq!(aliases.len(), 1);
@@ -884,7 +954,7 @@ mod tests {
             None,
         );
 
-        table.register_import(&geometry, "Point", key);
+        table.register_import(&geometry, "Point", key, None);
 
         let aliases = table.get_struct_aliases();
         assert_eq!(aliases.len(), 0);

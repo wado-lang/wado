@@ -373,7 +373,7 @@ internal fn calls_method<S: AsStrSlice>(src: &StrSlice, name: S) -> bool {
     while i < n {
         let [end, spans] = inert_at(src, i, n);
         if end > i {
-            if spans.iter_ref().any(|s: &[i32, i32]| calls_method(&src.slice(s.0, s.1), method)) {
+            if spans.iter_ref().any(&|s: &[i32, i32]| calls_method(&src.slice(s.0, s.1), method)) {
                 return true;
             }
             i = end;

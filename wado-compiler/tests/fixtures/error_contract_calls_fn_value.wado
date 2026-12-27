@@ -1,28 +1,25 @@
-// A function value may write through a `&mut` it captured, `fn` and `fn mut`
-// alike, and so may a copy of one the clause binds.
+// A function value may write a cell it holds, and so may a copy of one the
+// clause binds.
 fn guarded(f: fn() -> bool, n: i32) -> i32
     contract f()
 {
     return n;
 }
 
-fn copied(f: fn mut() -> bool, n: i32) -> i32
-    contract calling: { let mut g = f; g() }
+fn copied(f: fn() -> bool, n: i32) -> i32
+    contract calling: { let g = f; g() }
 {
     return n;
 }
 
-struct Seen { n: i32 }
-
 export fn run() {
-    let mut seen = Seen { n: 0 };
-    let r = &mut seen;
-    let _ = guarded(|| { r.n += 1; return true; }, 1);
-    let _ = copied(|| { seen.n += 1; return true; }, 1);
+    let seen = Shared::new(0);
+    let _ = guarded(|| { seen.value += 1; return true; }, 1);
+    let _ = copied(|| { seen.value += 1; return true; }, 1);
 }
 
 __DATA__
 {
-  "compile_error": ":4:14: analysis error: contract clause cannot call 'f', which may write what it captured; 10:40: contract clause cannot call 'g', which may write what it captured",
+  "compile_error": ":4:14: analysis error: contract clause cannot call 'f', which may write what it captured; 10:36: contract clause cannot call 'g', which may write what it captured",
   "compile_error_codes": ["CONTRACT_WRITE"]
 }

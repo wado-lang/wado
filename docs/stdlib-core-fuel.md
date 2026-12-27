@@ -21,7 +21,7 @@ compile.
 
 ```wado
 let n = builtin::black_box(1_000);
-let sum = measure("sum", || {
+let sum = measure("sum", &mut || {
     let mut s = 0;
     for let i of 0..<n {
         s += i;
@@ -33,7 +33,7 @@ assert sum == 499_500;
 
 ## Functions
 
-### `pub fn measure<T, effect E>(label: String, mut f: fn mut() -> T with E) -> T with (E, FuelHost)`
+### `pub fn measure<T, effect E>(label: String, f: &mut fn() -> T with E) -> T with (E, FuelHost)`
 
 Runs `f` and reports the fuel it spent as region `label` of the running
 test. `f`'s result passes through `builtin::black_box`, so the work that

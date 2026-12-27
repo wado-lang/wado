@@ -57,7 +57,7 @@ fn through_call() -> Result<i32, Wrap> {
 }
 
 fn through_map_err() -> Result<i32, Wrap> {
-    let n: i32 = fail().map_err(|e| {
+    let n: i32 = fail().map_err(&|e| {
         return e.len();
     })?;
     return Result::Ok(n);

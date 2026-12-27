@@ -245,7 +245,7 @@ fn literal_arg_type<S: AsStrSlice>(text: S) -> Option<String> {
     let digits = text.as_str_slice();
     let negative = digits.byte_at(0) == b'-';
     let first = if negative { 1 } else { 0 };
-    if digits.len() > first && digits.slice(first, digits.len()).bytes().all(|b: u8| b.is_ascii_digit()) {
+    if digits.len() > first && digits.slice(first, digits.len()).bytes().all(&|b: u8| b.is_ascii_digit()) {
         if !fits_i32(&digits, first, negative) {
             return null;
         }
@@ -343,7 +343,7 @@ internal fn collect_lexer_super_ops(grammar: &Grammar) -> List<SuperOp> {
 internal fn lexer_action_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
     return lexer_bodies(grammar)
         .iter_ref()
-        .all(|b: &SuperBody| !b.kind matches { _::Action } || body_is_base_calls_only(&b.text, base_name));
+        .all(&|b: &SuperBody| !b.kind matches { _::Action } || body_is_base_calls_only(&b.text, base_name));
 }
 
 /// Whether a lexer body still names `this` after wiring, with nothing to receive
@@ -357,7 +357,7 @@ internal fn lexer_bodies_name_unwired_base(grammar: &Grammar) -> bool {
         && grammar_has_lexer_members(grammar) {
         return false;
     }
-    return lexer_bodies(grammar).iter_ref().any(|b: &SuperBody| body_names_this(&b.text));
+    return lexer_bodies(grammar).iter_ref().any(&|b: &SuperBody| body_names_this(&b.text));
 }
 
 /// Whether the grammar declares `options { superClass = ... }` for either
@@ -369,7 +369,7 @@ internal fn grammar_has_superclass(grammar: &Grammar) -> bool {
 fn grammar_has_lexer_members(grammar: &Grammar) -> bool {
     return grammar.named_actions
         .iter_ref()
-        .any(|a: &NamedAction| is_lexer_members(a, &grammar.kind) && !a.body.text.trim().is_empty());
+        .any(&|a: &NamedAction| is_lexer_members(a, &grammar.kind) && !a.body.text.trim().is_empty());
 }
 
 /// Why a lexer base cannot be wired, or empty when it can. The message names
@@ -477,7 +477,7 @@ fn rewrite_parser_elem<S: AsStrSlice>(elem: &Element, base_name: S) -> Element {
 /// Whether every parser action / predicate body is base-calls-only, which is
 /// what lets a `language = Java` `superClass` grammar run them at all.
 internal fn parser_bodies_are_base_calls<S: AsStrSlice>(grammar: &Grammar, base_name: S) -> bool {
-    return parser_bodies(grammar).iter_ref().all(|b: &SuperBody| body_is_base_calls_only(&b.text, base_name));
+    return parser_bodies(grammar).iter_ref().all(&|b: &SuperBody| body_is_base_calls_only(&b.text, base_name));
 }
 
 /// Whether a rule's match fn (transitively, through referenced fragments)
@@ -529,7 +529,22 @@ fn rule_bodies_contain<S: AsStrSlice>(
         return false;
     }
     visited.push(rule.name);
-    return rule.body.iter_ref().any(|alt| alt_bodies_contain(alt, all_rules, needle, actions, visited));
+    return any_alt_bodies_contain(&rule.body, all_rules, needle, actions, visited);
+}
+
+fn any_alt_bodies_contain<S: AsStrSlice>(
+    alts: &List<LexerAlternative>,
+    all_rules: &List<LexerRule>,
+    needle: S,
+    actions: bool,
+    visited: &mut List<String>,
+) -> bool {
+    for let alt of alts {
+        if alt_bodies_contain(alt, all_rules, needle, actions, visited) {
+            return true;
+        }
+    }
+    return false;
 }
 
 fn alt_bodies_contain<S: AsStrSlice>(
@@ -547,7 +562,12 @@ fn alt_bodies_contain<S: AsStrSlice>(
             return true;
         }
     }
-    return alt.elements.iter_ref().any(|e| elem_bodies_contain(e, all_rules, needle, actions, visited));
+    for let e of &alt.elements {
+        if elem_bodies_contain(e, all_rules, needle, actions, visited) {
+            return true;
+        }
+    }
+    return false;
 }
 
 fn elem_bodies_contain<S: AsStrSlice>(
@@ -559,11 +579,7 @@ fn elem_bodies_contain<S: AsStrSlice>(
 ) -> bool {
     match elem {
         Group(alts) => {
-            for let alt of alts {
-                if alt_bodies_contain(alt, all_rules, needle, actions, visited) {
-                    return true;
-                }
-            }
+            return any_alt_bodies_contain(alts, all_rules, needle, actions, visited);
         },
         Repeat(rep) => {
             return elem_bodies_contain(&rep.element, all_rules, needle, actions, visited);
@@ -586,9 +602,13 @@ fn elem_bodies_contain<S: AsStrSlice>(
 /// generated module must carry the type.
 internal fn lexer_names_view(rules: &List<LexerRule>, members: &MemberDecls) -> bool {
     let mut visited: List<String> = [];
-    return rules.iter_ref().any(|r| rule_bodies_contain(r, rules, LEXER_VIEW_TYPE, true, &mut visited))
-        || members.fields.iter_ref().any(|f| f.ty.contains(LEXER_VIEW_TYPE) || f.init.contains(LEXER_VIEW_TYPE))
-        || members.methods.iter_ref().any(|m| m.source.contains(LEXER_VIEW_TYPE));
+    for let r of rules {
+        if rule_bodies_contain(r, rules, LEXER_VIEW_TYPE, true, &mut visited) {
+            return true;
+        }
+    }
+    return members.fields.iter_ref().any(&|f| f.ty.contains(LEXER_VIEW_TYPE) || f.init.contains(LEXER_VIEW_TYPE))
+        || members.methods.iter_ref().any(&|m| m.source.contains(LEXER_VIEW_TYPE));
 }
 
 /// The ambient operation call for a call site, reading the locals in scope

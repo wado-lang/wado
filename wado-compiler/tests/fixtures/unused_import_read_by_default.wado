@@ -1,0 +1,15 @@
+// A default sees only the parameters before its own, so one spelling a
+// parameter at or after it reads the import.
+#![allow(shadowed_name)]
+use { LIMIT as own, LIMIT as later } from "./sub/unused_import_limits.wado";
+
+fn from_own(own: i32 = own) -> i32 { return own; }
+
+fn from_later(a: i32 = later, later: i32 = 1) -> i32 { return a + later; }
+
+export fn run() {
+    assert from_own() == 7 && from_later() == 8;
+}
+
+__DATA__
+{"warnings_not_contains": ["is never used"]}

@@ -41,8 +41,11 @@ test "workload" {
 test "fuel" {
     let json_data = #include_bytes("./citm_catalog.json");
     let catalog = from_bytes::<CitmCatalog, _>(json_data).unwrap();
-    measure("serde/json/catalog/ser", || to_bytes::<CitmCatalog>(&catalog).unwrap().len());
-    let events = measure("serde/json/catalog/de", || event_count(&from_bytes::<CitmCatalog, _>(json_data).unwrap()));
+    measure("serde/json/catalog/ser", &mut || to_bytes::<CitmCatalog>(&catalog).unwrap().len());
+    let events = measure(
+        "serde/json/catalog/de",
+        &mut || event_count(&from_bytes::<CitmCatalog, _>(json_data).unwrap()),
+    );
     assert events == 184;
 }
 
@@ -58,8 +61,8 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
 
     assert performance_count(&catalog) == 243;
 
-    b.run("ser", || to_bytes::<CitmCatalog>(&catalog).unwrap().len());
-    let events = b.run("de", || event_count(&from_bytes::<CitmCatalog, _>(json_data).unwrap()));
+    b.run("ser", &mut || to_bytes::<CitmCatalog>(&catalog).unwrap().len());
+    let events = b.run("de", &mut || event_count(&from_bytes::<CitmCatalog, _>(json_data).unwrap()));
     assert events == 184;
     b.println(`round-tripped ${events} events`);
 }

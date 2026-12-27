@@ -1,0 +1,12 @@
+// `fn mut` is no type. What a closure may write is said where it is taken.
+
+fn repeat(f: fn mut()) {
+    f();
+}
+
+fn main() {
+    repeat(|| {});
+}
+
+__DATA__
+{"compile_error":"there is no `fn mut` type: take a closure that writes a variable as `&mut fn(…)`"}

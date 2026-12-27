@@ -37,7 +37,7 @@ internal fn alt_meets_gate(
     };
     let mut met: List<MetPredicate> = [];
     let _ = met_at(&alt.elements, &alt.actions, 0, site, analysis, edges, &mut met);
-    return met.iter_ref().any(|m| met_renders(m, settings, &analysis.actions()));
+    return met.iter_ref().any(&|m| met_renders(m, settings, &analysis.actions()));
 }
 
 /// Every decision's `DecisionPredicates` entry, empty where predicates do not
@@ -368,8 +368,8 @@ fn any_alt_empties_freely(alts: &List<Alternative>, analysis: &GrammarAnalysis, 
     return alts
         .iter_ref()
         .any(
-            |alt| !alt.actions.iter_ref().any(|a| a.kind matches { _::Action })
-                && alt.elements.iter_ref().all(|e| empties_freely(e, analysis, edges)),
+            &|alt| !alt.actions.iter_ref().any(&|a| a.kind matches { _::Action })
+                && alt.elements.iter_ref().all(&|e| empties_freely(e, analysis, edges)),
         );
 }
 
@@ -415,7 +415,7 @@ internal fn alt_scan_checks(
         return out;
     }
     for let [a, _] of &predicates_met_entering(&alt.elements, &alt.actions, from, site, analysis) {
-        if a.before_index == 0 || !alt.actions.iter_ref().any(|own| own.source.action_id == a.source.action_id) {
+        if a.before_index == 0 || !alt.actions.iter_ref().any(&|own| own.source.action_id == a.source.action_id) {
             continue;
         }
         if let Some(code) = scan_gate_condition_for(a, settings, &analysis.actions(), site) {
@@ -448,12 +448,12 @@ internal fn alt_scan_escapes(
             out.after_elements.push([i + 1, cond]);
         }
     }
-    let Some(action) = alt.actions.iter_ref().find(|a| a.kind matches { _::Action }) else {
+    let Some(action) = alt.actions.iter_ref().find(&|a| a.kind matches { _::Action }) else {
         return out;
     };
     let answers_after = (action.before_index..<alt.elements.len())
         .into_iter()
-        .any(|i| !element_is_terminal(&alt.elements[i]));
+        .any(&|i| !element_is_terminal(&alt.elements[i]));
     if action.before_index >= from && answers_after {
         out.at_action = Option::Some([action.before_index, scan_escape_condition(settings, &ScanCond::Always).unwrap()]);
     }

@@ -139,7 +139,7 @@ internal struct SllDfa {
 impl SllDfa {
     /// Whether some tokens settle the decision without the simulator.
     pub fn decides(&self) -> bool {
-        return self.nodes.iter_ref().any(|n| n matches { Alt(_) });
+        return self.nodes.iter_ref().any(&|n| n matches { Alt(_) });
     }
 }
 
@@ -809,7 +809,7 @@ impl SllExplorer {
         if !alone && !SllExplorer::lowest_alt_covers_rest(configs, lowest) {
             return null;
         }
-        if configs.iter_ref().any(|k| alt_of(*k) == lowest && is_guarded(*k)) {
+        if configs.iter_ref().any(&|k| alt_of(*k) == lowest && is_guarded(*k)) {
             return null;
         }
         return Option::Some(lowest);
@@ -872,7 +872,7 @@ impl SllExplorer {
             if inside < 0 || !alone || !escapes {
                 continue;
             }
-            let Some(at) = gates.iter_ref().position(|g| g.alt == inside) else {
+            let Some(at) = gates.iter_ref().position(&|g| g.alt == inside) else {
                 gates.push(FollowGate {
                     alt: inside,
                     tokens: [token],
@@ -928,7 +928,7 @@ impl SllExplorer {
         let mut edges: List<SllEdge> = [];
         let groups = self.group_moves(&b.configs[n]);
         for let [token, moved] of self.moves(&b.configs[n]) {
-            if groups.iter_ref().any(|g| g.0 == token) {
+            if groups.iter_ref().any(&|g| g.0 == token) {
                 continue;
             }
             if let Some(to) = self.node_after(b, moved, d) {
@@ -977,7 +977,7 @@ impl SllExplorer {
 /// alternative says nothing of that content, so only the simulator may drop it,
 /// or a parse that cannot have completed (`SllNode::Anchored`).
 fn holds_unchecked_completion(configs: &List<i64>) -> bool {
-    return configs.iter_ref().any(|key| config_of(*key).state == SLL_END && is_skipped(*key));
+    return configs.iter_ref().any(&|key| config_of(*key).state == SLL_END && is_skipped(*key));
 }
 
 /// A decision's DFA while it is explored. A node that leaves alternatives
@@ -1096,7 +1096,7 @@ fn redirected(edges: &List<SllEdge>, target: &fn(i32) -> i32) -> List<SllEdge> {
     for let e of &mut led {
         e.tokens.sort();
     }
-    led.sort_by(|a: &SllEdge, b: &SllEdge| [a.group, a.tokens[0]].cmp(&[b.group, b.tokens[0]]));
+    led.sort_by(&|a: &SllEdge, b: &SllEdge| [a.group, a.tokens[0]].cmp(&[b.group, b.tokens[0]]));
     return led;
 }
 
@@ -1123,7 +1123,7 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
     while changed {
         changed = false;
         for let n of 0..<nodes.len() {
-            if !decides[n] && nodes[n].successors().iter_ref().any(|to| decides[*to]) {
+            if !decides[n] && nodes[n].successors().iter_ref().any(&|to| decides[*to]) {
                 decides[n] = true;
                 changed = true;
             }
@@ -1380,7 +1380,7 @@ internal global ATN_ANCHORED: String = "ATN_ANCHORED";
 /// checked against the simulator's verdict where the DFA made one.
 global ATN_VERIFIED_KNOWN: String = "atn_verified_known";
 
-/// The call `atn_verified_known(decision, pos, || walk, pick)`: the walk runs
+/// The call `atn_verified_known(decision, pos, &|| walk, pick)`: the walk runs
 /// only where the DFA picked.
 internal fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     decision: i32,
@@ -1388,7 +1388,7 @@ internal fn atn_verified_known_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlic
     walk: S1,
     pick: S2,
 ) -> String {
-    return `${ATN_VERIFIED_KNOWN}(${decision}, ${pos}, || ${walk}, ${pick})`;
+    return `${ATN_VERIFIED_KNOWN}(${decision}, ${pos}, &|| ${walk}, ${pick})`;
 }
 
 /// Under `prediction: "verify"`, what a shortcut's answer goes through: the answer,
@@ -1459,7 +1459,7 @@ internal fn gen_sll_decide_fn(
         f.add_param({ name: FOLLOW_PARAM, type: "i64" });
     }
     f.set_return_type("i32");
-    f.emit(w, |w| {
+    f.emit(w, &mut |w| {
         gen_sll_node(w, forest, start, 0, -1, vocabulary);
         if !gates.is_empty() {
             w.begin("if pos < tokens.len()");
@@ -1489,7 +1489,7 @@ internal fn gen_sll_gated_fn(
 ) {
     let mut f = FnSpec::new(sll_gated_fn_name(decision));
     forest.add_params(&mut f);
-    f.set_return_type("i32").emit(w, |w| {
+    f.set_return_type("i32").emit(w, &mut |w| {
         gen_sll_node(w, forest, start, 0, -1, vocabulary);
         w.line("return -1;");
     });
@@ -1504,7 +1504,7 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabular
         if forest.shared(n) && forest.loop_of[n] < 0 {
             let mut f = FnSpec::new(sll_node_fn_name(n));
             forest.add_params(&mut f);
-            f.set_return_type("i32").emit(w, |w| {
+            f.set_return_type("i32").emit(w, &mut |w| {
                 gen_sll_body(w, forest, n, 0, -1, vocabulary);
                 w.line("return -1;");
             });
@@ -1515,7 +1515,7 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabular
         let mut f = FnSpec::new(sll_loop_fn_name(l));
         forest.add_params(&mut f);
         f.add_param({ name: "at_node", type: "i32" });
-        f.set_return_type("i32").emit(w, |w| {
+        f.set_return_type("i32").emit(w, &mut |w| {
             w.line("let mut pos = pos;");
             w.line("let mut at_node = at_node;");
             w.begin("loop");
@@ -1603,10 +1603,10 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
     w.blank();
     ImplSpec::new_trait("Display", VERIFY_MISMATCH).emit(
         w,
-        |w| {
+        &mut |w| {
             formatter("fmt").emit(
                 w,
-                |w| {
+                &mut |w| {
                     w.line(
                         "f.write_str(`decision ${self.decision} in ${self.rule} at token ${self.token}: ${self.picker} picks ${self.picked}, the simulator ${self.simulated}`);",
                     );
@@ -1618,8 +1618,8 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
     // `unwrap` panics with `${e:?}`, so the parse stays out of it.
     ImplSpec::new_trait("Inspect", VERIFY_MISMATCH).emit(
         w,
-        |w| {
-            formatter("inspect").emit(w, |w| w.line("f.write_str(`${self}`);"));
+        &mut |w| {
+            formatter("inspect").emit(w, &mut |w| w.line("f.write_str(`${self}`);"));
         },
     );
     w.blank();
@@ -1652,7 +1652,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .set_return_type(VERIFY_MISMATCH)
         .emit(
             w,
-            |w| {
+            &mut |w| {
                 w.line("let [decision, token, picker, picked, simulated] = record;");
                 w.begin("let by = match picker");
                 for let picker of ATN_PICKERS {
@@ -1666,7 +1666,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
             },
         );
     w.blank();
-    FnSpec::new(ATN_VERIFY_BEGIN).set_return_type(mismatch).emit(w, |w| {
+    FnSpec::new(ATN_VERIFY_BEGIN).set_return_type(mismatch).emit(w, &mut |w| {
         w.line("let outer = ATN_MISMATCH;");
         w.line("ATN_MISMATCH = null;");
         w.line("return outer;");
@@ -1676,7 +1676,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "diagnostics", type: "&List<Diagnostic>" })
         .add_param({ name: "outer", type: mismatch })
         .set_return_type(mismatch)
-        .emit(w, |w| {
+        .emit(w, &mut |w| {
             w.line("let found = if diagnostics.is_empty() { ATN_MISMATCH } else { null };");
             w.line("ATN_MISMATCH = outer;");
             w.line("return found;");
@@ -1693,8 +1693,8 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .set_return_type("i32")
         .emit(
             w,
-            |w| {
-                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn.stack, tokens, pos, TokenKind::EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, atn_unasked)";
+            &mut |w| {
+                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn.stack, tokens, pos, TokenKind::EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, &mut atn_unasked)";
                 w.line(`return ${ATN_VERIFIED_AGAINST}(decision, picker, pos, ${walk}, alt);`);
             },
         );
@@ -1706,7 +1706,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "verdict", type: "[i32, bool]" })
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
-        .emit(w, |w| {
+        .emit(w, &mut |w| {
             w.line("let [simulated, viable] = verdict;");
             w.begin("if viable");
             w.line(`${ATN_SHADOW}(decision, picker, pos, alt, simulated);`);
@@ -1717,12 +1717,12 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
     FnSpec::new(ATN_VERIFIED_KNOWN)
         .add_param({ name: "decision", type: "i32" })
         .add_param({ name: "pos", type: "i32" })
-        .add_param({ name: "walk", type: "fn() -> [i32, bool]" })
+        .add_param({ name: "walk", type: "&fn() -> [i32, bool]" })
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
         .emit(
             w,
-            |w| {
+            &mut |w| {
                 w.begin("if alt < 0");
                 w.line("return alt;");
                 w.end();
@@ -1740,7 +1740,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "simulated", type: "i32" })
         .emit(
             w,
-            |w| {
+            &mut |w| {
                 w.begin("if alt != simulated && ATN_MISMATCH matches { null }");
                 w.line("ATN_MISMATCH = Some([decision, pos, picker, alt, simulated]);");
                 w.end();
@@ -1848,7 +1848,7 @@ fn gen_sll_branch(
     // `type(N)` lexes a kind past `kinds`, which `_` must leave asking: a
     // wildcard may take it where the widest edge does not.
     let asking = asking_tokens(all, forest.kinds);
-    let widest = (0..<edges.len()).into_iter().max_by_key(|i| edges[i].tokens.len());
+    let widest = (0..<edges.len()).into_iter().max_by_key(&|i| edges[i].tokens.len());
     let fallback = if let Some(i) = widest && edges[i].tokens.len() > asking.len() {
         i;
     } else {

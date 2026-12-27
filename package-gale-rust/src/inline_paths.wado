@@ -22,10 +22,10 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
     // no import there. Neither nests the other, so one depth marks where the
     // exempt subtree closes. A `use` inside a block (a function body among
     // them) is not at the top of its module, unless a module nearer it is.
-    let mut exempt_depth = -1;
+    let exempt_depth = Shared::new(-1);
     let mut scopes: List<[i32, bool]> = [];
     result.walk(
-        |kind, _, _| {
+        &mut |kind, _, _| {
             depth += 1;
             if kind == rust::NodeKind::blockExpression || kind == rust::NodeKind::module {
                 scopes.push([depth, kind == rust::NodeKind::module]);
@@ -34,23 +34,26 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
                 Some([_, is_module]) => is_module,
                 null => true,
             };
-            if exempt_depth < 0
+            if exempt_depth.value < 0
                 && (kind == rust::NodeKind::useDeclaration && at_module_top || kind == rust::NodeKind::visibility) {
-                exempt_depth = depth;
+                exempt_depth.value = depth;
             }
         },
-        || {
-            if exempt_depth == depth {
-                exempt_depth = -1;
+        &mut || {
+            if exempt_depth.value == depth {
+                exempt_depth.value = -1;
             }
             if let Some([opened, _]) = scopes.last() && opened == depth {
                 scopes.pop();
             }
             depth -= 1;
         },
-        |tok, kind, start, _| {
+        &mut |tok, kind, start, _| {
             let root = kind == rust::TokenKind::KW_CRATE || kind == rust::TokenKind::KW_SUPER;
-            if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TokenKind::PATHSEP {
+            if exempt_depth.value < 0
+                && root
+                && tok + 1 < toks.len()
+                && toks.kind_at(tok + 1) == rust::TokenKind::PATHSEP {
                 out.push([start, if kind == rust::TokenKind::KW_CRATE { "crate::" } else { "super::" }]);
             }
         },

@@ -17,7 +17,7 @@ use { PredicateSite } from "./predicate_render.wado";
 fn element_names_binding<S: AsStrSlice>(elem: &Element, base: S) -> bool {
     let mut bodies: List<String> = [];
     push_element_action_bodies(elem, &mut bodies);
-    return bodies.iter_ref().any(|b| body_names_binding(b, &base));
+    return bodies.iter_ref().any(&|b| body_names_binding(b, &base));
 }
 
 /// The bindings of an alternative whose `ops[i]` lowers `elements[first_element + i]`,
@@ -41,29 +41,29 @@ internal fn alt_label_scope(
     let mut shared: List<AltBinding> = [];
     for let label of &sites {
         let b = &label.binding;
-        if shared.iter_ref().any(|s| s.binds(b.is_token, &b.base)) || !named.contains_str(&b.base) {
+        if shared.iter_ref().any(&|s| s.binds(b.is_token, &b.base)) || !named.contains_str(&b.base) {
             continue;
         }
         let same: List<&LabelSite> = sites.iter_ref().filter(|s| s.binding.binds(b.is_token, &b.base)).collect();
         let read_first = actions
             .iter_ref()
-            .any(|a| a.before_index - first_element <= label.at && body_names_binding(&a.source.text, &b.base))
-            || (0..<label.at).into_iter().any(|j| element_names_binding(&elements[first_element + j], &b.base))
+            .any(&|a| a.before_index - first_element <= label.at && body_names_binding(&a.source.text, &b.base))
+            || (0..<label.at).into_iter().any(&|j| element_names_binding(&elements[first_element + j], &b.base))
             || predicates_met_entering(elements, actions, first_element + label.at, site, analysis)
                 .iter_ref()
-                .any(|m| m.1.rule_index == site.rule_index && body_names_binding(&m.0.source.text, &b.base));
-        assert b.is_token || same.iter_ref().all(|s| s.binding.ref_name == b.ref_name), "a rule label calls one rule (ANTLR4 error 75)";
-        if same.len() > 1 || same.iter_ref().any(|s| s.nested) || read_first {
+                .any(&|m| m.1.rule_index == site.rule_index && body_names_binding(&m.0.source.text, &b.base));
+        assert b.is_token || same.iter_ref().all(&|s| s.binding.ref_name == b.ref_name), "a rule label calls one rule (ANTLR4 error 75)";
+        if same.len() > 1 || same.iter_ref().any(&|s| s.nested) || read_first {
             shared.push(AltBinding { ..*b, reach: LabelReach::Shared, capture: b.field });
         }
     }
     let mut bindings: List<AltBinding> = collect_alt_bindings(ops)
         .into_iter()
-        .filter(|b| !shared.iter_ref().any(|s| s.binds(b.is_token, &b.base)))
+        .filter(|b| !shared.iter_ref().any(&|s| s.binds(b.is_token, &b.base)))
         .collect();
     for let mut s of shared {
         let first = s.field;
-        for let mut k = 2; bindings.iter_ref().any(|b| b.field == s.field); k += 1 {
+        for let mut k = 2; bindings.iter_ref().any(&|b| b.field == s.field); k += 1 {
             s.field = `${first}_${k}`;
         }
         bindings.push(s);
@@ -99,7 +99,7 @@ fn collect_after_labels(e: &Element, after: &String, out: &mut List<LabelCapture
     };
     if let Some(label) = named {
         if body_names_binding(after, &label.base)
-            && !out.iter_ref().any(|o| o.is_token == label.is_token && o.base == label.base) {
+            && !out.iter_ref().any(&|o| o.is_token == label.is_token && o.base == label.base) {
             out.push(label);
         }
         return;

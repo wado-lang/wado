@@ -1,0 +1,22 @@
+//! A match arm whose block ends in an `if` with no `else`. `wado lean --tests`
+//! translates the tests, and `lake build Translated` runs their guards.
+
+fn capped(o: Option<i32>) -> i32 {
+    match o {
+        Some(n) => {
+            if n > 3 {
+                return 3;
+            }
+        },
+        null => {
+            return 0;
+        },
+    }
+    return 1;
+}
+
+test "an arm ending in an if with no else falls through" {
+    assert capped(Some(9)) == 3;
+    assert capped(Some(2)) == 1;
+    assert capped(null) == 0;
+}

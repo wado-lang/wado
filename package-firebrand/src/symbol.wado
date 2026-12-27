@@ -18,7 +18,7 @@ pub struct Symbol {
 
 fn is_ident(s: &String) -> bool {
     return !s.is_empty()
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && s.bytes().all(&|b| b.is_ascii_alphanumeric() || b == b'_')
         && !(vouched s.byte_at(0)).is_ascii_digit();
 }
 
@@ -26,7 +26,7 @@ fn is_ident(s: &String) -> bool {
 /// symbol has no space and joins identifiers with `::`, `.` or a module's `#`.
 pub fn parse_symbol(query: &String) -> Option<Symbol> {
     let q = query.trim();
-    if q.is_empty() || q.chars().any(|c| c.is_whitespace()) {
+    if q.is_empty() || q.chars().any(&|c| c.is_whitespace()) {
         return null;
     }
     let [module_part, member] = match q.split_once("#") {
@@ -39,7 +39,7 @@ pub fn parse_symbol(query: &String) -> Option<Symbol> {
             segments.push(part);
         }
     }
-    if !segments.iter_ref().all(|s| is_ident(s)) {
+    if !segments.iter_ref().all(&|s| is_ident(s)) {
         return null;
     }
     let mut module: List<String> = [];

@@ -100,7 +100,7 @@ ends before the last of them is `PastEnd`.
 
 ### `pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u8>>, FsError> with Preopens`
 
-- `contract ranges.into_iter().all(|r| r.len >= 0)`
+- `contract ranges.into_iter().all(&|r| r.len >= 0)`
 
 The bytes of each of `ranges`, as [`read_linear_range`] reads one, but
 read at once: the host fills them side by side, which a host reading a
@@ -175,7 +175,7 @@ reading it as absence. Only "nothing is there" answers `false`.
 Every entry of the directory `path` names, in the order the host lists
 them. `""` and `"."` name the preopened directory itself.
 
-### `pub fn walk_dir<S: AsStrSlice, effect E, F: fn mut(&WalkEntry) -> bool with E = fn(&WalkEntry) -> bool>(path: S, descend: F = enter_every_directory) -> Result<Walk<F>, FsError> with Preopens`
+### `pub fn walk_dir<S: AsStrSlice, effect E, F: fn(&WalkEntry) -> bool with E = fn(&WalkEntry) -> bool>(path: S, descend: F = enter_every_directory) -> Result<Walk<F>, FsError> with Preopens`
 
 Every entry under the directory `path` names, and every entry under those,
 with a directory yielded before what it holds. Each `WalkEntry` carries the

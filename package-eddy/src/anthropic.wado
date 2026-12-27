@@ -73,7 +73,7 @@ fn accepted(schema: Schema) -> Schema {
             }
             s.minimum = null;
             s.maximum = null;
-            s.items = s.items.map(|item: Schema| accepted(item));
+            s.items = s.items.map(&|item: Schema| accepted(item));
             s.any_of = s.any_of.into_iter().map(|one| accepted(one)).collect();
             s.properties = each_accepted(s.properties);
             s.defs = each_accepted(s.defs);
@@ -291,7 +291,7 @@ pub fn ask_json<T: Deserialize + JsonSchema>(
 
 /// A reply the API held to the JSON form of `T`, read as one.
 pub fn shaped<T: Deserialize>(text: &String) -> Result<T, String> {
-    return from_string::<T, &String>(text).map_err(|e| `unparsed: ${e:?}: ${*text}`);
+    return from_string::<T, &String>(text).map_err(&|e| `unparsed: ${e:?}: ${*text}`);
 }
 
 /// `model`'s next turn in `messages`, its text held to `format`. With
@@ -355,12 +355,12 @@ fn post<T: Deserialize>(
                 headers: { authorization: `Bearer ${credential.key()?}` },
                 body: Some(request),
             })
-            .map_err(|e| `${e}`)?;
+            .map_err(&|e| `${e}`)?;
         if res.status == 401 && !renewed && credential.renew()? {
             renewed = true;
             continue;
         }
-        let body = res.bytes().map_err(|e| `${e}`)?;
+        let body = res.bytes().map_err(&|e| `${e}`)?;
         if is_transient(res.status) && retried < RETRIES {
             MonotonicClock::wait_for((RETRY_WAIT << retried as u64) as Duration).wait();
             retried += 1;

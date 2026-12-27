@@ -46,8 +46,8 @@ place.
   build of Loam itself until every analysis has decided what it does.
 
 The core set grows only where an operator cannot be written in it: a `sort`
-for `TopK`, an `fft` for `DFT`, and so on. Each such operation is implemented
-by every backend, as the roadmap requires of every item.
+for `TopK`, for one. Each such operation is implemented by every backend, as
+the roadmap requires of every item.
 
 Whether the type-level axes that stage 0 names (Axis Identity Is a Type) carry
 through a decomposition unchanged is open. Each StableHLO operation states how

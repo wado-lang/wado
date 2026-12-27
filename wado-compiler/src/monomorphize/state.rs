@@ -1,6 +1,7 @@
 //! Monomorphizer state: instantiation tracking and name generation.
 
 use std::cell::RefCell;
+use std::iter::successors;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -56,6 +57,9 @@ pub(super) struct FuncInstState {
     /// Each queued instance's `(module, mangled name)` to its template: two keys
     /// can name one body, never two templates.
     pub instantiated_homes: IndexMap<(ModuleSource, String), TemplateId>,
+    /// Each queued instance to the function whose body first asked for it,
+    /// both by `(module, name)`. A global's initializer is no function.
+    pub asked_by: IndexMap<(ModuleSource, String), (ModuleSource, String)>,
     /// Each template's calls whose type arguments are closed, as the
     /// `(module, mangled name)` of the instance each selects. Such an instance
     /// is made whether or not anything instantiates the template, so what it
@@ -148,10 +152,13 @@ pub(super) struct Monomorphizer {
     /// nested unroll competes for the same slots. Cleared per instantiation.
     pub unrolled_local_claims: RefCell<IndexSet<u32>>,
     /// The templates whose instances never end: those the templates' calls
-    /// refuse as written, else the first asked for at type arguments nested
-    /// past [`MAX_INSTANCE_TYPE_DEPTH`] or grown past
-    /// [`MAX_INSTANCE_TYPE_SIZE`], which is left uninstantiated.
-    pub expanding: Vec<ExpandingTemplate>,
+    /// refuse as written, else the first whose instance past the bound another
+    /// of its instances led to.
+    pub expanding: Vec<RefusedTemplate>,
+    /// The first template, not known to be `expanding`, asked for at type
+    /// arguments nested past [`MAX_INSTANCE_TYPE_DEPTH`] or grown past
+    /// [`MAX_INSTANCE_TYPE_SIZE`]. Such an instance is never made.
+    pub outgrown: Option<RefusedTemplate>,
     /// The module of the function whose body is being substituted, where a
     /// diagnostic on that body lands.
     pub instantiating_module: Option<ModuleSource>,
@@ -182,11 +189,21 @@ pub(super) const MAX_INSTANCE_TYPE_DEPTH: usize = 64;
 /// largest a benchmark asks for holds 127.
 pub(super) const MAX_INSTANCE_TYPE_SIZE: usize = 4096;
 
-/// A template whose instances never end, as the diagnostic names it.
-pub(super) struct ExpandingTemplate {
+/// A template refused for its instances, as the diagnostic names it.
+pub(super) struct RefusedTemplate {
     pub module_source: ModuleSource,
     pub name: String,
     pub span: Span,
+}
+
+impl RefusedTemplate {
+    pub fn of(func: &TirFunction) -> Self {
+        Self {
+            module_source: func.module_source.clone(),
+            name: func.name.clone(),
+            span: func.span,
+        }
+    }
 }
 
 impl Monomorphizer {
@@ -206,6 +223,7 @@ impl Monomorphizer {
             functions: FuncInstState {
                 instantiated: IndexMap::default(),
                 instantiated_homes: IndexMap::default(),
+                asked_by: IndexMap::default(),
                 closed_selections: IndexMap::default(),
                 reached_templates: IndexSet::default(),
                 pending: Vec::new(),
@@ -220,6 +238,7 @@ impl Monomorphizer {
             pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
             expanding: Vec::new(),
+            outgrown: None,
             instantiating_module: None,
             outranked_calls: RefCell::new(Vec::new()),
         }
@@ -302,10 +321,12 @@ impl Monomorphizer {
 
     /// Queue a function instantiation unless its body already is. A body is its
     /// module and mangled name, since one type can reach it under two `TypeId`s.
+    /// `asker` is the `(module, name)` of the function whose body asks.
     pub fn try_queue_function(
         &mut self,
         key: InstantiationKey,
         mangled_name: String,
+        asker: Option<&(ModuleSource, String)>,
         type_table: &TypeTable,
     ) -> bool {
         if self.functions.instantiated.contains_key(&key) {
@@ -331,32 +352,44 @@ impl Monomorphizer {
             self.functions.instantiated.insert(key, mangled_name);
             return false;
         }
+        if let Some(asker) = asker {
+            self.functions.asked_by.insert(home.clone(), asker.clone());
+        }
         self.functions
             .instantiated_homes
-            .insert(home, template.clone());
+            .insert(home.clone(), template.clone());
         self.functions
             .instantiated
             .insert(key.clone(), mangled_name);
         // Named but never queued: the calls still rewrite onto the name, and
         // the pipeline bails before anything reads the missing body.
         if Self::nests_past_bound(&key, type_table) {
-            if self.expanding.is_empty() {
-                let func = self
-                    .functions
-                    .templates
-                    .get(&template)
-                    .expect("a queued instance's template is registered")
-                    .borrow();
-                self.expanding.push(ExpandingTemplate {
-                    module_source: func.module_source.clone(),
-                    name: func.name.clone(),
-                    span: func.span,
-                });
-            }
+            self.refuse_outgrown(&home, &template);
             return false;
         }
         self.functions.pending.push(key);
         true
+    }
+
+    /// Record that `template`'s instance `home` is past the bound: as one of
+    /// its unending instances where another of them, itself within the bound,
+    /// led to it, else as a type merely past the limit.
+    fn refuse_outgrown(&mut self, home: &(ModuleSource, String), template: &TemplateId) {
+        let functions = &self.functions;
+        let recursive = successors(functions.asked_by.get(home), |asker| {
+            functions.asked_by.get(*asker)
+        })
+        .any(|asker| functions.instantiated_homes.get(asker) == Some(template));
+        let func = functions
+            .templates
+            .get(template)
+            .expect("a queued instance's template is registered");
+        let refused = RefusedTemplate::of(&func.borrow());
+        if !recursive {
+            self.outgrown.get_or_insert(refused);
+        } else if self.expanding.is_empty() {
+            self.expanding.push(refused);
+        }
     }
 
     fn nests_past_bound(key: &InstantiationKey, type_table: &TypeTable) -> bool {

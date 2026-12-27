@@ -1093,7 +1093,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && !is_ref_impl
             && let Some(place) = receiver_ast
         {
-            self.record_mut_ref(place, ctx);
+            self.record_write(place, ctx);
         }
 
         // An impl the reference lookup adopted is for `&X`, whose `Self` holds

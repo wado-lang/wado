@@ -586,6 +586,8 @@ pub(super) struct Graph {
     pub(super) targets: IndexMap<u32, Target>,
     /// Locations whose value names no storage, which nothing flows into.
     pub(super) inert: IndexSet<u32>,
+    /// Each pair `copy_to` lists, so an edge is listed once. A pair leaves it
+    /// with the listing: most of what a solve adds ends at a node since merged.
     edges: IndexSet<(u32, u32)>,
     /// Copy edges found with equal sets at both ends, each searched for a
     /// cycle once: lazy cycle detection (Hardekopf and Lin, PLDI 2007).
@@ -727,6 +729,7 @@ impl Graph {
         );
         let was_idle = self.delta[n].is_empty();
         self.pts[n].union_into(locs, &mut self.delta[n]);
+        self.pts[n].share(locs);
         if was_idle && !self.delta[n].is_empty() {
             self.work.push(node);
         }
@@ -959,6 +962,9 @@ impl Graph {
     fn take_edges(&mut self, root: u32, member: u32) {
         let (r, m) = (root as usize, member as usize);
         let copy_to = std::mem::take(&mut self.copy_to[m]);
+        for &to in &copy_to {
+            self.edges.swap_remove(&(member, to));
+        }
         self.copy_to[r].extend(copy_to);
         let loads = std::mem::take(&mut self.loads[m]);
         self.loads[r].extend(loads);
@@ -974,8 +980,11 @@ impl Graph {
         let r = root as usize;
         let merged_copy_to = std::mem::take(&mut self.copy_to[r]);
         let mut copy_to: IndexSet<u32> = IndexSet::default();
-        for &to in &merged_copy_to {
-            let to = self.find(to);
+        for &listed in &merged_copy_to {
+            let to = self.find(listed);
+            if to != listed {
+                self.edges.swap_remove(&(root, listed));
+            }
             if to != root && copy_to.insert(to) {
                 self.edges.insert((root, to));
             }
@@ -1090,14 +1099,12 @@ impl Graph {
                     continue;
                 }
                 self.add_all(to, &delta);
-                let (from_set, to_set) = (&self.pts[n], &self.pts[to as usize]);
+                let from_set = std::mem::take(&mut self.pts[n]);
+                let equal = self.pts[to as usize].share(&from_set);
+                self.pts[n] = from_set;
                 // A node no copy leaves lies on no cycle.
-                if from_set.len() == to_set.len()
-                    && !self.copy_to[to as usize].is_empty()
-                    && !self.checked.contains(&(node, to))
-                    && from_set == to_set
+                if equal && !self.copy_to[to as usize].is_empty() && self.checked.insert((node, to))
                 {
-                    self.checked.insert((node, to));
                     equal_ends.push(to);
                 }
             }
@@ -1194,6 +1201,12 @@ struct Builder<'a> {
     functions: &'a FuncIndex,
     returns: Vec<u32>,
     g: Graph,
+    /// Each location's [`Self::naming`] node.
+    naming: IndexMap<u32, u32>,
+    /// Each reference's [`Self::held_by`] node. A load copies from every
+    /// location the reference names, so each read of a parameter that many
+    /// callers fill must not load anew.
+    held_by: IndexMap<u32, u32>,
     locals: IndexMap<(Frame, u32), u32>,
     globals: IndexMap<(ModuleSource, String), u32>,
     escape: u32,
@@ -1247,6 +1260,8 @@ pub fn compute(flat: &FlatPackage, fields: &StructFields, functors: &[ClosureFun
         functions: &functions,
         returns: Vec::new(),
         g: Graph::default(),
+        naming: IndexMap::default(),
+        held_by: IndexMap::default(),
         locals: IndexMap::default(),
         globals: IndexMap::default(),
         escape: 0,
@@ -1426,17 +1441,26 @@ impl Builder<'_> {
         }
     }
 
-    /// A node naming the location `loc` alone.
+    /// The node naming the location `loc` alone. Nothing else may flow into it.
     fn naming(&mut self, loc: u32) -> u32 {
+        if let Some(&node) = self.naming.get(&loc) {
+            return node;
+        }
         let node = self.g.node();
         self.g.add(node, loc);
+        self.naming.insert(loc, node);
         node
     }
 
-    /// A node holding what the locations in `reference`'s set hold.
+    /// The node holding what the locations in `reference`'s set hold. Nothing
+    /// else may flow into it.
     fn held_by(&mut self, reference: u32) -> u32 {
+        if let Some(&node) = self.held_by.get(&reference) {
+            return node;
+        }
         let node = self.g.node();
         self.g.load(reference, node);
+        self.held_by.insert(reference, node);
         node
     }
 

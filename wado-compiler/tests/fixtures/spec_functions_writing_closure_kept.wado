@@ -1,0 +1,11 @@
+// A closure that writes a variable is lent it, so it cannot be kept.
+
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { return f(x); }
+
+test {
+    let mut count = 0;
+    apply(|x| { count += 1; return x; }, 5);    // ERROR: passed by value
+}
+
+__DATA__
+{"compile_error":"cannot store, return or pass by value a closure that is lent `count`: it writes `count`"}

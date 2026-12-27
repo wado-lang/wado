@@ -16,30 +16,30 @@ fn into_global() -> List<i32> {
 }
 
 #[inline(never)]
-fn call_it(mut f: fn mut(&List<i32>), x: &List<i32>) {
+fn call_it(f: &mut fn(&List<i32>), x: &List<i32>) {
     f(x);
 }
 
 #[inline(never)]
 fn through_passed_closure(sink: &mut List<&List<i32>>, quiet: bool) -> List<i32> {
     let n: List<i32> = [1];
-    let mut g: fn mut(&List<i32>) = |l| sink.push(l);
-    if quiet {
-        g = |_l| {};
-    }
-    call_it(g, &n);
+    call_it(&mut |l| {
+        if !quiet {
+            sink.push(l);
+        }
+    }, &n);
     return n;
 }
 
 #[inline(never)]
-fn keeper(sink: &mut List<&List<i32>>) -> fn mut(&List<i32>) {
-    return |l| sink.push(l);
+fn keeper(sink: Shared<List<&List<i32>>>) -> fn(&List<i32>) {
+    return |l| sink.value.push(l);
 }
 
 #[inline(never)]
-fn through_returned_closure(sink: &mut List<&List<i32>>) -> List<i32> {
+fn through_returned_closure(sink: Shared<List<&List<i32>>>) -> List<i32> {
     let n: List<i32> = [1];
-    let mut f = keeper(sink);
+    let f = keeper(sink);
     f(&n);
     return n;
 }
@@ -70,8 +70,8 @@ export fn run() with Stdout {
     let mut s: List<&List<i32>> = [];
     let mut b = through_passed_closure(&mut s, builtin::black_box(false));
     b.push(2);
-    let mut t: List<&List<i32>> = [];
-    let mut c = through_returned_closure(&mut t);
+    let t: Shared<List<&List<i32>>> = Shared::new([]);
+    let mut c = through_returned_closure(t);
     c.push(2);
     let mut u: List<Option<&List<i32>>> = [];
     let mut d = through_payload(&mut u);
@@ -79,7 +79,7 @@ export fn run() with Stdout {
     let mut v: List<&List<List<i32>>> = [];
     let mut e = through_capture(&mut v);
     e[0].push(2);
-    println(`${KEPT[0].len()} ${s[0].len()} ${t[0].len()} ${u[0].unwrap().len()} ${v[0][0].len()}`);
+    println(`${KEPT[0].len()} ${s[0].len()} ${t.value[0].len()} ${u[0].unwrap().len()} ${v[0][0].len()}`);
 }
 
 __DATA__

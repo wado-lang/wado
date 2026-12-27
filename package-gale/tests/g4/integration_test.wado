@@ -124,7 +124,7 @@ test "parse HTMLLexer.g4" {
         }
         if rule.name == "TAG_OPEN" {
             assert rule.mode == 0;  // DEFAULT_MODE
-            assert rule.mode_ops == [ModeOp::Push(g.mode_names.iter_ref().position(|m| *m == "TAG").unwrap())] as List<ModeOp>;
+            assert rule.mode_ops == [ModeOp::Push(g.mode_names.iter_ref().position(&|m| *m == "TAG").unwrap())] as List<ModeOp>;
         }
         if rule.name == "SCRIPT_BODY" {
             assert g.mode_names[rule.mode] == "SCRIPT";
@@ -658,7 +658,7 @@ test "pipeline: a rule its header forbids is rejected unless a combined grammar 
         ["L.g4", "lexer grammar L;\nA : 'a' ;\nfoo : A ;"],
     ];
     let g = assemble_grammar(&lexer_delegate).unwrap();
-    assert g.parser_rules.iter_ref().any(|r| r.name == "foo");
+    assert g.parser_rules.iter_ref().any(&|r| r.name == "foo");
 }
 
 test "pipeline: a lexer or parser grammar imports only its own kind" {

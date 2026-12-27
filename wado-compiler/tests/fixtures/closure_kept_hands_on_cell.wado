@@ -1,0 +1,29 @@
+// Handing a captured cell on writes no variable, so the closure holds a copy of
+// the cell and may be kept.
+
+struct Tally { hits: i32 }
+
+fn bump(tally: Shared<Tally>) {
+    tally.value.hits += 1;
+}
+
+fn add(hits: &mut i32) {
+    *hits += 1;
+}
+
+fn bumper(tally: Shared<Tally>) -> fn() {
+    return || {
+        bump(tally);
+        add(&mut tally.value.hits);
+        let same = tally;
+        same.value.hits += 1;
+    };
+}
+
+test {
+    let tally = Shared::new(Tally { hits: 0 });
+    let run = bumper(tally);
+    run();
+    run();
+    assert tally.value.hits == 6;
+}

@@ -1304,19 +1304,17 @@ impl<'a> Builder<'a> {
                         // object's `f` untouched. An aliased root, or a deeper
                         // place (`a.b.f`, whose pointee may be shared), bumps
                         // the field globally so every alias of `f` is
-                        // invalidated.
+                        // invalidated. So does a reference whose pointee is
+                        // unknown where one may point inside a local (`&mut
+                        // b.slot` out of a block's value), which no alias
+                        // group pairs it with.
                         let seed = self.seed_root_apart(recv_v, root);
-                        // A reference whose pointee is unknown may point
-                        // inside a local (`&mut b.slot` out of a block's
-                        // value), which no alias group pairs it with.
-                        if let Holder::Foreign(_) = holder {
-                            for &local in &self.interior_referenced {
-                                self.heap_state.bump_local(local);
-                            }
-                        }
+                        let may_reach_inside = matches!(holder, Holder::Foreign(_))
+                            && !self.interior_referenced.is_empty();
                         match root {
                             Some(r)
                                 if bare_local
+                                    && !may_reach_inside
                                     && !self.aliased.contains(&r)
                                     && seed.is_none_or(|s| !self.aliased.contains(&s)) =>
                             {

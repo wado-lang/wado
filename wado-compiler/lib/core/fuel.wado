@@ -17,7 +17,7 @@ pub use { FuelHost } from "core:fuel/fuel_host.wado";
 #[synopsis]
 test {
     let n = builtin::black_box(1_000);
-    let sum = measure("sum", || {
+    let sum = measure("sum", &mut || {
         let mut s = 0;
         for let i of 0..<n {
             s += i;
@@ -30,7 +30,7 @@ test {
 /// Runs `f` and reports the fuel it spent as region `label` of the running
 /// test. `f`'s result passes through `builtin::black_box`, so the work that
 /// produces it is never optimized out of the region.
-pub fn measure<T, effect E>(label: String, mut f: fn mut() -> T with E) -> T with (E, FuelHost) {
+pub fn measure<T, effect E>(label: String, f: &mut fn() -> T with E) -> T with (E, FuelHost) {
     let Some(start) = FuelHost::spent() else {
         return f();
     };

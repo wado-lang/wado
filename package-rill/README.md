@@ -18,7 +18,7 @@ test {
     with &mut dom do {
         let count = signal(0);
         let mut button: Option<Element> = null;
-        let mut dispose = scope(|| {
+        let dispose = scope(&mut || {
             let view = element("button")
                 .children([|| `clicked ${count.get()} times`])
                 .on("click", |_event: Event| count.set(count.get() + 1));
@@ -96,9 +96,13 @@ each into a `Child`, which holds one build step of a single closure type. The
 steps go into a `List`, and from there every child is alike.
 
 The closures are matched by their type, the effects they perform included:
-`IntoChild` and `IntoAttr` have impls for `fn` and `fn mut` closures that
-perform `Track`. A closure that reads no signal performs nothing and matches
-no impl, so a value that never changes is passed as a `String`.
+`IntoChild` and `IntoAttr` have impls for closures that perform `Track`. A
+closure that reads no signal performs nothing and matches no impl, so a value
+that never changes is passed as a `String`.
+
+A view keeps the closures it is given, so none of them may write a variable.
+State a handler changes lives in a signal, or in a `Shared` where nothing
+reads it reactively.
 
 ## Example
 

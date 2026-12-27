@@ -16,14 +16,15 @@ namespace TranslatedInflateStored
 /-! ## The spec -/
 
 /-- A stored block from `pos`: LEN and NLEN from the next byte boundary `p`,
-then LEN bytes from byte `p / 8 + 4`. A failure keeps the output. -/
+then LEN bytes from byte `p / 8 + 4`. A failure keeps the output, and past a
+good NLEN the input's bytes of the block. -/
 theorem stored_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos ≤ data.size * 8) :
     Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ =
       if data.size * 8 < (pos + 7) / 8 * 8 + 32 then .error .truncated ⟨data.size * 8 + 1, out⟩
       else if lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 0xFFFF then
         .error .storedLengthMismatch ⟨(pos + 7) / 8 * 8 + 32, out⟩
       else if data.size < (pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16 then
-        .error .truncated ⟨(pos + 7) / 8 * 8 + 32, out⟩
+        .error .truncated ⟨data.size * 8, out ++ data.extract ((pos + 7) / 8 + 4) data.size⟩
       else .ok () ⟨(pos + 7) / 8 * 8 + 32 + lsb data ((pos + 7) / 8 * 8) 16 * 8,
         out ++ data.extract ((pos + 7) / 8 + 4) ((pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16)⟩ := by
   unfold Zlib.stored

@@ -6,15 +6,15 @@ test "an effect reruns once for a batch of writes" {
     with &mut dom do {
         let a = signal(1);
         let b = signal(10);
-        let mut seen: List<i32> = [];
-        observe(|| seen.push(a.get() + b.get()));
-        assert seen == [11];
+        let seen: Shared<List<i32>> = Shared::new([]);
+        observe(|| seen.value.push(a.get() + b.get()));
+        assert seen.value == [11];
 
         a.set(2);
         b.set(20);
-        assert seen == [11];
+        assert seen.value == [11];
         flush();
-        assert seen == [11, 22];
+        assert seen.value == [11, 22];
     };
 }
 
@@ -32,23 +32,23 @@ test "a diamond is computed once and never seen half updated" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let count = signal(1);
-        let mut computed = 0;
+        let computed = Shared::new(0);
         let doubled = memo(|| {
-            computed += 1;
+            computed.value += 1;
             return count.get() * 2;
         });
         let tripled = memo(|| count.get() * 3);
         let sum = memo(|| doubled.get() + tripled.get());
-        let mut seen: List<i32> = [];
-        observe(|| seen.push(sum.get()));
-        assert seen == [5];
-        assert computed == 1;
+        let seen: Shared<List<i32>> = Shared::new([]);
+        observe(|| seen.value.push(sum.get()));
+        assert seen.value == [5];
+        assert computed.value == 1;
 
         count.set(10);
-        assert computed == 1;
+        assert computed.value == 1;
         flush();
-        assert seen == [5, 50];
-        assert computed == 2;
+        assert seen.value == [5, 50];
+        assert computed.value == 2;
     };
 }
 
@@ -58,16 +58,16 @@ test "a dependency no longer read does not rerun the effect" {
         let use_first = signal(true);
         let first = signal(1);
         let second = signal(2);
-        let mut seen: List<i32> = [];
-        observe(|| seen.push(if use_first.get() { first.get() } else { second.get() }));
+        let seen: Shared<List<i32>> = Shared::new([]);
+        observe(|| seen.value.push(if use_first.get() { first.get() } else { second.get() }));
 
         use_first.set(false);
         flush();
-        assert seen == [1, 2];
+        assert seen.value == [1, 2];
 
         first.set(100);
         flush();
-        assert seen == [1, 2];
+        assert seen.value == [1, 2];
     };
 }
 
@@ -78,14 +78,14 @@ test "a dependency a memo no longer reads does not recompute it" {
         let first = signal(1);
         let second = signal(2);
         let picked = memo(|| if use_first.get() { first.get() } else { second.get() });
-        let mut seen: List<i32> = [];
-        observe(|| seen.push(picked.get()));
+        let seen: Shared<List<i32>> = Shared::new([]);
+        observe(|| seen.value.push(picked.get()));
 
         use_first.set(false);
         flush();
         first.set(100);
         flush();
-        assert seen == [1, 2];
+        assert seen.value == [1, 2];
     };
 }
 
@@ -94,15 +94,15 @@ test "a write an effect makes to what it read reruns it" {
     with &mut dom do {
         let count = signal(1);
         let doubled = memo(|| count.get() * 2);
-        let mut seen: List<i32> = [];
+        let seen: Shared<List<i32>> = Shared::new([]);
         observe(|| {
-            seen.push(doubled.get());
+            seen.value.push(doubled.get());
             if count.get() == 1 {
                 count.set(2);
             }
         });
         flush();
-        assert seen == [2, 4];
+        assert seen.value == [2, 4];
     };
 }
 
@@ -110,25 +110,25 @@ test "disposing of a scope stops its effects and runs their cleanups" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let count = signal(0);
-        let mut seen: List<i32> = [];
-        let mut cleaned = 0;
-        let mut dispose = scope(|| {
+        let seen: Shared<List<i32>> = Shared::new([]);
+        let cleaned = Shared::new(0);
+        let dispose = scope(&mut || {
             observe(|| {
-                seen.push(count.get());
-                on_cleanup(|| cleaned += 1);
+                seen.value.push(count.get());
+                on_cleanup(|| cleaned.value += 1);
             });
         });
 
         count.set(1);
         flush();
-        assert seen == [0, 1];
-        assert cleaned == 1;
+        assert seen.value == [0, 1];
+        assert cleaned.value == 1;
 
         dispose();
-        assert cleaned == 2;
+        assert cleaned.value == 2;
         count.set(2);
         flush();
-        assert seen == [0, 1];
+        assert seen.value == [0, 1];
     };
 }
 
@@ -137,23 +137,23 @@ test "an effect made by an effect is disposed when its maker reruns" {
     with &mut dom do {
         let outer = signal(0);
         let inner = signal(0);
-        let mut inner_runs = 0;
+        let inner_runs = Shared::new(0);
         observe(|| {
             outer.get();
             observe(|| {
                 inner.get();
-                inner_runs += 1;
+                inner_runs.value += 1;
             });
         });
-        assert inner_runs == 1;
+        assert inner_runs.value == 1;
 
         outer.set(1);
         flush();
-        assert inner_runs == 2;
+        assert inner_runs.value == 2;
 
         inner.set(1);
         flush();
-        assert inner_runs == 3;
+        assert inner_runs.value == 3;
     };
 }
 
@@ -161,27 +161,27 @@ test "an effect disposed while it runs keeps nothing it made" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let count = signal(0);
-        let mut inner_runs = 0;
-        let mut dispose: fn mut() with Dom = || {
-        };
-        dispose = scope(|| {
+        let inner_runs = Shared::new(0);
+        let dispose: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        dispose.value = scope(&mut || {
             observe(|| {
                 if count.get() == 1 {
-                    dispose();
+                    (dispose.value)();
                 }
                 observe(|| {
                     count.get();
-                    inner_runs += 1;
+                    inner_runs.value += 1;
                 });
             });
         });
         count.set(1);
         flush();
-        let after = inner_runs;
+        let after = inner_runs.value;
 
         count.set(2);
         flush();
-        assert inner_runs == after;
+        assert inner_runs.value == after;
     };
 }
 
@@ -189,24 +189,24 @@ test "a cleanup that disposes of its own scope runs once" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let count = signal(0);
-        let mut runs = 0;
-        let mut cleaned = 0;
-        let mut dispose: fn mut() with Dom = || {
-        };
-        dispose = scope(|| {
+        let runs = Shared::new(0);
+        let cleaned = Shared::new(0);
+        let dispose: Shared<fn() with Dom> = Shared::new(|| {
+        });
+        dispose.value = scope(&mut || {
             observe(|| {
                 count.get();
-                runs += 1;
+                runs.value += 1;
                 on_cleanup(|| {
-                    cleaned += 1;
-                    dispose();
+                    cleaned.value += 1;
+                    (dispose.value)();
                 });
             });
         });
         count.set(1);
         flush();
-        assert cleaned == 1;
-        assert runs == 1;
+        assert cleaned.value == 1;
+        assert runs.value == 1;
     };
 }
 
@@ -214,20 +214,20 @@ test "an effect that flushes inside its own run keeps every cleanup" {
     let mut dom = SurfaceDom::new();
     with &mut dom do {
         let count = signal(0);
-        let mut cleaned = 0;
-        let mut dispose = scope(|| {
+        let cleaned = Shared::new(0);
+        let dispose = scope(&mut || {
             observe(|| {
                 if count.get() == 1 {
                     count.set(2);
                     flush();
                 }
-                on_cleanup(|| cleaned += 1);
+                on_cleanup(|| cleaned.value += 1);
             });
         });
         count.set(1);
         flush();
         dispose();
-        assert cleaned == 3;
+        assert cleaned.value == 3;
     };
 }
 
@@ -236,23 +236,23 @@ test "a memo that comes out the same reruns none of its dependents" {
     with &mut dom do {
         let count = signal(1);
         let parity = memo(|| count.get() % 2);
-        let mut labelled = 0;
+        let labelled = Shared::new(0);
         let label = memo(|| {
-            labelled += 1;
+            labelled.value += 1;
             return if parity.get() == 0 { "even" } else { "odd" };
         });
-        let mut seen: List<String> = [];
-        observe(|| seen.push(label.get()));
+        let seen: Shared<List<String>> = Shared::new([]);
+        observe(|| seen.value.push(label.get()));
 
         count.set(3);
         flush();
-        assert seen == ["odd"];
-        assert labelled == 1;
+        assert seen.value == ["odd"];
+        assert labelled.value == 1;
 
         count.set(4);
         flush();
-        assert seen == ["odd", "even"];
-        assert labelled == 2;
+        assert seen.value == ["odd", "even"];
+        assert labelled.value == 2;
     };
 }
 
@@ -262,13 +262,13 @@ test "an effect that read a memo and a signal reruns for the signal alone" {
         let count = signal(1);
         let name = signal("a");
         let parity = memo(|| count.get() % 2);
-        let mut seen: List<String> = [];
-        observe(|| seen.push(`${name.get()}${parity.get()}`));
+        let seen: Shared<List<String>> = Shared::new([]);
+        observe(|| seen.value.push(`${name.get()}${parity.get()}`));
 
         count.set(3);
         name.set("b");
         flush();
-        assert seen == ["a1", "b1"];
+        assert seen.value == ["a1", "b1"];
     };
 }
 
@@ -277,16 +277,16 @@ test "an effect reading a disposed memo reruns once a read restarts it with a ne
     with &mut dom do {
         let count = signal(1);
         let mut doubled: Option<Memo<i32>> = null;
-        let mut dispose = scope(|| doubled = Option::Some(memo(|| count.get() * 2)));
+        let dispose = scope(&mut || doubled = Option::Some(memo(|| count.get() * 2)));
         let doubled = doubled.unwrap();
-        let mut seen: List<i32> = [];
-        observe(|| seen.push(doubled.get()));
+        let seen: Shared<List<i32>> = Shared::new([]);
+        observe(|| seen.value.push(doubled.get()));
         dispose();
 
         count.set(2);
         assert doubled.get() == 4;
         flush();
-        assert seen == [2, 4];
+        assert seen.value == [2, 4];
     };
 }
 
@@ -308,19 +308,19 @@ test "a memo over values holding signals compares them as the same signals" {
             }
             return left;
         });
-        let mut runs = 0;
+        let runs = Shared::new(0);
         observe(|| {
-            runs += 1;
+            runs.value += 1;
             open.get();
         });
 
         items.set([first]);
         flush();
-        assert runs == 1;
+        assert runs.value == 1;
 
         first.done.set(true);
         flush();
-        assert runs == 2;
+        assert runs.value == 2;
     };
 }
 
@@ -329,25 +329,25 @@ test "an effect marked through an unchanged memo is skipped when it flushed insi
     with &mut dom do {
         let count = signal(1);
         let parity = memo(|| count.get() % 2);
-        let mut write_next = false;
-        let mut seen: List<i32> = [];
+        let write_next = Shared::new(false);
+        let seen: Shared<List<i32>> = Shared::new([]);
         observe(|| {
-            seen.push(parity.get());
-            if write_next {
-                write_next = false;
+            seen.value.push(parity.get());
+            if write_next.value {
+                write_next.value = false;
                 count.set(4);
                 flush();
             }
         });
 
-        write_next = true;
+        write_next.value = true;
         count.set(2);
         flush();
-        assert seen == [1, 0];
+        assert seen.value == [1, 0];
 
         count.set(5);
         flush();
-        assert seen == [1, 0, 1];
+        assert seen.value == [1, 0, 1];
     };
 }
 
@@ -356,7 +356,7 @@ test "a memo reading one a read restarts mid-run comes out from both new values"
     with &mut dom do {
         let count = signal(1);
         let mut doubled: Option<Memo<i32>> = null;
-        let mut dispose = scope(|| doubled = Option::Some(memo(|| count.get() * 2)));
+        let dispose = scope(&mut || doubled = Option::Some(memo(|| count.get() * 2)));
         let doubled = doubled.unwrap();
         let forwarded = memo(|| doubled.get());
         let tick = signal(0);
@@ -372,9 +372,9 @@ test "a memo reading one a read restarts mid-run comes out from both new values"
 
         count.set(2);
         tick.set(1);
-        let mut seen: List<[i32, i32]> = [];
-        observe(|| seen.push(pair.get()));
-        assert seen == [
+        let seen: Shared<List<[i32, i32]>> = Shared::new([]);
+        observe(|| seen.value.push(pair.get()));
+        assert seen.value == [
             [4, 4],
         ];
     };
@@ -440,17 +440,17 @@ test "a disposed memo listens again when it is read" {
     with &mut dom do {
         let count = signal(1);
         let mut doubled: Option<Memo<i32>> = null;
-        let mut dispose = scope(|| doubled = Option::Some(memo(|| count.get() * 2)));
+        let dispose = scope(&mut || doubled = Option::Some(memo(|| count.get() * 2)));
         let doubled = doubled.unwrap();
         assert doubled.get() == 2;
         dispose();
 
         count.set(2);
         assert doubled.get() == 4;
-        let mut seen: List<i32> = [];
-        observe(|| seen.push(doubled.get()));
+        let seen: Shared<List<i32>> = Shared::new([]);
+        observe(|| seen.value.push(doubled.get()));
         count.set(3);
         flush();
-        assert seen == [4, 6];
+        assert seen.value == [4, 6];
     };
 }

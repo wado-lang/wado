@@ -7,7 +7,6 @@ use super::{Framed, LENT_FIELD, bind_local, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
-use crate::lower::plan::capture_ref::capture_through_ref;
 use crate::name::minted_name;
 use crate::synthesis::common::{
     binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
@@ -15,9 +14,9 @@ use crate::synthesis::common::{
     struct_literal, synth_param, synth_span, unreachable_call,
 };
 use crate::tir::{
-    FrameLocals, LetStorage, LocalFrame, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField,
-    TirFunction, TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct, TirUnaryOp, TypeId, assign,
-    field_access,
+    CaptureSource, FrameLocals, LetStorage, LocalFrame, TirBinaryOp, TirBlock, TirCapture, TirExpr,
+    TirExprKind, TirField, TirFunction, TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct,
+    TirUnaryOp, TypeId, assign, field_access,
 };
 use crate::tir_place::{
     PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, slots_mut,
@@ -775,6 +774,59 @@ fn finish(
     finish
 }
 
+/// Make `capture`, the environment slot `slot` of the closure `body`, hold the
+/// reference of type `ref_type` that its source now is.
+fn capture_through_ref(capture: &mut TirCapture, slot: u32, ref_type: TypeId, body: &mut TirExpr) {
+    capture.type_id = ref_type;
+    capture.through_ref = true;
+    SlotThroughRef { slot, ref_type }.visit_expr(body);
+}
+
+/// Reads environment slot `slot` through the reference it now holds, in this
+/// body and in every nested closure handed the slot on.
+struct SlotThroughRef {
+    slot: u32,
+    ref_type: TypeId,
+}
+
+impl TirMutVisitor for SlotThroughRef {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        match &mut expr.kind {
+            TirExprKind::Capture { index, .. } => {
+                if *index == self.slot {
+                    read_through(expr, self.ref_type);
+                }
+            }
+            // A nested body numbers its own environment: follow the slot only
+            // where the closure takes it on.
+            TirExprKind::Closure { captures, body, .. } => {
+                for (slot, capture) in (0..).zip(captures) {
+                    if capture.source == CaptureSource::Capture(self.slot) {
+                        capture_through_ref(capture, slot, self.ref_type, body);
+                    }
+                }
+            }
+            _ => self.walk_expr(expr),
+        }
+    }
+}
+
+/// Read what the slot `expr` names through the reference of type `held` it now
+/// holds.
+fn read_through(expr: &mut TirExpr, held: TypeId) {
+    let (type_id, span) = (expr.type_id, expr.span);
+    let mut reference = expr.take();
+    reference.type_id = held;
+    *expr = TirExpr::new(
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: Box::new(reference),
+        },
+        type_id,
+        span,
+    );
+}
+
 /// Reads each carried local through the `&mut` its slot now holds.
 struct ThroughReferences<'a>(&'a [&'a Carried]);
 
@@ -791,20 +843,9 @@ impl TirMutVisitor for ThroughReferences<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
         match &mut expr.kind {
             TirExprKind::Local { index, .. } => {
-                let Some(carried) = self.of(*index) else {
-                    return;
-                };
-                let (type_id, span) = (expr.type_id, expr.span);
-                let mut reference = expr.take();
-                reference.type_id = carried.held;
-                *expr = TirExpr::new(
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: Box::new(reference),
-                    },
-                    type_id,
-                    span,
-                );
+                if let Some(carried) = self.of(*index) {
+                    read_through(expr, carried.held);
+                }
             }
             // The `&mut` of one is the reference the slot holds.
             TirExprKind::Unary {
@@ -818,10 +859,7 @@ impl TirMutVisitor for ThroughReferences<'_> {
             }
             TirExprKind::Closure { captures, body, .. } => {
                 for (slot, capture) in (0..).zip(captures) {
-                    // A capture the closure writes holds the `&mut` already.
-                    if let Some(carried) = capture.source.local().and_then(|local| self.of(local))
-                        && capture.type_id != carried.held
-                    {
+                    if let Some(carried) = capture.source.local().and_then(|local| self.of(local)) {
                         capture_through_ref(capture, slot, carried.held, body);
                     }
                 }

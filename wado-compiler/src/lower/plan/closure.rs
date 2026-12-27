@@ -15,10 +15,10 @@ use crate::name::{
     functor_specialization_suffix, is_fn_type_name, mangle_local_method,
 };
 use crate::tir::{
-    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, ResolvedType,
-    StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction, TirLocal,
-    TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId,
-    capture_at, capture_source_locals, field_access,
+    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, LetStorage,
+    ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction,
+    TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp,
+    TypeId, capture_at, capture_source_locals, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, shift_locals};
 use crate::token::Span;
@@ -618,12 +618,9 @@ impl ClosureLowerer {
             // candidate map. `LocalMethodName` stays unqualified so codegen
             // re-mangles it consistently with other methods.
             let qualified_method_name = closure_call_name(&self.module_source, collected.id);
-            // A `fn mut` writes its functor; a `fn` may still write through a
-            // `&mut` the functor holds. A `&` grants neither.
-            let writes_captures = matches!(
-                type_table.get(collected.func_type_id),
-                ResolvedType::Function { is_mut: true, .. }
-            ) || collected
+            // The call may write through a `&mut` the functor holds, which a
+            // `&` to the functor does not grant.
+            let writes_captures = collected
                 .captures
                 .iter()
                 .any(|cap| type_table.reaches_mut_ref(cap.type_id));
@@ -1068,6 +1065,7 @@ impl ClosureLowerer {
             Vec::new();
         let mut unspecializable: IndexSet<FnParamSpecializationKey> = IndexSet::default();
 
+        let mut replaced_through_ref: IndexSet<TypeId> = IndexSet::default();
         let mut collector = FnParamSpecializationCollector {
             func_by_name: &func_by_name,
             type_table,
@@ -1079,6 +1077,7 @@ impl ClosureLowerer {
             let func = func_rc.borrow();
             if let Some(body) = &func.body {
                 collector.visit_block(body);
+                ReplacedThroughRef(&mut replaced_through_ref).visit_block(body);
             }
         }
 
@@ -1112,14 +1111,18 @@ impl ClosureLowerer {
                 .collect();
             let mut check = UnspecializableFnParam {
                 mut_fn_param_indices: &mut_fn_param_indices,
-                found: false,
+                found: fn_param_indices.iter().any(|&slot| {
+                    type_table
+                        .spelled_mut_referent(callee.params[slot as usize].type_id)
+                        .is_some_and(|lent| replaced_through_ref.contains(&lent))
+                }),
             };
             check.visit_block(body);
             if check.found {
                 unspecializable.insert(key);
                 continue;
             }
-            // The clone's body is the callee's, so what it passes on is read here.
+            // The clone passes on what the callee does.
             FnParamSpecializationCollector {
                 func_by_name: &func_by_name,
                 type_table,
@@ -1162,8 +1165,13 @@ impl ClosureLowerer {
         // Record per-local metadata for the translator and apply the
         // type rewrite to the param / local decls.
         let mut specialized_locals: Vec<SpecializedLocal> = Vec::new();
+        let mut lent_params: IndexMap<u32, TypeId> = IndexMap::default();
         for (arg_idx, &functor_type) in &arg_to_functor {
             let slot = (*arg_idx + param_offset) as usize;
+            let param_type = callee.params[slot].type_id;
+            if type_table.spelled_ref_pointee(param_type).is_some() {
+                lent_params.insert(slot as u32, param_type);
+            }
             let functor = self
                 .functor_infos
                 .iter()
@@ -1184,13 +1192,17 @@ impl ClosureLowerer {
             });
         }
 
-        // The body is cloned as-is. The TIR → NIR translator handles
+        // Past `hold_lent_params`, the TIR → NIR translator handles
         // the per-function rewrites (`Local` retag, `IndirectCall` →
         // a call to `$call`, fn-param-`Local` arg-slot wrap in
         // `ExprKind::ClosureToCanonical`) by consulting
         // `ClosurePlan::specialized_locals` keyed on
         // `(self.module_source, specialized_name)`.
-        let new_body = callee.body.clone();
+        let mut new_body = callee.body.clone();
+        if let Some(body) = &mut new_body {
+            hold_lent_params(body, &lent_params, &mut new_locals, type_table);
+        }
+        let local_count = callee.local_count + (new_locals.len() - callee.locals.len()) as u32;
 
         let specialized_method_info = callee
             .method_info
@@ -1219,7 +1231,7 @@ impl ClosureLowerer {
             declared: callee.declared.clone(),
             body: new_body,
             span: callee.span,
-            local_count: callee.local_count,
+            local_count,
             locals: new_locals,
             address_taken_locals: callee.address_taken_locals.clone(),
             is_cm_binding: false,
@@ -1653,6 +1665,16 @@ impl ClosureCallSiteLowerer<'_> {
                 };
                 self.pass_as_functor(tail)
             }
+            // The clone takes the closure itself where its callee was lent it.
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                expr: lent,
+            } => {
+                let mut closure = lent.take();
+                let ref_type_id = self.pass_as_functor(&mut closure);
+                *expr = closure;
+                ref_type_id
+            }
             TirExprKind::Closure {
                 captures,
                 functor_id: Some(closure_id),
@@ -1996,7 +2018,7 @@ impl FnParamSpecializationCollector<'_> {
     ) -> Option<FnParamSpecializationKey> {
         let mut functor_types = Vec::new();
         for (i, (param, arg)) in params.iter().zip(args.iter()).enumerate() {
-            if let ResolvedType::Function { .. } = self.type_table.get(param.type_id)
+            if fn_param_type(param.type_id, self.type_table).is_some()
                 && let Some(functor_type) = functor_arg_type(arg, self.functor_infos, |index| {
                     self.forwarded.get(&index).copied()
                 })
@@ -2057,14 +2079,31 @@ impl TirRefVisitor for FnParamSpecializationCollector<'_> {
     }
 }
 
-/// The functor type a call argument hands a fn-param: a closure literal's, or
-/// the one a specialized fn-param local holds, as `forwarded` answers by local.
+/// The function type of a param taking a closure, by value or lent.
+fn fn_param_type(param_type: TypeId, type_table: &TypeTable) -> Option<TypeId> {
+    let held = type_table
+        .spelled_ref_pointee(param_type)
+        .unwrap_or(param_type);
+    matches!(type_table.get(held), ResolvedType::Function { .. }).then_some(held)
+}
+
+/// The functor type a call argument hands a fn-param, by value or lent: a
+/// closure literal's, or the one a specialized fn-param local holds, as
+/// `forwarded` answers by local.
 fn functor_arg_type(
     arg: &CallArg,
     functor_infos: &[ClosureFunctor],
     forwarded: impl Fn(u32) -> Option<TypeId>,
 ) -> Option<TypeId> {
-    match &yielded(&arg.expr).kind {
+    let arg = yielded(&arg.expr);
+    let closure = match &arg.kind {
+        TirExprKind::Unary {
+            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+            expr: lent,
+        } => yielded(lent),
+        _ => arg,
+    };
+    match &closure.kind {
         TirExprKind::Closure {
             functor_id: Some(id),
             ..
@@ -2075,8 +2114,8 @@ fn functor_arg_type(
 }
 
 /// The expression `expr` yields: itself, or the tail of the blocks around it.
-/// `capture_ref` binds a closure literal's `&T` proxies in a block ahead of
-/// it, and a contract's clauses ride ahead of the last argument the same way.
+/// What a closure literal captures is bound in a block ahead of it, and a
+/// contract's clauses ride ahead of the last argument the same way.
 fn yielded(expr: &TirExpr) -> &TirExpr {
     match &expr.kind {
         TirExprKind::Block(block) => block.tail_expr().map_or(expr, yielded),
@@ -2117,8 +2156,149 @@ impl TirRefVisitor for UnspecializableFnParam<'_> {
     }
 }
 
-// `SpecializerTransformer` removed: the per-function rewrites it used
-// to apply (`Local` retag, `IndirectCall` → a direct call, fn-param
-// `Local` arg-slot wrap in `ClosureToCanonical`) are now performed by
-// the TIR → NIR translator, which reads
-// `ClosurePlan::specialized_locals` per converted function.
+/// Collects the type of every value assigned through a reference. A `&mut
+/// fn(...)` of one of them stays a reference, since a function it is passed on
+/// to may put another closure in its place.
+struct ReplacedThroughRef<'a>(&'a mut IndexSet<TypeId>);
+
+impl TirRefVisitor for ReplacedThroughRef<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Assign { target, .. } = &expr.kind
+            && matches!(
+                target.kind,
+                TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    ..
+                }
+            )
+        {
+            self.0.insert(target.type_id);
+        }
+        self.walk_expr(expr);
+    }
+}
+
+/// Rewrites a clone's `body` for the params in `lent_params`, by local to the
+/// `&fn(...)` type each was declared with: the clone holds the closure itself.
+/// A call through the reference calls the param, and any other read lends it.
+/// A nested closure captures a local, so one capturing the reference captures
+/// a binding of it.
+fn hold_lent_params(
+    body: &mut TirBlock,
+    lent_params: &IndexMap<u32, TypeId>,
+    locals: &mut Vec<TirLocal>,
+    type_table: &TypeTable,
+) {
+    let mut held = HeldParams {
+        lent_params,
+        captured: IndexMap::default(),
+        next_local: locals.len() as u32,
+        type_table,
+    };
+    held.visit_block(body);
+    let mut bindings = Vec::new();
+    for (&param, &local) in &held.captured {
+        let name = locals[param as usize].name.clone();
+        let type_id = lent_params[&param];
+        let span = body.span;
+        bindings.push(TirStmt::new(
+            TirStmtKind::Let {
+                name: name.clone(),
+                local_index: local,
+                is_mut: false,
+                type_id,
+                value: Some(held.lend(param, name.clone(), span)),
+                storage: LetStorage::Aliased,
+            },
+            span,
+        ));
+        assert_eq!(local as usize, locals.len(), "captured bindings are dense");
+        locals.push(TirLocal {
+            name,
+            type_id,
+            is_mut: false,
+            span,
+        });
+    }
+    body.stmts.splice(0..0, bindings);
+}
+
+struct HeldParams<'a> {
+    lent_params: &'a IndexMap<u32, TypeId>,
+    /// The binding each param a nested closure captures is read through.
+    captured: IndexMap<u32, u32>,
+    next_local: u32,
+    type_table: &'a TypeTable,
+}
+
+impl HeldParams<'_> {
+    /// Param `index`, a value of the function type it was lent as.
+    fn param(&self, index: u32, name: String, span: Span) -> TirExpr {
+        let held = self
+            .type_table
+            .spelled_ref_pointee(self.lent_params[&index])
+            .expect("a lent param's type is a reference");
+        TirExpr::new(TirExprKind::Local { index, name }, held, span)
+    }
+
+    fn lend(&self, index: u32, name: String, span: Span) -> TirExpr {
+        let ref_type = self.lent_params[&index];
+        let op = if self.type_table.is_spelled_mut_ref(ref_type) {
+            TirUnaryOp::MutRef
+        } else {
+            TirUnaryOp::Ref
+        };
+        TirExpr::new(
+            TirExprKind::Unary {
+                op,
+                expr: Box::new(self.param(index, name, span)),
+            },
+            ref_type,
+            span,
+        )
+    }
+
+    fn lent_param(&self, expr: &TirExpr) -> Option<(u32, String)> {
+        match &expr.kind {
+            TirExprKind::Local { index, name } if self.lent_params.contains_key(index) => {
+                Some((*index, name.clone()))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl TirMutVisitor for HeldParams<'_> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: lent,
+        } = &expr.kind
+            && let Some((index, name)) = self.lent_param(lent)
+        {
+            *expr = self.param(index, name, expr.span);
+            return;
+        }
+        if let Some((index, name)) = self.lent_param(expr) {
+            *expr = self.lend(index, name, expr.span);
+            return;
+        }
+        // The body numbers its locals apart, and reads the slots alone.
+        if let TirExprKind::Closure { captures, .. } = &mut expr.kind {
+            for capture in captures {
+                if let CaptureSource::Local(index) = &mut capture.source
+                    && self.lent_params.contains_key(index)
+                {
+                    let next_local = &mut self.next_local;
+                    *index = *self.captured.entry(*index).or_insert_with(|| {
+                        let local = *next_local;
+                        *next_local += 1;
+                        local
+                    });
+                }
+            }
+            return;
+        }
+        self.walk_expr(expr);
+    }
+}

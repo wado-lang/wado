@@ -499,6 +499,7 @@ impl Reader<'_, '_> {
             self.report(STORAGE, "`#[storage]` takes one value first: `none`, `fresh`, `part_of_args`, `holds_args`, `copies_args`, `stores_args` or `opaque`");
             return None;
         };
+        let word = &word.name;
         let Some(storage) = Storage::parse(word) else {
             self.report(STORAGE, format!("`#[storage({word})]` is no storage value"));
             return None;
@@ -593,7 +594,7 @@ impl Reader<'_, '_> {
             match arg {
                 AttrArg::Ident(word)
                     if matches!(
-                        word.as_str(),
+                        word.name.as_str(),
                         "none"
                             | "trap"
                             | "read"
@@ -604,7 +605,7 @@ impl Reader<'_, '_> {
                             | "suspend"
                     ) =>
                 {
-                    words.insert(word);
+                    words.insert(&word.name);
                 }
                 // `[]` holds no item to say it is a name, so it parses as strings.
                 AttrArg::KeyArray(key, items)
@@ -752,7 +753,7 @@ mod tests {
     }
 
     fn ident(word: &str) -> AttrArg {
-        AttrArg::Ident(word.to_string())
+        AttrArg::word(word)
     }
 
     fn key(key: &str, name: &str) -> AttrArg {

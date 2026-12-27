@@ -467,7 +467,7 @@ fn print_code_span<S: AsStrSlice>(s: S, out: &mut String) {
     let delimiter = "`".repeat(len);
     // The parser strips one space from each end when both ends hold one, and
     // a backtick at an end would join the delimiter.
-    let space_padded = s.starts_with(" ") && s.ends_with(" ") && s.chars().any(|c| c != ' ');
+    let space_padded = s.starts_with(" ") && s.ends_with(" ") && s.chars().any(&|c| c != ' ');
     let padded = s.starts_with("`") || s.ends_with("`") || space_padded;
     out.push_str(&delimiter);
     if padded {

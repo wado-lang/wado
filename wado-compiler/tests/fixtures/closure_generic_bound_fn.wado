@@ -1,11 +1,11 @@
-// Generic bound syntax `<F: fn(...)>` / `<F: fn mut(...)>`.
-// See wep-2026-01-16-closure-implementation.md ("Generic Bound Syntax").
+// A type parameter bounded by a function type, `<F: fn(...)>`: held by value,
+// and lent by `&mut` where the closure may write a variable.
 
 fn apply<F: fn(i32) -> i32>(f: F, x: i32) -> i32 {
     return f(x);
 }
 
-fn invoke_mut<F: fn mut(i32)>(mut f: F) {
+fn invoke_mut<F: fn(i32)>(f: &mut F) {
     f(1);
     f(2);
 }
@@ -14,14 +14,14 @@ fn dup<F: fn(i32) -> i32>(f: F) -> [F, F] {
     return [f, f];
 }
 
-test "generic bound fn" {
+test "a bounded parameter taken by value" {
     let double = |x: i32| x * 2;
     assert apply(double, 7) == 14;
 }
 
-test "generic bound fn mut" {
+test "a bounded parameter lent by &mut" {
     let mut total = 0;
-    invoke_mut(|x: i32| {
+    invoke_mut(&mut |x: i32| {
         total += x;
     });
     assert total == 3;

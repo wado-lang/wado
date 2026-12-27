@@ -210,10 +210,10 @@ test "a loader fetches each document the root reaches, once, then the set compil
         fetched.push(`${*u}`);
         return served(u);
     };
-    set.load(&root, recording).unwrap();
+    set.load(&root, &mut recording).unwrap();
     // The URI a document was retrieved from names it, whatever its `$id` says.
     assert fetched == ["https://x.test/int.json", "https://x.test/moved.json"];
-    set.load(&root, recording).unwrap();
+    set.load(&root, &mut recording).unwrap();
     assert fetched.len() == 2;
     let validator = Validator::compile_in(&set, &root).unwrap();
     assert validator.validate(&Document::parse("[1, 2]").unwrap().root()) matches { Ok(_) };
@@ -228,7 +228,7 @@ test "compiling through a loader fetches what a set lacks, and what that refers 
     let root = uri("https://x.test/root.json");
     let mut set = SchemaSet::new();
     set.insert(root, Schema::parse(##"{"items": {"$ref": "defs.json#/$defs/i"}}"##).unwrap());
-    let validator = Validator::compile_loading(&mut set, &root, served).unwrap();
+    let validator = Validator::compile_loading(&mut set, &root, &mut served).unwrap();
     assert validator.validate(&Document::parse("[1]").unwrap().root()) matches { Ok(_) };
     assert validator.validate(&Document::parse(#"["x"]"#).unwrap().root()) matches { Err(_) };
     // What it fetched stays in the set.
@@ -239,7 +239,7 @@ test "a document the loader cannot supply is an error naming it" {
     let root = uri("https://x.test/root.json");
     let mut set = SchemaSet::new();
     set.insert(root, Schema::parse(#"{"$ref": "gone.json"}"#).unwrap());
-    let e = set.load(&root, served).unwrap_err();
+    let e = set.load(&root, &mut served).unwrap_err();
     let Failed(f) = e else {
         panic(`${e}`);
     };
@@ -256,8 +256,8 @@ test "the documents fetched before a loader fails stay in the set" {
         fetched.push(`${*u}`);
         return served(u);
     };
-    assert set.load(&root, recording) matches { Err(Failed(_)) };
-    assert set.load(&root, recording) matches { Err(Failed(_)) };
+    assert set.load(&root, &mut recording) matches { Err(Failed(_)) };
+    assert set.load(&root, &mut recording) matches { Err(Failed(_)) };
     assert fetched == ["https://x.test/int.json", "https://x.test/gone.json", "https://x.test/gone.json"];
 }
 
@@ -265,7 +265,7 @@ test "a fetched document that holds no subschema a reference names is an error" 
     let root = uri("https://x.test/root.json");
     let mut set = SchemaSet::new();
     set.insert(root, Schema::parse(##"{"$ref": "int.json#/$defs/i"}"##).unwrap());
-    let e = set.load(&root, served).unwrap_err();
+    let e = set.load(&root, &mut served).unwrap_err();
     let Invalid(i) = e else {
         panic(`${e}`);
     };

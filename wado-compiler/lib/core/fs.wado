@@ -208,7 +208,7 @@ pub struct FileRange {
 /// another. A range whose file does not open is the error before any is read;
 /// past that, the first range that fails is.
 pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u8>>, FsError> with Preopens
-    contract ranges.into_iter().all(|r| r.len >= 0)
+    contract ranges.into_iter().all(&|r| r.len >= 0)
 {
     let mut paths: List<Path> = [];
     let mut streams: List<Stream<u8>> = [];
@@ -626,7 +626,7 @@ pub fn read_dir<S: AsStrSlice>(path: S) -> Result<List<DirEntry>, FsError> with 
 /// walk enters it; the directory is yielded either way. It may perform effects,
 /// which advancing the walk then performs. A predicate that means a name takes
 /// [`Path::file_name`] of the path it is handed.
-pub fn walk_dir<S: AsStrSlice, effect E, F: fn mut(&WalkEntry) -> bool with E = fn(&WalkEntry) -> bool>(
+pub fn walk_dir<S: AsStrSlice, effect E, F: fn(&WalkEntry) -> bool with E = fn(&WalkEntry) -> bool>(
     path: S,
     descend: F = enter_every_directory,
 ) -> Result<Walk<F>, FsError> with Preopens {
@@ -644,7 +644,7 @@ pub struct Walk<F> {
     descend: F,
 }
 
-impl<effect E, F: fn mut(&WalkEntry) -> bool with E> Iterator for Walk<F> {
+impl<effect E, F: fn(&WalkEntry) -> bool with E> Iterator for Walk<F> {
     type Item = Result<WalkEntry, FsError>;
 
     fn next(&mut self) -> Option<Result<WalkEntry, FsError>> with (Preopens, E) {
@@ -690,7 +690,7 @@ struct Listed<S> {
 impl<S> Listed<S> {
     /// What a walk yields for this entry once it selects it.
     fn entry(&self) -> Result<WalkEntry, FsError> {
-        return self.path.map(|path| WalkEntry { path, type: self.type });
+        return self.path.map(&|path| WalkEntry { path, type: self.type });
     }
 }
 

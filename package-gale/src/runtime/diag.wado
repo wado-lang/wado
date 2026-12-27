@@ -117,7 +117,7 @@ internal fn merge_lex_errors(tokens: &TokenStream, diagnostics: &mut List<Diagno
         }
     }
     merged.extend(diagnostics);
-    merged.sort_by(|a: &Diagnostic, b: &Diagnostic| a.span.start.cmp(&b.span.start));
+    merged.sort_by(&|a: &Diagnostic, b: &Diagnostic| a.span.start.cmp(&b.span.start));
     merged.truncate(max_errors);
     *diagnostics = merged;
 }

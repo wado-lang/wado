@@ -6,7 +6,8 @@
 
 use crate::ast::{
     AstId, AstVisitor, EffectsSource, Expr, Function, GenericParam, ImplBlock, Item, Module,
-    Pattern, walk_expr, walk_function, walk_generic_params, walk_item, walk_pattern,
+    Pattern, Stmt, for_each_pattern_name, walk_expr, walk_function, walk_generic_params, walk_item,
+    walk_pattern, walk_stmt,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::token::Span;
@@ -59,6 +60,9 @@ pub struct AstIndex {
     /// effect a method inherits from its trait's head. Each spans source that
     /// spells something else, so no position names one.
     unwritten: IndexSet<AstId>,
+    /// Each binding of an or-pattern, with those of its name in every
+    /// alternative, in source order: they are one variable.
+    alternatives: IndexMap<AstId, Vec<AstId>>,
 }
 
 impl AstIndex {
@@ -94,6 +98,13 @@ impl AstIndex {
     #[must_use]
     pub fn is_write_target(&self, id: AstId) -> bool {
         self.write_targets.contains(&id)
+    }
+
+    /// The bindings of the variable `id` binds in an or-pattern, one per
+    /// alternative; `None` for any other node.
+    #[must_use]
+    pub fn alternatives_of(&self, id: AstId) -> Option<&[AstId]> {
+        self.alternatives.get(&id).map(Vec::as_slice)
     }
 
     /// Address of the `Function` AST node whose declaring `AstId` is `id`,
@@ -178,9 +189,34 @@ impl AstVisitor<'_> for IndexBuilder {
         walk_function(self, func);
     }
 
+    fn visit_stmt(&mut self, stmt: &Stmt) {
+        if let Stmt::LabeledBlock(block) = stmt {
+            self.record_name_span(block.label.id, block.label.span);
+        }
+        walk_stmt(self, stmt);
+    }
+
     fn visit_pattern(&mut self, pat: &Pattern) {
         if let Pattern::Ident { id, span, .. } | Pattern::MutIdent { id, span, .. } = pat {
             self.record_name_span(*id, *span);
+        }
+        if let Pattern::Or(_) = pat {
+            let mut by_name: IndexMap<String, Vec<AstId>> = IndexMap::default();
+            for_each_pattern_name(pat, &mut |bound| {
+                by_name
+                    .entry(bound.name.to_string())
+                    .or_default()
+                    .push(bound.id);
+            });
+            for ids in by_name.into_values() {
+                for id in &ids {
+                    // An or-pattern nested in this one binds a part of `ids`.
+                    self.index
+                        .alternatives
+                        .entry(*id)
+                        .or_insert_with(|| ids.clone());
+                }
+            }
         }
         walk_pattern(self, pat);
     }
@@ -193,6 +229,9 @@ impl AstVisitor<'_> for IndexBuilder {
                         self.index.write_targets.insert(target.name_id());
                     }
                 }
+            }
+            Expr::LabeledBlock(block) => {
+                self.record_name_span(block.label.id, block.label.span);
             }
             Expr::Closure(c) => {
                 for p in &c.params {

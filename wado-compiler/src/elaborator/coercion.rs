@@ -24,8 +24,8 @@ use crate::escape::unescape_byte;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lexer::{defaults_to_float, has_decimal_point};
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, TypeHead};
-use crate::tir::{InferVarId, ResolvedType, StructDef, TypeId};
+use crate::name::FqTraitName;
+use crate::tir::{InferVarId, ResolvedType, StructDef, TraitRef, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -34,7 +34,7 @@ use crate::type_table::TypeTable;
 fn is_literal_expr(expr: &Expr) -> bool {
     match expr {
         Expr::Literal(_) | Expr::TupleLiteral(_) => true,
-        Expr::StructLiteral(struct_lit) => struct_lit.name.is_none(),
+        Expr::StructLiteral(struct_lit) => struct_lit.path.is_none(),
         Expr::Unary(unary) => unary.op == UnaryOp::Neg && matches!(&unary.expr, Expr::Literal(_)),
         _ => false,
     }
@@ -220,7 +220,7 @@ impl Evidence {
             }
             Expr::Spread(inner, _) => Self::of(inner),
             Expr::TupleLiteral(tuple) => Self::of_parts(tuple.elements.iter()),
-            Expr::StructLiteral(lit) if lit.name.is_none() => Self::of_parts(
+            Expr::StructLiteral(lit) if lit.path.is_none() => Self::of_parts(
                 (lit.fields.iter().map(|field| &field.value))
                     .chain(lit.spreads.iter().map(|spread| &*spread.expr)),
             ),
@@ -334,21 +334,14 @@ impl Scope {
 
     /// Whether an argument of `trait_` names a variable belonging to a call
     /// whose literals are pending.
-    pub(super) fn trait_awaits_pending_call(&self, tt: &TypeTable, trait_: &FqTraitName) -> bool {
-        trait_.args().iter().any(|arg| {
-            arg.mentions(&|head| {
-                matches!(head, TypeHead::Infer { var, .. } if self.awaits_pending_var(tt, *var))
-            })
-        })
+    pub(super) fn trait_awaits_pending_call(&self, tt: &TypeTable, trait_: &TraitRef) -> bool {
+        let mut vars = (trait_.args.iter()).flat_map(|&arg| tt.infer_vars_in(arg));
+        vars.any(|var| self.awaits_literal(var))
     }
 
     /// Whether the variable `var` belongs to a call whose literals are pending.
     pub(super) fn awaits_literal(&self, var: TypeId) -> bool {
         self.pending_owns(|own| own == var)
-    }
-
-    fn awaits_pending_var(&self, tt: &TypeTable, var: InferVarId) -> bool {
-        self.pending_owns(|own| matches!(tt.get(own), ResolvedType::InferVar(v) if *v == var))
     }
 
     fn pending_owns(&self, is_var: impl Fn(TypeId) -> bool) -> bool {
@@ -957,7 +950,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let takes_context = match arg {
             Expr::TupleLiteral(_) => true,
             Expr::Closure(_) => hints.reach_closures,
-            Expr::StructLiteral(lit) => lit.name.is_none(),
+            Expr::StructLiteral(lit) => lit.path.is_none(),
             _ => false,
         };
         if !takes_context || hints.vars.is_empty() {
@@ -1381,7 +1374,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A key-value literal whose generic target takes no fields and builds
         // from no pair array here: say what is missing where it is written.
         if let Expr::StructLiteral(struct_lit) = expr
-            && struct_lit.name.is_none()
+            && struct_lit.path.is_none()
             && match self.tysys.type_table.borrow().get(target_type) {
                 ResolvedType::Tuple(_) => true,
                 ResolvedType::Struct {
@@ -1471,7 +1464,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .newtype_representation(target_type)?;
         let takes_base = match expr {
             Expr::StructLiteral(struct_lit) => {
-                struct_lit.name.is_none()
+                struct_lit.path.is_none()
                     && self.implicit_struct_target(Some(base)).is_some()
                     && !self.is_key_value_literal_target(target_type)
             }
@@ -1510,7 +1503,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .newtype_representation(target_type)?;
         let composite = match expr {
-            Expr::StructLiteral(struct_lit) => struct_lit.name.is_none(),
+            Expr::StructLiteral(struct_lit) => struct_lit.path.is_none(),
             Expr::TupleLiteral(_) => true,
             _ => false,
         };
@@ -1564,7 +1557,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Expr::StructLiteral(struct_lit) = expr else {
             return None;
         };
-        if struct_lit.name.is_some() {
+        if struct_lit.path.is_some() {
             return None;
         }
 
@@ -1822,7 +1815,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `From<literal_type>`: what [`Self::record_literal_conversion_at`]
     /// converts a literal through, asked before any impl is chosen.
     pub(super) fn literal_converts_to(&self, literal_type: TypeId, target: TypeId) -> bool {
-        let from = self.tysys.type_table.borrow().from_trait_fq(literal_type);
+        let from = self.tysys.type_table.borrow().from_trait_ref(literal_type);
         let mut link = Some(target);
         while let Some(current) = link {
             if self.tysys.is_literal_target(current)

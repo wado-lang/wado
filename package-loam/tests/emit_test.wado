@@ -158,9 +158,9 @@ test "the rows judged say how build writes each node reading what each row's len
     };
     assert rows.axis.name == "BatchSize";
     let lowered = every_lowering(&rows.scope);
-    assert lowered.into_iter().any(|l| l matches { _::Range });
-    assert lowered.into_iter().any(|l| l matches { Lifted(_) });
-    assert lowered.into_iter().any(|l| l matches { Folded(_) });
+    assert lowered.into_iter().any(&|l| l matches { _::Range });
+    assert lowered.into_iter().any(&|l| l matches { Lifted(_) });
+    assert lowered.into_iter().any(&|l| l matches { Folded(_) });
 }
 
 test "the rows share their lengths where a node reads how many rows the batch holds" {

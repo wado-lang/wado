@@ -39,7 +39,7 @@ test {
     // back does not depend on how the build was configured.
     let mut sink = CaptureSink {};
     with Log => &mut sink do {
-        in_span(&span(Level::Info, `request`), || {
+        in_span(&span(Level::Info, `request`), &mut || {
             error(`disk full`, { free_bytes: 0 });
         });
     };
@@ -440,7 +440,7 @@ pub fn current() -> Option<Span> {
 /// Run `body` inside `s`. A closure can't skip the exit/close calls, so they
 /// run on every body exit path, an early `return` included.
 #[ambient(Log)]
-pub fn in_span<T, effect E>(s: &Span, mut body: fn mut() -> T with E) -> T with E {
+pub fn in_span<T, effect E>(s: &Span, body: &mut fn() -> T with E) -> T with E {
     Log::enter(s.id());
     let r = body();
     Log::exit(s.id());

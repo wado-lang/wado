@@ -437,15 +437,15 @@ impl CodeWriter {
         &mut self,
         key: S,
         prefix: S1,
-        mut define: fn mut(&mut CodeWriter, String) with E,
+        define: &mut fn(&mut CodeWriter, String) with E,
     ) -> String with E
         contract !self.pruned, "CodeWriter: nothing is interned after prune, which may drop what a key names"
     {
-        if let Some(hit) = self.interned_names.iter_ref().find(|kn| key.eq_str(&kn.0)) {
+        if let Some(hit) = self.interned_names.iter_ref().find(&|kn| key.eq_str(&kn.0)) {
             return hit.1;
         }
         let mut n = self.interned_names.len();
-        while self.interned_names.iter_ref().any(|kn| kn.1 == `${prefix}${n}`) {
+        while self.interned_names.iter_ref().any(&|kn| kn.1 == `${prefix}${n}`) {
             n += 1;
         }
         let name = `${prefix}${n}`;

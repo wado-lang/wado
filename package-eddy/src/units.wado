@@ -101,16 +101,16 @@ pub fn units(diff: &String, sources: &HashMap<String, String>) -> List<Unit> {
             if line == at && lines[line - 1].trim().is_empty() && !touched.removed.contains_key(line) {
                 continue;
             }
-            if spans.into_iter().any(|s| s[0] <= at && at <= s[1]) {
+            if spans.into_iter().any(&|s| s[0] <= at && at <= s[1]) {
                 continue;
             }
             let [name, start, end] = span_of(&items, at, lines.len());
             spans.push([start, end]);
-            let in_test = items.into_iter().any(|it| it.is_test && it.start <= at && at <= it.end);
+            let in_test = items.into_iter().any(&|it| it.is_test && it.start <= at && at <= it.end);
             out.push(Unit { ..unit(file, &name, start, end, &lines, &items, touched), in_test });
         }
     }
-    out.sort_by(|a, b| if a.is_test() != b.is_test() {
+    out.sort_by(&|a, b| if a.is_test() != b.is_test() {
         a.is_test().cmp(&b.is_test());
     } else {
         b.changed.cmp(&a.changed);
@@ -269,7 +269,7 @@ fn item_name(body: &String) -> Option<String> {
         }
         // `const fn`, where `const` alone declares a constant.
         if let Some(after) = rest.strip_prefix("const ")
-            && (["fn ", "unsafe ", "async ", "extern "] as List<String>).into_iter().any(|m| after.starts_with(m)) {
+            && (["fn ", "unsafe ", "async ", "extern "] as List<String>).into_iter().any(&|m| after.starts_with(m)) {
             rest = after;
         }
         for let m of ["pub(", "export("] {

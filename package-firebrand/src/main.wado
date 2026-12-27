@@ -15,7 +15,7 @@ use { Process } from "core:process";
 global USAGE: String = "usage: firebrand [--exact] [--limit N] [--all] [--cache FILE] <query> [path…]";
 
 fn read_decls(path: &String) -> Result<List<Decl>, String> with Preopens {
-    let source = fs::read_to_string(path).map_err(|e| `${e}`)?;
+    let source = fs::read_to_string(path).map_err(&|e| `${e}`)?;
     return source_decls(path, &source);
 }
 

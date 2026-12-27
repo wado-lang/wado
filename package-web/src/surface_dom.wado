@@ -185,7 +185,7 @@ fn children(parent: Node) -> Children {
 }
 
 fn child_where(parent: Node, accept: fn(&SurfaceNode) -> bool) -> Option<Node> {
-    return children(parent).find(|child| accept(&mut surface_node(child)));
+    return children(parent).find(&|child| accept(&mut surface_node(child)));
 }
 
 fn child_named(parent: Node, local_name: String) -> Option<Node> {
@@ -424,7 +424,7 @@ fn any_sibling(start: Option<Node>, step: fn(&SurfaceNode) -> Option<Node>, acce
 fn assert_insertable(parent: Node, node: Node, child: Option<Node>, replacing: bool) {
     let replaced = if replacing { child } else { null };
     let other_child = |accept: fn(&SurfaceNode) -> bool| children(parent).find(
-        |c| Option::Some(c) != replaced && accept(&mut surface_node(c)),
+        &|c| Option::Some(c) != replaced && accept(&mut surface_node(c)),
     );
     let into_document = surface_node(parent).content matches { _::Document };
     assert into_document || is_element(&mut surface_node(parent)), "HierarchyRequestError: only a document or an element holds children";
@@ -529,14 +529,14 @@ fn is_valid_element_local_name(name: &String) -> bool {
         return false;
     };
     if first.is_ascii_alphabetic() {
-        return !chars.any(|c| is_infra_whitespace(c) || c matches { '\0' | '/' | '>' });
+        return !chars.any(&|c| is_infra_whitespace(c) || c matches { '\0' | '/' | '>' });
     }
     let in_name = |c: char| c matches { ':' | '_' } || c as u32 >= 0x80;
-    return in_name(first) && chars.all(|c| in_name(c) || c.is_ascii_alphanumeric() || c matches { '-' | '.' });
+    return in_name(first) && chars.all(&|c| in_name(c) || c.is_ascii_alphanumeric() || c matches { '-' | '.' });
 }
 
 fn is_valid_attribute_local_name(name: &String) -> bool {
-    return !name.is_empty() && !name.chars().any(|c| is_infra_whitespace(c) || c matches { '\0' | '/' | '=' | '>' });
+    return !name.is_empty() && !name.chars().any(&|c| is_infra_whitespace(c) || c matches { '\0' | '/' | '=' | '>' });
 }
 
 fn is_void(local_name: &String) -> bool {

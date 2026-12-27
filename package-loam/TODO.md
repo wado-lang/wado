@@ -35,20 +35,21 @@ beside the roadmap and holds no item up.
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-2. Several outputs per node. Only `Split`, `If`, `GroupQueryAttention` and
-   `Dropout` produce more than one. Stage 0 gives only those four a shape per
-   output. `TopK`, `MaxPool`'s indices, `LayerNormalization`'s mean
-   and inverse deviation, and the recurrent operators name several. Finished
-   when a node of any operator produces each output its definition gives.
+2. Several outputs per node. Of the core operations only `Split`, `If` and
+   `GroupQueryAttention` produce more than one; an operator written as a
+   function of them gives each output its definition names. `TopK`,
+   `MaxPool`'s indices and the recurrent operators name several and give none
+   yet. Finished when a node of any operator produces each output its
+   definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i64`, `i32` or `bool` (see Element types and precision). Any other type
+   `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
    type onnxruntime computes it over but `double` (see Later): every integer
    width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
    Element types and precision) says how a block format's type is carried.
-4. The operators of ONNX's default domain. `operators_test.wado` lists the
+4. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
-   group is finished when `operators_test.wado` holds each of its operators to
+   group is finished when the operator tests hold each of its operators to
    onnxruntime at every opset version the operator has, over each attribute
    value and edge value ONNX's backend node tests give the operator.
    `mise run loam-onnx-node` writes those cases for reading
@@ -57,22 +58,20 @@ beside the roadmap and holds no item up.
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
    - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `BitCast`,
-     `Pack` and `Unpack`, `Tile` along one axis, as before opset 6, and
-     `CenterCropPad` where a symbolic length decides whether it crops or pads,
-     which it refuses.
-   - Convolution, pooling and images: `DeformConv`, `MaxRoiPool`, `Resize`,
-     `Upsample`, `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression`
-     and `ImageDecoder`.
-   - Attention and its parts: `Attention`, `RotaryEmbedding`,
-     `GroupedMatMul`, `LinearAttention` with each of its update rules,
-     and `CausalConvWithState`. The cases cover each with and without a past
-     state, the ones that read a second output among them.
-   - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
-     `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`, `QLinearMatMul`
-     and `QLinearConv`. A `DequantizeLinear` with a `block_size` before the
-     `MatMul` it feeds is a quantized product, as `MatMulNBits` is, and an int4
-     checkpoint from GPTQ or AWQ then produces the f16 checkpoint's output
-     within the tolerance.
+     `Pack` and `Unpack`, and `CenterCropPad` where a symbolic length decides
+     whether it crops or pads, which it refuses.
+   - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
+     `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
+     each region is long, `MaxRoiPool` over an image whose height or width only
+     the run knows, and `CausalConvWithState` over a sequence of no samples.
+     Loam refuses the last three.
+   - Attention: `LinearAttention` with each of its update rules, with and
+     without a past state.
+   - Quantization: `DequantizePacked`. A `DequantizeLinear` with a `block_size`
+     before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
+     and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
+     output within the tolerance. Loam computes it as the dequantized weight and
+     a product.
    - Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
    - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
@@ -82,13 +81,15 @@ beside the roadmap and holds no item up.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
      rather than by their values.
-   - Signal processing and linear algebra: `DFT`, `STFT`,
-     `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
-   - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
+   - Signal processing: a `DFT` whose length only the run knows, or is a
+     prime, in less memory than the square of that length.
+   - Linear algebra: a `Det` of matrices whose size only the run knows or whose
+     extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
-   `operators_test.wado` holds each to onnxruntime at every opset version the
+   the operator tests hold each to onnxruntime at every opset version the
    operator has.
-6. The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
+6. The operators onnxruntime defines beyond ONNX. The tests in
+   `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
    - `GroupQueryAttention`, without position ids, interleaved rotation, a
      quantized or windowed cache, a smooth softmax, the scores as an output,
@@ -100,21 +101,46 @@ beside the roadmap and holds no item up.
      input's float.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
-   - `SkipSimplifiedLayerNormalization`, without the mean and the inverse
-     deviation training reads.
+   - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
+     the mean and the inverse deviation training reads.
+   - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
+     through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
+   - `MatMulIntegerToFloat`, without a scale for each column of its first
+     operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
+   - `Inverse`, only of matrices whose extent the build knows and is at most 64.
+   - `Attention` and `MultiHeadAttention`, without a buffer the past and the
+     present share, or a mask of `(3 * batch_size + 2)` or of rank 4;
+     `Attention` without `do_rotary`, and `MultiHeadAttention` without a bias
+     beside operands split by heads already. `QAttention`,
+     `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
+     are such attentions, lack the same.
+   - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
+   - `CausalConvWithState`, only over one axis: without the attributes of its
+     extended path, or more than one state in its window over a sequence whose
+     length only the run knows.
+   - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
+     inference, and the last two without their mask, which packs its bits.
+   - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
+     no tensor of Loam holds. `MatMulInteger16` reads int16, which none holds
+     either, and is not lowered.
+   - `RMSNormRotary`, without a base position for more than one batch that
+     `flatten_batch` makes one sequence: the documentation does not say how it
+     counts on.
 
-   Finished when `operators_test.wado` holds every operator of onnxruntime's
-   `docs/ContribOperators.md` to onnxruntime in each form it documents. The
-   first are the ones onnxruntime's transformer optimizer and its generative
-   models' builder write: `Attention`, `MultiHeadAttention`,
-   `SkipLayerNormalization`, `EmbedLayerNormalization`, `BiasGelu`,
-   `FastGelu`, `QuickGelu`, `RotaryEmbedding` (a rotation of part of each head
-   by `rotary_embedding_dim` and one by position ids among the cases) and
-   `DynamicQuantizeMatMul`.
+   `NhwcConv` reads its channels last, by its name. Its documentation is
+   `Conv`'s, which has them second, and no oracle here runs it.
+
+   The documentation leaves open which bucket of `RelativePositionBias` a
+   distance falls in, and how `ComplexMul` and `ComplexMulConj` hold a complex
+   number. onnxruntime computes the three on CUDA alone, where the oracle does
+   not run.
+
+   Finished when the operator tests hold every operator of onnxruntime's
+   `docs/ContribOperators.md` to onnxruntime in each form it documents.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
@@ -220,7 +246,7 @@ Work no roadmap item holds yet. It is unordered.
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
 - Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
-  `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
+  `LinearAttention` and a `GroupQueryAttention` that
   rotates part of each head, from the roadmap. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
@@ -335,10 +361,10 @@ products take most of the device time (`benchmark/gemma3_270m/profile.wado`).
 A norm runs apart from the product it feeds. The `q4f16` export's products
 are slower still: each weight rounds to f16 through an emulated conversion.
 
-A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i64`, `i32` or `bool`, and
-every other element type stops the build naming it. `i64` and `i32` compute
-`ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the bitwise
-operators, `u8` computes `Equal` and the bitwise operators, and every other
+A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `i64`, `i32` or `bool`,
+and every other element type stops the build naming it. `i64`, `i32` and `i8`
+compute `ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the
+bitwise operators, `u8` computes `Equal` and the bitwise operators, and every other
 operator over an integer stops the build. Arithmetic in `double` and the
 other integer types is a second instantiation of the same kernels. Wado has a
 primitive for nearly every ONNX element type, so what a step adds is kernels

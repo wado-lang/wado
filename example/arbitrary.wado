@@ -44,7 +44,7 @@ impl Gen {
 
     /// Runs `body` with a smaller budget, so a nested value is strictly
     /// smaller than the one containing it.
-    fn nested<T>(&mut self, mut body: fn mut(&mut Gen) -> T) -> T {
+    fn nested<T>(&mut self, body: &fn(&mut Gen) -> T) -> T {
         let outer = self.size;
         self.size = outer / 2;
         let value = body(self);
@@ -90,7 +90,7 @@ impl<T: Arbitrary> Arbitrary for Option<T> {
         if g.size() <= 0 || g.bool() {
             return null;
         }
-        return Option::Some(g.nested(|inner: &mut Gen| T::arbitrary(inner)));
+        return Option::Some(g.nested(&|inner: &mut Gen| T::arbitrary(inner)));
     }
 }
 
@@ -99,7 +99,7 @@ impl<T: Arbitrary> Arbitrary for List<T> {
         let n = g.below(g.size() + 1);
         let mut out = List::<T>::with_capacity(n);
         for let mut i = 0; i < n; i += 1 {
-            out.push(g.nested(|inner: &mut Gen| T::arbitrary(inner)));
+            out.push(g.nested(&|inner: &mut Gen| T::arbitrary(inner)));
         }
         return out;
     }
@@ -123,7 +123,7 @@ impl Arbitrary for () {
 /// `from_fields` takes, so the pack map is the whole implementation.
 impl<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Arbitrary> Arbitrary for S {
     fn arbitrary(g: &mut Gen) -> S {
-        let fields = g.nested(|inner: &mut Gen| [..F::arbitrary(inner)]);
+        let fields = g.nested(&|inner: &mut Gen| [..F::arbitrary(inner)]);
         return ReflectStruct::<S>::from_fields(fields);
     }
 }
@@ -140,7 +140,7 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Arbitrary> Arbitrary for V {
                 if case.is_unit() {
                     built = Option::Some(case.make());
                 } else {
-                    let payload: P = g.nested(|inner: &mut Gen| P::arbitrary(inner));
+                    let payload: P = g.nested(&|inner: &mut Gen| P::arbitrary(inner));
                     built = Option::Some(case.construct(payload));
                 }
             }
@@ -338,7 +338,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Shrink for L {
 
 /// Greedily replaces the counterexample with the first simpler value that
 /// still falsifies, until nothing simpler does.
-fn minimize<T: Shrink>(failing: T, mut prop: fn mut(&T) -> bool) -> T {
+fn minimize<T: Shrink>(failing: T, prop: &fn(&T) -> bool) -> T {
     let mut best = failing;
     loop {
         let mut improved = false;
@@ -355,12 +355,7 @@ fn minimize<T: Shrink>(failing: T, mut prop: fn mut(&T) -> bool) -> T {
     }
 }
 
-fn check<T: Arbitrary + Shrink + Inspect>(
-    name: String,
-    runs: i32,
-    seed: u64,
-    mut prop: fn mut(&T) -> bool,
-) -> bool with Stdout {
+fn check<T: Arbitrary + Shrink + Inspect>(name: String, runs: i32, seed: u64, prop: &fn(&T) -> bool) -> bool with Stdout {
     let mut g = Gen::new(seed);
     for let mut attempt = 1; attempt <= runs; attempt += 1 {
         let value = T::arbitrary(&mut g);
@@ -429,7 +424,7 @@ export fn run() with Stdout {
     println(`a generated Event: ${Event::arbitrary(&mut g):?}`);
     println("");
 
-    check::<Event>("json round-trip", 200, 0x5EED, |e: &Event| {
+    check::<Event>("json round-trip", 200, 0x5EED, &|e: &Event| {
         let Ok(text) = to_string(e) else {
             return false;
         };
@@ -439,7 +434,7 @@ export fn run() with Stdout {
         return back == *e;
     });
 
-    check::<List<String>>("tag list round-trip", 200, 0x5EED, |tags: &List<String>| {
+    check::<List<String>>("tag list round-trip", 200, 0x5EED, &|tags: &List<String>| {
         return split_tags(&join_tags(tags)) == *tags;
     });
 }
@@ -467,7 +462,7 @@ test "json round-trips every generated event" {
 
 test "shrinking reduces a counterexample to the unescaped separator" {
     let failing: List<String> = ["ab,", "b", ""];
-    let minimized = minimize(failing, |tags: &List<String>| {
+    let minimized = minimize(failing, &|tags: &List<String>| {
         return split_tags(&join_tags(tags)) == *tags;
     });
     assert minimized == [","];

@@ -49,7 +49,7 @@ export(Command::run) fn run() with (Stdout, MonotonicClock, Worker, Responder) {
     for let n of [1, 2, 3, 4, 5, 6, 7, 8] {
         bench.work_per_iter = Option::Some(n as f64 * EXPERTS as f64 * EXPERT_BYTES as f64 / 1e9);
         bench.unit = "GB";
-        bench.run(`${n} workers`, || {
+        bench.run(`${n} workers`, &mut || {
             let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
             for let i of 0..<n {
                 pending.push(workers[i].request(encode(&0).unwrap()));

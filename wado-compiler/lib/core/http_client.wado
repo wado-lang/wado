@@ -103,6 +103,8 @@ pub variant HttpError {
     /// A timeout the host does not support.
     UnsupportedOption(RequestOptionsError),
     Transport([Stage, ErrorCode]),
+    /// A body longer than the `max_bytes` its reader allowed, which this holds.
+    BodyTooLarge(i32),
     NotUtf8(Utf8Error),
     Json(DeserializeError),
 }
@@ -121,6 +123,7 @@ impl Display for HttpError {
                 };
                 f.write_str(`HTTP transport failed while ${when}: ${code:?}`);
             },
+            BodyTooLarge(max_bytes) => f.write_str(`the response body is longer than ${*max_bytes} bytes`),
             NotUtf8(e) => f.write_str(`not UTF-8: ${e}`),
             Json(e) => f.write_str(`invalid JSON body: ${e}`),
         }
@@ -198,13 +201,12 @@ impl HttpClient {
         &self,
         path: P,
         init: RequestInit,
-        write: fn mut(&StreamWritable<u8>) -> List<[String, String]> with E,
+        write: &mut fn(&StreamWritable<u8>) -> List<[String, String]> with E,
     ) -> Result<HttpResponse, HttpError> with (Client, E)
         contract init.body matches { null }, "a streamed request takes its body from `write`"
     {
         let mut pending = self.start(path, &init, true)?;
         let mut trailers = init.trailers;
-        let mut write = write;
         let Some(tx) = &pending.body_tx else {
             unreachable();
         };
@@ -259,14 +261,14 @@ impl HttpClient {
     /// Set where `req` goes. A setter the host refuses leaves its default in
     /// place, which would send the request somewhere else.
     fn address(&self, req: &Request, method: Method, target: String) -> Result<(), HttpError> with Client {
-        req.set_method(method).map_err(|_| HttpError::InvalidMethod(method))?;
+        req.set_method(method).map_err(&|_| HttpError::InvalidMethod(method))?;
         req.set_scheme(Option::Some(self.scheme)).unwrap();
         req
             .set_authority(Option::Some(self.authority))
-            .map_err(|_| HttpError::InvalidUrl(`not a valid authority: ${self.authority}`))?;
+            .map_err(&|_| HttpError::InvalidUrl(`not a valid authority: ${self.authority}`))?;
         req
             .set_path_with_query(Option::Some(target))
-            .map_err(|_| HttpError::InvalidUrl(`not a valid request target: ${target}`))?;
+            .map_err(&|_| HttpError::InvalidUrl(`not a valid request target: ${target}`))?;
         return Ok(());
     }
 
@@ -295,13 +297,13 @@ impl HttpClient {
         // A host may refuse a setter it does not support, so only a timeout
         // the caller asked for is set.
         if self.connect_timeout matches { Some(_) } {
-            options.set_connect_timeout(self.connect_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
+            options.set_connect_timeout(self.connect_timeout).map_err(&|e| HttpError::UnsupportedOption(e))?;
         }
         if self.first_byte_timeout matches { Some(_) } {
-            options.set_first_byte_timeout(self.first_byte_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
+            options.set_first_byte_timeout(self.first_byte_timeout).map_err(&|e| HttpError::UnsupportedOption(e))?;
         }
         if self.between_bytes_timeout matches { Some(_) } {
-            options.set_between_bytes_timeout(self.between_bytes_timeout).map_err(|e| HttpError::UnsupportedOption(e))?;
+            options.set_between_bytes_timeout(self.between_bytes_timeout).map_err(&|e| HttpError::UnsupportedOption(e))?;
         }
         return Ok(Option::Some(move options));
     }
@@ -312,7 +314,7 @@ fn to_fields(list: &List<[String, String]>) -> Result<Fields, HttpError> with Cl
     for let [name, value] of list {
         entries.push([*name as FieldName, value.bytes().collect() as FieldValue]);
     }
-    return Fields::from_list(entries).map_err(|e| HttpError::InvalidField(e));
+    return Fields::from_list(entries).map_err(&|e| HttpError::InvalidField(e));
 }
 
 /// A request whose send has started, while its body is still being written.
@@ -497,30 +499,39 @@ impl HttpResponse {
         yield trailers;
     }
 
-    /// The whole body.
-    pub fn bytes(&mut self) -> Result<ByteList, HttpError> with Client
+    /// The whole body, or `HttpError::BodyTooLarge` once it passes `max_bytes`.
+    /// The rest is then left unread, so a server cannot make the client hold a
+    /// body without bound.
+    pub fn bytes(&mut self, max_bytes: i32 = i32::MAX) -> Result<ByteList, HttpError> with Client
         contract !self.read, "a body is read once"
+        contract max_bytes >= 0
     {
         self.read = true;
         let mut all: ByteList = [];
         while let Some(chunk) = self.next_chunk()? {
+            if chunk.len() > max_bytes - all.len() {
+                builtin::drop(self.reader.take());
+                return Err(HttpError::BodyTooLarge(max_bytes));
+            }
             all.extend(&chunk);
         }
         return Ok(all);
     }
 
-    /// The whole body, which must be UTF-8.
-    pub fn text(&mut self) -> Result<String, HttpError> with Client
+    /// The whole body, which must be UTF-8, read as `bytes` reads it.
+    pub fn text(&mut self, max_bytes: i32 = i32::MAX) -> Result<String, HttpError> with Client
         contract !self.read, "a body is read once"
+        contract max_bytes >= 0
     {
-        return Ok(String::try_from_utf8(self.bytes()?)?);
+        return Ok(String::try_from_utf8(self.bytes(max_bytes)?)?);
     }
 
-    /// The whole body, decoded from JSON.
-    pub fn json<T: Deserialize>(&mut self) -> Result<T, HttpError> with Client
+    /// The whole body, read as `bytes` reads it and decoded from JSON.
+    pub fn json<T: Deserialize>(&mut self, max_bytes: i32 = i32::MAX) -> Result<T, HttpError> with Client
         contract !self.read, "a body is read once"
+        contract max_bytes >= 0
     {
-        return Ok(json::from_bytes::<T, ByteList>(self.bytes()?)?);
+        return Ok(json::from_bytes::<T, ByteList>(self.bytes(max_bytes)?)?);
     }
 
     /// The body as the chunks the host hands over.
@@ -852,7 +863,7 @@ impl SseParser {
                 }
             },
             "retry" => {
-                if !value.is_empty() && value.find_char(|c| !c.is_ascii_digit()) matches { null } {
+                if !value.is_empty() && value.find_char(&|c| !c.is_ascii_digit()) matches { null } {
                     if let Ok(ms) = i64::from_str(value) {
                         self.retry = Option::Some(ms);
                     }

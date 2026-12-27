@@ -62,7 +62,7 @@ internal struct LatnResult {
 /// True when the grammar has at least one ATN-class lexer rule. Gates the
 /// whole lexer-ATN path: builder, blob, runtime fragment.
 internal fn grammar_needs_latn(grammar: &Grammar) -> bool {
-    return grammar.lexer_rules.iter_ref().any(|rule| rule_needs_latn(grammar, rule));
+    return grammar.lexer_rules.iter_ref().any(&|rule| rule_needs_latn(grammar, rule));
 }
 
 fn rule_needs_latn(grammar: &Grammar, rule: &LexerRule) -> bool {

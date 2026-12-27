@@ -1,4 +1,4 @@
-// An impl's `<F: fn mut(I::Item) -> U>` parameter matches a closure only
+// An impl's `<F: fn(I::Item) -> U>` parameter matches a closure only
 // where the closure takes what `I::Item` is: here `Count` yields `i32`, and
 // the closure takes a `String`.
 
@@ -23,7 +23,7 @@ struct Mapped<I, F> {
     f: F,
 }
 
-impl<I: Pull, U, F: fn mut(I::Item) -> U> Pull for Mapped<I, F> {
+impl<I: Pull, U, F: fn(I::Item) -> U> Pull for Mapped<I, F> {
     type Item = U;
     fn pull(&mut self) -> Option<U> {
         let Some(x) = self.inner.pull() else {
@@ -38,7 +38,7 @@ fn drain<P: Pull>(p: &mut P) {
     }
 }
 
-fn by_text(inner: Count, f: fn mut(String) -> i32) -> Mapped<Count, fn mut(String) -> i32> {
+fn by_text(inner: Count, f: fn(String) -> i32) -> Mapped<Count, fn(String) -> i32> {
     return Mapped { inner, f };
 }
 

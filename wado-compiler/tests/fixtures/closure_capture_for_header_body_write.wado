@@ -1,5 +1,6 @@
 // A binding a `for` header declares is one per iteration, as in ECMA-262, so
-// what one iteration captures or references keeps that iteration's copy.
+// what one iteration captures is that iteration's value where the closure is
+// made.
 
 fn called(fs: List<fn() -> i32>) -> List<i32> {
     return fs.into_iter().map(|f| f()).collect();
@@ -27,7 +28,7 @@ export fn run() {
         after.push(|| i);
         i += 10;
     }
-    assert called(after) == [10, 21];
+    assert called(after) == [0, 11];
 
     let mut skipped: List<fn() -> i32> = [];
     for let mut i = 0; i < 4; i += 1 {
@@ -37,7 +38,7 @@ export fn run() {
             continue;
         }
     }
-    assert called(skipped) == [1, 3];
+    assert called(skipped) == [0, 2];
 
     let mut chained: List<fn() -> i32> = [];
     let items: List<i32> = [1, 2];
@@ -46,7 +47,7 @@ export fn run() {
         chained.push(|| x);
         x *= 10;
     }
-    assert called(chained) == [10, 20];
+    assert called(chained) == [1, 2];
 
     let mut lens: List<fn() -> i32> = [];
     for let mut v: List<i32> = []; v.len() < 3; v.push(0) {
@@ -81,7 +82,7 @@ export fn run() {
         elements.push(|| x);
         x *= 10;
     }
-    assert called(elements) == [10, 20];
+    assert called(elements) == [1, 2];
 
     let mut updated: List<fn() -> i32> = [];
     for let mut i = 0; i < 3; i += match builtin::black_box(1) {
@@ -97,7 +98,7 @@ export fn run() {
     let mut conditioned: List<fn() -> i32> = [];
     for let mut i = 0; c: { i += 1; i < 3 }; conditioned.push(|| i) {
     }
-    assert called(conditioned) == [2, 3];
+    assert called(conditioned) == [1, 2];
 }
 
 fn bump(r: &mut i32) {

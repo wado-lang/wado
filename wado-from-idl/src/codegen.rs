@@ -501,7 +501,7 @@ impl WadoCodeGenerator {
                 let effect = effect
                     .as_ref()
                     .map_or_else(String::new, |e| format!(" with {e}"));
-                format!("fn mut({params}){result}{effect}")
+                format!("fn({params}){result}{effect}")
             }
         }
     }

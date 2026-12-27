@@ -7,7 +7,7 @@ use { println, Stdout } from "core:cli";
 resource Target {
     #[cm("example:demo/target#listen")]
     #[cm_params("self", "listener")]
-    fn listen(&self, listener: fn mut(i32));
+    fn listen(&self, listener: fn(i32));
     #[cm("example:demo/target#fire")]
     #[cm_params("self", "value")]
     fn fire(&self, value: i32);
@@ -20,7 +20,7 @@ interface Demo {
 }
 
 struct Mock {
-    listeners: List<fn mut(i32)>,
+    listeners: List<fn(i32)>,
 }
 
 impl Demo for Mock {
@@ -30,7 +30,7 @@ impl Demo for Mock {
 }
 
 impl Target for Mock {
-    fn listen(&mut self, this: &Target, listener: fn mut(i32)) {
+    fn listen(&mut self, this: &Target, listener: fn(i32)) {
         self.listeners.push(listener);
         resume ();
     }
@@ -45,14 +45,14 @@ impl Target for Mock {
 
 export fn run() with Stdout {
     let mut mock = Mock { listeners: [] };
-    let mut seen: List<i32> = [];
+    let seen: Shared<List<i32>> = Shared::new([]);
     with &mut mock do {
         let target = Demo::target();
-        target.listen(|v: i32| seen.push(v));
+        target.listen(|v: i32| seen.value.push(v));
         target.fire(1);
         target.fire(2);
     };
-    println(`seen=${seen:?}`);
+    println(`seen=${seen.value:?}`);
 }
 
 __DATA__

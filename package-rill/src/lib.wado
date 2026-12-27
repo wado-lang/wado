@@ -27,7 +27,7 @@ test {
     with &mut dom do {
         let count = signal(0);
         let mut button: Option<Element> = null;
-        let mut dispose = scope(|| {
+        let dispose = scope(&mut || {
             let view = element("button")
                 .children([|| `clicked ${count.get()} times`])
                 .on("click", |_event: Event| count.set(count.get() + 1));

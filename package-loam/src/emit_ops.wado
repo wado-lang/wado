@@ -566,7 +566,7 @@ fn built_pool(
     if !averages {
         return Result::Ok(call);
     }
-    let count = window.kernel.into_iter().fold(1.0 as f32, |count, k| count * k as f32);
+    let count = window.kernel.into_iter().fold(1.0 as f32, &|count, k| count * k as f32);
     let by = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${f32_literal(count)}, ${symbols.spell_shape(
         &y,
     )?})`;

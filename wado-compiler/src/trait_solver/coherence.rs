@@ -1,7 +1,7 @@
 //! The checks that read the program alone — no receiver, no bounds in force.
 
 use super::program::{
-    FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Program, SolverType, TraitDeclId, WrittenArgs,
+    ImplDef, ImplId, ImplOrigin, ParamBound, Program, SolverType, TraitDeclId, WrittenArgs,
 };
 use crate::hashmap::IndexMap;
 
@@ -57,7 +57,7 @@ type ImplKey = (
     TraitDeclId,
     WrittenArgs,
     SolverType,
-    Vec<(Vec<ParamBound>, Option<FnBound>)>,
+    Vec<(Vec<ParamBound>, Option<SolverType>)>,
 );
 
 /// An inherent impl and a marker have no key: several inherent impls spread a
@@ -86,6 +86,7 @@ fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
         }
         SolverType::Decl(..)
         | SolverType::Pack(_)
+        | SolverType::MappedPack(..)
         | SolverType::Ref { .. }
         | SolverType::Tuple(_)
         | SolverType::Projection { .. }

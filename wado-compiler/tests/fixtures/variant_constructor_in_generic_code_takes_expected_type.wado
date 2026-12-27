@@ -5,11 +5,11 @@
 // answer, not an unbound slot.
 
 fn wrap<M>(o: Option<M>) -> Option<Result<M, String>> {
-    return o.map(|v| Result::Ok(v));
+    return o.map(&|v| Result::Ok(v));
 }
 
 fn constant<M>(o: Option<M>) -> Option<Result<i32, String>> {
-    return o.map(|_v| Result::Ok(1));
+    return o.map(&|_v| Result::Ok(1));
 }
 
 fn apply<A, B>(x: A, f: fn(A) -> B) -> B {

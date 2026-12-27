@@ -8,7 +8,7 @@ fn pair() -> [[i32, i32], [String, String]] {
     return [[1, 2], ["a", "b"]];
 }
 
-fn take(mut f: fn mut()) -> i32 {
+fn take(f: &mut fn()) -> i32 {
     f();
     return 1;
 }
@@ -16,7 +16,7 @@ fn take(mut f: fn mut()) -> i32 {
 export fn run() with Stdout {
     let z = pair().zip();
     let mut c = 1;
-    let n = take(|| { c = 2; });
+    let n = take(&mut || { c = 2; });
     println(`${z.0.1} ${c} ${n}`);
 }
 

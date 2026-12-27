@@ -853,7 +853,7 @@ impl G4Parser {
                 continue;
             };
             for let r of find_attr_refs(&a.text) {
-                if self.rule_labels.iter_ref().any(|l| l.name == r.name) {
+                if self.rule_labels.iter_ref().any(&|l| l.name == r.name) {
                     return Result::Err(
                         ParseError::new(
                             `a rule prequel reads label ${r.name}, which a labelled alternative owns`,
@@ -1003,7 +1003,7 @@ impl G4Parser {
             alts.push(self.parse_alternative()?);
             if of_rule {
                 for let label of &self.alt_labels {
-                    if let Some(prev) = self.rule_labels.iter_ref().find(|l| l.name == label.name) {
+                    if let Some(prev) = self.rule_labels.iter_ref().find(&|l| l.name == label.name) {
                         if conflict matches { null } && prev.mismatch(label) {
                             conflict = Option::Some(label_mismatch_error(label));
                         }
@@ -1114,7 +1114,7 @@ impl G4Parser {
                     },
                     span: name_span,
                 };
-                if let Some(prev) = self.alt_labels.iter_ref().find(|l| l.name == name) {
+                if let Some(prev) = self.alt_labels.iter_ref().find(&|l| l.name == name) {
                     if prev.mismatch(&label) {
                         return Result::Err(label_mismatch_error(&label));
                     }
@@ -1825,7 +1825,7 @@ fn check_admission(grammars: &List<Grammar>) -> Result<(), [i32, ParseError]> {
         let g = &grammars[i];
         if !g.kind matches { _::Combined } {
             for let name of &g.imports {
-                if let Some(d) = grammars.iter_ref().find(|d| d.name == *name) && d.kind != g.kind {
+                if let Some(d) = grammars.iter_ref().find(&|d| d.name == *name) && d.kind != g.kind {
                     let msg = `${kind_word(&g.kind)} grammar ${g.name} cannot import ${kind_word(&d.kind)} grammar ${d.name}`;
                     return Result::Err([i, ParseError::new(msg, Span::new(0, 0), ["a grammar of the same kind"])]);
                 }
@@ -1844,7 +1844,7 @@ fn mark_imports(imports: &List<String>, grammars: &List<Grammar>, marked: &mut L
             continue;
         }
         marked.push(*name);
-        if let Some(d) = grammars.iter_ref().find(|d| d.name == *name) {
+        if let Some(d) = grammars.iter_ref().find(&|d| d.name == *name) {
             mark_imports(&d.imports, grammars, marked);
         }
     }

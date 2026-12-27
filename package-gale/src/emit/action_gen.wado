@@ -104,7 +104,7 @@ internal fn emit_attr_inits(w: &mut CodeWriter, ctx: &mut EmitContext) {
 internal fn rule_has_attr_inits(ctx: &EmitContext) -> bool {
     let rule = &ctx.current_rule_attrs();
     let initialized = |d: &AttrDecl| d.init matches { Some(_) } && field_in_vals(d);
-    return rule.returns_decls.iter_ref().any(initialized) || rule.locals_decls.iter_ref().any(initialized);
+    return rule.returns_decls.iter_ref().any(&initialized) || rule.locals_decls.iter_ref().any(&initialized);
 }
 
 fn emit_decl_inits(w: &mut CodeWriter, rule: &RuleAttrs, decls: &List<AttrDecl>, ctx: &mut EmitContext) {
@@ -215,7 +215,7 @@ internal fn gen_predicate_fns(w: &mut CodeWriter, ctx: &EmitContext) {
         add_parser_super_effect(&mut f, ctx);
         f.set_return_type("bool");
         f.set_prunable();
-        f.emit(w, |w| w.line(`return ${a.source.text};`));
+        f.emit(w, &mut |w| w.line(`return ${a.source.text};`));
         w.blank();
     }
 }
@@ -324,7 +324,7 @@ internal fn gen_parser_member_methods(w: &mut CodeWriter, members: &MemberDecls)
     if members.methods.is_empty() {
         return;
     }
-    ImplSpec::new("Parser").emit(w, |w| {
+    ImplSpec::new("Parser").emit(w, &mut |w| {
         for let m of &members.methods {
             w.line(&m.source);
         }
@@ -487,7 +487,7 @@ internal fn atn_decision_gates(met: &List<MetPredicate>, ctx: &mut EmitContext, 
     let mut gates: List<AtnGate> = [];
     let rule = ctx.cursor.current_rule_index();
     for let [a, met_site] of met {
-        if gates.iter_ref().any(|g| g.label == a.source.action_id) {
+        if gates.iter_ref().any(&|g| g.label == a.source.action_id) {
             continue;
         }
         let reads_invocation = !find_attr_refs(&a.source.text).is_empty();
@@ -497,11 +497,13 @@ internal fn atn_decision_gates(met: &List<MetPredicate>, ctx: &mut EmitContext, 
         let own = !met_site.foreign && met_site.rule_index == rule;
         let site = if own { ctx.predicate_site() } else { *met_site };
         let cond = if in_scan {
-            scan_gate_condition_for(a, &ctx.settings, &ctx.actions, &site).map(|c| ctx.scan_gate_cond(
+            scan_gate_condition_for(a, &ctx.settings, &ctx.actions, &site).map(&|c| ctx.scan_gate_cond(
                 scan_answered_at_edge(&ctx.settings, &c),
             ));
+        } else if let Some(c) = predicate_condition_for(a, &ctx.settings, &ctx.actions, &site) {
+            Option::Some(ctx.cursor.take_cond(c));
         } else {
-            predicate_condition_for(a, &ctx.settings, &ctx.actions, &site).map(|c| ctx.cursor.take_cond(c));
+            null;
         };
         let Some(cond) = cond else {
             continue;
@@ -532,7 +534,7 @@ internal fn alt_initial_gate_conditions(actions: &List<AltAction>, ctx: &mut Emi
 /// Whether any of `rule`'s alternatives `alts` carries a gateable alt-initial
 /// predicate.
 fn any_alt_has_gate(alts: &List<i32>, rule: &Rule, ctx: &EmitContext) -> bool {
-    return alts.iter_ref().any(|idx| ctx.alt_has_gate(&rule_alt_actions(rule, *idx)));
+    return alts.iter_ref().any(&|idx| ctx.alt_has_gate(&rule_alt_actions(rule, *idx)));
 }
 
 /// Whether an `Ambiguous` group is resolved by predicate-gated dispatch: it has

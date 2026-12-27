@@ -17,7 +17,7 @@ pub(crate) enum WriteSite<'e> {
     /// receiver itself.
     Lent(&'e Expr),
     /// The callee of a call that is not a declared function: a function value,
-    /// `fn` or `fn mut`, which may write through a `&mut` it captured.
+    /// which may write a variable it is lent or a cell it holds.
     Opaque(&'e Expr),
     /// The receiver of a method call with no recorded dispatch, which nothing
     /// can see into.

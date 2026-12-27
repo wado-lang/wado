@@ -2,7 +2,7 @@
 //! refers to. See `docs/spec-diagnostics.md`.
 
 use crate::Lints;
-use crate::ast::{Item, UseDecl, UseItem, attrs_allow, inner_attrs_allow, lint};
+use crate::ast::{Ident, Item, UseDecl, UseItem, attrs_allow, bound_name, inner_attrs_allow, lint};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind};
 use crate::hashmap::{IndexMap, IndexSet};
@@ -81,24 +81,24 @@ impl Uses<'_> {
             match item {
                 UseItem::Simple {
                     name,
+                    name_span,
                     alias,
-                    local_span,
                     ..
-                } => unused.extend(self.unused_binding(name, alias.as_ref(), *local_span)),
+                } => unused.extend(self.unused_binding(name, *name_span, alias.as_ref())),
                 // `I::{f}` binds the functions alone; `I` is a name of its own.
                 UseItem::InterfaceFunctions { functions, .. } => {
                     unused.extend(functions.iter().filter_map(|f| {
-                        self.unused_binding(&f.name, f.alias.as_ref(), f.local_span)
+                        self.unused_binding(&f.name, f.name_span, f.alias.as_ref())
                     }));
                 }
-                UseItem::Namespace { name, name_span } => {
+                UseItem::Namespace(ns) => {
                     let reached = self.used.iter().any(|alias| {
-                        alias.strip_prefix(name.as_str()).is_some_and(|rest| {
+                        alias.strip_prefix(ns.name.as_str()).is_some_and(|rest| {
                             rest.is_empty() || rest.starts_with(NAMESPACE_MEMBER_SEP)
                         })
                     });
                     if !reached {
-                        unused.push((name.clone(), *name_span));
+                        unused.push((ns.name.clone(), ns.span));
                     }
                 }
                 UseItem::Wildcard => {}
@@ -107,25 +107,26 @@ impl Uses<'_> {
         unused
     }
 
-    /// The local name an import of `name` binds (its `alias` where it has
-    /// one) and `span`, where it is written, when the module never refers
-    /// to it.
+    /// The local name an import of `name`, written at `name_span`, binds (its
+    /// `alias` where it has one) and where that is written, when the module
+    /// never refers to it.
     #[expect(
         clippy::disallowed_methods,
         reason = "an import binds the local name it writes, which is what is asked"
     )]
     fn unused_binding(
         &self,
-        name: &String,
-        alias: Option<&String>,
-        span: Span,
+        name: &str,
+        name_span: Span,
+        alias: Option<&Ident>,
     ) -> Option<(String, Span)> {
-        let local = alias.unwrap_or(name);
+        let local = bound_name(name, alias);
         // An import that reaches nothing has its own error, and the editor
         // lints a module that still carries one.
         let unused = self.resolutions.imported_as(self.module, local).is_some()
-            && !self.used.contains(local.as_str());
-        unused.then(|| (local.clone(), span))
+            && !self.used.contains(local);
+        let span = alias.map_or(name_span, |alias| alias.span);
+        unused.then(|| (local.to_string(), span))
     }
 }
 

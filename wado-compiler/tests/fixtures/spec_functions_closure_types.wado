@@ -1,10 +1,18 @@
-// A `fn` closure is accepted where a `fn mut` is expected.
+// What a parameter taking a closure may do with it.
 
-fn apply(f: fn(i32) -> i32, x: i32) -> i32 { return f(x); }
-fn apply_twice(mut f: fn mut(i32) -> i32, x: i32) -> i32 { return f(f(x)); }
+fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
+    return |x| g(f(x));
+}
+fn apply_twice(f: &fn(i32) -> i32, x: i32) -> i32 { return f(f(x)); }
+fn each(xs: &List<i32>, f: &mut fn(i32)) {
+    for let x of xs { f(*x); }
+}
 
 test {
     let n = 1;
-    assert apply_twice(|x| x + n, 5) == 7;      // OK: a `fn` where `fn mut` is expected
-    assert apply(|x| x * 2, 5) == 10;
+    assert compose(|x| x + n, |x| x * 2)(5) == 12;   // kept in what `compose` returns
+    assert apply_twice(&|x| x + n, 5) == 7;
+    let mut sum = 0;
+    each(&[1, 2], &mut |x| sum += x);
+    assert sum == 3;
 }

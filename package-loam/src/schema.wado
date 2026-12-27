@@ -41,7 +41,7 @@ global BY_OP: HashMap<OnnxOp, List<OperatorForm>> = by_op();
 fn by_op() -> HashMap<OnnxOp, List<OperatorForm>> {
     let mut forms = HashMap::<OnnxOp, List<OperatorForm>>::new();
     for let form of FORMS {
-        forms.update(form.op, [], |versions| versions.push(form));
+        forms.update(form.op, [], &|versions| versions.push(form));
     }
     return forms;
 }

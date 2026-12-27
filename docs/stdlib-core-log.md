@@ -36,7 +36,7 @@ info(`starting up`);
 // back does not depend on how the build was configured.
 let mut sink = CaptureSink {};
 with Log => &mut sink do {
-    in_span(&span(Level::Info, `request`), || {
+    in_span(&span(Level::Info, `request`), &mut || {
         error(`disk full`, { free_bytes: 0 });
     });
 };
@@ -115,7 +115,7 @@ resolve at the call site.
 
 The innermost entered span, or `null` outside any.
 
-### `pub fn in_span<T, effect E>(s: &Span, mut body: fn mut() -> T with E) -> T with E`
+### `pub fn in_span<T, effect E>(s: &Span, body: &mut fn() -> T with E) -> T with E`
 
 `#[ambient(Log)]`
 

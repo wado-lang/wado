@@ -38,9 +38,9 @@ fn fill(n: i32) -> i32 {
 }
 
 test "loops" {
-    assert measure("short", || count(10)) == 45;
-    assert measure("long", || count(1000)) == 499_500;
-    assert measure("map", || fill(2000)) == 2000;
+    assert measure("short", &mut || count(10)) == 45;
+    assert measure("long", &mut || count(1000)) == 499_500;
+    assert measure("map", &mut || fill(2000)) == 2000;
 }
 "#,
     )
@@ -107,8 +107,8 @@ fn count() -> i32 {
 }
 
 test "labels" {
-    measure("a", || count());
-    measure("a label long enough that building it costs fuel", || count());
+    measure("a", &mut || count());
+    measure("a label long enough that building it costs fuel", &mut || count());
 }
 "#,
     )
@@ -134,7 +134,7 @@ fn an_unmetered_measure_is_cached() {
         r#"use { measure } from "core:fuel";
 
 test "count" {
-    assert measure("count", || builtin::black_box(45)) == 45;
+    assert measure("count", &mut || builtin::black_box(45)) == 45;
 }
 "#,
     )

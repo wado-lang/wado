@@ -1,0 +1,19 @@
+// A field whose function type names a cell or a newtype inspects as any other
+// field does.
+struct Node {
+    depth: i32,
+}
+
+type Depth = i32;
+
+struct Steps {
+    run: List<fn(Shared<Node>)>,
+    measure: Option<fn(Depth) -> Depth>,
+    held: List<Shared<i32>>,
+}
+
+test "a struct inspects a field whose type names a cell" {
+    let s = Steps { run: [], measure: null, held: [Shared::new(1)] };
+    assert `${s:?}` == "Steps { run: [], measure: Option::None, held: [Shared(1)] }";
+    assert `${s:#?}`.contains("held");
+}

@@ -577,6 +577,20 @@ impl NirPackage {
             .collect()
     }
 
+    /// Whether a dependency may call a handler of the program while the program
+    /// waits: only a call of an `async` function leaves it running then.
+    pub fn answers_while_waiting(&self) -> bool {
+        self.nested_dependencies().iter().any(|dependency| {
+            self.cm_interface_registry
+                .interfaces()
+                .filter(|interface| {
+                    (dependency.provides.iter()).any(|(_, import)| *import == interface.path)
+                })
+                .flat_map(|interface| interface.functions)
+                .any(|func| func.is_async && self.emits_cm_function(&func))
+        })
+    }
+
     /// The program's imports a nested dependency supplies instead.
     pub fn nested_imports<'a>(nested: &[NestedDependency<'a>]) -> IndexSet<&'a str> {
         nested

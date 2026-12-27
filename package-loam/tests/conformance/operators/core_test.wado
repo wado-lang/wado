@@ -1,0 +1,373 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/core.wado";
+
+test "MatMul of two matrices" {
+    agrees_on_cpu::<cases::MatMulCase>();
+}
+
+test "MatMul batched over a shared batch axis" {
+    agrees_on_cpu::<cases::MatMulBatchedCase>();
+}
+
+test "MatMul of a batch against one matrix" {
+    agrees_on_cpu::<cases::MatMulSharedCase>();
+}
+
+test "MatMul promotes a rank-1 left operand to a row" {
+    agrees_on_cpu::<cases::MatMulRowVectorCase>();
+}
+
+test "MatMul promotes a rank-1 right operand to a column" {
+    agrees_on_cpu::<cases::MatMulColumnVectorCase>();
+}
+
+test "MatMul broadcasts a batch axis of 1" {
+    agrees_on_cpu::<cases::MatMulBroadcastBatchCase>();
+}
+
+test "Gemm adds a bias along the columns" {
+    agrees_on_cpu::<cases::GemmCase>();
+}
+
+test "Gemm of halves scales by an alpha no half holds" {
+    agrees_on_cpu::<cases::GemmHalfScaledCase>();
+}
+
+test "Gemm of halves scales a product past a half's range back into it" {
+    agrees_on_cpu::<cases::GemmHalfScaledBackCase>();
+}
+
+test "Gemm of halves adds a bias to a product past a half's range" {
+    agrees_on_cpu::<cases::GemmHalfBiasedBackCase>();
+}
+
+test "Gemm of halves scales a bias past a half's range" {
+    agrees_on_cpu::<cases::GemmHalfBiasScaledCase>();
+}
+
+test "Gemm transposes both operands and scales by alpha and beta" {
+    agrees_on_cpu::<cases::GemmTransposedScaledCase>();
+}
+
+test "Gemm adds a scalar bias" {
+    agrees_on_cpu::<cases::GemmScalarBiasCase>();
+}
+
+test "Transpose without a perm reverses the axes" {
+    agrees_on_cpu::<cases::TransposeReversedCase>();
+}
+
+test "Transpose swaps the leading two axes" {
+    agrees_on_cpu::<cases::TransposeSwapCase>();
+}
+
+test "Transpose cycles three axes" {
+    agrees_on_cpu::<cases::TransposeCycleCase>();
+}
+
+test "Reshape reads 0 as the input's extent and -1 as the rest" {
+    agrees_on_cpu::<cases::ReshapeKeepRestCase>();
+}
+
+test "Reshape splits an axis" {
+    agrees_on_cpu::<cases::ReshapeSplitCase>();
+}
+
+test "Flatten at axis 0 leaves one axis of 1 ahead" {
+    agrees_on_cpu::<cases::FlattenAllCase>();
+}
+
+test "Flatten at axis -1 keeps the last axis" {
+    agrees_on_cpu::<cases::FlattenLastCase>();
+}
+
+test "Unsqueeze at -1 and 0 counts the output's axes" {
+    agrees_on_cpu::<cases::UnsqueezeEndsCase>();
+}
+
+test "Squeeze without axes drops every axis of 1" {
+    agrees_on_cpu::<cases::SqueezeAllCase>();
+}
+
+test "Squeeze at -1 drops the last axis" {
+    agrees_on_cpu::<cases::SqueezeLastCase>();
+}
+
+test "Split without sizes cuts equal parts" {
+    agrees_on_cpu::<cases::SplitEqualCase>();
+}
+
+test "Split by sizes along axis -1" {
+    agrees_on_cpu::<cases::SplitSizesCase>();
+}
+
+test "Conv with padding and a bias" {
+    agrees_on_cpu::<cases::ConvCase>();
+}
+
+test "Conv of halves adds a bias to a result past a half's range" {
+    agrees_on_cpu::<cases::ConvHalfBiasedCase>();
+}
+
+test "Conv with strides and dilations" {
+    agrees_on_cpu::<cases::ConvStridedDilatedCase>();
+}
+
+test "Conv with SAME_LOWER" {
+    agrees_on_cpu::<cases::ConvSameLowerCase>();
+}
+
+test "Conv over one spatial axis" {
+    agrees_on_cpu::<cases::Conv1DCase>();
+}
+
+test "Conv in two groups" {
+    agrees_on_cpu::<cases::ConvGroupedCase>();
+}
+
+test "Conv depthwise, one group per channel, with a bias" {
+    agrees_on_cpu::<cases::ConvDepthwiseCase>();
+}
+
+test "Softmax along the last axis" {
+    agrees_on_cpu::<cases::SoftmaxLastCase>();
+}
+
+test "Softmax along the first axis" {
+    agrees_on_cpu::<cases::SoftmaxFirstCase>();
+}
+
+test "a float16 Constant widens to float exactly" {
+    agrees_on_cpu::<cases::ConstantFloat16Case>();
+}
+
+test "a bfloat16 Constant widens to float exactly" {
+    agrees_on_cpu::<cases::ConstantBFloat16Case>();
+}
+
+test "Add before opset 7 aligns B at A's axis" {
+    agrees_on_cpu::<cases::AddAtAxisCase>();
+}
+
+test "Sub before opset 7 aligns B at A's leading axes" {
+    agrees_on_cpu::<cases::SubAtLeadingAxesCase>();
+}
+
+test "Softmax before opset 13 normalizes the axes from its default on as one" {
+    agrees_on_cpu::<cases::SoftmaxFlattenedDefaultCase>();
+}
+
+test "Softmax before opset 13 from the first axis normalizes the whole tensor" {
+    agrees_on_cpu::<cases::SoftmaxFlattenedFirstCase>();
+}
+
+test "Softmax along a middle axis" {
+    agrees_on_cpu::<cases::SoftmaxMiddleCase>();
+}
+
+test "Softmax of values past what exp holds" {
+    agrees_on_cpu::<cases::SoftmaxLargeCase>();
+}
+
+test "ReduceMean keeps the reduced axis" {
+    agrees_on_cpu::<cases::ReduceMeanKeptCase>();
+}
+
+test "ReduceMean with keepdims 0 drops the reduced axis" {
+    agrees_on_cpu::<cases::ReduceMeanDroppedCase>();
+}
+
+test "ReduceMean without axes reduces every axis" {
+    agrees_on_cpu::<cases::ReduceMeanAllCase>();
+}
+
+test "ReduceSum along axis -1" {
+    agrees_on_cpu::<cases::ReduceSumLastCase>();
+}
+
+test "ReduceSum with noop_with_empty_axes and no axes is the input" {
+    agrees_on_cpu::<cases::ReduceSumNoopCase>();
+}
+
+test "ReduceSum over int64 sums exactly" {
+    agrees_on_cpu::<cases::ReduceSumInt64Case>();
+}
+
+test "Sub over int64 subtracts exactly" {
+    agrees_on_cpu::<cases::SubInt64Case>();
+}
+
+test "ArgMax keeps its axis at extent 1" {
+    agrees_on_cpu::<cases::ArgMaxKeptCase>();
+}
+
+test "ArgMax with keepdims 0 drops its axis" {
+    agrees_on_cpu::<cases::ArgMaxDroppedCase>();
+}
+
+test "ArgMax defaults to the first axis" {
+    agrees_on_cpu::<cases::ArgMaxFirstCase>();
+}
+
+test "ArgMax takes the first of equal greatest elements, an infinity among them" {
+    agrees_on_cpu::<cases::ArgMaxTiesCase>();
+}
+
+test "Where broadcasts its branches" {
+    agrees_on_cpu::<cases::WhereBroadcastCase>();
+}
+
+test "Gather rows, one by a negative index" {
+    agrees_on_cpu::<cases::GatherRowsCase>();
+}
+
+test "Gather by a scalar index drops the axis" {
+    agrees_on_cpu::<cases::GatherScalarIndexCase>();
+}
+
+test "Gather by a matrix of indices" {
+    agrees_on_cpu::<cases::GatherMatrixIndicesCase>();
+}
+
+test "Gather along axis 1" {
+    agrees_on_cpu::<cases::GatherColumnsCase>();
+}
+
+test "Slice by -2 along axis -1 from the end past the start" {
+    agrees_on_cpu::<cases::SliceBackByTwoCase>();
+}
+
+test "Slice two axes, one by 2" {
+    agrees_on_cpu::<cases::SliceTwoAxesCase>();
+}
+
+test "Cast to int64 truncates toward 0" {
+    agrees_on_cpu::<cases::CastToInt64Case>();
+}
+
+test "Cast to bool is true off 0" {
+    agrees_on_cpu::<cases::CastToBoolCase>();
+}
+
+test "Cast of bool to int64 is 1 or 0" {
+    agrees_on_cpu::<cases::CastBoolToInt64Case>();
+}
+
+test "Cast to int32 truncates toward 0" {
+    agrees_on_cpu::<cases::CastToInt32Case>();
+}
+
+test "Cast to float16 rounds to the nearest half" {
+    agrees_on_cpu::<cases::CastThroughFloat16Case>();
+}
+
+test "Cast to bfloat16 rounds to the nearest half" {
+    agrees_on_cpu::<cases::CastThroughBFloat16Case>();
+}
+
+test "Cast of a constant to float16 rounds it at build time" {
+    agrees_on_cpu::<cases::CastConstantToFloat16Case>();
+}
+
+test "CastLike gives a constant the element of a tensor the run computes" {
+    agrees_on_cpu::<cases::CastLikeConstantCase>();
+}
+
+test "CastLike gives a value the run computes the element of another" {
+    agrees_on_cpu::<cases::CastLikeComputedCase>();
+}
+
+test "Gelu computes in the float16 its operand is" {
+    agrees_on_cpu::<cases::GeluFloat16Case>();
+}
+
+test "Cast of int64 to float rounds to the nearest" {
+    agrees_on_cpu::<cases::CastFromInt64Case>();
+}
+
+test "ConstantOfShape fills the value a tensor attribute holds" {
+    agrees_on_cpu::<cases::ConstantOfShapeCase>();
+}
+
+test "Shape between start and end" {
+    agrees_on_cpu::<cases::ShapeWindowCase>();
+}
+
+test "Concat of two shapes" {
+    agrees_on_cpu::<cases::ConcatShapesCase>();
+}
+
+test "SimplifiedLayerNormalization of halves computes in f32" {
+    agrees_on_cpu::<cases::SimplifiedLayerNormalizationHalfCase>();
+}
+
+test "SimplifiedLayerNormalization of f32s by a scale of halves gives halves" {
+    agrees_on_cpu::<cases::SimplifiedLayerNormalizationMixedCase>();
+}
+
+test "SimplifiedLayerNormalization takes the last axis and an epsilon of 1e-5 by default" {
+    agrees_on_cpu::<cases::SimplifiedLayerNormalizationDefaultsCase>();
+}
+
+test "SimplifiedLayerNormalization scales each row by the root of its mean square" {
+    agrees_on_cpu::<cases::SimplifiedLayerNormalizationCase>();
+}
+
+test "SkipSimplifiedLayerNormalization normalizes the sum of its input and skip" {
+    agrees_on_cpu::<cases::SkipNormCase>();
+}
+
+test "SkipSimplifiedLayerNormalization adds a bias before it normalizes" {
+    agrees_on_cpu::<cases::SkipNormBiasCase>();
+}
+
+test "SkipSimplifiedLayerNormalization gives the sum it normalizes as its fourth output" {
+    agrees_on_cpu::<cases::SkipNormSumCase>();
+}
+
+test "SkipSimplifiedLayerNormalization takes an epsilon of 1e-12 by default" {
+    agrees_on_cpu::<cases::SkipNormDefaultEpsilonCase>();
+}
+
+test "SkipSimplifiedLayerNormalization of halves normalizes a sum past a half's range" {
+    agrees_on_cpu::<cases::SkipNormHalfCase>();
+}
+
+test "SkipSimplifiedLayerNormalization of halves rounds the sum it gives to a half" {
+    agrees_on_cpu::<cases::SkipNormHalfSumCase>();
+}
+
+test "Gelu approximated by tanh" {
+    agrees_on_cpu::<cases::GeluTanhCase>();
+}
+
+test "Gelu of halves through erf computes in f32" {
+    agrees_on_cpu::<cases::GeluHalfErfCase>();
+}
+
+test "Gelu of halves approximated by tanh computes in f32" {
+    agrees_on_cpu::<cases::GeluHalfTanhCase>();
+}
+
+test "Gelu through erf" {
+    agrees_on_cpu::<cases::GeluErfCase>();
+}
+
+test "MatMul by a weight's transpose reads the weight as stored" {
+    agrees_on_cpu::<cases::MatMulTransposedWeightCase>();
+}
+
+test "Expand stretches an axis of 1" {
+    agrees_on_cpu::<cases::ExpandUnitCase>();
+}
+
+test "Expand adds leading axes" {
+    agrees_on_cpu::<cases::ExpandRankCase>();
+}
+
+test "Expand keeps the operand's extent where the target's is 1" {
+    agrees_on_cpu::<cases::ExpandBothWaysCase>();
+}

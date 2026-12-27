@@ -89,7 +89,7 @@ pub fn check_shards<N>(
         if !paths.try_insert(name, shard.path) {
             return Result::Err(ShardRefusal { path: shard.path, reason: "another shard has this file name" });
         }
-        headers[name] = header_of(shard.header).map_err(|e| ShardRefusal { path: shard.path, reason: `${e}` })?;
+        headers[name] = header_of(shard.header).map_err(&|e| ShardRefusal { path: shard.path, reason: `${e}` })?;
     }
     for let vi of &graph.initializers {
         if vi.data matches { Some(_) } {
@@ -106,7 +106,7 @@ pub fn check_shards<N>(
         };
         header
             .range(&expected(vi, &shapes.get(vi.name).unwrap()))
-            .map_err(|e| ShardRefusal { path: paths[shard], reason: `${e}` })?;
+            .map_err(&|e| ShardRefusal { path: paths[shard], reason: `${e}` })?;
     }
     return Result::Ok(());
 }
