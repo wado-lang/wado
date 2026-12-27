@@ -81,6 +81,154 @@ internal fn feature_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionB
     return Result::Ok(());
 }
 
+<<<<<<< HEAD
+||||||| 356c77cacb3
+/// The numbers an attribute lists.
+variant Numbers {
+    Ints(List<i64>),
+    Floats(List<f32>),
+}
+
+impl Numbers {
+    /// The ones that `a`, a tensor, holds, and the element it holds them in.
+    fn of(decomposed: &Decomposed, a: &Attr) -> Result<[Numbers, ElementKind], String> {
+        return match &a.tensor {
+            Some({ elements: Ints(v), .. }) => Result::Ok([
+                Numbers::Ints(*v),
+                a.tensor.unwrap().element(),
+            ]),
+            Some({ elements: Floats(v), .. }) => Result::Ok([
+                Numbers::Floats(*v),
+                a.tensor.unwrap().element(),
+            ]),
+            _ => Result::Err(`${decomposed.node.site()}: ${a.name} holds neither integers nor floats`),
+        };
+    }
+
+    fn len(&self) -> i32 {
+        return match self {
+            Ints(v) => v.len(),
+            Floats(v) => v.len(),
+        };
+    }
+
+    /// The element a body computes them in.
+    fn element(&self) -> ElementKind {
+        return match self {
+            Ints(_) => ElementKind::I64,
+            Floats(_) => ElementKind::F32,
+        };
+    }
+
+    /// The ones at `sources`, in that order.
+    fn chosen(&self, sources: &List<i32>) -> Numbers {
+        return match self {
+            Ints(v) => Numbers::Ints(sources.into_iter().map(|at| v[*at]).collect()),
+            Floats(v) => Numbers::Floats(sources.into_iter().map(|at| v[*at]).collect()),
+        };
+    }
+
+    fn list(&self, body: &mut FunctionBody) -> String {
+        return match self {
+            Ints(v) => body.ints(*v),
+            Floats(v) => body.floats(*v),
+        };
+    }
+
+    /// The only one, which `name` gives, of rank 0: an operand of rank 0 that
+    /// meets it keeps its rank.
+    fn scalar(&self, decomposed: &Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
+        if self.len() != 1 {
+            return Result::Err(`${decomposed.node.site()}: ${name} holds ${self.len()} values rather than one`);
+        }
+        return Result::Ok(body.binary(_::Squeeze, &self.list(body), &body.ints([0])));
+    }
+
+    /// The ones of the attribute `name`, one for all the features or one for
+    /// each.
+    fn per_feature(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
+        if self.len() <= 1 {
+            return self.scalar(decomposed, body, name);
+        }
+        decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
+        return Result::Ok(self.list(body));
+    }
+}
+
+=======
+/// The numbers an attribute lists.
+variant Numbers {
+    Ints(List<i64>),
+    Floats(List<f32>),
+}
+
+impl Numbers {
+    /// The ones that `a`, a tensor, holds, and the element it holds them in.
+    fn of(decomposed: &Decomposed, a: &Attr) -> Result<[Numbers, ElementKind], String> {
+        return match &a.tensor {
+            Some({ elements: Ints(v), .. }) => Result::Ok([
+                Numbers::Ints(*v),
+                a.tensor.unwrap().element(),
+            ]),
+            Some({ elements: Floats(v), .. }) => Result::Ok([
+                Numbers::Floats(*v),
+                a.tensor.unwrap().element(),
+            ]),
+            _ => Result::Err(`${decomposed.node.site()}: ${a.name} holds neither integers nor floats`),
+        };
+    }
+
+    fn len(&self) -> i32 {
+        return match self {
+            Ints(v) => v.len(),
+            Floats(v) => v.len(),
+        };
+    }
+
+    /// The element a body computes them in.
+    fn element(&self) -> ElementKind {
+        return match self {
+            Ints(_) => ElementKind::I64,
+            Floats(_) => ElementKind::F32,
+        };
+    }
+
+    /// The ones at `sources`, in that order.
+    fn chosen(&self, sources: &List<i32>) -> Numbers {
+        return match self {
+            Ints(v) => Numbers::Ints(sources.into_iter().map(|at| v[at]).collect()),
+            Floats(v) => Numbers::Floats(sources.into_iter().map(|at| v[at]).collect()),
+        };
+    }
+
+    fn list(&self, body: &mut FunctionBody) -> String {
+        return match self {
+            Ints(v) => body.ints(*v),
+            Floats(v) => body.floats(*v),
+        };
+    }
+
+    /// The only one, which `name` gives, of rank 0: an operand of rank 0 that
+    /// meets it keeps its rank.
+    fn scalar(&self, decomposed: &Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
+        if self.len() != 1 {
+            return Result::Err(`${decomposed.node.site()}: ${name} holds ${self.len()} values rather than one`);
+        }
+        return Result::Ok(body.binary(_::Squeeze, &self.list(body), &body.ints([0])));
+    }
+
+    /// The ones of the attribute `name`, one for all the features or one for
+    /// each.
+    fn per_feature(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
+        if self.len() <= 1 {
+            return self.scalar(decomposed, body, name);
+        }
+        decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
+        return Result::Ok(self.list(body));
+    }
+}
+
+>>>>>>> loam-classical
 /// `Imputer`: "Replaces inputs that equal one value with another, leaving all
 /// other elements alone", the values "floats if the input tensor holds floats,
 /// integers if the input tensor holds integers". A NaN is replaced where the

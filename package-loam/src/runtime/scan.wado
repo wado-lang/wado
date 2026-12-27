@@ -64,7 +64,7 @@ pub fn scanned_on_host(
         }
     }
     for let [k, [kind, extents]] of outputs.into_iter().enumerate() {
-        state.push(stacked(cpu, *kind, stack_of(steps, extents), &stacks[k]));
+        state.push(stacked(cpu, kind, stack_of(steps, &extents), &stacks[k]));
     }
     return state;
 }
@@ -97,7 +97,7 @@ fn assert_stacks<affine G: Graph>(
     assert returned.len() == states + outputs.len(), "a scan's body returns its states and a slice of each output";
     for let [k, [kind, extents]] of outputs.into_iter().enumerate() {
         let slice = &returned[states + k];
-        assert kind_of(slice) == *kind && extents_of_any(g, slice) == *extents, "a slice is of the output it is stacked in";
+        assert kind_of(slice) == kind && extents_of_any(g, slice) == extents, "a slice is of the output it is stacked in";
     }
 }
 
