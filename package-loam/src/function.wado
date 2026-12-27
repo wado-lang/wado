@@ -92,6 +92,12 @@ use {
     trilu,
     unfold_tensor,
 } from "./function/layout.wado";
+use {
+    gated_delta_net,
+    gated_delta_net_mixer,
+    gated_delta_net_state_replay,
+    linear_attention,
+} from "./function/linear_attention.wado";
 use { likelihood_loss } from "./function/loss.wado";
 use { gated_low_rank_update, hyper_connection_low_rank_mix } from "./function/low_rank.wado";
 use { murmur_hash3, ngram_hash_mapping, ngram_repeat_block, varlen_ngram_hash_mapping } from "./function/ngram.wado";
@@ -546,6 +552,17 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::LSTM, needed: 3, stretched: [], write: lstm },
     Function { op: _::ComMicrosoftDynamicQuantizeLSTM, needed: 3, stretched: [], write: dynamic_quantize_lstm },
     Function { op: _::ComMicrosoftAttnLSTM, needed: 3, stretched: [], write: attn_lstm },
+    Function { op: _::LinearAttention, needed: 3, stretched: [], write: linear_attention },
+    Function { op: _::ComMicrosoftLinearAttention, needed: 3, stretched: [], write: linear_attention },
+    Function { op: _::ComMicrosoftGatedDeltaNet, needed: 1, stretched: [], write: gated_delta_net },
+    // Its gate may be in its first operand, and the rest follow it.
+    Function { op: _::ComMicrosoftGatedDeltaNetMixer, needed: 1, stretched: [], write: gated_delta_net_mixer },
+    Function {
+        op: _::ComMicrosoftGatedDeltaNetStateReplay,
+        needed: 4,
+        stretched: [],
+        write: gated_delta_net_state_replay,
+    },
     // The body checks its operands, of which opset 8 may leave the first out.
     Function { op: _::Scan, needed: 0, stretched: [], write: scan },
     Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },

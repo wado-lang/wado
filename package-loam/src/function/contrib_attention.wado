@@ -104,7 +104,7 @@ fn merged_attention(
         k,
         v,
         past: null,
-        total: decomposed.extents_of(0)?[1].poly(),
+        total: decomposed.extent_of(0, 1)?.poly(),
         at,
     };
     if node.has_operand(at.past) {
@@ -479,7 +479,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
             unpacked(decomposed, body, 0, count, [2, 3])?,
         ];
         unbiased(decomposed, &at)?;
-        return Result::Ok(made(q, k, v, decomposed.extents_of(0)?[1].poly()));
+        return Result::Ok(made(q, k, v, decomposed.extent_of(0, 1)?.poly()));
     }
     decomposed.ranked(0, 3)?;
     if !node.has_operand(1) {
@@ -518,7 +518,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
             heads.push(split(decomposed, body, &rows, size, count)?);
             start += size;
         }
-        return Result::Ok(made(heads[0], heads[1], heads[2], decomposed.extents_of(1)?[1].poly()));
+        return Result::Ok(made(heads[0], heads[1], heads[2], decomposed.extent_of(1, 1)?.poly()));
     }
     let q = split(decomposed, body, &node.inputs[0], hidden, count)?;
     unbiased(decomposed, &at)?;
@@ -533,7 +533,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
             unpacked(decomposed, body, 1, count, [0, 2])?,
             unpacked(decomposed, body, 1, count, [1, 2])?,
         ];
-        return Result::Ok(made(q, k, v, decomposed.extents_of(1)?[1].poly()));
+        return Result::Ok(made(q, k, v, decomposed.extent_of(1, 1)?.poly()));
     }
     // "past_key with shape (batch_size, num_heads, kv_sequence_length,
     // head_size)", and past_value of the same.
@@ -545,7 +545,7 @@ fn apart(decomposed: &mut Decomposed, body: &mut FunctionBody, count: i64, at: O
     decomposed.extent_is([1, 3], &Poly::constant(q.width))?;
     decomposed.shaped_as(2, 1)?;
     let mut cached = |index: i32| Heads { tensor: node.inputs[index], count, width: q.width };
-    return Result::Ok(made(q, cached(1), cached(2), decomposed.extents_of(1)?[2].poly()));
+    return Result::Ok(made(q, cached(1), cached(2), decomposed.extent_of(1, 2)?.poly()));
 }
 
 /// Refuses a bias beside heads that are split already, for which the
@@ -583,7 +583,7 @@ impl Projected {
         past: [String, String],
         place: [i32, i32],
     ) -> Result<(), String> {
-        let length = decomposed.extents_of(place.0)?[place.1].poly();
+        let length = decomposed.extent_of(place.0, place.1)?.poly();
         self.total = self.total
             .try_add(&length)
             .ok_or(
@@ -631,7 +631,7 @@ impl Projected {
         let index = self.at.mask;
         let mask = decomposed.node.inputs[index];
         let shape = decomposed.extents_of(index)?;
-        let batch = decomposed.extents_of(0)?[0].poly();
+        let batch = decomposed.extent_of(0, 0)?.poly();
         if shape.len() == 1 {
             let positions = body.positions_along(&self.k.tensor, 2, 3);
             let given = shape[0].poly();

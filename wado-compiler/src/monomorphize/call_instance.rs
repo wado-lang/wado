@@ -194,18 +194,15 @@ impl Monomorphizer {
         if let Some(blanket) = blanket {
             return self.blanket_args_at(&blanket, site, recorded, type_table);
         }
-        let receiver_is_tuple = template
-            .method_info
-            .as_ref()
-            .is_some_and(|info| info.receiver().is_tuple());
-        if receiver_is_tuple {
+        if keyed_by_elements(template, type_table) {
             return site
                 .receiver
                 .and_then(|receiver| {
                     // A newtype over a tuple dispatches to the tuple's impl.
                     type_table.tuple_representation(type_table.peel_spelled_refs(receiver))
                 })
-                .or_else(|| recorded.map(<[TypeId]>::to_vec));
+                // An empty tuple records no elements.
+                .or_else(|| site.monomorph.map(|m| m.impl_type_args.clone()));
         }
         let Some(receiver) = site.receiver else {
             return recorded.map(<[TypeId]>::to_vec);
@@ -367,6 +364,19 @@ pub(super) fn trait_at_substitution(
     info.with_trait_type_args(&trait_args)
 }
 
+/// Whether an instance of `template` is keyed by the elements of the tuple its
+/// block is written for. A block whose trait reference sets a slot is keyed by
+/// every slot instead, as elements cannot tell its instances apart.
+pub(super) fn keyed_by_elements(template: &TirFunction, type_table: &TypeTable) -> bool {
+    template
+        .method_info
+        .as_ref()
+        .is_some_and(|info| info.receiver().is_tuple())
+        && !template
+            .impl_origin
+            .is_some_and(|block| type_table.impl_trait_sets_params(block))
+}
+
 /// The slots of `template`'s block `receiver_args` fill, where they leave one
 /// open: one only its trait reference binds (`G` in `impl<G: Back> Shown<G>
 /// for i32`), or every slot of a projection target (`impl<G: Back> Shown<G>
@@ -376,15 +386,15 @@ pub(super) fn open_slots(
     receiver_args: &[TypeId],
     type_table: &mut TypeTable,
 ) -> Option<TypeArgMap> {
+    let block = template.impl_origin?;
     // An instance's arguments are concrete: no frame's bounds are asked.
-    let filled =
-        type_table
-            .solver()
-            .impl_slots(type_table, None, template.impl_origin?, receiver_args);
+    let filled = type_table
+        .solver()
+        .impl_slots(type_table, None, block, receiver_args);
     template
         .impl_type_params
         .iter()
-        .any(|param| !param.is_pack && !filled.contains_key(&param.id))
+        .any(|param| !filled.contains_key(&param.id))
         .then_some(filled)
 }
 

@@ -16,7 +16,7 @@ use crate::name::{
 use crate::synthesis::template::written_impl_at;
 use crate::tir::{
     EffectRows, FunctionRef, InstantiationKey, ResolvedType, TemplateId, TirFunction, TirTypeParam,
-    TypeArgMap, TypeId, TypeParamId,
+    TypeId, TypeParamId,
 };
 use crate::token::Span;
 use crate::type_table::{AnonStructId, TypeTable};
@@ -145,9 +145,6 @@ pub(super) struct Monomorphizer {
     /// The row each effect parameter of the impl being instantiated stands for
     /// at this instance.
     pub current_effect_rows: EffectRows,
-    /// Each pack's whole tuple while one unrolled element is substituted, for
-    /// a `[..T]` spelling that still means the whole.
-    pub pack_splice_bindings: RefCell<TypeArgMap>,
     /// Template local slots an unrolled copy already holds; shared, since a
     /// nested unroll competes for the same slots. Cleared per instantiation.
     pub unrolled_local_claims: RefCell<IndexSet<u32>>,
@@ -235,7 +232,6 @@ impl Monomorphizer {
             current_impl_type_params: Vec::new(),
             current_impl_receiver: None,
             current_effect_rows: IndexMap::default(),
-            pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
             expanding: Vec::new(),
             outgrown: None,
@@ -248,25 +244,6 @@ impl Monomorphizer {
     /// taken slot means a previous copy holds it and this one must reallocate.
     pub fn claim_unrolled_local(&self, local: u32) -> bool {
         self.unrolled_local_claims.borrow_mut().insert(local)
-    }
-
-    /// Bind `pack`'s splice positions to `tuple` for the duration of one
-    /// unrolled element body, returning the binding it displaced so a nested
-    /// variadic for-of restores it (see [`Self::pack_splice_bindings`]).
-    pub fn bind_pack_splice(&self, pack: TypeParamId, tuple: TypeId) -> Option<TypeId> {
-        self.pack_splice_bindings.borrow_mut().insert(pack, tuple)
-    }
-
-    pub fn restore_pack_splice(&self, pack: TypeParamId, previous: Option<TypeId>) {
-        let mut bindings = self.pack_splice_bindings.borrow_mut();
-        match previous {
-            Some(tuple) => {
-                bindings.insert(pack, tuple);
-            }
-            None => {
-                bindings.shift_remove(&pack);
-            }
-        }
     }
 
     /// Queue a struct instantiation if not already queued. Returns true if newly queued.

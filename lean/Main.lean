@@ -9,7 +9,8 @@ specification in `Zlib`, and reports how fast the specification decoded it.
 - What core:deflate compressed must decompress, by the specification, to its
   input.
 - What core:deflate's `decompress` and `decode` made of a damaged stream must be
-  what the specification's do, or both must refuse it. The gzip header
+  what the specification's do, or both must refuse it. So must what an
+  `InflateStream` made of it, handed the stream in pieces cut at random. The gzip header
   `decode` read must agree with `gzipHeader`'s, as the proofs state it.
 - core:deflate's checksums must be the specification's.
 
@@ -175,13 +176,18 @@ partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
     let (stream, c) ← c.bytes
     let (wadoDecompress, c) ← c.answer false
     let (wadoDecode, c) ← c.answer true
+    let (wadoSplit, c) ← c.answer true
     let t := { t with decodes := t.decodes + 1 }
     let t ← compare corpus t s!"{repr format} decompress" stream wadoDecompress
       ((·, 0, none) <$> decompress format stream)
     -- A member `decode` reads has a header `gzipHeader` reads.
     let specHeader := if format == .gzip then (gzipHeader stream 0).toOption.map (·.1) else none
+    let spec := decode format stream
     let t ← compare corpus t s!"{repr format} decode" stream wadoDecode
-      ((fun (out, rest) => (out, rest.size, specHeader)) <$> decode format stream)
+      ((fun (out, rest) => (out, rest.size, specHeader)) <$> spec)
+    -- An `InflateStream` reads past a gzip header without keeping it.
+    let t ← compare corpus t s!"{repr format} InflateStream in pieces" stream wadoSplit
+      ((fun (out, rest) => (out, rest.size, none)) <$> spec)
     judge corpus c t
   | 3 =>
     let (data, c) ← c.bytes

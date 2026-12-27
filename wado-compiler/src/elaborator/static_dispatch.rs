@@ -1430,16 +1430,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &mut return_type,
             static_call.span,
         );
-        let monomorph_info = if instance_args.is_empty() && method_type_args.is_empty() {
-            None
-        } else {
-            Some(MonomorphInfo {
-                generic_name,
-                impl_type_args: instance_args,
-                method_type_args: method_type_args.clone(),
-                is_blanket: false,
-            })
-        };
+        let monomorph_info =
+            self.static_monomorph_info(block, generic_name, instance_args, &method_type_args);
 
         let method_type_arg_names: Vec<FqTypeName> = method_type_args
             .iter()
@@ -1663,10 +1655,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let block = self.tysys.block_of(&method_ref);
         let mut return_type = resolution.return_type;
         let mut callee_params = resolution.params;
+        let elements = self.tysys.type_table.borrow().as_tuple(link_type);
         let instance_args = self.static_instance_args(
             block,
             impl_type_args,
-            impl_type_args,
+            elements.as_deref().unwrap_or(impl_type_args),
             &mut callee_params.param_types,
             args,
             &mut return_type,
@@ -1675,16 +1668,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.retype_inherited(inherited, std::slice::from_mut(&mut return_type));
 
         let template = self.tysys.static_template(&method_ref, &receiver_fq);
-        let monomorph_info = if instance_args.is_empty() && method_type_args.is_empty() {
-            None
-        } else {
-            Some(MonomorphInfo {
-                generic_name: final_mangled_name.clone(),
-                impl_type_args: instance_args,
-                method_type_args: method_type_args.to_vec(),
-                is_blanket: false,
-            })
-        };
+        let monomorph_info = self.static_monomorph_info(
+            block,
+            final_mangled_name.clone(),
+            instance_args,
+            method_type_args,
+        );
 
         // The signature the spelling names, whichever kind of method it is: the
         // `#[cm("...")]` import the callee binds is read off it. A static-only

@@ -79,7 +79,7 @@ impl Requests {
     /// The requests operand `index` bounds, of "shape (batch_size + 1)".
     internal fn of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<Requests, String> {
         decomposed.ranked(index, 1)?;
-        let bounded = decomposed.extents_of(index)?[0].poly();
+        let bounded = decomposed.extent_of(index, 0)?.poly();
         let count = bounded
             .try_sub(&Poly::constant(1))
             .ok_or(
@@ -197,8 +197,8 @@ fn unpadded(
         decomposed.required(index)?;
     }
     decomposed.ranked(at, 2)?;
-    let sequence = decomposed.extents_of(at)?[1].poly();
-    let tokens = decomposed.extents_of(0)?[0].poly();
+    let sequence = decomposed.extent_of(at, 1)?.poly();
+    let tokens = decomposed.extent_of(0, 0)?.poly();
     let places = decomposed.elements_along(at, 0..<2)?;
     decomposed.at_most(&tokens, &places, `${tokens} tokens must fit in ${places} places`)?;
     let requests = Requests::of(decomposed, body, at + 1)?;
