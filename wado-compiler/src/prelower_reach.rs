@@ -13,16 +13,8 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-<<<<<<< HEAD
     FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
-    is_type_bridge,
-||||||| 6b2085668bcf
-    FreeFunctionName, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
-    is_type_bridge,
-=======
-    FreeFunctionName, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
     is_type_bridge, is_variant_tag_helper,
->>>>>>> origin/main
 };
 use crate::nir_package::NirPackage;
 use crate::reflect_marker::{bridge_callee, is_marker_bridge};
@@ -39,9 +31,6 @@ fn enabled() -> bool {
 
 /// The identity `nir::FunctionRef::function_id` keys on. A mangled instance
 /// carries its type arguments in `name`, so module and name alone settle it.
-/// Every TIR function is keyed so, and a [`crate::name::FunctionId`] is over
-/// four times the size: a map of thousands of them spends its time copying keys
-/// as it grows.
 pub(crate) fn function_key(func: &TirFunction) -> FunctionId {
     FunctionId::from_module_source(&func.module_source, &func.name)
 }
@@ -285,17 +274,9 @@ fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
     // after it calls one that only its name rooted.
     let roots = Roots::new(flat, &[], IndexSet::default());
     let type_table = flat.type_table.borrow();
-<<<<<<< HEAD
     let mut bodies: IndexMap<FunctionId, &Rc<RefCell<TirFunction>>> = IndexMap::default();
     let mut work: Vec<FunctionId> = Vec::new();
-||||||| 6b2085668bcf
-    let mut bodies: IndexMap<FreeFunctionName, &Rc<RefCell<TirFunction>>> = IndexMap::default();
-    let mut work: Vec<FreeFunctionName> = Vec::new();
-=======
-    let mut bodies: IndexMap<FreeFunctionName, &Rc<RefCell<TirFunction>>> = IndexMap::default();
-    let mut work: Vec<FreeFunctionName> = Vec::new();
-    let mut tag_readers: IndexMap<TypeHead, Vec<FreeFunctionName>> = IndexMap::default();
->>>>>>> origin/main
+    let mut tag_readers: IndexMap<TypeHead, Vec<FunctionId>> = IndexMap::default();
     for func_rc in &flat.functions {
         let func = func_rc.borrow();
         let key = function_key(&func);
