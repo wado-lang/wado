@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798330013716,
+  "lastUpdate": 1798331622217,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -102509,6 +102509,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 342674,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "551e39bf79d57245dc1edcbfedd53ee76168a374",
+          "message": "Merge pull request #3283 from wado-lang/gfx/bold-goldberg-xycjgg\n\nfeat!: a dropped `Result` warns, and any type can ask for the same with `#[must_use]`",
+          "timestamp": "2026-12-27T08:48:02+09:00",
+          "tree_id": "aa679323535a3f7abf045bbbfb422e6b5a53525f",
+          "url": "https://github.com/wado-lang/wado/commit/551e39bf79d57245dc1edcbfedd53ee76168a374"
+        },
+        "date": 1798331620979,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7554,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29805,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 342690,
             "unit": "bytes"
           }
         ]
