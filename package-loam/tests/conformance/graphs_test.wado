@@ -812,11 +812,17 @@ fn over_samples(pages: List<List<f32>>, names: List<List<String>>) -> mapped::Ou
     let mut model = mapped::Model::new(mapped::Params::embedded(cpu));
     let given: List<Tensor<f32, [Each, Each]>> = pages
         .into_iter()
-        .map(|data| Tensor::<f32, [Each, Each]> { data, extents: [data.len() / 2, 2] })
+        .map(|data| Tensor::<f32, [Each, Each]> {
+            data,
+            extents: [data.len() / 2, 2],
+        })
         .collect();
     let named: List<Tensor<String, [Each]>> = names
         .into_iter()
-        .map(|data| Tensor::<String, [Each]> { data, extents: [data.len()] })
+        .map(|data| Tensor::<String, [Each]> {
+            data,
+            extents: [data.len()],
+        })
         .collect();
     let x = Tensor::<f32, [mapped::K, mapped::X1]> {
         data: [7.0, 8.0],
@@ -830,7 +836,13 @@ fn over_samples(pages: List<List<f32>>, names: List<List<String>>) -> mapped::Ou
 }
 
 test "a body runs for each sample, whatever its length" {
-    let given = over_samples([[1.0, 2.0], [3.0, 4.0, 5.0, 6.0]], [["a", "b"], []]);
+    let given = over_samples([
+        [1.0, 2.0],
+        [3.0, 4.0, 5.0, 6.0],
+    ], [
+        ["a", "b"],
+        [],
+    ]);
     let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
     assert longer == [
         [21.0, -600.0, 7.0, 8.0],
@@ -857,7 +869,12 @@ test "a body runs for each sample, whatever its length" {
 
 #[expect_trap]
 test "two sequences of differing lengths have no samples to run over" {
-    over_samples([[1.0, 2.0]], [["a"], ["b"]]);
+    over_samples([
+        [1.0, 2.0],
+    ], [
+        ["a"],
+        ["b"],
+    ]);
 }
 
 /// The map of `pairs`, each a key and its value.

@@ -69,7 +69,10 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     let { graph, checked, stages, .. } = model;
     if stages.is_empty() {
         let [entry, names] = emit_stage(graph, checked, runtime)?;
-        return Result::Ok([Generated { entry }, names]);
+        return Result::Ok([
+            Generated { entry },
+            names,
+        ]);
     }
     refuse_unmapped_dtype(graph, true)?;
     let mut parts = Parts {};
@@ -136,7 +139,10 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
         emit_outputs(&mut w, &returned, false, checked, &names);
     }
     emit_run(&mut w, graph, checked, stages, &names, &parts.names)?;
-    return Result::Ok([Generated { entry: w.to_string(), others: parts.files }, names]);
+    return Result::Ok([
+        Generated { entry: w.to_string(), others: parts.files },
+        names,
+    ]);
 }
 
 /// Where the entry reads each symbol: a length of an input, or else of the first

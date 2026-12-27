@@ -18,8 +18,16 @@ internal fn sequence_map(node: &Node, scope: &Checked, around: &Graph<Node>) -> 
     sequence(node, scope)?;
     // "The number of inputs and outputs, should match the one of the subgraph."
     for let [what, own, its] of [
-        ["inputs", node.inputs.len(), given.inputs.len()],
-        ["outputs", node.outputs.len(), given.outputs.len()],
+        [
+            "inputs",
+            node.inputs.len(),
+            given.inputs.len(),
+        ],
+        [
+            "outputs",
+            node.outputs.len(),
+            given.outputs.len(),
+        ],
     ] {
         if own != its {
             return Result::Err(refusal(node, `has ${own} ${what}, and its body ${its}`));
@@ -61,7 +69,10 @@ internal fn sequence_map(node: &Node, scope: &Checked, around: &Graph<Node>) -> 
     let mut gives: List<Holder> = [];
     for let vi of &body.outputs {
         if let Some(h) = model.checked.holders.get(vi.name) {
-            return Result::Err(refusal(node, `its body gives ${vi.name}, a ${h.form.typed(h.dtype)}, and must give tensors`));
+            return Result::Err(refusal(
+                node,
+                `its body gives ${vi.name}, a ${h.form.typed(h.dtype)}, and must give tensors`,
+            ));
         }
         let Some(dtype) = model.checked.dtype(&vi.name) else {
             return Result::Err(refusal(node, `its body gives ${vi.name}, of no element type the build knows`));
@@ -90,9 +101,17 @@ fn settled_constant(scope: &Checked, name: &String) -> Option<Known> {
 /// another value goes by the length's name.
 fn whole(node: &Node, name: &String, scope: &Checked) -> Result<ValueInfo, InferError> {
     let [form, dtype, extents] = if let Some(h) = scope.holders.get(*name) {
-        [h.form, Option::Some(h.dtype), shared_extents(node, name, &h)?];
+        [
+            h.form,
+            Option::Some(h.dtype),
+            shared_extents(node, name, &h)?,
+        ];
     } else {
-        [Form::Tensor, scope.dtype(name), extents_in(scope, name).into_iter().map(|e| Option::Some(e)).collect()];
+        [
+            Form::Tensor,
+            scope.dtype(name),
+            extents_in(scope, name).into_iter().map(|e| Option::Some(e)).collect(),
+        ];
     };
     let Some(dtype) = dtype else {
         return Result::Err(refusal(node, `operand ${*name} has no element type the build knows`));
@@ -138,7 +157,11 @@ fn sample(node: &Node, name: &String, declared: &ValueInfo, scope: &Checked) -> 
     }
     let mut dims: List<Dim> = [];
     for let [i, own] of given.into_iter().enumerate() {
-        if let [Some(a), Some(b)] = [own.as_static(), stated[i].as_static()] && a != b {
+        if let [Some(a), Some(b)] = [
+            own.as_static(),
+            stated[i].as_static(),
+        ]
+            && a != b {
             return Result::Err(refusal(
                 node,
                 `its body declares ${b} along axis ${i} of ${declared.name}, and is given ${a}`,

@@ -433,7 +433,8 @@ fn body(states: usize, slices: usize, stacks: usize, nodes: &[Node]) -> (&'stati
     )
 }
 
-fn region(
+/// The attribute that holds the graph of `nodes`.
+pub(super) fn region(
     name: &str,
     nodes: &[Node],
     inputs: Vec<ValueInfoProto>,

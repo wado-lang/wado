@@ -4048,6 +4048,44 @@ test "a ConcatFromSequence takes an axis of what it joins" {
     assert stacked.contains("axis"), stacked;
 }
 
+/// Why a `SequenceMap` of `operands` is refused, whose body is written `body`.
+fn mapped_refusal(body: String, operands: String) -> String {
+    return holder_refusal(`T = SequenceMap <body = each ${body}> (${operands}) Y = SequenceAt(T, P)`);
+}
+
+test "a SequenceMap refuses a body of another count of inputs or outputs" {
+    let inputs = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Neg(x) }", "S, B");
+    assert inputs == "T = SequenceMap: has 2 inputs, and its body 1", inputs;
+    let outputs = mapped_refusal("(float[?, 2] x) => (float[?, 2] y, float[?, 2] z) { y = Neg(x) z = Abs(x) }", "S");
+    assert outputs == "T = SequenceMap: has 1 outputs, and its body 2", outputs;
+}
+
+test "a SequenceMap refuses a body that declares another type or shape than it is given" {
+    let of = |x: String| mapped_refusal(`(${x} x) => (float[?, ?] y) { y = Neg(x) }`, "S");
+    let dtype = of("int64[?, 2]");
+    assert dtype == "T = SequenceMap: its body declares x int64, and is given float", dtype;
+    let rank = of("float[2]");
+    assert rank == "T = SequenceMap: its body declares x of rank 1, and is given rank 2", rank;
+    let extent = of("float[?, 3]");
+    assert extent == "T = SequenceMap: its body declares 3 along axis 1 of x, and is given 2", extent;
+}
+
+test "a SequenceMap reads sequences and tensors, the first a sequence, and gives tensors" {
+    let negated = "(float[?, 2] x) => (float[?, 2] y) { y = Neg(x) }";
+    let first = mapped_refusal(negated, "A");
+    assert first == "T = SequenceMap: A is no sequence", first;
+    let optional = mapped_refusal("(float[?, 2] x, float[2] o) => (float[?, 2] y) { y = Add(x, o) }", "S, O");
+    assert optional == "T = SequenceMap: O is optional(float), and the operator reads a tensor or a sequence", optional;
+    let nested = mapped_refusal("(float[?, 2] x) => (seq(float[?, 2]) y) { y = SequenceConstruct(x) }", "S");
+    assert nested == "T = SequenceMap: its body gives y, a seq(float), and must give tensors", nested;
+}
+
+test "an error in the body of a SequenceMap names both" {
+    let axis = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Softmax <axis = 5> (x) }", "S");
+    assert axis.starts_with("T = SequenceMap: in its body, "), axis;
+    assert axis.contains("y = Softmax"), axis;
+}
+
 test "a sequence of an element type no tensor is held in is refused" {
     let double = holder_refusal("T = SequenceEmpty <dtype = 11> () Y = ConcatFromSequence <axis = 0> (T)");
     assert double.contains("dtype is 11, an element type that is not supported"), double;

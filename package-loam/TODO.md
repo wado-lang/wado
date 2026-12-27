@@ -77,10 +77,13 @@ beside the roadmap and holds no item up.
      along another axis than the first where its body declares no rank for it,
      and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
      which ONNX states no default. Loam refuses the last three.
-   - Sequences and optionals: `SequenceMap`, and a sequence or an optional read
-     or given by the branch of an `If` or the body of a `Scan`. Loam refuses a
-     sequence of tensors of different ranks, or one the graph declares of no
-     rank. A symbol that the declared type of a sequence names is not held to
+   - Sequences and optionals: a sequence or an optional read or given by the
+     branch of an `If` or the body of a `Scan`, and a `SequenceMap` whose body
+     gives one. Loam refuses a sequence of tensors of different ranks, or one
+     the graph declares of no rank, a map to tensors, and the operators on
+     sequences over a sequence of maps. A length a `SequenceMap`'s body gives is
+     lost where it is no number the build knows, so two outputs that share it
+     are not known to. A symbol that the declared type of a sequence names is not held to
      the length the rest of the graph gives it. Every operator on a sequence
      ends the program before it, though the build may know the tensor it picks.
      An `Optional` with a `type` has no text form, so only a binary model
@@ -99,10 +102,8 @@ beside the roadmap and holds no item up.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
-   onnxruntime at every opset version the operator has. Not lowered:
-   `CastMap`, `DictVectorizer` and `ZipMap`, which take or give maps.
-
-   These Loam lowers in part:
+   onnxruntime at every opset version the operator has. These Loam lowers in
+   part:
    - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
      `default_tensor` holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
