@@ -649,23 +649,34 @@ impl Monomorphizer {
 
     /// The template a static call on a generic block's head reaches at
     /// `head_args`: a block written for that instantiation wins over `written`.
+    /// Names `info`'s trait at the instance, as `written`'s block spells it in
+    /// its own parameters.
     fn static_template_at(
         &self,
         written: Option<TemplateId>,
-        info: &LocalMethodName,
+        info: &mut LocalMethodName,
         head_args: &[TypeId],
         using: &ModuleSource,
         type_table: &mut TypeTable,
     ) -> Option<TemplateId> {
-        let Some(block) = written.as_ref().and_then(TemplateId::block) else {
+        // The head's arguments leave open a slot only the trait reference sets.
+        let Some(block) = (written.as_ref().and_then(TemplateId::block))
+            .filter(|&block| !type_table.impl_trait_sets_params(block))
+        else {
             return written;
         };
-        type_table
-            .impl_target_at(block, head_args)
-            .and_then(|receiver| {
-                method_template_at(&self.functions.trait_env, info, receiver, using, type_table)
-            })
-            .or(written)
+        let Some(receiver) = type_table.impl_target_at(block, head_args) else {
+            return written;
+        };
+        if info.trait_name.is_some() {
+            let slots = (type_table.solver()).impl_slots(type_table, None, block, head_args);
+            let trait_args: Vec<FqTypeName> = (type_table.impl_trait_args_at(block, &slots))
+                .into_iter()
+                .map(|arg| type_table.fq_type_name(arg))
+                .collect();
+            *info = info.with_trait_type_args(&trait_args);
+        }
+        method_template_at(&self.functions.trait_env, info, receiver, using, type_table).or(written)
     }
 
     /// The value blanket a generic body checked `call` against, which an impl
@@ -711,7 +722,7 @@ impl Monomorphizer {
     fn rename_to_instance(
         &self,
         call: &mut FunctionRef,
-        info: LocalMethodName,
+        mut info: LocalMethodName,
         impl_type_args: Vec<TypeId>,
         method_type_args: Vec<TypeId>,
         type_table: &mut TypeTable,
@@ -719,7 +730,7 @@ impl Monomorphizer {
         let written = call.template.take();
         let template = self.static_template_at(
             written,
-            &info,
+            &mut info,
             &impl_type_args,
             &call.module_source,
             type_table,
