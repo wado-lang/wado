@@ -177,7 +177,6 @@ pub trait TirMutVisitor {
             generic_name: _,
             impl_type_args,
             method_type_args,
-            is_blanket: _,
         } = info;
         self.visit_type_ids(impl_type_args);
         self.visit_type_ids(method_type_args);
@@ -254,6 +253,7 @@ pub trait TirMutVisitor {
                 binding_local: _,
                 is_mut: _,
                 body,
+                destructured: _,
                 unique_id: _,
                 by_ref: _,
                 is_enumerate: _,
@@ -389,6 +389,7 @@ pub trait TirMutVisitor {
             TirExprKind::TypePackExpansion {
                 call_expr,
                 pack_type_id,
+                walk: _,
             } => {
                 self.visit_type_id(pack_type_id);
                 self.visit_expr(call_expr);

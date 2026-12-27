@@ -13,7 +13,7 @@
 // `Accept-Encoding` admits it. For a full-featured service, see http_bin.wado.
 
 use { Request, Response, ErrorCode, FieldName, FieldValue, Headers, Trailers, StatusCode } from "wasi:http";
-use { log_stderr } from "core:cli";
+use log from "core:log";
 use { Preopens } from "core:fs";
 use fs from "core:fs";
 use { percent_decode, percent_encode } from "core:url";
@@ -114,7 +114,7 @@ fn failure(e: fs::FsError) -> Reply {
     if e.kind matches { _::NotFound } {
         return text(404, "not found");
     }
-    log_stderr(`${e}`);
+    log::error(`${e}`);
     return text(500, "internal server error");
 }
 

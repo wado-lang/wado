@@ -1,0 +1,42 @@
+//! A static call reaches the impl for `[..T]` at every arity, whether `Self`
+//! in a tuple's impl or a scalar parameter names the tuple.
+
+trait Make with () {
+    fn make() -> Self;
+    fn again() -> Self;
+}
+
+impl Make for i32 {
+    fn make() -> i32 {
+        return 7;
+    }
+
+    fn again() -> i32 {
+        return 8;
+    }
+}
+
+impl<..T: Make> Make for [..T] {
+    fn make() -> [..T] {
+        return [..T::make()];
+    }
+
+    fn again() -> [..T] {
+        return Self::make();
+    }
+}
+
+fn one<T: Make>() -> T {
+    return T::again();
+}
+
+test "through `Self`" {
+    assert Make::<Self = [i32, i32]>::again() == [7, 7];
+    assert Make::<Self = [[i32], i32]>::again() == [[7], 7];
+    assert Make::<Self = []>::again() == [];
+}
+
+test "through a scalar parameter" {
+    assert one::<[i32, i32]>() == [7, 7];
+    assert one::<[]>() == [];
+}

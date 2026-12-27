@@ -169,8 +169,8 @@ fn pass<K: Eq>(
             }
         }
         let children: List<Cut> = tree.nodes[n].children
-            .iter_ref()
-            .map(|c| tree.span(*c))
+            .into_iter()
+            .map(|c| tree.span(c))
             .filter(|span| span.0 < span.1 && !is_cut(&cuts, span))
             .collect();
         cuts.extend(&ddmin_cuts(base, &cuts, children, interesting, seen));
@@ -181,7 +181,7 @@ fn pass<K: Eq>(
 /// Whether one of `cuts` covers `span`. A hoist and a ddmin only cut whole
 /// nodes or the text around one, so a node inside a cut lies inside one.
 fn is_cut(cuts: &List<Cut>, span: Cut) -> bool {
-    return cuts.iter_ref().any(&|c| c.0 <= span.0 && span.1 <= c.1);
+    return cuts.into_iter().any(&|c| c.0 <= span.0 && span.1 <= c.1);
 }
 
 /// The most of `items` that can be cut beside `cuts`, by ddmin (Zeller and
@@ -244,7 +244,7 @@ fn split(items: &List<Cut>, n: i32) -> List<List<Cut>> {
 }
 
 fn without(items: &List<Cut>, gone: &List<Cut>) -> List<Cut> {
-    return items.iter_ref().filter(|c| !gone.contains(c)).map(|c| *c).collect();
+    return items.into_iter().filter(|c| !gone.contains(&c)).collect();
 }
 
 fn joined(a: &List<Cut>, b: &List<Cut>) -> List<Cut> {

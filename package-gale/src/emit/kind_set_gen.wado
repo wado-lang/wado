@@ -61,8 +61,9 @@ fn join_lookahead_condition(ctx: &mut EmitContext, sig: &List<List<i32>>, depth:
             _::ScanKind && d == 0 => ctx.kind_check_str(&sig[d], DISPATCH_KIND_LOCAL),
             _::Scan | _::ScanKind => {
                 let idx_expr = if d == 0 { `pos` } else { `pos + ${d}` };
-                let check = ctx.kind_check_str(&sig[d], `tokens[${idx_expr}]`);
-                `${idx_expr} < tokens.len() && ${check}`;
+                let tokens = ctx.scanned_tokens();
+                let check = ctx.kind_check_str(&sig[d], `${tokens}[${idx_expr}]`);
+                `${idx_expr} < ${tokens}.len() && ${check}`;
             },
             _::Parse => {
                 let check_expr = if d == 0 { `p.peek_kind()` } else { `p.peek_at(${d})` };
@@ -103,16 +104,16 @@ internal fn gen_follow_tables(w: &mut CodeWriter, ctx: &EmitContext, used: &Hash
     let mut starts: List<String> = ["0"];
     let mut readings: List<String> = [];
     let mut names: List<String> = [];
-    let all_sites = &ctx.tables.follow_sites();
+    let all_sites = ctx.tables.follow_sites();
     for let mut site_id = 0; site_id < all_sites.len(); site_id += 1 {
         let name = follow_site_name(site_id);
         if !used.contains(name) {
             continue;
         }
-        let site = &all_sites[site_id];
-        let [first, has_empty] = site_heads(site);
+        let site = all_sites[site_id];
+        let [first, has_empty] = site_heads(&site);
         heads.push(`${intern_position_set(&mut sets, &first) << 1 | if has_empty { 1 } else { 0 }}`);
-        for let r of site {
+        for let r of &site {
             readings.push(`${r.positions.len() << 1 | if r.ends { 1 } else { 0 }}`);
             for let position of &r.positions {
                 readings.push(`${intern_position_set(&mut sets, &bits_ids(position))}`);

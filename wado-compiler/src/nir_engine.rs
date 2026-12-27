@@ -186,10 +186,10 @@ impl EngineBuffers {
     /// Ready the buffers for a fresh session over `body`: bump the stamp, then
     /// extend the parent, in-worklist and use-index maps to cover its counts.
     ///
-    /// The maps are indexed by arena position, and the arena never compacts.
-    /// After a round of inlining it runs far ahead of the live tree
-    /// [`Engine::build_indices`] walks, so clearing the maps would cost more
-    /// than the walk they serve. The stamp rules the leftovers absent instead.
+    /// The maps are indexed by arena position. After a round of inlining the
+    /// arenas run far ahead of the live tree [`Engine::build_indices`] walks,
+    /// so clearing the maps would cost more than the walk they serve. The stamp
+    /// rules the leftovers absent instead.
     fn reset_for(&mut self, body: &Body, local_count: usize) {
         self.epoch += 1;
         grow(&mut self.expr_parent, body.exprs.len());
@@ -1030,9 +1030,9 @@ impl<'a> Engine<'a> {
 
     /// Build the session's three indices — parent map, local use index, and
     /// post-order worklist seed — in one walk of the live tree. Not an arena
-    /// scan: the arena never compacts, and an orphan still referencing a live
-    /// node would overwrite its parent edge. Parents and uses are recorded
-    /// descending, the worklist ascending, so leaves fold before their contexts.
+    /// scan: an orphan still referencing a live node would overwrite its parent
+    /// edge. Parents and uses are recorded descending, the worklist ascending,
+    /// so leaves fold before their contexts.
     fn build_indices(&mut self) {
         let mut stack = std::mem::take(&mut self.buf.walk_stack);
         let mut children = std::mem::take(&mut self.buf.walk_children);
@@ -1148,10 +1148,10 @@ impl<'a> Engine<'a> {
                 }
             });
         }
-        let nodes = (body.exprs.keys().map(NodeRef::Expr))
-            .chain(body.stmts.keys().map(NodeRef::Stmt))
-            .chain(body.blocks.keys().map(NodeRef::Block))
-            .chain(body.pats.keys().map(NodeRef::Pat));
+        let nodes = (body.exprs.keys_with_orphans().map(NodeRef::Expr))
+            .chain(body.stmts.keys_with_orphans().map(NodeRef::Stmt))
+            .chain(body.blocks.keys_with_orphans().map(NodeRef::Block))
+            .chain(body.pats.keys_with_orphans().map(NodeRef::Pat));
         for node in nodes {
             let (arena, i) = slot(node);
             assert!(
@@ -2016,7 +2016,7 @@ mod tests {
         // The root block itself has no parent.
         assert_eq!(eng.parent_of(NodeRef::Block(root)), None);
         // Every expr's parent is set (none is orphaned except via the root).
-        for id in eng.body.exprs.keys() {
+        for id in eng.body.exprs.keys_with_orphans() {
             assert!(eng.parent_of(NodeRef::Expr(id)).is_some());
         }
     }

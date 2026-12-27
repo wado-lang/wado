@@ -94,11 +94,9 @@ impl<..T: Eq> Eq for [..T] { ... }
 impl<..T: Default> Default for [..T] { ... }
 ```
 
-The bound `..T: Trait` means "every type in the pack T implements Trait." It is
-checked once the pack is known: when `T` is instantiated to `[i32, String]`, the
-compiler verifies that `i32: Eq` and `String: Eq`. A pack a pin binds
-(`ReflectStruct<FieldTypes = [..F]>`) is known where the blanket is asked for,
-and checked there.
+The bound `..T: Trait` means "every type in the pack T implements Trait."
+[Type Checking Model](#type-checking-model) says where it is checked. A pack a pin
+binds (`ReflectStruct<FieldTypes = [..F]>`) is checked where the blanket is asked for.
 
 Multiple bounds are written with `+`:
 
@@ -130,10 +128,10 @@ impl<..T: Ord> Tag for [..T] { ... }  // OK; `[1, 2].tag()` meets both and repor
 impl<..T: Eq>  Tag for [..T] { ... }  // ERROR: duplicate impl
 ```
 
-Rule 2 first rejected the second impl at definition time, whatever its bounds, because
-a pack's bounds were then checked only at monomorphization. Selection now reads them
-([Eligibility](./spec-traits.md#eligibility)), so a variadic impl follows the same rule
-as `impl<T: Eq> Tag for Box<T>` beside `impl<T: Ord> Tag for Box<T>`.
+Selection reads a pack's bounds ([Eligibility](./spec-traits.md#eligibility)), so a
+variadic impl follows the same rule as `impl<T: Eq> Tag for Box<T>` beside
+`impl<T: Ord> Tag for Box<T>`. The trait's own arguments separate two impls too:
+`Conv<i32>` and `Conv<String>` are implementations of different things.
 
 These two rules together mirror the priority model used in WEP-2026-02-10 for tuple
 enumeration.
@@ -150,11 +148,6 @@ make the specific and general methods interchangeable, so it does not extend to 
 impls: `impl<T> Box<T> { fn a() -> String }` beside `impl Box<i32> { fn a() -> i32 }`
 is a duplicate definition, rejected as in Rust, rather than a specialization that would
 relink a generic caller to a differently-typed function.
-
-Rule 2 is a definition-time check: two variadic impls of one trait apply at every arity,
-and a pack's bounds are resolved only at monomorphization, so nothing could separate them
-at selection time. The trait's own _arguments_ do separate them — `Conv<i32>` and
-`Conv<String>` are implementations of different things.
 
 A variadic impl target must be the bare `[..T]`. `[i32, ..T]` is a legal type (§2) but
 not yet a legal impl target.
@@ -239,9 +232,8 @@ pack is bound would fix an arity it has not been given.
 
 ### 7. Compile-Time Tuple Enumeration with Packs
 
-The existing compile-time tuple enumeration (WEP-2026-02-10) works unchanged when the
-tuple type is `[..T]` — once the pack is instantiated to a concrete tuple type, the
-elaborator unrolls the `for let v of tuple` loop as usual:
+Compile-time tuple enumeration (WEP-2026-02-10) also walks a tuple of type `[..T]`. The
+body is typed once, at the pack's element, and monomorphization unrolls the walk:
 
 ```wado
 fn inspect_all<..T: Inspect>(values: [..T]) -> List<String> {
@@ -253,9 +245,24 @@ fn inspect_all<..T: Inspect>(values: [..T]) -> List<String> {
 }
 ```
 
-No changes to the existing `for let v of tuple` semantics are required. The only new
-requirement is that the monomorphizer recognizes `[..T]` as a concrete tuple type once
-`T` is substituted.
+#### The element of a walk
+
+Each walk over a pack binds an element of its own. The element's type carries the pack
+and the walk that binds it, and the type table, the trait solver and the monomorphizer all
+read that one type. The monomorphizer keeps a pack bound to its whole tuple and binds each
+walk's element beside it. So a nested walk never disturbs what the walk around it means,
+and `[v, w]` over two walks of `T` prints as `[T, T@1]`.
+
+A mapped pack such as `[..Option<T>]` binds an element too, one per level of nesting.
+
+#### A tuple holding more than the pack
+
+A walk may take a tuple holding fixed elements or a second pack: `[i32, ..T]`,
+`[..A, ..B]`. Its body is typed once, at the element of the first pack. Each other
+position says what that element is there, which is `i32` at the first position of
+`[i32, ..T]`. That type is checked as an argument for the pack would be, where the walk is
+written. [Tuple for-of](./spec-control-flow.md#tuple-for-of-compile-time-expansion) in the
+specification states the rule.
 
 ### 8. Expansion Syntax
 
@@ -277,6 +284,9 @@ impl<..T: Default> Default for [..T] {
 `[..T::default()]` expands at monomorphization to `[T_0::default(), T_1::default(), ...]`
 — one call per type in the pack.
 
+The expansion is a walk of its own. [Variadic Type Packs](./spec-functions.md#variadic-type-packs)
+in the specification says which operands start one and what it covers.
+
 #### 8b. Value-Transform Collection: `[for let v of tuple { expr }]`
 
 When a source tuple exists and each element is transformed to produce the result tuple,
@@ -294,17 +304,15 @@ The braces hold one expression — the element's value — not a statement block
 comprehension produces a tuple, so every element has a value.
 
 At monomorphization, the compiler unrolls the loop and collects each result expression
-into the corresponding position of a new tuple literal. A body that yields the element
-unchanged reproduces the source shape; anything else maps the pack through the body's
-type, so a body interpolating the element into a template yields a walkable
-`[..String]`.
+into the corresponding position of a new tuple literal. The result has the source's layout,
+each position holding the body's type there. So a body interpolating the element into a
+template yields a walkable `[..String]`.
 
 The `[for let [i, v] of tuple.enumerate() { expr }]` form (with index binding) is also
 valid.
 
-**Disambiguation with arrays**: `[for let v of x { expr }]` produces a tuple when `x`
-has a tuple type (known at monomorphization time) and an array when `x` has type
-`List<E>` (runtime iteration). The two paths are resolved by the type of the iterable.
+**Only a variadic tuple is walked**: `[for let v of x { expr }]` over a `List<E>` or a
+concrete tuple is an error where it is written.
 
 **Break/continue** inside `[for ... { }]` are compile errors, consistent with WEP-2026-02-10.
 
@@ -353,11 +361,11 @@ struct with fields `f_0: F_0, f_1: F_1, …`:
 struct. Without `any`, the compiler must generate the implementation at compile time for
 each struct individually.
 
-#### Why only in monomorphized contexts
+#### On a type parameter
 
-`ReflectStruct::<T>::members()` and `Reflect::<T>::decl_name()` are only callable when `T`
-is a concrete struct type, because the implementation is generated per struct, not for a
-generic `T`.
+A generic body calls `ReflectStruct::<T>::members()` through a bound on `T`, as §11 does.
+The bound types the call where it is written. The implementation is generated per struct,
+so monomorphization supplies it once `T` is a concrete struct.
 
 ### 11. Pack Binding — Type Pack Pattern Matching
 
@@ -376,8 +384,8 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> Inspect for T {
 ```
 
 `T: ReflectStruct<FieldTypes = [..F]>` constrains `T` to be any type that implements `ReflectStruct`
-with a `FieldTypes` associated type that matches the pack `F`. The compiler extracts `F` from
-the concrete `FieldTypes` type at monomorphization. This is the mechanism that lets the
+with a `FieldTypes` associated type that matches the pack `F`. The compiler projects `F` from
+`T`'s `FieldTypes` where the impl is asked for. This is the mechanism that lets the
 struct-inspect implementation be written entirely in Wado.
 
 ### 12. Homogeneous Packs and Rigid Walk Elements
@@ -388,34 +396,21 @@ mints an unwritten pack for each such spread (`name::repeat_pack_name`), and
 the resolver maps it to `X` per position. A walk over it binds `X` itself.
 
 A walk over a pack binds a `PackElement` scoped to that walk, which is rigid, as
-a type parameter is. Earlier the element was left open, so `pick(x, v)` across
-two nested walks over `[1, "a"]` unified an `i32` with a `String` and emitted
-invalid Wasm (`variadic_nested_walks_distinct_elements_error.wado`).
+a type parameter is. An element left open would let `pick(x, v)` across two
+nested walks over `[1, "a"]` unify an `i32` with a `String`
+(`variadic_nested_walks_distinct_elements_error.wado`).
 
 ---
 
 ## Type Checking Model
 
-Variadic generics follow the same **C++ template model** used by compile-time tuple
-enumeration (WEP-2026-02-10): type-checking occurs at monomorphization time, not at
-definition time.
+A body over a pack is checked where it is written, as any generic body is, and
+not once per instance. A walk's element has only what the pack's bounds promise.
+Two packs of the signature are two types, and so are a pack and a `[..X]`,
+whatever a call gives them. A call checks each element of the tuple it passes
+against the pack's bounds.
 
-At definition time the compiler:
-
-- Parses and stores pack declarations and bounds
-- Does not verify that pack element types satisfy method calls in the body
-- Does verify structural well-formedness (e.g., that `..T` is used in a valid position)
-
-At monomorphization time the compiler:
-
-- Substitutes concrete types for the pack
-- Unrolls `for let v of tuple` and `[for let v of tuple { }]` loops
-- Type-checks each unrolled block independently
-- Checks trait bounds on each concrete element type
-
-Error messages must include: the call site where the concrete pack was determined, the
-specific element index and type that failed, and the location in the body where the error
-occurred.
+Monomorphization substitutes the concrete types and unrolls the walks.
 
 ---
 
@@ -435,7 +430,7 @@ occurred.
   type-param scope
 - [x] Pack binding: parse `T: Trait<Assoc = [..F]>` and extract `F`
 - [x] More than one pack per generic parameter list (§6)
-- [ ] Error messages: show call site, element index, and body location
+- [ ] Error messages: name the index of the element that fails a pack's bound
 - [ ] Standard library: add a variadic impl for `Default`
 
 ---
@@ -448,13 +443,12 @@ occurred.
 - Struct `Inspect` moves from compiler magic to ordinary Wado code
 - Expansion syntax (`..T::method()`, `[for let v { }]`) is minimal and consistent with
   existing Wado conventions
-- Coherence model is simple: two rules, no full trait solver rewrite
+- Coherence model is simple: two rules
+- A mistake in a generic body is reported in that body, whether or not it is called
 - Zero runtime cost: all expansion happens at compile time via monomorphization
 
 ### Negative
 
-- Monomorphization-time errors are harder to attribute than definition-time errors; error
-  message quality requires careful engineering
 - Each unique pack instantiation generates separate code (binary size growth for large
   tuples or many distinct instantiations)
 - `ReflectStruct` is compiler-synthesized; it cannot be manually implemented or overridden by
@@ -467,8 +461,6 @@ occurred.
   bound nor the per-position type is decidable before the pack expands. A scalar ahead
   of the pack (`[A, ..T]`.0) keeps its fixed position, and the `.enumerate()` subscript
   stays the way to reach an element.
-- **Definition-time trait bound checking**: checking `..T: Trait` at definition time
-  rather than at monomorphization (requires a richer trait solver)
 - **Fold operations**: `(v op ... op init)` C++-style fold expressions
 - **Complex multi-pack operations**: zip, interleave of packs with different lengths
 - **Variadic closures**: `|..args: ..T|` — deferred until closure monomorphization is

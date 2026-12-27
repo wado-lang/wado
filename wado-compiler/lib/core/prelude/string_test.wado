@@ -1568,6 +1568,18 @@ test "a whole buffer ending mid-character is malformed, not pending" {
     assert utf8_err([0xC3] as ByteList) == Utf8Error::incomplete(0);
 }
 
+test "Inspect escapes what a literal must and leaves other characters as they are" {
+    let s = "a\"\\\n\r\t\u{1}\u{1f}\u{7f}é日😀z";
+    assert `${s:?}` == #""a\"\\\n\r\t\u{1}\u{1f}\u{7f}é日😀z""#;
+    assert `${s.as_str_slice().slice(9, s.len()):?}` == "\"é日😀z\"";
+}
+
+test "Inspect's precision counts characters, not bytes" {
+    let s = "é日😀z";
+    assert `${s:.3?}` == "\"é日😀\"...";
+    assert `${s:.4?}` == "\"é日😀z\"";
+}
+
 test "a String compares its bytes against any text with cmp_str" {
     let s: String = "beta";
     let text = "xbetax";

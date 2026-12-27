@@ -9,8 +9,7 @@ use crate::parallel::Executor;
 
 /// Facts each function's body answers alone, re-derived only for the functions
 /// written since the last refresh. What `of` reads beyond the function must
-/// hold still while the memo lives, or the entries that read it be forgotten
-/// when it moves.
+/// hold still while the memo lives.
 pub struct BodyMemo<T> {
     /// Each entry's function's write count when the entry was derived.
     writes: Vec<u64>,
@@ -19,9 +18,6 @@ pub struct BodyMemo<T> {
     #[cfg(debug_assertions)]
     cursor: usize,
 }
-
-/// The write count a forgotten entry holds, which no function reaches.
-const FORGOTTEN: u64 = u64::MAX;
 
 impl<T> Default for BodyMemo<T> {
     fn default() -> Self {
@@ -35,16 +31,6 @@ impl<T> Default for BodyMemo<T> {
 }
 
 impl<T: PartialEq + std::fmt::Debug + Send> BodyMemo<T> {
-    /// Forget the entries `stale` picks, for a caller whose facts read
-    /// something beyond the body that has since moved.
-    pub fn forget_where(&mut self, stale: impl Fn(&T) -> bool) {
-        for (writes, fact) in self.writes.iter_mut().zip(&self.facts) {
-            if stale(fact) {
-                *writes = FORGOTTEN;
-            }
-        }
-    }
-
     /// The facts as the last refresh left them.
     pub fn facts(&self) -> &[T] {
         &self.facts

@@ -243,11 +243,10 @@ internal fn install_action_context(
     // only one of those is known here. The bodies are the translator's, so both
     // action languages name a member the one way the generated struct does.
     let gate_bodies = translate_gate_bodies(grammar, &settings);
-    let declared = &settings.action_members.fields;
+    let declared = settings.action_members.fields;
     settings.scan_gate_fields = scan_gate_fields(grammar, &gate_bodies)
-        .iter_ref()
-        .filter(|f| declared.contains(f))
-        .map(|f| *f)
+        .into_iter()
+        .filter(|f| declared.contains(&f))
         .collect();
     settings.scan_edge_field = scan_edge_field(&settings.scan_gate_fields);
     settings.gate_bodies = gate_bodies;
@@ -270,7 +269,7 @@ fn lower_context(
     settings: GenSettings,
     diagnostics: Diagnostics,
 ) -> LowerContext {
-    let vocab = token_kinds.table.kinds.iter_ref().map(|k| k.display).collect();
+    let vocab = token_kinds.table.kinds.into_iter().map(|k| k.display).collect();
     let mut analysis = GrammarAnalysis::new(&grammar.parser_rules, token_kinds, vocab);
     analysis.precompute_scannability();
     let follow = settle_rule_follow(&grammar.parser_rules, &mut analysis);
@@ -285,7 +284,7 @@ fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> Emit
     let LowerContext { analysis, settings, follow, tables, diagnostics, marks, decisions, .. } = lctx;
     let mut analysis = analysis;
     let plan = plan_parser(lowered, &mut analysis, &settings, &marks, atn);
-    let rules = lowered.parser_rules.iter_ref().map(|r| rule_header(r)).collect();
+    let rules = lowered.parser_rules.into_iter().map(|r| rule_header(&r)).collect();
     return EmitContext::new(
         rules,
         analysis.vocabulary(),
@@ -672,7 +671,7 @@ fn warn_atn_class_lexer_predicates(grammar: &Grammar, atn_class_rules: &List<Str
     for let name of atn_class_rules {
         if let Some(rule) = find_lexer_rule(&grammar.lexer_rules, name) {
             let mut ids: List<i32> = [];
-            collect_lexer_predicate_ids(rule, &grammar.lexer_rules, &mut ids);
+            collect_lexer_predicate_ids(&rule, &grammar.lexer_rules, &mut ids);
             for let id of &ids {
                 if reported.contains(id) {
                     continue;
@@ -719,11 +718,11 @@ fn explore_used(
 /// check `prediction: "verify"` routes them through.
 fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &HashSet<String>) {
     let eof = ctx.vocabulary.eof_kind_id();
-    let groups = &ctx.plan.atn_groups;
+    let groups = ctx.plan.atn_groups;
     let mut forest = SllForest::new(atn.num_tokens, !groups.is_empty());
     let anchoring = ctx.plan.anchors_entries();
-    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, anchoring, &mut forest);
-    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, anchoring, &mut forest);
+    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, &groups, anchoring, &mut forest);
+    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, &groups, anchoring, &mut forest);
     for let [d, start] of starts {
         gen_sll_decide_fn(w, d, start, &forest, &ctx.plan.follow_gates(d), &ctx.vocabulary);
     }
@@ -732,7 +731,7 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     }
     gen_sll_shared_fns(w, &forest, &ctx.vocabulary);
     if !groups.is_empty() {
-        let closers = groups.closers.iter_ref().map(|c| `${*c}`).collect().join(", ");
+        let closers = groups.closers.into_iter().map(|c| `${c}`).collect().join(", ");
         GlobalSpec::new("ATN_GROUP_CLOSERS", "Array<i32>", `[${closers}]`).emit(w);
         w.blank();
     }
@@ -747,8 +746,8 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
         }
     }
     if ctx.settings.prediction.verifies() {
-        let rules: List<i32> = atn.decision_state.iter_ref().map(|s| atn.states[*s].rule).collect();
-        assert rules.iter_ref().all(&|r| *r >= 0), "every decision lies in a parser rule";
+        let rules: List<i32> = atn.decision_state.into_iter().map(|s| atn.states[s].rule).collect();
+        assert rules.into_iter().all(&|r| r >= 0), "every decision lies in a parser rule";
         gen_atn_verified_fn(w, &rules);
     }
 }

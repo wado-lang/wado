@@ -2,7 +2,7 @@
 // affine: the closure's body is elaborated on its own, not skipped with the
 // enclosing function's.
 
-use { log_stdout } from "core:rt";
+use { debug_println } from "core:rt";
 
 affine struct Part {
     weight: i32,
@@ -10,7 +10,7 @@ affine struct Part {
 
 impl Drop for Part {
     fn drop(self) {
-        log_stdout(`drop ${self.weight}`);
+        debug_println(`drop ${self.weight}`);
     }
 }
 
@@ -23,7 +23,7 @@ export fn run() {
         let held = Part { weight: 8 };
     };
     scoped();
-    log_stdout("end");
+    debug_println("end");
 }
 
 __DATA__

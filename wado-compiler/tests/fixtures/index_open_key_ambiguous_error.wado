@@ -1,0 +1,45 @@
+// A subscript's key that several `Index` impls could take selects none of
+// them, whether the key is a compound literal, `null`, or holds a number
+// literal deeper than its top.
+
+struct P { x: i32, y: i32 }
+struct S { n: i32 }
+impl Index<P> for S { type Output = i32; fn index(&self, index: P) -> &i32 { yield &self.n; } }
+impl Index<i64> for S { type Output = i32; fn index(&self, index: i64) -> &i32 { yield &self.n; } }
+impl Index<i32> for S { type Output = i32; fn index(&self, index: i32) -> &i32 { yield &self.n; } }
+impl IndexAssign<i64> for S { fn index_assign(&mut self, index: i64, value: i32) { self.n = value; } }
+impl IndexAssign<i32> for S { fn index_assign(&mut self, index: i32, value: i32) { self.n = value; } }
+
+struct Opt { n: i32 }
+impl Index<Option<i32>> for Opt { type Output = i32; fn index(&self, index: Option<i32>) -> &i32 { yield &self.n; } }
+impl Index<Option<String>> for Opt { type Output = i32; fn index(&self, index: Option<String>) -> &i32 { yield &self.n; } }
+
+struct Pairs { n: i32 }
+impl Index<[i64, i64]> for Pairs { type Output = i32; fn index(&self, index: [i64, i64]) -> &i32 { yield &self.n; } }
+impl Index<[i32, i32]> for Pairs { type Output = i32; fn index(&self, index: [i32, i32]) -> &i32 { yield &self.n; } }
+
+fn same<T>(x: T) -> T { return x; }
+
+test {
+    let mut s = S { n: 0 };
+    let _a = s[{ x: 1, y: 2 }];
+    let _b = s[same(1)];
+    let _c = s[key: { 1 }];
+    s[same(1)] = 2;
+    s[same(1)] += 2;
+    let _d = Opt { n: 0 }[null];
+    let _e = Pairs { n: 0 }[[1, 1]];
+}
+
+__DATA__
+{
+    "compile_error": ":25:16: analysis error: ambiguous call to 'index'",
+    "compile_errors_contains": [
+        ":26:16: analysis error: ambiguous call to 'index'",
+        ":27:16: analysis error: ambiguous call to 'index'",
+        ":28:7: analysis error: ambiguous call to 'index_assign'",
+        ":29:7: analysis error: ambiguous call to 'index'",
+        ":30:27: analysis error: ambiguous call to 'index'",
+        ":31:29: analysis error: ambiguous call to 'index'"
+    ]
+}
