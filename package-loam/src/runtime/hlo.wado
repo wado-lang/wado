@@ -12,6 +12,7 @@ use {
     Holds,
     KeptWeight,
     Tensor,
+    Walk,
     Window,
     advance,
     arg_max,
@@ -20,6 +21,7 @@ use {
     folded_windows,
     optional,
     permute,
+    permuting,
     reshape,
     sigmoid_f32,
     stretched_strides,
@@ -1729,17 +1731,7 @@ impl Graph for CpuBackend {
             &self.held(b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
-        let mut data = List::<E>::with_capacity(a.data.len());
-        if E::is_float() {
-            for let i of 0..<a.data.len() {
-                data.push(E::from_f32(binary_f32(op, a.data[i].cast_to::<f32>(), b.data[i].cast_to::<f32>())));
-            }
-        } else {
-            for let i of 0..<a.data.len() {
-                data.push(E::from_i64(binary_i64(op, a.data[i].cast_to::<i64>(), b.data[i].cast_to::<i64>())));
-            }
-        }
-        return CpuTensor::Value(Tensor { data, extents });
+        return CpuTensor::Value(Tensor { data: binary_elements(op, &a.data, &b.data), extents });
     }
 
     fn compare<E: Element, Axes>(
@@ -1790,15 +1782,8 @@ impl Graph for CpuBackend {
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
         let x = &self.held(x);
-        let extents = broadcast_in_dim_extents(&x.extents, extents, &dims);
-        let own = row_major_strides(&x.extents);
-        let mut strides = List::<i32>::filled(extents.len(), 0);
-        for let [i, d] of dims.into_iter().enumerate() {
-            if x.extents[i] != 1 {
-                strides[d] = own[i];
-            }
-        }
-        return CpuTensor::Value(Tensor { data: walked(&x.data, 0, &strides, &extents), extents });
+        let walk = broadcasting(&x.extents, extents, &dims);
+        return CpuTensor::Value(Tensor { data: walked(&x.data, &walk), extents: walk.extents });
     }
 
     fn reshape<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, extents: List<i32>) -> CpuTensor<E, Out> {
@@ -1820,15 +1805,8 @@ impl Graph for CpuBackend {
         strides: List<i32>,
     ) -> CpuTensor<E, Out> {
         let x = &self.held(x);
-        let own = row_major_strides(&x.extents);
-        let mut base = 0;
-        let mut steps: List<i32> = [];
-        for let i of 0..<x.extents.len() {
-            base += start[i] * own[i];
-            steps.push(own[i] * strides[i]);
-        }
-        let extents = sliced_extents(&x.extents, &start, &limit, &strides);
-        return CpuTensor::Value(Tensor { data: walked(&x.data, base, &steps, &extents), extents });
+        let walk = slicing(&x.extents, &start, &limit, &strides);
+        return CpuTensor::Value(Tensor { data: walked(&x.data, &walk), extents: walk.extents });
     }
 
     fn concatenate<E: Element, A, B, Out>(
@@ -1940,65 +1918,8 @@ impl Graph for CpuBackend {
         dims: &GatherDims,
     ) -> CpuTensor<E, Out> {
         let indices = &self.held(indices);
-        let table_extents = self.extents_of(table);
-        let rank = table_extents.len();
-        let implicit = dims.index_vector_dim == indices.extents.len();
-        let offset_axes: List<i32> = (0..<rank)
-            .into_iter()
-            .filter(|a| !dims.collapsed_slice_dims.contains(&a))
-            .collect();
-        let extents = gathered_extents(&indices.extents, dims);
-        let out_rank = extents.len();
-        let batch_at: List<i32> = (0..<out_rank).into_iter().filter(|d| !dims.offset_dims.contains(&d)).collect();
-        let own = row_major_strides(&table_extents);
-        let index_strides = row_major_strides(&indices.extents);
-        let vector_stride = if implicit { 0 } else { index_strides[dims.index_vector_dim] };
-        // The innermost output axes that walk the table's innermost axes in
-        // order read one run of the table's elements, so each run's start is
-        // found once: an expert's weights are one run.
-        let mut run = 1;
-        let mut outer_rank = out_rank;
-        let mut table_axis = rank - 1;
-        while outer_rank > 0 && table_axis >= 0 {
-            let Some(j) = dims.offset_dims.position(&|d| d == outer_rank - 1) else {
-                break;
-            };
-            if offset_axes[j] != table_axis {
-                break;
-            }
-            outer_rank -= 1;
-            run *= extents[outer_rank];
-            if extents[outer_rank] != table_extents[table_axis] {
-                break;
-            }
-            table_axis -= 1;
-        }
-        let outer: List<i32> = extents[0..<outer_rank].to_list();
-        let mut starts = List::<i32>::with_capacity(element_count(&outer));
-        let mut out = List::<i32>::filled(out_rank, 0);
-        for let _ of 0..<element_count(&outer) {
-            let mut index_base = 0;
-            let mut batch_axis = 0;
-            for let i of 0..<indices.extents.len() {
-                if i == dims.index_vector_dim {
-                    continue;
-                }
-                index_base += out[batch_at[batch_axis]] * index_strides[i];
-                batch_axis += 1;
-            }
-            let mut at = 0;
-            for let [k, axis] of dims.start_index_map.into_iter().enumerate() {
-                let start = indices.data[index_base + k * vector_stride];
-                let room = (table_extents[axis] - dims.slice_sizes[axis]) as i64;
-                at += i64::clamp(start, 0, room) as i32 * own[axis];
-            }
-            for let [j, d] of dims.offset_dims.into_iter().enumerate() {
-                at += out[d] * own[offset_axes[j]];
-            }
-            starts.push(at);
-            advance(&mut out, &outer);
-        }
-        return CpuTensor::Value(Tensor { data: self.runs_at(table, &starts, run), extents });
+        let runs = GatherRuns::of(&self.extents_of(table), &indices.data, &indices.extents, dims);
+        return CpuTensor::Value(Tensor { data: self.runs_at(table, &runs.starts, runs.run), extents: runs.extents });
     }
 
     fn scatter<E: Element, D, I, U>(
@@ -2153,13 +2074,7 @@ impl Graph for CpuBackend {
 
     fn reverse<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, dims: List<i32>) -> CpuTensor<E, Axes> {
         let x = &self.held(x);
-        let mut strides = row_major_strides(&x.extents);
-        let mut base = 0;
-        for let d of dims {
-            base += (x.extents[d] - 1) * strides[d];
-            strides[d] = -strides[d];
-        }
-        return CpuTensor::Value(Tensor { data: walked(&x.data, base, &strides, &x.extents), extents: x.extents });
+        return CpuTensor::Value(Tensor { data: walked(&x.data, &reversing(&x.extents, &dims)), extents: x.extents });
     }
 
     fn scanned(
@@ -2444,6 +2359,21 @@ fn unary_f32(op: Unary, v: f32) -> f32 {
     };
 }
 
+/// `op` over each pair of elements, computed as the wider type of their kind.
+fn binary_elements<E: Element>(op: Binary, a: &List<E>, b: &List<E>) -> List<E> {
+    let mut out = List::<E>::with_capacity(a.len());
+    if E::is_float() {
+        for let i of 0..<a.len() {
+            out.push(E::from_f32(binary_f32(op, a[i].cast_to::<f32>(), b[i].cast_to::<f32>())));
+        }
+    } else {
+        for let i of 0..<a.len() {
+            out.push(E::from_i64(binary_i64(op, a[i].cast_to::<i64>(), b[i].cast_to::<i64>())));
+        }
+    }
+    return out;
+}
+
 /// StableHLO's float arithmetic: `maximum` and `minimum` are NaN where either
 /// operand is.
 internal fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
@@ -2548,8 +2478,7 @@ fn laid_out<E: Float, Axes>(x: &Tensor<E, Axes>, order: &List<i32>) -> Laid<E> {
     if is_identity(order) {
         return Laid { data: null };
     }
-    let strides = picked(&row_major_strides(&x.extents), order);
-    return Laid { data: Option::Some(walked(&x.data, 0, &strides, &picked(&x.extents, order))) };
+    return Laid { data: Option::Some(walked(&x.data, &permuting(&x.extents, order))) };
 }
 
 /// A float tensor's elements widened to `f32`, which is exact for a half.
@@ -2611,6 +2540,38 @@ pub fn broadcast_in_dim_extents(own: &List<i32>, extents: List<i32>, dims: &List
         assert own[i] == 1 || own[i] == extents[d], "an operand axis is 1 or the result's";
     }
     return extents;
+}
+
+/// The walk of a `broadcast_in_dim` of an operand of `own` along `dims`.
+fn broadcasting(own: &List<i32>, extents: List<i32>, dims: &List<i32>) -> Walk {
+    let extents = broadcast_in_dim_extents(own, extents, dims);
+    let own_strides = row_major_strides(own);
+    let mut strides = List::<i32>::filled(extents.len(), 0);
+    for let [i, d] of dims.into_iter().enumerate() {
+        strides[d] = own_strides[i];
+    }
+    return Walk { strides, extents };
+}
+
+/// The walk of a `slice` of an operand of `extents`.
+fn slicing(extents: &List<i32>, start: &List<i32>, limit: &List<i32>, strides: &List<i32>) -> Walk {
+    let own = row_major_strides(extents);
+    let mut walk = Walk { strides: [], extents: sliced_extents(extents, start, limit, strides) };
+    for let i of 0..<extents.len() {
+        walk.base += start[i] * own[i];
+        walk.strides.push(own[i] * strides[i]);
+    }
+    return walk;
+}
+
+/// The walk of a `reverse` along `dims` of an operand of `extents`.
+fn reversing(extents: &List<i32>, dims: &List<i32>) -> Walk {
+    let mut walk = Walk { strides: row_major_strides(extents), extents: *extents };
+    for let d of *dims {
+        walk.base += (extents[d] - 1) * walk.strides[d];
+        walk.strides[d] = -walk.strides[d];
+    }
+    return walk;
 }
 
 /// The extents a `reduce` over `dims` leaves of `extents`.
@@ -2678,6 +2639,78 @@ pub fn gathered_extents(indices: &List<i32>, dims: &GatherDims) -> List<i32> {
         }
     }
     return extents;
+}
+
+/// Where a `gather` reads its table: `run` consecutive elements from each of
+/// `starts`, which together are the result of `extents`.
+struct GatherRuns {
+    extents: List<i32>,
+    starts: List<i32>,
+    run: i32,
+}
+
+impl GatherRuns {
+    /// The runs of a table of `table` that `indices` of `index_extents` name.
+    fn of(table: &List<i32>, indices: &List<i64>, index_extents: &List<i32>, dims: &GatherDims) -> GatherRuns {
+        let rank = table.len();
+        let implicit = dims.index_vector_dim == index_extents.len();
+        let offset_axes: List<i32> = (0..<rank)
+            .into_iter()
+            .filter(|a| !dims.collapsed_slice_dims.contains(&a))
+            .collect();
+        let extents = gathered_extents(index_extents, dims);
+        let out_rank = extents.len();
+        let batch_at: List<i32> = (0..<out_rank).into_iter().filter(|d| !dims.offset_dims.contains(&d)).collect();
+        let own = row_major_strides(table);
+        let index_strides = row_major_strides(index_extents);
+        let vector_stride = if implicit { 0 } else { index_strides[dims.index_vector_dim] };
+        // The innermost output axes that walk the table's innermost axes in
+        // order read one run of the table's elements, so each run's start is
+        // found once: an expert's weights are one run.
+        let mut run = 1;
+        let mut outer_rank = out_rank;
+        let mut table_axis = rank - 1;
+        while outer_rank > 0 && table_axis >= 0 {
+            let Some(j) = dims.offset_dims.position(&|d| d == outer_rank - 1) else {
+                break;
+            };
+            if offset_axes[j] != table_axis {
+                break;
+            }
+            outer_rank -= 1;
+            run *= extents[outer_rank];
+            if extents[outer_rank] != table[table_axis] {
+                break;
+            }
+            table_axis -= 1;
+        }
+        let outer: List<i32> = extents[0..<outer_rank].to_list();
+        let mut starts = List::<i32>::with_capacity(element_count(&outer));
+        let mut out = List::<i32>::filled(out_rank, 0);
+        for let _ of 0..<element_count(&outer) {
+            let mut index_base = 0;
+            let mut batch_axis = 0;
+            for let i of 0..<index_extents.len() {
+                if i == dims.index_vector_dim {
+                    continue;
+                }
+                index_base += out[batch_at[batch_axis]] * index_strides[i];
+                batch_axis += 1;
+            }
+            let mut at = 0;
+            for let [k, axis] of dims.start_index_map.into_iter().enumerate() {
+                let start = indices[index_base + k * vector_stride];
+                let room = (table[axis] - dims.slice_sizes[axis]) as i64;
+                at += i64::clamp(start, 0, room) as i32 * own[axis];
+            }
+            for let [j, d] of dims.offset_dims.into_iter().enumerate() {
+                at += out[d] * own[offset_axes[j]];
+            }
+            starts.push(at);
+            advance(&mut out, &outer);
+        }
+        return GatherRuns { extents, starts, run };
+    }
 }
 
 /// The window a `convolution` of an input of `x` by a kernel of `kernel` slides.
