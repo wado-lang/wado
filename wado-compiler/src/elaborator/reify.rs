@@ -3411,12 +3411,7 @@ impl<'a> Reify<'a> {
     /// The text a slot's `value` reports: its `Inspect`, or `<moved>` where a
     /// move emptied the place. A variant spends null on a case of its own, so
     /// only a struct or a resource is told apart.
-    fn assert_slot_rendering(
-        &self,
-        value: TirExpr,
-        string_type: TypeId,
-        span: Span,
-    ) -> TirExpr {
+    fn assert_slot_rendering(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
         let can_be_moved = self.tysys.carries_affine(value.type_id) && {
             let tt = self.tysys.type_table.borrow();
             let head = tt.representation_head(value.type_id);
