@@ -1436,7 +1436,9 @@ pub(super) fn operand_values_may_trap(body: &Body, node: NodeRef) -> bool {
 /// a generic struct instance (a cell / `List` / user generic). `Option` is the
 /// one nullable type, and it is read via `VariantPayload`, never `FieldAccess`;
 /// its null niche is a WIR representation, chosen after the NIR optimizer has
-/// run.
+/// run. An affine place a move emptied holds null too. Each read of one stands
+/// behind an `is_moved` test, so only what takes a read out of its branch asks
+/// about that, as `licm` does.
 /// Provable only with a type table.
 pub(super) fn field_receiver_nonnull(
     body: &Body,

@@ -676,6 +676,14 @@ impl GlobalStoreCollector<'_> {
     }
 }
 
+/// What a subtree may change, on any path through it.
+#[derive(Default)]
+struct Written {
+    mutations: IndexSet<RootMutation>,
+    /// The locals whose object another holder may write.
+    shared: IndexSet<u32>,
+}
+
 struct ConstFoldVisitor<'a> {
     interpreter: Interpreter<'a>,
     type_table: &'a TypeTable,
@@ -1131,7 +1139,7 @@ impl ConstFoldVisitor<'_> {
     fn visit_alternative_block(
         &mut self,
         engine: &mut Engine,
-        writes: &IndexSet<RootMutation>,
+        writes: &Written,
         block: BlockId,
     ) -> bool {
         self.apply_loop_invalidations(writes);
@@ -1170,8 +1178,8 @@ impl ConstFoldVisitor<'_> {
     /// Every mutation the subtree at `node` may make, in any way
     /// [`for_each_mutation_under`] counts, and every local a store there leaves
     /// open to a write through another holder.
-    fn written_under(&self, body: &Body, node: NodeRef) -> IndexSet<RootMutation> {
-        let mut written = IndexSet::default();
+    fn written_under(&self, body: &Body, node: NodeRef) -> Written {
+        let mut written = Written::default();
         for_each_mutation_under(
             body,
             node,
@@ -1179,12 +1187,11 @@ impl ConstFoldVisitor<'_> {
             &self.oracle,
             &self.aliases,
             &mut |m| {
-                written.insert(m);
+                written.mutations.insert(m);
             },
         );
         body.for_each_node_under(node, |n| {
-            let shared = self.interpreter.shared_by(n).iter();
-            written.extend(shared.map(|&local| RootMutation::Rebind(local)));
+            written.shared.extend(self.interpreter.shared_by(n));
         });
         written
     }
@@ -1192,12 +1199,15 @@ impl ConstFoldVisitor<'_> {
     /// Drop to `NonConst` what each mutation in `written` reaches, so the env
     /// before and after a subtree [`Self::written_under`] scanned is a sound
     /// abstraction of any path through it, and of any iteration count.
-    fn apply_loop_invalidations(&mut self, written: &IndexSet<RootMutation>) {
-        for &mutation in written {
+    fn apply_loop_invalidations(&mut self, written: &Written) {
+        for &mutation in &written.mutations {
             match mutation {
                 RootMutation::Rebind(local) => self.interpreter.invalidate_local(local),
                 RootMutation::Through(local) => self.interpreter.invalidate_object(local),
             }
+        }
+        for &local in &written.shared {
+            self.interpreter.invalidate_held_object(local);
         }
     }
 }

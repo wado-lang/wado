@@ -11,7 +11,7 @@ use crate::compiler_trace;
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{LICM_HOIST, is_licm_hoist, minted_what};
-use crate::nir::{FuncParts, NirBinaryOp, NirUnaryOp};
+use crate::nir::{FuncId, FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
 };
@@ -31,7 +31,7 @@ use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
 use crate::optimize::arena_query::{
     PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
-    stmt_diverges, storage_root,
+    operand_local, stmt_diverges, storage_root,
 };
 use crate::optimize::condition_implication::eliminate_at_root;
 use crate::optimize::heap_effect::{
@@ -98,6 +98,10 @@ struct ModifiedVars {
     /// reaches no later iteration. A hoist serves a read in one only ahead of
     /// such a write ([`replace_in_exit_block`]).
     spared: IndexSet<BlockId>,
+    /// The locals the loop asks `is_moved` of outside `spared`. One may be the
+    /// null a move leaves, and reading a field of that traps, so a field of one
+    /// stays behind the question. Folding answers it wherever the move is known.
+    maybe_moved: IndexSet<u32>,
 }
 
 impl ModifiedVars {
@@ -195,16 +199,20 @@ impl ModifiedVars {
     /// Returns true if hoisting `local_idx.field_idx` to the pre-header is
     /// legal: the local itself is not (re)bound inside the loop (a rebound
     /// local is out of scope at the pre-header), it is not fully modified,
-    /// and the specific field is not field-modified — considering all aliases
-    /// of the local. A `rebound` alias does not block: its binding rewrites
-    /// only the alias slot, never the shared pointee.
+    /// the specific field is not field-modified, and it holds an object for
+    /// sure — considering all aliases of the local. A `rebound` alias does not
+    /// block: its binding rewrites only the alias slot, never the shared
+    /// pointee.
     fn is_field_hoistable(&self, local_idx: u32, field_idx: u32) -> bool {
         if self.rebound.contains(&local_idx) {
             return false;
         }
         let aliases = self.alias_set(local_idx);
         for &idx in &aliases {
-            if self.fully.contains(&idx) || self.fields.contains(&(idx, field_idx)) {
+            if self.fully.contains(&idx)
+                || self.fields.contains(&(idx, field_idx))
+                || self.maybe_moved.contains(&idx)
+            {
                 return false;
             }
         }
@@ -232,6 +240,7 @@ pub fn apply_licm(
     let type_table = project.type_table.borrow();
     let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
+    let is_moved = project.builtin_func_id("is_moved");
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
@@ -240,6 +249,7 @@ pub fn apply_licm(
         }
         let params = FrameParam::of(&func.params);
         let rule = LicmRule {
+            is_moved,
             effects: &effects,
             params: &params,
             applied: Cell::new(false),
@@ -275,6 +285,7 @@ pub fn apply_licm(
 /// Standalone-session rule whose single `apply_block` performs the whole-
 /// function LICM walk at the body root.
 pub(super) struct LicmRule<'a> {
+    is_moved: Option<FuncId>,
     effects: &'a HeapEffects<'a>,
     params: &'a [FrameParam],
     applied: Cell<bool>,
@@ -291,6 +302,7 @@ impl Rule for LicmRule<'_> {
         let root = engine.body.root();
         let mut ctx = LicmCtx::new(
             engine.type_table(),
+            self.is_moved,
             self.effects,
             self.params,
             engine.locals(),
@@ -307,6 +319,8 @@ const ARITH_HOIST: &str = "arith";
 /// Per-function LICM session state, threaded through the whole walk.
 struct LicmCtx<'a> {
     type_table: &'a TypeTable,
+    /// `None` in a program that moves nothing.
+    is_moved: Option<FuncId>,
     /// A local minted after the first query has no heap class and is answered
     /// for conservatively.
     heap: LazyHeapFrame<'a, 'a>,
@@ -320,6 +334,7 @@ struct LicmCtx<'a> {
 impl<'a> LicmCtx<'a> {
     fn new(
         type_table: &'a TypeTable,
+        is_moved: Option<FuncId>,
         effects: &'a HeapEffects<'a>,
         params: &'a [FrameParam],
         locals: &[NirLocal],
@@ -332,6 +347,7 @@ impl<'a> LicmCtx<'a> {
             .collect();
         Self {
             type_table,
+            is_moved,
             heap: LazyHeapFrame::new(effects, params.to_vec()),
             hoist_locals,
         }
@@ -1683,6 +1699,23 @@ fn modified_in(
         ..ModifiedVars::default()
     };
     collect_modified_vars_in_block(body, loop_body, &mut modified, ctx.type_table);
+    body.walk_nodes_under::<()>(NodeRef::Block(loop_body), |node| {
+        match node {
+            NodeRef::Block(b) if spared.contains(&b) => {
+                return ControlFlow::Continue(false);
+            }
+            NodeRef::Expr(e) => {
+                if let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind
+                    && Some(*func_id) == ctx.is_moved
+                {
+                    let asked = args.iter().filter_map(|arg| operand_local(body, arg.expr));
+                    modified.maybe_moved.extend(asked);
+                }
+            }
+            NodeRef::Block(_) | NodeRef::Stmt(_) | NodeRef::Pat(_) => {}
+        }
+        ControlFlow::Continue(true)
+    });
     modified
 }
 

@@ -973,7 +973,7 @@ impl<'a> Interpreter<'a> {
     /// enters each `let` and assignment.
     pub fn enter_store(&mut self, store: NodeRef) {
         for local in self.shared_by(store).to_vec() {
-            self.invalidate_local(local);
+            self.invalidate_held_object(local);
         }
     }
 
@@ -1110,13 +1110,19 @@ impl<'a> Interpreter<'a> {
     pub fn invalidate_object(&mut self, local: u32) {
         self.invalidate_local(local);
         for member in self.frame.alias_classes.members(local).to_vec() {
-            let holds_scalar = matches!(
-                self.frame.env.get(&member),
-                Some(Lattice::Const(value)) if value.is_scalar()
-            );
-            if !holds_scalar {
-                self.invalidate_local(member);
-            }
+            self.invalidate_held_object(member);
+        }
+    }
+
+    /// Drop what is known of the object `local` holds. A scalar, or the marker
+    /// a move leaves, is no object.
+    pub fn invalidate_held_object(&mut self, local: u32) {
+        let holds_scalar = matches!(
+            self.frame.env.get(&local),
+            Some(Lattice::Const(value)) if value.is_scalar()
+        );
+        if !holds_scalar {
+            self.invalidate_local(local);
         }
     }
 
