@@ -210,6 +210,12 @@ count. The length it leaves is a symbol of its own, so two tensors cut by two
 counts are of two axes. A condition between the two is checked where a stage
 reads both, as one between two inputs is.
 
+A length may also be a number the graph is given or computes, as a search's
+`max_length` is. `Range` is what makes one of it: over a bound only the run
+knows, the host computes it, and its one axis is a counted length. So a function
+that needs a length reads the extent of a `Range` up to it, which folds to the
+number where the build knows it.
+
 `Kept` is one of the host operations, `HostOp`, which no device computes.
 `stages.wado` cuts the graph at them. A stage is the host operations whose
 operands are held, and then a program of every device operation that can run

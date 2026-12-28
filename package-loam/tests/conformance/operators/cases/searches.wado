@@ -33,6 +33,34 @@ impl OperatorCase for GreedySearchDefaultsCase {
     }
 }
 
+use GreedySearchFedGraph from "../GreedySearchFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GreedySearchFedCase {
+}
+
+impl OperatorCase for GreedySearchFedCase {
+    fn oracle() -> String {
+        return #include_str("../GreedySearchFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GreedySearchFedGraph::Model::new(GreedySearchFedGraph::Params::embedded(backend));
+        return Computed::ints(GreedySearchFedGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return GreedySearchFedCase::computed(cpu, inputs);
+    }
+}
+
 use GreedySearchGraph from "../GreedySearch.onnx"
     with {
         type: "onnx",
@@ -338,6 +366,76 @@ impl OperatorCase for BeamSearchDefaultsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         return BeamSearchDefaultsCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchFedGraph from "../BeamSearchFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchFedCase {
+}
+
+impl OperatorCase for BeamSearchFedCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchFedGraph::Model::new(BeamSearchFedGraph::Params::embedded(backend));
+        return Computed::ints(BeamSearchFedGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchFedCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchFedScoresGraph from "../BeamSearchFedScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchFedScoresCase {
+}
+
+impl OperatorCase for BeamSearchFedScoresCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchFedScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchFedScoresGraph::Model::new(BeamSearchFedScoresGraph::Params::embedded(backend));
+        return Computed::floats(BeamSearchFedScoresGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchFedScoresCase::computed(cpu, inputs);
     }
 }
 
@@ -732,5 +830,33 @@ impl OperatorCase for BeamSearchMaskCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         return BeamSearchMaskCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchUnprocessedGraph from "../BeamSearchUnprocessed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchUnprocessedCase {
+}
+
+impl OperatorCase for BeamSearchUnprocessedCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchUnprocessed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchUnprocessedGraph::Model::new(BeamSearchUnprocessedGraph::Params::embedded(backend));
+        return Computed::ints(BeamSearchUnprocessedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchUnprocessedCase::computed(cpu, inputs);
     }
 }

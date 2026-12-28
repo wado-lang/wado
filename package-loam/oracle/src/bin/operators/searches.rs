@@ -158,11 +158,28 @@ impl Asked<'_> {
 /// Two prompts, the second of which starts by padding.
 const PROMPTS: [i64; 6] = [1, 2, 4, PAD, 3, 1];
 
+/// `spec` whose counts `most`, `beams` and `returned` the run is given, each as
+/// an input of its own.
+fn fed(mut spec: Spec) -> Spec {
+    for (count, input) in [("most", "B"), ("beams", "C"), ("returned", "D")] {
+        let Some(at) = spec.inits.iter().position(|(name, _)| name == count) else {
+            continue;
+        };
+        let (_, held) = spec.inits.remove(at);
+        spec.nodes
+            .insert(1, node("Cast", &[input], &[count], &[to(INT32)]));
+        spec.inputs
+            .extend(named(&[(input, int64(&[1], &held.fed().ints()))]));
+    }
+    spec
+}
+
 /// `spec`, a greedy search, compared up to the end of each row and as padding
 /// after it: once every row has ended, onnxruntime leaves what is left of its
 /// output unwritten.
 fn padded(spec: Spec) -> Spec {
-    let mut nodes = spec.nodes[..2].to_vec();
+    // All but the cast that reads the search.
+    let mut nodes = spec.nodes[..spec.nodes.len() - 1].to_vec();
     nodes.extend([
         node("Cast", &["S"], &["wide"], &[to(INT64)]),
         node(
@@ -188,10 +205,10 @@ fn padded(spec: Spec) -> Spec {
 
 fn greedy_searches(add: &mut impl FnMut(&str, Spec)) {
     let most = ("most", whole(&[1], &[9]));
-    let asked = |seed, rest: &str, more: &[(&'static str, T)], attrs: &[(&'static str, Attr)]| {
+    let search = |seed, rest: &str, more: &[(&'static str, T)], attrs: &[(&'static str, Attr)]| {
         let held = [std::slice::from_ref(&most), more].concat();
         let op = "com.microsoft.GreedySearch";
-        let search = Asked {
+        Asked {
             op,
             seed,
             prompt: PROMPTS,
@@ -199,11 +216,15 @@ fn greedy_searches(add: &mut impl FnMut(&str, Spec)) {
             held: &held,
             attrs,
             at: 0,
-        };
-        padded(search.spec())
+        }
+        .spec()
+    };
+    let asked = |seed, rest: &str, more: &[(&'static str, T)], attrs: &[(&'static str, Attr)]| {
+        padded(search(seed, rest, more, attrs))
     };
     let one = |value| floats(&[1], &[value]);
     add("GreedySearchDefaults", asked(1, "most", &[], &[]));
+    add("GreedySearchFed", padded(fed(search(2, "most", &[], &[]))));
     add(
         "GreedySearch",
         asked(
@@ -282,6 +303,8 @@ fn beam_searches(add: &mut impl FnMut(&str, Spec)) {
         };
     let early = [("early_stopping", i(1))];
     add("BeamSearchDefaults", asked(1, [3, 3], 1.0, &[], 0));
+    add("BeamSearchFed", fed(asked(3, [3, 2], 1.0, &[], 0)));
+    add("BeamSearchFedScores", fed(asked(3, [3, 2], 1.0, &[], 1)));
     add(
         "BeamSearch",
         asked(
@@ -334,4 +357,9 @@ fn beam_searches(add: &mut impl FnMut(&str, Spec)) {
     add("BeamSearchPrefix", extended("_ _ first", first, 0));
     let mask = ("mask", whole(&[2, 3], &[0, 1, 1, 1, 0, 1]));
     add("BeamSearchMask", extended("_ _ _ mask", mask, 1));
+    let plain = ("processor", whole(&[1], &[0]));
+    add(
+        "BeamSearchUnprocessed",
+        extended("_ _ _ _ _ processor", plain, 0),
+    );
 }

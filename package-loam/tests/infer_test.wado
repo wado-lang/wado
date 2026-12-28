@@ -1265,13 +1265,12 @@ test "an operator filling by position keeps the symbolic axes it reads" {
 }
 
 test "an operator filling by position stops the build over operands it does not fit" {
-    let inputs = "float[2, 3] X, int64[4] I, float[4] V, float[2, 3, 4] Z, int64 D, float[S] W";
+    let inputs = "float[2, 3] X, int64[4] I, float[4] V, float[2, 3, 4] Z, float[S] W";
     for let [node, reason] of [
         ["CenterCropPad(W, Shape5)", "only the run knows whether S is cropped or padded to 5"],
         ["CenterCropPad(X, Shape5)", "1 extents are given for 2 axes"],
         ["CenterCropPad <axes = [2]> (X, Shape5)", "axis 2 is outside rank 2"],
         ["OneHot <axis = 2> (I, Four, OffOn)", "axis 2 is outside rank 2"],
-        ["OneHot(I, D, OffOn)", "computed at run time"],
         ["OneHot(I, Four, V)", "axis 0 of V must be 2, and it is not"],
         ["Trilu(V)", "V has rank 1, which holds no matrix"],
         ["EyeLike(Z)", "operand 0 has rank 3 and the operator reads rank 2"],
@@ -1717,7 +1716,7 @@ test "Slice bounds past either end of a symbolic axis keep it whole and owe noth
 }
 
 test "a Slice bound past the end of an axis the graph sums keeps it whole and owes nothing" {
-    let source = `g (float[N] X, float[2] Z) => (float[?] Y) <int64[1] B = {-4000000000}, int64[1] E = {4000000000}> {
+    let source = `g (float[N] X, float[2] Z) => (float[?] Y) <int64[1] B = {-4000000000}, int64[1] E = {2147483647}> {
         J = Concat <axis = 0> (Z, X)
         Y = Slice(J, B, E)
     }`;
@@ -3196,8 +3195,6 @@ test "a search refuses a decoder, a model and operands it does not lower" {
     assert encoder == "Y = com.microsoft.GreedySearch: an encoder is given, which a model_type of 0 has not", encoder;
     let lone = searched("GreedySearch", decoder("int32[?, ?] ids, int32[?, ?] at, float[?] past"), "", "Y");
     assert lone.contains("its decoder takes 3 tensors and gives 2, and must take the tokens"), lone;
-    let beams = searched("BeamSearch", whole, ", L, N, One, P", "Y");
-    assert beams.contains("Y = com.microsoft.BeamSearch: ") && beams.contains("N"), beams;
     let given = "<int32[1] Two = {2}, int32[1] Three = {3}>";
     let returns = refused(
         `g (int32[1, 3] X, int32[1] M, int32[1] L, float[1] P) => (int32[?, ?, ?] Y) ${given} {
@@ -3205,6 +3202,31 @@ test "a search refuses a decoder, a model and operands it does not lower" {
         }`,
     );
     assert returns == "Y = com.microsoft.BeamSearch: returns 3 sequences of 2 beams", returns;
+    let processed = refused(
+        `g (int32[1, 3] X, int32[1] M, int32[1] L, float[1] P) => (int32[?, ?, ?] Y) ${given} {
+            Y = com.microsoft.BeamSearch <eos_token_id = 5, pad_token_id = 0, ${whole}> (X, M, L, Two, Two, P, "", "", "", "", "", Two)
+        }`,
+    );
+    assert processed == "Y = com.microsoft.BeamSearch: logits_processor is 2, and only 0, none, is lowered", processed;
+    let short = refused(
+        `g (int32[1, 3] X) => (int32[?, ?] Y) ${given} {
+            Y = com.microsoft.GreedySearch <eos_token_id = 5, pad_token_id = 0, ${whole}> (X, Three)
+        }`,
+    );
+    assert short.contains("max_length is 3, and must be more than the prompt's length"), short;
+    let narrow = searched("GreedySearch", `vocab_size = 4, ${whole}`, "", "Y");
+    assert narrow == "Y = com.microsoft.GreedySearch: vocab_size is 4, and its decoder gives logits of 6 tokens", narrow;
+    let layers = searched(
+        "GreedySearch",
+        `${whole}, init_decoder = first (int32[?, ?] ids, int32[?, ?] at, int32[?, ?] seen, float[?] a, float[?] b) => (float[?, ?, 6] logits, float[?] c, float[?] d) {
+            logits = Identity(ids)
+            c = Identity(a)
+            d = Identity(b)
+        }`,
+        "",
+        "Y",
+    );
+    assert layers == "Y = com.microsoft.GreedySearch: init_decoder has 2 layers, and its decoder 1", layers;
     let scores = searched("BeamSearch", whole, ", L, N, One, P", "Y, S, T");
     assert scores == "Y = com.microsoft.BeamSearch: gives the scores of every token of every step, which is not lowered", scores;
     let started = searched("BeamSearch", whole, `, L, N, One, P, "", "", "", "", X`, "Y");

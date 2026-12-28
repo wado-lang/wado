@@ -48,6 +48,19 @@ test "GreedySearch reads the prompt by a decoder of its own" {
     agrees_on_cpu::<cases::GreedySearchInitCase>();
 }
 
+test "GreedySearch of a length the run is given" {
+    agrees_on_cpu::<cases::GreedySearchFedCase>();
+}
+
+test "BeamSearch of a length and beams the run is given" {
+    agrees_on_cpu::<cases::BeamSearchFedCase>();
+    agrees_on_cpu::<cases::BeamSearchFedScoresCase>();
+}
+
+test "BeamSearch of a logits_processor of 0 has none" {
+    agrees_on_cpu::<cases::BeamSearchUnprocessedCase>();
+}
+
 test "BeamSearch keeps the best sequences, by the defaults" {
     agrees_on_cpu::<cases::BeamSearchDefaultsCase>();
 }

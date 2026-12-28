@@ -719,6 +719,12 @@ impl FunctionBody {
         ], []);
     }
 
+    /// `count`, a list of one number, as a length, a list of one too: the run
+    /// counts it where the build does not know the number.
+    internal fn length(&mut self, count: &String) -> String {
+        return self.unary(_::Shape, &self.counted_to(0, count));
+    }
+
     /// Each position along axis `axis` of `x`, broadcast along it against a
     /// tensor of `rank`.
     internal fn positions_along(&mut self, x: &String, axis: i32, rank: i32) -> String {

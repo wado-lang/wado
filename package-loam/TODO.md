@@ -57,6 +57,9 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
+   - Lengths a value gives: a shape, a size or a count that only the run knows,
+     given to an operator other than `Range`, such as `Expand`, `Reshape`,
+     `ConstantOfShape`, `Tile` or `TopK`. Loam refuses each.
    - Indexing and layout: `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
      whose length only the run knows, and `CenterCropPad` where a symbolic length
@@ -227,10 +230,10 @@ beside the roadmap and holds no item up.
    - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
      defaults the documentation does not state.
    - `BeamSearch` and `GreedySearch`, only over a decoder alone, `model_type`
-     0, and `BeamSearch` only of beams the build knows the number of and without
-     its output `scores`, the scores of every step. The host runs the loop over
-     the tokens, so the cache of each layer crosses to the device and back for
-     each token, and the host orders it by the beams kept.
+     0, and `BeamSearch` only without a `logits_processor` and without its
+     output `scores`, the scores of every step. The host runs the loop over the
+     tokens, so the cache of each layer crosses to the device and back for each
+     token.
    - `Sampling`, which draws random numbers, and `WhisperBeamSearch`, whose
      decoder reads an encoder's output, as those of a `BeamSearch` of another
      `model_type` do. Loam lowers neither.
