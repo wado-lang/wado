@@ -10,6 +10,7 @@ use std::ops::ControlFlow;
 use crate::compiler_trace;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::name::{LICM_HOIST, is_licm_hoist, minted_what};
 use crate::nir::{FuncId, FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
@@ -30,16 +31,8 @@ use crate::nir::NirLocal;
 use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
 use crate::optimize::arena_query::{
-<<<<<<< HEAD
     PureShape, body_contains_loop, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand,
-    local_available_at, stmt_diverges, storage_root,
-||||||| 5d5af8c3900
-    PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
-    stmt_diverges, storage_root,
-=======
-    PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
-    operand_local, stmt_diverges, storage_root,
->>>>>>> origin/main
+    local_available_at, operand_local, stmt_diverges, storage_root,
 };
 use crate::optimize::condition_implication::{eliminate_at_root, may_hold_checks};
 use crate::optimize::heap_effect::{
@@ -248,7 +241,7 @@ pub fn apply_licm(
     let type_table = project.type_table.borrow();
     let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
-    let is_moved = project.builtin_func_id("is_moved");
+    let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();

@@ -715,28 +715,14 @@ impl NirPackage {
         id
     }
 
-<<<<<<< HEAD
-    /// The id of the next function appended. A [`FuncId`] is its function's
-    /// position, which holds for good: `dce` marks a function dead in place.
-||||||| 5d5af8c3900
-    /// The next free [`FuncId`] (one past the current maximum). Optimizer passes
-    /// that synthesize functions (`value_copy_demote`'s shallow-copy twins,
-    /// container SROA's per-field accessors) mint fresh ids from here so a new
-    /// function never collides with an existing id. `FuncId` stays monotonic and
-    /// intrinsic — independent of `dce` compaction.
-=======
     /// The [`FuncId`] of `intrinsic`, interned as [`Self::intern_extern`] does.
     /// One id serves every instantiation: type arguments ride the call node.
     pub fn intern_intrinsic(&mut self, intrinsic: Intrinsic) -> FuncId {
         self.intern_extern(&FunctionRef::of_intrinsic(intrinsic))
     }
 
-    /// The next free [`FuncId`] (one past the current maximum). Optimizer passes
-    /// that synthesize functions (`value_copy_demote`'s shallow-copy twins,
-    /// container SROA's per-field accessors) mint fresh ids from here so a new
-    /// function never collides with an existing id. `FuncId` stays monotonic and
-    /// intrinsic — independent of `dce` compaction.
->>>>>>> origin/main
+    /// The id of the next function appended. A [`FuncId`] is its function's
+    /// position, which holds for good: `dce` marks a function dead in place.
     pub fn next_func_id(&self) -> FuncId {
         use cranelift_entity::EntityRef;
         let next = FuncId::new(self.functions.len());
