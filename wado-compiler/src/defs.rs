@@ -691,6 +691,21 @@ impl DefTable {
             .or_else(|| self.member_of_kind(owner, DefKind::ReservedMethod, name))
     }
 
+    /// Those of `methods`, the ones `owner` writes, that
+    /// [`Self::answering_method`] finds: neither a repeated method nor a name
+    /// reserved beside the method, which no lookup reaches.
+    #[must_use]
+    pub fn answering_methods<'m>(
+        &self,
+        owner: DefId,
+        methods: &'m [Function],
+    ) -> Vec<&'m Function> {
+        methods
+            .iter()
+            .filter(|m| self.answering_method(owner, &m.name) == Some(self.def_at(m.id)))
+            .collect()
+    }
+
     /// The method of `trait_` that `method`, written or reserved in an impl of
     /// it, answers for; a trait's own method answers for itself. `None` for a
     /// helper the impl declares beside its trait's methods.

@@ -1,0 +1,68 @@
+// A type or a trait may reserve a name of one kind beside its method of the
+// other kind. The method answers, whichever of the two is written first.
+
+struct Early { base: i32 }
+
+impl Early {
+    fn emit(&self, n: i32) -> i32 { return self.base + n; }
+    #[unavailable("write `x.emit(n)`")]
+    fn emit();
+
+    fn make(n: i32) -> i32 { return n; }
+    #[unavailable("write `Early::make(n)`")]
+    fn make(&self);
+}
+
+struct Late { base: i32 }
+
+impl Late {
+    #[unavailable("write `x.emit(n)`")]
+    fn emit();
+    fn emit(&self, n: i32) -> i32 { return self.base + n; }
+
+    #[unavailable("write `Late::make(n)`")]
+    fn make(&self);
+    fn make(n: i32) -> i32 { return n; }
+}
+
+trait Emit with () {
+    fn twice(&self, n: i32) -> i32 { return n * 2; }
+    #[unavailable("write `x.twice(n)`")]
+    fn twice();
+
+    fn owed(&self, n: i32) -> i32;
+    #[unavailable("write `x.owed(n)`")]
+    fn owed();
+
+    fn of(n: i32) -> i32 { return n + 1; }
+    #[unavailable("write `T::of(n)`")]
+    fn of(&self);
+}
+
+impl Emit for Early {
+    fn owed(&self, n: i32) -> i32 { return self.base * n; }
+}
+
+impl Emit for Late {
+    fn twice(&self, n: i32) -> i32 { return n + n + self.base; }
+    #[unavailable("write `x.owed(n)`")]
+    fn owed();
+    fn owed(&self, n: i32) -> i32 { return self.base - n; }
+}
+
+fn via<T: Emit>(x: &T) -> i32 {
+    return x.twice(3) + x.owed(2);
+}
+
+test {
+    let early = Early { base: 10 };
+    let late = Late { base: 20 };
+    assert early.emit(1) == 11;
+    assert late.emit(1) == 21;
+    assert Early::make(3) == 3;
+    assert Late::make(4) == 4;
+    assert early.twice(4) == 8;
+    assert Early::of(4) == 5;
+    assert via(&early) == 26;
+    assert via(&late) == 44;
+}

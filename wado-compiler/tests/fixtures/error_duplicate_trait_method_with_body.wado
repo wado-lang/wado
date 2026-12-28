@@ -1,0 +1,30 @@
+// A trait method declared again, with a body of its own, is reported once and
+// answers nothing: the first declaration is the trait's method.
+
+trait Area with () {
+    fn area(&self) -> i32 { return 1; }
+    fn area(&self, scale: i32) -> i32 { return scale; }
+    fn name(&self, n: i32) -> i32;
+    fn name(&self, n: String) -> String { return n; }
+    fn half(&self) -> i32;
+    fn half(&self, n: i32 = 2) -> i32 contract n > 0;
+}
+
+struct Square { side: i32 }
+
+impl Area for Square {
+    fn name(&self, n: i32) -> i32 { return n; }
+    fn half(&self) -> i32 { return self.side; }
+}
+
+export fn run() {
+    let square = Square { side: 1 };
+    assert square.area() == square.name(1);
+}
+
+__DATA__
+{
+    "compile_error": ":6:8: analysis error: duplicate method 'area' (first written at 5:8)",
+    "compile_errors_contains": [":8:8: analysis error: duplicate method 'name' (first written at 7:8)"],
+    "compile_errors_not_contains": ["arguments, found", "type mismatch", "parameter(s)"]
+}

@@ -423,16 +423,17 @@ impl ImplMethodHeader {
     }
 }
 
-/// Digest each method a `trait` or `impl` block declares. One producer, so the
-/// two cannot disagree about what a header says. `trait_` is the trait itself,
-/// or the one the block implements.
+/// Digest each of `methods` that answers a lookup on `owner`, the `trait` or
+/// `impl` block writing them. One producer, so the two cannot disagree about
+/// what a header says. `trait_` is the trait itself, or the one the block
+/// implements.
 fn method_headers(
     defs: &DefTable,
+    owner: DefId,
     trait_: Option<DefId>,
     methods: &[ast::Function],
 ) -> Vec<ImplMethodHeader> {
-    methods
-        .iter()
+    (defs.answering_methods(owner, methods).into_iter())
         .map(|m| ImplMethodHeader {
             name: m.name.clone(),
             def: defs.def_at(m.id),
@@ -891,7 +892,12 @@ impl TraitEnv {
                             defaults: DeclaredDefaults::of(&trait_decl.type_params, resolutions),
                             type_params: trait_decl.type_params.clone(),
                             supertraits: trait_decl.supertraits.clone(),
-                            methods: method_headers(defs, Some(trait_def), &trait_decl.methods),
+                            methods: method_headers(
+                                defs,
+                                trait_def,
+                                Some(trait_def),
+                                &trait_decl.methods,
+                            ),
                             assoc_types: trait_decl.associated_types.clone(),
                             is_affine: trait_decl.is_affine,
                             span: trait_decl.span,
@@ -939,7 +945,7 @@ impl TraitEnv {
                         target_id: written_type_arg(&impl_block.ty, resolutions),
                         ty: impl_block.ty.clone(),
                         type_params: impl_block.type_params.clone(),
-                        methods: method_headers(defs, trait_ref, &impl_block.methods),
+                        methods: method_headers(defs, impl_def, trait_ref, &impl_block.methods),
                         associated_types: impl_block.associated_types.clone(),
                         is_synthesize_request: impl_block.is_synthesize_request,
                         written_out: impl_block.written_out,
@@ -984,7 +990,7 @@ impl TraitEnv {
                 // Every method of every block, inherent and trait alike, in one
                 // canonical bucket: `Type::method` reaches both kinds.
                 let is_trait_impl = impl_block.trait_type.is_some();
-                for method in &impl_block.methods {
+                for method in defs.answering_methods(impl_def, &impl_block.methods) {
                     impl_method_index
                         .entry(type_key.clone())
                         .or_default()
