@@ -1127,3 +1127,18 @@ test "wado refuses a hole whose backslash is still pending" {
     let x = "q";
     let _ = wado`let s = "a\\${x}";`;
 }
+
+struct Short {
+}
+
+impl Display for Short {
+    fn fmt(&self, f: &mut Formatter) {
+        f.precision = 3;
+        f.pad("shortened");
+    }
+}
+
+test "what a hole changes on its formatter stays in the hole" {
+    let name = "identifier";
+    assert wado`${Short {}} ${name}`.ends_with(" identifier");
+}

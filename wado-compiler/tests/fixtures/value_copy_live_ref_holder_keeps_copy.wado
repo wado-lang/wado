@@ -76,22 +76,22 @@ fn match_binding() -> i32 {
 fn live_iterator() -> i32 {
     let a: List<i32> = [1, 2];
     let mut b: List<i32> = [];
-    let mut it = a.iter_ref();
+    let mut it = a.iter_value();
     let s = a;
     b = s;
     b[0] = 7;
-    return *it.next().unwrap();
+    return it.next().unwrap();
 }
 
 fn iterator_handed_away() -> i32 {
     let a: List<i32> = [1, 2];
     let mut b: List<i32> = [];
-    let held = Option::Some(a.iter_ref());
+    let held = Option::Some(a.iter_value());
     let s = a;
     b = s;
     b[0] = 7;
     if let Some(mut it) = held {
-        return *it.next().unwrap();
+        return it.next().unwrap();
     }
     return -1;
 }
@@ -115,11 +115,9 @@ fn element_field_ref() -> i32 {
     return rp.a;
 }
 
-// `first` comes out of the iterator, which holds `xs`: the iterator's own
-// storage is not what `next` hands back, the element it leads to is.
 fn element_out_of_iterator() -> i32 {
     let xs: List<P> = [P { a: 1, b: 1 }];
-    let mut it = xs.iter_ref();
+    let mut it = xs.iter_value();
     let first = it.next().unwrap();
     let mut moved = xs;
     moved[0].a = 9;

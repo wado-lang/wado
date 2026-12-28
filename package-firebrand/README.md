@@ -36,7 +36,7 @@ reads three spellings of one:
 
 | Spelling                                                      | Example                                                            |
 | ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `Owner::name` or `Owner.name`                                 | `HashMap::get_ref_str`                                             |
+| `Owner::name` or `Owner.name`                                 | `HashMap::get_str`                                                 |
 | A Rust path                                                   | `wado_compiler::type_table::TypeTable::find_builtin_array`         |
 | A Wado module and member, as `wado query --symbol` takes them | `core:cbor#CborDeserializer.peek_byte`, `./example/hello.wado#run` |
 
@@ -58,7 +58,7 @@ Each hit is one line: the path and line, the owner in brackets, the signature,
 and the first line of the doc comment.
 
 ```text
-wado-compiler/lib/core/collections/hashmap.wado:457: [impl<V: Ref> HashMap<String, V>] pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V>  // Returns a reference to the value stored under text equal to `key`.
+wado-compiler/lib/core/collections/hashmap.wado:458: [impl<V> HashMap<String, V>] pub fn get_str<S: AsStrSlice>(&self, key: S) -> Option<V>  // Returns the value stored under text equal to `key`, or null.
 ```
 
 The paths default to the current directory. Firebrand reads the files Git

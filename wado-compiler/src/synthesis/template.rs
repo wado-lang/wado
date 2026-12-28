@@ -19,7 +19,8 @@ use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName, MarkerBridge, RefKind};
 use crate::synthesis::common::{
-    int_literal, locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
+    alloc_named_local, assign, expr_stmt, int_literal, let_mut_stmt, let_taken_stmt, local_ref,
+    locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
 };
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
@@ -175,6 +176,15 @@ struct HoleFmtArm {
     spec: Option<TemplateFormatSpec>,
 }
 
+/// The formatter a hole with a specifier renders through, by its locals.
+#[derive(Clone, Copy)]
+struct OwnFormatter<'a> {
+    spec: &'a TemplateFormatSpec,
+    /// The caller's text, which it writes on.
+    buf: u32,
+    own: u32,
+}
+
 /// Build one shape's `$hole_fmt` helper: `t` is local 0, `index` local 1 and
 /// `f` local 2; arm `k` renders hole `k`.
 fn build_hole_fmt_helper(
@@ -183,19 +193,44 @@ fn build_hole_fmt_helper(
     span: Span,
     ctx: &TemplateCtx,
 ) -> TirFunction {
-    let (ref_struct_type, formatter_type, mut_ref_formatter, mut_ref_string, helper_name) = {
+    let (ref_struct_type, formatter_type, mut_ref_formatter, string_type, helper_name) = {
         let mut table = ctx.tt.borrow_mut();
-        let formatter_def = table.require_compiler_item_def(CompilerItem::Formatter);
-        let formatter_type = table.make_struct(StructDef::Decl(formatter_def));
-        let string_type = table.make_compiler_struct(CompilerItem::String);
+        let formatter_type = table.make_compiler_struct(CompilerItem::Formatter);
         (
             table.make_ref(struct_type),
             formatter_type,
             table.make_mut_ref(formatter_type),
-            table.make_mut_ref(string_type),
+            table.make_compiler_struct(CompilerItem::String),
             MarkerBridge::HoleFmt.shape_name(&table.mangle_type_arg_for_generic(struct_type)),
         )
     };
+    let param = |name: &str, type_id: TypeId, local_index: u32| TirParam {
+        name: name.to_string(),
+        type_id,
+        local_index,
+        is_mut: false,
+        span,
+    };
+    let params = vec![
+        param("t", ref_struct_type, 0),
+        param("index", TypeTable::I32, 1),
+        param("f", mut_ref_formatter, 2),
+    ];
+    let mut locals = locals_from_params(&params);
+    let mut next_local = locals.len() as u32;
+    let mut alloc = |name: &str, type_id, is_mut| {
+        let name = Some(name.to_string());
+        alloc_named_local(&mut next_local, &mut locals, name, type_id, is_mut)
+    };
+    let own_formatters: Vec<Option<OwnFormatter>> = holes
+        .iter()
+        .map(|hole| {
+            let spec = hole.spec.as_ref().filter(|s| s.needs_formatter_fields())?;
+            let buf = alloc("buf", string_type, false);
+            let own = alloc("own", formatter_type, true);
+            Some(OwnFormatter { spec, buf, own })
+        })
+        .collect();
     let local = |index: u32, name: &str, type_id: TypeId| {
         TirExpr::new(
             TirExprKind::Local {
@@ -207,14 +242,12 @@ fn build_hole_fmt_helper(
         )
     };
     let f_local = || local(2, "f", mut_ref_formatter);
-    // The caller's buffer, which a spec-carrying `Formatter` literal is built
-    // over.
-    let f_buf = || {
+    let buf_of = |formatter: TirExpr| {
         field_access(
-            f_local(),
+            formatter,
             FormatterField::Buf.index(),
             FormatterField::Buf.field_name(),
-            mut_ref_string,
+            string_type,
             span,
             &ctx.tt.borrow(),
         )
@@ -240,14 +273,6 @@ fn build_hole_fmt_helper(
                 .spec
                 .as_ref()
                 .map_or(FormatKind::Display, |spec| spec.kind);
-            let formatter = match hole.spec.as_ref().filter(|s| s.needs_formatter_fields()) {
-                Some(spec) => mut_ref_expr(
-                    build_formatter_literal(&f_buf, formatter_type, spec, ctx.tt, ctx.names, span),
-                    mut_ref_formatter,
-                    span,
-                ),
-                None => f_local(),
-            };
             let (dispatch, value) = {
                 let tt = ctx.tt.borrow();
                 let dispatch =
@@ -257,7 +282,30 @@ fn build_hole_fmt_helper(
                     deref_to_depth(field, tt.reference_path(dispatch).0.len(), &tt),
                 )
             };
-            let stmts = trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
+            let render = |formatter| trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
+            let stmts = match own_formatters[index as usize] {
+                None => render(f_local()),
+                // Nothing reaches `f` while the hole renders, so `own` writes on
+                // the very text `f` holds rather than on a copy.
+                Some(OwnFormatter { spec, buf, own }) => {
+                    let literal = build_formatter_literal(
+                        &local_ref(buf, "buf", string_type),
+                        formatter_type,
+                        spec,
+                        ctx.tt,
+                        ctx.names,
+                        span,
+                    );
+                    let own_local = || local_ref(own, "own", formatter_type);
+                    let mut stmts = vec![
+                        let_taken_stmt("buf", buf, string_type, buf_of(f_local())),
+                        let_mut_stmt("own", own, formatter_type, literal),
+                    ];
+                    stmts.extend(render(mut_ref_expr(own_local(), mut_ref_formatter, span)));
+                    stmts.push(expr_stmt(assign(buf_of(f_local()), buf_of(own_local()))));
+                    stmts
+                }
+            };
             TirExpr::new(
                 TirExprKind::Block(TirBlock::new(stmts, span)),
                 TypeTable::UNIT,
@@ -268,19 +316,6 @@ fn build_hole_fmt_helper(
         span,
     );
     let body = TirBlock::new(vec![TirStmt::new(TirStmtKind::Expr(dispatch), span)], span);
-    let param = |name: &str, type_id: TypeId, local_index: u32| TirParam {
-        name: name.to_string(),
-        type_id,
-        local_index,
-        is_mut: false,
-        span,
-    };
-    let params = vec![
-        param("t", ref_struct_type, 0),
-        param("index", TypeTable::I32, 1),
-        param("f", mut_ref_formatter, 2),
-    ];
-    let locals = locals_from_params(&params);
     make_synthetic_free_function(helper_name, params, TypeTable::UNIT, body, locals)
 }
 
@@ -293,9 +328,9 @@ struct TemplateCtx<'a> {
 }
 
 /// The full `Formatter { … }` literal a field-setting specifier asks for,
-/// over the `&mut String` `buf_mut_ref` yields.
+/// writing on `buf`.
 fn build_formatter_literal(
-    buf_mut_ref: &dyn Fn() -> TirExpr,
+    buf: &TirExpr,
     formatter_type: TypeId,
     spec: &TemplateFormatSpec,
     tt: &Rc<RefCell<TypeTable>>,
@@ -355,7 +390,7 @@ fn build_formatter_literal(
                     span,
                 ),
                 FormatterField::Indent => int_literal(0, span),
-                FormatterField::Buf => buf_mut_ref(),
+                FormatterField::Buf => buf.clone(),
             };
             TirStructField {
                 name: field.field_name().to_string(),

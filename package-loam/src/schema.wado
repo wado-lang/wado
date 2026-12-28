@@ -99,12 +99,12 @@ pub fn is_default_domain(domain: &String) -> bool {
 /// `op`'s form at `opset`, the version of its domain the model imports: the
 /// newest one defined from that version or before, or the newest of all for
 /// `None`. `None` where the specification defines no form of `op` by then.
-pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<&OperatorForm> {
+pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<OperatorForm> {
     let version = opset.unwrap_or(i64::MAX);
-    let mut found: Option<&OperatorForm> = null;
+    let mut found: Option<OperatorForm> = null;
     for let form of &BY_OP[op] {
         if form.since <= version && !found matches { Some(f) && f.since > form.since } {
-            found = Option::Some(form);
+            found = Option::Some(*form);
         }
     }
     return found;

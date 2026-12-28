@@ -131,56 +131,57 @@ else the type's `name_policy` applies, else identity.
 
 ## Traits
 
-### `pub affine trait SerializeSeq with ()`
+### `pub affine trait SerializeSeq<affine S> with ()`
 
-#### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+What a sequence being written keeps between its elements, such as whether
+the next one takes a comma. The serializer `s` that began it is lent to each
+call. So are those of a map, a struct and a variant.
+
+#### `fn element<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>`
 
 `#[compiler_item("serialize_seq_element")]`
 
-#### `fn end(&mut self) -> Result<(), SerializeError>`
+#### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
 `#[compiler_item("serialize_seq_end")]`
 
-### `pub affine trait SerializeMap with ()`
+### `pub affine trait SerializeMap<affine S> with ()`
 
-#### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
+#### `fn key<T: Serialize>(&mut self, s: &mut S, key: &T) -> Result<(), SerializeError>`
 
-#### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+#### `fn value<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>`
 
-#### `fn end(&mut self) -> Result<(), SerializeError>`
+#### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
-### `pub affine trait SerializeStruct with ()`
+### `pub affine trait SerializeStruct<affine S> with ()`
 
-#### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+#### `fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut S, name: N, value: &T) -> Result<(), SerializeError>`
 
 `#[compiler_item("serialize_struct_field")]`
 
-#### `fn end(&mut self) -> Result<(), SerializeError>`
+#### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
 `#[compiler_item("serialize_struct_end")]`
 
-### `pub affine trait SerializeVariant with ()`
+### `pub affine trait SerializeVariant<affine S> with ()`
 
-#### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+#### `fn payload<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>`
 
 `#[compiler_item("serialize_variant_payload")]`
 
-#### `fn end(&mut self) -> Result<(), SerializeError>`
+#### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
 `#[compiler_item("serialize_variant_end")]`
 
-### `pub affine trait Serializer: RefMut with ()`
+### `pub affine trait Serializer with ()`
 
-`RefMut`, as every serde state is, so one a call is handed can be held by
-another: an internally tagged case's serializer holds the outer one.
+#### `affine type SeqSerializer: SerializeSeq<Self>`
 
-#### `affine type SeqSerializer: SerializeSeq`
+#### `affine type MapSerializer: SerializeMap<Self>`
 
-#### `affine type MapSerializer: SerializeMap`
+#### `affine type StructSerializer: SerializeStruct<Self>`
 
-#### `affine type StructSerializer: SerializeStruct`
-
-#### `affine type VariantSerializer: SerializeVariant`
+#### `affine type VariantSerializer: SerializeVariant<Self>`
 
 #### `fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError>`
 
@@ -246,26 +247,37 @@ with no distinct byte-string form keeps working unchanged.
 
 #### `fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>`
 
-### `pub affine trait DeserializeSeq with ()`
+#### `fn serialize_tagged<affine S: Serializer>(&self, s: &mut S, tag: &String, case_name: &String) -> Result<(), SerializeError>`
 
-#### `fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>`
+Writes a struct's fields after the field `tag`, which names the case of
+the internally tagged variant the struct is the payload of. Only the
+derivation of a struct writes it, and the compiler admits no other
+payload.
+
+### `pub affine trait DeserializeSeq<affine D> with ()`
+
+What a sequence being read keeps between its elements. The deserializer `d`
+that began it is lent to each call. So are those of a map, a struct and a
+variant.
+
+#### `fn next_element<affine T: Deserialize>(&mut self, d: &mut D) -> Result<Option<T>, DeserializeError>`
 
 `#[compiler_item("deserialize_seq_next_element")]`
 
-#### `fn end(&mut self) -> Result<(), DeserializeError>`
+#### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
 `#[compiler_item("deserialize_seq_end")]`
 
-### `pub affine trait DeserializeMap with ()`
+### `pub affine trait DeserializeMap<affine D> with ()`
 
-#### `fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError>`
+#### `fn next_key<K: Deserialize>(&mut self, d: &mut D) -> Result<Option<K>, DeserializeError>`
 
 The next entry's key, or `null` past the last one. A text format spells
 every key as a string, so a key there is a scalar parsed back as `K`.
 
-#### `fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError>`
+#### `fn next_value<V: Deserialize>(&mut self, d: &mut D) -> Result<V, DeserializeError>`
 
-#### `fn end(&mut self) -> Result<(), DeserializeError>`
+#### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
 ### `pub trait FieldSchema with ()`
 
@@ -301,25 +313,25 @@ Field index of the `rank`-th `#[wire(positional)]` field (in
 declaration order), or `null` when `rank` is out of range. Returns
 `null` for every `rank` when the type has no positional fields.
 
-### `pub affine trait DeserializeStruct with ()`
+### `pub affine trait DeserializeStruct<affine D> with ()`
 
-#### `fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>`
+#### `fn next_field<S: FieldSchema>(&mut self, d: &mut D) -> Result<Option<i32>, DeserializeError>`
 
 `#[compiler_item("deserialize_struct_next_field")]`
 
-#### `fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+#### `fn value<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError>`
 
 `#[compiler_item("deserialize_struct_value")]`
 
-#### `fn skip(&mut self) -> Result<(), DeserializeError>`
+#### `fn skip(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
 `#[compiler_item("deserialize_struct_skip")]`
 
-#### `fn end(&mut self) -> Result<(), DeserializeError>`
+#### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
 `#[compiler_item("deserialize_struct_end")]`
 
-#### `fn tag<S: AsStrSlice>(&mut self, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
+#### `fn tag<S: AsStrSlice>(&mut self, _d: &mut D, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
 
 The string under `key`, wherever it stands among the entries: an
 internally tagged variant's case. Every entry is looked at, so a repeat
@@ -331,27 +343,27 @@ another entry names nothing, as `next_field`'s skip does. A format that
 cannot look ahead keeps the default, which refuses rather than read the
 wrong case.
 
-### `pub affine trait DeserializeVariant with ()`
+### `pub affine trait DeserializeVariant<affine D> with ()`
 
-#### `fn variant_name(&mut self) -> Result<String, DeserializeError>`
+#### `fn variant_name(&mut self, d: &mut D) -> Result<String, DeserializeError>`
 
 `#[compiler_item("deserialize_variant_variant_name")]`
 
-#### `fn disc(&mut self) -> Result<i32, DeserializeError>`
+#### `fn disc(&mut self, d: &mut D) -> Result<i32, DeserializeError>`
 
 `#[compiler_item("deserialize_variant_disc")]`
 
-#### `fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+#### `fn payload<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError>`
 
 `#[compiler_item("deserialize_variant_payload")]`
 
-#### `fn is_unit(&mut self) -> Result<bool, DeserializeError>`
+#### `fn is_unit(&mut self, d: &mut D) -> Result<bool, DeserializeError>`
 
-#### `fn end(&mut self) -> Result<(), DeserializeError>`
+#### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
 `#[compiler_item("deserialize_variant_end")]`
 
-### `pub affine trait Visitor: RefMut with ()`
+### `pub affine trait Visitor with ()`
 
 #### `type Value`
 
@@ -380,9 +392,9 @@ visitor that only cares about JSON-style numbers keeps working.
 Byte-string visit (CBOR major type 2; JSON base64). Defaults to an
 `UnexpectedType` error so text-only visitors are unaffected.
 
-#### `fn visit_seq<affine A: DeserializeSeq>(&mut self, seq: &mut A) -> Result<Self::Value, DeserializeError>`
+#### `fn visit_seq<affine D: Deserializer>(&mut self, d: &mut D, seq: D::SeqAccess) -> Result<Self::Value, DeserializeError>`
 
-#### `fn visit_map<affine A: DeserializeMap>(&mut self, map: &mut A) -> Result<Self::Value, DeserializeError>`
+#### `fn visit_map<affine D: Deserializer>(&mut self, d: &mut D, map: D::MapAccess) -> Result<Self::Value, DeserializeError>`
 
 #### `fn visit_unknown(&mut self, _raw: ByteList) -> Result<Self::Value, DeserializeError>`
 
@@ -397,15 +409,15 @@ The CBOR `undefined` simple value (major 7, value 23). Distinct from
 arm. The default collapses it to `null` so visitors that do not model
 the distinction (e.g. JSON) keep working.
 
-### `pub affine trait Deserializer: RefMut with ()`
+### `pub affine trait Deserializer with ()`
 
-#### `affine type SeqAccess: DeserializeSeq`
+#### `affine type SeqAccess: DeserializeSeq<Self>`
 
-#### `affine type MapAccess: DeserializeMap`
+#### `affine type MapAccess: DeserializeMap<Self>`
 
-#### `affine type StructAccess: DeserializeStruct`
+#### `affine type StructAccess: DeserializeStruct<Self>`
 
-#### `affine type VariantAccess: DeserializeVariant`
+#### `affine type VariantAccess: DeserializeVariant<Self>`
 
 #### `fn deserialize_i32(&mut self) -> Result<i32, DeserializeError>`
 
@@ -469,7 +481,14 @@ What this format does when the wire repeats a field or key.
 
 #### `fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Self, DeserializeError>`
 
-#### `fn deserialize_next_element_from_seq<affine S: DeserializeSeq>(seq: &mut S) -> Result<Self, DeserializeError>`
+#### `fn deserialize_tagged<affine D: Deserializer>(d: &mut D, sd: D::StructAccess) -> Result<Self, DeserializeError>`
+
+Reads a struct from the object `sd` already began, whose tag was read
+from it: the payload of an internally tagged variant. Only the
+derivation of a struct reads it, and the compiler admits no other
+payload.
+
+#### `fn deserialize_next_element_from_seq<affine D: Deserializer>(d: &mut D, seq: &mut D::SeqAccess) -> Result<Self, DeserializeError>`
 
 Deserialize the next element from a sequence access.
 Used by variadic tuple deserialization via type pack expansion.
@@ -568,74 +587,80 @@ a map key's. The private field keeps it unbuilt outside this module, so the
 
 _Fields are private._
 
-#### `impl SerializeSeq for NoCompound`
+#### `impl SerializeSeq<S> for NoCompound`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn element<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
-#### `impl SerializeMap for NoCompound`
+#### `impl SerializeMap<S> for NoCompound`
 
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, s: &mut S, key: &T) -> Result<(), SerializeError>`
 
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
-#### `impl SerializeStruct for NoCompound`
+#### `impl SerializeStruct<S> for NoCompound`
 
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut S, name: N, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
-#### `impl SerializeVariant for NoCompound`
+#### `impl SerializeVariant<S> for NoCompound`
 
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn payload<T: Serialize>(&mut self, s: &mut S, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut S) -> Result<(), SerializeError>`
 
-#### `impl DeserializeSeq for NoCompound`
+#### `impl DeserializeSeq<D> for NoCompound`
 
-##### `fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>`
+##### `fn next_element<affine T: Deserialize>(&mut self, d: &mut D) -> Result<Option<T>, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
-#### `impl DeserializeMap for NoCompound`
+#### `impl DeserializeMap<D> for NoCompound`
 
-##### `fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError>`
+##### `fn next_key<K: Deserialize>(&mut self, d: &mut D) -> Result<Option<K>, DeserializeError>`
 
-##### `fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError>`
+##### `fn next_value<V: Deserialize>(&mut self, d: &mut D) -> Result<V, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
-#### `impl DeserializeStruct for NoCompound`
+#### `impl DeserializeStruct<D> for NoCompound`
 
-##### `fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>`
+##### `fn next_field<S: FieldSchema>(&mut self, d: &mut D) -> Result<Option<i32>, DeserializeError>`
 
-##### `fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn value<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError>`
 
-##### `fn skip(&mut self) -> Result<(), DeserializeError>`
+##### `fn skip(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
-#### `impl DeserializeVariant for NoCompound`
+#### `impl DeserializeVariant<D> for NoCompound`
 
-##### `fn variant_name(&mut self) -> Result<String, DeserializeError>`
+##### `fn variant_name(&mut self, d: &mut D) -> Result<String, DeserializeError>`
 
-##### `fn disc(&mut self) -> Result<i32, DeserializeError>`
+##### `fn disc(&mut self, d: &mut D) -> Result<i32, DeserializeError>`
 
-##### `fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn payload<T: Deserialize>(&mut self, d: &mut D) -> Result<T, DeserializeError>`
 
-##### `fn is_unit(&mut self) -> Result<bool, DeserializeError>`
+##### `fn is_unit(&mut self, d: &mut D) -> Result<bool, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, d: &mut D) -> Result<(), DeserializeError>`
 
-### `pub affine struct TextKeySerializer`
+### `pub struct TextKeySerializer`
 
 Spells a map key as the text `TextKeyDeserializer` reads back: a string as
 itself, any other scalar as its `Display`.
 
-#### `out: &mut String`
+#### `text: StrSlice`
+
+The key's text, a view of the key itself where the key is a string.
+
+#### `finite: bool`
+
+Whether a NaN or an infinity is refused, for a format that writes none.
 
 #### `impl Serializer for TextKeySerializer`
 
@@ -678,7 +703,7 @@ itself, any other scalar as its `Display`.
 Reads a map key a text format spelled as a string, parsed as the scalar the
 key type asks for.
 
-#### `key: String`
+#### `key: StrSlice`
 
 #### `offset: i64`
 

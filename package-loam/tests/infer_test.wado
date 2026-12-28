@@ -59,7 +59,7 @@ fn shapes_of(source: String) -> HashMap<String, List<String>> {
     let graph = read(&source).unwrap();
     let mut names = HashMap::<String, List<String>>::new();
     for let [tensor, shape] of infer(graph).unwrap().checked.shapes.entries() {
-        names[*tensor] = shape.names();
+        names[tensor] = shape.names();
     }
     return names;
 }

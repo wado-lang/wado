@@ -228,16 +228,10 @@ test "serialize pretty with custom indent field" {
         [1],
         [2, 3],
     ];
-    let indent = "    ";
-    let mut buf = "";
-    let mut ser = PrettyJsonSerializer {
-        buf: &mut buf,
-        indent: &indent,
-        depth: 0,
-    };
-    let r = v.serialize::<PrettyJsonSerializer>(&mut ser);
+    let mut ser = PrettyJsonSerializer { buf: "", indent: "    ", depth: 0 };
+    let r = v.serialize(&mut ser);
     assert r matches { _::Ok };
-    assert buf == "[
+    assert ser.buf == "[
     [
         1
     ],
@@ -1280,9 +1274,9 @@ struct OneEntry<K> {
 impl<K: Serialize> Serialize for OneEntry<K> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(1)?;
-        m.key(&self.key)?;
-        m.value(&0)?;
-        return m.end();
+        m.key(s, &self.key)?;
+        m.value(s, &0)?;
+        return m.end(s);
     }
 }
 
@@ -1290,7 +1284,7 @@ impl<K: Serialize> Serialize for OneEntry<K> {
 impl<K: Deserialize> Deserialize for OneEntry<K> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<OneEntry<K>, DeserializeError> {
         let mut m = d.begin_map()?;
-        let key = m.next_key::<K>()?;
+        let key = m.next_key::<K>(d)?;
         return Result::Ok(OneEntry { key: key.unwrap() });
     }
 }
@@ -1535,7 +1529,7 @@ test "a container reports a bad separator or a missing end where it stops" {
     assert de_err::<List<i32>>("{}") == DeserializeError::malformed("expected '[', found '{'", 0);
 
     assert de_err::<HashMap<String, i32>>(`{"a":1 "b":2}`) == DeserializeError::malformed("expected ',' or '}'", 7);
-    assert de_err::<HashMap<String, i32>>(`{1:2}`) == DeserializeError::unexpected_type("expected string", 1);
+    assert de_err::<HashMap<String, i32>>(`{1:2}`) == DeserializeError::unexpected_type("expected string key", 1);
     assert de_err::<HashMap<String, i32>>(`{"a" 1}`) == DeserializeError::malformed("expected ':', found '1'", 5);
     assert de_err::<HashMap<String, i32>>(`{"a"`) == DeserializeError::eof(4);
     assert de_err::<HashMap<String, i32>>(`{"a":1,`) == DeserializeError::eof(7);
@@ -1753,8 +1747,8 @@ impl Deserialize for Signal {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Signal, DeserializeError> {
         let mut access = d.begin_variant("Signal", 2)?;
         // JSON reads the shape with the tag, so asking for it cannot fail.
-        let signal = if access.is_unit().unwrap() { Signal::Stop } else { Signal::Go(access.payload::<i32>()?) };
-        access.end()?;
+        let signal = if access.is_unit(d).unwrap() { Signal::Stop } else { Signal::Go(access.payload::<i32>(d)?) };
+        access.end(d)?;
         return Result::Ok(signal);
     }
 }

@@ -82,7 +82,7 @@ impl Search {
                     `${site}: its decoder takes ${takes} tensors and gives ${gives}, and must take the tokens, their positions, a mask and a past for each layer, and give the scores and each layer's present`,
                 );
             }
-            let scores = &graph.outputs[0];
+            let scores = graph.outputs[0];
             if let Some(count) = vocabulary
                 && let Some(dims) = dims_of(&scores.rank)
                 && !dims.is_empty()
@@ -630,7 +630,7 @@ internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     } else if node.has_operand(6) {
         body.binary(_::CastLike, &scores_kept, &node.inputs[6]);
     } else {
-        let logits = &search.decoder.outputs[0];
+        let logits = search.decoder.outputs[0];
         let element = kind_of_dtype(&logits.dtype).ok_or(
             `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
         )?;

@@ -15,8 +15,8 @@ struct Table {
 
 fn lookup(t: &Table, kind: i32) -> i32 {
     if kind >= 0 && kind < t.ids.len() {
-        for let id of t.ids.iter_ref() {
-            if *id == kind {
+        for let id of t.ids.into_iter() {
+            if id == kind {
                 return kind * 2;
             }
         }
@@ -59,6 +59,6 @@ __DATA__
     "wir_contrast": {"O2": [
         {"    KIND = builtin::black_box(2);\n    assert lookup(&t, KIND) == 30;\n    KIND = builtin::black_box(9);\n    assert lookup(&t, KIND) == -1;\n": ""}
     ]},
-    "wir_not_expect:O2": ["List<i32>::len$sroa[self.used]\"(", "Iterator::next\"("],
+    "wir_not_expect:O2": ["List<i32>::len$sroa[self.used]\"(", "Iterator::next$sroa[return]\"("],
     "wir_expect:O2": ["\"./inline_hold_released.wado/lookup\"("]
 }

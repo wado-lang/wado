@@ -281,11 +281,15 @@ test "ceil_char_boundary on a String" {
     assert s.ceil_char_boundary(200) == 8;
 }
 
+fn char_boundaries(s: &String, at: i32) -> [i32, i32] {
+    return [
+        s.floor_char_boundary(at),
+        s.ceil_char_boundary(at),
+    ];
+}
+
 test "char boundaries through a reference" {
-    let s = "日本";
-    let r = &s;
-    assert r.floor_char_boundary(4) == 3;
-    assert r.ceil_char_boundary(4) == 6;
+    assert char_boundaries(&"日本", 4) == [3, 6];
 }
 
 #[expect_trap]

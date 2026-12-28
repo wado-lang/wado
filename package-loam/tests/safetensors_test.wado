@@ -167,7 +167,7 @@ fn sized(name: String, bytes: i32) -> StoredTensor {
 }
 
 fn names(shard: &List<StoredTensor>) -> List<String> {
-    return shard.iter_ref().map(|t| t.name).collect();
+    return shard.into_iter().map(|t| t.name).collect();
 }
 
 test "tensors fill a shard in order until the next would pass its size" {

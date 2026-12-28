@@ -38,9 +38,9 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
         },
     };
     for let p of 0..<generate.len() {
-        let g = &generate[p];
+        let g = generate[p];
         let [generated, logits] = loaded.continued(&g.ids, g.generated.len());
-        reported(g, &generated, deviation(&logits, &expected, p));
+        reported(&g, &generated, deviation(&logits, &expected, p));
     }
 }
 
