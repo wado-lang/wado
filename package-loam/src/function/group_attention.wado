@@ -15,6 +15,7 @@ use {
     normalized_heads,
     projected,
     reaching_back,
+    sink_of,
 } from "./sparse_attention.wado";
 
 /// Whether `node` asks for what the kernel does not compute: an operand or an
@@ -127,11 +128,7 @@ internal fn grouped_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
     ];
     let back = body.binary(_::Sub, &body.binary(_::Unsqueeze, &own, &body.ints([1, 3])), &places);
     conditions.extend(&reaching_back(body, &back, is_causal, window));
-    let mut sink: Option<String> = if smooths { Option::Some(body.constant(0.0)) } else { null };
-    if node.has_operand(11) {
-        decomposed.lists(11, q.count)?;
-        sink = Option::Some(body.binary(_::Unsqueeze, &body.cast(node.inputs[11]), &body.ints([1, 2])));
-    }
+    let sink = sink_of(decomposed, body, 11, q.count, smooths)?;
     let mut bias: Option<String> = null;
     if node.has_operand(10) {
         decomposed.ranked(10, 4)?;

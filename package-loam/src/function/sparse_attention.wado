@@ -180,11 +180,7 @@ internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut Fun
     } else {
         reads = selected(decomposed, body, &q, &keys.rows)?;
     }
-    let mut sink: Option<String> = if smooths { Option::Some(body.constant(0.0)) } else { null };
-    if node.has_operand(16) {
-        decomposed.lists(16, q.count)?;
-        sink = Option::Some(body.binary(_::Unsqueeze, &body.cast(node.inputs[16]), &body.ints([1, 2])));
-    }
+    let sink = sink_of(decomposed, body, 16, q.count, smooths)?;
     let reading = Reading {
         q,
         k: Heads { ..k, tensor: sources[0] },
@@ -198,6 +194,25 @@ internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut Fun
         &node,
     );
     return Result::Ok(());
+}
+
+/// The logit each softmax takes beside its keys', broadcast against `[batch,
+/// heads, sequence, 1]`: operand `index`, one for each of `count` heads, or 0
+/// where the softmax is smooth, or none.
+internal fn sink_of(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    index: i32,
+    count: i64,
+    smooths: bool,
+) -> Result<Option<String>, String> {
+    if !decomposed.node.has_operand(index) {
+        return Result::Ok(if smooths { Option::Some(body.constant(0.0)) } else { null });
+    }
+    decomposed.lists(index, count)?;
+    return Result::Ok(
+        Option::Some(body.binary(_::Unsqueeze, &body.cast(decomposed.node.inputs[index]), &body.ints([1, 2]))),
+    );
 }
 
 /// What a query owes to read a key `back` places before it: to be no earlier
