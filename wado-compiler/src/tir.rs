@@ -4624,6 +4624,10 @@ pub struct ClosureFunctor {
     /// Canonical return type of the closure literal. Same role as
     /// `canonical_user_params` — drives the wrapper external signature.
     pub canonical_return: TypeId,
+    /// Whether the package hands closures of this signature to the host, which
+    /// tells one closure from another. Such a closure is the one canonical
+    /// object its literal made, wherever it is passed.
+    pub crosses_as_callback: bool,
 }
 
 /// Tracks a requested instantiation of a generic item.

@@ -378,7 +378,8 @@ impl ClosureLowerer {
         // a clone of the closure body taken AFTER `collect_closures_in_block`
         // assigned IDs to nested closures, so those clones carry the same
         // stable functor IDs as the originals.
-        self.generate_functor_items(&mut flat.type_table.borrow_mut());
+        let callbacks = callback_signatures(&func_refs, &flat.type_table.borrow());
+        self.generate_functor_items(&callbacks, &mut flat.type_table.borrow_mut());
 
         // Phase 2: analyse which closures are safe to specialise. Reads
         // `functor_id` directly off the Closure node — no counter.
@@ -563,7 +564,11 @@ impl ClosureLowerer {
         }
     }
 
-    fn generate_functor_items(&mut self, type_table: &mut TypeTable) {
+    fn generate_functor_items(
+        &mut self,
+        callbacks: &IndexSet<Signature>,
+        type_table: &mut TypeTable,
+    ) {
         // Sort by id so `functor_infos[id]` is the functor with that id —
         // every later pass uses index-by-id lookups.
         //
@@ -861,6 +866,9 @@ impl ClosureLowerer {
                     .map(|p| (p.name, p.type_id))
                     .collect(),
                 canonical_return: return_type,
+                crosses_as_callback: type_table
+                    .function_signature(collected.func_type_id)
+                    .is_some_and(|(params, ret)| callbacks.contains(&(params.to_vec(), ret))),
             });
         }
     }
@@ -2091,6 +2099,44 @@ impl TirRefVisitor for FnParamSpecializationCollector<'_> {
     }
 }
 
+/// A function type's parameters and result.
+type Signature = (Vec<TypeId>, TypeId);
+
+/// The signatures of the closures `functions` hand to the host.
+fn callback_signatures(
+    functions: &[Rc<RefCell<TirFunction>>],
+    type_table: &TypeTable,
+) -> IndexSet<Signature> {
+    let mut collector = CallbackSignatures {
+        type_table,
+        found: IndexSet::default(),
+    };
+    for func in functions {
+        if let Some(body) = &func.borrow().body {
+            collector.visit_block(body);
+        }
+    }
+    collector.found
+}
+
+struct CallbackSignatures<'a> {
+    type_table: &'a TypeTable,
+    found: IndexSet<Signature>,
+}
+
+impl TirRefVisitor for CallbackSignatures<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Call { func, args, .. } = &expr.kind
+            && func.is_builtin_named("closure_as_extern")
+            // A diverging argument has no signature, and hands nothing over.
+            && let Some((params, ret)) = self.type_table.function_signature(args[0].expr.type_id)
+        {
+            self.found.insert((params.to_vec(), ret));
+        }
+        self.walk_expr(expr);
+    }
+}
+
 /// The function type of a param taking a closure, by value or lent.
 fn fn_param_type(param_type: TypeId, type_table: &TypeTable) -> Option<TypeId> {
     let held = type_table
@@ -2101,7 +2147,8 @@ fn fn_param_type(param_type: TypeId, type_table: &TypeTable) -> Option<TypeId> {
 
 /// The functor type a call argument hands a fn-param, by value or lent: a
 /// closure literal's, or the one a specialized fn-param local holds, as
-/// `forwarded` answers by local.
+/// `forwarded` answers by local. A specialized body builds a canonical closure
+/// at each read that needs one, so `None` for a closure the host tells apart.
 fn functor_arg_type(
     arg: &CallArg,
     functor_infos: &[ClosureFunctor],
@@ -2119,7 +2166,10 @@ fn functor_arg_type(
         TirExprKind::Closure {
             functor_id: Some(id),
             ..
-        } => Some(functor_infos[*id as usize].struct_type_id),
+        } => {
+            let functor = &functor_infos[*id as usize];
+            (!functor.crosses_as_callback).then_some(functor.struct_type_id)
+        }
         TirExprKind::Local { index, .. } => forwarded(*index),
         _ => None,
     }

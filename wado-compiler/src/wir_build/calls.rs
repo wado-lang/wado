@@ -889,9 +889,7 @@ impl FunctionTranslator<'_, '_> {
                 let backed = self.ctx.backed_handle().clone();
                 Some(WirInstr::ExternExternalize {
                     type_id: backed.clone(),
-                    expr: Box::new(
-                        self.struct_new(backed, vec![WirInstr::I32Const(class), value]),
-                    ),
+                    expr: Box::new(self.struct_new(backed, vec![WirInstr::I32Const(class), value])),
                 })
             }
             "extern_handle_is_backed" => {
@@ -948,11 +946,15 @@ impl FunctionTranslator<'_, '_> {
                 Some(WirInstr::RefEq(a, b))
             }
             "closure_as_extern" => {
-                let (_, closure_struct) =
-                    self.canonical_closure_types_of(self.operand_type_id(args[0].expr));
+                let closure = self.translate_operand(args[0].expr);
+                let closure_type = self.operand_type_id(args[0].expr);
+                if self.type_table.is_never(closure_type) {
+                    return Some(closure);
+                }
+                let (_, closure_struct) = self.canonical_closure_types_of(closure_type);
                 Some(WirInstr::ExternExternalize {
                     type_id: closure_struct,
-                    expr: Box::new(self.translate_operand(args[0].expr)),
+                    expr: Box::new(closure),
                 })
             }
             "extern_as_closure" => {
