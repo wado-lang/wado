@@ -4,7 +4,6 @@
 
 struct core:collections/entries.wado//LiveEntries {  // TypeId(0)
     mut alive: ref "core:prelude/slice.wado//Slice<bool>",
-    mut dense: bool,
     mut index: i32,
 }
 
@@ -61,7 +60,6 @@ struct core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i
     mut values: ref Array<i32>,
     mut alive: ref Array<bool>,
     mut count: i32,
-    mut deleted_count: i32,
 }
 
 struct core:prelude/slice.wado//Slice<core:prelude/string.wado/String> {  // TypeId(9)
@@ -222,8 +220,8 @@ fn "./from_literal_return.wado/$cm_export__run"() {
     let end_15: i32;
     let end_31: i32;
     let s: i32;
-    let $load_85: ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>";
     let line_68: ref Array<u8>;
+    let $load_85: ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>";
     let $temp_inline_core_collections_entries_wado_MapKeysIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_core_prelude_string_wado_String___4_0: ref "core:collections/entries.wado//MapKeysIter<core:prelude/string.wado/String>";
     let self_28: ref Array<bool>;
     let $cm_pair_7: i64;
@@ -236,7 +234,7 @@ fn "./from_literal_return.wado/$cm_export__run"() {
         cold_path;
         "core:prelude/numeric.wado/i32::clamp$contract_report0"(s, end_31, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:112"), used: 27 });
         unreachable;
-    }; struct.new "core:prelude/slice.wado//Slice<bool>" { repr: self_28, start: s, end: select i32(end_15 < end_31, local.tee end_15(select i32(end_15 > s, end_15, s)), end_31) }, dense: $load_85.deleted_count == 0, index: 0 } }).keys, $temp_inline_core_collections_entries_wado_MapKeysIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_core_prelude_string_wado_String___4_0.live);
+    }; struct.new "core:prelude/slice.wado//Slice<bool>" { repr: self_28, start: s, end: select i32(end_15 < end_31, local.tee end_15(select i32(end_15 > s, end_15, s)), end_31) }, index: 0 } }).keys, $temp_inline_core_collections_entries_wado_MapKeysIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_core_prelude_string_wado_String___4_0.live);
     if @unlikely(end_15 != 2) {
         cold_path;
         "./from_literal_return.wado/run$cold0"(end_15);
@@ -678,7 +676,7 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     let map: ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>";
     let $match_5: ref null "tuple//[core:prelude/string.wado/String, i32]";
     let v_26: ref "core:prelude/string.wado//String";
-    map = struct.new "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<i32>(0), alive: builtin::array_new<bool>(0), count: 0, deleted_count: 0 }, slots: builtin::array_new<i32>(0), nkeys: builtin::array_new<ref "core:prelude/string.wado//String">(0), kids: builtin::array_new<i32>(0), lens: builtin::array_new<i32>(0), nodes: 0, root: -1, height: 0 };
+    map = struct.new "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<i32>(0), alive: builtin::array_new<bool>(0), count: 0 }, slots: builtin::array_new<i32>(0), nkeys: builtin::array_new<ref "core:prelude/string.wado//String">(0), kids: builtin::array_new<i32>(0), lens: builtin::array_new<i32>(0), nodes: 0, root: -1, height: 0 };
     end = builtin::array_len(entries);
     $sroa_$iter_0_index_23 = 0;
     b65: block {
@@ -1125,59 +1123,54 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/iter.wado/FromIterator::from_iter<core:collections/entries.wado/MapKeysIter<core:prelude/string.wado/String>>with()$lend"($mv$iter$keys, $mv$iter$live) {
     let i_30: i32;
-    let $licm_start_50: i32;
+    let $licm_start_49: i32;
     let $sroa_result_used_23: i32;
-    let $licm_end_51: i32;
-    let $hfs_index_56: i32;
-    let $licm_dense_48: bool;
+    let $licm_end_50: i32;
+    let $hfs_index_53: i32;
     let $licm_start_28: i32;
     let $sroa_result_repr_22: ref "Array<core:prelude/string.wado/String>";
     let $licm_repr_27: ref "Array<core:prelude/string.wado/String>";
-    let $licm_repr_52: ref Array<bool>;
-    let $licm_alive_49: ref "core:prelude/slice.wado//Slice<bool>";
+    let $licm_repr_51: ref Array<bool>;
+    let $licm_alive_48: ref "core:prelude/slice.wado//Slice<bool>";
     let item: ref "core:prelude/string.wado//String";
     let $sroa_write_back_24: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     $sroa_result_repr_22 = array.new_fixed<ref "core:prelude/string.wado//String">();
     $sroa_result_used_23 = 0;
     $licm_repr_27 = $mv$iter$keys.repr;
     $licm_start_28 = $mv$iter$keys.start;
-    $licm_dense_48 = $mv$iter$live.dense;
-    $licm_start_50 = local.tee $licm_alive_49($mv$iter$live.alive).start;
-    $licm_end_51 = $licm_alive_49.end;
-    $licm_repr_52 = $licm_alive_49.repr;
-    $licm_dense_48 = $licm_dense_48 == 0;
-    $licm_end_51 = $licm_end_51 - $licm_start_50;
-    $hfs_index_56 = $mv$iter$live.index;
+    $licm_start_49 = local.tee $licm_alive_48($mv$iter$live.alive).start;
+    $licm_end_50 = $licm_alive_48.end;
+    $licm_repr_51 = $licm_alive_48.repr;
+    $licm_end_50 = $licm_end_50 - $licm_start_49;
+    $hfs_index_53 = $mv$iter$live.index;
     b135: block {
         l136: loop {
             $fused_$inline_core_collections_entries_wado_MapKeysIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__next_lend_1: block {
                 $fused_$inline_core_collections_entries_wado_LiveEntries__next_sroa_return__0: block {
-                    i_30 = $hfs_index_56;
-                    if $licm_dense_48 {
-                        b138: block {
-                            l139: loop {
-                                break_if b138 (builtin::i64_extend_i32_s(i_30) + 3_i64) >= builtin::i64_extend_i32_s($licm_end_51);
-                                break_if b138 ((builtin::i64_extend_i32_s($licm_start_50) + builtin::i64_extend_i32_s(i_30)) + 3_i64) >=u builtin::i64_extend_i32_u(builtin::array_len($licm_repr_52));
-                                break_if b138 ((builtin::array_get_value<bool>($licm_repr_52, $licm_start_50 + i_30) | builtin::array_get_value<bool>($licm_repr_52, $licm_start_50 + (i_30 + 1))) | builtin::array_get_value<bool>($licm_repr_52, $licm_start_50 + (i_30 + 2))) | builtin::array_get_value<bool>($licm_repr_52, $licm_start_50 + (i_30 + 3));
-                                i_30 = i_30 + 4;
-                                continue l139;
-                            };
+                    i_30 = $hfs_index_53;
+                    b137: block {
+                        l138: loop {
+                            break_if b137 (builtin::i64_extend_i32_s(i_30) + 3_i64) >= builtin::i64_extend_i32_s($licm_end_50);
+                            break_if b137 ((builtin::i64_extend_i32_s($licm_start_49) + builtin::i64_extend_i32_s(i_30)) + 3_i64) >=u builtin::i64_extend_i32_u(builtin::array_len($licm_repr_51));
+                            break_if b137 ((builtin::array_get_value<bool>($licm_repr_51, $licm_start_49 + i_30) | builtin::array_get_value<bool>($licm_repr_51, $licm_start_49 + (i_30 + 1))) | builtin::array_get_value<bool>($licm_repr_51, $licm_start_49 + (i_30 + 2))) | builtin::array_get_value<bool>($licm_repr_51, $licm_start_49 + (i_30 + 3));
+                            i_30 = i_30 + 4;
+                            continue l138;
                         };
-                        b140: block {
-                            l141: loop {
-                                break_if b140 (if i_30 < $licm_end_51 -> i32 {
-                                    builtin::array_get_value<bool>($licm_repr_52, $licm_start_50 + i_30) == 0;
-                                } else {
-                                    0;
-                                }) == 0;
-                                i_30 = i_30 + 1;
-                                continue l141;
-                            };
+                    };
+                    b139: block {
+                        l140: loop {
+                            break_if b139 (if i_30 < $licm_end_50 -> i32 {
+                                builtin::array_get_value<bool>($licm_repr_51, $licm_start_49 + i_30) == 0;
+                            } else {
+                                0;
+                            }) == 0;
+                            i_30 = i_30 + 1;
+                            continue l140;
                         };
-                    }
-                    $hfs_index_56 = i_30 + 1;
-                    if i_30 >= $licm_end_51 {
-                        $hfs_index_56 = i_30;
+                    };
+                    $hfs_index_53 = i_30 + 1;
+                    if i_30 >= $licm_end_50 {
+                        $hfs_index_53 = i_30;
                         break $fused_$inline_core_collections_entries_wado_LiveEntries__next_sroa_return__0;
                     }
                     item = builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_repr_27, $licm_start_28 + i_30);
@@ -1190,7 +1183,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/
                     $sroa_result_used_23 = $sroa_result_used_23 + 1;
                     break $fused_$inline_core_collections_entries_wado_MapKeysIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__next_lend_1;
                 };
-                $mv$iter$live.index = $hfs_index_56;
+                $mv$iter$live.index = $hfs_index_53;
                 break b135;
             };
             continue l136;

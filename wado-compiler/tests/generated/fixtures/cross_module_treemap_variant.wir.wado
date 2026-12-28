@@ -4,7 +4,6 @@
 
 struct core:collections/entries.wado//LiveEntries {  // TypeId(0)
     mut alive: ref "core:prelude/slice.wado//Slice<bool>",
-    mut dense: bool,
     mut index: i32,
 }
 
@@ -497,8 +496,8 @@ fn "./sub/cross_module_treemap_variant_helper.wado/stringify$sroa[v.value]"(v) {
     let start_228: i32;
     let out_18: ref "core:prelude/string.wado//String";
     let s_1: ref "core:prelude/string.wado//String";
-    let map: ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./sub/cross_module_treemap_variant_helper.wado/Value>";
     let $sroa_result_repr_13: ref "Array<[core:prelude/string.wado/String,./sub/cross_module_treemap_variant_helper.wado/Value]>";
+    let map: ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./sub/cross_module_treemap_variant_helper.wado/Value>";
     let $temp_inline_core_collections_entries_wado_MapEntriesIter_core_prelude_string_wado_String___sub_cross_module_treemap_variant_helper_wado_Value__core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List__core_prelude_string_wado_String___sub_cross_module_treemap_variant_helper_wado_Value____50_0: ref "core:collections/entries.wado//MapEntriesIter<core:prelude/string.wado/String,./sub/cross_module_treemap_variant_helper.wado/Value>";
     let item: ref "tuple//[core:prelude/string.wado/String, ./sub/cross_module_treemap_variant_helper.wado/Value]";
     let $mv_repr_1: ref Array<u8>;
@@ -540,7 +539,7 @@ fn "./sub/cross_module_treemap_variant_helper.wado/stringify$sroa[v.value]"(v) {
             cold_path;
             "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, new_used_227, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:111"), used: 27 });
             unreachable;
-        }; struct.new "core:prelude/slice.wado//Slice<bool>" { repr: self_163, start: local.tee start_228(select i32(0 < new_used_227, 0, new_used_227)), end: select i32(n_223 < new_used_227, local.tee n_223(select i32(n_223 > start_228, n_223, start_228)), new_used_227) }, dense: map.log.deleted_count == 0, index: 0 } };
+        }; struct.new "core:prelude/slice.wado//Slice<bool>" { repr: self_163, start: local.tee start_228(select i32(0 < new_used_227, 0, new_used_227)), end: select i32(n_223 < new_used_227, local.tee n_223(select i32(n_223 > start_228, n_223, start_228)), new_used_227) }, index: 0 } };
         $sroa_result_repr_13 = array.new_fixed<ref "tuple//[core:prelude/string.wado/String, ./sub/cross_module_treemap_variant_helper.wado/Value]">();
         n_223 = 0;
         b38: block {
@@ -1161,38 +1160,37 @@ fn "core:collections/entries.wado/core:collections/entries.wado/MapEntriesIter<c
     let i_16: i32;
     let $licm_start_14: i32;
     let $licm_end_15: i32;
+    let $licm_arith_36: i32;
     let $licm_repr_16: ref Array<bool>;
     let $licm_alive_13: ref "core:prelude/slice.wado//Slice<bool>";
     $fused_$inline_core_collections_entries_wado_LiveEntries__next_sroa_return__0: block {
         i_16 = $mv$self$live.index;
-        if $mv$self$live.dense == 0 {
-            $licm_start_14 = local.tee $licm_alive_13($mv$self$live.alive).start;
-            $licm_end_15 = $licm_alive_13.end;
-            $licm_repr_16 = $licm_alive_13.repr;
-            $licm_end_15 = $licm_end_15 - $licm_start_14;
-            b131: block {
-                l132: loop {
-                    break_if b131 (builtin::i64_extend_i32_s(i_16) + 3_i64) >= builtin::i64_extend_i32_s($licm_end_15);
-                    break_if b131 ((builtin::i64_extend_i32_s($licm_start_14) + builtin::i64_extend_i32_s(i_16)) + 3_i64) >=u builtin::i64_extend_i32_u(builtin::array_len($licm_repr_16));
-                    break_if b131 ((builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + i_16) | builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + (i_16 + 1))) | builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + (i_16 + 2))) | builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + (i_16 + 3));
-                    i_16 = i_16 + 4;
-                    continue l132;
-                };
+        $licm_start_14 = local.tee $licm_alive_13($mv$self$live.alive).start;
+        $licm_end_15 = $licm_alive_13.end;
+        $licm_repr_16 = $licm_alive_13.repr;
+        $licm_arith_36 = $licm_end_15 - $licm_start_14;
+        b130: block {
+            l131: loop {
+                break_if b130 (builtin::i64_extend_i32_s(i_16) + 3_i64) >= builtin::i64_extend_i32_s($licm_arith_36);
+                break_if b130 ((builtin::i64_extend_i32_s($licm_start_14) + builtin::i64_extend_i32_s(i_16)) + 3_i64) >=u builtin::i64_extend_i32_u(builtin::array_len($licm_repr_16));
+                break_if b130 ((builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + i_16) | builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + (i_16 + 1))) | builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + (i_16 + 2))) | builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + (i_16 + 3));
+                i_16 = i_16 + 4;
+                continue l131;
             };
-            b133: block {
-                l134: loop {
-                    break_if b133 (if i_16 < $licm_end_15 -> i32 {
-                        builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + i_16) == 0;
-                    } else {
-                        0;
-                    }) == 0;
-                    i_16 = i_16 + 1;
-                    continue l134;
-                };
+        };
+        b132: block {
+            l133: loop {
+                break_if b132 (if i_16 < $licm_arith_36 -> i32 {
+                    builtin::array_get_value<bool>($licm_repr_16, $licm_start_14 + i_16) == 0;
+                } else {
+                    0;
+                }) == 0;
+                i_16 = i_16 + 1;
+                continue l133;
             };
-        }
+        };
         $mv$self$live.index = i_16 + 1;
-        if i_16 >= (local.tee $licm_alive_13($mv$self$live.alive).end - $licm_alive_13.start) {
+        if i_16 >= ($licm_end_15 - $licm_start_14) {
             $mv$self$live.index = i_16;
             break $fused_$inline_core_collections_entries_wado_LiveEntries__next_sroa_return__0;
         }
