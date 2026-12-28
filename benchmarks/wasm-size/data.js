@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798442610644,
+  "lastUpdate": 1798444816452,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103941,6 +103941,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d5af8c39004f314e720074ccb6d17de034468a6"
         },
         "date": 1798442610165,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0198adfcbb0d9717966d358b4787c2e3c2b59c5d",
+          "message": "Merge pull request #3333 from wado-lang/gfx/determined-archimedes-m09mq5\n\nfix(jco): clear the three known vulnerabilities in the jco toolchain",
+          "timestamp": "2026-12-28T16:35:19+09:00",
+          "tree_id": "484b49bc768ac161727b10eb49516296cf7d881c",
+          "url": "https://github.com/wado-lang/wado/commit/0198adfcbb0d9717966d358b4787c2e3c2b59c5d"
+        },
+        "date": 1798444815145,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
