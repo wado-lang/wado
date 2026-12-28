@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798450840880,
+  "lastUpdate": 1798456968496,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104161,6 +104161,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a49916088a5f03a14cc1db0eefa015f1a1a7cc79"
         },
         "date": 1798450840231,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bd03d32529775d9f7bc765138c2a484740b0ba3c",
+          "message": "Merge pull request #3337 from wado-lang/loam-loop\n\nfeat(loam): compile a model that holds its own loop (Loop)",
+          "timestamp": "2026-12-28T20:04:35+09:00",
+          "tree_id": "bd6d90b95d42a58c44982dc71df14ca643010d15",
+          "url": "https://github.com/wado-lang/wado/commit/bd03d32529775d9f7bc765138c2a484740b0ba3c"
+        },
+        "date": 1798456967574,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
