@@ -26,9 +26,9 @@ curl -X POST -d '{"a":1}' localhost:8787/post
 
 - **`--instantiation async`.** jco's default output initializes under a
   top-level await and fetches its core modules by URL; a Worker rejects both.
-- **One instance per request.** A Worker drops work one request queues for
-  another (`IoContext dropped queued cross-context actions`), and the calls of a
-  shared instance queue such work when they overlap.
+- **One instance per request.** A shared one answers overlapping requests, but
+  loses some of what the guest writes after `task return`, such as access-log
+  lines.
 - **`ctx.waitUntil`.** A guest goes on writing after `task return` — `http_bin`
   logs its access line there — and returning ends that work unpumped.
 - **`-f no-wide-arithmetic`.** No V8 implements the proposal that Wado's float

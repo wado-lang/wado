@@ -13,8 +13,8 @@ const { Fields, Request, Response: WasiResponse } = types;
 
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
-// One instance per request. A Worker drops work one request queues for another,
-// and the calls of a shared instance queue such work when they overlap.
+// One instance per request. A shared one answers overlapping requests, but loses
+// some of what the guest writes after `task return`.
 function guest() {
   return instantiate((name) => {
     const core = CORES[name];
