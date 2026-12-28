@@ -1162,6 +1162,12 @@ impl SolverBridge {
         types
     }
 
+    /// Whether `other`, a solver over the same declarations, answers every
+    /// question as this one does.
+    pub(super) fn states_the_same(&self, other: &Self) -> bool {
+        self.program == other.program && self.lowering.source_impls == other.lowering.source_impls
+    }
+
     /// The solver over every declaration, as the type table resolved them.
     pub(crate) fn build(tysys: &TypeSystem, modules: &[ModuleSource]) -> Self {
         let mut lowering = Lowering::over(&tysys.resolutions);

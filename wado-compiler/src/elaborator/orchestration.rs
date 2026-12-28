@@ -909,6 +909,10 @@ fn reaches(links: &IndexMap<DefId, DefId>, from: DefId, target: DefId) -> bool {
     }
 }
 
+/// How many rounds [`Elaborator::header_solver`] runs at most: past the
+/// longest chain of headers, each naming what the next binds, anyone writes.
+const MAX_HEADER_ROUNDS: usize = 32;
+
 /// Analysis state produced by [`Elaborator::annotate_modules`] and consumed by
 /// [`Elaborator::build_tir_from_state`]. The [`TypeSystem`] internals are
 /// reference-counted so per-module elaborators clone them cheaply, and the
@@ -972,7 +976,7 @@ impl AnnotateState {
     /// A copy whose type table and caches are its own, asking `solver`, for a
     /// round of [`Elaborator::header_solver`]. No declaration is resolved yet.
     fn header_round(&self, solver: Option<Arc<SolverBridge>>) -> Self {
-        let mut types = self.tysys.type_table.borrow().clone();
+        let mut types = self.tysys.type_table.borrow().before_solver();
         if let Some(solver) = solver {
             types.set_solver(solver);
         }
@@ -2108,9 +2112,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// ([`Elaborator::annotate_module_headers`]). A header may itself name what
     /// an impl binds (`impl Takes<Self::Item> for Bar`), so each round resolves
     /// every header against the round before's solver, the first against none,
-    /// until a round finds no fault or settles none. A round resolves into
-    /// copies, which it drops with its reports: the decl passes resolve each
-    /// header again, and report there.
+    /// until a round had no question for a solver or states what the round
+    /// before did. The decl passes, which ask the last solver, then resolve
+    /// each header to what it states. Two bindings naming each other may grow
+    /// every round, so [`MAX_HEADER_ROUNDS`] bounds the rounds. A round
+    /// resolves into copies, which it drops with its reports: the decl passes
+    /// report.
     fn header_solver(
         state: &AnnotateState,
         symbols: &'a SymbolTable,
@@ -2121,35 +2128,34 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         snapshot: Option<&Semantics>,
     ) -> Arc<SolverBridge> {
         let _span = logger.span("elaborate/header_solver");
-        let mut before = None;
-        let mut left: IndexSet<String> = IndexSet::default();
-        let mut settled: IndexSet<String> = IndexSet::default();
+        let mut before: Option<Arc<SolverBridge>> = None;
+        let mut round = 0;
         loop {
-            let (solver, faults) = logger.withholding(|| {
-                Self::header_round_solver(
-                    state.header_round(before.take()),
-                    symbols,
-                    modules,
-                    newtypes,
-                    entry_module_source,
-                    logger,
-                    snapshot,
-                )
-            });
-            // A fault may appear only once the one hiding it is settled, so
-            // what counts is a fault gone, never how many are left. Each place
-            // is settled once, which bounds the rounds.
-            let known = settled.len();
-            settled.extend(left.difference(&faults).cloned());
-            if faults.is_empty() || (!left.is_empty() && settled.len() == known) {
+            round += 1;
+            let quiet = logger.quiet();
+            let (solver, asked_none) = Self::header_round_solver(
+                state.header_round(before.clone()),
+                symbols,
+                modules,
+                newtypes,
+                entry_module_source,
+                logger,
+                snapshot,
+            );
+            drop(quiet);
+            let last = match &before {
+                None => asked_none,
+                Some(before) => solver.states_the_same(before),
+            };
+            if last || round == MAX_HEADER_ROUNDS {
                 return solver;
             }
-            left = faults;
             before = Some(solver);
         }
     }
 
-    /// The solver over the headers as `round` resolves them.
+    /// The solver over the headers as `round` resolves them, and whether it
+    /// had no question that a solver it lacked would answer.
     fn header_round_solver(
         mut round: AnnotateState,
         symbols: &'a SymbolTable,
@@ -2158,7 +2164,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         entry_module_source: &ModuleSource,
         logger: &'a Logger<'a, H>,
         snapshot: Option<&Semantics>,
-    ) -> Arc<SolverBridge> {
+    ) -> (Arc<SolverBridge>, bool) {
         let sources = round.sorted_sources.clone();
         // A pass owns its module's facts, and the state copied keeps its own.
         for module_source in &sources {
@@ -2196,7 +2202,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
         }
         Self::publish_data_decls(&mut round, &sources);
-        Arc::new(SolverBridge::build(&round.tysys, &sources))
+        let asked_none = !round.tysys.type_table.borrow().asked_before_solver();
+        (
+            Arc::new(SolverBridge::build(&round.tysys, &sources)),
+            asked_none,
+        )
     }
 
     /// Run the per-module decl pass, then the body walk that populates each

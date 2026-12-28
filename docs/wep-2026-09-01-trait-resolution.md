@@ -665,7 +665,9 @@ the solver from it, which reads nothing else of the program. A header may
 itself name what another impl binds (`impl Takes<Self::Item> for Bar`). The
 first round has no solver to ask, so such a part stands as a projection, or is
 refused where the trait in hand declares no such name. Further rounds ask the
-solver of the round before, until a round finds no fault or settles none. One
+solver of the round before, until a round asks for no such part or its solver
+states what the one before did. The rounds have a fixed limit, since two
+bindings naming each other may grow in each. One
 lowering builds every solver, from the type table. An impl's header cannot name
 what that impl itself binds.
 
