@@ -322,8 +322,8 @@ global global:./eq_from_partial_cmp.wado::$const_obj_3: ref "core:prelude/string
 global global:./eq_from_partial_cmp.wado::$const_obj_5: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(112), used: 1 };
 
 fn "./eq_from_partial_cmp.wado/$cm_export__$test_0____agrees_with_a_cmp_written_for_the_instance"() {
-    let $v_6: bool;
     let $v_7: bool;
+    let $v_6: bool;
     let $v_9_seen: bool;
     let $v_10_seen: bool;
     let $v_11: bool;
@@ -418,24 +418,25 @@ a.eq(&b): "), used: 11 }), $v_14_text, struct.new "core:prelude/string.wado//Str
         unreachable;
     }
     elements = array.new_fixed<ref "./eq_from_partial_cmp.wado//Ranked<i32>">(b_1);
+    $v_6 = a_0.rank;
     if @unlikely($inline_core_prelude_list_wado_List___eq_from_partial_cmp_wado_Ranked_i32____contains_sroa_value_rank__19: block -> bool {
-        $v_6 = 0;
+        $v_7 = 0;
         b9: block {
             l10: loop {
-                break_if b9 $v_6 >= 1;
-                $v_7 = builtin::array_get_value<ref "./eq_from_partial_cmp.wado//Ranked<i32>">(elements, $v_6).rank;
+                break_if b9 $v_7 >= 1;
+                $v_9_seen = builtin::array_get_value<ref "./eq_from_partial_cmp.wado//Ranked<i32>">(elements, $v_7).rank;
                 if $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: block -> "core:prelude/traits.wado//enum:Ordering" {
-                    if $v_7 < 1 {
+                    if $v_9_seen < $v_6 {
                         break $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: 0;
                     }
-                    if $v_7 > 1 {
+                    if $v_9_seen > $v_6 {
                         break $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: 2;
                     }
                     break $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: 1;
                 } == 1 {
                     break $inline_core_prelude_list_wado_List___eq_from_partial_cmp_wado_Ranked_i32____contains_sroa_value_rank__19: 1;
                 }
-                $v_6 = $v_6 + 1;
+                $v_7 = $v_7 + 1;
                 continue l10;
             };
         };
