@@ -68,7 +68,9 @@ impl Component {
     internal fn over(&self, area: Area) -> ByteList {
         let samples = self.samples();
         let stride = self.columns * 8;
-        if self.across.factor == self.across.most && self.down.factor == self.down.most && stride == area.width() {
+        if self.across.factor == self.across.most
+            && self.down.factor == self.down.most
+            && samples.len() == area.pixels() {
             return samples;
         }
         let columns: List<[i32, i32]> = (0..<area.width()).into_iter().map(|x| self.across.sources(x)).collect();

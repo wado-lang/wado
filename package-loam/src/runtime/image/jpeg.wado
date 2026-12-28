@@ -10,7 +10,6 @@ global SOF0: i32 = 0xC0;
 global SOF2: i32 = 0xC2;
 global DHT: i32 = 0xC4;
 global JPG: i32 = 0xC8;
-global DAC: i32 = 0xCC;
 global SOF15: i32 = 0xCF;
 global RST0: i32 = 0xD0;
 global RST7: i32 = 0xD7;
@@ -19,6 +18,7 @@ global EOI: i32 = 0xD9;
 global SOS: i32 = 0xDA;
 global DQT: i32 = 0xDB;
 global DRI: i32 = 0xDD;
+global DHP: i32 = 0xDE;
 global APP14: i32 = 0xEE;
 
 /// The image of a file that begins with an SOI marker, or null where the file
@@ -74,7 +74,13 @@ internal fn decode_jpeg(bytes: &ByteSlice) -> Option<Raster> {
                 frames[0].decode(&segment, &tables, coded.intervals)?;
             },
             code => {
-                if SOF0 <= code <= SOF15 && code != JPG && code != DAC {
+                // DAC, which conditions arithmetic codes, is among the markers of
+                // the frames.
+                let is_frame = SOF0 <= code <= SOF15 && code != JPG;
+                if is_frame && code > SOF2 || code == DHP {
+                    undecoded("a lossless, a hierarchical or an arithmetic-coded JPEG");
+                }
+                if is_frame {
                     if !frames.is_empty() {
                         return null;
                     }
@@ -205,9 +211,6 @@ struct Frame {
 impl Frame {
     /// The frame a header specifies, of a file of `file_bytes`.
     fn of(segment: &ByteSlice, code: i32, file_bytes: i32) -> Option<Frame> {
-        if code > SOF2 {
-            undecoded("a lossless, a hierarchical or an arithmetic-coded JPEG");
-        }
         if segment.len() < 6 {
             return null;
         }
@@ -327,7 +330,9 @@ impl Frame {
             let mut carried = Carried::none(count);
             let end = i32::min(unit + each, units);
             while unit < end {
-                for let [i, part] of parts.into_iter().enumerate() {
+                // By place, as `enumerate` copies the tables of each part.
+                for let i of 0..<parts.len() {
+                    let part = &parts[i];
                     let c = &mut self.components[part.component];
                     let [across, down] = part.unit;
                     for let block of 0..<across * down {
