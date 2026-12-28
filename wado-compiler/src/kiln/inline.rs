@@ -433,15 +433,17 @@ fn lower_inline(
     // `from` is the same path resolved relative to the declaring file.
     let from = resolve_source(clause, &use_decl.source, "from", &mut located, &mut errors);
     let source = InvocationPath::literal(&use_decl.source);
-    let integrity = lower_pin(
-        attrs
-            .entries
-            .get(ImportAttributes::INTEGRITY)
-            .map(|e| &e.value),
-        &from,
-        ImportAttributes::INTEGRITY,
-        &mut |message| errors.push(use_error(module_path, use_decl, message)),
-    );
+    let integrity = from.as_ref().and_then(|from| {
+        lower_pin(
+            attrs
+                .entries
+                .get(ImportAttributes::INTEGRITY)
+                .map(|e| &e.value),
+            from,
+            ImportAttributes::INTEGRITY,
+            &mut |message| errors.push(use_error(module_path, use_decl, message)),
+        )
+    });
     let inputs = match attr_value(cfg, "inputs") {
         None => Vec::new(),
         Some(AttrValue::Array(items)) => items
@@ -480,14 +482,14 @@ fn lower_inline(
             ));
             None
         }
-        Some(AttrValue::String(s)) => Some(resolve_or_reject(
+        Some(AttrValue::String(s)) => resolve_or_reject(
             module_path,
             s,
             manifest_root,
             "generator.output_dir",
             use_decl,
             &mut errors,
-        )),
+        ),
         Some(other) => {
             errors.push(use_error(
                 module_path,
@@ -505,6 +507,7 @@ fn lower_inline(
         return Err(errors);
     }
     let module = module.expect("module was validated above");
+    let from = from.expect("a rejected `from` is an error");
 
     let invoked_as = match &module {
         GeneratorModule::LocalPath(path) => clause.named(path).as_str().to_string(),
@@ -611,7 +614,7 @@ fn lower_input(
             return None;
         }
     };
-    let path = resolve_source(clause, path, field, located, errors);
+    let path = resolve_source(clause, path, field, located, errors)?;
     let integrity = lower_pin(pin, &path, &format!("{field}.integrity"), &mut |message| {
         errors.push(use_error(module_path, use_decl, message));
     });
@@ -627,14 +630,14 @@ fn lower_input(
 /// or a `./` / `../` path relative to the declaring file. A reference and a
 /// local path are recorded in `located` with where each lies. The two never
 /// share a name: a folded local path starts with `./`, `../` or a root, and a
-/// reference with its package.
+/// reference with its package. `None` for a path rejected in `errors`.
 fn resolve_source(
     clause: &Clause<'_>,
     raw: &str,
     field: &str,
     located: &mut IndexMap<InvocationPath, String>,
     errors: &mut Vec<Diagnostic>,
-) -> InvocationPath {
+) -> Option<InvocationPath> {
     let Clause {
         module_path,
         manifest_root,
@@ -651,7 +654,7 @@ fn resolve_source(
             Ok(ExportedInput { reference, path }) => {
                 let reference = InvocationPath(reference);
                 place(&reference, from_manifest_root(manifest_root, &path).0);
-                reference
+                Some(reference)
             }
             Err(reason) => {
                 errors.push(use_error(
@@ -659,7 +662,7 @@ fn resolve_source(
                     use_decl,
                     format!("kiln: `{field}`: {reason}"),
                 ));
-                InvocationPath(raw.to_string())
+                None
             }
         };
     }
@@ -670,17 +673,18 @@ fn resolve_source(
                 use_decl,
                 format!("kiln: `{field}` {reason}, got `{raw}`"),
             ));
+            return None;
         }
-        return InvocationPath(raw.to_string());
+        return Some(InvocationPath(raw.to_string()));
     }
     if is_remote(module_path) && is_cwd_relative(raw) {
         let resolved = resolve_module_path(module_path, raw).expect("a URL base joins as a URL");
-        return InvocationPath(resolved);
+        return Some(InvocationPath(resolved));
     }
-    let local = resolve_or_reject(module_path, raw, manifest_root, field, use_decl, errors);
+    let local = resolve_or_reject(module_path, raw, manifest_root, field, use_decl, errors)?;
     let named = clause.named(&local);
     place(&named, local.as_str().to_string());
-    named
+    Some(named)
 }
 
 impl Clause<'_> {
@@ -750,9 +754,8 @@ fn from_manifest_root(manifest_root: &str, path: &str) -> InvocationPath {
 /// Resolve a `from` / `inputs` / `output_dir` path, enforcing the Wado path
 /// convention: a path relative to the declaring file must be written with a
 /// `./` or `../` prefix (matching local module imports). A bare path is
-/// rejected — it is reserved for a future manifest-root sigil. On rejection an
-/// error diagnostic is pushed and the raw path is returned as a placeholder
-/// (the caller bails because the diagnostics list is non-empty).
+/// rejected — it is reserved for a future manifest-root sigil. `None` for a
+/// path rejected in `errors`.
 fn resolve_or_reject(
     module_path: &str,
     raw: &str,
@@ -760,17 +763,17 @@ fn resolve_or_reject(
     field: &str,
     use_decl: &UseDecl,
     errors: &mut Vec<Diagnostic>,
-) -> InvocationPath {
+) -> Option<InvocationPath> {
     let message = if is_cwd_relative(raw) {
         match resolve_decl_relative(module_path, raw, manifest_root) {
-            Ok(path) => return path,
+            Ok(path) => return Some(path),
             Err(reason) => format!("kiln: `{field}`: `{raw}`: {reason}"),
         }
     } else {
         format!("kiln: `{field}` must be a relative path starting with `./` or `../`, got `{raw}`")
     };
     errors.push(use_error(module_path, use_decl, message));
-    InvocationPath(raw.to_string())
+    None
 }
 
 /// Read an optional string field (`version` / `registry`) from the inline
@@ -1046,6 +1049,24 @@ mod tests {
         assert_eq!(
             collected[0].read_path(&collected[0].from),
             "./src/schema.idl"
+        );
+    }
+
+    /// `C:bad` joins to no root, the clause's package's included.
+    #[test]
+    fn a_drive_relative_from_is_an_error_in_another_package() {
+        let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
+        let module = module_with_use("C:bad", attrs);
+        let errs = expect_errors(collect_in_package(
+            [("../lib/src/lib.wado", &module)],
+            &no_exports,
+            "",
+            "/r/app",
+            &ClausePackage::new("../lib".to_string(), Some("acme:lib@0.1.0".to_string())),
+        ));
+        assert!(
+            errs.iter()
+                .any(|d| d.message.contains("`from` must be a relative path"))
         );
     }
 
