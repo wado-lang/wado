@@ -256,7 +256,7 @@ impl Axes {
     pub fn roots(&self) -> List<String> {
         let mut roots: List<[i32, String]> = [];
         for let [k, class] of self.classes.entries() {
-            roots.push([class.serial, *k]);
+            roots.push([class.serial, k]);
         }
         roots.sort_by(&|x, y| x.0.cmp(&y.0));
         return roots.into_iter().map(|r| r.1).collect();
@@ -462,8 +462,8 @@ impl Shape {
     ) -> Result<Shape, AxisConflict>
         contract self.rank() >= 1 && rhs.rank() >= 1
     {
-        let right_k = &rhs.from_end(if rhs.rank() == 1 { 0 } else { 1 });
-        Shape::agree(&self.from_end(0), right_k, &op, owed, classes)?;
+        let right_k = rhs.from_end(if rhs.rank() == 1 { 0 } else { 1 });
+        Shape::agree(&self.from_end(0), &right_k, &op, owed, classes)?;
 
         let mut axes = Shape::broadcast(&self.batch_axes(), &rhs.batch_axes(), &op, owed, classes)?;
         if self.rank() >= 2 {

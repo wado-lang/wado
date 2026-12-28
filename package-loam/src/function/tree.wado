@@ -163,7 +163,7 @@ impl Forest {
         if passed > self.comparisons.len() {
             return Result::Err("a tree leads back to a node it has passed");
         }
-        let c = &self.comparisons[at];
+        let c = self.comparisons[at];
         let yes = self.below(&c.yes, depths, passed + 1)?;
         let no = self.below(&c.no, depths, passed + 1)?;
         depths[at] = Option::Some(1 + i32::max(yes, no));
@@ -640,7 +640,7 @@ fn listed_forest(decomposed: &mut Decomposed, stem: String, targets: i64) -> Res
         given.push(Vote { leaf, target: chosen[i], weight: weights[i] });
     }
     let votes = Votes { given, leaves, trees: roots.len(), targets };
-    return Result::Ok([Forest::of(branches, leaves, roots.values().map(|root| *root).collect()), votes]);
+    return Result::Ok([Forest::of(branches, leaves, roots.values().map(|root| root).collect()), votes]);
 }
 
 /// `scores` with the `base` of each target "added to final prediction after

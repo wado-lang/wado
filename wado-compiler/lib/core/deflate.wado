@@ -582,24 +582,17 @@ fn inflate_table(
         }
     }
 
-    // set up for code type
-    let mut base_table = &lbase;
-    let mut extra_table = &lext;
-    let mut match_val = 0;
-
-    if codetype == CODES_TYPE {
-        base_table = work;
-        extra_table = work;
-        match_val = 20;
+    // set up for code type; the code lengths' 19 symbols all fall short of
+    // `match_val`, so they read neither table
+    let match_val = if codetype == CODES_TYPE {
+        20;
     } else if codetype == LENS_TYPE {
-        base_table = &lbase;
-        extra_table = &lext;
-        match_val = 257;
+        257;
     } else {
-        base_table = &dbase;
-        extra_table = &dext;
-        match_val = 0;
-    }
+        0;
+    };
+    let base_table = if codetype == LENS_TYPE { lbase.as_slice() } else { dbase.as_slice() };
+    let extra_table = if codetype == LENS_TYPE { lext.as_slice() } else { dext.as_slice() };
 
     // initialize state for loop
     let mut huff: u32 = 0;
@@ -1049,7 +1042,6 @@ fn match_length(base: i32, extra_bits: i32, extra: i32) -> Result<i32, DeflateEr
 }
 
 fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut Output) -> Result<bool, DeflateError> {
-    let codes = &state.codes;
     let lencode_off = state.lencode_off;
     let distcode_off = state.distcode_off;
     let lenbits = state.lenbits;
@@ -1067,7 +1059,7 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
         let whole = 63 - bits >> 3;
         inp += whole;
         bits += whole << 3;
-        let [here, here_bits] = decode_entry(codes, lencode_off, lenbits, hold);
+        let [here, here_bits] = decode_entry(&state.codes, lencode_off, lenbits, hold);
         hold >>= here_bits as u64;
         bits -= here_bits;
         let op = code_op(here);
@@ -1089,7 +1081,7 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
         hold >>= length_extra as u64;
         bits -= length_extra;
 
-        let [dist_here, dist_bits] = decode_entry(codes, distcode_off, distbits, hold);
+        let [dist_here, dist_bits] = decode_entry(&state.codes, distcode_off, distbits, hold);
         hold >>= dist_bits as u64;
         bits -= dist_bits;
         let dist_op = code_op(dist_here);
@@ -1660,6 +1652,18 @@ impl Matcher {
         vouched self.head.set(bucket, pos);
     }
 
+    // Drops the first `count` bytes, every later position moving down by them.
+
+    fn forget(&mut self, count: i32) {
+        self.len -= count;
+        vouched self.bytes.copy_within(0, count, self.len);
+        self.low = i32::max(self.low - count, 0);
+        for let i of 0..<self.window {
+            vouched self.head.set(i, i32::max(vouched self.head.at(i) - count, -1));
+            vouched self.prev.set(i, i32::max(vouched self.prev.at(i) - count, -1));
+        }
+    }
+
     // Bucket the `run - 1` positions a match covers after `pos`, rolling `h`,
     // the hash `pos` was bucketed under. Starting at `pos` would set
     // `prev[pos]` to `pos` and strand every older candidate in that bucket
@@ -2170,10 +2174,6 @@ fn write_dynamic_block(
     length_codes_table: &ByteList,
     dist_codes_table: &ByteList,
 ) {
-    let bl_tree = &plan.bl_tree;
-    let bl_lengths = &plan.bl_lengths;
-    let rle = &plan.rle;
-    let rle_extra = &plan.rle_extra;
     let nlit = plan.nlit;
     let ndist = plan.ndist;
     let nbl = plan.nbl;
@@ -2188,19 +2188,19 @@ fn write_dynamic_block(
 
     // Send BL code lengths in permuted order
     for let mut j = 0; j < nbl; j += 1 {
-        bw.write_bits(bl_lengths[CODE_LENGTH_ORDER[j]] as u32, 3);
+        bw.write_bits(plan.bl_lengths[CODE_LENGTH_ORDER[j]] as u32, 3);
     }
 
     // Send RLE-encoded code lengths
-    for let mut j = 0; j < rle.len(); j += 1 {
-        let sym = rle[j] as i32;
-        bw.write_code(bl_tree[sym]);
+    for let mut j = 0; j < plan.rle.len(); j += 1 {
+        let sym = plan.rle[j] as i32;
+        bw.write_code(plan.bl_tree[sym]);
         if sym == 16 {
-            bw.write_bits(rle_extra[j] as u32, 2);
+            bw.write_bits(plan.rle_extra[j] as u32, 2);
         } else if sym == 17 {
-            bw.write_bits(rle_extra[j] as u32, 3);
+            bw.write_bits(plan.rle_extra[j] as u32, 3);
         } else if sym == 18 {
-            bw.write_bits(rle_extra[j] as u32, 7);
+            bw.write_bits(plan.rle_extra[j] as u32, 7);
         }
     }
 
@@ -3027,19 +3027,11 @@ impl DeflateStream {
     // goes by whole windows, so that a position keeps its slot in `prev`.
 
     fn slide(&mut self) {
-        let matcher = &mut self.matcher;
-        let shift = (self.start / matcher.window - 1) * matcher.window;
+        let shift = (self.start / self.matcher.window - 1) * self.matcher.window;
         if shift <= 0 {
             return;
         }
-        let kept = matcher.len - shift;
-        vouched matcher.bytes.copy_within(0, shift, kept);
-        matcher.len = kept;
-        matcher.low = i32::max(matcher.low - shift, 0);
-        for let i of 0..<matcher.window {
-            vouched matcher.head.set(i, i32::max(vouched matcher.head.at(i) - shift, -1));
-            vouched matcher.prev.set(i, i32::max(vouched matcher.prev.at(i) - shift, -1));
-        }
+        self.matcher.forget(shift);
         self.start -= shift;
         self.hashed = i32::max(self.hashed - shift, 0);
     }

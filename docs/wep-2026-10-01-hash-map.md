@@ -129,7 +129,7 @@ Both maps keep their entries the same way: keys, values and liveness in parallel
 arrays, indexed by insertion. One internal type holds them, and the two maps
 differ only in the index over it, a B-tree or an open-addressing table of entry
 indices. The iterators walk the entries, so the two maps and the two sets share
-them: `MapKeysRefIter`, `MapEntriesRefIter` and the rest. Neither map is the
+them: `MapKeysIter`, `MapValuesIter` and `MapEntriesIter`. Neither map is the
 other's variant, and `core:collections` holds them as peers:
 `collections/treemap.wado`, `collections/hashmap.wado`, and the shared
 `collections/entries.wado` behind the facade.

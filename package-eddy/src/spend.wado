@@ -32,7 +32,7 @@ impl Spend {
     pub fn total(&self) -> f64 {
         let mut sum = 0.0;
         for let [_, dollars] of self.parts.entries() {
-            sum += *dollars;
+            sum += dollars;
         }
         return sum;
     }
@@ -84,7 +84,7 @@ fn spend(model: &String, name: &String, r: &Reviewed) -> Option<Spend> {
                 dollars[k] += c.read * added[k] / earlier;
             }
         }
-        let u = &req.usage;
+        let u = req.usage;
         let written = (u.input_tokens + u.cache_creation_input_tokens) as f64;
         let prompt = written + u.cache_read_input_tokens as f64;
         let fresh = f64::max(0.0, prompt - earlier);
@@ -133,7 +133,7 @@ pub fn spend_report(steps: &List<Spend>) -> String {
     for let s of steps {
         let mut parts: List<[String, f64]> = [];
         for let [part, dollars] of s.parts.entries() {
-            parts.push([*part, *dollars]);
+            parts.push([part, dollars]);
         }
         parts.sort_by(&|a, b| b[1].cmp(&a[1]));
         let shown: List<String> = parts.into_iter().map(|p| `${p[0]} $${p[1]:.4}`).collect();

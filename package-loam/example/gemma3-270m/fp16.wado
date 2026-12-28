@@ -41,7 +41,7 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
     let mut model = gemma::Model::new(params);
     let greedy = Sampling {};
     for let p of 0..<generate.len() {
-        let g = &generate[p];
+        let g = generate[p];
         let steps = g.generated.len();
         let passed = gemma::compute(
             &mut on,
@@ -63,7 +63,7 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
         );
         let mut generated: List<i32> = [first as i32];
         generated.extend(&decoded.tokens.data.into_iter().map(|id| id as i32).collect());
-        reported(g, &generated, deviation(&passed.logits.data, &expected, p));
+        reported(&g, &generated, deviation(&passed.logits.data, &expected, p));
     }
 }
 

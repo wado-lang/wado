@@ -388,9 +388,10 @@ fn "./opt_field_scalarize_diverging_tail.wado/./opt_field_scalarize_diverging_ta
 }
 
 fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>^core:prelude/iter.wado/Iterator::reducewith()$$Closure_1$sroa[return]$dae[f]"(self) {
-    let $load_7_16: i32;
+    let $hfs_index_41: i32;
     let item_13: i32;
     let $sroa_slot_34: i32;
+    let $sroa_slot_33: i32;
     let $licm_inner_8_17: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_9_18: ref "canonical//CanonicalClosure_0";
     let $licm_repr_11_20: ref Array<i32>;
@@ -398,37 +399,42 @@ fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<
         $licm_inner_8_17 = self.inner;
         $licm_pred_9_18 = self.pred;
         $licm_repr_11_20 = $licm_inner_8_17.repr;
+        $hfs_index_41 = $licm_inner_8_17.index;
         l34: loop {
-            break_if $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0 local.tee $load_7_16($licm_inner_8_17.index) >= 4;
-            item_13 = builtin::array_get_value<i32>($licm_repr_11_20, $load_7_16);
-            $licm_inner_8_17.index = $load_7_16 + 1;
+            if $hfs_index_41 >= 4 {
+                $licm_inner_8_17.index = $hfs_index_41;
+                break $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+            }
+            item_13 = builtin::array_get_value<i32>($licm_repr_11_20, $hfs_index_41);
+            $hfs_index_41 = $hfs_index_41 + 1;
             if call_ref "functype/$canonical_closure_fn_0"($licm_pred_9_18.func, $licm_pred_9_18.env, item_13) {
-                b36: block {
-                    l37: loop {
+                b37: block {
+                    l38: loop {
                         $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
-                            l38: loop {
-                                if local.tee $load_7_16($licm_inner_8_17.index) >= 4 {
-                                    $load_7_16 = 0;
+                            l39: loop {
+                                if $hfs_index_41 >= 4 {
+                                    $sroa_slot_33 = 0;
                                     $sroa_slot_34 = 0;
                                     break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                                 }
-                                $sroa_slot_34 = builtin::array_get_value<i32>($licm_repr_11_20, $load_7_16);
-                                $licm_inner_8_17.index = $load_7_16 + 1;
+                                $sroa_slot_34 = builtin::array_get_value<i32>($licm_repr_11_20, $hfs_index_41);
+                                $hfs_index_41 = $hfs_index_41 + 1;
                                 if call_ref "functype/$canonical_closure_fn_0"($licm_pred_9_18.func, $licm_pred_9_18.env, $sroa_slot_34) {
-                                    $load_7_16 = 1;
+                                    $sroa_slot_33 = 1;
                                     break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                                 }
-                                continue l38;
+                                continue l39;
                             };
                         };
-                        if $load_7_16 == 1 {
+                        if $sroa_slot_33 == 1 {
                             item_13 = item_13 * $sroa_slot_34;
                         } else {
-                            break b36;
+                            break b37;
                         }
-                        continue l37;
+                        continue l38;
                     };
                 };
+                $licm_inner_8_17.index = $hfs_index_41;
                 return 1, item_13;
             }
             continue l34;
@@ -438,9 +444,10 @@ fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<
 }
 
 fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>^core:prelude/iter.wado/Iterator::reducewith()$$Closure_3$sroa[return]$dae[f]"(self) {
-    let $load_7_16: i32;
+    let $hfs_index_41: i32;
     let item_13: i32;
     let $sroa_slot_34: i32;
+    let $sroa_slot_33: i32;
     let $licm_inner_8_17: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_9_18: ref "canonical//CanonicalClosure_0";
     let $licm_repr_11_20: ref Array<i32>;
@@ -448,50 +455,56 @@ fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<
         $licm_inner_8_17 = self.inner;
         $licm_pred_9_18 = self.pred;
         $licm_repr_11_20 = $licm_inner_8_17.repr;
-        l42: loop {
-            break_if $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0 local.tee $load_7_16($licm_inner_8_17.index) >= 4;
-            item_13 = builtin::array_get_value<i32>($licm_repr_11_20, $load_7_16);
-            $licm_inner_8_17.index = $load_7_16 + 1;
+        $hfs_index_41 = $licm_inner_8_17.index;
+        l43: loop {
+            if $hfs_index_41 >= 4 {
+                $licm_inner_8_17.index = $hfs_index_41;
+                break $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+            }
+            item_13 = builtin::array_get_value<i32>($licm_repr_11_20, $hfs_index_41);
+            $hfs_index_41 = $hfs_index_41 + 1;
             if call_ref "functype/$canonical_closure_fn_0"($licm_pred_9_18.func, $licm_pred_9_18.env, item_13) {
-                b44: block {
-                    l45: loop {
+                b46: block {
+                    l47: loop {
                         $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
-                            l46: loop {
-                                if local.tee $load_7_16($licm_inner_8_17.index) >= 4 {
-                                    $load_7_16 = 0;
+                            l48: loop {
+                                if $hfs_index_41 >= 4 {
+                                    $sroa_slot_33 = 0;
                                     $sroa_slot_34 = 0;
                                     break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                                 }
-                                $sroa_slot_34 = builtin::array_get_value<i32>($licm_repr_11_20, $load_7_16);
-                                $licm_inner_8_17.index = $load_7_16 + 1;
+                                $sroa_slot_34 = builtin::array_get_value<i32>($licm_repr_11_20, $hfs_index_41);
+                                $hfs_index_41 = $hfs_index_41 + 1;
                                 if call_ref "functype/$canonical_closure_fn_0"($licm_pred_9_18.func, $licm_pred_9_18.env, $sroa_slot_34) {
-                                    $load_7_16 = 1;
+                                    $sroa_slot_33 = 1;
                                     break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                                 }
-                                continue l46;
+                                continue l48;
                             };
                         };
-                        if $load_7_16 == 1 {
+                        if $sroa_slot_33 == 1 {
                             item_13 = item_13 * $sroa_slot_34;
                         } else {
-                            break b44;
+                            break b46;
                         }
-                        continue l45;
+                        continue l47;
                     };
                 };
+                $licm_inner_8_17.index = $hfs_index_41;
                 return 1, item_13;
             }
-            continue l42;
+            continue l43;
         };
     };
     return 0, 0;
 }
 
 fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>^core:prelude/iter.wado/Iterator::reducewith()$$Closure_5$sroa[return]$dae[f]"(self) {
-    let $load_7_16: i32;
+    let $hfs_index_41: i32;
     let item_13: i32;
     let $sroa_slot_34: i32;
     let $licm_end_10_19: i32;
+    let $sroa_slot_33: i32;
     let $licm_inner_8_17: ref "core:prelude/slice.wado//SliceValueIter<i32>";
     let $licm_pred_9_18: ref "canonical//CanonicalClosure_0";
     let $licm_repr_11_20: ref Array<i32>;
@@ -500,40 +513,45 @@ fn "./opt_field_scalarize_diverging_tail.wado/core:prelude/iter.wado/IterFilter<
         $licm_pred_9_18 = self.pred;
         $licm_end_10_19 = $licm_inner_8_17.end;
         $licm_repr_11_20 = $licm_inner_8_17.repr;
-        l50: loop {
-            break_if $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0 local.tee $load_7_16($licm_inner_8_17.index) >= $licm_end_10_19;
-            item_13 = builtin::array_get_value<i32>($licm_repr_11_20, $load_7_16);
-            $licm_inner_8_17.index = $load_7_16 + 1;
+        $hfs_index_41 = $licm_inner_8_17.index;
+        l52: loop {
+            if $hfs_index_41 >= $licm_end_10_19 {
+                $licm_inner_8_17.index = $hfs_index_41;
+                break $fused_$inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+            }
+            item_13 = builtin::array_get_value<i32>($licm_repr_11_20, $hfs_index_41);
+            $hfs_index_41 = $hfs_index_41 + 1;
             if call_ref "functype/$canonical_closure_fn_0"($licm_pred_9_18.func, $licm_pred_9_18.env, item_13) {
-                b52: block {
-                    l53: loop {
+                b55: block {
+                    l56: loop {
                         $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
-                            l54: loop {
-                                if local.tee $load_7_16($licm_inner_8_17.index) >= $licm_end_10_19 {
-                                    $load_7_16 = 0;
+                            l57: loop {
+                                if $hfs_index_41 >= $licm_end_10_19 {
+                                    $sroa_slot_33 = 0;
                                     $sroa_slot_34 = 0;
                                     break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                                 }
-                                $sroa_slot_34 = builtin::array_get_value<i32>($licm_repr_11_20, $load_7_16);
-                                $licm_inner_8_17.index = $load_7_16 + 1;
+                                $sroa_slot_34 = builtin::array_get_value<i32>($licm_repr_11_20, $hfs_index_41);
+                                $hfs_index_41 = $hfs_index_41 + 1;
                                 if call_ref "functype/$canonical_closure_fn_0"($licm_pred_9_18.func, $licm_pred_9_18.env, $sroa_slot_34) {
-                                    $load_7_16 = 1;
+                                    $sroa_slot_33 = 1;
                                     break $inline_core_prelude_iter_wado_IterFilter_core_prelude_slice_wado_SliceValueIter_i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__1;
                                 }
-                                continue l54;
+                                continue l57;
                             };
                         };
-                        if $load_7_16 == 1 {
+                        if $sroa_slot_33 == 1 {
                             item_13 = item_13 + $sroa_slot_34;
                         } else {
-                            break b52;
+                            break b55;
                         }
-                        continue l53;
+                        continue l56;
                     };
                 };
+                $licm_inner_8_17.index = $hfs_index_41;
                 return 1, item_13;
             }
-            continue l50;
+            continue l52;
         };
     };
     return 0, 0;

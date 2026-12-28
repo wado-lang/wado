@@ -84,7 +84,7 @@ impl Tally {
 fn columns(all: &Tally, top: i32) -> List<String> {
     let mut cols: List<String> = [];
     for let ty of all.by_type.keys() {
-        cols.push(*ty);
+        cols.push(ty);
     }
     cols.sort_by(&|a, b| {
         let [na, nb] = [
@@ -109,7 +109,7 @@ fn print_table(label: String, periods: &TreeMap<String, Tally>, all: &Tally, col
     println(header);
     println(rule);
     for let [period, tally] of periods.entries() {
-        println(row(*period, tally, cols));
+        println(row(period, &tally, cols));
     }
     println(row("all", all, cols));
 }

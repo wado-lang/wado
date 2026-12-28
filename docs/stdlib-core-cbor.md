@@ -67,51 +67,45 @@ represent; `max_depth` bounds nesting, raised only for a trusted source.
 
 ## Structs
 
-### `pub affine struct CborSeqSerializer`
+### `pub struct CborSeqSerializer {}`
 
-_Fields are private._
+#### `impl SerializeSeq<CborSerializer> for CborSeqSerializer`
 
-#### `impl SerializeSeq for CborSeqSerializer`
+##### `fn element<T: Serialize>(&mut self, s: &mut CborSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+### `pub struct CborMapSerializer {}`
 
-### `pub affine struct CborMapSerializer`
+#### `impl SerializeMap<CborSerializer> for CborMapSerializer`
 
-_Fields are private._
+##### `fn key<T: Serialize>(&mut self, s: &mut CborSerializer, key: &T) -> Result<(), SerializeError>`
 
-#### `impl SerializeMap for CborMapSerializer`
+##### `fn value<T: Serialize>(&mut self, s: &mut CborSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
+##### `fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError>`
 
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+### `pub struct CborStructSerializer {}`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+#### `impl SerializeStruct<CborSerializer> for CborStructSerializer`
 
-### `pub affine struct CborStructSerializer`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut CborSerializer, name: N, value: &T) -> Result<(), SerializeError>`
 
-_Fields are private._
+##### `fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError>`
 
-#### `impl SerializeStruct for CborStructSerializer`
+### `pub struct CborVariantSerializer {}`
 
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+#### `impl SerializeVariant<CborSerializer> for CborVariantSerializer`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn payload<T: Serialize>(&mut self, s: &mut CborSerializer, value: &T) -> Result<(), SerializeError>`
 
-### `pub affine struct CborVariantSerializer`
+##### `fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError>`
 
-_Fields are private._
+### `pub struct CborSerializer`
 
-#### `impl SerializeVariant for CborVariantSerializer`
+#### `buf: ByteList`
 
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
-
-##### `fn end(&mut self) -> Result<(), SerializeError>`
-
-### `pub affine struct CborSerializer`
-
-_Fields are private._
+The bytes written so far.
 
 #### `impl Serializer for CborSerializer`
 
@@ -155,51 +149,49 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(&mut self, type_name: S, variant_name: S1, disc: i32) -> Result<CborVariantSerializer, SerializeError>`
 
-### `pub affine struct CanonicalCborSeqSerializer`
+### `pub struct CanonicalCborSeqSerializer {}`
+
+#### `impl SerializeSeq<CanonicalCborSerializer> for CanonicalCborSeqSerializer`
+
+##### `fn element<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError>`
+
+##### `fn end(&mut self, _s: &mut CanonicalCborSerializer) -> Result<(), SerializeError>`
+
+### `pub struct CanonicalCborMapSerializer`
 
 _Fields are private._
 
-#### `impl SerializeSeq for CanonicalCborSeqSerializer`
+#### `impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError>`
 
-### `pub affine struct CanonicalCborMapSerializer`
+##### `fn end(&mut self, s: &mut CanonicalCborSerializer) -> Result<(), SerializeError>`
 
-_Fields are private._
-
-#### `impl SerializeMap for CanonicalCborMapSerializer`
-
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
-
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
-
-##### `fn end(&mut self) -> Result<(), SerializeError>`
-
-### `pub affine struct CanonicalCborStructSerializer`
+### `pub struct CanonicalCborStructSerializer`
 
 _Fields are private._
 
-#### `impl SerializeStruct for CanonicalCborStructSerializer`
+#### `impl SerializeStruct<CanonicalCborSerializer> for CanonicalCborStructSerializer`
 
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, _s: &mut CanonicalCborSerializer, name: N, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut CanonicalCborSerializer) -> Result<(), SerializeError>`
 
-### `pub affine struct CanonicalCborVariantSerializer`
+### `pub struct CanonicalCborVariantSerializer {}`
 
-_Fields are private._
+#### `impl SerializeVariant<CanonicalCborSerializer> for CanonicalCborVariantSerializer`
 
-#### `impl SerializeVariant for CanonicalCborVariantSerializer`
+##### `fn payload<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn end(&mut self, _s: &mut CanonicalCborSerializer) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+### `pub struct CanonicalCborSerializer`
 
-### `pub affine struct CanonicalCborSerializer`
+#### `buf: ByteList`
 
-_Fields are private._
+The bytes written so far.
 
 #### `impl Serializer for CanonicalCborSerializer`
 
@@ -295,56 +287,56 @@ is the type-mismatch diagnostic, by reference so success allocates none.
 
 ##### `fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
 
-### `pub affine struct CborSeqAccess`
+### `pub struct CborSeqAccess`
 
 _Fields are private._
 
-#### `impl DeserializeSeq for CborSeqAccess`
+#### `impl DeserializeSeq<CborDeserializer> for CborSeqAccess`
 
-##### `fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>`
+##### `fn next_element<affine T: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<Option<T>, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError>`
 
-### `pub affine struct CborMapAccess`
-
-_Fields are private._
-
-#### `impl DeserializeMap for CborMapAccess`
-
-##### `fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError>`
-
-##### `fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError>`
-
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
-
-### `pub affine struct CborStructAccess`
+### `pub struct CborMapAccess`
 
 _Fields are private._
 
-#### `impl DeserializeStruct for CborStructAccess`
+#### `impl DeserializeMap<CborDeserializer> for CborMapAccess`
 
-##### `fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>`
+##### `fn next_key<K: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<Option<K>, DeserializeError>`
 
-##### `fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn next_value<V: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<V, DeserializeError>`
 
-##### `fn skip(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
-
-##### `fn tag<S: AsStrSlice>(&mut self, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
-
-### `pub affine struct CborVariantAccess`
+### `pub struct CborStructAccess`
 
 _Fields are private._
 
-#### `impl DeserializeVariant for CborVariantAccess`
+#### `impl DeserializeStruct<CborDeserializer> for CborStructAccess`
 
-##### `fn variant_name(&mut self) -> Result<String, DeserializeError>`
+##### `fn next_field<S: FieldSchema>(&mut self, de: &mut CborDeserializer) -> Result<Option<i32>, DeserializeError>`
 
-##### `fn disc(&mut self) -> Result<i32, DeserializeError>`
+##### `fn value<T: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<T, DeserializeError>`
 
-##### `fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn skip(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn is_unit(&mut self) -> Result<bool, DeserializeError>`
+##### `fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn tag<S: AsStrSlice>(&mut self, de: &mut CborDeserializer, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
+
+### `pub struct CborVariantAccess`
+
+_Fields are private._
+
+#### `impl DeserializeVariant<CborDeserializer> for CborVariantAccess`
+
+##### `fn variant_name(&mut self, de: &mut CborDeserializer) -> Result<String, DeserializeError>`
+
+##### `fn disc(&mut self, de: &mut CborDeserializer) -> Result<i32, DeserializeError>`
+
+##### `fn payload<T: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<T, DeserializeError>`
+
+##### `fn is_unit(&mut self, de: &mut CborDeserializer) -> Result<bool, DeserializeError>`
+
+##### `fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError>`

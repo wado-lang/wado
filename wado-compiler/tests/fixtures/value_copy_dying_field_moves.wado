@@ -1,0 +1,52 @@
+// A field of a local nothing reads again moves wherever a value takes it: a
+// payload, a place behind a reference, or a local assigned whole.
+
+struct Page { width: i32, text: String }
+
+#[inline(never)]
+fn write(page: &mut Page, n: i32) {
+    page.text.push_str("abc");
+    page.width = n;
+}
+
+#[inline(never)]
+fn payload(n: i32) -> Result<String, i32> {
+    let mut page = Page { width: 1, text: String::with_capacity(n) };
+    write(&mut page, n);
+    return Result::Ok(page.text);
+}
+
+#[inline(never)]
+fn through(out: &mut String, n: i32) {
+    let mut page = Page { width: 1, text: String::with_capacity(n) };
+    write(&mut page, n);
+    *out = page.text;
+}
+
+#[inline(never)]
+fn around(n: i32) -> String {
+    let mut out = String::with_capacity(n);
+    for let _i of 0..<n {
+        let mut page = Page { width: 1, text: out };
+        write(&mut page, n);
+        out = page.text;
+    }
+    return out;
+}
+
+export fn run() {
+    let n = builtin::black_box(2);
+    let mut s = "";
+    through(&mut s, n);
+    assert s == "abc" && payload(n) matches { Ok(t) && t == "abc" };
+    assert around(n) == "abcabc";
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_not_expect:O2": ["$array_clone"],
+    "wir_contrast": {"O2": [
+        {"    *out = page.text;": "    *out = page.text;\n    write(&mut page, n);\n    assert page.text.len() == 6;"}
+    ]}
+}

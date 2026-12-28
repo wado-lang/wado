@@ -8,7 +8,7 @@ use { Eviction, ExpertCounts, ExpertShape, Fetch, planned, replayed } from "../.
 use { CpuBackend, Holds, Tensor } from "../../src/runtime/tensor.wado";
 
 test "a token whose other logits are -inf runs its one expert once, in either form" {
-    let cpu = &mut CpuBackend {};
+    let mut cpu = CpuBackend {};
     let c = experts_case(2);
     let alone = [5.0, -f32::INFINITY, -f32::INFINITY, -f32::INFINITY] as List<f32>;
     let mut twice = alone;
@@ -26,7 +26,7 @@ test "a token whose other logits are -inf runs its one expert once, in either fo
         cpu.upload(&c.down.1),
         cpu.upload(&c.down.2),
     ];
-    let by_experts = mixing(cpu, &cpu.upload(&rows), &cpu.upload(&Tensor::<f32, [A, C]> {
+    let by_experts = mixing(&mut cpu, &cpu.upload(&rows), &cpu.upload(&Tensor::<f32, [A, C]> {
         data: twice,
         extents: [2, 4],
     }), &up, &down);
@@ -34,7 +34,7 @@ test "a token whose other logits are -inf runs its one expert once, in either fo
     row.data = rows.data[0..<32].to_list();
     row.extents = [1, 32];
     // One token's two picks are fewer than the four experts, so it runs each pick.
-    let by_picks = mixing(cpu, &cpu.upload(&row), &cpu.upload(&Tensor::<f32, [A, C]> {
+    let by_picks = mixing(&mut cpu, &cpu.upload(&row), &cpu.upload(&Tensor::<f32, [A, C]> {
         data: alone,
         extents: [1, 4],
     }), &up, &down);

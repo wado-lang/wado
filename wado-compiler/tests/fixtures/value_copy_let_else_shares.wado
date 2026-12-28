@@ -1,0 +1,70 @@
+// What `let … else` binds is read out of the scrutinee, not taken from it, so a
+// binding only read shares the scrutinee's storage, although the scrutinee is
+// handed on afterwards. Naming a second owner still copies.
+
+struct Page { title: String, rows: List<List<i32>>, next: List<Entry> }
+variant Entry { Text(String), Page(Page) }
+
+#[inline(never)]
+fn entry(title: String) -> Entry {
+    return Entry::Page(Page { title, rows: [[1, 2], [3]], next: [Entry::Text("t")] });
+}
+
+#[inline(never)]
+fn measured(title: String) -> [i32, Entry] {
+    let e = entry(title);
+    let Page(page) = e else { unreachable(); };
+    let mut n = page.title.len() + page.next.len();
+    for let row of &page.rows { n += row.len(); }
+    return [n, e];
+}
+
+fn second_owner() {
+    let e = entry("abc");
+    let Page(mut page) = e else { unreachable(); };
+    page.rows[0][0] = 9;
+    let Page(whole) = e else { unreachable(); };
+    let mut kept = whole;
+    kept.rows[1].push(4);
+    let Page(after) = e else { unreachable(); };
+    assert after.rows == [[1, 2], [3]];
+    assert page.rows == [[9, 2], [3]] && kept.rows == [[1, 2], [3, 4]];
+}
+
+fn scrutinee_written_while_the_binding_is_read() {
+    let mut e = entry("abc");
+    let Page(page) = e else { unreachable(); };
+    if let Page(p) = &mut e { p.rows[0][0] = 9; }
+    assert page.rows == [[1, 2], [3]];
+    assert e matches { Page(p) && p.rows[0] == [9, 2] };
+}
+
+#[inline(never)]
+fn both(title: String) -> [Page, Entry] {
+    let e = entry(title);
+    let Page(page) = e else { unreachable(); };
+    return [page, e];
+}
+
+export fn run() {
+    let [n, e] = measured(builtin::black_box("abc"));
+    assert n == 7;
+    assert e matches { Page(p) && p.rows == [[1, 2], [3]] };
+
+    second_owner();
+    scrutinee_written_while_the_binding_is_read();
+
+    let [mut page, whole] = both("abc");
+    page.rows[0][0] = 9;
+    assert whole matches { Page(p) && p.rows[0] == [1, 2] };
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_scope": "/measured\"",
+    "wir_not_expect:O2": ["$value_copy$", "$array_clone"],
+    "wir_contrast": {"O2": [
+        {"    return [n, e];": "    let mut kept = page;\n    kept.rows.push([n]);\n    return [n + kept.rows.len(), e];"}
+    ]}
+}

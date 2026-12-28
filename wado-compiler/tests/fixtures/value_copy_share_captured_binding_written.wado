@@ -15,7 +15,7 @@ fn count_after_write(c: &mut Class, xs: &List<i32>) -> i32 {
     let f = *c;
     let admits = |x: i32| holds(&f, x);
     c.ranges[0].hi = 100;
-    return xs.iter_ref().filter(|x| admits(*x)).count();
+    return xs.into_iter().filter(|x| admits(x)).count();
 }
 
 #[inline("never")]
@@ -31,7 +31,7 @@ fn moved_after_capture(xs: &List<i32>) -> i32 {
     let mut g = f;
     g.ranges[0].hi = 100;
     assert g.ranges[0].hi == 100;
-    return xs.iter_ref().filter(|x| admits(*x)).count();
+    return xs.into_iter().filter(|x| admits(x)).count();
 }
 
 #[inline("never")]

@@ -315,16 +315,16 @@ fn attended(
     ];
     let on_cpu = CpuBackend {}.group_query_attention(
         &AttentionInputs {
-            q: &CpuTensor::Value(q),
-            k: &CpuTensor::Value(k),
-            v: &CpuTensor::Value(v),
-            past_k: &CpuTensor::Value(past_k),
-            past_v: &CpuTensor::Value(past_v),
+            q: CpuTensor::Value(q),
+            k: CpuTensor::Value(k),
+            v: CpuTensor::Value(v),
+            past_k: CpuTensor::Value(past_k),
+            past_v: CpuTensor::Value(past_v),
             past_length: null,
-            reach: if c.reach matches { Some(_) } { Option::Some(&cpu_reach) } else { null },
-            rotary: if turned { Option::Some(Rotary { cos: &cpu_cos, sin: &cpu_sin }) } else { null },
-            bias: if c.biased { Option::Some(&cpu_bias) } else { null },
-            sinks: if c.sunk { Option::Some(&cpu_sinks) } else { null },
+            reach: if c.reach matches { Some(_) } { Option::Some(cpu_reach) } else { null },
+            rotary: if turned { Option::Some(Rotary { cos: cpu_cos, sin: cpu_sin }) } else { null },
+            bias: if c.biased { Option::Some(cpu_bias) } else { null },
+            sinks: if c.sunk { Option::Some(cpu_sinks) } else { null },
         },
         &c.options,
     );
@@ -343,16 +343,16 @@ fn attended(
     let greach = gpu.upload(&positions_attended);
     let on_gpu = gpu.group_query_attention(
         &AttentionInputs {
-            q: &gq,
-            k: &gk,
-            v: &gv,
-            past_k: &gpk,
-            past_v: &gpv,
+            q: gq,
+            k: gk,
+            v: gv,
+            past_k: gpk,
+            past_v: gpv,
             past_length: null,
-            reach: if c.reach matches { Some(_) } { Option::Some(&greach) } else { null },
-            rotary: if turned { Option::Some(Rotary { cos: &gcos, sin: &gsin }) } else { null },
-            bias: if c.biased { Option::Some(&gbias) } else { null },
-            sinks: if c.sunk { Option::Some(&gsinks) } else { null },
+            reach: if c.reach matches { Some(_) } { Option::Some(greach) } else { null },
+            rotary: if turned { Option::Some(Rotary { cos: gcos, sin: gsin }) } else { null },
+            bias: if c.biased { Option::Some(gbias) } else { null },
+            sinks: if c.sunk { Option::Some(gsinks) } else { null },
         },
         &c.options,
     );
@@ -401,14 +401,14 @@ fn step(
     ];
     let on_cpu = CpuBackend {}.group_query_attention::<f32, Batch, Seq, Query, Key, KvHead, Cache, Cache, Dim, Pos, Half, One, One, Seq, Query>(
         &AttentionInputs {
-            q: &CpuTensor::Value(q),
-            k: &CpuTensor::Value(k),
-            v: &CpuTensor::Value(v),
-            past_k: &CpuTensor::Value(before.on_cpu.0),
-            past_v: &CpuTensor::Value(before.on_cpu.1),
+            q: CpuTensor::Value(q),
+            k: CpuTensor::Value(k),
+            v: CpuTensor::Value(v),
+            past_k: CpuTensor::Value(before.on_cpu.0),
+            past_v: CpuTensor::Value(before.on_cpu.1),
             past_length: null,
             reach: null,
-            rotary: Option::Some(Rotary { cos: &cpu_cos, sin: &cpu_sin }),
+            rotary: Option::Some(Rotary { cos: cpu_cos, sin: cpu_sin }),
             bias: null,
             sinks: null,
         },
@@ -432,14 +432,14 @@ fn step(
     let made = gpu.bind_groups();
     let on_gpu = gpu.group_query_attention::<f32, Batch, Seq, Query, Key, KvHead, Cache, Cache, Dim, Pos, Half, One, One, Seq, Query>(
         &AttentionInputs {
-            q: &gq,
-            k: &gk,
-            v: &gv,
-            past_k: &past_k,
-            past_v: &past_v,
+            q: gq,
+            k: gk,
+            v: gv,
+            past_k: past_k,
+            past_v: past_v,
             past_length: null,
             reach: null,
-            rotary: Option::Some(Rotary { cos: &gcos, sin: &gsin }),
+            rotary: Option::Some(Rotary { cos: gcos, sin: gsin }),
             bias: null,
             sinks: null,
         },
