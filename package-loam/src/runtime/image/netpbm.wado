@@ -1,0 +1,131 @@
+//! The images of Netpbm: PBM, PGM and PPM, each raw or plain, as
+//! https://netpbm.sourceforge.net/doc/pbm.html, `pgm.html` and `ppm.html`
+//! define them.
+
+use { Area, ByteOrder, Raster, packed_number, to_sample } from "./raster.wado";
+
+/// The first image of a file whose magic number is `P1` to `P6`, or null where
+/// the file breaks its format.
+internal fn decode_netpbm(bytes: &ByteSlice) -> Option<Raster> {
+    let magic = bytes[1] - b'0';
+    let is_plain = magic <= 3;
+    let is_bitmap = magic % 3 == 1;
+    let mut text = Reader { bytes: *bytes, at: 2 };
+    let area = Area::of(text.number()?, text.number()?)?;
+    // PBM has no Maxval: "Each bit represents a pixel: 1 is black, 0 is white."
+    let most = if is_bitmap { 1 } else { text.number()? };
+    if !(1 <= most < 65536) {
+        return null;
+    }
+    text.end_header()?;
+    let channels = if magic % 3 == 0 { 3 } else { 1 };
+    if is_plain {
+        // Each sample takes a character at least.
+        if area.pixels() * channels > bytes.len() {
+            return null;
+        }
+        let mut raster = Raster::black(area, channels);
+        for let i of 0..<raster.samples.len() {
+            let sample = if is_bitmap { 1 - text.bit()? } else { text.number()? };
+            if sample > most {
+                return null;
+            }
+            raster.samples[i] = to_sample(sample, most);
+        }
+        return Option::Some(raster);
+    }
+    let sample_bytes = if most < 256 { 1 } else { 2 };
+    let stride = if is_bitmap { area.width().div_ceil(8) } else { area.width() * channels * sample_bytes };
+    if stride as i64 * area.height() as i64 > (bytes.len() - text.at) as i64 {
+        return null;
+    }
+    let mut raster = Raster::black(area, channels);
+    for let i of 0..<raster.samples.len() {
+        let sample = if is_bitmap {
+            let row = text.at + i / area.width() * stride;
+            1 - packed_number(bytes, row, i % area.width(), 1) as i64;
+        } else {
+            ByteOrder::MostFirst.number(bytes, text.at + i * sample_bytes, sample_bytes);
+        };
+        if sample > most {
+            return null;
+        }
+        raster.samples[i] = to_sample(sample, most);
+    }
+    return Option::Some(raster);
+}
+
+/// Reads the characters of a header or of a plain raster.
+struct Reader {
+    bytes: ByteSlice,
+    at: i32,
+}
+
+impl Reader {
+    fn next(&self) -> Option<u8> {
+        return self.bytes.get(self.at);
+    }
+
+    /// "any characters from a "#" to but not including the next carriage return
+    /// or newline character, or end of file, is a comment and is ignored."
+    fn skip_comment(&mut self) {
+        if self.next() != Option::Some(b'#') {
+            return;
+        }
+        while let Some(c) = self.next() && c != b'\n' && c != b'\r' {
+            self.at += 1;
+        }
+    }
+
+    fn skip_space(&mut self) {
+        self.skip_comment();
+        while let Some(c) = self.next() && is_space(c) {
+            self.at += 1;
+            self.skip_comment();
+        }
+    }
+
+    /// An ASCII decimal, past the white space before it. One of more than nine
+    /// digits counts nothing that fits in memory, so it is null.
+    fn number(&mut self) -> Option<i64> {
+        self.skip_space();
+        let from = self.at;
+        let mut value = 0 as i64;
+        while let Some(c) = self.next() && b'0' <= c <= b'9' {
+            value = value * 10 + (c - b'0') as i64;
+            self.at += 1;
+            if self.at - from > 9 {
+                return null;
+            }
+        }
+        return if self.at == from { null } else { Option::Some(value) };
+    }
+
+    /// A pixel of a plain PBM: "a byte containing ASCII '1' or '0'", which no
+    /// white space need part from the next.
+    fn bit(&mut self) -> Option<i64> {
+        self.skip_space();
+        let c = self.next()?;
+        if c != b'0' && c != b'1' {
+            return null;
+        }
+        self.at += 1;
+        return Option::Some((c - b'0') as i64);
+    }
+
+    /// Past "a single whitespace character (usually a newline)", which a raster
+    /// follows.
+    fn end_header(&mut self) -> Option<()> {
+        self.skip_comment();
+        if !is_space(self.next()?) {
+            return null;
+        }
+        self.at += 1;
+        return Option::Some(());
+    }
+}
+
+/// "space, CR, LF, TAB, VT, or FF".
+fn is_space(c: u8) -> bool {
+    return c == b' ' || b'\t' <= c <= b'\r';
+}

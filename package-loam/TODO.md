@@ -67,9 +67,11 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
-   - Convolution, pooling and images: `ImageDecoder`, `MaxRoiPool` over an image
-     whose height or width only the run knows, and `CausalConvWithState` over a sequence of no samples.
-     Loam refuses the last two. `MaxPool`'s indices list every element of every
+   - Images: `ImageDecoder` over a JPEG, a JPEG 2000, a TIFF or a WebP. The run
+     stops where the file is one.
+   - Convolution and pooling: `MaxRoiPool` over an image whose height or width
+     only the run knows, and `CausalConvWithState` over a sequence of no
+     samples. Loam refuses both. `MaxPool`'s indices list every element of every
      window, so their memory grows with the kernel.
    - Quantization: `DequantizePacked` into a double, which Loam refuses. A
      `DequantizeLinear` with a `block_size`

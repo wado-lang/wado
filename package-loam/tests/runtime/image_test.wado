@@ -1,0 +1,555 @@
+use { Format, compress, crc32, crc32_init } from "core:deflate";
+use { PixelFormat, Tensor, image_decoded } from "../../src/lib.wado";
+
+struct FileBytes {
+}
+
+struct Image {
+}
+
+fn decoded(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> Tensor<u8, Image> {
+    return image_decoded(&Tensor::<u8, FileBytes> {
+        data: *file as List<u8>,
+        extents: [file.len()],
+    }, format);
+}
+
+/// The rows of the image, each as hexadecimal digits.
+fn rows(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> List<String> {
+    let image = decoded(file, format);
+    let [height, stride] = [image.extents[0], image.extents[1] * image.extents[2]];
+    assert image.data.len() == height * stride;
+    return (0..<height)
+        .into_iter()
+        .map(|y| (image.data.slice(y * stride, (y + 1) * stride).to_list() as ByteList).to_hex())
+        .collect();
+}
+
+/// Whether the file holds no image that can be decoded.
+fn is_empty(file: &ByteList) -> bool {
+    let image = decoded(file);
+    return image.data.is_empty() && image.extents == [0, 0, 3] as List<i32>;
+}
+
+/// The bytes that `text` spells, two hexadecimal digits each.
+fn hex(text: &String) -> ByteList {
+    let digits = text.chars().filter(|c| c.is_hexdigit()).map(|c| c.hex_digit_value()).collect();
+    let mut bytes: ByteList = [];
+    for let i of 0..<digits.len() / 2 {
+        bytes.push((digits[i * 2] * 16 + digits[i * 2 + 1]) as u8);
+    }
+    return bytes;
+}
+
+/// The files of ONNX's own tests, and the image they hold.
+global CHECKERBOARD: String = #include_str("../images/checkerboard.rgb.hex");
+global CHECKERBOARD_BMP: String = #include_str("../images/checkerboard.bmp.hex");
+global CHECKERBOARD_PNG: String = #include_str("../images/checkerboard.png.hex");
+global CHECKERBOARD_PNM: String = #include_str("../images/checkerboard.pnm.hex");
+
+test "the lossless files of ONNX's tests hold their image" {
+    let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
+    assert expected.len() == 32;
+    assert rows(&hex(&CHECKERBOARD_BMP)) == expected;
+    assert rows(&hex(&CHECKERBOARD_PNG)) == expected;
+    assert rows(&hex(&CHECKERBOARD_PNM)) == expected;
+}
+
+test "a file cut short anywhere holds no image" {
+    for let whole of [
+        hex(&CHECKERBOARD_BMP),
+        hex(&CHECKERBOARD_PNG),
+        hex(&CHECKERBOARD_PNM),
+    ] {
+        for let mut length = 0; length < whole.len(); length += 1 + length / 40 {
+            let cut = whole.slice(0, length).to_list() as ByteList;
+            assert is_empty(&cut), `${length} of ${whole.len()}`;
+        }
+    }
+}
+
+test "a pixel is in the order the format names" {
+    let file: ByteList = b"P6 2 1 255\n\x01\x02\x03\xff\x80\x00";
+    assert rows(&file) == ["010203ff8000"] as List<String>;
+    assert rows(&file, PixelFormat::Bgr) == ["0302010080ff"] as List<String>;
+    // 0.299 + 1.174 + 0.342 = 1.815, and 76.245 + 75.136 = 151.381.
+    assert rows(&file, PixelFormat::Grayscale) == ["0297"] as List<String>;
+}
+
+test "a gray image has each color alike, and its gray unchanged" {
+    let file: ByteList = b"P5 3 1 255\n\x00\x7b\xff";
+    assert rows(&file) == ["0000007b7b7bffffff"] as List<String>;
+    assert rows(&file, PixelFormat::Grayscale) == ["007bff"] as List<String>;
+    assert decoded(&file, PixelFormat::Grayscale).extents == [1, 3, 1] as List<i32>;
+}
+
+test "bytes of no image format hold no image" {
+    for let file of [b"", b"P", b"P7 1 1 255\n\x00", b"GIF89a", b"\x89PNG"] as List<ByteList> {
+        assert is_empty(&file);
+        assert decoded(&file, PixelFormat::Grayscale).extents == [0, 0, 1] as List<i32>;
+    }
+}
+
+#[expect_trap]
+test "a format that is not decoded yet ends the run" {
+    decoded(&b"\xff\xd8\xff\xe0");
+}
+
+#[expect_trap]
+test "a WebP is not decoded yet" {
+    decoded(&b"RIFF\x04\x00\x00\x00WEBP");
+}
+
+test "a RIFF file of another kind holds no image" {
+    assert is_empty(&b"RIFF\x04\x00\x00\x00WAVEfmt ");
+}
+
+test "a header of more pixels than any image has holds none" {
+    // Extents whose product passes a 64-bit integer, or 32 bits of it.
+    for let size of [
+        [4294967293, 3221225472],
+        [2147483647, 2147483647],
+        [30000, 30000],
+    ] as List<[u32, u32]> {
+        assert is_empty(&png({ size, depth: 8, color: 0 }, &b"\x00\x07"));
+    }
+    // 8 bytes a pixel pass an i32 one pixel past the most an image has.
+    assert is_empty(&png({
+        size: [268435456, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x07"));
+    assert is_empty(&png({
+        size: [268435455, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x07"));
+    // A run-length bitmap that draws nothing need not hold its pixels.
+    assert is_empty(&bmp([26000, 26000], 8, 1, &table(256), &b"\x00\x01"));
+    // A raw bitmap of 900 million pixels, which it does hold.
+    let mut pbm: ByteList = b"P4 30000 30000\n";
+    pbm.extend(&ByteList::filled(3750 * 30000, 0));
+    assert is_empty(&pbm);
+}
+
+// Netpbm
+
+test "the plain examples of the Netpbm pages" {
+    let pbm: ByteList = b"P1
+# feep.pbm
+24 7
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 1 1 1 1 0 0 1 1 1 1 0 0 1 1 1 1 0 0 1 1 1 1 0
+0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 1 0
+0 1 1 1 0 0 0 1 1 1 0 0 0 1 1 1 0 0 0 1 1 1 1 0
+0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0
+0 1 0 0 0 0 0 1 1 1 1 0 0 1 1 1 1 0 0 1 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+";
+    let bits = rows(&pbm, PixelFormat::Grayscale);
+    assert bits.len() == 7;
+    assert bits[1] == "ff00000000ffff00000000ffff00000000ffff00000000ff";
+
+    let ppm: ByteList = b"P3
+# feep.ppm
+4 4
+15
+ 0  0  0    0  0  0    0  0  0   15  0 15
+ 0  0  0    0 15  7    0  0  0    0  0  0
+ 0  0  0    0  0  0    0 15  7    0  0  0
+15  0 15    0  0  0    0  0  0    0  0  0
+";
+    // 7 of 15 is 119 of 255.
+    assert rows(&ppm) == [
+        "000000000000000000ff00ff", "00000000ff77000000000000", "00000000000000ff77000000", "ff00ff000000000000000000",
+    ] as List<String>;
+}
+
+test "the pixels of a plain bitmap need no space between them" {
+    assert rows(&b"P1 3 2 101 010", PixelFormat::Grayscale) == ["00ff00", "ff00ff"] as List<String>;
+}
+
+test "a raw bitmap packs a row to whole bytes, high bits first" {
+    assert rows(&b"P4 9 2\n\x80\xff\x01\x00", PixelFormat::Grayscale) == ["00ffffffffffffff00", "ffffffffffffff00ff"] as List<String>;
+}
+
+test "a Maxval from 256 takes two bytes a sample, the most significant first" {
+    assert rows(&b"P5 3 1 65535\n\x00\x80\x00\x81\xff\xff", PixelFormat::Grayscale) == ["0001ff"] as List<String>;
+}
+
+test "a comment runs to the end of its line, before the raster alone" {
+    let file: ByteList = b"P5#a\n# b 9\r2 # c\n1\n255# d\n#\x07";
+    assert rows(&file, PixelFormat::Grayscale) == ["2307"] as List<String>;
+}
+
+test "what a Netpbm file may not hold" {
+    for let file of [
+        b"P5 0 1 255\n", b"P5 1 1 0\n\x00", b"P5 1 1 65536\n\x00\x00", b"P5 1 1 100\n\x65", b"P2 1 1 100 101",
+        b"P1 1 1 2", b"P5 1 1 255", b"P5 999999999 999999999 255\n\x00", b"P5 99999999999999999999 1 255\n\x00",
+    ] as List<ByteList> {
+        assert is_empty(&file);
+    }
+}
+
+// Windows bitmaps
+
+/// A bitmap file of a `BITMAPINFOHEADER`, whose colors or masks are `colors`.
+fn bmp(size: [i32, i32], depth: u16, compression: u32, colors: &ByteList, pixels: &ByteList, used: u32 = 0) -> ByteList {
+    let mut file: ByteList = b"BM";
+    let at = 54 + colors.len();
+    file.push_le((at + pixels.len()) as u32);
+    file.push_le(0 as u32);
+    file.push_le(at as u32);
+    file.push_le(40 as u32);
+    file.push_le(size.0);
+    file.push_le(size.1);
+    file.push_le(1 as u16);
+    file.push_le(depth);
+    file.push_le(compression);
+    for let field of [0, 0, 0, used, 0] as List<u32> {
+        file.push_le(field);
+    }
+    file.extend(colors);
+    file.extend(pixels);
+    return file;
+}
+
+/// `count` colors, the `i`th of blue `i`, green `i + 100` and red `i + 200`.
+fn table(count: i32) -> ByteList {
+    let mut colors: ByteList = [];
+    for let i of 0..<count {
+        colors.extend(&([i as u8, (i + 100) as u8, (i + 200 & 255) as u8, 0] as ByteList));
+    }
+    return colors;
+}
+
+/// The rows of a bitmap over `table`, each pixel its place there.
+fn places(file: &ByteList) -> List<List<i32>> {
+    let image = decoded(file);
+    let width = image.extents[1];
+    return (0..<image.extents[0])
+        .into_iter()
+        .map(|y| (0..<width).into_iter().map(|x| image.data[(y * width + x) * 3 + 2] as i32).collect())
+        .collect();
+}
+
+test "a bitmap's rows are from the bottom, or from the top where its height is negative" {
+    let pixels: ByteList = b"\x01\x02\x03\x04\x05\x06\x00\x00\x11\x12\x13\x14\x15\x16\x00\x00";
+    assert rows(&bmp([2, 2], 24, 0, &[], &pixels)) == ["131211161514", "030201060504"] as List<String>;
+    assert rows(&bmp([2, -2], 24, 0, &[], &pixels)) == ["030201060504", "131211161514"] as List<String>;
+}
+
+test "a bitmap's pixels are places in its color table, high bits first" {
+    assert places(&bmp([9, 1], 1, 0, &table(2), &b"\xa0\x80\x00\x00")) == [
+        [1, 0, 1, 0, 0, 0, 0, 0, 1],
+    ] as List<List<i32>>;
+    assert places(&bmp([3, 1], 4, 0, &table(16), &b"\x1f\x20\x00\x00")) == [
+        [1, 15, 2],
+    ] as List<List<i32>>;
+    assert places(&bmp([2, 1], 8, 0, &table(256), &b"\x07\xff\x00\x00")) == [
+        [7, 255],
+    ] as List<List<i32>>;
+    assert rows(&bmp([1, 1], 8, 0, &table(4), &b"\x03\x00\x00\x00", 4)) == ["cb6703"] as List<String>;
+    // Past the four colors the header counts.
+    assert is_empty(&bmp([1, 1], 8, 0, &table(4), &b"\x04\x00\x00\x00", 4));
+}
+
+test "a bitmap of 16 or 32 bits a pixel has five or eight a color, or as its masks say" {
+    // 31, 1 and 0 of 31 are 255, 8 and 0.
+    assert rows(&bmp([2, 1], 16, 0, &[], &b"\x00\x7c\x21\x00")) == ["ff0000000808"] as List<String>;
+    assert rows(&bmp([1, 1], 32, 0, &[], &b"\x01\x02\x03\x04")) == ["030201"] as List<String>;
+    let five_six_five: ByteList = b"\x00\xf8\x00\x00\xe0\x07\x00\x00\x1f\x00\x00\x00";
+    assert rows(&bmp([2, 1], 16, 3, &five_six_five, &b"\xe0\x07\x20\x00")) == ["00ff00000400"] as List<String>;
+    let highest: ByteList = b"\x00\x00\x00\xff\x00\x00\xff\x00\x00\x00\x00\x00";
+    assert rows(&bmp([1, 1], 32, 3, &highest, &b"\x01\x02\x03\xfe")) == ["fe0300"] as List<String>;
+}
+
+test "a bitmap of the core header" {
+    // Two colors of three bytes, and a row of two pixels.
+    let mut file: ByteList = b"BM\x00\x00\x00\x00\x00\x00\x00\x00\x20\x00\x00\x00";
+    file.extend(&b"\x0c\x00\x00\x00\x02\x00\x01\x00\x01\x00\x01\x00");
+    file.extend(&b"\x01\x02\x03\x04\x05\x06\x40\x00\x00\x00");
+    assert rows(&file) == ["030201060504"] as List<String>;
+}
+
+/// A row of `width` places, `drawn` from `x` on and the others 0.
+fn row_of(width: i32, x: i32, drawn: List<i32>) -> List<i32> {
+    let mut row = List::<i32>::filled(x, 0);
+    row.extend(&drawn);
+    row.extend(&List::<i32>::filled(width - row.len(), 0));
+    return row;
+}
+
+test "the run lengths of the documentation's examples" {
+    // "move current position 5 right and 1 up" ends one row, and "end of line"
+    // the next. What no run draws is place 0.
+    let eight: ByteList = b"\x03\x04\x05\x06\x00\x03\x45\x56\x67\x00\x02\x78\x00\x02\x05\x01\x02\x78\x00\x00\x09\x1e\x00\x01";
+    assert places(&bmp([20, 3], 8, 1, &table(256), &eight)) == [
+        row_of(20, 0, List::filled(9, 0x1e)),
+        row_of(20, 18, [0x78, 0x78]),
+        row_of(20, 0, [4, 4, 4, 6, 6, 6, 6, 6, 0x45, 0x56, 0x67, 0x78, 0x78]),
+    ] as List<List<i32>>;
+
+    let four: ByteList = b"\x03\x04\x05\x06\x00\x06\x45\x56\x67\x00\x04\x78\x00\x02\x05\x01\x04\x78\x00\x00\x09\x1e\x00\x01";
+    assert places(&bmp([27, 3], 4, 2, &table(16), &four)) == [
+        row_of(27, 0, [1, 14, 1, 14, 1, 14, 1, 14, 1]),
+        row_of(27, 23, [7, 8, 7, 8]),
+        row_of(27, 0, [0, 4, 0, 0, 6, 0, 6, 0, 4, 5, 5, 6, 6, 7, 7, 8, 7, 8]),
+    ] as List<List<i32>>;
+}
+
+test "what a bitmap file may not hold" {
+    let run: ByteList = b"\x03\x04\x00\x01";
+    assert places(&bmp([3, 1], 8, 1, &table(256), &run)) == [
+        [4, 4, 4],
+    ] as List<List<i32>>;
+    // A run past its row, one past the last row, none that ends, and rows from
+    // the top, which no compressed bitmap has.
+    assert is_empty(&bmp([2, 1], 8, 1, &table(256), &run));
+    // A move past the row, though nothing is drawn there.
+    assert is_empty(&bmp([2, 1], 8, 1, &table(256), &b"\x00\x02\x03\x00\x00\x01"));
+    assert is_empty(&bmp([3, 1], 8, 1, &table(256), &b"\x00\x00\x03\x04\x00\x01"));
+    assert is_empty(&bmp([3, 1], 8, 1, &table(256), &b"\x03\x04"));
+    assert is_empty(&bmp([3, -1], 8, 1, &table(256), &run));
+    // No such depth, and run lengths of another.
+    assert is_empty(&bmp([1, 1], 2, 0, &table(4), &b"\x00\x00\x00\x00"));
+    assert is_empty(&bmp([1, 1], 24, 1, &[], &b"\x00\x00\x00\x00"));
+    assert is_empty(&bmp([0, 1], 24, 0, &[], &b"\x00\x00\x00\x00"));
+    assert is_empty(&bmp([i32::MAX, i32::MIN], 32, 0, &[], &b"\x00\x00\x00\x00"));
+}
+
+// PNG
+
+fn chunk(file: &mut ByteList, kind: ByteList, data: &ByteList) {
+    file.push_be(data.len() as u32);
+    let mut own = kind;
+    own.extend(data);
+    file.extend(&own);
+    file.push_be(crc32(crc32_init(), &own, 0, own.len()));
+}
+
+struct PngForm {
+    size: [u32, u32],
+    depth: u8,
+    color: u8,
+    interlace: u8 = 0,
+    palette: ByteList = [],
+}
+
+/// A PNG file whose image data is `lines`, in two `IDAT` chunks.
+fn png(form: PngForm, lines: &ByteList) -> ByteList {
+    let mut file: ByteList = b"\x89PNG\r\n\x1a\n";
+    let mut header: ByteList = [];
+    header.push_be(form.size.0);
+    header.push_be(form.size.1);
+    header.extend(&([form.depth, form.color, 0, 0, form.interlace] as ByteList));
+    chunk(&mut file, b"IHDR", &header);
+    if !form.palette.is_empty() {
+        chunk(&mut file, b"PLTE", &form.palette);
+    }
+    chunk(&mut file, b"tEXt", &b"a\x00b");
+    let packed = compress(lines, Format::Zlib);
+    let half = packed.len() / 2;
+    chunk(&mut file, b"IDAT", &(packed.slice(0, half).to_list() as ByteList));
+    chunk(&mut file, b"IDAT", &(packed.slice(half, packed.len()).to_list() as ByteList));
+    chunk(&mut file, b"IEND", &[]);
+    return file;
+}
+
+fn grays(form: PngForm, lines: &ByteList) -> List<String> {
+    return rows(&png(form, lines), PixelFormat::Grayscale);
+}
+
+test "a gray PNG of each bit depth" {
+    assert grays({
+        size: [9, 1],
+        depth: 1,
+        color: 0,
+    }, &b"\x00\xa0\x80") == ["ff00ff0000000000ff"] as List<String>;
+    assert grays({
+        size: [5, 1],
+        depth: 2,
+        color: 0,
+    }, &b"\x00\x1b\x80") == ["0055aaffaa"] as List<String>;
+    assert grays({
+        size: [3, 1],
+        depth: 4,
+        color: 0,
+    }, &b"\x00\x1f\x20") == ["11ff22"] as List<String>;
+    assert grays({
+        size: [2, 1],
+        depth: 8,
+        color: 0,
+    }, &b"\x00\x07\xff") == ["07ff"] as List<String>;
+    assert grays({
+        size: [3, 1],
+        depth: 16,
+        color: 0,
+    }, &b"\x00\x00\x80\x00\x81\xff\xff") == ["0001ff"] as List<String>;
+}
+
+test "a PNG of each color type, its alpha left out" {
+    assert rows(&png({
+        size: [2, 1],
+        depth: 8,
+        color: 2,
+    }, &b"\x00\x01\x02\x03\x04\x05\x06")) == ["010203040506"] as List<String>;
+    assert rows(&png({
+        size: [2, 1],
+        depth: 8,
+        color: 4,
+    }, &b"\x00\x01\x02\x03\x04")) == ["010101030303"] as List<String>;
+    assert rows(&png({
+        size: [2, 1],
+        depth: 8,
+        color: 6,
+    }, &b"\x00\x01\x02\x03\x04\x05\x06\x07\x08")) == ["010203050607"] as List<String>;
+    assert rows(&png({
+        size: [1, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x01\x00\x02\x00\x03\x00\x04\x00")) == ["010203"] as List<String>;
+    let palette: ByteList = b"\x01\x02\x03\x04\x05\x06\x07\x08\x09";
+    let form = PngForm {
+        size: [3, 1],
+        depth: 2,
+        color: 3,
+        palette,
+    };
+    assert rows(&png(form, &b"\x00\x60")) == ["040506070809010203"] as List<String>;
+    // Place 3 is past the palette.
+    assert is_empty(&png(form, &b"\x00\x70"));
+    assert is_empty(&png({ ..form, palette: [] }, &b"\x00\x60"));
+}
+
+test "each filter of a PNG undoes what it did" {
+    // Two samples a pixel, so a filter reaches two bytes back.
+    let width = 7;
+    let stride = width * 2;
+    let sample = |x: i32, y: i32| if x < 0 || y < 0 { 0 } else { (x * 37 + y * 91 + x * y * 13) % 256 };
+    let mut lines: ByteList = [];
+    for let y of 0..<6 {
+        // The first row is filtered too, over a row of zeroes.
+        let filter = (y + 4) % 5;
+        lines.push(filter as u8);
+        for let x of 0..<stride {
+            let [a, b, c] = [
+                sample(x - 2, y),
+                sample(x, y - 1),
+                sample(x - 2, y - 1),
+            ];
+            let [pa, pb, pc] = [
+                i32::abs(b - c),
+                i32::abs(a - c),
+                i32::abs(a + b - c - c),
+            ];
+            let predicted = match filter {
+                0 => 0,
+                1 => a,
+                2 => b,
+                3 => (a + b) / 2,
+                _ => if pa <= pb && pa <= pc {
+                    a;
+                } else if pb <= pc {
+                    b;
+                } else {
+                    c;
+                },
+            };
+            lines.push((sample(x, y) - predicted & 255) as u8);
+        }
+    }
+    let image = decoded(&png({
+        size: [7, 6],
+        depth: 8,
+        color: 4,
+    }, &lines), PixelFormat::Grayscale);
+    for let y of 0..<6 {
+        for let x of 0..<width {
+            assert image.data[y * width + x] as i32 == sample(x * 2, y), `${x}, ${y}`;
+        }
+    }
+    assert is_empty(&png({
+        size: [1, 1],
+        depth: 8,
+        color: 0,
+    }, &b"\x05\x00"));
+}
+
+test "an interlaced PNG of every size to nine" {
+    // The pass that transmits each pixel, as the specification prints it.
+    let passes: List<List<i32>> = [
+        [1, 6, 4, 6, 2, 6, 4, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        [5, 6, 5, 6, 5, 6, 5, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        [3, 6, 4, 6, 3, 6, 4, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        [5, 6, 5, 6, 5, 6, 5, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+    ];
+    for let width of 1..=9 {
+        for let height of 1..=9 {
+            let mut lines: ByteList = [];
+            for let pass of 1..=7 {
+                for let y of 0..<height {
+                    let line = (0..<width)
+                        .into_iter()
+                        .filter(|x| passes[y % 8][x % 8] == pass)
+                        .map(|x| (y * 16 + x) as u8)
+                        .collect::<ByteList>();
+                    if !line.is_empty() {
+                        lines.push(0);
+                        lines.extend(&line);
+                    }
+                }
+            }
+            let form = PngForm {
+                size: [width as u32, height as u32],
+                depth: 8,
+                color: 0,
+                interlace: 1,
+            };
+            let image = decoded(&png(form, &lines), PixelFormat::Grayscale);
+            let expected = (0..<width * height)
+                .into_iter()
+                .map(|i| (i / width * 16 + i % width) as u8)
+                .collect::<List<u8>>();
+            assert image.data == expected, `${width} by ${height}`;
+        }
+    }
+}
+
+test "what a PNG file may not hold" {
+    let form = PngForm {
+        size: [1, 1],
+        depth: 8,
+        color: 0,
+    };
+    let whole = png(form, &b"\x00\x07");
+    assert rows(&whole, PixelFormat::Grayscale) == ["07"] as List<String>;
+    // Any byte changed is found by a CRC, or by the chunks no longer parting
+    // where they did.
+    for let i of 0..<whole.len() {
+        let mut damaged = whole;
+        damaged[i] = damaged[i] ^ 1;
+        assert is_empty(&damaged), `${i}`;
+    }
+    assert is_empty(&png({
+        ..form,
+        size: [0, 1],
+    }, &b""));
+    assert is_empty(&png({
+        ..form,
+        size: [4294967295, 4294967295],
+    }, &b"\x00\x07"));
+    assert is_empty(&png({ ..form, depth: 3 }, &b"\x00\x07"));
+    assert is_empty(&png({ ..form, color: 1 }, &b"\x00\x07"));
+    assert is_empty(&png({ ..form, interlace: 2 }, &b"\x00\x07"));
+    // Fewer lines than the image has, and more.
+    assert is_empty(&png({
+        ..form,
+        size: [1, 2],
+    }, &b"\x00\x07"));
+    assert is_empty(&png(form, &b"\x00\x07\x00\x07"));
+}

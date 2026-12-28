@@ -1815,6 +1815,148 @@ impl OperatorCase for GridSampleBefore20Case {
     }
 }
 
+use ImageDecoderPngGraph from "../ImageDecoderPng.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ImageDecoderPngCase {
+}
+
+impl OperatorCase for ImageDecoderPngCase {
+    fn oracle() -> String {
+        return #include_str("../ImageDecoderPng.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ImageDecoderPngGraph::Model::new(ImageDecoderPngGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderPngGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ImageDecoderPngCase::computed(cpu, inputs);
+    }
+}
+
+use ImageDecoderBmpBgrGraph from "../ImageDecoderBmpBgr.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ImageDecoderBmpBgrCase {
+}
+
+impl OperatorCase for ImageDecoderBmpBgrCase {
+    fn oracle() -> String {
+        return #include_str("../ImageDecoderBmpBgr.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ImageDecoderBmpBgrGraph::Model::new(ImageDecoderBmpBgrGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderBmpBgrGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ImageDecoderBmpBgrCase::computed(cpu, inputs);
+    }
+}
+
+use ImageDecoderPnmGrayscaleGraph from "../ImageDecoderPnmGrayscale.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ImageDecoderPnmGrayscaleCase {
+}
+
+impl OperatorCase for ImageDecoderPnmGrayscaleCase {
+    fn oracle() -> String {
+        return #include_str("../ImageDecoderPnmGrayscale.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ImageDecoderPnmGrayscaleGraph::Model::new(ImageDecoderPnmGrayscaleGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(ImageDecoderPnmGrayscaleGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ImageDecoderPnmGrayscaleCase::computed(cpu, inputs);
+    }
+}
+
+use ImageDecoderNoImageGraph from "../ImageDecoderNoImage.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ImageDecoderNoImageCase {
+}
+
+impl OperatorCase for ImageDecoderNoImageCase {
+    fn oracle() -> String {
+        return #include_str("../ImageDecoderNoImage.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ImageDecoderNoImageGraph::Model::new(ImageDecoderNoImageGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderNoImageGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ImageDecoderNoImageCase::computed(cpu, inputs);
+    }
+}
+
+use ImageDecoderPreparedGraph from "../ImageDecoderPrepared.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ImageDecoderPreparedCase {
+}
+
+impl OperatorCase for ImageDecoderPreparedCase {
+    fn oracle() -> String {
+        return #include_str("../ImageDecoderPrepared.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ImageDecoderPreparedGraph::Model::new(ImageDecoderPreparedGraph::Params::embedded(backend));
+        return Computed::floats(ImageDecoderPreparedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ImageDecoderPreparedCase::computed(cpu, inputs);
+    }
+}
+
 use RoiAlignGraph from "../RoiAlign.onnx"
     with {
         type: "onnx",

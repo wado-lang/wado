@@ -669,6 +669,7 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
             let of = if element == ElementKind::I64 { "ranged_i64" } else { "ranged_f32" };
             `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;
         },
+        Image(format) => `image_decoded(${operand(0)}, PixelFormat::${format})`,
         Texts(text) => text_call(&text, operation.operands.len(), operand),
         Holders(on) => holder_call(operation, &on, checked, held),
         Maps(on) => map_call(&on, &operand(0)),

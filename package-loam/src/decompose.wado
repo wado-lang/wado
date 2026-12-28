@@ -69,6 +69,7 @@ use { Condition, Poly } from "./poly.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { holder_op } from "./holder_ops.wado";
+use { PixelFormat } from "./runtime/image.wado";
 use { map_op } from "./map_ops.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { text_ops } from "./text_ops.wado";
@@ -264,6 +265,9 @@ internal fn decomposed(
                 return ranged(node, origin, scope);
             }
             return Result::Ok([typed(ComputedOp::Range, node.inputs)]);
+        },
+        _::ImageDecoder => {
+            return Result::Ok([written(CoreOp::Host(HostOp::Image(pixel_format(node, rank())?)), node.inputs)]);
         },
         _::Reshape => {
             let input = read_extents_in(scope, &node.inputs[0]);
@@ -886,6 +890,21 @@ internal fn attr_read<T>(node: &Node, read: Result<T, AttrError>) -> Result<T, I
     };
 }
 
+/// `ImageDecoder`'s `pixel_format`, over a stream of `rank` axes.
+fn pixel_format(node: &Node, rank: i32) -> Result<PixelFormat, InferError> {
+    if rank != 1 {
+        return Result::Err(
+            refusal(node, `${node.inputs[0]} has rank ${rank}, and an encoded stream is a list of bytes`),
+        );
+    }
+    return match attr_read(node, node.string_attr("pixel_format"))? {
+        "RGB" => Result::Ok(PixelFormat::Rgb),
+        "BGR" => Result::Ok(PixelFormat::Bgr),
+        "Grayscale" => Result::Ok(PixelFormat::Grayscale),
+        other => Result::Err(attribute_error(node, "pixel_format", `is ${other}, and not RGB, BGR or Grayscale`)),
+    };
+}
+
 /// `Conv`'s `group`, which must divide the output channels, the weight's first
 /// extent.
 fn conv_group(node: &Node, output_channels: &Extent) -> Result<i32, InferError> {
@@ -1046,7 +1065,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
+        _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd | _::ImageDecoder => Option::Some(
             1,
         ),
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK | _::Compress => Option::Some(

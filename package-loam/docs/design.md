@@ -221,6 +221,8 @@ the extent of one. A counted length that must equal a number owes that it does,
 since no caller's `dims` could bind it.
 
 `Kept` is one of the host operations, `HostOp`, which no device computes.
+`Image` is another: the host decodes a file into an image, and counts its height
+and its width.
 `stages.wado` cuts the graph at them. A stage is the host operations whose
 operands are held, and then a program of every device operation that can run
 after them, so cuts that do not read one another share a stage. A cut no output
