@@ -96,8 +96,8 @@ fn assert_stacks<affine G: Graph>(
 ) with _ {
     assert returned.len() == states + outputs.len(), "a scan's body returns its states and a slice of each output";
     for let [k, [kind, extents]] of outputs.into_iter().enumerate() {
-        let slice = &returned[states + k];
-        assert kind_of(slice) == kind && extents_of_any(g, slice) == extents, "a slice is of the output it is stacked in";
+        let slice = returned[states + k];
+        assert kind_of(&slice) == kind && extents_of_any(g, &slice) == extents, "a slice is of the output it is stacked in";
     }
 }
 

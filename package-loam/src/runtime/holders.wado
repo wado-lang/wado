@@ -126,8 +126,8 @@ pub fn without_tensor<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> List<Te
 
 /// The tensor of `all` at position `at`.
 pub fn tensor_at<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> Tensor<E, Out> {
-    let t = &all[placed(at, all.len())];
-    return Tensor { data: t.data, extents: t.extents };
+    let place = placed(at, all.len());
+    return Tensor { data: all[place].data, extents: all[place].extents };
 }
 
 /// How many tensors `all` holds.
@@ -203,8 +203,5 @@ pub fn optional_is_held<T>(held: &Option<T>) -> Tensor<bool, []> {
 
 /// The value `held` holds, which it must.
 pub fn optional_value<T>(held: &Option<T>) -> T {
-    let Some(value) = held else {
-        panic("an optional without a value is read");
-    };
-    return *value;
+    return held.expect("an optional without a value is read");
 }

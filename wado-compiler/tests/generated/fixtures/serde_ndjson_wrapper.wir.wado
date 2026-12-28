@@ -51,23 +51,35 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-global global:./serde_ndjson_wrapper.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(123, 34, 111, 107, 34, 58, 116, 114, 117, 101, 125, 10);
+global global:./serde_ndjson_wrapper.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(10);
+global global:./serde_ndjson_wrapper.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(116, 114, 117, 101);
+global global:./serde_ndjson_wrapper.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(34, 58);
+global global:./serde_ndjson_wrapper.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(111, 107);
 
 fn "./serde_ndjson_wrapper.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./serde_ndjson_wrapper.wado/$cm_export__run"() {
+    let $sroa_$sroa_ser_buf_180_repr_295: ref Array<u8>;
+    let $sroa_result_repr_290: ref Array<u8>;
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
-    let line_97: ref Array<u8>;
     let $cm_pair_7: i64;
+    builtin::array_set<u8>(local.tee $sroa_$sroa_ser_buf_180_repr_295(builtin::array_new<u8>(128)), 0, 123);
+    builtin::array_set<u8>($sroa_$sroa_ser_buf_180_repr_295, 1, 34);
+    builtin::array_copy<u8>($sroa_$sroa_ser_buf_180_repr_295, 2, global:./serde_ndjson_wrapper.wado::$const_obj_3, 0, 2);
+    builtin::array_copy<u8>($sroa_$sroa_ser_buf_180_repr_295, 4, global:./serde_ndjson_wrapper.wado::$const_obj_2, 0, 2);
+    builtin::array_copy<u8>($sroa_$sroa_ser_buf_180_repr_295, 6, global:./serde_ndjson_wrapper.wado::$const_obj_1, 0, 4);
+    builtin::array_set<u8>($sroa_$sroa_ser_buf_180_repr_295, 10, 125);
+    builtin::array_copy<u8>(local.tee $sroa_result_repr_290(builtin::array_new<u8>(12)), 0, $sroa_$sroa_ser_buf_180_repr_295, 0, 11);
+    builtin::array_copy<u8>($sroa_result_repr_290, 11, global:./serde_ndjson_wrapper.wado::$const_obj_0, 0, 1);
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_28 = "./serde_ndjson_wrapper.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
-    builtin::array_copy<u8>(local.tee line_97(builtin::array_new<u8>(13)), 0, global:./serde_ndjson_wrapper.wado::$const_obj_0, 0, 12);
-    builtin::array_set<u8>(line_97, 12, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_97);
+    builtin::array_copy<u8>(local.tee $sroa_$sroa_ser_buf_180_repr_295(builtin::array_new<u8>(13)), 0, $sroa_result_repr_290, 0, 12);
+    builtin::array_set<u8>($sroa_$sroa_ser_buf_180_repr_295, 12, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, $sroa_$sroa_ser_buf_180_repr_295);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28);
     "wasi/task-return"(0);

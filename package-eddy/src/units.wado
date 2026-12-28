@@ -85,12 +85,12 @@ impl Unit {
 pub fn units(diff: &String, sources: &HashMap<String, String>) -> List<Unit> {
     let mut out: List<Unit> = [];
     for let [file, touched] of touched_files(diff).entries() {
-        if !touched.deleted && !sources.contains_key(*file) {
+        if !touched.deleted && !sources.contains_key(file) {
             continue;
         }
-        let source = sources.get(*file).unwrap_or("");
+        let source = sources.get(file).unwrap_or("");
         let lines: List<String> = source.lines().map(|l| l.to_string()).collect();
-        let items = items_of(file, &source, &lines);
+        let items = items_of(&file, &source, &lines);
         let mut spans: List<[i32, i32]> = [];
         // Past the last line: what the change removed at the end of the file.
         for let line of 1..=lines.len() + 1 {
@@ -107,7 +107,7 @@ pub fn units(diff: &String, sources: &HashMap<String, String>) -> List<Unit> {
             let [name, start, end] = span_of(&items, at, lines.len());
             spans.push([start, end]);
             let in_test = items.into_iter().any(&|it| it.is_test && it.start <= at && at <= it.end);
-            out.push(Unit { ..unit(file, &name, start, end, &lines, &items, touched), in_test });
+            out.push(Unit { ..unit(&file, &name, start, end, &lines, &items, &touched), in_test });
         }
     }
     out.sort_by(&|a, b| if a.is_test() != b.is_test() {
@@ -400,7 +400,7 @@ fn t() {
     sources["f.rs"] = source;
     let found = units(&diff, &sources);
     assert found.len() == 3;
-    let small = &found[0];
+    let small = found[0];
     assert small.name == "fn small" && small.start == 3 && small.end == 7 && small.changed == 2;
     assert small.text.contains("       -    let b = a;\n     5+    let b = helper(a);\n");
     assert small.text.contains("It calls, in this file:\n     9 fn helper(a: i32) -> i32 {\n");

@@ -163,8 +163,8 @@ test "Inspect caps a sequence at DEFAULT_SEQ_LIMIT" {
 
 test "an unset specifier field keeps its sentinel" {
     // A spec that sets any field makes `synthesis::template` build the
-    // `Formatter` literal itself rather than call `Formatter::new`, filling
-    // every unset field from `compiler_item::FormatterField`'s constants.
+    // whole `FormatSpec` literal rather than leave a field to its default, so
+    // every unset field comes from `compiler_item::FormatterField`'s constants.
     // Those repeat `Formatter::NO_WIDTH` / `PRECISION_DEFAULT`; this fails if
     // the copies drift.
     let mut s = "";
@@ -181,4 +181,33 @@ test "an unset specifier field keeps its sentinel" {
     // Both unset except the fill-bearing alignment: the width sentinel still
     // disables padding, so the fill character never appears.
     assert `[${7:*^}]` == "[7]";
+}
+
+struct Loud { n: i32 }
+
+impl Display for Loud {
+    fn fmt(&self, f: &mut Formatter) {
+        f.sign_plus = true;
+        f.indent += 3;
+        self.n.fmt(f);
+    }
+}
+
+struct Nested { inner: i32 }
+
+impl Display for Nested {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`<${self.inner:03}>`);
+        self.inner.fmt(f);
+    }
+}
+
+test "a specifier reaches its own hole alone" {
+    let n = builtin::black_box(7);
+    assert `${n:4}${n}${n:<3}|${n}` == "   777  |7";
+    // Neither does what a `fmt` changed on the formatter.
+    assert `${Loud { n }}${n}` == "+77";
+    assert `${Loud { n }:4}${n}` == "  +77";
+    // A template inside a `fmt` leaves the specifier of the hole it is in.
+    assert `${Nested { inner: n }:4}` == "<007>   7";
 }

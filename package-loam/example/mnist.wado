@@ -92,11 +92,11 @@ fn classify(
 export fn run() with Stdout {
     let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
-    for let digit of [&SEVEN, &ZERO, &ONE] {
-        for let row of *digit {
+    for let digit of [SEVEN, ZERO, ONE] {
+        for let row of digit {
             println(row);
         }
-        println(`predicted: ${classify(&mut cpu, &mut model, &image_of(digit))}`);
+        println(`predicted: ${classify(&mut cpu, &mut model, &image_of(&digit))}`);
     }
 }
 

@@ -315,7 +315,7 @@ toolchain that the libraries the task builds import, those included.
   `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
-- `TranslatedInflateDecode.ddecode_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
+- `TranslatedInflateDecode.ddecode_in_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
   that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
   the spec's symbol where the spec reads one. Where the spec reads none, it
   fails or returns the invalid-code entry, which `inflate_codes` refuses.
@@ -343,7 +343,9 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
   and a distance code that is complete, empty or of one length-1 code
   (`Codes`, `DistOk`), from a bit buffer of under 8 bits and an output
-  in a block of the heap (`OutG`), the translated `inflate_codes` ends where
+  in a block of the heap (`OutG`), decoding from a buffer of the input from any
+  byte `a` to its end, as `InflateStream::update` does each piece, the
+  translated `inflate_codes` ends where
   the spec's `codes` does (`CodesPost`): with its bit position and output,
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.

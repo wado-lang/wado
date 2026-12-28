@@ -486,8 +486,9 @@ impl Editor {
     fn render<T: Serialize>(&self, value: &T, created: &List<String>, pretty: bool) -> Result<String, EditError> {
         let mut text: String = "";
         if pretty {
-            let mut ser = PrettyJsonSerializer { buf: &mut text, indent: &self.unit, depth: 0 };
+            let mut ser = PrettyJsonSerializer { buf: "", indent: self.unit, depth: 0 };
             value.serialize(&mut ser)?;
+            text = ser.buf;
         } else {
             text = json::to_string(value)?;
         }

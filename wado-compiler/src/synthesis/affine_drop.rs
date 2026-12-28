@@ -29,7 +29,7 @@ use crate::synthesis::cm_binding::resource_drop_call;
 use crate::synthesis::common;
 use crate::synthesis::common::{
     assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
-    let_mut_stmt, let_stmt, local_ref, match_stmt, not_expr, synth_span,
+    let_mut_stmt, let_stmt, let_taken_stmt, local_ref, match_stmt, not_expr, synth_span,
 };
 use crate::tir;
 use crate::tir::{
@@ -282,6 +282,33 @@ impl<'a> AffineTypes<'a> {
     /// temporary of the statement holding the template.
     fn is_template(&self, type_id: TypeId) -> bool {
         self.tt.borrow().template_shape_of_type(type_id).is_some()
+    }
+
+    /// The fields of `type_id` where assigning a place of it may write into the
+    /// object the place holds. `None` where an assignment repoints the place: a
+    /// cell's object is every copy's, and a wide integer's may be a constant.
+    fn fields_written_in_place(&self, type_id: TypeId) -> Option<Vec<(u32, String, TypeId)>> {
+        {
+            let tt = self.tt.borrow();
+            let head = tt.representation_head(type_id);
+            if tt.is_cell(head) || !tt.is_in_place_aggregate(head) {
+                return None;
+            }
+        }
+        match self.layout(type_id) {
+            Layout::List { fields, .. }
+            | Layout::Holder {
+                parts: Parts::Fields(fields),
+                ..
+            } => Some(fields),
+            Layout::Holder {
+                parts: Parts::Cases(_),
+                ..
+            }
+            | Layout::Array { .. }
+            | Layout::Resource
+            | Layout::Opaque => None,
+        }
     }
 
     /// The [`Layout`] of `type_id`.
@@ -2235,53 +2262,59 @@ fn replace_through(
     let type_id = value.type_id;
     let span = synth_span();
     let place = common::deref_expr(reference.clone(), type_id, span);
-    let layout = if cx.carries_affine(type_id) {
-        cx.affine_types.layout(type_id)
-    } else {
-        Layout::Opaque
-    };
-    match layout {
-        Layout::Resource => {
-            stmts.push(expr_stmt(builtin_call(
-                Intrinsic::SwapHandles,
-                vec![place, value.clone()],
-                TypeTable::UNIT,
-            )));
-        }
-        Layout::List { fields, .. }
-        | Layout::Holder {
-            parts: Parts::Fields(fields),
-            ..
-        } => {
-            for (index, name, field_ty) in fields {
-                let tt = cx.affine_types.tt;
-                let project = |of: &TirExpr| {
-                    field_access(
-                        of.clone(),
-                        index,
-                        name.clone(),
-                        field_ty,
-                        span,
-                        &tt.borrow(),
-                    )
-                };
-                let (local, local_name) = cx.alloc_local(field_ty, "exchanged");
-                stmts.push(let_stmt(&local_name, local, field_ty, project(&place)));
-                stmts.push(expr_stmt(assign(project(&place), project(value))));
-                stmts.push(expr_stmt(assign(
-                    project(value),
-                    local_ref(local, &local_name, field_ty),
-                )));
-            }
-        }
-        Layout::Array { .. } | Layout::Holder { .. } | Layout::Opaque => {
-            let (local, name) = cx.alloc_local(type_id, "replaced");
-            stmts.push(let_stmt(&name, local, type_id, place.clone()));
-            stmts.push(expr_stmt(assign(place, value.clone())));
-            return local_ref(local, &name, type_id);
-        }
+    if let Layout::Resource = cx.affine_types.layout(type_id) {
+        stmts.push(expr_stmt(builtin_call(
+            Intrinsic::SwapHandles,
+            vec![place, value.clone()],
+            TypeTable::UNIT,
+        )));
+        return value.clone();
     }
-    value.clone()
+    if let Some(fields) = cx.affine_types.fields_written_in_place(type_id) {
+        exchange_fields(fields, &place, value, stmts, cx);
+        return value.clone();
+    }
+    let (local, name) = cx.alloc_local(type_id, "replaced");
+    stmts.push(let_stmt(&name, local, type_id, place.clone()));
+    stmts.push(expr_stmt(assign(place, value.clone())));
+    local_ref(local, &name, type_id)
+}
+
+/// Exchange what the places `a` and `b`, of one type with `fields`, hold. A
+/// field whose assignment may write into the object it holds exchanges that
+/// object's fields in turn: the handle taken from `a` would see the write.
+fn exchange_fields(
+    fields: Vec<(u32, String, TypeId)>,
+    a: &TirExpr,
+    b: &TirExpr,
+    stmts: &mut Vec<TirStmt>,
+    cx: &mut Cx,
+) {
+    for (index, name, field_ty) in fields {
+        let tt = cx.affine_types.tt;
+        let project = |of: &TirExpr| {
+            field_access(
+                of.clone(),
+                index,
+                name.clone(),
+                field_ty,
+                synth_span(),
+                &tt.borrow(),
+            )
+        };
+        let (in_a, in_b) = (project(a), project(b));
+        if let Some(nested) = cx.affine_types.fields_written_in_place(field_ty) {
+            exchange_fields(nested, &in_a, &in_b, stmts, cx);
+            continue;
+        }
+        let (local, local_name) = cx.alloc_local(field_ty, "exchanged");
+        stmts.push(let_taken_stmt(&local_name, local, field_ty, in_a.clone()));
+        stmts.push(expr_stmt(assign(in_a, in_b.clone())));
+        stmts.push(expr_stmt(assign(
+            in_b,
+            local_ref(local, &local_name, field_ty),
+        )));
+    }
 }
 
 /// Elaborate a closure body as the function it is. It reads captured values

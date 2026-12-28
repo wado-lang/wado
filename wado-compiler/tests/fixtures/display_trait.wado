@@ -46,59 +46,49 @@ fn test_all_primitives() with Stdout {
 
 fn test_custom() with Stdout {
     let p = DisplayPoint { x: 10, y: 20 };
-    let mut buf = String::with_capacity(64);
-    let mut f = Formatter::new(&mut buf);
+    let mut f = Formatter::new(String::with_capacity(64));
     p.fmt(&mut f);
-    println(buf);
+    println(f.buf);
     let o = DisplayPoint { x: 0, y: 0 };
-    buf = String::with_capacity(64);
-    f = Formatter::new(&mut buf);
+    f = Formatter::new("at ");
     o.fmt(&mut f);
-    println(buf);
+    println(f.buf);
 }
 
 fn test_primitives() with Stdout {
-    let mut buf = String::with_capacity(64);
-    let mut f = Formatter::new(&mut buf);
+    let mut f = Formatter::new();
     let x: i32 = 42;
     x.fmt(&mut f);
-    println(buf);
-    buf = String::with_capacity(64);
-    f = Formatter::new(&mut buf);
+    println(f.buf);
+    f = Formatter::new();
     true.fmt(&mut f);
-    println(buf);
-    buf = String::with_capacity(64);
-    f = Formatter::new(&mut buf);
+    println(f.buf);
+    f = Formatter::new();
     false.fmt(&mut f);
-    println(buf);
-    buf = String::with_capacity(64);
-    f = Formatter::new(&mut buf);
+    println(f.buf);
+    f = Formatter::new();
     let c = 'A';
     c.fmt(&mut f);
-    println(buf);
-    buf = String::with_capacity(64);
-    f = Formatter::new(&mut buf);
+    println(f.buf);
+    f = Formatter::new();
     let neg: i32 = -123;
     neg.fmt(&mut f);
-    println(buf);
+    println(f.buf);
 }
 
 fn test_string() with Stdout {
-    let mut buf = String::with_capacity(64);
-    let mut f = Formatter::new(&mut buf);
+    let mut f = Formatter::new();
     let s = "Hello, World!";
     s.fmt(&mut f);
-    println(buf);
-    buf = String::with_capacity(64);
-    f = Formatter::new(&mut buf);
+    println(f.buf);
+    f = Formatter::new();
     let empty = "";
     empty.fmt(&mut f);
-    println(`[${buf}]`);
+    println(`[${f.buf}]`);
 }
 
 fn test_formatter_methods() with Stdout {
-    let mut buf = String::with_capacity(64);
-    let f = Formatter::new(&mut buf);
+    let f = Formatter::new();
     println(`width: ${f.width}`);
     println(`precision: ${f.precision}`);
     println(`indent: ${f.indent}`);
@@ -321,4 +311,4 @@ export fn run() with Stdout {
 }
 
 __DATA__
-{"stdout": "ok\n(10, 20)\n(0, 0)\n42\ntrue\nfalse\nA\n-123\nHello, World!\n[]\nwidth: -1\nprecision: -2\nindent: 0\nsign_plus: false\ni128 ok\ninspect ok\n"}
+{"stdout": "ok\n(10, 20)\nat (0, 0)\n42\ntrue\nfalse\nA\n-123\nHello, World!\n[]\nwidth: -1\nprecision: -2\nindent: 0\nsign_plus: false\ni128 ok\ninspect ok\n"}
