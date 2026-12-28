@@ -104,9 +104,9 @@ beside the roadmap and holds no item up.
      Every operator on a sequence ends the program before it, though the build
      may know the tensor it picks. An `Optional` with a `type` has no text form,
      so only a binary model carries one.
-   - Strings: a `NonZero`, a `Resize`, an `Upsample` or a `GridSample` over
-     strings, and strings that the branch of an `If` or the body of a `Scan`
-     gives. Loam refuses them, and a
+   - Strings: a `NonZero`, a `Resize`, an `Upsample`, a `GridSample` or a
+     `Col2Im` over strings, and strings that the branch of an `If` or the body
+     of a `Scan` gives. Loam refuses them, and a
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.

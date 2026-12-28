@@ -2,19 +2,15 @@
 //! alone.
 
 use { TextOp } from "../core.wado";
-use { Node } from "../graph.wado";
+use { Attr, Node } from "../graph.wado";
+use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
-/// `Constant` of strings: the text at each place of the tensor.
+/// `Constant` of strings.
 internal fn held_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let { extents, texts } = decomposed.held_texts()?;
-    let at = body.shaped(
-        &body.ints(ordinals(texts.len())),
-        [body.ints(extents.into_iter().map(|e| e as i64).collect())],
-    );
-    body.output(body.spelled(&at, &texts, ""), &node);
+    body.text_to(TextOp::Held(decomposed.held_texts()?), [], node.outputs[0]);
     return Result::Ok(());
 }
 
@@ -92,18 +88,24 @@ internal fn equal_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
 }
 
 /// `Unique` over strings, by their ranks: "sorted in ascending order" is by the
-/// order of their bytes, as onnxruntime has it.
+/// order of their bytes, as onnxruntime has it. onnxruntime's own `Unique`, of
+/// "a 1-D input", is the one "sorted in the same order that they occur in the
+/// input", and has no output of places.
 internal fn unique_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
     let x = node.inputs[0];
     let ranks = body.text(_::Rank, [x]);
-    let mut outputs = node.outputs;
-    outputs[0] = "";
-    if outputs.len() == 1 {
-        outputs.push("");
+    let [gives_places, attrs] = if node.op == OnnxOp::ComMicrosoftUnique {
+        decomposed.ranked(0, 1)?;
+        [false, [int_holder("sorted", 0)] as List<Attr>];
+    } else {
+        [true, node.attrs];
+    };
+    let mut outputs = ["", "places"] as List<String>;
+    for let output of node.outputs.into_iter().skip(if gives_places { 2 } else { 1 }) {
+        outputs.push(output);
     }
-    outputs[1] = "places";
-    let found = body.applied(&Node { ..node, outputs }, [ranks]);
+    let found = body.applied(&Node { ..node, op: _::Unique, attrs, outputs }, [ranks]);
     if node.has_output(0) {
         let one = body.ints([1]);
         let rank = decomposed.extents_of(0)?.len();
@@ -115,7 +117,8 @@ internal fn unique_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         };
         body.text_to(_::At, [taken, x], node.outputs[0]);
     }
-    body.outputs_after(&node, found[1..<found.len()].to_list());
+    let after = if gives_places { 1 } else { 2 };
+    body.outputs_after(&node, found[after..<found.len()].to_list());
     return Result::Ok(());
 }
 

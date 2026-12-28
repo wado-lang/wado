@@ -734,8 +734,12 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
 
 /// The call that computes `op` over the `count` operands `operand` spells.
 fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
+    if let Held(held) = op {
+        return `Tensor { data: ${texts(&held.texts)}, extents: [${held.extents.join(", ")}] }`;
+    }
     let x = operand(0);
     return match op {
+        Held(_) => unreachable(),
         _::Join => `texts_joined(${x}, ${operand(1)})`,
         _::Equal => `texts_equal(${x}, ${operand(1)})`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,

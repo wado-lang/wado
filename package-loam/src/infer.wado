@@ -1222,6 +1222,9 @@ fn text_result(operation: &CoreNode<CoreOp>, op: &TextOp, scope: &mut Checked) -
     for let [i, operand] of operation.operands.into_iter().enumerate() {
         holding(site, &operand, op.reads(i).dtype(), scope)?;
     }
+    if let Held({ extents, .. }) = op {
+        return static_shape(&operation.results[0], extents, &mut scope.axes);
+    }
     let shape = scope.shapes[operation.operands[0]];
     if !op matches { _::Join | _::Equal } {
         return Result::Ok(shape);
@@ -2031,12 +2034,14 @@ fn materialize(
     let Some(k) = known.get(*tensor) else {
         return Result::Ok(());
     };
-    let mut dims: List<Dim> = [];
-    for let e of k.extents {
-        dims.push(Dim::Static(e));
-    }
-    shapes[*tensor] = declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes)?;
+    shapes[*tensor] = static_shape(tensor, &k.extents, axes)?;
     return Result::Ok(());
+}
+
+/// The shape of `tensor`, of `extents`, over axes of its own.
+fn static_shape(tensor: &String, extents: &List<i32>, axes: &mut Axes) -> Result<Shape, InferError> {
+    let dims = extents.into_iter().map(|e| Dim::Static(e)).collect();
+    return declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes);
 }
 
 /// The graph's output declaration merged into what the nodes produced, as ONNX's

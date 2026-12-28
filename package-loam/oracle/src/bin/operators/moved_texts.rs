@@ -6,10 +6,11 @@ use loam_oracle::model::{
 };
 
 use super::texts::{Attrs, beside_texts, number, over, strs};
-use super::{Spec, T, floats, i, int64, s, to};
+use super::{Spec, T, floats, i, int32, int64, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     moves(add);
+    reshapes(add);
     picks(add);
     compared(add);
     held(add);
@@ -47,19 +48,21 @@ fn seen_at(dims: &[i64], texts: &[&str]) -> T {
     int64(dims, &places)
 }
 
-/// `spec`, a `Pad` by `amounts` that fills with `fill`, for which onnxruntime
-/// pads the places the texts take in `SEEN`: it pads no strings.
-fn padded_by_places(spec: Spec, amounts: &[i64], fill: &str, attrs: Attrs) -> Spec {
-    let count = i64::try_from(amounts.len()).unwrap();
+/// `spec`, of `op` over `WORDS`, `[2, 3]`, and `inits`, which fills with `fill`.
+/// onnxruntime has no kernel of it over strings, so it moves the places the
+/// texts take in `SEEN`, counted from that of `fill`.
+fn by_places(spec: Spec, op: &str, inits: &[(&str, T)], fill: &str, attrs: Attrs) -> Spec {
+    let mut inputs = vec!["From0"];
+    inputs.extend(inits.iter().map(|(name, _)| *name));
+    let mut held = inits.to_vec();
+    held.push(("Places", seen_at(&[2, 3], &WORDS)));
+    held.push(("Fill", seen_at(&[], &[fill])));
     spec.by(
-        &[
-            ("Places", seen_at(&[2, 3], &WORDS)),
-            ("Fill", seen_at(&[], &[fill])),
-            ("Amounts", int64(&[count], amounts)),
-        ],
+        &held,
         vec![
-            node("Pad", &["Places", "Amounts", "Fill"], &["P"], attrs),
-            node("Identity", &["P"], &["Y"], &[]),
+            node("Sub", &["Places", "Fill"], &["From0"], &[]),
+            node(op, &inputs, &["P"], attrs),
+            node("Add", &["P", "Fill"], &["Y"], &[]),
         ],
     )
 }
@@ -110,8 +113,9 @@ fn moves(add: &mut impl FnMut(&str, Spec)) {
         ("TextPad", [0, 1, 1, 0], vec![]),
         ("TextPadReflect", [0, 2, 0, 1], vec![("mode", s("reflect"))]),
     ] {
-        let pad = moved("Pad", &[("L", list(&amounts))], &attrs);
-        add(name, padded_by_places(pad, &amounts, "", &attrs));
+        let by = [("L", list(&amounts))];
+        let pad = moved("Pad", &by, &attrs);
+        add(name, by_places(pad, "Pad", &by, "", &attrs));
     }
     add(
         "TextReverseSequence",
@@ -138,6 +142,63 @@ fn moves(add: &mut impl FnMut(&str, Spec)) {
         "TextSplit",
         over(&[(&[2, 3], &WORDS)], split).inits(&[("L", list(&[1, 2]))]),
     );
+}
+
+/// The rarer operators that move the elements of one operand, and `Size`.
+fn reshapes(add: &mut impl FnMut(&str, Spec)) {
+    let fed = |dims: &[i64], op: &str, attrs: Attrs| {
+        let count = usize::try_from(dims.iter().product::<i64>()).unwrap();
+        let nodes = vec![node(op, &["S0"], &["T"], attrs), number("T", &SEEN, "Y")];
+        over(&[(dims, &WORDS[..count])], nodes)
+    };
+    add("TextSqueeze", fed(&[1, 2, 3], "Squeeze", &[]));
+    let blocks = [("blocksize", i(2))];
+    // Of one channel, a block takes the order of its depth. onnxruntime moves no
+    // strings between the two.
+    let [deep, wide] = [[1, 4, 1, 1], [1, 1, 2, 2]];
+    for (name, op, from, into) in [
+        ("TextDepthToSpace", "DepthToSpace", deep, wide),
+        ("TextSpaceToDepth", "SpaceToDepth", wide, deep),
+    ] {
+        let laid = [("Laid", seen_at(&into, &WORDS[..4]))];
+        let same = vec![node("Identity", &["Laid"], &["Y"], &[])];
+        add(name, fed(&from, op, &blocks).by(&laid, same));
+    }
+    let (unfold, sized) = (
+        "com.microsoft.UnfoldTensor",
+        [("size", i(2)), ("dim", i(1))],
+    );
+    let unfolded = moved(unfold, &[], &sized);
+    add(
+        "TextUnfoldTensor",
+        by_places(unfolded, unfold, &[], "", &sized),
+    );
+    add(
+        "TextExpandDims",
+        moved("com.microsoft.ExpandDims", &[("L", int32(&[], &[1]))], &[]),
+    );
+    add(
+        "TextContribGatherND",
+        moved(
+            "com.microsoft.GatherND",
+            &[("L", int64(&[2, 2], &[1, 2, 0, 0]))],
+            &[],
+        ),
+    );
+    for (name, op, inits, opset) in [
+        ("TextTrilu", "Trilu", vec![], 14),
+        (
+            "TextCenterCropPad",
+            "CenterCropPad",
+            vec![("L", int64(&[2], &[3, 2]))],
+            18,
+        ),
+    ] {
+        let filled = moved(op, &inits, &[]).opset(opset);
+        add(name, by_places(filled, op, &inits, "", &[]));
+    }
+    let size = vec![node("Size", &["S0"], &["Y"], &[])];
+    add("TextSize", over(&[(&[2, 3], &WORDS)], size));
 }
 
 /// `nodes` over `WORDS`, `[2, 3]`, and over `other`, of the extents `dims`.
@@ -168,6 +229,16 @@ fn picks(add: &mut impl FnMut(&str, Spec)) {
         both(&[3], &MORE, chosen).inits(&[("One", int64(&[], &[1]))]),
     );
     let places = int64(&[1, 3], &[1, 0, 1]);
+    add(
+        "TextScatter",
+        both(
+            &[1, 3],
+            &MORE,
+            into(node("Scatter", &["S0", "L", "S1"], &["T"], &[])),
+        )
+        .inits(&[("L", places.clone())])
+        .opset(9),
+    );
     add(
         "TextScatterElements",
         both(
@@ -208,14 +279,14 @@ fn picks(add: &mut impl FnMut(&str, Spec)) {
                 vec![scattered("Past", "New", "Y")],
             ),
     );
-    let amounts = [0, 1, 0, 0];
+    let by = [("L", int64(&[4], &[0, 1, 0, 0]))];
     let pad = both(
         &[],
         &["two"],
         into(node("Pad", &["S0", "L", "S1"], &["T"], &[])),
     )
-    .inits(&[("L", int64(&[4], &amounts))]);
-    add("TextPadWith", padded_by_places(pad, &amounts, "two", &[]));
+    .inits(&by);
+    add("TextPadWith", by_places(pad, "Pad", &by, "two", &[]));
     let mut kept = vec![node("Greater", &["B", "One"], &["C"], &[])];
     kept.extend(into(node(
         "Compress",
@@ -267,6 +338,25 @@ fn compared(add: &mut impl FnMut(&str, Spec)) {
     add("TextUniquePlaces", unique(1, &[]));
     add("TextUniqueInverse", unique(2, &[]));
     add("TextUniqueCounts", unique(3, &[]));
+    // onnxruntime's own is of floats alone, so it reads the places.
+    let contrib = |x: &str| node("com.microsoft.Unique", &[x], &["U", "I", "C"], &[]);
+    let places = [("Places", seen_at(&[6], &WORDS))];
+    for (name, given, read) in [
+        (
+            "TextContribUnique",
+            number("U", &SEEN, "Y"),
+            cast("U", INT64, "Y"),
+        ),
+        (
+            "TextContribUniqueCounts",
+            node("Identity", &["C"], &["Y"], &[]),
+            node("Identity", &["C"], &["Y"], &[]),
+        ),
+    ] {
+        let kept = over(&[(&[6], &WORDS)], vec![contrib("S0"), given]);
+        let nodes = vec![cast("Places", FLOAT, "F"), contrib("F"), read];
+        add(name, kept.by(&places, nodes));
+    }
 }
 
 /// Strings the model holds.
@@ -309,6 +399,15 @@ fn casts_to_texts(add: &mut impl FnMut(&str, Spec)) {
         "CastIntegerToText",
         written(int64(&[5], &whole), None, &spelled),
     );
+    let like = vec![
+        node("Constant", &[], &["H"], &[("value_string", s("t"))]),
+        node("CastLike", &["A", "H"], &["T"], &[]),
+        number("T", &spelled, "Y"),
+    ];
+    let like = Spec::new(&[("A", int64(&[5], &whole))], like)
+        .out(INT64)
+        .opset(19);
+    add("CastLikeText", beside_texts(like));
     add(
         "CastBoolToText",
         written(int64(&[2], &[0, 3]), Some(BOOL), &["0", "1"]),
@@ -383,6 +482,13 @@ fn casts_of_texts(add: &mut impl FnMut(&str, Spec)) {
     let whole = ["12", "-7", "0", "9223372036854775807"];
     add("CastTextToInteger", read(&whole, INT64, INT64));
     add("CastTextToInt32", read(&whole[..3], INT32, INT64));
+    let like = vec![node("CastLike", &["S0", "Like"], &["Y"], &[])];
+    add(
+        "CastTextLike",
+        over(&[(&[4], &whole)], like)
+            .inits(&[("Like", int64(&[1], &[0]))])
+            .opset(19),
+    );
 
     let hash = |attrs: Attrs, ty: i32| {
         let nodes = vec![

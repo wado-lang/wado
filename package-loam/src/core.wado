@@ -2,7 +2,7 @@
 //! after it reads. See The Core IR in `docs/design.md`.
 
 use { Named, TEXT_DTYPE } from "./element.wado";
-use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin } from "./graph.wado";
+use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin, TextTensor } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -244,6 +244,8 @@ pub struct Holder {
 
 /// An operation on tensors of strings.
 pub variant TextOp {
+    /// The texts of a tensor the model holds, of no operand.
+    Held(TextTensor),
     /// Each text of the first operand before that of the second, broadcast as
     /// `Binary` is.
     Join,
@@ -319,13 +321,14 @@ impl TextOp {
             Normalize(n) => if n.stop.is_empty() { null } else { Option::Some(n.axis) },
             Split(s) => Option::Some(s.axis),
             Tokenize(t) => Option::Some(t.axis),
-            _::Join | _::Equal | Number(_) | Spell(_) | SplitCount(_) | Match(_) | _::At | _::Rank | Hash(_) | Write(_) | Read(_) => null,
+            Held(_) | _::Join | _::Equal | Number(_) | Spell(_) | SplitCount(_) | Match(_) | _::At | _::Rank | Hash(_) | Write(_) | Read(_) => null,
         };
     }
 
     /// What operand `index` holds.
     pub fn reads(&self, index: i32) -> TextElement {
         return match self {
+            Held(_) => unreachable(),
             Spell(_) => TextElement::Of(ElementKind::I64),
             _::At && index == 0 => TextElement::Of(ElementKind::I64),
             Write(from) => TextElement::Of(*from),
@@ -339,7 +342,7 @@ impl TextOp {
             Number(_) | SplitCount(_) | _::Rank | Hash(_) => TextElement::Of(ElementKind::I64),
             _::Equal | Match(_) => TextElement::Of(ElementKind::Bool),
             Read(to) => TextElement::Of(*to),
-            _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) | _::At | Write(_) => TextElement::Text,
+            Held(_) | _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) | _::At | Write(_) => TextElement::Text,
         };
     }
 }
@@ -885,6 +888,7 @@ impl Display for HolderOp {
 impl Display for TextOp {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(match self {
+            Held(_) => "Held",
             _::Join => "Join",
             _::Equal => "Equal",
             Number(_) => "Number",

@@ -28,6 +28,18 @@ test "strings are taken from their tensor" {
     agrees_on_cpu::<cases::TextReverseSequenceCase>();
 }
 
+test "the rarer operators move strings too" {
+    agrees_on_cpu::<cases::TextSqueezeCase>();
+    agrees_on_cpu::<cases::TextDepthToSpaceCase>();
+    agrees_on_cpu::<cases::TextSpaceToDepthCase>();
+    agrees_on_cpu::<cases::TextUnfoldTensorCase>();
+    agrees_on_cpu::<cases::TextExpandDimsCase>();
+    agrees_on_cpu::<cases::TextContribGatherNDCase>();
+    agrees_on_cpu::<cases::TextTriluCase>();
+    agrees_on_cpu::<cases::TextCenterCropPadCase>();
+    agrees_on_cpu::<cases::TextSizeCase>();
+}
+
 test "Pad fills with an empty string or the one it is given" {
     agrees_on_cpu::<cases::TextPadCase>();
     agrees_on_cpu::<cases::TextPadWithCase>();
@@ -37,6 +49,7 @@ test "Pad fills with an empty string or the one it is given" {
 test "strings of two tensors meet" {
     agrees_on_cpu::<cases::TextConcatCase>();
     agrees_on_cpu::<cases::TextWhereCase>();
+    agrees_on_cpu::<cases::TextScatterCase>();
     agrees_on_cpu::<cases::TextScatterElementsCase>();
     agrees_on_cpu::<cases::TextScatterNDCase>();
     agrees_on_cpu::<cases::TextTensorScatterCase>();
@@ -55,6 +68,8 @@ test "Unique sorts strings by their bytes" {
     agrees_on_cpu::<cases::TextUniquePlacesCase>();
     agrees_on_cpu::<cases::TextUniqueInverseCase>();
     agrees_on_cpu::<cases::TextUniqueCountsCase>();
+    agrees_on_cpu::<cases::TextContribUniqueCase>();
+    agrees_on_cpu::<cases::TextContribUniqueCountsCase>();
 }
 
 test "a model holds strings" {
@@ -65,6 +80,7 @@ test "a model holds strings" {
 
 test "Cast writes a number as a string" {
     agrees_on_cpu::<cases::CastIntegerToTextCase>();
+    agrees_on_cpu::<cases::CastLikeTextCase>();
     agrees_on_cpu::<cases::CastBoolToTextCase>();
     agrees_on_cpu::<cases::CastFloatToTextCase>();
     agrees_on_cpu::<cases::CastEdgeToTextCase>();
@@ -76,6 +92,7 @@ test "Cast reads a number from a string" {
     agrees_on_cpu::<cases::CastTextToHalfCase>();
     agrees_on_cpu::<cases::CastTextToIntegerCase>();
     agrees_on_cpu::<cases::CastTextToInt32Case>();
+    agrees_on_cpu::<cases::CastTextLikeCase>();
 }
 
 test "MurmurHash3 hashes the bytes of a string" {

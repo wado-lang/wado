@@ -278,7 +278,7 @@ internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     let to = if decomposed.int_attr("positive")? == 1 { ElementKind::U32 } else { ElementKind::I32 };
     let given = decomposed.element_of(0)?;
     if !given matches { _::F32 | _::U32 | _::I32 | _::I64 } {
-        return Result::Err(`${site}: hashes ${given}, and Loam hashes float, uint32, int32 and int64`);
+        return Result::Err(`${site}: hashes ${given}, and Loam hashes float, uint32, int32, int64 and strings`);
     }
     body.computes_in(ElementKind::I64);
     let bits = if given matches { _::F32 } { body.bit_cast(&node.inputs[0], ElementKind::U32) } else { node.inputs[0] };
