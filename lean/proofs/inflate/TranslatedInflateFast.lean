@@ -295,7 +295,7 @@ theorem len_op16 : ∀ e, e ≤ 5 → (Int32.ofNat (e + 16) &&& Int32.ofNat 16 =
 
 open TranslatedInflateDecode TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTablePre in
 theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
+    {Fr : Mem → Prop} (cc : Codes st input data 0 Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
     (oc : Outp o P cap s mx w Fr) (pos c m F : Nat) (out : ByteArray) (hbuf : Buf data pos c m)
     (hin : (pos + c) / 8 + 8 ≤ data.size) (hs : s + out.size ≤ mx) (hsr : s + out.size + 273 ≤ cap) (hF : 258 < F)
     (ret : Bool') :
@@ -306,8 +306,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   have hmx31 : mx < 2 ^ 31 := by have := oc.hmx; omega
   have hH : ∀ mem, Outs P cap s out Fr mem →
       Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
-    fun mem h => cc.hW mem h.1.2.2.2
-  simp (disch := omega) only [fastBody, fastAt, «core:deflate/FAST_INPUT_MIN», symbol_room, pure_bind, cc.he, i32_lit,
+    fun mem h => cc.hW0 mem h.1.2.2.2
+  simp (disch := omega) only [fastBody, fastAt, «core:deflate/FAST_INPUT_MIN», symbol_room, pure_bind, cc.he,
+    Nat.sub_zero, i32_lit,
     i32_sub, ge_iff_le, i32_le, show 8 ≤ data.size - (pos + c) / 8 by omega, decide_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
   refine Reaches.bind_returns (reserve_returns _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
@@ -558,7 +559,7 @@ theorem fastBody_moved (input : Input) (codes : «core:linear/LinearArray<i32>»
   exact bind_moved h1 h2
 
 theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
+    {Fr : Mem → Prop} (cc : Codes st input data 0 Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
     {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
     (R : Zlib.Result Unit) (hc : CapOk R s Lc) (pos0 : Nat) (hF : data.size * 8 + 258 < F) :
     ∀ n t, n < F → Reaches F (Wado.loop t (fastBody input st.codes st.lencode_off st.distcode_off st.lenbits
@@ -582,7 +583,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         (fun bytes' P B cap => FastPost data (outWith o bytes' 0) s mx P cap (Around base S E Fr pre P B) default out
           (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre (Nat.le_min.mpr ⟨hs, hR.cap hc⟩)
         (fun o2 mem1 mem2 h1 h2 => by
-          rw [cc.he]; exact fastBody_moved _ _ _ _ _ _ data _ o2 _ _ _ _ _ mem1 mem2 F hsz hin h1 h2)
+          rw [cc.he, Nat.sub_zero]; exact fastBody_moved _ _ _ _ _ _ data _ o2 _ _ _ _ _ mem1 mem2 F hsz hin h1 h2)
         (fun bytes' P B cap hb hc hroom hcB hB31 => fast_pass (cc.frame fun _ h => h.1)
           (oq.outp hb hc (by omega) (Around.framed rm.hFr hcB)) pos c m F out hbuf hin hs hroom (by omega) default)
         mem hO
@@ -613,13 +614,13 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         exact ⟨pos', c', m', out', true, bytes', rfl, hb', by omega, hs,
           ⟨P, B, cap, hb, hc, by omega, hcB, hB31, by omega, hmvb, hO'⟩,
           (fun h => nomatch h), fun _ => hR.stop hsym⟩
-  · rw [cc.he]
+  · rw [cc.he, Nat.sub_zero]
     obtain ⟨mem', e, rfl⟩ := fast_stop input st.codes st.lencode_off st.distcode_off st.lenbits st.distbits
       (outWith o bytes 0) s out data pos c m F default (fun m => m = mem) hsz hpc (by omega) mem rfl
     exact ⟨_, _, e, pos, c, m, out, false, bytes, rfl, hbuf, hp0, hs, hO, fun _ => hR, fun h => nomatch h⟩
 
 theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
+    {Fr : Mem → Prop} (cc : Codes st input data 0 Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
     {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
     (R : Zlib.Result Unit) (hc : CapOk R s Lc) (pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40) (hs : s + out.size ≤ mx)
     (hF : data.size * 8 + 258 < F) (hR : Rel lt dt data w R pos out) :

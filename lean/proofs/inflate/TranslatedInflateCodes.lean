@@ -112,8 +112,9 @@ def Tab.droot (t : Tab) : Nat := distRoot t.R0 (cntOf t.la t.lo t.n)
 def Tab.dwords (t : Tab) : Nat → Option Nat := distWords t.R0 t.ts t.la t.lo t.n t.wa
 
 /-- The translated state's tables and input, under the frame `Fr`: the
-literal/length table `lt`, a complete code, and the distance table `dt`. -/
-structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteArray) (Pi Q : Nat) (lt dt : Tab)
+literal/length table `lt`, a complete code, and the distance table `dt`. The
+input buffer at `Pi` holds the piece of `data` from byte `a`. -/
+structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteArray) (a Pi Q : Nat) (lt dt : Tab)
     (Fr : Mem → Prop) : Prop where
   hlc : TranslatedInflateDecode.Complete 1 lt.R0 lt.la lt.lo lt.n lt.wa
   hdc : DistOk dt.R0 dt.la dt.lo dt.n dt.wa
@@ -122,15 +123,33 @@ structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteA
   hlb : st.lenbits = Int32.ofNat lt.root
   hdo : st.distcode_off = Int32.ofNat dt.ts
   hdb : st.distbits = Int32.ofNat dt.droot
-  hW : ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem
+  hW : ∀ mem, Fr mem → Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+    Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem
   hpi : input.block.ptr = Int32.ofNat Pi
-  he : st.«end» = Int32.ofNat data.size
+  he : st.«end» = Int32.ofNat (data.size - a)
 
 /-- `Codes` under a frame that implies `Fr`. -/
-theorem Codes.frame {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr Fr' : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) (h : ∀ mem, Fr' mem → Fr mem) :
-    Codes st input data Pi Q lt dt Fr' :=
+theorem Codes.frame {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {a Pi Q : Nat} {lt dt : Tab}
+    {Fr Fr' : Mem → Prop} (cc : Codes st input data a Pi Q lt dt Fr) (h : ∀ mem, Fr' mem → Fr mem) :
+    Codes st input data a Pi Q lt dt Fr' :=
   { cc with hW := fun mem hm => cc.hW mem (h mem hm) }
+
+/-- `Codes` over all the input at once, as its piece from byte 0. -/
+theorem Codes.whole {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
+    {Fr : Mem → Prop} (hlc : TranslatedInflateDecode.Complete 1 lt.R0 lt.la lt.lo lt.n lt.wa)
+    (hdc : DistOk dt.R0 dt.la dt.lo dt.n dt.wa) (hq : st.codes.block.ptr = Int32.ofNat Q)
+    (hlo : st.lencode_off = Int32.ofNat lt.ts) (hlb : st.lenbits = Int32.ofNat lt.root)
+    (hdo : st.distcode_off = Int32.ofNat dt.ts) (hdb : st.distbits = Int32.ofNat dt.droot)
+    (hW : ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem)
+    (hpi : input.block.ptr = Int32.ofNat Pi) (he : st.«end» = Int32.ofNat data.size) :
+    Codes st input data 0 Pi Q lt dt Fr :=
+  ⟨hlc, hdc, hq, hlo, hlb, hdo, hdb, by simpa only [ByteArray.extract_zero_size] using hW, hpi, he⟩
+
+/-- What `Codes` over all the input holds in memory. -/
+theorem Codes.hW0 {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
+    {Fr : Mem → Prop} (cc : Codes st input data 0 Pi Q lt dt Fr) :
+    ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem := by
+  simpa only [ByteArray.extract_zero_size] using cc.hW
 
 /-- The output `o` and its array of `cap` bytes at `P`, with `max` far enough
 below `i32::MAX` for a symbol's room past it. -/
@@ -155,18 +174,19 @@ output `o` as they were. -/
 def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateBits.State × Output) : Prop :=
   x.1.codes = st.codes ∧ x.1.«$moved» = st.«$moved» ∧ x.2 = o
 
-/-- What `inflate_symbol` leaves, by what the spec's `symbol` does. -/
-def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (s mx P cap : Nat)
+/-- What `inflate_symbol` leaves, by what the spec's `symbol` does, on the
+piece from byte `a`. -/
+def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (s mx P cap : Nat)
     (Fr : Mem → Prop) (out : ByteArray) : Zlib.Result Bool →
     «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>» × TranslatedInflateBits.State × Output →
     Mem → Prop
   | .ok false ⟨pos', out'⟩, r, mem =>
-    (s + out'.size ≤ mx → ∃ b', Fits data pos' b' ∧ b' < 8 ∧
-      r = (.Ok false, seek st data pos' b', outAt o (s + out'.size)) ∧ Outs P cap s out' Fr mem) ∧
+    (s + out'.size ≤ mx → ∃ b', FitsIn data a pos' b' ∧ b' < 8 ∧
+      r = (.Ok false, seekIn st data a pos' b', outAt o (s + out'.size)) ∧ Outs P cap s out' Fr mem) ∧
     (mx < s + out'.size → r.1 = .Err .OutputExceedsMax ∧ Kept st (outAt o (s + out.size)) r.2 ∧
       Outs P cap s out Fr mem)
-  | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ b', Fits data pos' b' ∧ b' < 8 ∧
-      r = (.Ok true, seek st data pos' b', outAt o (s + out.size)) ∧ Outs P cap s out Fr mem
+  | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ b', FitsIn data a pos' b' ∧ b' < 8 ∧
+      r = (.Ok true, seekIn st data a pos' b', outAt o (s + out.size)) ∧ Outs P cap s out Fr mem
   | .error _ _, r, mem => ∃ e, r.1 = .Err e ∧ Kept st (outAt o (s + out.size)) r.2 ∧ Outs P cap s out Fr mem
 
 @[simp] theorem seek_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
@@ -177,23 +197,31 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
     (seek st data pos b).distcode_off = st.distcode_off := rfl
 @[simp] theorem seek_distbits (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).distbits = st.distbits := rfl
+@[simp] theorem seekIn_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).lencode_off = st.lencode_off := rfl
+@[simp] theorem seekIn_lenbits (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).lenbits = st.lenbits := rfl
+@[simp] theorem seekIn_distcode_off (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).distcode_off = st.distcode_off := rfl
+@[simp] theorem seekIn_distbits (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).distbits = st.distbits := rfl
 
 /-- What a decode of a code of `L` bits leaves held, from `b` held: under a
 byte, since the decode loads a byte only while it holds too few bits. -/
-theorem fits_after {data : ByteArray} {pos b L : Nat} (hf : Fits data pos b) (hb : b < 8) (hL : 1 ≤ L)
+theorem fits_after {data : ByteArray} {a pos b L : Nat} (hf : FitsIn data a pos b) (hb : b < 8) (hL : 1 ≤ L)
     (hin : pos + L ≤ data.size * 8) :
-    Fits data (pos + L) (b + 8 * ((L - b + 7) / 8) - L) ∧ b + 8 * ((L - b + 7) / 8) - L < 8 := by
+    FitsIn data a (pos + L) (b + 8 * ((L - b + 7) / 8) - L) ∧ b + 8 * ((L - b + 7) / 8) - L < 8 := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
-  simp only [Fits, FitsIn]
+  simp only [FitsIn]
   omega
 
 /-- What `need_bits` of a few bits leaves held, where the input has them. -/
-theorem fits_need {data : ByteArray} {pos b n : Nat} (hf : Fits data pos b) (hb : b < 8) (hn : n ≤ 13)
+theorem fits_need {data : ByteArray} {a pos b n : Nat} (hf : FitsIn data a pos b) (hb : b < 8) (hn : n ≤ 13)
     (hin : pos + n ≤ data.size * 8) :
-    Fits data pos (b + 8 * ((n - b + 7) / 8)) ∧ b + 8 * ((n - b + 7) / 8) - n < 8 ∧
+    FitsIn data a pos (b + 8 * ((n - b + 7) / 8)) ∧ b + 8 * ((n - b + 7) / 8) - n < 8 ∧
       n ≤ b + 8 * ((n - b + 7) / 8) := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
-  simp only [Fits, FitsIn]
+  simp only [FitsIn]
   omega
 
 /-- The operations a length or distance entry holds: its extra bits plus 16. -/
@@ -204,23 +232,24 @@ theorem extra_ops : ∀ e, e ≤ 13 →
     Int32.ofNat (e + 16) &&& Int32.ofNat 15 = Int32.ofNat e := by
   decide +kernel
 
-/-- `inflate_symbol` reads one of the spec's symbols. -/
-theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
-    (oc : Outp o P cap s mx w Fr) (pos b F : Nat) (out : ByteArray) (hf : Fits data pos b) (hb : b < 8)
+/-- `inflate_symbol` reads one of the spec's symbols, on the piece of the
+input from byte `a`. -/
+theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {a Pi Q : Nat}
+    {lt dt : Tab} {Fr : Mem → Prop} (cc : Codes st input data a Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
+    (oc : Outp o P cap s mx w Fr) (pos b F : Nat) (out : ByteArray) (hf : FitsIn data a pos b)
+    (hlo : 8 * a ≤ pos + b) (hb : b < 8)
     (hs : s + out.size ≤ mx) (hsr : s + out.size + 273 ≤ cap) (hF : 258 < F) :
-    Reaches F («core:deflate/inflate_symbol» (seek st data pos b) input (outAt o (s + out.size)))
-      (Outs P cap s out Fr) (SymPost st data o s mx P cap Fr out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
+    Reaches F («core:deflate/inflate_symbol» (seekIn st data a pos b) input (outAt o (s + out.size)))
+      (Outs P cap s out Fr)
+      (SymPost st data a o s mx P cap Fr out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hmx31 : mx < 2 ^ 31 := by have := oc.hmx; omega
-  have hH : ∀ mem, Outs P cap s out Fr mem →
-      Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
-    fun mem h => cc.hW mem h.1.2.2.2
+  have hH := fun mem (h : Outs P cap s out Fr mem) => cc.hW mem h.1.2.2.2
   simp only [«core:deflate/inflate_symbol», symbol_room, pure_bind]
   refine Reaches.bind_returns (reserve_returns _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
     oc.hcap31) (fun _ _ => trivial) ?_
-  simp only [seek_lencode_off, seek_lenbits, cc.hlo, cc.hlb, Tab.root]
-  have hdy := decode_returns cc.hlc st data input Pi Q lt.ts pos b F w out (Outs P cap s out Fr)
-    (fun mem h => ⟨(hH mem h).1, (hH mem h).2.1⟩) cc.hpi cc.hq cc.he hf (by omega)
+  simp only [seekIn_lencode_off, seekIn_lenbits, cc.hlo, cc.hlb, Tab.root]
+  have hdy := decode_in_returns cc.hlc st data input Pi Q a lt.ts pos b F w out (Outs P cap s out Fr)
+    (fun mem h => ⟨(hH mem h).1, (hH mem h).2.1⟩) cc.hpi cc.hq cc.he hlo hf (by omega)
   rw [show Huffman.ofLengths (lensOf lt.la lt.lo lt.n) = lt.huff from rfl] at hdy
   cases hd : lt.huff.decode ⟨data, w⟩ ⟨pos, out⟩ with
   | error e st1 =>
@@ -246,7 +275,8 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
     have hpL : pos + lt.lens[v]! ≤ data.size * 8 := by omega
     generalize lt.lens[v]! = L at hd hL1 hL15 hin hpL ⊢
     obtain ⟨hf1, hb1⟩ := fits_after hf hb hL1 hpL
-    generalize b + 8 * ((L - b + 7) / 8) - L = b1 at hf1 hb1 ⊢
+    have hlo1 : 8 * a ≤ pos + L + (b + 8 * ((L - b + 7) / 8) - L) := by omega
+    generalize b + 8 * ((L - b + 7) / 8) - L = b1 at hf1 hb1 hlo1 ⊢
     by_cases hlit : v < 256
     · have hse : symEnt 1 v = (0, v) := by simp [symEnt, hlit]
       simp only [hse, beq_self_eq_true, ↓reduceIte]
@@ -295,15 +325,16 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
     generalize lengthRows[v - 257]! = row at he5 hlen258 hhigh hval ⊢
     obtain ⟨o1, o2, o3, o4⟩ := extra_ops row.extra (by omega)
     simp only [o1, o2, o3, o4, Bool.false_eq_true, ↓reduceIte]
-    have hHi : ∀ mem, Outs P cap s out Fr mem → Holds Pi data 0 data.size mem := fun mem h => (hH mem h).1
-    refine Reaches.bind_returns ((need_bits_checked_returns st data input Pi (pos + L) b1 row.extra F cc.hpi hf1 cc.he
-      (by omega) (by omega)).mono hHi) (fun _ h => h) ?_
+    have hHi := fun mem (h : Outs P cap s out Fr mem) => (hH mem h).1
+    refine Reaches.bind_returns ((need_bits_checked_in_returns st data input Pi a (pos + L) b1 row.extra F cc.hpi
+      hf1 hlo1 cc.he (by omega) (by omega)).mono hHi) (fun _ h => h) ?_
     have hvr := value_run row data w (pos + L) out hpL
     by_cases ht : pos + L + row.extra ≤ data.size * 8
     · simp only [ht, ↓reduceIte, show ¬ data.size * 8 < pos + L + row.extra by omega] at hvr ⊢
       obtain ⟨hf2, hb2, hn2⟩ := fits_need hf1 hb1 (by omega) ht
-      generalize b1 + 8 * ((row.extra - b1 + 7) / 8) = b2 at hf2 hb2 hn2 ⊢
-      refine Reaches.bind_returns (take_bits_returns st data (pos + L) b2 row.extra F _ hf2 hn2 (by omega))
+      have hlo2 : 8 * a ≤ pos + L + (b1 + 8 * ((row.extra - b1 + 7) / 8)) := by omega
+      generalize b1 + 8 * ((row.extra - b1 + 7) / 8) = b2 at hf2 hb2 hn2 hlo2 ⊢
+      refine Reaches.bind_returns (take_bits_in_returns st data a (pos + L) b2 row.extra F _ hf2 hn2 (by omega))
         (fun _ h => h) ?_
       have hx := lsb_lt data (pos + L) row.extra
       have hx32 : lsb data (pos + L) row.extra < 32 :=
@@ -326,12 +357,12 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       have hh : ¬ row.high < row.low + x := by simpa [hbadl] using hhx
       simp only [hh, ↓reduceIte] at hvr
       rw [Dec.bind_run, hvr]
-      simp only [seek_distcode_off, seek_distbits, cc.hdo, cc.hdb, Tab.droot]
-      have hf3 : Fits data (pos + L + row.extra) (b2 - row.extra) := by
+      simp only [seekIn_distcode_off, seekIn_distbits, cc.hdo, cc.hdb, Tab.droot]
+      have hf3 : FitsIn data a (pos + L + row.extra) (b2 - row.extra) := by
         obtain ⟨h1, h2, h3, h4⟩ := hf2; exact ⟨h1, by omega, by omega, by omega⟩
-      obtain ⟨rd, hdy, hrok, hrno, pd, cd, hrs⟩ := ddecode_returns cc.hdc st data input Pi Q dt.ts (pos + L + row.extra)
-        (b2 - row.extra) F w out (Outs P cap s out Fr) (fun mem h => ⟨(hH mem h).1, (hH mem h).2.2⟩) cc.hpi cc.hq
-        cc.he hf3 (by omega)
+      obtain ⟨rd, hdy, hrok, hrno, pd, cd, hrs⟩ := ddecode_in_returns cc.hdc st data input Pi Q a dt.ts
+        (pos + L + row.extra) (b2 - row.extra) F w out (Outs P cap s out Fr)
+        (fun mem h => ⟨(hH mem h).1, (hH mem h).2.2⟩) cc.hpi cc.hq cc.he (by omega) hf3 (by omega)
       rw [show Huffman.ofLengths (lensOf dt.la dt.lo dt.n) = dt.huff from rfl] at hrok hrno
       rw [Dec.bind_run]
       refine Reaches.bind_returns hdy (fun _ h => h) ?_
@@ -359,7 +390,9 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
         have hpD : pos + L + row.extra + dt.lens[d]! ≤ data.size * 8 := by omega
         generalize dt.lens[d]! = L2 at hdd hD1 hD15 hdin hpD ⊢
         obtain ⟨hf4, hb4⟩ := fits_after hf3 (by omega) hD1 hpD
-        generalize b2 - row.extra + 8 * ((L2 - (b2 - row.extra) + 7) / 8) - L2 = b4 at hf4 hb4 ⊢
+        have hlo4 : 8 * a ≤ pos + L + row.extra + L2 +
+            (b2 - row.extra + 8 * ((L2 - (b2 - row.extra) + 7) / 8) - L2) := by omega
+        generalize b2 - row.extra + 8 * ((L2 - (b2 - row.extra) + 7) / 8) - L2 = b4 at hf4 hb4 hlo4 ⊢
         by_cases hd30 : d < 30
         · simp only [hd30, ↓reduceIte]
           obtain ⟨hdx, hdb, he13, hcover, hdlow, hdhigh⟩ := dist_rows d hd30
@@ -369,15 +402,16 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
           generalize distanceRows[d]! = drow at he13 hcover hdlow hdhigh ⊢
           obtain ⟨p1, p2, p3, p4⟩ := extra_ops drow.extra he13
           simp only [p3, p4, Bool.false_eq_true, ↓reduceIte]
-          refine Reaches.bind_returns ((need_bits_checked_returns st data input Pi (pos + L + row.extra + L2) b4
-            drow.extra F cc.hpi hf4 cc.he (by omega) (by omega)).mono hHi) (fun _ h => h) ?_
+          refine Reaches.bind_returns ((need_bits_checked_in_returns st data input Pi a (pos + L + row.extra + L2) b4
+            drow.extra F cc.hpi hf4 hlo4 cc.he (by omega) (by omega)).mono hHi) (fun _ h => h) ?_
           have hvr2 := value_run drow data w (pos + L + row.extra + L2) out hpD
           rw [Dec.bind_run, hvr2]
           by_cases ht2 : pos + L + row.extra + L2 + drow.extra ≤ data.size * 8
           · simp only [ht2, ↓reduceIte, show ¬ data.size * 8 < pos + L + row.extra + L2 + drow.extra by omega]
             obtain ⟨hf5, hb5, hn5⟩ := fits_need hf4 hb4 he13 ht2
-            generalize b4 + 8 * ((drow.extra - b4 + 7) / 8) = b5 at hf5 hb5 hn5 ⊢
-            refine Reaches.bind_returns (take_bits_returns st data _ b5 drow.extra F _ hf5 hn5 (by omega))
+            have hlo5 : 8 * a ≤ pos + L + row.extra + L2 + (b4 + 8 * ((drow.extra - b4 + 7) / 8)) := by omega
+            generalize b4 + 8 * ((drow.extra - b4 + 7) / 8) = b5 at hf5 hb5 hn5 hlo5 ⊢
+            refine Reaches.bind_returns (take_bits_in_returns st data a _ b5 drow.extra F _ hf5 hn5 (by omega))
               (fun _ h => h) ?_
             have hx2 := lsb_lt data (pos + L + row.extra + L2) drow.extra
             generalize lsb data (pos + L + row.extra + L2) drow.extra = x2 at hx2 ⊢

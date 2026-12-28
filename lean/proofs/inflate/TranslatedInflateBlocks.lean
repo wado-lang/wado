@@ -471,10 +471,10 @@ theorem codes_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zli
       (Next data Pi mi Q z o base s mx w pre E R (f + 1)) := by
   have hB : Base (setTabs st la wr lb dO db) data Q :=
     ⟨hB0.hc, hB0.hm, hB0.he, ⟨la, rfl, hla⟩, ⟨wr, rfl, hwr⟩⟩
-  have cc : Codes (setTabs st la wr lb dO db) input data Pi Q lt dt
+  have cc : Codes (setTabs st la wr lb dO db) input data 0 Pi Q lt dt
       (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) :=
-    ⟨hlc, hdc, by simp [setTabs, withArrs, hB0.hc, codesAt], by simp [setTabs, withArrs, hlo], hlb, hdo, hdb,
-      fun _ h => h, L.hpi, hB0.he⟩
+    .whole hlc hdc (by simp [setTabs, withArrs, hB0.hc, codesAt]) (by simp [setTabs, withArrs, hlo]) hlb hdo hdb
+      (fun _ h => h) L.hpi hB0.he
   have hFc : Supported (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m)
       (blks Pi mi Q) := Supported.and (Supported.mono (holds_supported Pi mi data L.hdi) (by simp [blks]))
     (Supported.and (words_supported (by simp [blks]) fun k v hk => by
