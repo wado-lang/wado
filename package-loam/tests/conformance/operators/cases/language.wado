@@ -1373,3 +1373,613 @@ impl OperatorCase for GatherBlocksDefaultPackingCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use GqaPositionsGraph from "../GqaPositions.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaPositionsCase {
+}
+
+impl OperatorCase for GqaPositionsCase {
+    fn oracle() -> String {
+        return #include_str("../GqaPositions.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaPositionsGraph::Model::new(GqaPositionsGraph::Params::embedded(backend));
+        return Computed::floats(GqaPositionsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaPositionsGraph::Params::embedded(cpu);
+        let output = GqaPositionsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaPositionsPresentKeyGraph from "../GqaPositionsPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaPositionsPresentKeyCase {
+}
+
+impl OperatorCase for GqaPositionsPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../GqaPositionsPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaPositionsPresentKeyGraph::Model::new(GqaPositionsPresentKeyGraph::Params::embedded(backend));
+        return Computed::floats(GqaPositionsPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaPositionsPresentKeyGraph::Params::embedded(cpu);
+        let output = GqaPositionsPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaPositionsPromptGraph from "../GqaPositionsPrompt.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaPositionsPromptCase {
+}
+
+impl OperatorCase for GqaPositionsPromptCase {
+    fn oracle() -> String {
+        return #include_str("../GqaPositionsPrompt.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaPositionsPromptGraph::Model::new(GqaPositionsPromptGraph::Params::embedded(backend));
+        return Computed::floats(GqaPositionsPromptGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaPositionsPromptGraph::Params::embedded(cpu);
+        let output = GqaPositionsPromptGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInterleavedGraph from "../GqaInterleaved.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInterleavedCase {
+}
+
+impl OperatorCase for GqaInterleavedCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInterleaved.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInterleavedGraph::Model::new(GqaInterleavedGraph::Params::embedded(backend));
+        return Computed::floats(GqaInterleavedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInterleavedGraph::Params::embedded(cpu);
+        let output = GqaInterleavedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSmoothGraph from "../GqaSmooth.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSmoothCase {
+}
+
+impl OperatorCase for GqaSmoothCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSmooth.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSmoothGraph::Model::new(GqaSmoothGraph::Params::embedded(backend));
+        return Computed::floats(GqaSmoothGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSmoothGraph::Params::embedded(cpu);
+        let output = GqaSmoothGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaNoPastGraph from "../GqaNoPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaNoPastCase {
+}
+
+impl OperatorCase for GqaNoPastCase {
+    fn oracle() -> String {
+        return #include_str("../GqaNoPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaNoPastGraph::Model::new(GqaNoPastGraph::Params::embedded(backend));
+        return Computed::floats(GqaNoPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaNoPastGraph::Params::embedded(cpu);
+        let output = GqaNoPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaScoresGraph from "../GqaScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaScoresCase {
+}
+
+impl OperatorCase for GqaScoresCase {
+    fn oracle() -> String {
+        return #include_str("../GqaScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaScoresGraph::Model::new(GqaScoresGraph::Params::embedded(backend));
+        return Computed::floats(GqaScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaScoresGraph::Params::embedded(cpu);
+        let output = GqaScoresGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaChancesGraph from "../GqaChances.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaChancesCase {
+}
+
+impl OperatorCase for GqaChancesCase {
+    fn oracle() -> String {
+        return #include_str("../GqaChances.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaChancesGraph::Model::new(GqaChancesGraph::Params::embedded(backend));
+        return Computed::floats(GqaChancesGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaChancesGraph::Params::embedded(cpu);
+        let output = GqaChancesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaRaggedGraph from "../GqaRagged.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaRaggedCase {
+}
+
+impl OperatorCase for GqaRaggedCase {
+    fn oracle() -> String {
+        return #include_str("../GqaRagged.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaRaggedGraph::Model::new(GqaRaggedGraph::Params::embedded(backend));
+        return Computed::floats(GqaRaggedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.ints(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaRaggedGraph::Params::embedded(cpu);
+        let output = GqaRaggedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.ints(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaRaggedRotaryGraph from "../GqaRaggedRotary.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaRaggedRotaryCase {
+}
+
+impl OperatorCase for GqaRaggedRotaryCase {
+    fn oracle() -> String {
+        return #include_str("../GqaRaggedRotary.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaRaggedRotaryGraph::Model::new(GqaRaggedRotaryGraph::Params::embedded(backend));
+        return Computed::floats(GqaRaggedRotaryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.ints(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaRaggedRotaryGraph::Params::embedded(cpu);
+        let output = GqaRaggedRotaryGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.ints(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaRaggedInterleavedGraph from "../GqaRaggedInterleaved.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaRaggedInterleavedCase {
+}
+
+impl OperatorCase for GqaRaggedInterleavedCase {
+    fn oracle() -> String {
+        return #include_str("../GqaRaggedInterleaved.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaRaggedInterleavedGraph::Model::new(GqaRaggedInterleavedGraph::Params::embedded(backend));
+        return Computed::floats(GqaRaggedInterleavedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.ints(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaRaggedInterleavedGraph::Params::embedded(cpu);
+        let output = GqaRaggedInterleavedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.ints(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaQueryLengthsGraph from "../GqaQueryLengths.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaQueryLengthsCase {
+}
+
+impl OperatorCase for GqaQueryLengthsCase {
+    fn oracle() -> String {
+        return #include_str("../GqaQueryLengths.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaQueryLengthsGraph::Model::new(GqaQueryLengthsGraph::Params::embedded(backend));
+        return Computed::floats(GqaQueryLengthsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.ints(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaQueryLengthsGraph::Params::embedded(cpu);
+        let output = GqaQueryLengthsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.ints(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaNormalizedGraph from "../GqaNormalized.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaNormalizedCase {
+}
+
+impl OperatorCase for GqaNormalizedCase {
+    fn oracle() -> String {
+        return #include_str("../GqaNormalized.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaNormalizedGraph::Model::new(GqaNormalizedGraph::Params::embedded(backend));
+        return Computed::floats(GqaNormalizedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaNormalizedGraph::Params::embedded(cpu);
+        let output = GqaNormalizedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}

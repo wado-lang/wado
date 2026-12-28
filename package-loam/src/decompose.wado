@@ -401,17 +401,17 @@ internal fn decomposed(
         },
         _::ComMicrosoftGroupQueryAttention => {
             let [options, operands] = grouped_attention(node, scope)?;
-            if node.has_output(3) {
-                return Result::Err(refusal(node, "the scores it attends by, its fourth output, are not supported"));
-            }
             let output = |index: i32| if node.has_output(index) { node.outputs[index] } else { "" };
+            // The kernel's call spells its positions by a present, so one is
+            // named whether the node does or not.
+            let named = node.has_output(1) || node.has_output(2);
             return Result::Ok([
                 CoreNode {
                     op: CoreOp::Attention(options),
                     operands: operands.listed(),
                     results: [
                         output(0),
-                        output(1),
+                        if named { output(1) } else { `${node.name()}/Present` },
                         output(2),
                     ],
                     origin: *origin,
@@ -668,19 +668,16 @@ fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<Lis
     return operand.static_extents(&node.op.name(), classes).map_err(&|reason| refusal(node, reason));
 }
 
-/// A `GroupQueryAttention`'s options and operands, refusing an input or an
-/// attribute that asks for what the kernel does not compute. onnxruntime
+/// A `GroupQueryAttention`'s options and operands, of which `is_past_core`
+/// leaves the kernel no other than it computes. onnxruntime
 /// documents its inputs in this order: the query, key and value, the past key
 /// and value, `seqlens_k`, `total_sequence_length`, the cos and sin caches,
 /// the position ids, the bias and the head sink.
 fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, AttentionOperands], InferError> {
-    for let index of [1, 2, 3, 4] {
+    for let index of [1, 2] {
         if !node.has_operand(index) {
-            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
+            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed form leaves`));
         }
-    }
-    if node.has_operand(9) || node.inputs.len() > 12 {
-        return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
     let given = |index: i32| if node.has_operand(index) { Option::Some(node.inputs[index]) } else { null };
     let rotary = int_attr(node, "do_rotary")? != 0;
@@ -722,16 +719,6 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     let Static(width) = past[3] else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
-    for let attr of ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"] {
-        if int_attr(node, attr)? != 0 {
-            return Result::Err(refusal(node, `${attr} is not supported`));
-        }
-    }
-    for let attr of ["k_quant_type", "v_quant_type"] {
-        if let Some(a) = node.attr(attr) && attr_read(node, a.string())? != "NONE" {
-            return Result::Err(refusal(node, `a quantized cache (${attr}) is not supported`));
-        }
-    }
     let heads = int_attr(node, "num_heads")?;
     let kv_heads = int_attr(node, "kv_num_heads")?;
     if !(0 < kv_heads <= heads <= i32::MAX as i64) || heads % kv_heads != 0 {

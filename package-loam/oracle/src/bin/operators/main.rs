@@ -36,6 +36,7 @@ mod dynamic_sparse_attention;
 mod experts;
 mod fused_activation;
 mod gate;
+mod group_attention;
 mod image;
 mod indexing;
 mod integer;
@@ -1607,7 +1608,10 @@ fn families() -> Vec<Family> {
         }),
         Family::new("integer", |mut add| integer::cases(&mut add)),
         Family::new("kept", |mut add| kept::cases(&mut add)),
-        Family::new("language", |mut add| language(&mut add)),
+        Family::new("language", |mut add| {
+            language(&mut add);
+            group_attention::cases(&mut add);
+        }),
         Family::new("layout", |mut add| {
             layouts(&mut add);
             layout::cases(&mut add);

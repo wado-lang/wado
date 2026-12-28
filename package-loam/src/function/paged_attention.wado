@@ -15,6 +15,7 @@ use {
     listed,
     normalized_heads,
     projected,
+    reaching_back,
     reads_beside_window,
 } from "./sparse_attention.wado";
 
@@ -245,8 +246,8 @@ fn turned_and_normalized(
     if decomposed.node.has_operand(weights.0) != decomposed.node.has_operand(weights.1) {
         return Result::Err(`${decomposed.node.site()}: is given one of q_norm_weight and k_norm_weight`);
     }
-    let mut q = normalized_heads(decomposed, body, heads.0, weights.0)?;
-    let mut k = normalized_heads(decomposed, body, heads.1, weights.1)?;
+    let mut q = normalized_heads(decomposed, body, heads.0, weights.0, null)?;
+    let mut k = normalized_heads(decomposed, body, heads.1, weights.1, null)?;
     if let Some(turn) = rotation {
         let places = body.binary(_::Unsqueeze, &paged.positions, &body.ints([0]));
         q = turn.applied(decomposed, body, &q, &places)?;
@@ -493,18 +494,11 @@ impl Paged {
     /// hold its request's tokens, up to itself where `is_causal`, and the
     /// `window` last of them where that is above 0.
     fn visible(&self, body: &mut FunctionBody, is_causal: bool, window: i64) -> String {
-        let zero = body.whole(0);
         let mut conditions: List<String> = [
-            body.binary(_::LessOrEqual, &zero, &self.held),
+            body.binary(_::LessOrEqual, &body.whole(0), &self.held),
             body.binary(_::Less, &self.held, &body.binary(_::Unsqueeze, &self.totals, &body.ints([1]))),
         ];
-        let back = self.back(body);
-        if is_causal {
-            conditions.push(body.binary(_::LessOrEqual, &zero, &back));
-        }
-        if window > 0 {
-            conditions.push(body.binary(_::Less, &back, &body.whole(window)));
-        }
+        conditions.extend(&reaching_back(body, &self.back(body), is_causal, window));
         return body.folded(_::And, conditions);
     }
 }

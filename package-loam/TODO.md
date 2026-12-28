@@ -134,16 +134,13 @@ beside the roadmap and holds no item up.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
-   - `GroupQueryAttention`, without position ids, interleaved rotation, a
-     quantized or windowed cache, a smooth softmax, the scores as an output,
-     query and key norm weights, or query lengths. A `seqlens_k` computed at
-     run time, as from a mask's values, bounds each row's keys, which matches
-     onnxruntime for a mask padded on the right; a mask with a zero before a
-     one is held to nothing. The new rows go after the whole past in every
-     entry, so a batch of unequal lengths that goes on from a cache computes
-     wrong values.
-   - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
-     input's float.
+   - `GroupQueryAttention`, without a quantized or windowed cache. A
+     `seqlens_k` computed at run time, as from a mask's values, bounds each
+     row's keys, which matches onnxruntime for a mask padded on the right; a
+     mask with a zero before a one is held to nothing. Without causality, the
+     new rows go after the whole past in every entry, so a batch of unequal
+     lengths that goes on from a cache computes wrong values.
+   - `MatMulNBits`, without `g_idx` or a prepacked weight.
    - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
      through `silu`, and without a flattened list of scales. The
      documentation states no default for the `epsilon` of `MatMulNBitsQkv`,

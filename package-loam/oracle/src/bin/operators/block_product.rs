@@ -11,12 +11,74 @@ use super::{
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
+    unpacked_zeros(add);
+    omitted(add);
     four_bit_floats(add);
     adapted(add);
     fused(add);
     routed(add);
     latent(add);
     fp4_weights(add);
+}
+
+/// `MatMulNBits` of 40 columns into 3 rows by blocks of 32, whose operands after
+/// `A` are `given` by their places.
+fn nbits(bits: i64, given: &[(usize, &'static str, T)]) -> Spec {
+    let mut operands = vec!["A"];
+    for (at, name, _) in given {
+        operands.resize(*at, "");
+        operands.push(name);
+    }
+    let attrs = [
+        ("K", i(40)),
+        ("N", i(3)),
+        ("bits", i(bits)),
+        ("block_size", i(32)),
+    ];
+    let inits: Vec<(&str, T)> = given.iter().map(|(_, n, t)| (*n, t.clone())).collect();
+    Spec::new(
+        &[("A", float(&[1, 2, 40]))],
+        one("com.microsoft.MatMulNBits", &operands, &attrs),
+    )
+    .inits(&inits)
+    .microsoft()
+}
+
+/// A zero point for each block, in the element of `A`.
+fn unpacked_zeros(add: &mut impl FnMut(&str, Spec)) {
+    let zeros = floats(&[3, 2], &[7.0, 8.0, 3.0, 0.0, 15.0, 9.0]);
+    let given = |bits: i64| {
+        [
+            (1, "B", bytes(&[3, 2, 4 * bits], 1)),
+            (2, "S", scales(&[3, 2])),
+            (3, "Z", zeros.clone()),
+            (5, "C", floats(&[3], &[0.5, -1.0, 2.0])),
+        ]
+    };
+    add("NBitsFloatZeros", nbits(4, &given(4)[..3]));
+    // onnxruntime takes such zero points of 2 and 4 bits alone.
+    add("NBits2FloatZerosBias", nbits(2, &given(2)));
+}
+
+/// "B may represent an omitted projection by replacing one or more dimensions of
+/// its packed shape (N, `k_blocks`, `blob_size`) with 0", and "Y is filled with
+/// zeros (or the broadcast bias, if provided)". The onnxruntime the oracle runs
+/// refuses one, so the product by a weight of zeros judges it.
+fn omitted(add: &mut impl FnMut(&str, Spec)) {
+    let given = [
+        (1, "B", bytes(&[3, 0, 16], 1)),
+        (2, "S", scales(&[3, 0])),
+        (5, "C", floats(&[3], &[0.5, -1.0, 2.0])),
+    ];
+    let nothing = [("Nothing", floats(&[40, 3], &[0.0; 120]))];
+    let by_nothing = one("MatMul", &["A", "Nothing"], &[]);
+    add(
+        "NBitsOmitted",
+        nbits(4, &given[..2]).by(&nothing, by_nothing),
+    );
+    let mut biased = vec![node("MatMul", &["A", "Nothing"], &["Product"], &[])];
+    biased.extend(one("Add", &["Product", "C"], &[]));
+    add("NBitsOmittedBias", nbits(4, &given).by(&nothing, biased));
 }
 
 /// `MatMulBnb4` by a weight of `n` rows of `k`, whose codes are of the type

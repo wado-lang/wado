@@ -3068,11 +3068,20 @@ fn attention_call(
         .into_iter()
         .map(|r| if r == "" { "_" } else { names.get(&r) })
         .collect();
-    lines.push(
-        `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(
-            ", ",
-        )}>(&AttentionInputs { ${fields.join(", ")} }, ${options});`,
-    );
+    let inputs = `&AttentionInputs { ${fields.join(", ")} }`;
+    // Lengths the run computes may end each row's past before the others'.
+    let is_ragged = reach != "null"
+        && given.sequence_lengths matches { Some(_) }
+        && given.past matches { Some(_) }
+        && a.causal
+        && !q.axes[0].extent.is_one();
+    let call = if is_ragged {
+        let sequence = symbols.length_operand(&q.axes[1].extent.poly(), &q)?;
+        `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(backend, ${inputs}, ${options}, ${sequence})`;
+    } else {
+        `backend.group_query_attention::<${turbofish.join(", ")}>(${inputs}, ${options})`;
+    };
+    lines.push(`let [${bound.join(", ")}] = ${call};`);
     for let [at, tensor] of operation.results.into_iter().enumerate() {
         if tensor == "" {
             continue;

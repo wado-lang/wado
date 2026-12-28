@@ -8,7 +8,14 @@ use { Extent } from "./extent.wado";
 use { BodyStep, Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention } from "./function/attention.wado";
-use { mat_mul_bnb4, mat_mul_fp4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
+use {
+    mat_mul_bnb4,
+    mat_mul_fp4,
+    mat_mul_mlp,
+    mat_mul_n_bits,
+    mat_mul_qkv,
+    mat_mul_qlora,
+} from "./function/block_product.wado";
 use {
     array_feature_extractor,
     binarizer,
@@ -48,6 +55,7 @@ use {
 use { flex_attention } from "./function/flex_attention.wado";
 use { beam_search, greedy_search } from "./function/searches.wado";
 use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
+use { grouped_attention, is_past_kernel } from "./function/group_attention.wado";
 use {
     bias_add,
     bias_softmax,
@@ -662,6 +670,8 @@ global PAST_CORE: List<Function> = [
     Function { op: _::Gemm, needed: 2, stretched: [], write: stacked_gemm },
     Function { op: _::MaxPool, needed: 1, stretched: [], write: max_pool },
     Function { op: _::Slice, needed: 3, stretched: [], write: slice_between },
+    Function { op: _::ComMicrosoftGroupQueryAttention, needed: 1, stretched: [], write: grouped_attention },
+    Function { op: _::ComMicrosoftMatMulNBits, needed: 3, stretched: [], write: mat_mul_n_bits },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -767,8 +777,9 @@ fn row_of(functions: &List<Function>, op: OnnxOp) -> Option<Function> {
 
 /// Whether `node`, of a core operator, is over what its kernel does not take: an
 /// integer where the kernel takes a float alone, `Slice`'s bounds that the build
-/// has no numbers for, `MaxPool`'s indices as an output, or a `Gemm`'s `A` of
-/// other than two axes.
+/// has no numbers for, `MaxPool`'s indices as an output, a `Gemm`'s `A` of other
+/// than two axes, a `MatMulNBits`'s weight of no element or float zero points, or
+/// the options `is_past_kernel` names of an attention.
 fn is_past_core(
     node: &Node,
     elements: &HashMap<String, ElementKind>,
@@ -783,6 +794,10 @@ fn is_past_core(
         _::MaxPool => is_integer(0) || node.has_output(1),
         _::Gemm => is_integer(0)
             || node.has_operand(0) && extents.get(node.inputs[0]) matches { Some(e) && e.len() != 2 },
+        _::ComMicrosoftGroupQueryAttention => is_past_kernel(node),
+        _::ComMicrosoftMatMulNBits => node.has_operand(3)
+            && elements.get(node.inputs[3]) matches { Some(e) && e.is_float() }
+            || node.has_operand(1) && extents.get(node.inputs[1]) matches { Some(e) && e.contains(&Extent::Static(0)) },
         _ => false,
     };
 }
