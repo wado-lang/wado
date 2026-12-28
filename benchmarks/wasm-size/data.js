@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798483961183,
+  "lastUpdate": 1798485782459,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104689,6 +104689,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/29462ac02f5eb9d96335e41c3a9ce469bb3f5b62"
         },
         "date": 1798483960107,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a5cbd03a532d656fe968a99750be40d72f922c7",
+          "message": "Merge pull request #3354 from wado-lang/loam-held-texts\n\nfeat(loam): build a model that holds strings, such as an exported tokenizer or classifier",
+          "timestamp": "2026-12-29T04:04:34+09:00",
+          "tree_id": "e9551520521b48205d5dc00747f9c7924c48e62e",
+          "url": "https://github.com/wado-lang/wado/commit/6a5cbd03a532d656fe968a99750be40d72f922c7"
+        },
+        "date": 1798485781537,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
