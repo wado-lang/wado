@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798446595083,
+  "lastUpdate": 1798448209779,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104029,6 +104029,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/636f4fb8dd08290c599430c0a544683d65c66f14"
         },
         "date": 1798446594448,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9e87397af98e7f0dd8ee416b7e520dcfbd47e971",
+          "message": "Merge pull request #3335 from wado-lang/gfx/test-wado-speed\n\nperf(lower): compile closure-heavy programs up to 47% faster, with identical output",
+          "timestamp": "2026-12-28T17:36:29+09:00",
+          "tree_id": "3f7094902ff54e7dc70a787b479818900ddeb48d",
+          "url": "https://github.com/wado-lang/wado/commit/9e87397af98e7f0dd8ee416b7e520dcfbd47e971"
+        },
+        "date": 1798448208844,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
