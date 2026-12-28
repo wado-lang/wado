@@ -2,7 +2,7 @@
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Heads, by_group, by_head, extended, packed, query_positions, scored } from "./heads.wado";
+use { Heads, by_group, by_head, extended, grouped, packed, query_positions, scored } from "./heads.wado";
 
 /// `Attention`: the scaled product of the queries and the keys, capped, masked
 /// and softened, times the values, each query head reading the key and value
@@ -20,12 +20,7 @@ internal fn attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let q = by_head(decomposed, body, 0, "q_num_heads")?;
     let mut k = by_head(decomposed, body, 1, "kv_num_heads")?;
     let mut v = by_head(decomposed, body, 2, "kv_num_heads")?;
-    if q.count % k.count != 0 {
-        return Result::Err(`${site}: ${k.count} key heads do not divide the ${q.count} query heads`);
-    }
-    if v.count != k.count {
-        return Result::Err(`${site}: ${k.count} key heads read ${v.count} value heads`);
-    }
+    grouped(&site, [&q, &k, &v])?;
     let cached = node.has_operand(4);
     if cached != node.has_operand(5) {
         return Result::Err(`${site}: is given one of past_key and past_value, which go together`);

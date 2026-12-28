@@ -3,7 +3,7 @@
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Heads, by_group, scored, split_by_head } from "./heads.wado";
+use { Heads, by_group, grouped, scored, split_by_head } from "./heads.wado";
 
 /// `FlexAttention`: "Scores = (Q @ K^T) * scale", "score_mod(Scores)",
 /// "Softmax(Scores, axis=-1)", "prob_mod(Probs)" and "Y = Probs @ V", where "query
@@ -19,12 +19,7 @@ internal fn flex_attention(decomposed: &mut Decomposed, body: &mut FunctionBody)
         heads.push(split_by_head(decomposed, body, index, null)?);
     }
     let [q, k, v] = [heads[0], heads[1], heads[2]];
-    if q.count % k.count != 0 {
-        return Result::Err(`${site}: ${k.count} key heads do not divide the ${q.count} query heads`);
-    }
-    if v.count != k.count {
-        return Result::Err(`${site}: ${k.count} key heads read ${v.count} value heads`);
-    }
+    grouped(&site, [&q, &k, &v])?;
     // "defaults to float32 for non-double inputs".
     let precision = if decomposed.attr("softmax_precision") matches { Some(_) } {
         decomposed.element_attr("softmax_precision")?;

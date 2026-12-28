@@ -919,7 +919,7 @@ fn checked_inline(
     scope: &mut Checked,
     around: &Graph<Node>,
 ) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let { graph, operands, is_alike } = inlined;
+    let { graph, operand } = inlined;
     assert graph.initializers.is_empty();
     let origin = node.origin();
     let mut core: List<CoreNode<CoreOp>> = [];
@@ -933,46 +933,44 @@ fn checked_inline(
         interpret(&constant, scope)?;
         core.push(constant);
     }
-    for let [i, vi] of graph.inputs.into_iter().enumerate() {
-        let handed = Node {
-            op: _::Identity,
-            outputs: [vi.name],
-            inputs: [operands[i]],
-            attrs: [],
-        };
-        core.extend(&checked_node(&handed, scope, around)?);
-        let before = scope.owed.len();
-        close_declared(&vi, scope)?;
-        owe_with_last(&mut core, &scope.owed[before..<scope.owed.len()].to_list(), &scope.known);
-    }
+    let [x, y] = [graph.inputs[0], graph.outputs[0]];
+    let handed = Node {
+        op: _::Identity,
+        outputs: [x.name],
+        inputs: [*operand],
+        attrs: [],
+    };
+    core.extend(&checked_node(&handed, scope, around)?);
+    let before = scope.owed.len();
+    close_declared(&x, scope)?;
+    owe_with_last(&mut core, &scope.owed[before..<scope.owed.len()].to_list(), &scope.known);
     for let own of &graph.nodes {
         core.extend(&checked_node(own, scope, around)?);
     }
-    let before = scope.owed.len();
-    // Before the graph's outputs are read as it declares them, since a length it
-    // declares of one alone is the input's too.
-    if *is_alike {
-        let [x, y] = [graph.inputs[0].name, graph.outputs[0].name];
-        let [given, returned] = [
-            computed_shape(&x, scope)?,
-            computed_shape(&y, scope)?,
-        ];
-        if given.rank() != returned.rank() || scope.elements.get(x) != scope.elements.get(y) {
-            return Result::Err(refusal(
+    let after = scope.owed.len();
+    // Before the output is read as the graph declares it, since a length it
+    // declares of the output alone is the input's too.
+    let [given, returned] = [
+        computed_shape(&x.name, scope)?,
+        computed_shape(&y.name, scope)?,
+    ];
+    let [asked, element] = [
+        scope.elements.get(x.name),
+        scope.elements.get(y.name),
+    ];
+    if given.rank() != returned.rank() || asked != element {
+        return Result::Err(
+            refusal(
                 node,
-                `${y} is ${held_name(&scope.elements.get(y))} of rank ${returned.rank()}, and must be ${held_name(
-                    &scope.elements.get(x),
-                )} of rank ${given.rank()}`,
-            ));
-        }
-        for let [i, axis] of given.axes.into_iter().enumerate() {
-            agree_at(node, &axis, &returned.axes[i], &mut scope.owed, &mut scope.axes)?;
-        }
+                `${y.name} is ${held_name(&element)} of rank ${returned.rank()}, and must be ${held_name(&asked)} of rank ${given.rank()}`,
+            ),
+        );
     }
-    for let vi of &graph.outputs {
-        close_declared(vi, scope)?;
+    for let [i, axis] of given.axes.into_iter().enumerate() {
+        agree_at(node, &axis, &returned.axes[i], &mut scope.owed, &mut scope.axes)?;
     }
-    owe_with_last(&mut core, &scope.owed[before..<scope.owed.len()].to_list(), &scope.known);
+    close_declared(&y, scope)?;
+    owe_with_last(&mut core, &scope.owed[after..<scope.owed.len()].to_list(), &scope.known);
     return Result::Ok(core);
 }
 

@@ -445,23 +445,21 @@ internal variant BodyStep {
 }
 
 /// A graph an attribute holds, written out where its function runs it, its
-/// tensors named so that none is another's.
+/// tensors named so that none is another's. It makes of one tensor another of
+/// the same shape and element.
 internal struct InlinedGraph {
     internal graph: Graph<Node>,
-    /// What each of the graph's inputs is given.
-    internal operands: List<String>,
-    /// Whether its one output must be of the shape and the element its one input
-    /// is given.
-    internal is_alike: bool,
+    /// What the graph's input is given.
+    internal operand: String,
 }
 
 impl Applied for BodyStep {
     fn reads(&self) -> List<String> {
         return match self {
             Core(node) => node.reads(),
-            Inlined({ graph, operands, .. }) => {
-                let mut read = *operands;
-                read.extend(&graph.outer_reads());
+            Inlined({ graph, operand }) => {
+                let mut read = graph.outer_reads();
+                read.push(*operand);
                 read;
             },
         };
@@ -515,11 +513,7 @@ impl FunctionBody {
     internal fn modified(&mut self, name: String, graph: &Graph<Node>, x: &String) -> String {
         let graph = graph.named_under(&`${self.prefix}/${name}`);
         let y = graph.outputs[0].name;
-        self.steps.push(BodyStep::Inlined(InlinedGraph {
-            graph,
-            operands: [*x],
-            is_alike: true,
-        }));
+        self.steps.push(BodyStep::Inlined(InlinedGraph { graph, operand: *x }));
         return y;
     }
 
