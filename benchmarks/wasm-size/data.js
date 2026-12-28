@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798449492235,
+  "lastUpdate": 1798450840880,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104117,6 +104117,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a514c9d51111d612575ebde1aee4a58dca30608c"
         },
         "date": 1798449490974,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a49916088a5f03a14cc1db0eefa015f1a1a7cc79",
+          "message": "Merge pull request #3336 from wado-lang/loam-flex\n\nfeat(loam): compile a model whose attention runs its own graphs (FlexAttention)",
+          "timestamp": "2026-12-28T17:57:16+09:00",
+          "tree_id": "f676db57273c34afb50c89dd974df8156aad15fb",
+          "url": "https://github.com/wado-lang/wado/commit/a49916088a5f03a14cc1db0eefa015f1a1a7cc79"
+        },
+        "date": 1798450840231,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
