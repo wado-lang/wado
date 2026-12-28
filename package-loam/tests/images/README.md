@@ -15,6 +15,7 @@ The files and images of ONNX's own backend tests, from
 - `checkerboard.rgb.hex` is what the files of the lossless formats hold.
 - `checkerboard-jpeg.rgb.hex` is what the JPEG holds, and
   `checkerboard-jpeg.gray.hex` is that in the pixel format `Grayscale`.
+- `checkerboard-webp.rgb.hex` is what the WebP holds.
 
 ## `gradient`
 
@@ -27,3 +28,32 @@ Rust crate `jpeg-encoder` 0.6.1 wrote the others:
 - `restart` has a marker after every two MCUs.
 - `progressive` is progressive, with a marker after every three MCUs.
 - `gray` has one component.
+
+## WebP
+
+Files, and what libwebp 1.5.0 decodes each to. libwebp wrote `waves-lossy`,
+`waves-coarse` (at quality 5), `waves-lossless` and `stripes-indexed`, from
+drawn images of 37 by 35 pixels.
+
+The others are streams drawn at random, which reach what an encoder seldom
+writes:
+
+- `random-simple`, `random-normal` and `random-shifted` are lossy. They have
+  the simple loop filter with segments, the normal one with segments, and the
+  normal one with its level shifted by how a macroblock is predicted.
+- `random-quantized` and `random-unfiltered` are lossy. A segment of the first
+  has a quantizer beyond the table, which a delta brings back. The second has a
+  filter level of 0, and shifts it.
+- `random-lossless-<n>` draw the transforms and their order, the predictors,
+  the color cache, the backward references and the groups of prefix codes.
+
+## TIFF
+
+`samples-<kind>` are files libtiff 4.7.0 wrote, and the images of 21 by 19 pixels
+they were drawn from:
+
+- `bilevel` has 1-bit samples of which 0 is white, in PackBits.
+- `deep` has 16-bit samples as differences, in tiles and LZW.
+- `planar` has each color and an opacity in a plane of its own, as differences in
+  LZW.
+- `palette` has 4-bit samples, in tiles and Deflate.

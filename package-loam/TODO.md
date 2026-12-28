@@ -67,10 +67,14 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
-   - Images: `ImageDecoder` over a JPEG 2000, a TIFF or a WebP, and over a JPEG
+   - Images: `ImageDecoder` over a JPEG 2000 or an animated WebP, over a JPEG
      that is lossless, hierarchical or in arithmetic codes, of 12-bit samples, of
-     the colors CMYK, or that states its height after its first scan. The run
-     stops where the file is one.
+     the colors CMYK, or that states its height after its first scan, and over a
+     TIFF in another compression than PackBits, LZW and Deflate, of other colors
+     than gray, RGB and a palette of it, of samples that are floats, signed or of
+     another depth than 1, 2, 4, 8 or 16 bits, of more than 8 bytes a pixel, or
+     whose `Predictor` is that of floats or whose `FillOrder` is 2. The run stops
+     where the file is one.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every
