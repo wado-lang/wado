@@ -143,7 +143,7 @@ theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) 
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) :
     ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
-      Yields F («core:deflate/literal_tokens» lowered (Int32.ofNat 0) (Int32.ofNat n)) l
+      Returns F («core:deflate/literal_tokens» lowered (Int32.ofNat 0) (Int32.ofNat n)) l
         (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
   simp only [«core:deflate/literal_tokens», «core:deflate/literal_tokens$loop_1».eq_unfold, i32_sub n 0 (Nat.zero_le _),
@@ -156,18 +156,18 @@ theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) 
     · have := hpre.lit (by rw [input_length]; omega)
       rwa [input_get] at this
     · wado_step
-      refine Yields.bind (at_ok lowered P data i F hp hlen (by omega) (by omega)) ?_
+      refine Returns.bind (at_ok lowered P data i F hp hlen (by omega) (by omega)) ?_
       simp only [TranslatedInflateCopy.cast_u8_i32]
       rw [token_pack_ok _ 0 (by have := data[i]!.toNat_lt; omega) (by omega)]
       simp only [Nat.mul_zero, Nat.add_zero, pure_bind]
       rw [show Int32.ofNat data[i]!.toNat = Int32.ofNat (pack (.lit data[i]!)) from rfl, e]
       wado_step
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro _ ⟨l, ts, rfl, -, -, -⟩
     wado_step
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · rintro _ ⟨l, ts, rfl, hl, -, hpre⟩
-    refine ⟨l, ⟨ts, hl, ?_⟩, by simp only; exact Yields.pure _ _ _⟩
+    refine ⟨l, ⟨ts, hl, ?_⟩, by simp only; exact Returns.pure _ _ _⟩
     exact Prefix.done (by rw [input_length]; exact hpre)
 
 /-! ## `rle_tokens` -/
@@ -181,7 +181,7 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) (hF259 : 259 < F) :
     ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
-      Yields F («core:deflate/rle_tokens» lowered (Int32.ofNat 0) (Int32.ofNat n)) l (Holds P data 0 data.size) := by
+      Returns F («core:deflate/rle_tokens» lowered (Int32.ofNat 0) (Int32.ofNat n)) l (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
   simp only [«core:deflate/rle_tokens», «core:deflate/rle_tokens$loop_1».eq_unfold, «core:deflate/rle_tokens$loop_2».eq_unfold,
     i32_sub n 0 (Nat.zero_le _), Nat.sub_zero, hw, pure_bind]
@@ -208,8 +208,8 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
         (Nat.lt_of_le_of_lt (Nat.sub_le _ _) hF259) _ ?_
       · rintro _ ⟨r, rfl, hr1, hr259, hrn, hrb⟩
         have hdone : ∃ st, Passes I' μ' Q' (Int32.ofNat r) st ∧
-            Yields F (pure (Step.done 0 (Int32.ofNat r))) st (Holds P data 0 data.size) :=
-          ⟨_, Or.inr ⟨0, _, rfl, r, rfl, hr1, hr259, hrn, hrb⟩, Yields.pure _ _ _⟩
+            Returns F (pure (Step.done 0 (Int32.ofNat r))) st (Holds P data 0 data.size) :=
+          ⟨_, Or.inr ⟨0, _, rfl, r, rfl, hr1, hr259, hrn, hrb⟩, Returns.pure _ _ _⟩
         by_cases hpr : p + r < n
         · wado_step
           refine bind_ex (at_ok lowered P data (p + r) F hp hlen (by omega) (by omega)) ?_
@@ -222,7 +222,7 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
               · rw [show j = r by omega]; exact hb'
             · simp only [μ']; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · wado_step [hb.1, hb.2]
-              exact Yields.pure _ _ _
+              exact Returns.pure _ _ _
           · rcases (show ¬ data[p + r]!.toNat = b.toNat ∨ ¬ r < 259 by omega) with h | h <;>
               wado_step [h] <;> exact hdone
         · wado_step
@@ -245,7 +245,7 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
           obtain ⟨l2, e2, hl2⟩ := push_tok l1 _ (.copy (r - 1) 1) hl1 (by simp; omega)
           rw [pure_bind, e2]
           refine ⟨_, Or.inl ⟨_, rfl, ⟨l2, _, p + r, rfl, hl2, by simp; omega, by omega, ?_⟩, ?_⟩,
-            by wado_step; exact Yields.pure _ _ _⟩
+            by wado_step; exact Returns.pure _ _ _⟩
           · have := hpre1.copy (len := r - 1) (dist := 1) (by omega) (by omega) (by omega) (by omega)
               (by omega) (by omega) fun i hi => by
               simp only [x, input_get]
@@ -255,15 +255,15 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
           · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
         · wado_step
           refine ⟨_, Or.inl ⟨_, rfl, ⟨l1, _, p + 1, rfl, hl1, by simp; omega, by omega, hpre1⟩, ?_⟩,
-            Yields.pure _ _ _⟩
+            Returns.pure _ _ _⟩
           simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
     · have hpe : p = n := by omega
       subst hpe
       refine ⟨_, Or.inr ⟨0, (l, Int32.ofNat p), rfl, ts, hl, Prefix.done (by rw [hx]; exact hpre)⟩, ?_⟩
       wado_step
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e, l, p⟩ hq
-    exact ⟨l, hq, by simp only; exact Yields.pure _ _ _⟩
+    exact ⟨l, hq, by simp only; exact Returns.pure _ _ _⟩
 
 /-! ## The matcher's memory -/
 
@@ -366,7 +366,7 @@ theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : 
   simp only [«core:deflate/core:deflate/Matcher::insert», hw, i32_lit, bucket h hh]
   wado_step
   rw [show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low pos 15 (by omega)]
-  refine Runs.bind ((at_yields m.head Qh h v F fh hph hv).runs
+  refine Runs.bind ((at_returns m.head Qh h v F fh hph hv).runs
     fun x hx => by subst hx; exact ht.2.1) ?_
   refine Runs.bind (set_runs m.prev Qp (pos % 2 ^ 15) _ F _ hpp (by omega)
     fun x hx => by subst hx; omega) ?_
@@ -396,11 +396,11 @@ theorem MT.holds {P Qh Qp : Nat} {data : ByteArray} {mem : Mem} (h : MT P Qh Qp 
   obtain ⟨_, _, ⟨hb, -⟩, -⟩ := h
   exact hb
 
-theorem byte_yields (m : Matcher) (P : Nat) (data : ByteArray) (k F : Nat)
+theorem byte_returns (m : Matcher) (P : Nat) (data : ByteArray) (k F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hk : k < data.size) :
-    Yields F («core:deflate/core:deflate/Matcher::byte» m (Int32.ofNat k)) data[k]! (Holds P data 0 data.size) := by
+    Returns F («core:deflate/core:deflate/Matcher::byte» m (Int32.ofNat k)) data[k]! (Holds P data 0 data.size) := by
   simp only [«core:deflate/core:deflate/Matcher::byte»]
-  exact input_at_yields data m.bytes P k F hp hk
+  exact input_at_returns data m.bytes P k F hp hk
 
 /-- `insert_run`'s limit where fewer than 3 bytes remain: no index from 1 is below it. -/
 theorem limit_short (run L pos : Nat) (hr : run < 2 ^ 31) (hL : L < 2 ^ 31) (hp : pos ≤ L) (h : L < pos + 2) :
@@ -442,7 +442,7 @@ theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p
     subst hs' hn
     by_cases hiK' : i < K
     · wado_step
-      refine Reaches.bind_yields (byte_yields m P data (pos + i + 2) F hp (by omega))
+      refine Reaches.bind_returns (byte_returns m P data (pos + i + 2) F hp (by omega))
         (fun _ e => by subst e; exact hm.holds) ?_
       obtain ⟨k, hk', ek⟩ := and_window ((mh <<< Int32.ofNat 5) ^^^ Wado.cast data[pos + i + 2]!)
       simp only [«core:deflate/hash3_roll», i32_lit, ek, pure_bind]
@@ -463,21 +463,21 @@ theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p
     simp only [hy, decide_false, Bool.not_false, ↓reduceIte]
     exact fun _ e => by subst e; exact ⟨_, _, rfl, rfl, hm⟩
 
-theorem hash_yields (m : Matcher) (P : Nat) (data : ByteArray) (L pos F : Nat)
+theorem hash_returns (m : Matcher) (P : Nat) (data : ByteArray) (L pos F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hlen : m.len = Int32.ofNat L) (hsz : data.size = L + 16)
     (hL : L < 2 ^ 31) (hpos : pos + 2 < L) :
-    ∃ k, k < 32768 ∧ Yields F («core:deflate/core:deflate/Matcher::hash» m (Int32.ofNat pos)) (Int32.ofNat k)
+    ∃ k, k < 32768 ∧ Returns F («core:deflate/core:deflate/Matcher::hash» m (Int32.ofNat pos)) (Int32.ofNat k)
       (Holds P data 0 data.size) := by
   obtain ⟨k, hk, ek⟩ := and_window (((Wado.cast data[pos]! : Int32) <<< Int32.ofNat 10 ^^^
     (Wado.cast data[pos + 1]! : Int32) <<< Int32.ofNat 5) ^^^ (Wado.cast data[pos + 2]! : Int32))
   refine ⟨k, hk, ?_⟩
   simp only [«core:deflate/core:deflate/Matcher::hash», «core:deflate/core:deflate/Matcher::hash$unchecked», hlen]
   wado_step
-  refine Yields.bind (byte_yields m P data pos F hp (by omega)) ?_
-  refine Yields.bind (byte_yields m P data (pos + 1) F hp (by omega)) ?_
-  refine Yields.bind (byte_yields m P data (pos + 2) F hp (by omega)) ?_
+  refine Returns.bind (byte_returns m P data pos F hp (by omega)) ?_
+  refine Returns.bind (byte_returns m P data (pos + 1) F hp (by omega)) ?_
+  refine Returns.bind (byte_returns m P data (pos + 2) F hp (by omega)) ?_
   simp only [«core:deflate/hash3», i32_lit, ek]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 /-! ## `fast_tokens` and `lazy_tokens` -/
 
@@ -508,14 +508,14 @@ theorem search_reaches {α : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArr
         cont h lm r)
       (MT P Qh Qp data E) R := by
   refine reaches_of fun mem hm => ?_
-  obtain ⟨k, hk, hhash⟩ := hash_yields m P data L p F hp hw.len hsz (by omega) hp2
+  obtain ⟨k, hk, hhash⟩ := hash_returns m P data L p F hp hw.len hsz (by omega) hp2
   have hm0 := hm
   obtain ⟨fh, fp, ht, hfh, hfp, -⟩ := hm0
   obtain ⟨v, hv⟩ := hfh.1 k hk
   obtain ⟨bL, bD, hfound, hy⟩ := longest_match_ok m P Qh Qp data fh fp L p k v best mc nice F hp hph hpp hw
     hsz (by omega) (by omega) hv hk hfp.1 hbest hmc hnice hFmc hF
-  refine Reaches.bind_yields hhash (fun _ e => by subst e; exact hm.holds) ?_
-  refine Reaches.bind_yields hy (fun _ e => by subst e; exact ht) ?_
+  refine Reaches.bind_returns hhash (fun _ e => by subst e; exact hm.holds) ?_
+  refine Reaches.bind_returns hy (fun _ e => by subst e; exact ht) ?_
   refine Reaches.bind ((insert_reaches m P Qh Qp data p k F hph hpp hw.window hap hk).mono
     (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
   intro r
@@ -549,7 +549,7 @@ theorem lit_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray)
         pure (Step.next (k r.snd)))
       (MT P Qh Qp data E) R := by
   refine reaches_of fun mem hm => ?_
-  refine Reaches.bind_yields (byte_yields m P data p F hp (by omega)) (fun _ e => by subst e; exact hm.holds) ?_
+  refine Reaches.bind_returns (byte_returns m P data p F hp (by omega)) (fun _ e => by subst e; exact hm.holds) ?_
   rw [TranslatedInflateCopy.cast_u8_i32, token_pack_ok _ 0 (by have := data[p]!.toNat_lt; omega) (by omega)]
   obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.lit data[p]!) hl (by omega)
   simp only [Nat.mul_zero, Nat.add_zero, pure_bind]
