@@ -83,6 +83,15 @@ internal fn runs(program: &Program, lookarounds: i32) -> bool {
     return true;
 }
 
+/// What a scan answers.
+internal variant Answer {
+    /// The position it asks for.
+    At(i32),
+    NoMatch,
+    /// The DFA needs more states than it may hold, so it does not know.
+    GaveUp,
+}
+
 /// What a DFA's scan tells.
 internal enum DfaScan {
     /// Where the leftmost-first match ends: a thread starts at every position
@@ -188,7 +197,7 @@ internal struct Dfa {
     /// What the idle state looks for where there is no window and too many
     /// bytes leave it, under the same conditions; otherwise `Landmark::none`.
     landmark: Landmark,
-    internal gave_up: bool,
+    gave_up: bool,
 }
 
 impl Dfa {
@@ -677,11 +686,23 @@ impl Dfa {
 
     /// Where the leftmost-first match at or after `start` ends, or the one at
     /// `start` under `DfaScan::EndHere`; or, under `earliest`, where any match
-    /// does. The text, that of `oracle`, is not empty, and the answer means
-    /// nothing once the DFA gave up.
-    internal fn scan_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Option<i32>
+    /// does. The text, that of `oracle`, is not empty.
+    internal fn scan_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Answer
         contract !oracle.text.is_empty()
     {
+        let end = self.read_forward(oracle, start, earliest);
+        if self.gave_up {
+            return Answer::GaveUp;
+        }
+        return if let Some(end) = end {
+            Answer::At(end);
+        } else {
+            Answer::NoMatch;
+        };
+    }
+
+    /// `scan_forward`, whose answer means nothing once the DFA gave up.
+    fn read_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Option<i32> {
         let text = oracle.text;
         let len = text.len();
         let shift = 8 + self.looks;
@@ -793,7 +814,7 @@ impl Dfa {
         }
     }
 
-    /// `scan_forward` where `ahead` tells the bits, once `idle` is settled. It is
+    /// `read_forward` where `ahead` tells the bits, once `idle` is settled. It is
     /// a scan of its own since the loops above slow down with each case they
     /// tell apart.
     fn scan_ahead(&mut self, text: StrSlice, start: i32, earliest: bool) -> Option<i32> {
@@ -867,7 +888,7 @@ impl Dfa {
     /// Where the match ending at `end` and starting leftmost, no further left
     /// than `floor`, starts. The text, that of `oracle`, is not empty and holds
     /// such a match.
-    internal fn scan_reverse(&mut self, oracle: &mut Oracle, floor: i32, end: i32) -> i32
+    internal fn scan_reverse(&mut self, oracle: &mut Oracle, floor: i32, end: i32) -> Answer
         contract !oracle.text.is_empty()
     {
         let text = oracle.text;
@@ -925,16 +946,19 @@ impl Dfa {
             state = self.next(state, symbol);
             pos -= 1;
         }
-        assert start >= 0 || self.gave_up;
-        return start;
+        if self.gave_up {
+            return Answer::GaveUp;
+        }
+        assert start >= 0;
+        return Answer::At(start);
     }
 
     /// Records in `oracle` each position a match of the program within
     /// `from..=to` ends at, as one where the body of lookaround `index`
     /// matches. The bits above `index` are those of the lookarounds the program
-    /// may read, and are settled; the text is not empty. Once the DFA gave up,
-    /// what it recorded means nothing.
-    internal fn mark(&mut self, oracle: &mut Oracle, index: i32, from: i32, to: i32)
+    /// may read, and are settled; the text is not empty. Answers false where the
+    /// DFA gave up, and what it recorded then means nothing.
+    internal fn mark(&mut self, oracle: &mut Oracle, index: i32, from: i32, to: i32) -> bool
         contract !oracle.text.is_empty()
         contract from == 0 && to == oracle.text.len() || !self.program.asserts(), "`^` and `$` hold at the text's ends"
     {
@@ -978,11 +1002,12 @@ impl Dfa {
             let next = vouched self.transitions[(state >> 2 << shift) + symbol];
             state = if next == UNKNOWN { self.step(state >> 2, symbol) } else { next };
             if self.gave_up {
-                return;
+                return false;
             }
         }
         if state & ACCEPT != 0 || self.accepts_end(state >> 2, lookarounds[pos] as i32 & settled) {
             oracle.set(index, pos);
         }
+        return !self.gave_up;
     }
 }

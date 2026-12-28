@@ -353,8 +353,7 @@ impl Oracle {
         };
         // Only lookarounds that trail are filled for less than the whole text,
         // and those assert nothing.
-        vouched dfa.mark(self, index, from, to);
-        if !dfa.gave_up {
+        if vouched dfa.mark(self, index, from, to) {
             return true;
         }
         marker.off = true;
