@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wado_manifest::dependency::{admits, git_lock_id};
-use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME, MetadataSection};
+use wado_manifest::{
+    DependencySource, DevDependencies, MANIFEST_FILENAME, MetadataSection, Package,
+};
 
 use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
@@ -1157,7 +1159,7 @@ async fn prepare_kiln(
     let own = match &project {
         Some(project) if foreign => ClausePackage::new(
             relative_path(&absolute(&manifest_root), &absolute(&project.root)),
-            project.manifest.package.as_ref().map(|p| p.coordinate()),
+            project.manifest.package.as_ref().map(Package::coordinate),
         ),
         Some(_) | None => ClausePackage::default(),
     };
