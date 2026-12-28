@@ -858,25 +858,12 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// The core operations of `node`, one of `graph`'s, each checked as it is
 /// written: its function's body where its operator is a function, and its own
 /// otherwise.
-<<<<<<< HEAD
-fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let opsets = graph.opsets;
-    if !reads_holders(node) {
-        no_holders(node, &node.inputs, scope)?;
-||||||| 4a7292d0f48
-fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let opsets = &graph.opsets;
-    if !reads_holders(node) {
-        no_holders(node, &node.inputs, scope)?;
-=======
 fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let opsets = &graph.opsets;
+    let opsets = graph.opsets;
     if !reads_holders(given) {
         no_holders(given, &given.inputs, scope)?;
->>>>>>> origin/main
     }
-    let [numbered, mut core] = with_lengths(given, scope)?;
-    let node = &numbered;
+    let [node, mut core] = with_lengths(given, scope)?;
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
@@ -886,21 +873,21 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
     let body = if node.is_core {
         null;
     } else {
-        function_body(node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
+        function_body(&node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
             &|e| InferError::Decomposition(e),
         )?;
     };
     let stretched = match &body {
-        Some(b) => stretched_operands(node, &b.steps),
+        Some(b) => stretched_operands(&node, &b.steps),
         null => [] as List<i32>,
     };
     let { steps, owed: mut owed } = body.unwrap_or(WrittenBody {
-        steps: [BodyStep::One(Node { ..*node, is_core: true })],
+        steps: [BodyStep::One(Node { ..node, is_core: true })],
     });
     for let step of steps {
         let written = match step {
             Inlined(inlined) => {
-                core.extend(&checked_inline(node, &inlined, scope, graph)?);
+                core.extend(&checked_inline(&node, &inlined, scope, graph)?);
                 continue;
             },
             Held([name, k]) => {
@@ -946,7 +933,7 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
         let target = scope.shapes[node.inputs[0]];
         for let index of stretched {
             materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
-            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
+            unidirectional(&node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
         }
     }
     scope.owed.extend(&owed);
