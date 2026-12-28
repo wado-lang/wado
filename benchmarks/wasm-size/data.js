@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798478808955,
+  "lastUpdate": 1798479769295,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104513,6 +104513,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b2073e860c20fda5950aa31ca3b3ea02c4a8ae35"
         },
         "date": 1798478807799,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6c0c2ff2ccd9092edbd30ccb7a8b2a103c81fa21",
+          "message": "Merge pull request #3351 from wado-lang/gfx/re-tuning-constants\n\nperf(re): searches with four to six lookarounds run 18 times faster or more",
+          "timestamp": "2026-12-29T02:11:30+09:00",
+          "tree_id": "46af5069daa6957bccc49be59dcb8ed13e9c9cc4",
+          "url": "https://github.com/wado-lang/wado/commit/6c0c2ff2ccd9092edbd30ccb7a8b2a103c81fa21"
+        },
+        "date": 1798479768488,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
