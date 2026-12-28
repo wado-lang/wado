@@ -3,6 +3,7 @@
 use { HashMap } from "core:collections";
 use { Locale } from "core:icu";
 use { Match, Regex } from "wado-lang:re";
+use { stopped } from "./host_node.wado";
 use { Tensor, advance, element_count } from "./tensor.wado";
 
 /// A bool under the axes of `t` that `Out` names: how a program takes the
@@ -149,7 +150,7 @@ fn read_by<E, Failure: Error, In, Out>(
     for let text of x.data {
         data.push(match read(&text) {
             Ok(v) => v,
-            Err(e) => panic(`Cast: "${text}": ${e}`),
+            Err(e) => stopped(`"${text}": ${e}`),
         });
     }
     return Tensor { data, extents: x.extents };
@@ -163,7 +164,7 @@ pub fn places_among<K: Hash + Eq, In, Out>(x: &Tensor<K, In>, keys: List<K>) -> 
     }
     let place = |e: K| {
         let Some(at) = table.get(e) else {
-            panic(`${e:?} is none of the categories the model lists`);
+            stopped(`${e:?} is none of the categories the model lists`);
         };
         return at;
     };
@@ -205,10 +206,10 @@ pub fn texts_normalized<In, Out>(
 ) -> Tensor<String, Out> {
     let locale = Locale::from(locale);
     let compared = |text: String| if is_case_sensitive { text } else { locale.fold(text) };
-    let stopped: List<String> = stop.into_iter().map(|t| compared(t)).collect();
+    let dropped: List<String> = stop.into_iter().map(|t| compared(t)).collect();
     let mut data: List<String> = [];
     for let text of x.data {
-        if stop.is_empty() || !stopped.contains(&compared(text)) {
+        if stop.is_empty() || !dropped.contains(&compared(text)) {
             data.push(match casing {
                 _::Unchanged => text,
                 _::Lower => locale.lowercase(text),
