@@ -5,7 +5,7 @@
 //! pays for that with a bit for each state at each position, which is why it
 //! reads short spans only.
 
-use { Cache, holds } from "./pike.wado";
+use { Cache } from "./pike.wado";
 use { Direction, Program } from "./program.wado";
 
 /// How many bits a search may mark: the program's states times the span's
@@ -24,7 +24,7 @@ internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32
     contract fits(program, start, end)
 {
     cache.fill_oracle(program, start, end);
-    let text = cache.oracle.text;
+    let text = cache.oracle.text();
     let step = if program.direction == Direction::Forward { 1 } else { -1 };
     let positions = i32::abs(end - start) + 1;
     let words = (program.states() * positions + 31) / 32;
@@ -108,7 +108,7 @@ internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32
                     pc += 1;
                 },
                 Assert(look) => {
-                    if !holds(look, text, pos) {
+                    if !look.holds(text, pos) {
                         break;
                     }
                     pc += 1;
@@ -123,7 +123,7 @@ internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32
                     break;
                 },
                 Lookaround([index, mark]) => {
-                    if !vouched cache.oracle.passes(index, pos) {
+                    if !vouched cache.oracle.table.passes(index, pos) {
                         break;
                     }
                     if mark >= 0 {

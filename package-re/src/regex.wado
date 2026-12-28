@@ -3,11 +3,12 @@
 use { Node, each_child } from "./ast.wado";
 use { Hole, PatternError, Syntax, parse } from "./parse.wado";
 use { backtrack, fits } from "./backtrack.wado";
-use { Answer, Dfa, DfaScan, runs } from "./dfa.wado";
+use { Dfa, DfaScan, runs } from "./dfa.wado";
 use { Lookarounds, Oracle } from "./oracle.wado";
 use { Cache, Goal, Within, search } from "./pike.wado";
 use { print } from "./print.wado";
 use { Direction, LookaroundPrograms, Program, compile, compile_lookarounds } from "./program.wado";
+use { Answer } from "./scan.wado";
 
 /// A compiled regular expression.
 pub struct Regex {
@@ -129,7 +130,7 @@ fn read_body(program: &Program, cache: &mut Cache, at: i32) -> List<i32> {
         let end = if forward { at + len } else { at - len };
         return read_groups(program, cache, at, end);
     }
-    let limit = if forward { cache.oracle.text.len() } else { 0 };
+    let limit = if forward { cache.oracle.text().len() } else { 0 };
     return search(program, cache, at, Within::Span(limit), Goal::Groups).unwrap();
 }
 
@@ -190,7 +191,7 @@ impl Regex {
         let lazy = &mut self.lazy.value;
         // An empty text is both of its ends at once, which a DFA's states do
         // not tell apart.
-        if lazy.off || oracle.text.is_empty() {
+        if lazy.off || oracle.text().is_empty() {
             return Answer::GaveUp;
         }
         if lazy.trails && oracle.worth_trailing() {
@@ -200,7 +201,7 @@ impl Regex {
             };
             match answer {
                 At(end) => oracle.trailed(end - start),
-                _::NoMatch => oracle.trailed(oracle.text.len() - start),
+                _::NoMatch => oracle.trailed(oracle.text().len() - start),
                 _::GaveUp => lazy.stop_trailing(),
             }
             if !answer matches { _::GaveUp } {
@@ -230,7 +231,7 @@ impl Regex {
     ) -> Answer {
         if *dfa matches { null } {
             let lookarounds = &self.lazy.value.lookarounds.value;
-            let ahead: Option<List<i32>> = if trailing { Some(lookarounds.ahead()) } else { null };
+            let ahead: Option<List<i32>> = if trailing { Some(lookarounds.bytes.ahead()) } else { null };
             *dfa = Some(Dfa::new(self.program, scan, &lookarounds.programs, ahead));
         }
         let Some(dfa) = dfa else {
@@ -289,7 +290,7 @@ impl Regex {
         }
         let within = match starts {
             _::From => Within::Text,
-            _::At => Within::Span(cache.oracle.text.len()),
+            _::At => Within::Span(cache.oracle.text().len()),
         };
         return search(&self.program, cache, start, within, Goal::Groups);
     }
@@ -370,7 +371,7 @@ impl Regex {
 
     fn captures_with(&self, cache: &mut Cache, start: i32, starts: Starts) -> Option<Captures> {
         let slots = self.slots(cache, start, starts, true)?;
-        return Some(Captures { text: cache.oracle.text, slots, names: &self.names });
+        return Some(Captures { text: cache.oracle.text(), slots, names: &self.names });
     }
 
     /// The groups of each match in `text`, the first at its start and each
@@ -701,7 +702,7 @@ impl Scan {
 
     /// The text from `pos` on.
     pub fn rest(&self) -> StrSlice {
-        let text = self.cache.oracle.text;
+        let text = self.cache.oracle.text();
         return text.slice(self.pos, text.len());
     }
 }
@@ -839,9 +840,9 @@ test "an oracle fills no more than it is asked to where its lookarounds trail" {
     let r = Regex::new("(?<=a)b").unwrap();
     let mut oracle = r.oracle_of("xxabxxxx".as_str_slice());
     oracle.fill(2, 3);
-    assert oracle.low == 2;
-    assert !oracle.passes(0, 2);
-    assert oracle.passes(0, 3);
+    assert oracle.table.low == 2;
+    assert !oracle.table.passes(0, 2);
+    assert oracle.table.passes(0, 3);
 }
 
 #[expect_trap]
@@ -849,7 +850,7 @@ test "an oracle answers no position it has not filled" {
     let r = Regex::new("(?<=a)b").unwrap();
     let mut oracle = r.oracle_of("xxabxxxx".as_str_slice());
     oracle.fill(2, 3);
-    oracle.passes(0, 5);
+    oracle.table.passes(0, 5);
 }
 
 #[timeout(seconds = 30)]
