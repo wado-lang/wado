@@ -37,8 +37,8 @@ beside the roadmap and holds no item up.
    and every oracle holds Loam to it.
 2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
    and `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. Finished when a node of any operator produces each output
-   its definition gives.
+   function of them gives each output its definition names. Finished when a node
+   of any operator produces each output its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `u16`, `i16`, `u32`, `i64`, `i32` or `bool` (see Element types and
    precision), or as strings that the host alone computes over. Any other type stops the build naming it.
@@ -67,8 +67,8 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
-   - Convolution, pooling and images: `ImageDecoder`, `MaxRoiPool` over an image whose height or width only
-     the run knows, and `CausalConvWithState` over a sequence of no samples.
+   - Convolution, pooling and images: `ImageDecoder`, `MaxRoiPool` over an image
+     whose height or width only the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last two. `MaxPool`'s indices list every element of every
      window, so their memory grows with the kernel.
    - Quantization: `DequantizePacked` of the formats that read a codebook,
