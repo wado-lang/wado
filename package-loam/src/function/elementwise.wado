@@ -156,16 +156,8 @@ internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         },
         // "Small nonzero results representable in the output type must be
         // preserved even when floating-point addition would round `1 + x` to
-        // `1`": near 0 the series of `2 atanh(s)` for `s = x / (2 + x)`, which is
-        // `ln(1 + x)`.
-        _::Log1p => {
-            let s = body.binary(_::Div, &x, &body.binary(_::Add, &x, &body.constant(2.0)));
-            let series = body.polynomial(&body.binary(_::Mul, &s, &s), [
-                2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0, 2.0 / 11.0, 2.0 / 13.0, 2.0 / 15.0,
-            ]);
-            let far = body.unary(_::Log, &body.binary(_::Add, &x, &body.constant(1.0)));
-            body.near_zero(&x, &body.binary(_::Mul, &s, &series), &far);
-        },
+        // `1`."
+        _::Log1p => body.log1p(&x),
         // "y = x for x > alpha, y = 0 otherwise".
         _::ThresholdedRelu => {
             let alpha = body.constant(decomposed.float_attr("alpha")?);
@@ -403,7 +395,7 @@ internal fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
 }
 
 /// Which elements of `x` are NaN, the one value not equal to itself.
-fn nan_in(body: &mut FunctionBody, x: &String) -> String {
+internal fn nan_in(body: &mut FunctionBody, x: &String) -> String {
     return body.negated(&body.binary(_::Equal, x, x));
 }
 

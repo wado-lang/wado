@@ -104,6 +104,17 @@ impl Decomposed {
         return Result::Ok(());
     }
 
+    /// Operand `index`, of rank `needed`, or of one less and read as a batch of
+    /// one.
+    internal fn batched(&self, body: &mut FunctionBody, index: i32, needed: i32) -> Result<String, String> {
+        let given = self.node.inputs[index];
+        if self.extents_of(index)?.len() == needed {
+            return Result::Ok(given);
+        }
+        self.ranked(index, needed - 1)?;
+        return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([0])));
+    }
+
     /// The last axis of operand `index`, along which it holds its elements.
     /// Refused where it is a scalar.
     internal fn last_axis(&self, index: i32) -> Result<i32, String> {
@@ -544,6 +555,17 @@ impl FunctionBody {
         let tail = self.unary(_::Exp, &self.unary(_::Neg, &self.unary(_::Abs, x)));
         let log = self.unary(_::Log, &self.binary(_::Add, &tail, &self.constant(1.0)));
         return self.binary(_::Add, &self.unary(_::Relu, x), &log);
+    }
+
+    /// `ln(1 + x)`: near 0, where `1 + x` would round `x` away, the series of `2
+    /// atanh(s)` for `s = x / (2 + x)`, which equals it.
+    internal fn log1p(&mut self, x: &String) -> String {
+        let s = self.binary(_::Div, x, &self.binary(_::Add, x, &self.constant(2.0)));
+        let series = self.polynomial(&self.binary(_::Mul, &s, &s), [
+            2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0, 2.0 / 11.0, 2.0 / 13.0, 2.0 / 15.0,
+        ]);
+        let far = self.unary(_::Log, &self.binary(_::Add, x, &self.constant(1.0)));
+        return self.near_zero(x, &self.binary(_::Mul, &s, &series), &far);
     }
 
     /// `x`, a bool, negated.

@@ -214,6 +214,21 @@ global READ: HashMap<String, List<String>> = {
     "com.microsoft.SparseAttentionIndexer": [
         "compress_ratio", "epsilon", "head_weight_scale", "index_topk", "policy_mode", "scale", "token_budget",
     ],
+    "com.microsoft.PackedSparseAttentionIndexer": [
+        "compress_ratio", "epsilon", "head_weight_scale", "index_topk", "indexshare_state_policy", "max_output_entries",
+        "policy_mode", "scale", "state_capacity", "state_update_capacity", "token_budget",
+    ],
+    "com.microsoft.PagedAttention": [
+        "do_rotary", "is_causal", "k_cache_dtype", "k_quant_type", "kv_cache_layout", "kv_num_heads",
+        "local_window_size", "log_scale_alpha", "log_scale_floor", "num_heads", "qk_clip", "qk_norm_epsilon", "rel_clip",
+        "rotary_interleaved", "rotary_offset", "scale", "softcap", "v_cache_dtype", "v_head_size", "v_quant_type",
+        "v_rms_norm", "v_rms_norm_epsilon",
+    ],
+    "com.microsoft.SparsePagedAttention": [
+        "attention_mode", "auxiliary_cache_layout", "auxiliary_kv_shared", "do_rotary", "is_causal", "k_quant_type",
+        "kv_num_heads", "local_window_size", "num_heads", "qk_norm_epsilon", "rotary_interleaved", "rotary_offset",
+        "scale", "selected_kv_source", "softcap", "v_quant_type",
+    ],
     TopK: ["axis", "k", "largest", "sorted"],
     ReverseSequence: ["batch_axis", "time_axis"],
     CenterCropPad: ["axes"],
@@ -436,6 +451,24 @@ global READ: HashMap<String, List<String>> = {
         "quant_type", "routed_scaling_factor", "routing_type", "swiglu_fusion", "swiglu_limit",
         "swiglu_limit_after_activation", "use_sparse_mixer", "weights_prepacked",
     ],
+    "ai.onnx.ml.ArrayFeatureExtractor": [],
+    "ai.onnx.ml.Binarizer": ["threshold"],
+    "ai.onnx.ml.FeatureVectorizer": ["inputdimensions"],
+    "ai.onnx.ml.Imputer": [
+        "imputed_value_floats", "imputed_value_int64s", "replaced_value_float", "replaced_value_int64",
+    ],
+    "ai.onnx.ml.LabelEncoder": [
+        "classes_strings", "default_float", "default_int64", "default_string", "default_tensor", "keys_floats",
+        "keys_int64s", "keys_strings", "keys_tensor", "values_floats", "values_int64s", "values_strings",
+        "values_tensor",
+    ],
+    "ai.onnx.ml.LinearClassifier": [
+        "classlabels_ints", "classlabels_strings", "coefficients", "intercepts", "multi_class", "post_transform",
+    ],
+    "ai.onnx.ml.LinearRegressor": ["coefficients", "intercepts", "post_transform", "targets"],
+    "ai.onnx.ml.Normalizer": ["norm"],
+    "ai.onnx.ml.OneHotEncoder": ["cats_int64s", "cats_strings", "zeros"],
+    "ai.onnx.ml.Scaler": ["offset", "scale"],
 };
 
 test "a default is the description's where the heading rounds it or gives none" {
