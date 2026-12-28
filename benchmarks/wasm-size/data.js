@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798482449615,
+  "lastUpdate": 1798483961183,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104645,6 +104645,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8faaab30fc4f7298520cd1c040fc792fd07788ec"
         },
         "date": 1798482448569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29462ac02f5eb9d96335e41c3a9ce469bb3f5b62",
+          "message": "Merge pull request #3355 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): InflateStream reads a dynamic block's codes from each piece of its input as the spec does",
+          "timestamp": "2026-12-29T03:33:17+09:00",
+          "tree_id": "532a002dbb950695f155745afffe8e417aecd658",
+          "url": "https://github.com/wado-lang/wado/commit/29462ac02f5eb9d96335e41c3a9ce469bb3f5b62"
+        },
+        "date": 1798483960107,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
