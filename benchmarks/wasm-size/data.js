@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798496302481,
+  "lastUpdate": 1798497281628,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104953,6 +104953,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c91048c91c94c7a1901a334822f12214116b1f94"
         },
         "date": 1798496301477,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0b92216a880565e27bbdceacd4ef88cbcd03f94c",
+          "message": "Merge pull request #3361 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): the spec decodes a raw stream the same whatever input follows it",
+          "timestamp": "2026-12-29T06:59:19+09:00",
+          "tree_id": "7ff048c05bb4ea0b772cf1ae0bee721f6dd9c623",
+          "url": "https://github.com/wado-lang/wado/commit/0b92216a880565e27bbdceacd4ef88cbcd03f94c"
+        },
+        "date": 1798497280477,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
