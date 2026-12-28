@@ -1414,6 +1414,63 @@ pub fn first_kept<E: Default, In, Out>(x: &Tensor<E, In>, axis: i32, count: &Ten
     return renamed(&resized(x, extents));
 }
 
+/// ONNX's `Range` over integers, from `start` to before `limit`: the last step
+/// may fall short, and a span running against `delta` holds none.
+pub fn stepped_i64(start: i64, limit: i64, delta: i64) -> Result<List<i64>, String> {
+    if delta == 0 {
+        return Result::Err("delta is 0");
+    }
+    // Wide, since the span of two `i64`, and `i * delta`, may leave one.
+    let [from, to, step] = [start as i128, limit as i128, delta as i128];
+    let count = i128::max((to - from).div_ceil(step), 0);
+    listable(count)?;
+    return Result::Ok((0..<count as i32).into_iter().map(|i| (from + i as i128 * step) as i64).collect());
+}
+
+/// `stepped_i64` over floats. A half is stepped in f32 and rounded once at the
+/// end, as Range-27's default `stash_type` asks.
+pub fn stepped_f32(start: f32, limit: f32, delta: f32) -> Result<List<f32>, String> {
+    if delta == 0.0 {
+        return Result::Err("delta is 0");
+    }
+    let count = f32::max(f32::ceil((limit - start) / delta), 0.0);
+    if count.is_nan() {
+        return Result::Err(`${start} to ${limit} by ${delta} counts no number of elements`);
+    }
+    // A float past `i128` converts to its largest, which is too many as well.
+    listable(count as i128)?;
+    return Result::Ok((0..<count as i32).into_iter().map(|i| start + i as f32 * delta).collect());
+}
+
+/// Refused where a tensor of `count` elements is more than a list holds.
+fn listable(count: i128) -> Result<(), String> {
+    if count > i32::MAX as i128 {
+        return Result::Err(`${count} elements are more than a list holds`);
+    }
+    return Result::Ok(());
+}
+
+/// `Range` over bounds only the run knows, on the host: a tensor whose length
+/// the run counts.
+pub fn ranged_i64<Out>(start: &Tensor<i64, []>, limit: &Tensor<i64, []>, delta: &Tensor<i64, []>) -> Tensor<i64, Out> {
+    return stepped(stepped_i64(start.data[0], limit.data[0], delta.data[0]));
+}
+
+/// `ranged_i64` over floats.
+pub fn ranged_f32<Out>(start: &Tensor<f32, []>, limit: &Tensor<f32, []>, delta: &Tensor<f32, []>) -> Tensor<f32, Out> {
+    return stepped(stepped_f32(start.data[0], limit.data[0], delta.data[0]));
+}
+
+fn stepped<E, Out>(values: Result<List<E>, String>) -> Tensor<E, Out> {
+    return match values {
+        Ok(data) => {
+            let extents: List<i32> = [data.len()];
+            Tensor { data, extents };
+        },
+        Err(reason) => panic(`Range: ${reason}`),
+    };
+}
+
 /// `t`, held on the host, under the axes `Out`: how one stage of a pass takes
 /// what another names by axes of its own.
 pub fn renamed<E, In, Out>(t: &Tensor<E, In>) -> Tensor<E, Out> {

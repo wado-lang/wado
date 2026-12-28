@@ -156,10 +156,11 @@ fn read_value_info(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32) -> Res
     };
     let name = quotable_text(s, toks, name_node);
     let typed = read_type(s, toks, type_node, name)?;
-    let data = read_constant_data(s, toks, vi, &name, &typed.dtype, &typed.rank)?;
-    if data matches { Some(_) } && !typed.form matches { _::Tensor } {
+    if first_child_of_kind(s, vi, onnx::NodeKind::constantData) matches { Some(_) }
+        && !typed.form matches { _::Tensor } {
         return Result::Err(`${name}: only a tensor is given elements`);
     }
+    let data = read_constant_data(s, toks, vi, &name, &typed.dtype, &typed.rank)?;
     return Result::Ok(ValueInfo { ..typed, data });
 }
 

@@ -260,6 +260,9 @@ internal fn decomposed(
             if stash != 1 && scope.elements.get(node.inputs[0]) matches { Some(_::F16 | _::BF16) } {
                 return Result::Err(refusal(node, `stash_type ${stash} steps in the half, which is not supported`));
             }
+            if node.inputs.into_iter().any(&|x| !scope.known.contains_key(x)) {
+                return ranged(node, origin, scope);
+            }
             return Result::Ok([typed(ComputedOp::Range, node.inputs)]);
         },
         _::Reshape => {
@@ -501,6 +504,60 @@ fn rank_in(scope: &Checked, tensor: &String) -> i32 {
         Some(s) => s.rank(),
         null => scope.known[*tensor].extents.len(),
     };
+}
+
+/// The `Range` `node` over a bound only the run knows, which the host computes
+/// in i64 or f32.
+fn ranged(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let Some(element) = scope.elements.get(node.inputs[0]) else {
+        return Result::Err(refusal(node, `operand ${node.inputs[0]} has no element type the build knows`));
+    };
+    let wide = if element matches { _::F32 | _::F16 | _::BF16 } { ElementKind::F32 } else { ElementKind::I64 };
+    let mut core: List<CoreNode<CoreOp>> = [];
+    let mut step = |op: CoreOp, operands: List<String>, result: String| {
+        core.push(CoreNode {
+            op,
+            operands,
+            results: [result],
+            origin: *origin,
+        });
+    };
+    let mut bounds: List<String> = [];
+    for let [i, x] of node.inputs.into_iter().enumerate() {
+        if scope.elements.get(x) != Option::Some(element) {
+            return Result::Err(refusal(node, "start, limit and delta are not one element type"));
+        }
+        let extents = extents_in(scope, &x);
+        if extents.len() > 1 || !extents.into_iter().all(&|e| e.is_one()) {
+            return Result::Err(refusal(node, "start, limit and delta are not each one element"));
+        }
+        let mut bound = x;
+        if !extents.is_empty() {
+            let single = Reduction {
+                reducer: Reducer::Sum,
+                axes: [0],
+                keep: false,
+            };
+            let lone = `${node.name()}/lone_${i}`;
+            step(CoreOp::Computed(ComputedOp::Reduce(single)), [bound], lone);
+            bound = lone;
+        }
+        if element != wide {
+            let widened = `${node.name()}/wide_${i}`;
+            step(CoreOp::Computed(ComputedOp::Convert(wide)), [bound], widened);
+            bound = widened;
+        }
+        bounds.push(bound);
+    }
+    let y = node.outputs[0];
+    if element == wide {
+        step(CoreOp::Host(HostOp::Ranged(wide)), bounds, y);
+    } else {
+        let values = `${node.name()}/values`;
+        step(CoreOp::Host(HostOp::Ranged(wide)), bounds, values);
+        step(CoreOp::Computed(ComputedOp::Convert(element)), [values], y);
+    }
+    return Result::Ok(core);
 }
 
 /// The extents of `tensor`, which `scope` holds, folded or not.

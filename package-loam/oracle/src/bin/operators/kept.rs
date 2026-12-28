@@ -8,6 +8,7 @@ type Attrs<'a> = &'a [(&'static str, Attr)];
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     places(add);
+    ranges(add);
     slices(add);
     uniques(add);
     several(add);
@@ -15,6 +16,50 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     paths(add);
     paddings(add);
     bifurcations(add);
+}
+
+/// `Range` over bounds the run is given.
+fn ranges(add: &mut impl FnMut(&str, Spec)) {
+    let ranged = |[start, limit, delta]: [T; 3]| {
+        Spec::new(
+            &[("A", start), ("B", limit), ("C", delta)],
+            one("Range", &["A", "B", "C"], &[]),
+        )
+        .counted()
+    };
+    let whole = |bounds: [i64; 3]| ranged(bounds.map(|v| int64(&[], &[v]))).out(INT64);
+    add("Range", whole([3, 17, 4]));
+    add("RangeDown", whole([5, -6, -3]));
+    add("RangeNone", whole([4, 2, 1]));
+    add(
+        "RangeFloat",
+        ranged([0.5, 3.0, 0.375].map(|v| floats(&[], &[v]))),
+    );
+    // Whose operand is an int32, as a list of one the build reads as a scalar.
+    let mut narrow = whole([-2, 5, 2]);
+    let cast = |x: &str, y: &str| node("Cast", &[x], &[y], &[to(INT32)]);
+    narrow.nodes = vec![
+        cast("A", "D"),
+        cast("B", "E"),
+        cast("C", "F"),
+        node("Range", &["D", "E", "F"], &["G"], &[]),
+        node("Cast", &["G"], &["Y"], &[to(INT64)]),
+    ];
+    add("RangeInt32", narrow);
+    // What the graph computes of a length the run counts is over its axis.
+    let mut squares = whole([0, 6, 1]);
+    squares.nodes = vec![
+        node("Range", &["A", "B", "C"], &["D"], &[]),
+        node("Mul", &["D", "D"], &["E"], &[]),
+        node("Add", &["E", "D"], &["Y"], &[]),
+    ];
+    add("RangeRead", squares);
+    let hot = Spec::new(
+        &[("A", int64(&[4], &[1, 0, -1, 2])), ("B", int64(&[], &[3]))],
+        one("OneHot", &["A", "B", "C"], &[]),
+    )
+    .inits(&[("C", floats(&[2], &[0.25, 2.0]))]);
+    add("OneHotFed", hot.counted());
 }
 
 /// `NonZero` of every rank a coordinate is read at.
