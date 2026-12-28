@@ -894,6 +894,10 @@ test "a lookaround whose DFA gives up is read by the oracle's own scan" {
     let text = String::try_from_utf8(bytes as ByteList).unwrap();
 
     let r = Regex::new(#"(?<=a[ab]{13})c"#).unwrap();
+    assert r.lazy.value.trails;
+    // One iterator runs across each change of engine, and one starts after.
+    assert r.find_iter(&text).count() == expected;
+    assert !r.lazy.value.trails;
     assert r.find_iter(&text).count() == expected;
     assert expected > 100;
     assert r.lazy.value.markers.each[0].off;

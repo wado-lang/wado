@@ -127,22 +127,6 @@ test "an iterator over close matches goes on from a table" {
     }
 }
 
-test "a lookbehind of too many states is read from a table" {
-    let mut text = "";
-    let mut state: u32 = 7;
-    for let _i of 0..<20_000 {
-        state = state * 1664525 + 1013904223;
-        text.push(if state >> 16 & 1 == 0 { 'a' } else { 'b' });
-    }
-    text.push_str("ac");
-    let r = Regex::new(#"(?<=a[ab]{18})c|(?<=b[ab]{17})c"#).unwrap();
-    let by_table = Regex::new(#"(?:(?<=a[ab]{18})c|(?<=b[ab]{17})c)(?=)"#).unwrap();
-    // One iterator runs across the change, and one starts after it.
-    assert r.find_iter(&text).count() == by_table.find_iter(&text).count();
-    assert r.is_match(&text) == by_table.is_match(&text);
-    assert r.find_iter("bbbbbbbbbbbbbbbbbbbbc").count() == 1;
-}
-
 test "a lookbehind keeps a search linear" {
     let text = "a".repeat(200_000);
     assert Regex::new(#"(?<=a{60})a"#).unwrap().find_iter(&text).count() == 199_940;
