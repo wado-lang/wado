@@ -34,6 +34,7 @@ mod contrib_attention;
 mod contrib_quantization;
 mod definition;
 mod dynamic_sparse_attention;
+mod encoded_searches;
 mod experts;
 mod fused_activation;
 mod gate;

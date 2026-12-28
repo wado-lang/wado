@@ -860,3 +860,233 @@ impl OperatorCase for BeamSearchUnprocessedCase {
         return BeamSearchUnprocessedCase::computed(cpu, inputs);
     }
 }
+
+use BeamSearchEncodedGraph from "../BeamSearchEncoded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEncodedCase {
+}
+
+impl OperatorCase for BeamSearchEncodedCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEncoded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEncodedGraph::Model::new(BeamSearchEncodedGraph::Params::embedded(backend));
+        return Computed::ints(BeamSearchEncodedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEncodedCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEncodedScoresGraph from "../BeamSearchEncodedScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEncodedScoresCase {
+}
+
+impl OperatorCase for BeamSearchEncodedScoresCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEncodedScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEncodedScoresGraph::Model::new(
+            BeamSearchEncodedScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(BeamSearchEncodedScoresGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEncodedScoresCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEncodedStatesGraph from "../BeamSearchEncodedStates.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEncodedStatesCase {
+}
+
+impl OperatorCase for BeamSearchEncodedStatesCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEncodedStates.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEncodedStatesGraph::Model::new(
+            BeamSearchEncodedStatesGraph::Params::embedded(backend),
+        );
+        return Computed::floats(BeamSearchEncodedStatesGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEncodedStatesCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEncodedApartGraph from "../BeamSearchEncodedApart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEncodedApartCase {
+}
+
+impl OperatorCase for BeamSearchEncodedApartCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEncodedApart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEncodedApartGraph::Model::new(BeamSearchEncodedApartGraph::Params::embedded(backend));
+        return Computed::floats(BeamSearchEncodedApartGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEncodedApartCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEncodedMaskGraph from "../BeamSearchEncodedMask.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEncodedMaskCase {
+}
+
+impl OperatorCase for BeamSearchEncodedMaskCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEncodedMask.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEncodedMaskGraph::Model::new(BeamSearchEncodedMaskGraph::Params::embedded(backend));
+        return Computed::floats(BeamSearchEncodedMaskGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEncodedMaskCase::computed(cpu, inputs);
+    }
+}
+
+use WhisperBeamSearchGraph from "../WhisperBeamSearch.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct WhisperBeamSearchCase {
+}
+
+impl OperatorCase for WhisperBeamSearchCase {
+    fn oracle() -> String {
+        return #include_str("../WhisperBeamSearch.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = WhisperBeamSearchGraph::Model::new(WhisperBeamSearchGraph::Params::embedded(backend));
+        return Computed::floats(WhisperBeamSearchGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return WhisperBeamSearchCase::computed(cpu, inputs);
+    }
+}
+
+use WhisperBeamSearchStartsGraph from "../WhisperBeamSearchStarts.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct WhisperBeamSearchStartsCase {
+}
+
+impl OperatorCase for WhisperBeamSearchStartsCase {
+    fn oracle() -> String {
+        return #include_str("../WhisperBeamSearchStarts.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = WhisperBeamSearchStartsGraph::Model::new(
+            WhisperBeamSearchStartsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(WhisperBeamSearchStartsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return WhisperBeamSearchStartsCase::computed(cpu, inputs);
+    }
+}
+
+use WhisperBeamSearchCoolGraph from "../WhisperBeamSearchCool.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct WhisperBeamSearchCoolCase {
+}
+
+impl OperatorCase for WhisperBeamSearchCoolCase {
+    fn oracle() -> String {
+        return #include_str("../WhisperBeamSearchCool.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = WhisperBeamSearchCoolGraph::Model::new(WhisperBeamSearchCoolGraph::Params::embedded(backend));
+        return Computed::floats(WhisperBeamSearchCoolGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return WhisperBeamSearchCoolCase::computed(cpu, inputs);
+    }
+}

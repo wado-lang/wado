@@ -1,32 +1,23 @@
 //! The operators that generate tokens by a decoder the model holds. Each reads
 //! the prompt once and then runs a loop, each run of which reads the tokens the
-//! last one picked. The documentation names no operand of the decoder, so its
-//! operands, and what it is given for each token, are what onnxruntime takes.
+//! last one picked.
 
-use { kind_of_dtype } from "../element.wado";
-use { Attr, Graph, Node, dims_of } from "../graph.wado";
+use { Attr, Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decoders, TokenWalk, widened } from "./decoders.wado";
 use { log_softmaxed } from "./reduction.wado";
-
-/// How many operands of a decoder come before its past: the tokens, their
-/// positions and the mask of the tokens so far.
-global LEADING: i32 = 3;
 
 /// What a search asks of every token it picks, whatever the way it picks one.
 struct Search {
-    /// The decoder of the tokens after the prompt's.
-    decoder: Graph<Node>,
-    /// The decoder of the prompt.
-    first: Graph<Node>,
-    /// How many tokens it scores, where the node says.
-    vocabulary: Option<i64>,
+    decoders: Decoders,
     end: i64,
     pad: i64,
     /// How long a run of tokens may not come twice, 0 where any may.
     unrepeated: i64,
-    /// How many tokens a sequence holds with the prompt, a list of one length.
+    /// How many tokens a sequence holds with those it starts with, a list of one
+    /// length.
     most: String,
     /// The fewest tokens a sequence ends at, a scalar.
     least: Option<String>,
@@ -44,70 +35,24 @@ struct Places {
 }
 
 impl Search {
-    /// The search `decomposed` states, its operands at `places`: the mask of the
-    /// vocabulary and the first token's follow the penalty.
-    fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, places: Places) -> Result<Search, String> {
+    /// The search `decomposed` states over `decoders`, its operands at `places`:
+    /// the mask of the vocabulary and the first token's follow the penalty. Its
+    /// sequences start with `started` tokens.
+    fn of(
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        places: Places,
+        decoders: Decoders,
+        started: Poly,
+    ) -> Result<Search, String> {
         let node = decomposed.node;
-        let site = node.site();
-        // "0 for GPT-2; 1 for encoder decoder like T5".
-        let model = decomposed.int_attr("model_type")?;
-        if model != 0 {
-            return Result::Err(`${site}: model_type is ${model}, and only 0, a decoder alone, is lowered`);
-        }
-        if decomposed.attr("encoder") matches { Some(_) } {
-            return Result::Err(`${site}: an encoder is given, which a model_type of 0 has not`);
-        }
-        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
-        // "If this attribute is missing, the `decoder` subgraph will be used for
-        // all decoding runs".
-        let first = if decomposed.attr("init_decoder") matches { Some(_) } {
-            decomposed.noted("init_decoder", node.graph_attr("init_decoder"))?;
-        } else {
-            decoder;
-        };
-        // "If not provided, it will be inferred from the decoder subgraph's
-        // output shape".
-        let vocabulary = if decomposed.attr("vocab_size") matches { Some(_) } {
-            Option::Some(decomposed.int_attr("vocab_size")?);
-        } else {
-            null;
-        };
-        for let graph of [&first, &decoder] {
-            let [takes, gives] = [
-                graph.inputs.len(),
-                graph.outputs.len(),
-            ];
-            if takes <= LEADING || gives != takes - LEADING + 1 {
-                return Result::Err(
-                    `${site}: its decoder takes ${takes} tensors and gives ${gives}, and must take the tokens, their positions, a mask and a past for each layer, and give the scores and each layer's present`,
-                );
-            }
-            let scores = &graph.outputs[0];
-            if let Some(count) = vocabulary
-                && let Some(dims) = dims_of(&scores.rank)
-                && !dims.is_empty()
-                && let Some(own) = dims[dims.len() - 1].as_static()
-                && own as i64 != count {
-                return Result::Err(
-                    `${site}: vocab_size is ${count}, and its decoder gives ${scores.name} of ${own} tokens`,
-                );
-            }
-        }
-        if first.inputs.len() != decoder.inputs.len() {
-            return Result::Err(
-                `${site}: init_decoder has ${first.inputs.len() - LEADING} layers, and its decoder ${decoder.inputs.len() - LEADING}`,
-            );
-        }
-        // "The id of the token that indicates decoding starts", which only a
-        // decoder with an encoder starts at.
-        decomposed.attr("decoder_start_token_id");
         // A search picks one token at least.
         if decomposed.known[1] matches { Some(_) } {
             let most = decomposed.number_of(1)?;
             decomposed.at_most(
-                &decomposed.extent_of(0, 1)?.poly(),
+                &started,
                 &Poly::constant(most - 1),
-                `max_length is ${most}, and must be more than the prompt's length`,
+                `max_length is ${most}, and must be more than the length its sequences start at`,
             )?;
         }
         let mut scalar = |index: i32, element: ElementKind| -> Option<String> {
@@ -127,9 +72,7 @@ impl Search {
             return Option::Some(body.cast_to(node.inputs[index], ElementKind::Bool));
         };
         return Result::Ok(Search {
-            decoder,
-            first,
-            vocabulary,
+            decoders,
             end: decomposed.int_attr("eos_token_id")?,
             pad: decomposed.int_attr("pad_token_id")?,
             unrepeated: decomposed.int_attr("no_repeat_ngram_size")?,
@@ -206,112 +149,6 @@ impl Search {
     }
 }
 
-/// What a decoder is given for its next token besides the token.
-struct Walk {
-    /// The position of each row's next token.
-    position: String,
-    mask: String,
-    past: List<String>,
-}
-
-impl Walk {
-    /// The walk ahead of the rows `prompt`, and each token's position: how many
-    /// tokens other than padding come before it. The mask is `given`, or bars
-    /// the padding.
-    fn before(
-        search: &Search,
-        body: &mut FunctionBody,
-        prompt: &String,
-        given: Option<String>,
-    ) -> Result<[Walk, String], String> {
-        let real = body.cast_to(
-            body.negated(&body.binary(_::Equal, prompt, &body.whole(search.pad))),
-            ElementKind::I64,
-        );
-        let counted = body.binary(_::CumSum, &real, &body.whole(1));
-        let positions = body.binary(_::Mul, &body.binary(_::Sub, &counted, &body.whole(1)), &real);
-        let rows = body.extents(prompt, 0, Option::Some(1));
-        let mut past: List<String> = [];
-        for let vi of search.first.inputs[LEADING..<search.first.inputs.len()].to_list() {
-            let dims = dims_of(&vi.rank).unwrap_or([]);
-            if dims.len() != 5 {
-                return Result::Err(`its decoder declares ${vi.name} of ${dims.len()} axes, and a past has 5`);
-            }
-            let [Some(heads), Some(size)] = [
-                dims[2].as_static(),
-                dims[4].as_static(),
-            ] else {
-                return Result::Err(`its decoder declares ${vi.name} without its heads or the size of each`);
-            };
-            let Some(element) = kind_of_dtype(&vi.dtype) else {
-                return Result::Err(`its decoder declares ${vi.name} of ${vi.dtype}`);
-            };
-            let shape = body.joined([
-                body.ints([2]),
-                rows,
-                body.ints([heads as i64, 0, size as i64]),
-            ]);
-            past.push(body.binary(_::Expand, &body.cast_to(body.constant(0.0), element), &shape));
-        }
-        let position = body.node(_::ReduceSum, [real, body.ints([1])], []);
-        return Result::Ok([
-            Walk { position, mask: given.unwrap_or(real), past },
-            positions,
-        ]);
-    }
-
-    fn of(states: List<String>) -> Walk {
-        return Walk { position: states[0], mask: states[1], past: states[2..<states.len()].to_list() };
-    }
-
-    fn states(&self) -> List<String> {
-        let mut states = [self.position, self.mask] as List<String>;
-        states.extend(&self.past);
-        return states;
-    }
-
-    /// The scores `[row, token]` of the token after `tokens`, which `graph`, the
-    /// attribute `name`, reads at `positions`, and the past with them.
-    fn scored(
-        &mut self,
-        body: &mut FunctionBody,
-        name: String,
-        graph: &Graph<Node>,
-        vocabulary: Option<i64>,
-        tokens: &String,
-        positions: &String,
-    ) -> String {
-        let mut operands: List<String> = [];
-        for let x of [*tokens, *positions, self.mask] {
-            operands.push(body.cast_to(x, ElementKind::I32));
-        }
-        operands.extend(&self.past);
-        let given = body.run(name, graph, operands);
-        self.past = given[1..<given.len()].to_list();
-        let mut last = body.node(_::Gather, [given[0], body.whole(-1)], [int_holder("axis", 1)]);
-        if let Some(count) = vocabulary {
-            last = body.shaped(&last, [
-                body.extents(tokens, 0, Option::Some(1)),
-                body.ints([count]),
-            ]);
-        }
-        return body.cast_to(last, ElementKind::F32);
-    }
-
-    /// The scores of the token after `written`, whose last token the decoder has
-    /// not read.
-    fn advanced(&mut self, body: &mut FunctionBody, search: &Search, written: &String) -> String {
-        let one = body.whole(1);
-        let last = body.sliced(written, 1, -1, i64::MAX);
-        let position = self.position;
-        let seen = body.binary(_::Expand, &one, &body.unary(_::Shape, &position));
-        self.mask = body.node(_::Concat, [self.mask, seen], [int_holder("axis", 1)]);
-        let scores = self.scored(body, "decoder", &search.decoder, search.vocabulary, &last, &position);
-        self.position = body.binary(_::Add, &position, &one);
-        return scores;
-    }
-}
-
 /// Operand `index` of `node`, a count of one number, as a length.
 fn length_of(body: &mut FunctionBody, node: &Node, index: i32) -> String {
     return body.length(&body.listed(node.inputs[index]));
@@ -346,13 +183,24 @@ fn rest(body: &mut FunctionBody, search: &Search, prompt: &String) -> String {
 /// padding, as onnxruntime writes it.
 internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
+    let site = node.site();
     body.computes_in(ElementKind::F32);
     decomposed.ranked(0, 2)?;
-    let search = Search::of(decomposed, body, Places { least: 2, repetition: 3 })?;
+    let model = decomposed.int_attr("model_type")?;
+    if model != 0 {
+        return Result::Err(`${site}: model_type is ${model}, and only 0, a decoder alone, is lowered`);
+    }
+    let decoders = Decoders::alone(decomposed)?;
+    let started = decomposed.extent_of(0, 1)?.poly();
+    let search = Search::of(decomposed, body, Places { least: 2, repetition: 3 }, decoders, started)?;
     let shown = *decomposed;
     let prompt = body.cast_to(node.inputs[0], ElementKind::I64);
-    let given = if node.has_operand(6) { Option::Some(body.cast_to(node.inputs[6], ElementKind::I64)) } else { null };
-    let [mut walk, positions] = Walk::before(&search, body, &prompt, given).map_err(&|e| `${node.site()}: ${e}`)?;
+    let mut mask: Option<String> = null;
+    if node.has_operand(6) {
+        decomposed.shaped_as(6, 0)?;
+        mask = Option::Some(node.inputs[6]);
+    }
+    let [walk, scores] = TokenWalk::alone(body, &decoders, search.pad, &prompt, mask).map_err(&|e| `${site}: ${e}`)?;
 
     let picked = |body: &mut FunctionBody, scores: String, written: &String, ended: Option<String>| -> List<String> {
         let scores = search.admitted(&shown, body, scores, written, ended matches { null });
@@ -365,14 +213,13 @@ internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         return [body.node(_::Concat, [*written, token], [int_holder("axis", 1)]), done];
     };
 
-    let scores = walk.scored(body, "init", &search.first, search.vocabulary, &prompt, &positions);
     let mut initial = picked(body, scores, &prompt, null);
     let going = unended(body, &initial[1]);
     let count = rest(body, &search, &prompt);
     initial.extend(&walk.states());
-    let last = body.looped(&count, &going, initial, search.decoder.opsets, &|body, states| {
-        let mut own = Walk::of(states[2..<states.len()].to_list());
-        let next = picked(body, own.advanced(body, &search, &states[0]), &states[0], Option::Some(states[1]));
+    let last = body.looped(&count, &going, initial, decoders.decoder.opsets, &|body, states| {
+        let mut own = walk.at(states[2..<states.len()].to_list());
+        let next = picked(body, own.advanced(body, &decoders, &states[0]), &states[0], Option::Some(states[1]));
         let mut returned: List<String> = [unended(body, &next[1])];
         returned.extend(&next);
         returned.extend(&own.states());
@@ -409,6 +256,8 @@ struct Beams {
     is_early: bool,
     /// An f32 scalar.
     penalty: String,
+    /// What divides the log chances, an f32 scalar.
+    temperature: Option<String>,
 }
 
 impl Beams {
@@ -444,14 +293,18 @@ impl Beams {
         written: String,
         sums: String,
         ended: &Ended,
-        walk: &mut Walk,
+        walk: &mut TokenWalk,
         is_first: bool,
     ) -> [String, String, Ended] {
         let count = ended.beams(body);
         let twice = body.binary(_::Mul, &count, &body.ints([2]));
         let never = body.constant(f32::NEG_INFINITY);
-        let chances = log_softmaxed(body, &scores, &body.ints([-1]));
-        let chances = self.search.admitted(decomposed, body, chances, &written, is_first);
+        let mut chances = log_softmaxed(body, &scores, &body.ints([-1]));
+        // As onnxruntime divides them, after the softmax.
+        if let Some(temperature) = self.temperature {
+            chances = body.binary(_::Div, &chances, &temperature);
+        }
+        chances = self.search.admitted(decomposed, body, chances, &written, is_first);
         let vocabulary = body.extent(&chances, 1);
         let total = body.binary(_::Add, &chances, &body.shaped(&sums, [
             body.extents(&written, 0, Option::Some(1)),
@@ -499,23 +352,76 @@ impl Beams {
         let kept = body.first_sorted(&rank, &count, 1, false);
         let from = body.binary(_::Reshape, &body.gathered_at(&from, [row, kept], []), &body.ints([-1]));
         let token = body.binary(_::Reshape, &body.gathered_at(&token, [row, kept], []), &body.ints([-1, 1]));
-        for let x of &mut walk.past {
-            *x = body.node(_::Gather, [*x, from], [int_holder("axis", 1)]);
-        }
+        walk.follow(body, &from);
         let written = body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]);
         return [written, body.gathered_at(&summed, [row, kept], []), held];
     }
 }
 
-/// `BeamSearch`, as `Beams` says.
+/// `BeamSearch`, over a decoder alone or one behind an encoder.
 internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let site = decomposed.node.site();
+    decomposed.ranked(0, 2)?;
+    // "0 for GPT-2; 1 for encoder decoder like T5".
+    let model = decomposed.int_attr("model_type")?;
+    let decoders = match model {
+        0 => Decoders::alone(decomposed)?,
+        1 => Decoders::behind_encoder(decomposed, true)?,
+        _ => {
+            return Result::Err(`${site}: model_type is ${model}, and must be 0 or 1`);
+        },
+    };
+    return searched_beams(decomposed, body, decoders);
+}
+
+/// `WhisperBeamSearch`: `BeamSearch` over what an encoder hears, whose features
+/// no mask bars.
+internal fn whisper_beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    // "Must be 2 for whisper".
+    let model = decomposed.int_attr("model_type")?;
+    if model != 2 {
+        return Result::Err(`${site}: model_type is ${model}, and must be 2`);
+    }
+    // "If nozero, decoder subgraph contains output Q*K from cross attentions."
+    if decomposed.int_attr("decoder_output_cross_qk")? != 0 {
+        return Result::Err(`${site}: its decoder gives the scores of its attention, which is not lowered`);
+    }
+    // What the logits processor and the output `non_speech_probs` read, neither
+    // of which is lowered.
+    for let name of [
+        "beginning_timestamp_token_id", "no_speech_token_id", "no_timestamps_token_id", "start_of_lm_token_id",
+        "transcribe_token_id", "translate_token_id",
+    ] as List<String> {
+        decomposed.attr(name);
+    }
+    for let [index, name] of [
+        [9, "attention_mask"],
+        [12, "cross_qk_layer_head"],
+        [13, "extra_decoding_ids"],
+    ] as List<[i32, String]> {
+        if node.has_operand(index) {
+            return Result::Err(`${site}: ${name} is given, which is not lowered`);
+        }
+    }
+    for let [index, name] of [
+        [3, "cross_qk"],
+        [4, "non_speech_probs"],
+    ] as List<[i32, String]> {
+        if node.has_output(index) {
+            return Result::Err(`${site}: gives ${name}, which is not lowered`);
+        }
+    }
+    let decoders = Decoders::behind_encoder(decomposed, false)?;
+    return searched_beams(decomposed, body, decoders);
+}
+
+/// A beam search over `decoders`, as `Beams` says.
+fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders: Decoders) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
     body.computes_in(ElementKind::F32);
-    decomposed.ranked(0, 2)?;
-    if node.has_operand(10) {
-        return Result::Err(`${site}: decoder_input_ids is given, which only a decoder with an encoder reads`);
-    }
     // "Default value 0 means no specific logit processor".
     if node.has_operand(11) {
         let processor = decomposed.number_of(11)?;
@@ -539,37 +445,59 @@ internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         length_of(body, &node, 3),
         length_of(body, &node, 4),
     ];
-    // `x`, a row for each prompt, as a row for each beam.
-    let widened = |body: &mut FunctionBody, x: &String| -> String {
-        let [rows, along] = [
-            body.extents(x, 0, Option::Some(1)),
-            body.extents(x, 1, null),
+    let rows = body.extents(&node.inputs[0], 0, Option::Some(1));
+    let [starts, started] = if !decoders.has_encoder() {
+        if node.has_operand(10) {
+            return Result::Err(`${site}: decoder_input_ids is given, which only a decoder with an encoder reads`);
+        }
+        [node.inputs[0], decomposed.extent_of(0, 1)?.poly()];
+    } else if node.has_operand(10) {
+        // "The forced input id sequence for the decoder subgraph."
+        decomposed.ranked(10, 2)?;
+        decomposed.extent_is([10, 0], &decomposed.extent_of(0, 0)?.poly())?;
+        decomposed.attr("decoder_start_token_id");
+        [node.inputs[10], decomposed.extent_of(10, 1)?.poly()];
+    } else {
+        // "The id of the token that indicates decoding starts."
+        let start = decomposed.int_attr("decoder_start_token_id")?;
+        [
+            body.binary(_::Expand, &body.whole(start), &body.joined([rows, body.ints([1])])),
+            Poly::constant(1),
         ];
-        let each = body.binary(
-            _::Expand,
-            &body.binary(_::Unsqueeze, x, &body.ints([1])),
-            &body.joined([rows, count, along]),
-        );
-        return body.shaped(&each, [body.binary(_::Mul, &rows, &count), along]);
     };
-    let mut search = Search::of(decomposed, body, Places { least: 2, repetition: 6 })?;
+    let mut search = Search::of(decomposed, body, Places { least: 2, repetition: 6 }, decoders, started)?;
     if let Some(allowed) = search.allowed_first {
-        search.allowed_first = Option::Some(widened(body, &allowed));
+        search.allowed_first = Option::Some(widened(body, &allowed, &count));
     }
     let shown = *decomposed;
-    let penalty = if node.has_operand(5) {
-        body.binary(_::Reshape, &body.cast(node.inputs[5]), &body.ints([]));
-    } else {
-        body.constant(1.0);
+    let mut number = |index: i32| -> Option<String> {
+        if !node.has_operand(index) {
+            return null;
+        }
+        return Option::Some(body.binary(_::Reshape, &body.cast(node.inputs[index]), &body.ints([])));
     };
-    let beams = Beams { search, is_early: decomposed.int_attr("early_stopping")? != 0, penalty };
-    let written = widened(body, &body.cast_to(node.inputs[0], ElementKind::I64));
-    let given = if node.has_operand(9) {
-        Option::Some(widened(body, &body.cast_to(node.inputs[9], ElementKind::I64)));
-    } else {
-        null;
+    let beams = Beams {
+        search,
+        is_early: decomposed.int_attr("early_stopping")? != 0,
+        penalty: number(5).unwrap_or(body.constant(1.0)),
+        temperature: number(14),
     };
-    let [mut walk, positions] = Walk::before(&search, body, &written, given).map_err(&|e| `${site}: ${e}`)?;
+    let starts = body.cast_to(starts, ElementKind::I64);
+    let written = widened(body, &starts, &count);
+    let mut mask: Option<String> = null;
+    if node.has_operand(9) {
+        decomposed.shaped_as(9, 0)?;
+        mask = Option::Some(node.inputs[9]);
+    }
+    let walked = if decoders.has_encoder() {
+        TokenWalk::behind_encoder(body, &decoders, search.pad, node.inputs[0], mask, &starts, &count);
+    } else {
+        if let Some(given) = mask {
+            mask = Option::Some(widened(body, &given, &count));
+        }
+        TokenWalk::alone(body, &decoders, search.pad, &written, mask);
+    };
+    let [mut walk, scores] = walked.map_err(&|e| `${site}: ${e}`)?;
 
     // The beams of a prompt start alike, so its first alone is one to go on with.
     let is_first = body.binary(_::Equal, &body.counted_to(0, &count), &body.whole(0));
@@ -578,7 +506,6 @@ internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         body.constant(0.0),
         body.constant(-1e9),
     ], []);
-    let rows = body.extents(&node.inputs[0], 0, Option::Some(1));
     let each = body.joined([rows, count]);
     let before = body.binary(_::Expand, &start, &each);
     let none = Ended {
@@ -586,16 +513,15 @@ internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         tokens: body.binary(_::Expand, &body.whole(beams.search.pad), &body.joined([each, beams.search.most])),
         done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
     };
-    let scores = walk.scored(body, "init", &search.first, search.vocabulary, &written, &positions);
     let [next, sums, ended] = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
     let mut initial = [next, sums, ended.scores, ended.tokens, ended.done] as List<String>;
     let going = unended(body, &ended.done);
     let left = rest(body, &search, &written);
     initial.extend(&walk.states());
-    let last = body.looped(&left, &going, initial, search.decoder.opsets, &|body, states| {
-        let mut own = Walk::of(states[5..<states.len()].to_list());
+    let last = body.looped(&left, &going, initial, decoders.decoder.opsets, &|body, states| {
+        let mut own = walk.at(states[5..<states.len()].to_list());
         let held = Ended { scores: states[2], tokens: states[3], done: states[4] };
-        let chances = own.advanced(body, &search, &states[0]);
+        let chances = own.advanced(body, &decoders, &states[0]);
         let [grown, totals, kept] = beams.stepped(&shown, body, chances, states[0], states[1], &held, &mut own, false);
         let mut gives: List<String> = [unended(body, &kept.done), grown, totals, kept.scores, kept.tokens, kept.done];
         gives.extend(&own.states());

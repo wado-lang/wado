@@ -3315,7 +3315,7 @@ test "a search refuses a decoder, a model and operands it does not lower" {
             Y = com.microsoft.GreedySearch <eos_token_id = 5, pad_token_id = 0, ${whole}> (X, Three)
         }`,
     );
-    assert short.contains("max_length is 3, and must be more than the prompt's length"), short;
+    assert short.contains("max_length is 3, and must be more than the length its sequences start at"), short;
     let narrow = searched("GreedySearch", `vocab_size = 4, ${whole}`, "", "Y");
     assert narrow == "Y = com.microsoft.GreedySearch: vocab_size is 4, and its decoder gives logits of 6 tokens", narrow;
     let layers = searched(
@@ -3333,6 +3333,83 @@ test "a search refuses a decoder, a model and operands it does not lower" {
     assert scores == "Y = com.microsoft.BeamSearch: gives the scores of every token of every step, which is not lowered", scores;
     let started = searched("BeamSearch", whole, `, L, N, One, P, "", "", "", "", X`, "Y");
     assert started == "Y = com.microsoft.BeamSearch: decoder_input_ids is given, which only a decoder with an encoder reads", started;
+}
+
+test "a search refuses an encoder, a decoder behind it and operands it does not lower" {
+    let searched = |op: String, attrs: String, operands: String, outputs: String| refused(
+        `g (int32[2, 3] X, int32[1] N, int32[1, 2] S) => (int32[?, ?, ?] Y) <int32[1] Two = {2}, int32[1] Nine = {9}> {
+            ${outputs} = com.microsoft.${op} <eos_token_id = 5, pad_token_id = 0, ${attrs}> (X, Nine, N, Two, Two${operands})
+        }`,
+    );
+    let encoder = |mask: String| `encoder = read (int32[?, ?] ids${mask}, int32[?, ?] own) => (
+        float[?, ?, 6] logits, float[?, ?, 1] states, float[?] a, float[?] b, float[?] c, float[?] d
+    ) {
+        logits = Identity(ids)
+        states = Identity(ids)
+        a = Identity(ids)
+        b = Identity(ids)
+        c = Identity(ids)
+        d = Identity(ids)
+    }`;
+    let decoder = |length: String, before: String| `decoder = step (
+        int32[?, ${length}] ids${before}, float[?] k, float[?] v, float[?] p, float[?] q
+    ) => (float[?, ?, 6] logits, float[?] e, float[?] f) {
+        logits = Identity(ids)
+        e = Identity(k)
+        f = Identity(v)
+    }`;
+    let started = "decoder_start_token_id = 2";
+    let masked = `model_type = 1, ${encoder(", int32[?, ?] seen")}`;
+    let whole = `${masked}, ${decoder("1", ", int32[?, ?] seen")}`;
+    let model = searched("BeamSearch", `model_type = 2, ${whole.substr_bytes(16, whole.len())}`, "", "Y");
+    assert model == "Y = com.microsoft.BeamSearch: model_type is 2, and must be 0 or 1", model;
+    let start = searched("BeamSearch", whole, "", "Y");
+    assert start.contains("Y = com.microsoft.BeamSearch: ") && start.contains("decoder_start_token_id"), start;
+    let batch = searched("BeamSearch", whole, `, "", "", "", "", "", S`, "Y");
+    assert batch == "Y = com.microsoft.BeamSearch: axis 0 of S must be 2, and it is not", batch;
+    let first = searched(
+        "BeamSearch",
+        `${whole}, ${started}, init_decoder = first () => (float[1] e) { e = Constant <value_floats = [1.0]> () }`,
+        "",
+        "Y",
+    );
+    assert first == "Y = com.microsoft.BeamSearch: init_decoder is given, which only a decoder alone runs", first;
+    let every = searched("BeamSearch", `${masked}, ${decoder("?", ", int32[?, ?] seen")}, ${started}`, "", "Y");
+    assert every == "Y = com.microsoft.BeamSearch: its decoder declares ids of no single token for each row, and must read one at a time", every;
+    let unmasked = searched("BeamSearch", `${masked}, ${decoder("1", "")}, ${started}`, "", "Y");
+    assert unmasked.contains(
+        "its decoder takes 5 tensors and gives 3, and must take the tokens, the encoder's mask, its last states or not, and the keys",
+    ), unmasked;
+    let encodes = searched(
+        "BeamSearch",
+        `model_type = 1, ${encoder("")}, ${decoder("1", ", int32[?, ?] seen")}, ${started}`,
+        "",
+        "Y",
+    );
+    assert encodes == "Y = com.microsoft.BeamSearch: its encoder takes 2 tensors and gives 6, for a decoder of 1 layers", encodes;
+
+    let heard = `${encoder("")}, ${decoder("1", "")}, ${started}`;
+    let whisper = |attrs: String, operands: String, outputs: String| searched(
+        "WhisperBeamSearch",
+        `${attrs}, ${heard}`,
+        operands,
+        outputs,
+    );
+    let other = whisper("model_type = 1", "", "Y");
+    assert other == "Y = com.microsoft.WhisperBeamSearch: model_type is 1, and must be 2", other;
+    let attention = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
+    assert attention == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", attention;
+    let mask = whisper("model_type = 2", `, "", "", "", "", X`, "Y");
+    assert mask == "Y = com.microsoft.WhisperBeamSearch: attention_mask is given, which is not lowered", mask;
+    let speech = whisper("model_type = 2, no_speech_token_id = 1", "", `Y, "", "", "", Q`);
+    assert speech == "Y = com.microsoft.WhisperBeamSearch: gives non_speech_probs, which is not lowered", speech;
+    let shown = searched(
+        "WhisperBeamSearch",
+        `model_type = 2, ${encoder("")}, ${decoder("1", ", float[?, ?, 1] states")}, ${started}`,
+        "",
+        "Y",
+    );
+    assert shown.contains("its decoder takes 6 tensors and gives 3, and must take the tokens, and the keys"), shown;
 }
 
 test "an RMSNormRotary takes numerics only the run knows" {

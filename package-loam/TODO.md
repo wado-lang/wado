@@ -224,14 +224,20 @@ beside the roadmap and holds no item up.
      on CUDA alone.
    - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
      defaults the documentation does not state.
-   - `BeamSearch` and `GreedySearch`, only over a decoder alone, `model_type`
-     0, and `BeamSearch` only without a `logits_processor` and without its
-     output `scores`, the scores of every step. The host runs the loop over the
-     tokens, so the cache of each layer crosses to the device and back for each
+   - `GreedySearch`, only over a decoder alone, `model_type` 0, as onnxruntime
+     runs it. The host runs the loop over the tokens of this and of the searches
+     below, so the cache of each layer crosses to the device and back for each
      token.
-   - `Sampling`, which draws random numbers, and `WhisperBeamSearch`, whose
-     decoder reads an encoder's output, as those of a `BeamSearch` of another
-     `model_type` do. Loam lowers neither.
+   - `BeamSearch` and `WhisperBeamSearch`, only without a `logits_processor` and
+     without the output `scores`, the scores of every step. A decoder behind an
+     encoder must read one token at a time, and one of `WhisperBeamSearch` not
+     the encoder's last states: onnxruntime gives it zeros.
+     `WhisperBeamSearch` is lowered only without an `attention_mask`, without
+     the scores of its attention (`decoder_output_cross_qk`,
+     `cross_qk_layer_head`, `extra_decoding_ids` and the output `cross_qk`) and
+     without `non_speech_probs`, of which the documentation does not say which
+     token's scores they come from.
+   - `Sampling`, which draws random numbers. Loam does not lower it.
    - The operators over a tensor no tensor of Loam holds, none of which it
      lowers: `SparseToDenseMatMul` over a sparse one and
      `MatMulBlockQuantizedFp8Weight` over a float 8.
