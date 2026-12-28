@@ -2,7 +2,7 @@
 //! ITU-T T.81 defines them, with the colors ITU-T T.872 gives each.
 
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
-use { Component, Sampling } from "./jpeg_samples.wado";
+use { Component, PlaneAxis } from "./jpeg_samples.wado";
 use { Area, ByteOrder, Raster, undecoded } from "./raster.wado";
 
 /// The second bytes of the markers the decoder reads.
@@ -254,8 +254,8 @@ impl Frame {
             let rows = area.height().div_ceil(8 * most.1) * down;
             blocks += columns * rows;
             components.push(Component {
-                across: Sampling::of(area.width(), across, most.0),
-                down: Sampling::of(area.height(), down, most.1),
+                across: PlaneAxis::of(area.width(), across, most.0),
+                down: PlaneAxis::of(area.height(), down, most.1),
                 columns,
                 coefficients: [],
                 steps: [],

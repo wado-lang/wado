@@ -7,8 +7,8 @@ use { Area } from "./raster.wado";
 pub struct Component {
     /// `Hi` and `Vi`: its samples are `across` of `most` of the image's width,
     /// and `down` of `most` of its height.
-    pub across: Sampling,
-    pub down: Sampling,
+    pub across: PlaneAxis,
+    pub down: PlaneAxis,
     /// How many blocks of 8 by 8 samples a row holds, those that only complete
     /// an MCU among them.
     pub columns: i32,
@@ -19,7 +19,7 @@ pub struct Component {
 }
 
 /// A component along one axis.
-pub struct Sampling {
+pub struct PlaneAxis {
     /// How many samples it has, without those that only complete a block.
     pub length: i32,
     pub factor: i32,
@@ -27,10 +27,10 @@ pub struct Sampling {
     pub most: i32,
 }
 
-impl Sampling {
+impl PlaneAxis {
     /// "xi = ⌈X × Hi / Hmax⌉"
-    internal fn of(length: i32, factor: i32, most: i32) -> Sampling {
-        return Sampling {
+    internal fn of(length: i32, factor: i32, most: i32) -> PlaneAxis {
+        return PlaneAxis {
             length: (length as i64 * factor as i64).div_ceil(most as i64) as i32,
             factor,
             most,
