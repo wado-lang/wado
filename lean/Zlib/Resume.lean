@@ -19,7 +19,7 @@ than it needs returns what it returns with less (`blocks_fuel`, `codes_fuel`).
 namespace Zlib.Resume
 
 open Zlib.Fuel (left bitsLeft_run Within)
-open Zlib.Extend (Extends)
+open Zlib.Extend (Extends storedHead copy stored_eq storedHead_ext copy_ext)
 
 /-- Wherever `m` does not run out of fuel, `m'` returns what `m` does. -/
 def Refines (m m' : Dec α) : Prop :=
@@ -129,24 +129,6 @@ def symbol (lit dist : Huffman) : Dec Bool := do
     else throw .invalidDistanceSymbol
   else throw .invalidLengthSymbol
 
-/-- A stored block's header past the byte boundary: its `LEN`. -/
-def storedHead : Dec Nat := do
-  modify fun s => { s with pos := (s.pos + 7) / 8 * 8 }
-  let len ← bits 16
-  let nlen ← bits 16
-  if nlen != len ^^^ 0xFFFF then throw .storedLengthMismatch
-  return len
-
-/-- `len` bytes of a stored block, from a byte boundary. -/
-def copy (len : Nat) : Dec Unit := do
-  let input := (← read).input
-  let s ← get
-  let start := s.pos / 8
-  if start + len > input.size then
-    set { s with pos := input.size * 8, out := s.out ++ input.extract start input.size }
-    throw .truncated
-  set { s with pos := s.pos + len * 8, out := s.out ++ input.extract start (start + len) }
-
 /-! ## The points split the spec's loops -/
 
 /-- What follows a step matters only from where the step ends. -/
@@ -240,13 +222,6 @@ theorem codesRest_run (lit dist : Huffman) (e : Env) (s : State) :
     · simp only [h4, ↓reduceDIte]; rfl
   · simp only [h3, ↓reduceDIte]; rfl
 
-theorem stored_eq : stored = storedHead >>= copy := by
-  simp only [stored, storedHead, bind_assoc]
-  congr 1; funext _; congr 1; funext len; congr 1; funext nlen
-  split
-  · rfl
-  · rw [pure_bind]; rfl
-
 /-- A stored block's bytes, copied in two runs. -/
 theorem copy_add (h r : Nat) (e : Env) (s : State) : copy (h + r) e s = (copy h >>= fun _ => copy r) e s := by
   obtain ⟨input, w⟩ := e
@@ -274,25 +249,6 @@ so what follows it there starts where it ended. -/
 theorem resume {m : Dec α} (hm : Extends m m) {k : α → Dec β} {input more : ByteArray} {w : Nat} {s s' : State}
     {a : α} (h : m ⟨input, w⟩ s = .ok a s') : (m >>= k) ⟨input ++ more, w⟩ s = k a ⟨input ++ more, w⟩ s' := by
   rw [Dec.bind_run, hm input more w s a s' h]
-
-theorem storedHead_ext : Extends storedHead storedHead := by
-  unfold storedHead; ext_steps
-
-theorem copy_ext (len : Nat) : Extends (copy len) (copy len) := by
-  intro input more w s a s' h
-  unfold copy at h ⊢
-  simp only [Dec.bind_run, Dec.read_run, Dec.get_run] at h ⊢
-  by_cases hl : s.pos / 8 + len > input.size
-  · simp only [hl, ↓reduceIte] at h
-    simp only [Dec.bind_run, Dec.set_run, Dec.throw_run] at h
-    cases h
-  · have hl' : ¬ s.pos / 8 + len > (input ++ more).size := by rw [ByteArray.size_append]; omega
-    have hx : (input ++ more).extract (s.pos / 8) (s.pos / 8 + len) = input.extract (s.pos / 8) (s.pos / 8 + len) := by
-      rw [ByteArray.extract_append, show s.pos / 8 + len - input.size = 0 by omega,
-        show s.pos / 8 - input.size = 0 by omega]
-      simp
-    simp only [hl, hl', hx, ↓reduceIte] at h ⊢
-    exact h
 
 theorem symbol_ext (lit dist : Huffman) : Extends (symbol lit dist) (symbol lit dist) := by
   unfold symbol; ext_steps
