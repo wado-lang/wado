@@ -10,7 +10,7 @@ component's `handle`.
 mise run jco-deps          # once, for the transpiler
 npm install
 ./build.sh                 # defaults to ../example/http_bin.wado
-npx wrangler dev
+npx cf dev
 ```
 
 ```sh
@@ -20,7 +20,8 @@ curl -X POST -d '{"a":1}' localhost:8787/post
 ```
 
 `./build.sh path/to/service.wado` builds a different program. Deploy with
-`npx wrangler deploy` once `wrangler.toml`'s `name` suits the account.
+`npx cf deploy` once the `name` in `cloudflare.config.ts` suits the account. `cf`
+builds and serves the Worker with the `wrangler` installed beside it.
 
 ## What the platform requires
 
