@@ -1619,7 +1619,7 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
 /// `Graph` computes it, and the nodes that read no argument, computed once.
 pub struct CpuProgram {
     recorded: Recorded,
-    constants: HashMap<i32, Any<CpuBackend>>,
+    constants: Shared<HashMap<i32, Any<CpuBackend>>>,
 }
 
 /// `CpuBackend` runs the pass it recorded node by node: the reference a device's
@@ -1633,7 +1633,7 @@ impl Backend for CpuBackend {
         weights: &List<Any<CpuBackend>>,
         earlier: &List<CpuProgram>,
     ) -> CpuProgram {
-        return CpuProgram { constants: constants(self, &recorded), recorded };
+        return CpuProgram { constants: Shared::new(constants(self, &recorded)), recorded };
     }
 
     fn executed(
@@ -1642,7 +1642,7 @@ impl Backend for CpuBackend {
         arguments: &List<Any<CpuBackend>>,
         weights: &List<Any<CpuBackend>>,
     ) -> List<Any<CpuBackend>> {
-        return Run::<CpuBackend>::new(&program.recorded, arguments, weights, &program.constants).region(
+        return Run::<CpuBackend>::new(&program.recorded, arguments, weights, program.constants).region(
             self,
             &program.recorded,
             &program.recorded.body,
@@ -1810,9 +1810,8 @@ impl Graph for CpuBackend {
         extents: List<i32>,
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
-        let walk = broadcasting(&x.extents, extents, &dims);
-        return CpuTensor::Value(Tensor { data: walked(&x.data, &walk), extents: walk.extents });
+        let walk = broadcasting(&self.extents_of(x), extents, &dims);
+        return CpuTensor::Value(Tensor { data: walked(&self.held(x).data, &walk), extents: walk.extents });
     }
 
     fn reshape<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, extents: List<i32>) -> CpuTensor<E, Out> {
@@ -1932,8 +1931,7 @@ impl Graph for CpuBackend {
         let data = if let Some(a) = stored_in(lhs, &lhs_order) {
             times_right(self, &product, &self.weight(&a).bytes(), rhs, &rhs_order);
         } else {
-            let lhs = self.held(lhs);
-            times_right(self, &product, &laid_out(&lhs, &lhs_order).of(&lhs), rhs, &rhs_order);
+            times_right(self, &product, &laid_out(&self.held(lhs), &lhs_order), rhs, &rhs_order);
         };
         return CpuTensor::Value(Tensor { data, extents });
     }
@@ -1946,8 +1944,12 @@ impl Graph for CpuBackend {
         indices: &CpuTensor<i64, I>,
         dims: &GatherDims,
     ) -> CpuTensor<E, Out> {
-        let indices = self.held(indices);
-        let runs = GatherRuns::of(&self.extents_of(table), &indices.data, &indices.extents, dims);
+        let runs = GatherRuns::of(
+            &self.extents_of(table),
+            &self.held(indices).data,
+            &self.extents_of(indices),
+            dims,
+        );
         return CpuTensor::Value(Tensor { data: self.runs_at(table, &runs.starts, runs.run), extents: runs.extents });
     }
 
@@ -2149,31 +2151,23 @@ impl Graph for CpuBackend {
         weight: &QuantizedWeight<CpuBackend, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let [a, packed, scales] = [
-            self.held(a),
-            self.held(&weight.packed),
-            self.held(&weight.scales),
-        ];
-        let zero_points = weight.zero_points.map(&|z| self.held(&z));
-        let mut extents = a.extents;
+        let packed = PackedWeight::of(self, weight);
+        let mut extents = self.extents_of(a);
         let last = extents.len() - 1;
         let k = extents[last];
-        let n = packed.extents[0];
-        let rows = element_count(&a.extents) / k;
-        let bytes = packed.extents[1] * packed.extents[2];
-        let wide: List<f32> = a.data.into_iter().map(|x| x.cast_to::<f32>()).collect();
+        let n = self.extents_of(&weight.packed)[0];
+        let rows = element_count(&extents) / k;
+        let wide = f32s_of(&self.held(a).data);
         let mut weights = List::<f32>::filled(k, 0.0);
         let mut out = List::<E>::filled(rows * n, E::from_f32(0.0));
         for let c of 0..<n {
             // A single row, as each step of a decode is, reads the weight as it
             // sums; more rows unpack it once for all of them.
             if rows == 1 {
-                out[c] = E::from_f32(
-                    unpacked_dot(&packed.data, bytes, &scales, &zero_points, quantized, c, &wide, 0, k),
-                );
+                out[c] = E::from_f32(unpacked_dot(&packed, quantized, c, &wide, 0, k));
                 continue;
             }
-            unpacked_row(&packed.data, bytes, &scales, &zero_points, quantized, c, &mut weights);
+            unpacked_row(&packed, quantized, c, &mut weights);
             for let r of 0..<rows {
                 out[r * n + c] = E::from_f32(dot::<f32, List<f32>, List<f32>>(&wide, r * k, &weights, 0, k));
             }
@@ -2191,14 +2185,10 @@ impl Graph for CpuBackend {
         indices: &CpuTensor<i64, I>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let [packed, indices, scales] = [
-            self.held(&table.packed),
-            self.held(indices),
-            self.held(&table.scales),
-        ];
-        let zero_points = table.zero_points.map(&|z| self.held(&z));
-        let [rows, bytes] = [packed.extents[0], packed.extents[1]];
-        let width = bytes * (8 / quantized.bits);
+        let packed = PackedWeight::of(self, table);
+        let indices = self.held(indices);
+        let rows = self.extents_of(&table.packed)[0];
+        let width = packed.bytes.width * (8 / quantized.bits);
         let mut values = List::<f32>::filled(width, 0.0);
         let mut out = List::<E>::with_capacity(indices.data.len() * width);
         for let index of indices.data {
@@ -2207,7 +2197,7 @@ impl Graph for CpuBackend {
                 out.extend(&List::<E>::filled(width, E::from_f32(0.0)));
                 continue;
             }
-            unpacked_row(&packed.data, bytes, &scales, &zero_points, quantized, row as i32, &mut values);
+            unpacked_row(&packed, quantized, row as i32, &mut values);
             for let v of values {
                 out.push(E::from_f32(v));
             }
@@ -2218,18 +2208,53 @@ impl Graph for CpuBackend {
     }
 }
 
-/// The first `into.len()` values of row `row` of a weight packed `bytes` to a
-/// row, each rounded to `E` as `dequantized` rounds it and held as an f32.
-fn unpacked_row<E: Float, R, Blocks, Z>(
-    packed: &List<u8>,
-    bytes: i32,
-    scales: &Tensor<E, [R, Blocks]>,
-    zero_points: &Option<Tensor<u8, [R, Z]>>,
-    quantized: &Quantized,
-    row: i32,
-    into: &mut List<f32>,
-) {
-    let mut values = PackedRow::new(packed, bytes, scales, zero_points, quantized, row, into.len());
+/// A tensor's elements, `width` to each index of its first axis.
+struct HeldRows<E> {
+    data: Slice<E>,
+    width: i32,
+}
+
+impl<E: Element> HeldRows<E> {
+    fn of<Axes>(x: &Tensor<E, Axes>) -> HeldRows<E> {
+        return HeldRows {
+            data: x.data.as_slice(),
+            width: element_count(&x.extents[1..<x.extents.len()].to_list()),
+        };
+    }
+
+    fn row(&self, at: i32) -> Slice<E> {
+        return self.data[at * self.width..<(at + 1) * self.width];
+    }
+}
+
+/// A quantized weight's bytes, scales and zero points, read where `CpuBackend`
+/// holds them.
+struct PackedWeight<E> {
+    bytes: HeldRows<u8>,
+    scales: HeldRows<E>,
+    zero_points: Option<HeldRows<u8>>,
+}
+
+impl<E: Float> PackedWeight<E> {
+    fn of<Packed, Scales, Zeros>(
+        cpu: &CpuBackend,
+        weight: &QuantizedWeight<CpuBackend, E, Packed, Scales, Zeros>,
+    ) -> PackedWeight<E> {
+        return PackedWeight {
+            bytes: HeldRows::of(&cpu.held(&weight.packed)),
+            scales: HeldRows::of(&cpu.held(&weight.scales)),
+            zero_points: match &weight.zero_points {
+                Some(z) => Option::Some(HeldRows::of(&cpu.held(z))),
+                null => null,
+            },
+        };
+    }
+}
+
+/// The first `into.len()` values of row `row` of `packed`, each rounded to `E`
+/// as `dequantized` rounds it and held as an f32.
+fn unpacked_row<E: Float>(packed: &PackedWeight<E>, quantized: &Quantized, row: i32, into: &mut List<f32>) {
+    let mut values = PackedRow::new(packed, quantized, row, into.len());
     for let b of 0..<values.blocks(into.len()) {
         values.enter(b);
         for let i of b * quantized.block..<i32::min(into.len(), (b + 1) * quantized.block) {
@@ -2241,11 +2266,8 @@ fn unpacked_row<E: Float, R, Blocks, Z>(
 /// What `dot` sums of `a` from `a_at` and the first `k` values of row `row`
 /// of a packed weight, in the same order, each value as `unpacked_row` gives
 /// it but never written out.
-fn unpacked_dot<E: Float, R, Blocks, Z>(
-    packed: &List<u8>,
-    bytes: i32,
-    scales: &Tensor<E, [R, Blocks]>,
-    zero_points: &Option<Tensor<u8, [R, Z]>>,
+fn unpacked_dot<E: Float>(
+    packed: &PackedWeight<E>,
     quantized: &Quantized,
     row: i32,
     a: &List<f32>,
@@ -2254,7 +2276,7 @@ fn unpacked_dot<E: Float, R, Blocks, Z>(
 ) -> f32
     contract a_at + k <= a.len() && quantized.block % 4 == 0
 {
-    let mut values = PackedRow::new(packed, bytes, scales, zero_points, quantized, row, k);
+    let mut values = PackedRow::new(packed, quantized, row, k);
     let quads = k - k % 4;
     let [mut s0, mut s1, mut s2, mut s3]: [f32, f32, f32, f32] = [0.0, 0.0, 0.0, 0.0];
     for let b of 0..<values.blocks(k) {
@@ -2300,26 +2322,15 @@ struct PackedRow<E> {
 }
 
 impl<E: Float> PackedRow<E> {
-    fn new<R, Blocks, Z>(
-        packed: &List<u8>,
-        bytes: i32,
-        scales: &Tensor<E, [R, Blocks]>,
-        zero_points: &Option<Tensor<u8, [R, Z]>>,
-        quantized: &Quantized,
-        row: i32,
-        count: i32,
-    ) -> PackedRow<E> {
+    fn new(weight: &PackedWeight<E>, quantized: &Quantized, row: i32, count: i32) -> PackedRow<E> {
         let bits = quantized.bits;
         assert bits == 1 || bits == 2 || bits == 4 || bits == 8;
         let per = 8 / bits;
-        assert (count + per - 1) / per <= bytes;
+        assert (count + per - 1) / per <= weight.bytes.width;
         return PackedRow {
-            packed: row_of(packed, bytes, row),
-            scales: row_of(&scales.data, scales.extents[1], row),
-            zero_points: match zero_points {
-                Some(z) => Option::Some(row_of(&z.data, z.extents[1], row)),
-                null => null,
-            },
+            packed: weight.bytes.row(row),
+            scales: weight.scales.row(row),
+            zero_points: weight.zero_points.map(&|z| z.row(row)),
             block: quantized.block,
             bits,
             places: i32::ctz(per),
@@ -2361,11 +2372,6 @@ impl<E: Float> PackedRow<E> {
         }
         return vouched self.rounded[q];
     }
-}
-
-/// Row `row` of `data`, `width` elements to a row.
-fn row_of<E>(data: &List<E>, width: i32, row: i32) -> Slice<E> {
-    return data[row * width..<(row + 1) * width];
 }
 
 /// The axes a convolution's kernels type their operands by, which the CPU
@@ -2528,28 +2534,13 @@ fn is_identity(perm: &List<i32>) -> bool {
     return true;
 }
 
-/// An operand's elements walked in another order of its axes, or none where
-/// that order is its own.
-struct Laid<E: Float> {
-    data: Option<List<E>>,
-}
-
-impl<E: Float> Laid<E> {
-    /// The elements in the order asked for, read from `x` where they are its own.
-    fn of<Axes>(&self, x: &Tensor<E, Axes>) -> &List<E> {
-        yield match &self.data {
-            Some(laid) => laid,
-            null => &x.data,
-        };
-    }
-}
-
-/// `x`'s elements with its axes in `order`.
-fn laid_out<E: Float, Axes>(x: &Tensor<E, Axes>, order: &List<i32>) -> Laid<E> {
+/// `x`'s elements with its axes in `order`: its own where that order is.
+fn laid_out<E: Float, Axes>(x: &Tensor<E, Axes>, order: &List<i32>) -> &List<E> {
     if is_identity(order) {
-        return Laid { data: null };
+        yield &x.data;
+    } else {
+        yield &walked(&x.data, &permuting(&x.extents, order));
     }
-    return Laid { data: Option::Some(walked(&x.data, &permuting(&x.extents, order))) };
 }
 
 /// A float tensor's elements widened to `f32`, which is exact for a half.
@@ -2905,8 +2896,7 @@ fn times_right<E: Float, affine A: Factors<E>, Axes>(
     if let Some(b) = stored_in(rhs, order) {
         return product.of(a, &cpu.weight(&b).bytes());
     }
-    let rhs = cpu.held(rhs);
-    return product.of(a, &laid_out(&rhs, order).of(&rhs));
+    return product.of(a, &laid_out(&cpu.held(rhs), order));
 }
 
 /// `batch` products of an `[m, k]` matrix by a `[k, n]` one. Each run of 16

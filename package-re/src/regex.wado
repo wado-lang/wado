@@ -151,15 +151,15 @@ fn read_lookarounds(
     slots: &mut List<i32>,
 ) {
     for let index of &program.marked {
-        let reads = lookarounds[*index].reads[0];
-        let at = slots[reads.from];
+        let { from, until, .. } = lookarounds[*index].reads[0];
+        let at = slots[from];
         if at < 0 {
             continue;
         }
         // The oracle found a match from `at`.
-        let mut inner = read_body(&reads.program, cache, text, at);
-        read_lookarounds(lookarounds, &reads.program, cache, text, &mut inner);
-        for let k of reads.from..<reads.until {
+        let mut inner = read_body(&lookarounds[*index].reads[0].program, cache, text, at);
+        read_lookarounds(lookarounds, &lookarounds[*index].reads[0].program, cache, text, &mut inner);
+        for let k of from..<until {
             slots[k] = inner[k];
         }
     }
@@ -314,8 +314,14 @@ impl Regex {
         }
         let [start, gave_up] = match &mut self.lazy.value.reverse {
             Some(dfa) => {
-                let lookarounds = self.compiled.value.lookarounds;
-                let start = dfa.scan_reverse(text, oracle, &lookarounds, &mut self.lazy.value.markers, floor, end);
+                let start = dfa.scan_reverse(
+                    text,
+                    oracle,
+                    &self.compiled.value.lookarounds,
+                    &mut self.lazy.value.markers,
+                    floor,
+                    end,
+                );
                 [start, dfa.gave_up];
             },
             null => unreachable(),

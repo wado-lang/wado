@@ -554,3 +554,21 @@ test "reserve refuses more entries than a table can index" {
     map[1] = 1;
     map.reserve(i32::MAX);
 }
+
+test "a walk skips what its body removes" {
+    let mut map = HashMap::<String, String>::new();
+    for let i of 0..<8 {
+        map[`k${i}`] = `v${i}`;
+    }
+    let mut seen: List<String> = [];
+    for let [k, v] of map.entries() {
+        map.remove("k1");
+        seen.push(`${k}=${v}`);
+    }
+    assert seen.join(" ") == "k0=v0 k2=v2 k3=v3 k4=v4 k5=v5 k6=v6 k7=v7";
+    for let v of map.values() {
+        map.clear();
+        assert v == "v0";
+    }
+    assert map.is_empty();
+}

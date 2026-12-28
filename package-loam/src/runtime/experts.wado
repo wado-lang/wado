@@ -514,12 +514,14 @@ fn projected<affine G: Graph, E: Float, C>(
         &QuantizedWeight { packed, scales, zero_points },
         quantized,
     );
-    let Some(b) = p.bias else {
-        return product;
+    return match &p.bias {
+        Some(b) => {
+            let extents = g.extents_of(&product);
+            let bias = g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(g, b, at));
+            g.binary(Binary::Add, &product, &g.broadcast_in_dim(&bias, extents, [0, 1]));
+        },
+        null => product,
     };
-    let extents = g.extents_of(&product);
-    let bias = g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(g, &b, at));
-    return g.binary(Binary::Add, &product, &g.broadcast_in_dim(&bias, extents, [0, 1]));
 }
 
 /// onnxruntime's SwiGLU of each row's interleaved gate and up values:

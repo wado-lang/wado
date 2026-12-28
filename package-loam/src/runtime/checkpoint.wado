@@ -70,7 +70,7 @@ impl WeightSource for HashMap<String, ByteList> {
                 LoadError { reason: `${*file}: bytes ${start} to ${end} asked for, past the ${bytes.len()} it holds` },
             );
         }
-        return Result::Ok(LinearArray::<u8>::of_bytes(&bytes, start, end - start));
+        return Result::Ok(LinearArray::<u8>::of_bytes(bytes, start, end - start));
     }
 
     fn len(&self, file: &String) -> Result<i64, LoadError> {
@@ -78,8 +78,11 @@ impl WeightSource for HashMap<String, ByteList> {
     }
 }
 
-fn given(files: &HashMap<String, ByteList>, file: &String) -> Result<ByteList, LoadError> {
-    return files.get_str(file).ok_or(LoadError { reason: `${*file}: not given` });
+fn given(files: &HashMap<String, ByteList>, file: &String) -> Result<ByteSlice, LoadError> {
+    if !files.contains_key_str(file) {
+        return Result::Err(LoadError { reason: `${*file}: not given` });
+    }
+    return Result::Ok(files[*file].as_byte_slice());
 }
 
 /// Why the weights do not load: a file the source cannot read, or a checkpoint

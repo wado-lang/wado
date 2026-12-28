@@ -916,14 +916,12 @@ fn read_at(e: &List<i32>, space: &List<i32>) -> List<i32> {
 /// The kernel computing `group`.
 fn kernel_of(recorded: &Recorded, group: &Group, splats: &HashMap<i32, Option<f32>>) -> Kernel {
     let mut built = Built {
-        recorded: *recorded,
         group: *group,
-        splats: *splats,
         operands: [],
         op: Expr { steps: [] },
         at: HashMap::new(),
     };
-    let root = built.step_of(group.root);
+    let root = built.step_of(recorded, splats, group.root);
     built.op.ending(root);
     return Kernel {
         op: built.op,
@@ -939,9 +937,7 @@ fn kernel_of(recorded: &Recorded, group: &Group, splats: &HashMap<i32, Option<f3
 /// A kernel's `Expr` as it is built from its root down, and the step
 /// computing each node it has reached.
 struct Built {
-    recorded: Recorded,
     group: Group,
-    splats: HashMap<i32, Option<f32>>,
     operands: List<KernelOperand>,
     op: Expr,
     at: HashMap<i32, i32>,
@@ -950,29 +946,28 @@ struct Built {
 impl Built {
     /// The step computing node `id`: one of its own where the group holds it,
     /// and otherwise an operand or the constant it folds in.
-    fn step_of(&mut self, id: i32) -> i32 {
+    fn step_of(&mut self, recorded: &Recorded, splats: &HashMap<i32, Option<f32>>, id: i32) -> i32 {
         if let Some(at) = self.at.get(id) {
             return at;
         }
         let at = if self.group.members.contains(&id) {
-            self.computed(id);
-        } else if let Some(Some(v)) = self.splats.get(id) {
+            self.computed(recorded, splats, &recorded.nodes[id]);
+        } else if let Some(Some(v)) = splats.get(id) {
             self.op.shared(Step::Constant(v));
         } else {
-            self.read(id);
+            self.read(id, &recorded.nodes[id].extents);
         };
         self.at[id] = at;
         return at;
     }
 
-    fn computed(&mut self, id: i32) -> i32 {
-        let node = self.recorded.nodes[id];
+    fn computed(&mut self, recorded: &Recorded, splats: &HashMap<i32, Option<f32>>, node: &RecordedNode) -> i32 {
         // The product kernel computes the product itself from its operands.
         if node.op matches { DotGeneral(_) | QuantizedProduct(_) } {
             let product = self.op.shared(Step::Operand(0));
             return self.stored(node.kind, product);
         }
-        let x = self.step_of(node.operands[0]);
+        let x = self.step_of(recorded, splats, node.operands[0]);
         let step = match &node.op {
             Unary(op) => {
                 let at = unary_at(&mut self.op, *op, x);
@@ -981,25 +976,25 @@ impl Built {
             Binary(op) => Step::Binary([
                 binary_op(*op),
                 x,
-                self.step_of(node.operands[1]),
+                self.step_of(recorded, splats, node.operands[1]),
             ]),
             // A compared or a selected value is one already stored.
             Compare(direction) => {
                 return self.op.shared(Step::Binary([
                     compared_op(*direction),
                     x,
-                    self.step_of(node.operands[1]),
+                    self.step_of(recorded, splats, node.operands[1]),
                 ]));
             },
             _::Select => {
                 return self.op.shared(Step::Select([
                     x,
-                    self.step_of(node.operands[1]),
-                    self.step_of(node.operands[2]),
+                    self.step_of(recorded, splats, node.operands[1]),
+                    self.step_of(recorded, splats, node.operands[2]),
                 ]));
             },
             _::Convert => {
-                if keeps_values(self.recorded.nodes[node.operands[0]].kind, node.kind) {
+                if keeps_values(recorded.nodes[node.operands[0]].kind, node.kind) {
                     return x;
                 }
                 if node.kind matches { _::Bool } {
@@ -1025,12 +1020,11 @@ impl Built {
         };
     }
 
-    fn read(&mut self, id: i32) -> i32 {
+    fn read(&mut self, id: i32, extents: &List<i32>) -> i32 {
         let at = match self.operands.position(&|o| o.node == id) {
             Some(k) => k,
             null => {
-                let extents = read_at(&self.recorded.nodes[id].extents, &self.group.space);
-                self.operands.push(KernelOperand { node: id, extents });
+                self.operands.push(KernelOperand { node: id, extents: read_at(extents, &self.group.space) });
                 self.operands.len() - 1;
             },
         };

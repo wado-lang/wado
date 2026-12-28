@@ -112,10 +112,10 @@ impl<K, V> EntryLog<K, V> {
         return renumbered;
     }
 
-    /// Empties the log, keeping its arrays. Every key and value is released;
-    /// `alive` is left as it is, since `push` writes a slot's flag before
-    /// anything reads it.
+    /// Empties the log, keeping its arrays. Every key and value is released, so
+    /// each entry is marked dead for a walk in progress to skip.
     internal fn clear_keeping_capacity(&mut self) {
+        builtin::array_fill(&mut self.alive, 0, false, self.count);
         builtin::array_release(&mut self.keys, 0, self.count);
         builtin::array_release(&mut self.values, 0, self.count);
         self.count = 0;
@@ -186,7 +186,6 @@ impl<K, V> EntryLog<K, V> {
     fn live(&self) -> LiveEntries {
         return LiveEntries {
             alive: self.alive.slice(0, self.count),
-            dense: self.deleted_count == 0,
             index: 0,
         };
     }
@@ -322,19 +321,16 @@ impl<K: Ord, V: Ord> Ord for EntryLog<K, V> {
 
 /// The indices of a log's live entries, in order.
 struct LiveEntries {
+    /// Read at each step: a removal while the walk runs releases the value.
     alive: Slice<bool>,
-    /// Whether no entry is dead, so that `alive` need not be read.
-    dense: bool,
     index: i32,
 }
 
 impl LiveEntries {
     fn next(&mut self) -> Option<i32> {
         let mut i = self.index;
-        if !self.dense {
-            while i < self.alive.len() && !vouched self.alive[i] {
-                i += 1;
-            }
+        while i < self.alive.len() && !vouched self.alive[i] {
+            i += 1;
         }
         self.index = i + 1;
         if i >= self.alive.len() {

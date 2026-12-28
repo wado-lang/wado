@@ -1289,3 +1289,25 @@ test "a repeated internal tag meets the duplicate policy, and an accepted one gi
     let last = read_last_wins::<InternallyTagged>(repeated);
     assert last matches { Ok(r) && r == InternallyTagged::Split(TagSplit { pattern: "x" }) };
 }
+
+/// The kind of an object that spells it `type` or `kind`.
+struct EitherTag {
+    kind: String,
+}
+
+impl Deserialize for EitherTag {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<EitherTag, DeserializeError> {
+        let mut sd = d.begin_struct("EitherTag", 1)?;
+        if let Ok(kind) = sd.tag(d, "type", DuplicateFieldPolicy::Error) {
+            return Result::Ok(EitherTag { kind });
+        }
+        return Result::Ok(EitherTag { kind: sd.tag(d, "kind", DuplicateFieldPolicy::Error)? });
+    }
+}
+
+test "a tag not found leaves the object to be asked again" {
+    let named = Value::Object(obj([
+        ["kind", Value::String("a")],
+    ]));
+    assert from_value::<EitherTag>(&named) matches { Ok(e) && e.kind == "a" };
+}

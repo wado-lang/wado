@@ -778,7 +778,9 @@ impl DeserializeStruct<ValueDeserializer> for ValueObjectAccess {
         key: S,
         _on_duplicate: DuplicateFieldPolicy,
     ) -> Result<String, DeserializeError> {
-        for let [name, value] of self.fields {
+        // A loop advances the iterator it walks, and another call starts over.
+        let mut fields = self.fields;
+        for let [name, value] of fields {
             if name.as_str_slice() == key.as_str_slice() {
                 return read_tag(&mut ValueDeserializer { value }, key);
             }

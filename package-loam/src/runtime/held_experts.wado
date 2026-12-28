@@ -617,14 +617,15 @@ impl HeldExperts {
         let Some([r, layer]) = self.of_step.get(step) else {
             panic(`no shared pool's experts are fetched at host step ${step}`);
         };
-        let layout = self.layouts[self.runs[r].layout];
+        // Read in place at each use: a layout may hold the experts' own bytes.
+        let at = self.runs[r].layout;
         let [first, count] = [self.runs[r].run.first, self.runs[r].run.count];
-        let experts = layout.experts;
+        let experts = self.layouts[at].experts;
         let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
         let extents = g.extents_of(&read_picks);
         let tokens = extents[0];
         let by_picks = runs_picks(tokens * extents[1], experts);
-        let on_host = g.computes_on_host(&layout.quantized);
+        let on_host = g.computes_on_host(&self.layouts[at].quantized);
         let holds_whole = on_host && g.experts_on_host().holds_whole();
         // The host computes an expert only in a step of one token, so a longer
         // step reads its picks alone, not the rows the host would read too.
@@ -634,7 +635,7 @@ impl HeldExperts {
         // without reading its picks, which the backend reads once it has
         // queued the products, for `settled` to count.
         if host_may_compute && by_picks && !self.recording && self.runs[r].slots.empty() == 0 && !holds_whole {
-            let host_layer = g.host_layer(&weights[layout.weights[first][0]], step);
+            let host_layer = g.host_layer(&weights[self.layouts[at].weights[first][0]], step);
             g.experts_on_host().unread(host_layer);
             self.unread.insert(host_layer);
             let mut slot_of: List<i64> = [];
@@ -656,9 +657,9 @@ impl HeldExperts {
             self.fetches.push(Fetch { step, tokens: picks.extents[0], experts: picked });
         }
         let mut slot_of = List::<i64>::filled(experts, -1);
-        let slot_bytes = layout.slot_bytes();
+        let slot_bytes = self.layouts[at].slot_bytes();
         let mut pools: List<Any<G>> = [];
-        for let p of layout.weights[first] {
+        for let p of self.layouts[at].weights[first] {
             pools.push(weights[p]);
         }
         let step_fills = if holds_whole {
@@ -693,11 +694,11 @@ impl HeldExperts {
                 }
             }
         } else {
-            written(g, source, &layout.layers[layer], &loading, &into, &mut pools);
+            written(g, source, &self.layouts[at].layers[layer], &loading, &into, &mut pools);
         }
         for let l of first..<first + count {
             for let [w, pool] of pools.into_iter().enumerate() {
-                weights[layout.weights[l][w]] = pool;
+                weights[self.layouts[at].weights[l][w]] = pool;
             }
         }
         return slots_and_order(g, slot_of, order, experts, by_picks);

@@ -944,7 +944,6 @@ impl Dfa {
     {
         assert self.scan == DfaScan::Every;
         let settled = if self.looks == 0 { 0 } else { -1 << index + 1 };
-        let lookarounds = oracle.bits;
         let shift = 8 + self.looks;
         if self.looks == 0 && self.idle == UNKNOWN {
             self.find_idle();
@@ -955,7 +954,7 @@ impl Dfa {
         } else {
             [to, from, -1, 1];
         };
-        let mut state = self.start(true, lookarounds[pos] as i32 & settled);
+        let mut state = self.start(true, oracle.bits[pos] as i32 & settled);
         while pos != limit {
             if state == self.idle {
                 if self.exit >= 0 {
@@ -977,14 +976,14 @@ impl Dfa {
             }
             let byte = vouched text.byte_at(pos - behind) as i32;
             pos += step;
-            let symbol = ((vouched lookarounds[pos] as i32 & settled) << 8) + byte;
+            let symbol = ((vouched oracle.bits[pos] as i32 & settled) << 8) + byte;
             let next = vouched self.transitions[(state >> 2 << shift) + symbol];
             state = if next == UNKNOWN { self.step(state >> 2, symbol) } else { next };
             if self.gave_up {
                 return;
             }
         }
-        if state & ACCEPT != 0 || self.accepts_end(state >> 2, lookarounds[pos] as i32 & settled) {
+        if state & ACCEPT != 0 || self.accepts_end(state >> 2, oracle.bits[pos] as i32 & settled) {
             oracle.set(text, index, pos);
         }
     }
