@@ -3841,6 +3841,10 @@ test "a MultiHeadLatentAttention refuses channels past its rows" {
     assert past == "Y = com.microsoft.MultiHeadLatentAttention: channels 2 to 5 are not in a row of 4", past;
     let zero = latent("v_head_size = 3, v_offset = 1, scale = 0.0");
     assert zero == "Y = com.microsoft.MultiHeadLatentAttention: scale is 0, which a GroupQueryAttention reads as its default", zero;
+    let long = refused(
+        "g (float[2, 3, 8] Q, float[2, 4, 4] K, int32[2] L) => (float[?, ?, ?] Y) { T = Constant<value_int = 3>() Y = com.microsoft.MultiHeadLatentAttention <num_heads = 2, v_head_size = 3, scale = 0.5> (Q, K, \"\", L, T) }",
+    );
+    assert long == "Y = com.microsoft.MultiHeadLatentAttention: axis 1 of K must be axis 1 of Q, and it is not", long;
 }
 
 test "a MultiHeadLatentAttention takes a batch and a cache only the run knows" {
@@ -3928,6 +3932,10 @@ test "Pack and Unpack take one spelling of a code" {
         "g (uint8[2] X) => (uint8[N] Y) <int64 C = {9}> { Y = Unpack <bits = 2> (X, C) }",
     );
     assert short == "Y = Unpack: axis 0 of X must be 3, and it is not", short;
+    let counted = y_axes(
+        "g (uint8[N] X, float[8] Z) => (uint8[M] Y) { P = Pack <bits = 2> (X) C = Shape <start = 0, end = 1> (X) D = Squeeze (C) Y = Unpack <bits = 2> (P, D) }",
+    );
+    assert counted matches { Ok(_) }, `${counted:?}`;
 }
 
 test "a packed weight is whole blocks of a format Loam reads" {
@@ -4200,7 +4208,7 @@ test "a DynamicSparseAttention appends to a cache or writes into it as the build
 
 /// The operands of a `PagedAttention` of N tokens of 3 requests, 4 heads of 8 in
 /// the query and 2 in the key, over B blocks of 16.
-global PAGED_OPERANDS: String = "float16[N, 32] Q, float16[N, 16] K, float16[B, 16, 2, 8] KC, float16[B, 16, 1, 8] LC, int8[B, 16, 2, 8] IC, int32[4] O, int32[3] P, int32[3, G] T, float16[N, 8] D, float16[N, 24] R24, float[2, 64] DT, float16[8] W";
+global PAGED_OPERANDS: String = "float16[N, 32] Q, float16[N, 16] K, float16[B, 16, 2, 8] KC, float16[B, 16, 1, 8] LC, int8[B, 16, 2, 8] IC, float[8, 1, 2] SC, int32[4] O, int32[3] P, int32[3, G] T, float16[N, 8] D, float16[N, 24] R24, float[2, 64] DT, float16[8] W";
 
 /// The axes of `Y`, which a node `op` of `attrs` over `operands` names among
 /// its `outputs`, or the node `after` it.
@@ -4267,6 +4275,12 @@ test "a PagedAttention refuses a cache and operands that do not go together" {
     assert norm == "is given one of q_norm_weight and k_norm_weight", norm;
     let clip = of(every, `${two}, qk_clip = 1.0`, plain);
     assert clip == "qk_clip, rel_clip, v_rms_norm and log_scale_alpha need a rel_query", clip;
+    let turned = of(
+        every,
+        `${two}, k_quant_type = "PER_CHANNEL", v_quant_type = "PER_CHANNEL"`,
+        "Q, K, K, IC, IC, O, P, T, \"\", \"\", \"\", \"\", \"\", \"\", SC, SC",
+    );
+    assert turned == "axis 0 of SC must be 2, and it is not", turned;
     let relative = `${plain}, "", "", "", "", "", "", "", "", "", D, DT`;
     let capped = of(every, `${two}, softcap = 1.0`, relative);
     assert capped == "relative positions beside a rotation, a softcap or a norm are not compiled", capped;

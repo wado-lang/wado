@@ -1061,14 +1061,16 @@ pub fn parameters(
     constants: &HashMap<String, Known>,
     texts: &List<Node>,
 ) -> List<ValueInfo> {
-    let mut named: List<String> = constants.keys().map(|name| *name).collect();
+    let mut held: HashSet<String> = HashSet::new();
     for let vi of *initializers {
-        named.push(vi.name);
+        held.insert(vi.name);
     }
     for let constant of *texts {
-        named.extend(&constant.outputs);
+        for let output of constant.outputs {
+            held.insert(output);
+        }
     }
-    return inputs.into_iter().filter(|vi| !named.contains_str(&vi.name)).collect();
+    return inputs.into_iter().filter(|vi| !held.contains(vi.name) && !constants.contains_key(vi.name)).collect();
 }
 
 impl Display for Dim {

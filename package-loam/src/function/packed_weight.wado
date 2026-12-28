@@ -54,16 +54,15 @@ internal fn unpack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let storage = decomposed.element_of(0)?;
     let word = word_bits(storage).ok_or(`${site}: operand ${node.inputs[0]}, of ${storage}, does not store codes`)?;
     let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
-    let count = if decomposed.known[1] matches { null } {
-        body.length(&body.listed(node.inputs[1]));
-    } else {
-        let known = decomposed.number_of(1)?;
+    let count = if let Some(known) = decomposed.constant_of(1)? {
         if known < 0 {
             return Result::Err(`${site}: count ${known} is negative`);
         }
         let words = (known.div_ceil(coding.size) * coding.width).div_ceil(word);
         decomposed.extent_is([0, axis], &Poly::constant(words))?;
         body.ints([known]);
+    } else {
+        body.length(&body.listed(node.inputs[1]));
     };
 
     body.computes_in(ElementKind::I64);

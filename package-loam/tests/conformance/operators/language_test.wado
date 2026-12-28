@@ -188,6 +188,12 @@ test "GroupQueryAttention normalizes its queries and its keys" {
     agrees_on_cpu::<cases::GqaNormalizedCase>();
 }
 
+test "GroupQueryAttention writes its rows in a buffer" {
+    agrees_on_cpu::<cases::GqaSharedCase>();
+    agrees_on_cpu::<cases::GqaSharedPresentKeyCase>();
+    agrees_on_cpu::<cases::GqaSharedChunkCase>();
+}
+
 test "GroupQueryAttention keeps its cache in 8 bits" {
     agrees_on_cpu::<cases::GqaInt8Case>();
     agrees_on_cpu::<cases::GqaInt8PresentKeyCase>();

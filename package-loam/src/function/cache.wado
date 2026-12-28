@@ -66,10 +66,24 @@ impl CacheScales {
         if !by_channel {
             return Result::Ok(CacheCodes { form, step: single(decomposed, body, index)? });
         }
-        let given = decomposed.elements_along(index, 0..<decomposed.extents_of(index)?.len())?;
-        let needed = Poly::constant(heads.count * heads.width);
-        let condition = `${node.inputs[index]} must hold a scale for each element of each head`;
-        owe_equal(&mut decomposed.owed, &site, &given, &needed, condition).map_err(&|reason| `${site}: ${reason}`)?;
+        let rank = decomposed.extents_of(index)?.len();
+        if rank == 1 {
+            // As onnxruntime reads a `GroupQueryAttention`'s, where its
+            // documentation asks for the shape below.
+            decomposed.extent_is([index, 0], &Poly::constant(heads.count * heads.width))?;
+        } else {
+            // "(kv_num_heads, 1, head_size)", or what is "broadcastable to
+            // present_key shape".
+            decomposed.ranked(index, i32::max(rank, 3))?;
+            for let axis of 0..<rank {
+                let needed = match rank - 1 - axis {
+                    0 => heads.width,
+                    2 => heads.count,
+                    _ => 1,
+                };
+                decomposed.extent_is([index, axis], &Poly::constant(needed))?;
+            }
+        }
         let step = body.shaped(&node.inputs[index], [body.ints([heads.count, 1, heads.width])]);
         return Result::Ok(CacheCodes { form, step });
     }
@@ -188,6 +202,21 @@ internal struct CacheLength {
     internal is_bound: bool = false,
 }
 
+/// Whether a past of `held` keys is a buffer that the `sequence` new ones are
+/// written in, by the `total` keys that `total_sequence_length` counts, and not
+/// one that grows by them. `null` where the build cannot tell.
+internal fn is_buffer(held: &Poly, sequence: &Poly, total: &Poly) -> Option<bool> {
+    let room = held.try_sub(total)?;
+    // The keys before the sequence, where the total counts both.
+    if room.try_add(sequence)?.as_constant() == Option::Some(0) {
+        return Option::Some(false);
+    }
+    if room.is_nonnegative() {
+        return Option::Some(true);
+    }
+    return if room.is_negative() { Option::Some(false) } else { null };
+}
+
 /// The keys or the values of a cache after this run's.
 internal struct MainCache {
     /// As the operator returns it.
@@ -217,34 +246,30 @@ impl MainCache {
         // It is an int32, and every length fits one.
         let stated = decomposed.polys_of(at)?[0];
         let total = stated.presumed(&mut decomposed.owed).unwrap_or(stated);
-        let mut held = Poly::constant(0);
+        let sequence = decomposed.extent_of(0, 1)?.poly();
+        let mut into_buffer = false;
+        let mut joined = sequence;
         if has_past {
             fits_cache(decomposed, index, heads)?;
-            held = decomposed.extent_of(index, 2)?.poly();
-        }
-        let joined = length_after(decomposed, &held)?;
-        let appends = !has_past
-            || total.try_sub(&joined) matches { Some(over) && over.as_constant() == Option::Some(0) };
-        let room = held.try_sub(&total);
-        let is_buffer = !appends && room matches { Some(left) && left.is_nonnegative() };
-        if !appends && !is_buffer && !room matches { Some(left) && left.is_negative() } {
-            return Result::Err(
+            let held = decomposed.extent_of(index, 2)?.poly();
+            into_buffer = is_buffer(&held, &sequence, &total).ok_or(
                 `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
-            );
+            )?;
+            joined = length_after(decomposed, &held)?;
         }
-        if !is_buffer && !is_bound {
+        if !into_buffer && !is_bound {
             let condition = "total_sequence_length must be the past and the sequence";
             owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
         }
         let present = if has_past {
             let past = node.inputs[index];
-            let cache = if is_buffer { past } else { appended(body, &past, heads) };
+            let cache = if into_buffer { past } else { appended(body, &past, heads) };
             written(body, &cache, heads, first);
         } else {
             body.binary(_::CastLike, &heads.tensor, &node.inputs[0]);
         };
         let mut rows = new.reals(body, &present);
-        if is_buffer || is_bound {
+        if into_buffer || is_bound {
             let until = body.shaped(&body.cast_to(node.inputs[at], ElementKind::I64), [body.ints([1])]);
             rows = body.node(_::Slice, [
                 rows,

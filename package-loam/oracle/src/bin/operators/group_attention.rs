@@ -233,6 +233,16 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     );
 
     add("GqaNormalized", normalized());
+    // A buffer with rows to spare, and one the new row fills.
+    let within = |past: i64| {
+        let total = [("T", int32(&[], &[5]))];
+        turned(with(given(1, past, [5, 5]), &total), None)
+    };
+    add("GqaShared", grouped(&within(6), 0, &rotary));
+    add("GqaSharedPresentKey", grouped(&within(5), 1, &rotary));
+    let total = [("T", int32(&[], &[5]))];
+    let chunk = with(given(3, 6, [5]), &total);
+    add("GqaSharedChunk", grouped(&chunk, 0, &[]));
     quantized(add);
     sliding(add);
 }

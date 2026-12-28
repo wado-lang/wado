@@ -368,6 +368,15 @@ impl Decomposed {
         return Result::Ok(self.numbers_of(index)?[0]);
     }
 
+    /// The number operand `index` holds, a scalar, or `null` where only the run
+    /// knows it.
+    internal fn constant_of(&self, index: i32) -> Result<Option<i64>, String> {
+        if self.known[index] matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(self.polys_of(index)?[0].as_constant());
+    }
+
     /// The floats operand `index` holds, which the build must know.
     internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
         let site = self.node.site();

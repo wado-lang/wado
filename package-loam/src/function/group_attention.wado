@@ -1,19 +1,31 @@
 //! `GroupQueryAttention` past its kernel, and `MultiHeadLatentAttention`, whose
 //! contract is the same, as onnxruntime's `ContribOperators.md` defines each.
 
-use { Node } from "../graph.wado";
+use { HashMap } from "core:collections";
+use { Extent } from "../extent.wado";
+use { polys_of } from "../fold.wado";
+use { Known, Node } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Poly, owe_equal } from "../poly.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
-use { CacheLength, CacheRows, CacheScales, CodeForm, MainCache, WindowedCache, first_row } from "./cache.wado";
-use { Heads, split } from "./heads.wado";
+use {
+    CacheLength,
+    CacheRows,
+    CacheScales,
+    CodeForm,
+    MainCache,
+    WindowedCache,
+    first_row,
+    is_buffer,
+} from "./cache.wado";
+use { Heads, split, split_beside } from "./heads.wado";
 use { Reading, Rotation, normalized_heads, projected, reaching_back, sink_of } from "./sparse_attention.wado";
 
 /// Whether `node` asks for what the kernel does not compute: an operand or an
-/// output it has not, an attribute that is not the default, or no cache. The
-/// kernel writes new rows after the whole past, which only a causal attention
-/// tells apart from the end of each entry's own.
-internal fn is_past_kernel(node: &Node) -> bool {
+/// output it has not, an attribute that is not the default, no cache, or one
+/// that is a buffer. The kernel writes new rows after the whole past, which
+/// only a causal attention tells apart from the end of each entry's own.
+internal fn is_past_kernel(node: &Node, known: &HashMap<String, Known>, extents: &HashMap<String, List<Extent>>) -> bool {
     let numbers: List<String> = ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"];
     let kinds: List<String> = ["k_quant_type", "v_quant_type"];
     return !(node.has_operand(3) && node.has_operand(4))
@@ -22,7 +34,25 @@ internal fn is_past_kernel(node: &Node) -> bool {
         || node.has_output(3)
         || !node.int_attr("causal") matches { Ok(1) }
         || numbers.into_iter().any(&|name| !node.int_attr(name) matches { Ok(0) })
-        || kinds.into_iter().any(&|name| !node.string_attr(name) matches { Ok("NONE") });
+        || kinds.into_iter().any(&|name| !node.string_attr(name) matches { Ok("NONE") })
+        || shares_buffer(node, known, extents);
+}
+
+/// Whether the build can tell that the past of `node` is a buffer.
+fn shares_buffer(node: &Node, known: &HashMap<String, Known>, extents: &HashMap<String, List<Extent>>) -> bool {
+    let extent_of = |index: i32, axis: i32| -> Option<Poly> {
+        let shape = extents.get(node.inputs[index])?;
+        return if axis < shape.len() { Option::Some(shape[axis].poly()) } else { null };
+    };
+    if node.has_operand(6)
+        && let Some(total) = known.get(node.inputs[6])
+        && let Ok(stated) = polys_of(&total)
+        && let Some(held) = extent_of(3, 2)
+        && let Some(sequence) = extent_of(0, 1) {
+        let length = stated[0].presumed(&mut []).unwrap_or(stated[0]);
+        return is_buffer(&held, &sequence, &length) == Option::Some(true);
+    }
+    return false;
 }
 
 /// `GroupQueryAttention`, its scores and their softmax spelled out.
@@ -204,7 +234,7 @@ internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     decomposed.ranked(0, 3)?;
     decomposed.extent_is([0, 2], &Poly::constant(count * width))?;
     let q = split(decomposed, body, &node.inputs[0], count * width, count)?;
-    let k = split(decomposed, body, &node.inputs[1], width, 1)?;
+    let k = split_beside(decomposed, body, 1, 1, width)?;
 
     let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, 3)?, &body.whole(1));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));

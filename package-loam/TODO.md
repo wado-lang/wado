@@ -66,7 +66,7 @@ beside the roadmap and holds no item up.
      by which an `Expand` keeps a longer axis. A `CenterCropPad` that only the
      run finds to pad needs an element to pad beside.
    - Indexing and layout: an `Unpack` whose `count` only the run knows does not
-     stop at more words than those codes fill.
+     stop at more words than those codes fill, nor at a negative one.
    - Images: `ImageDecoder` over an animated WebP, over a JPEG that is lossless,
      hierarchical or in arithmetic codes, of 12-bit samples, of the colors CMYK,
      or that states its height after its first scan, over a TIFF in another
@@ -119,9 +119,8 @@ beside the roadmap and holds no item up.
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.
-     An operator that moves strings, as a `Gather` does, moves their places on
-     the device and ends the program to read them, though the host could move
-     the strings themselves.
+     An operator that moves strings, as a `Gather` does, ends the device's
+     program, so that the host can read the places it moved.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
@@ -141,7 +140,8 @@ beside the roadmap and holds no item up.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
-   - `GroupQueryAttention`, without a cache of a float 8, or the scores
+   - `GroupQueryAttention`, without a cache of a float 8, one of int4 codes
+     whose heads have an odd number of elements, or the scores
      (`output_qk`) beside a windowed cache, whose columns the documentation does
      not place. A `seqlens_k` computed at run time, as from a mask's values,
      bounds each row's keys, which matches onnxruntime for a mask padded on the
