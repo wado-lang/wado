@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-    Invocation, InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
+    ClausePackage, Invocation, InvocationIndex, InvocationPath, Unloaded, harvest_module_graph,
+    remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
@@ -111,8 +112,12 @@ async fn walk_round<H: CompilerHost>(
     .await;
 
     let manifest_root_str = manifest_root.to_string_lossy();
-    let (mut invocations, mut diagnostics) =
-        harvest.collect_invocations(host, &manifest_root_str, &manifest_root_str);
+    let (mut invocations, mut diagnostics) = harvest.collect_invocations(
+        host,
+        &manifest_root_str,
+        &manifest_root_str,
+        &ClausePackage::default(),
+    );
     for invocation in &mut invocations {
         if harvest
             .packages

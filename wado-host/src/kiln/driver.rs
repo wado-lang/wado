@@ -37,11 +37,11 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 #[cfg(test)]
 use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
-    DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
-    InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
-    Unloaded, content_hash, disagreeing, disagreement, file_hash, generator_identity,
-    harvest_module_graph, has_generated_marker, hex_digest, located_apart_message, parse_header,
-    validate_options,
+    ClausePackage, DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule,
+    Invocation, InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse,
+    Plan, PlanError, Unloaded, content_hash, disagreeing, disagreement, file_hash,
+    generator_identity, harvest_module_graph, has_generated_marker, hex_digest,
+    located_apart_message, parse_header, validate_options,
 };
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
@@ -1176,13 +1176,14 @@ pub fn unrun(
 /// gives its entry, since that is what the loader interns the redirect under.
 /// `entry_key` spells the entry from the package root `manifest_root`, so an
 /// invocation keeps one identity whether the entry is compiled on its own
-/// behalf or as a generator.
+/// behalf or as a generator. `own` is the entry's package.
 pub async fn harvest_invocations(
     entry_file: &Path,
     entry_source: &str,
     entry_identity: &str,
     entry_key: &str,
     manifest_root: &Path,
+    own: &ClausePackage,
     settled: &mut IndexSet<String>,
     redirects: &wado_compiler::kiln::InvocationIndex,
     dependencies: &DependencyIndex,
@@ -1243,7 +1244,7 @@ pub async fn harvest_invocations(
         .expect("an absolute path folds")
         .into_string();
     let (invocations, diagnostics) =
-        harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
+        harvest.collect_invocations(host, &manifest_dir, &manifest_dir, own);
     Harvested {
         invocations,
         identities: harvest.identities,

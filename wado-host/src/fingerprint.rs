@@ -139,6 +139,11 @@ impl Input {
     }
 
     #[must_use]
+    pub fn is_file_under(&self, dir: &Path) -> bool {
+        matches!(self, Self::File(file) if file.path.starts_with(dir))
+    }
+
+    #[must_use]
     pub fn unchanged(&self) -> bool {
         Self::now(&self.key()).as_ref() == Some(self)
     }

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use indexmap::IndexMap;
 use lexopt::Arg::Value;
 use wado_compiler::Code;
-use wado_compiler::kiln::{GENERATOR_WORLD_FQ, InvocationIndex};
+use wado_compiler::kiln::{ClausePackage, GENERATOR_WORLD_FQ, InvocationIndex};
 use wado_lsp::host::discovery::{Disk, PackageFiles};
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
@@ -363,6 +363,7 @@ async fn check_package(
                 file,
                 Some(run_name.as_str()),
                 root,
+                &ClausePackage::default(),
                 &member_host,
                 &mut Settled::default(),
                 index,
