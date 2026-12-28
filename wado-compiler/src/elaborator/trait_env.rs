@@ -708,11 +708,6 @@ pub(super) struct ImplMethodEntry {
 /// right one.
 pub(super) type ImplMethodIndex = IndexMap<ImplTargetKey, Vec<ImplMethodEntry>>;
 
-/// The static methods a resource declares: `(method_name, module, the owning
-/// resource, method_index)` per receiver.
-pub(super) type ResourceStaticMethodIndex =
-    IndexMap<ImplTargetKey, Vec<(String, ModuleSource, DefId, usize)>>;
-
 /// Immutable global knowledge base for trait resolution: pre-built indices over
 /// trait impls, declarations, and blanket impls, built once before resolution
 /// and shared by `Arc` across every module elaborator and the phases after.
@@ -780,24 +775,9 @@ pub struct TraitEnv {
     pub(super) blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every impl block's methods, by receiver. See [`ImplMethodIndex`].
     pub(super) impl_method_index: ImplMethodIndex,
-    /// A resource declaration's receiver-less methods, by receiver. Its
-    /// instance methods answer from the declaration itself.
-    pub(super) resource_static_method_index: ResourceStaticMethodIndex,
 }
 
 impl TraitEnv {
-    /// The entry `key`'s resource declares for a static named `method_name`.
-    pub(super) fn resource_static(
-        &self,
-        key: &ImplTargetKey,
-        method_name: &str,
-    ) -> Option<&(String, ModuleSource, DefId, usize)> {
-        self.resource_static_method_index
-            .get(key)?
-            .iter()
-            .find(|(name, ..)| name == method_name)
-    }
-
     /// Build the trait indices from all loaded modules, once, before per-module
     /// resolution begins, and check the orphan rule on local impl blocks. Every
     /// receiver-type and trait-name reference in an `impl` header is resolved
@@ -831,43 +811,13 @@ impl TraitEnv {
         let mut tuple_decls: Vec<DefId> = Vec::new();
 
         let mut impl_method_index: ImplMethodIndex = IndexMap::default();
-        let mut resource_static_method_index: ResourceStaticMethodIndex = IndexMap::default();
 
         // Pass 1: the declaration-side indices, which pass 2's impl blocks read.
         let defs = resolutions.defs();
-        for (module_source, module) in modules {
+        for module in modules.values() {
             for item in &module.items {
-                match item {
-                    Item::Resource(resource) => {
-                        let resource_key = defs.def_at(resource.id);
-                        let is_resource = |ty: &ast::Type| {
-                            matches!(ty, ast::Type::Named(n)
-                                if n.name == "Self" || resolutions.declared(n.id) == Some(resource_key))
-                        };
-                        for (method_idx, method) in resource.methods.iter().enumerate() {
-                            let has_self = method.params.iter().any(|p| match &p.ty {
-                                ast::Type::Reference(r) | ast::Type::MutReference(r) => {
-                                    is_resource(r)
-                                }
-                                ty => is_resource(ty),
-                            });
-                            if !has_self {
-                                resource_static_method_index
-                                    .entry(ImplTargetKey::Decl(resource_key))
-                                    .or_default()
-                                    .push((
-                                        method.name.clone(),
-                                        module_source.clone(),
-                                        resource_key,
-                                        method_idx,
-                                    ));
-                            }
-                        }
-                    }
-                    Item::TupleTypeDecl(_) => {
-                        tuple_decls.push(defs.def_at(item.id()));
-                    }
-                    _ => {}
+                if let Item::TupleTypeDecl(_) = item {
+                    tuple_decls.push(defs.def_at(item.id()));
                 }
             }
         }
@@ -1055,7 +1005,6 @@ impl TraitEnv {
             space_modules,
             blanket_impls,
             impl_method_index,
-            resource_static_method_index,
         });
         violations.extend(variadic_targets);
         violations.extend(cycles);

@@ -279,7 +279,7 @@ pub struct DispatchPlan {
     /// `TypeId` of `&$Dispatch_<E>` — handed to `Option::Some` when
     /// installing a fresh dispatch record.
     pub inner_ref_type_id: TypeId,
-    /// The effect's slot: its index in [`HandlerSlots`].
+    /// The effect's slot: its index in [`Package::handler_slots`].
     pub slot: u32,
     /// What dispatches each of [`Self::operations`], by its declaration.
     dispatches: IndexMap<DefId, OpDispatch>,
@@ -488,16 +488,8 @@ fn synthesize_dispatch_struct(
     }
 }
 
-/// The context's slots, one per effect that has dispatch infrastructure, by
-/// index. `synthesis::handler_context` lays the context out from them.
-#[derive(Debug, Clone, Default)]
-pub struct HandlerSlots {
-    pub slots: Vec<HandlerSlot>,
-    /// The slot each dispatcher reads, by its name in the entry module.
-    dispatchers: IndexMap<String, u32>,
-}
-
-/// One effect's slot of the context.
+/// One effect's slot of the context, which `synthesis::handler_context` lays
+/// out.
 #[derive(Debug, Clone)]
 pub struct HandlerSlot {
     /// What the context's field is named after: the effect's
@@ -505,26 +497,6 @@ pub struct HandlerSlot {
     pub label: String,
     /// `Option<&$Dispatch_<E>>`, which the slot holds.
     pub record: TypeId,
-}
-
-impl HandlerSlots {
-    /// The slot the entry module's function `name` reads, if it is a
-    /// dispatcher.
-    #[must_use]
-    pub fn read_by(&self, name: &str) -> Option<u32> {
-        self.dispatchers.get(name).copied()
-    }
-
-    /// Every dispatcher, by its name in the entry module, with its slot.
-    pub fn dispatchers(&self) -> impl Iterator<Item = (&str, u32)> {
-        self.dispatchers
-            .iter()
-            .map(|(name, &slot)| (name.as_str(), slot))
-    }
-
-    fn is_dispatcher(&self, func: &TirFunction, entry_source: &ModuleSource) -> bool {
-        func.module_source == *entry_source && self.dispatchers.contains_key(&func.name)
-    }
 }
 
 /// Synthesise the `$effect_dispatch__<E>__<op>` wrapper functions, each with
@@ -973,8 +945,7 @@ fn build_dispatch_wrapper_function(
         optimizer_callee: None,
         export_name: None,
         allocator_tag: None,
-        kind: FunctionKind::Regular,
-
+        kind: FunctionKind::Dispatcher { slot: plan.slot },
         return_abi: tir::ReturnAbi::default(),
     }
 }
@@ -1581,10 +1552,11 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         for op in &plan.operations {
             // An op the impl defines calls into the handler; the rest are the
             // block's rest clause, defaulting to a trap.
-            let closure_expr = if impl_info.methods.contains_key(&op.name) {
+            let closure_expr = if let Some(target) = impl_info.methods.get(&op.def) {
                 build_handler_op_closure(
                     op,
                     impl_info,
+                    target,
                     handler_type,
                     h_local,
                     &h_name,
@@ -2160,6 +2132,7 @@ fn bind_handler(
 fn build_handler_op_closure(
     op: &TirEffectOp,
     impl_info: &HandlerImplInfo,
+    target: &HandlerMethodTarget,
     handler_type: TypeId,
     h_local_index: u32,
     h_name: &str,
@@ -2172,10 +2145,6 @@ fn build_handler_op_closure(
     let closure_params = op_closure_params(op, span);
     let arg_call_args = forwarded_args(op, span);
 
-    let target = impl_info
-        .methods
-        .get(&op.name)
-        .expect("caller checked impl_info.methods.contains_key(&op.name)");
     // The mangled name and `method_info` reify registered: for a generic impl,
     // the template.
     let template = FunctionRef {
@@ -2401,7 +2370,6 @@ fn rewrite_call_sites_to_wrappers(
         let ctx = RewriteCtx {
             user_to_wrapper: &user_to_wrapper,
             resource_op_wrappers: &resource_op_wrappers,
-            handler_slots: &project.handler_slots,
             type_table: module.type_table.clone(),
             entry_source: &entry_source,
         };
@@ -2415,7 +2383,7 @@ fn rewrite_calls_in_functions(
 ) {
     for func_rc in functions {
         let mut func = func_rc.borrow_mut();
-        if ctx.handler_slots.is_dispatcher(&func, ctx.entry_source)
+        if func.dispatched_slot().is_some()
             || func
                 .compiler_item
                 .is_some_and(CompilerItem::bypasses_handlers)
@@ -2472,7 +2440,6 @@ pub fn rewrite_resource_drops(project: &Package) {
     for module in project.tir_modules.values() {
         rewrite_resource_calls(
             &module.functions,
-            &project.handler_slots,
             &project.resource_wrappers,
             &module.type_table,
             &project.entry_module_source,
@@ -2486,7 +2453,6 @@ pub fn rewrite_resource_drops(project: &Package) {
 pub fn rewrite_resource_calls_monomorphized(flat: &mut FlatPackage, from: usize) {
     rewrite_resource_calls(
         &flat.functions[from..],
-        &flat.handler_slots,
         &flat.resource_wrappers,
         &flat.type_table,
         &flat.entry_module_source,
@@ -2495,7 +2461,6 @@ pub fn rewrite_resource_calls_monomorphized(flat: &mut FlatPackage, from: usize)
 
 fn rewrite_resource_calls(
     functions: &[std::rc::Rc<std::cell::RefCell<TirFunction>>],
-    handler_slots: &HandlerSlots,
     resource_op_wrappers: &ResourceWrapperIndex,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: &ModuleSource,
@@ -2507,7 +2472,6 @@ fn rewrite_resource_calls(
     let ctx = RewriteCtx {
         user_to_wrapper: &no_user_effect_calls,
         resource_op_wrappers,
-        handler_slots,
         type_table: type_table.clone(),
         entry_source,
     };
@@ -2525,7 +2489,6 @@ struct RewriteCtx<'a> {
     /// For resource method calls. Multiple instantiations live under the same
     /// key; the rewriter narrows by the call's type args.
     resource_op_wrappers: &'a ResourceWrapperIndex,
-    handler_slots: &'a HandlerSlots,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: &'a ModuleSource,
 }
@@ -2909,13 +2872,10 @@ fn synthesize_dispatch_infrastructure(
     let mut plans: IndexMap<InstantiationKey, DispatchPlan> = IndexMap::default();
     for (slot, (key, meta)) in (0..).zip(&substituted_metas) {
         let plan = synthesize_dispatch_struct(project, &entry_source, key, meta, slot);
-        let slots = &mut project.handler_slots;
-        slots.slots.push(HandlerSlot {
+        project.handler_slots.push(HandlerSlot {
             label: instantiation_label(&key.effect, &key.type_args, &type_table_rc.borrow()),
             record: plan.nullable_ref_type_id,
         });
-        let wrappers = plan.dispatches.values().map(|op| op.wrapper_name.clone());
-        slots.dispatchers.extend(wrappers.map(|name| (name, slot)));
         plans.insert(key.clone(), plan);
     }
     for (key, plan) in &mut plans {
@@ -2945,8 +2905,8 @@ struct HandlerImplInfo {
     impl_module: ModuleSource,
     /// Whether the block is a blanket over its own parameter.
     is_blanket: bool,
-    /// Per-operation call target, keyed by operation name.
-    methods: IndexMap<String, HandlerMethodTarget>,
+    /// The method answering each operation, by the operation's declaration.
+    methods: IndexMap<DefId, HandlerMethodTarget>,
     /// The block's `..trap` / `..forward`, deciding what an operation absent
     /// from `methods` does. `None` behaves as `..trap`: a block that lists
     /// every operation never reaches the stub either way.
@@ -3004,16 +2964,22 @@ fn build_handler_impl_index(
         }
     }
     for module in project.tir_modules.values() {
+        let type_table = module.type_table.borrow();
         for func_rc in &module.functions {
             let func = func_rc.borrow();
-            let (Some(block), Some(method_info)) = (func.impl_origin, &func.method_info) else {
+            let (Some(block), Some(method), Some(method_info)) =
+                (func.impl_origin, func.def_id, &func.method_info)
+            else {
                 continue;
             };
             let Some(entry) = out.get_mut(&block) else {
                 continue;
             };
+            let operation = (type_table.defs())
+                .answered_method(entry.instantiation.effect.def(), method)
+                .expect("the elaborator diagnoses a handler method that answers no operation");
             entry.methods.insert(
-                method_info.method_name.clone(),
+                operation,
                 HandlerMethodTarget {
                     mangled_name: func.name.clone(),
                     method_info: method_info.clone(),
