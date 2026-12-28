@@ -372,6 +372,29 @@ which: `a.value == b.value` compares what they hold, and `ref_eq(&a, &b)` asks
 whether they are one. `ref_eq` takes cells and nothing else, since only a cell
 has an identity. Until a reference is no type, it takes any two references.
 
+### `Borrow<R>`
+
+`Borrow<R>` is what a WIT `borrow<R>` is where it stands inside a record, an
+option or a list. No lend goes there, and the host asks for one:
+
+```wado
+let mut held: List<Borrow<Buffer>> = [];
+for let b of &buffers {
+    held.push(Borrow::of(b));
+}
+executable.execute(held);
+```
+
+It is an ordinary type of the prelude, whose `R` is an affine resource. It holds
+the handle and owns nothing, so it is copied, stored and returned, and dropping
+one drops no resource. A `borrow<R>` that is itself a parameter stays `&R`.
+
+Nothing at compile time says that the resource is still there when the host is
+given the `Borrow`. The host traps on a handle that names nothing. A handle's
+number may be given to another resource after a drop, and the host cannot tell
+that one apart. A build that
+[checks contracts](./spec-assertions.md#contract-checks) traps there too.
+
 ### A place written while it is lent
 
 A lend copies nothing, so a write to the place by another route would show
@@ -465,7 +488,8 @@ examples there quote fixtures that compile.
   goes first because it spends the most time in copies.
 - [x] The rest of the corpus holds none either, and no iterator yields a `&`. A
   walk over a map gives values. What holds the borrows of a host's binding, such
-  as `core:linear`'s `ListView`, keeps them until a reference is no type.
+  as `core:linear`'s `ListView`, keeps them until a reference is no type, when
+  [`Borrow<R>`](#borrowr) replaces a resource's.
 - [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
   of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
   `lost_write` are gone.
@@ -514,10 +538,6 @@ examples there quote fixtures that compile.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
-- WIT allows a `borrow<T>` inside a record, an option or a list, and no rule here
-  gives it a spelling. The bindings of `wasi:webgpu`, `core:process` and PJRT
-  hold such borrows, as `pub view: &GpuTextureView` and `List<&GpuCommandBuffer>`
-  do.
 - A template holds the value of each hole, and an affine value has no copy to
   hold. So `${conn:?}`, which renders today, has no rule here.
 
