@@ -5,6 +5,7 @@ use { decode_jpeg } from "./image/jpeg.wado";
 use { decode_netpbm } from "./image/netpbm.wado";
 use { PNG_SIGNATURE, decode_png } from "./image/png.wado";
 use { Raster, undecoded } from "./image/raster.wado";
+use { decode_webp } from "./image/webp.wado";
 use { Tensor } from "./tensor.wado";
 
 /// What the samples of a pixel are, in order.
@@ -71,13 +72,6 @@ global UNWRITTEN: List<Unwritten> = [
             [0, b"MM\x00*"],
         ],
     },
-    Unwritten {
-        format: "a WebP",
-        marks: [
-            [0, b"RIFF"],
-            [8, b"WEBP"],
-        ],
-    },
 ];
 
 fn decode_image(file: &ByteSlice) -> Option<Raster> {
@@ -92,6 +86,9 @@ fn decode_image(file: &ByteSlice) -> Option<Raster> {
     }
     if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
         return decode_netpbm(file);
+    }
+    if is_marked(file, 0, &b"RIFF") && is_marked(file, 8, &b"WEBP") {
+        return decode_webp(file);
     }
     for let u of &UNWRITTEN {
         if u.marks.into_iter().all(&|m| is_marked(file, m.0, &m.1)) {

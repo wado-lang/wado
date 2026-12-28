@@ -2,7 +2,8 @@
 //! ITU-T T.81 defines them, with the colors ITU-T T.872 gives each.
 
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
-use { Component, Sampling } from "./jpeg_samples.wado";
+use { Component } from "./jpeg_samples.wado";
+use { Sampling } from "./plane.wado";
 use { Area, ByteOrder, Raster, undecoded } from "./raster.wado";
 
 /// The second bytes of the markers the decoder reads.
@@ -310,8 +311,8 @@ impl Frame {
         let first = &self.components[parts[0].component];
         let [columns, rows] = if count == 1 {
             [
-                first.across.blocks(),
-                first.down.blocks(),
+                first.across.length.div_ceil(8),
+                first.down.length.div_ceil(8),
             ];
         } else {
             [first.columns / first.across.factor, first.coefficients.len() / 64 / first.columns / first.down.factor];
@@ -371,7 +372,7 @@ impl Frame {
         }
         let mut planes: List<ByteList> = [];
         for let c of &self.components {
-            planes.push(c.over(self.area));
+            planes.push(c.plane().over(self.area));
         }
         if planes.len() == 1 {
             return Option::Some(Raster { area: self.area, channels: 1, samples: planes[0] });

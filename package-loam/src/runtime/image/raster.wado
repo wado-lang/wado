@@ -75,6 +75,22 @@ internal fn packed_number(bytes: &ByteSlice, row: i32, index: i32, depth: i32) -
     return bytes[row + index / per_byte] as i32 >> below & (1 << depth) - 1;
 }
 
+/// Where each coefficient of the zigzag sequence is in a block of `size` by
+/// `size`, row by row: diagonal after diagonal, each the other way from the one
+/// before.
+internal fn zigzag(size: i32) -> List<i32> {
+    let mut places: List<i32> = [];
+    for let diagonal of 0..<2 * size - 1 {
+        for let i of 0..=diagonal {
+            let [row, column] = if diagonal % 2 == 0 { [diagonal - i, i] } else { [i, diagonal - i] };
+            if row < size && column < size {
+                places.push(row * size + column);
+            }
+        }
+    }
+    return places;
+}
+
 /// Which byte of a number a file stores first.
 pub enum ByteOrder {
     LeastFirst,

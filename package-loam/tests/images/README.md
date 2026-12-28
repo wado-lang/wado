@@ -15,6 +15,7 @@ The files and images of ONNX's own backend tests, from
 - `checkerboard.rgb.hex` is what the files of the lossless formats hold.
 - `checkerboard-jpeg.rgb.hex` is what the JPEG holds, and
   `checkerboard-jpeg.gray.hex` is that in the pixel format `Grayscale`.
+- `checkerboard-webp.rgb.hex` is what the WebP holds.
 
 ## `gradient`
 
@@ -27,3 +28,18 @@ Rust crate `jpeg-encoder` 0.6.1 wrote the others:
 - `restart` has a marker after every two MCUs.
 - `progressive` is progressive, with a marker after every three MCUs.
 - `gray` has one component.
+
+## WebP
+
+Files, and what libwebp 1.5.0 decodes each to. libwebp wrote `waves-lossy`,
+`waves-coarse` (at quality 5), `waves-lossless` and `stripes-indexed`, from
+drawn images of 37 by 35 pixels.
+
+The others are streams drawn at random, which reach what an encoder seldom
+writes:
+
+- `random-simple`, `random-normal` and `random-shifted` are lossy. They have
+  the simple loop filter with segments, the normal one with segments, and the
+  normal one with its level shifted by how a macroblock is predicted.
+- `random-lossless-<n>` draw the transforms and their order, the predictors,
+  the color cache, the backward references and the groups of prefix codes.

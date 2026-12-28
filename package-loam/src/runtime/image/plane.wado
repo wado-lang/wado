@@ -1,0 +1,88 @@
+//! A plane of samples, and what the image's pixels take from it where it has
+//! fewer samples than the image.
+
+use { Area } from "./raster.wado";
+
+/// Samples of one kind, in rows from the top.
+pub struct Plane {
+    /// The rows are `stride` apart, the first at `start`.
+    pub samples: ByteList,
+    pub start: i32,
+    pub stride: i32,
+    pub across: Sampling,
+    pub down: Sampling,
+}
+
+/// A plane along one axis.
+pub struct Sampling {
+    /// How many samples it has.
+    pub length: i32,
+    /// It has `factor` samples where the image has `most`.
+    pub factor: i32,
+    pub most: i32,
+}
+
+impl Sampling {
+    /// "xi = ⌈X × Hi / Hmax⌉", of ITU-T T.81.
+    internal fn of(length: i32, factor: i32, most: i32) -> Sampling {
+        return Sampling {
+            length: (length as i64 * factor as i64).div_ceil(most as i64) as i32,
+            factor,
+            most,
+        };
+    }
+
+    /// Whether the plane has half as many samples as the image, which are then
+    /// interpolated.
+    fn is_half(&self) -> bool {
+        return self.factor * 2 == self.most;
+    }
+
+    /// The samples that make the image's sample at `place`: the first three
+    /// parts of four, and the second one. Where the plane has half as many
+    /// samples as the image, "the centers of the output pixels are 1/4 and 3/4
+    /// of the way between input pixel centers". ONNX states no other factor, and
+    /// there the sample over the place makes it alone.
+    fn sources(&self, place: i32) -> [i32, i32] {
+        if !self.is_half() {
+            let near = (place as i64 * self.factor as i64 / self.most as i64) as i32;
+            return [near, near];
+        }
+        let near = place / 2;
+        let beside = if place % 2 == 0 { near - 1 } else { near + 1 };
+        return [near, i32::clamp(beside, 0, self.length - 1)];
+    }
+}
+
+impl Plane {
+    /// A sample for each pixel of an image of `area`.
+    internal fn over(&self, area: Area) -> ByteList {
+        let is_whole = self.across.factor == self.across.most && self.down.factor == self.down.most;
+        if is_whole && self.start == 0 && self.stride == area.width() {
+            return self.samples;
+        }
+        let columns: List<[i32, i32]> = (0..<area.width()).into_iter().map(|x| self.across.sources(x)).collect();
+        let mut pixels = ByteList::with_capacity(area.pixels());
+        for let y of 0..<area.height() {
+            let [near, beside] = self.down.sources(y);
+            for let [x, [left, right]] of columns.into_iter().enumerate() {
+                let at = |row: i32, column: i32| self.samples[self.start + row * self.stride + column] as i32;
+                let sixteenths = 3 * (3 * at(near, left) + at(near, right)) + 3 * at(beside, left) + at(beside, right);
+                pixels.push((sixteenths + self.half_at(x, y) >> 4) as u8);
+            }
+        }
+        return pixels;
+    }
+
+    /// What rounds sixteenths at a pixel to the nearest, 8 where a half goes up
+    /// and 7 where it goes down. "When rounding, 0.5 is rounded down and up at
+    /// alternative pixels locations": down at the first of two along an axis,
+    /// `round_half_down((1/4) * A + (3/4) * B)`. Over both axes ONNX states no
+    /// order, and its own test image has up first.
+    fn half_at(&self, x: i32, y: i32) -> i32 {
+        if !self.across.is_half() {
+            return 7 + y % 2;
+        }
+        return if self.down.is_half() { 8 - x % 2 } else { 7 + x % 2 };
+    }
+}

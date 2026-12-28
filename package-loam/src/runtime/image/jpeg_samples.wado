@@ -1,12 +1,13 @@
-//! From the coefficients of a JPEG's component to its samples, and from those
-//! to one for each pixel of the image.
+//! From the coefficients of a JPEG's component to its samples.
 
-use { Area } from "./raster.wado";
+use { Plane, Sampling } from "./plane.wado";
+use { zigzag } from "./raster.wado";
 
 /// A component of the image: samples of its own at a size of its own.
 pub struct Component {
     /// `Hi` and `Vi`: its samples are `across` of `most` of the image's width,
-    /// and `down` of `most` of its height.
+    /// and `down` of `most` of its height, without those that only complete a
+    /// block.
     pub across: Sampling,
     pub down: Sampling,
     /// How many blocks of 8 by 8 samples a row holds, those that only complete
@@ -18,86 +19,9 @@ pub struct Component {
     pub steps: List<i32>,
 }
 
-/// A component along one axis.
-pub struct Sampling {
-    /// How many samples it has, without those that only complete a block.
-    pub length: i32,
-    pub factor: i32,
-    /// The greatest factor of a component of the image.
-    pub most: i32,
-}
-
-impl Sampling {
-    /// "xi = ⌈X × Hi / Hmax⌉"
-    internal fn of(length: i32, factor: i32, most: i32) -> Sampling {
-        return Sampling {
-            length: (length as i64 * factor as i64).div_ceil(most as i64) as i32,
-            factor,
-            most,
-        };
-    }
-
-    internal fn blocks(&self) -> i32 {
-        return self.length.div_ceil(8);
-    }
-
-    /// Whether the component has half as many samples as the image, which are
-    /// then interpolated.
-    fn is_half(&self) -> bool {
-        return self.factor * 2 == self.most;
-    }
-
-    /// The samples that make the image's sample at `place`: the first three
-    /// parts of four, and the second one. Where the component has half as many
-    /// samples as the image, "the centers of the output pixels are 1/4 and 3/4
-    /// of the way between input pixel centers". ONNX states no other factor, and
-    /// there the sample over the place makes it alone.
-    fn sources(&self, place: i32) -> [i32, i32] {
-        if !self.is_half() {
-            let near = (place as i64 * self.factor as i64 / self.most as i64) as i32;
-            return [near, near];
-        }
-        let near = place / 2;
-        let beside = if place % 2 == 0 { near - 1 } else { near + 1 };
-        return [near, i32::clamp(beside, 0, self.length - 1)];
-    }
-}
-
 impl Component {
-    /// A sample for each pixel of an image of `area`.
-    internal fn over(&self, area: Area) -> ByteList {
-        let samples = self.samples();
-        let stride = self.columns * 8;
-        if self.across.factor == self.across.most && self.down.factor == self.down.most && stride == area.width() {
-            return samples;
-        }
-        let columns: List<[i32, i32]> = (0..<area.width()).into_iter().map(|x| self.across.sources(x)).collect();
-        let mut pixels = ByteList::with_capacity(area.pixels());
-        for let y of 0..<area.height() {
-            let [near, beside] = self.down.sources(y);
-            for let [x, [left, right]] of columns.into_iter().enumerate() {
-                let at = |row: i32, column: i32| samples[row * stride + column] as i32;
-                let sixteenths = 3 * (3 * at(near, left) + at(near, right)) + 3 * at(beside, left) + at(beside, right);
-                pixels.push((sixteenths + self.half_at(x, y) >> 4) as u8);
-            }
-        }
-        return pixels;
-    }
-
-    /// What rounds sixteenths at a pixel to the nearest, 8 where a half goes up
-    /// and 7 where it goes down. "When rounding, 0.5 is rounded down and up at
-    /// alternative pixels locations": down at the first of two along an axis,
-    /// `round_half_down((1/4) * A + (3/4) * B)`. Over both axes ONNX states no
-    /// order, and its own test image has up first.
-    fn half_at(&self, x: i32, y: i32) -> i32 {
-        if !self.across.is_half() {
-            return 7 + y % 2;
-        }
-        return if self.down.is_half() { 8 - x % 2 } else { 7 + x % 2 };
-    }
-
     /// The samples of every block, `columns` blocks to a row.
-    fn samples(&self) -> ByteList {
+    internal fn plane(&self) -> Plane {
         let stride = self.columns * 8;
         let blocks = self.coefficients.len() / 64;
         let mut samples = ByteList::filled(blocks * 64, 0);
@@ -105,7 +29,7 @@ impl Component {
             let at = block / self.columns * stride * 8 + block % self.columns * 8;
             self.invert(block * 64, &mut samples, at, stride);
         }
-        return samples;
+        return Plane { samples, start: 0, stride, across: self.across, down: self.down };
     }
 
     /// The inverse DCT of the block of coefficients at `from`, into the rows of
@@ -152,18 +76,4 @@ global COSINES: List<f64> = (0..<64)
     .collect();
 
 /// Where each coefficient of the zigzag sequence is in a block, row by row.
-internal global ZIGZAG: List<i32> = zigzag();
-
-/// Diagonal after diagonal, each the other way from the one before.
-fn zigzag() -> List<i32> {
-    let mut places: List<i32> = [];
-    for let diagonal of 0..<15 {
-        for let i of 0..=diagonal {
-            let [row, column] = if diagonal % 2 == 0 { [diagonal - i, i] } else { [i, diagonal - i] };
-            if row < 8 && column < 8 {
-                places.push(row * 8 + column);
-            }
-        }
-    }
-    return places;
-}
+internal global ZIGZAG: List<i32> = zigzag(8);

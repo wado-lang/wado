@@ -47,6 +47,7 @@ global CHECKERBOARD_BMP: String = #include_str("../images/checkerboard.bmp.hex")
 global CHECKERBOARD_PNG: String = #include_str("../images/checkerboard.png.hex");
 global CHECKERBOARD_PNM: String = #include_str("../images/checkerboard.pnm.hex");
 global CHECKERBOARD_JPEG: String = #include_str("../images/checkerboard.jpeg.hex");
+global CHECKERBOARD_WEBP: String = #include_str("../images/checkerboard.webp.hex");
 
 test "the lossless files of ONNX's tests hold their image" {
     let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
@@ -62,6 +63,7 @@ test "a file cut short anywhere holds no image" {
         hex(&CHECKERBOARD_PNG),
         hex(&CHECKERBOARD_PNM),
         hex(&CHECKERBOARD_JPEG),
+        hex(&CHECKERBOARD_WEBP),
     ] {
         for let mut length = 0; length < whole.len(); length += 1 + length / 40 {
             let cut = whole.slice(0, length).to_list() as ByteList;
@@ -95,11 +97,6 @@ test "bytes of no image format hold no image" {
 #[expect_trap]
 test "a format that is not decoded yet ends the run" {
     decoded(&b"II*\x00");
-}
-
-#[expect_trap]
-test "a WebP is not decoded yet" {
-    decoded(&b"RIFF\x04\x00\x00\x00WEBP");
 }
 
 test "a RIFF file of another kind holds no image" {
@@ -739,4 +736,128 @@ test "a JPEG of the colors CMYK is not decoded yet" {
     decoded(&jpeg({
         components: [1, 2, 3, 4],
     }));
+}
+
+// WebP
+
+/// How far two decoders of a lossy WebP may part. The planes are exact, and the
+/// conversion to RGB "may differ among decoders": a sample of a plane rounds
+/// either way, and a color takes up to 2.018 of a chroma's.
+global WEBP_TOLERANCE: i32 = 3;
+
+global WAVES_LOSSY: String = #include_str("../images/waves-lossy.webp.hex");
+global WAVES_LOSSY_RGB: String = #include_str("../images/waves-lossy.rgb.hex");
+global WAVES_LOSSLESS: String = #include_str("../images/waves-lossless.webp.hex");
+
+test "the WebP of ONNX's tests holds its image" {
+    assert farthest(&CHECKERBOARD_WEBP, &#include_str("../images/checkerboard-webp.rgb.hex")) <= WEBP_TOLERANCE;
+}
+
+test "a lossy WebP of each filter, segment and partition" {
+    let files: List<[String, String]> = [
+        [WAVES_LOSSY, WAVES_LOSSY_RGB],
+        [#include_str("../images/waves-coarse.webp.hex"), #include_str("../images/waves-coarse.rgb.hex")],
+        [#include_str("../images/random-simple.webp.hex"), #include_str("../images/random-simple.rgb.hex")],
+        [#include_str("../images/random-normal.webp.hex"), #include_str("../images/random-normal.rgb.hex")],
+        [#include_str("../images/random-shifted.webp.hex"), #include_str("../images/random-shifted.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= WEBP_TOLERANCE, `${i}`;
+    }
+}
+
+test "a lossless WebP is exact" {
+    let files: List<[String, String]> = [
+        [WAVES_LOSSLESS, #include_str("../images/waves-lossless.rgb.hex")],
+        [#include_str("../images/stripes-indexed.webp.hex"), #include_str("../images/stripes-indexed.rgb.hex")],
+        [#include_str("../images/random-lossless-1.webp.hex"), #include_str("../images/random-lossless-1.rgb.hex")],
+        [#include_str("../images/random-lossless-2.webp.hex"), #include_str("../images/random-lossless-2.rgb.hex")],
+        [#include_str("../images/random-lossless-3.webp.hex"), #include_str("../images/random-lossless-3.rgb.hex")],
+        [#include_str("../images/random-lossless-4.webp.hex"), #include_str("../images/random-lossless-4.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) == 0, `${i}`;
+    }
+}
+
+/// A WebP of `chunks`, each of a kind and data.
+fn webp(chunks: List<[ByteList, ByteList]>) -> ByteList {
+    let mut body: ByteList = b"WEBP";
+    for let [kind, data] of chunks {
+        body.extend(&kind);
+        body.push_le(data.len());
+        body.extend(&data);
+        if data.len() % 2 == 1 {
+            body.push(0);
+        }
+    }
+    let mut file: ByteList = b"RIFF";
+    file.push_le(body.len());
+    file.extend(&body);
+    return file;
+}
+
+/// The data of the only chunk of the WebP `file`, without what pads it.
+fn only_chunk(file: &String) -> ByteList {
+    let bytes = hex(file);
+    let size = bytes[16] as i32 | bytes[17] as i32 << 8;
+    return bytes.slice(20, 20 + size).to_list() as ByteList;
+}
+
+test "the chunks beside a WebP's image are passed over" {
+    let extended: ByteList = b"\x10\x00\x00\x00\x24\x00\x00\x22\x00\x00";
+    let file = webp([
+        [b"VP8X", extended],
+        // An opacity of a byte, which another byte pads.
+        [b"ALPH", b"\x00"],
+        [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        [b"XYZW", b"\x01\x02"],
+    ]);
+    assert rows(&file) == rows(&hex(&WAVES_LOSSY));
+    assert is_empty(&webp([
+        [b"VP8X", extended],
+    ]));
+    assert is_empty(&webp([
+        [b"VP8X", b""],
+    ]));
+}
+
+test "a WebP whose image breaks its format holds none" {
+    for let [kind, whole] of [
+        [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        [b"VP8L", only_chunk(&WAVES_LOSSLESS)],
+    ] {
+        for let mut length = 0; length < whole.len() * 3 / 4; length += 1 + length / 20 {
+            assert is_empty(&webp([
+                [kind, whole.slice(0, length).to_list() as ByteList],
+            ])), `${length}`;
+        }
+    }
+    // An interframe, a frame not for display, a later version, and a signature
+    // of each that is not its own.
+    let lossy = only_chunk(&WAVES_LOSSY);
+    for let [at, flipped] of [
+        [0, 0x01],
+        [0, 0x10],
+        [0, 0x08],
+        [3, 0x01],
+    ] as List<[i32, u8]> {
+        let mut broken = lossy;
+        broken[at] ^= flipped;
+        assert is_empty(&webp([
+            [b"VP8 ", broken],
+        ])), `${at} ${flipped}`;
+    }
+    let mut lossless = only_chunk(&WAVES_LOSSLESS);
+    lossless[0] ^= 1;
+    assert is_empty(&webp([
+        [b"VP8L", lossless],
+    ]));
+}
+
+#[expect_trap]
+test "an animated WebP is not decoded yet" {
+    decoded(&webp([
+        [b"VP8X", b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00"],
+    ]));
 }
