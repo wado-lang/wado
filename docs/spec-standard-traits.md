@@ -19,6 +19,7 @@ pub affine trait Iterator with _ {
 
     /// Advances the iterator and returns the next value.
     /// Returns None when iteration is complete.
+    #[compiler_item("iterator_next")]
     fn next(&mut self) -> Option<Self::Item>;
 ```
 
