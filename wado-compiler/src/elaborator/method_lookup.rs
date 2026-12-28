@@ -787,7 +787,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
         self_type_id: TypeId,
     ) -> Option<TypeId> {
-        let (trait_, method) = self.tysys.single_method_trait(item)?;
+        let (trait_, method) = self.tysys.single_method_trait(item);
         let bounds = self.frame_bounds(BoundsOf::Type(self_type_id));
         let (bound, declared) = bounds.iter().find_map(|bound| {
             if bound.trait_.decl != trait_ {
@@ -4218,9 +4218,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Vec<ArithmeticTraitInfo> {
-        let Some((trait_, method)) = self.tysys.single_method_trait(item) else {
-            return Vec::new();
-        };
+        let (trait_, method) = self.tysys.single_method_trait(item);
         let pointee = target.ref_kind().map(|_| {
             self.tysys
                 .pointee_of(receiver)
@@ -4429,9 +4427,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .nominal_type_args(base_type_id)
             .unwrap_or_default();
 
-        let Some((trait_, method)) = self.tysys.single_method_trait(item) else {
-            return Vec::new();
-        };
+        let (trait_, method) = self.tysys.single_method_trait(item);
         self.collect_trait_impls(
             &self.impl_target_of(base_type_id),
             ImplAsk::Positions(&concrete_type_args),

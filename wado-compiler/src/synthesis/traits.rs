@@ -3759,73 +3759,51 @@ fn generate_scalar_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, 
     module.functions.extend(generated);
 }
 
-/// Generate auto-derived Eq and Ord trait implementations for struct types in a module.
-///
-/// For each struct whose fields all support Eq/Ord, generates:
-/// - `StructName^Eq::eq(&self, &Self) -> bool` — field-wise equality
-/// - `StructName^Ord::cmp(&self, &Self) -> Ordering` — lexicographic field comparison
-///
-/// Skips structs that already have user-provided implementations.
+/// Generate `S^Ord::cmp` for each requested struct of `module`, comparing the
+/// fields in declaration order.
 fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
     if module.structs.is_empty() {
         return;
     }
-
     let module_source = module.module_source.clone();
-    let mut generated = Vec::new();
-
     let mut tt = module.type_table.borrow_mut();
     let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
-    let struct_infos = collect_struct_fields(module);
-    for (_name, fields, span, def) in &struct_infos {
-        let receiver = &tt.fq_struct_head(*def);
-        let struct_type = tt.make_struct(*def);
-        let ref_struct_type = tt.make_ref(struct_type);
-
-        if ctx.should_synthesize(receiver, &ord_key) {
-            let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_struct_ord_fn(
-                receiver,
-                &[],
-                fields,
-                ref_struct_type,
-                ordering_type,
-                ctx.trait_env,
-                &module_source,
-                &mut tt,
-                *span,
-                ctx.names,
-            );
-            generated.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_key);
+    let plain = collect_struct_fields(module)
+        .into_iter()
+        .map(|(_, fields, span, def)| (Vec::new(), fields, span, def));
+    let generic = collect_generic_struct_fields(module).into_iter().map(
+        |(_, type_params, fields, span, def)| (type_params, fields, span, StructDef::Decl(def)),
+    );
+    let mut generated = Vec::new();
+    for (type_params, fields, span, def) in plain.chain(generic) {
+        let receiver = tt.fq_struct_head(def);
+        if !ctx.should_synthesize(&receiver, &ord_key) {
+            continue;
         }
-    }
-
-    let generic_struct_infos = collect_generic_struct_fields(module);
-    for (_name, type_params, fields, span, def) in &generic_struct_infos {
-        let receiver = &FqTypeName::declared(tt.defs(), *def);
-        let type_param_ids = make_type_param_ids(*def, type_params, &mut tt);
-        let struct_type = tt.make_generic_instance(*def, type_param_ids);
+        let struct_type = match def {
+            StructDef::Decl(decl) if !type_params.is_empty() => {
+                let ids = make_type_param_ids(decl, &type_params, &mut tt);
+                tt.make_generic_instance(decl, ids)
+            }
+            StructDef::Decl(_) | StructDef::Anon(_) => tt.make_struct(def),
+        };
         let ref_struct_type = tt.make_ref(struct_type);
-
-        if ctx.should_synthesize(receiver, &ord_key) {
-            let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_struct_ord_fn(
-                receiver,
-                type_params,
-                fields,
-                ref_struct_type,
-                ordering_type,
-                ctx.trait_env,
-                &module_source,
-                &mut tt,
-                *span,
-                ctx.names,
-            );
-            generated.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_key);
-        }
+        let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
+        let func = generate_struct_ord_fn(
+            &receiver,
+            &type_params,
+            &fields,
+            ref_struct_type,
+            ordering_type,
+            ctx.trait_env,
+            &module_source,
+            &mut tt,
+            span,
+            ctx.names,
+        );
+        generated.push(Rc::new(RefCell::new(func)));
+        ctx.record_impl(&receiver, &ord_key);
     }
 
     drop(tt);

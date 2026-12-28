@@ -522,25 +522,25 @@ impl TypeSystem {
             .to_string()
     }
 
-    /// The trait `item` and its one method; `None` under `#![no_prelude]`,
-    /// which declares none.
-    pub(super) fn single_method_trait(&self, item: CompilerItem) -> Option<(DefId, DefId)> {
+    /// The trait `item` and its one method.
+    pub(super) fn single_method_trait(&self, item: CompilerItem) -> (DefId, DefId) {
         let table = self.type_table.borrow();
         let items = table.compiler_items();
-        Some((items.trait_def(item)?, items.trait_method_def(item)))
+        let trait_ = (items.trait_def(item)).expect("every compiler trait item is registered");
+        (trait_, items.trait_method_def(item))
     }
 
     /// Whether a call writing `name` names the one method of the trait `item`.
     pub(super) fn names_method_of(&self, name: &str, item: CompilerItem) -> bool {
-        self.single_method_trait(item)
-            .is_some_and(|(_, method)| self.resolutions.defs().name(method) == name)
+        let (_, method) = self.single_method_trait(item);
+        self.resolutions.defs().name(method) == name
     }
 
     /// What `block`, an impl of the single-method trait `item`, writes for its
     /// method, or the reservation of its name. `None` where it does neither,
     /// which is reported on the block.
     pub(super) fn answering_item_method(&self, block: DefId, item: CompilerItem) -> Option<DefId> {
-        let (_, method) = self.single_method_trait(item)?;
+        let (_, method) = self.single_method_trait(item);
         Some((self.trait_env.impl_headers[&block].answering_method(method)?).def)
     }
 
