@@ -2688,7 +2688,7 @@ impl FunctionTranslator<'_, '_> {
         self.diverges(operand).then_some(operand)
     }
 
-    fn diverges(&self, operand: Operand) -> bool {
+    pub(super) fn diverges(&self, operand: Operand) -> bool {
         self.type_table.is_never(self.operand_type_id(operand))
     }
 

@@ -26,6 +26,8 @@ A closure whose concrete type is known at the use site — parameter position, u
 
 A closure whose use erases its type — struct field, mixed-branch return, container element — is wrapped in a canonical `(env, funcref)` struct instead.
 
+A closure whose signature is one the package hands to the host as a [callback](./spec-components.md#callbacks) is canonical in parameter position too. The host tells one closure from another by that struct, and a function monomorphized onto the functor would build a new one each time it passed the parameter on.
+
 Escape analysis in the lower phase decides this per local: a local appearing only as a call's callee keeps the specialised form; every other position forces canonicalisation. Being captured is one of those positions, since the value is stored in another closure's environment. A closure that a nested closure calls is canonical for that reason, and the call goes through the funcref. The choice is invisible at the source level, since both satisfy the same `fn(T) -> U`.
 
 Boxed trait objects (`dyn Fn`) were rejected. Wado has GC and needs no `Box`, and the canonical struct already fills that role without user-visible syntax.

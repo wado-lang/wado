@@ -8,23 +8,23 @@ struct core:prelude//$Resource {  // TypeId(0)
 }
 
 struct core:prelude/string.wado//String {  // TypeId(1)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
 }
 
 struct wasi:http/types.wado//DnsErrorPayload {  // TypeId(2)
-    mut rcode: ref null "core:prelude/string.wado//String",
-    mut info_code: ref "core:prelude/option.wado//Option<u16>",
+    rcode: ref null "core:prelude/string.wado//String",
+    info_code: ref "core:prelude/option.wado//Option<u16>",
 }
 
 struct wasi:http/types.wado//TlsAlertReceivedPayload {  // TypeId(3)
-    mut alert_id: ref "core:prelude/option.wado//Option<u8>",
-    mut alert_message: ref null "core:prelude/string.wado//String",
+    alert_id: ref "core:prelude/option.wado//Option<u8>",
+    alert_message: ref null "core:prelude/string.wado//String",
 }
 
 struct wasi:http/types.wado//FieldSizePayload {  // TypeId(4)
-    mut field_name: ref null "core:prelude/string.wado//String",
-    mut field_size: ref "core:prelude/option.wado//Option<u32>",
+    field_name: ref null "core:prelude/string.wado//String",
+    field_size: ref "core:prelude/option.wado//Option<u32>",
 }
 
 struct core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>> {  // TypeId(5)
@@ -38,8 +38,8 @@ enum core:prelude/async.wado//enum:FutureWriteResult { Completed = 0, Dropped = 
 array Array<u8> (mut u8);  // TypeId(8)
 
 struct tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>] {  // TypeId(9)
-    mut 0: ref null "core:prelude//$Resource",
-    mut 1: ref null "core:prelude//$Resource",
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
 }
 
 variant core:prelude/option.wado//Option<u64> {  // TypeId(10)
@@ -134,11 +134,11 @@ struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.w
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>> {  // TypeId(21)
-    mut value: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>",
+    value: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>> {  // TypeId(22)
-    mut value: ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>",
+    value: ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>",
 }
 
 struct core:prelude/option.wado//Option<u64>::Some {  // TypeId(23)
@@ -313,7 +313,7 @@ import fn wasi/resource-drop:wasi:http/types.wado#Request from "wasi/resource-dr
 import fn wasi/future-write:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode> from "wasi/future-write:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>";
 import fn wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode> from "wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>";
 
-global global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:http/types.wado/Fields>$0: ref "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" = struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok$0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>$1: ref "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>" = struct.new "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$2: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
 
@@ -360,7 +360,7 @@ fn "./http_future_new.wado/$cm_export__handle"($p_0) {
     $sroa_$pattern_temp_0_0_194 = builtin::i32_wrap_i64(local.tee $cm_pair_189("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_195 = builtin::i32_wrap_i64($cm_pair_189 >> 32_i64);
     "wasi/future-drop-readable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"($sroa_$pattern_temp_0_0_194);
-    if ref.is_null(local.tee $load_201((if ref.is_null(local.tee $slot_box_3(local.tee $discarded_10("./http_future_new.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_195, struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:http/types.wado/Fields>$0 } })).rest)) -> ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>" {
+    if ref.is_null(local.tee $load_201((if ref.is_null(local.tee $slot_box_3(local.tee $discarded_10("./http_future_new.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_195, global:core:builtin::$shared$core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok$0)).rest)) -> ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>" {
         ref.null none;
     } else {
         $slot_box_3.value;
@@ -400,7 +400,7 @@ fn "./http_future_new.wado/$cm_export__handle"($p_0) {
         unreachable;
     }
     "wasi/task-return:handle"(0, $drop_v_13.value, 0, 0_i64, 0, 0, 0, 0);
-    drop("./http_future_new.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_195, struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:http/types.wado/Fields>$0 } }));
+    drop("./http_future_new.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_195, global:core:builtin::$shared$core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok$0));
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
         } else {

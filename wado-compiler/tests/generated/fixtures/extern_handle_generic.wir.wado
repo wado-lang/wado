@@ -8,18 +8,18 @@ struct core:prelude//$BackedHandle {  // TypeId(0)
 }
 
 struct ./extern_handle_generic.wado//Bytes {  // TypeId(1)
-    mut len: i32,
+    len: i32,
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(2)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut sign_plus: bool,
-    mut alternate: bool,
-    mut zero_pad: bool,
-    mut width: i32,
-    mut precision: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    sign_plus: bool,
+    alternate: bool,
+    zero_pad: bool,
+    width: i32,
+    precision: i32,
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
@@ -28,9 +28,9 @@ struct core:prelude/string.wado//String {  // TypeId(3)
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(4)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(5)
@@ -169,10 +169,12 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:./extern_handle_generic.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(66, 117, 102, 60, 105, 51, 50, 62);
+global global:core:builtin::$shared$./extern_handle_generic.wado//Bytes$0: ref "./extern_handle_generic.wado//Bytes" = struct.new "./extern_handle_generic.wado//Bytes" { len: 4 };
+global global:core:builtin::$shared$./extern_handle_generic.wado//Bytes$1: ref "./extern_handle_generic.wado//Bytes" = struct.new "./extern_handle_generic.wado//Bytes" { len: 1 };
 
 fn "./extern_handle_generic.wado/$cm_export__$test_0_a_value_backs_a_handle"() {
     let buf: ref extern;
-    buf = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "./extern_handle_generic.wado//Bytes" { len: 4 } });
+    buf = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: global:core:builtin::$shared$./extern_handle_generic.wado//Bytes$0 });
     if @unlikely($thread_$inline___extern_handle_generic_wado_Buf_i32__core_prelude_traits_wado_Backing__backing___extern_handle_generic_wado_Bytes__3: block -> bool {
         if (if ref.test "core:prelude//$BackedHandle"(extern.internalize(buf)) -> bool {
             ref.test "./extern_handle_generic.wado//Bytes"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(buf)).value);
@@ -194,11 +196,11 @@ fn "./extern_handle_generic.wado/$cm_export__$test_1_a_handle_compares_by_what_o
     let first: ref extern;
     let $v_3: ref extern;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    first = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "./extern_handle_generic.wado//Bytes" { len: 1 } });
+    first = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: global:core:builtin::$shared$./extern_handle_generic.wado//Bytes$1 });
     if @unlikely($inline___extern_handle_generic_wado_Holder_core_prelude_traits_wado_Eq__eq_sroa_self_buf_other_buf__3: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(first)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize(first)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(first)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(first)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(first)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(first)));
             } else {
                 0;
             }
@@ -213,11 +215,11 @@ fn "./extern_handle_generic.wado/$cm_export__$test_1_a_handle_compares_by_what_o
         "./extern_handle_generic.wado/$test_1_a_handle_compares_by_what_object_it_is$cold0$dae[first]"();
         unreachable;
     }
-    $v_3 = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "./extern_handle_generic.wado//Bytes" { len: 1 } });
+    $v_3 = extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: global:core:builtin::$shared$./extern_handle_generic.wado//Bytes$1 });
     if @unlikely(($inline___extern_handle_generic_wado_Buf_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__7: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(first)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_3)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(first)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_3)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(first)), ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_3)));
             } else {
                 0;
             }

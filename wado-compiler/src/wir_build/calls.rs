@@ -947,11 +947,11 @@ impl FunctionTranslator<'_, '_> {
             }
             "closure_as_extern" => {
                 let closure = self.translate_operand(args[0].expr);
-                let closure_type = self.operand_type_id(args[0].expr);
-                if self.type_table.is_never(closure_type) {
+                if self.diverges(args[0].expr) {
                     return Some(closure);
                 }
-                let (_, closure_struct) = self.canonical_closure_types_of(closure_type);
+                let (_, closure_struct) =
+                    self.canonical_closure_types_of(self.operand_type_id(args[0].expr));
                 Some(WirInstr::ExternExternalize {
                     type_id: closure_struct,
                     expr: Box::new(closure),
