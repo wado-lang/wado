@@ -219,17 +219,18 @@ internal fn beside(
     ]);
 }
 
+/// Whether the node says that "Corresponding past and present are same tensor".
+fn asks_to_share(decomposed: &mut Decomposed) -> Result<bool, String> {
+    let name = "past_present_share_buffer";
+    return Result::Ok(decomposed.node.declares(name) && decomposed.int_attr(name)? != 0);
+}
+
 /// How many positions of the cache are past, a list of one, where the cache is a
-/// buffer the present shares: "Corresponding past and present are same tensor".
-/// A `MultiHeadAttention` says so by the length alone.
+/// buffer the present shares. A `MultiHeadAttention` says so by the length alone.
 fn shared_length(decomposed: &mut Decomposed, body: &mut FunctionBody, at: &Operands) -> Result<Option<String>, String> {
     let node = decomposed.node;
     let length = at.length matches { Some(index) && node.has_operand(index) };
-    let shared = if node.declares("past_present_share_buffer") {
-        decomposed.int_attr("past_present_share_buffer")? != 0;
-    } else {
-        length;
-    };
+    let shared = asks_to_share(decomposed)? || length && !node.declares("past_present_share_buffer");
     if let Some(beams) = at.beams {
         let given = node.has_operand(beams.sources);
         if given && !shared {
@@ -656,10 +657,8 @@ fn unpacked(
 /// Refuses a present that shares the buffer of a past the node is not given.
 /// "Cross Attention doesn't need" the buffer, and gives no present.
 fn owns_its_present(decomposed: &mut Decomposed) -> Result<(), String> {
-    let node = decomposed.node;
-    let shares = node.declares("past_present_share_buffer") && decomposed.int_attr("past_present_share_buffer")? != 0;
-    if shares && node.has_output(1) {
-        return Result::Err(`${node.site()}: gives a present in the buffer of a past, and is given none`);
+    if asks_to_share(decomposed)? && decomposed.node.has_output(1) {
+        return Result::Err(`${decomposed.node.site()}: gives a present in the buffer of a past, and is given none`);
     }
     return Result::Ok(());
 }
@@ -841,11 +840,7 @@ impl Projected {
                 let condition = `axis ${axis} of ${mask} must be at least ${self.total}`;
                 decomposed.at_most(&self.total, &decomposed.extent_of(index, axis)?.poly(), condition)?;
             }
-            let mut queries = body.positions_along(&self.q.tensor, 2, 3);
-            if let Some(count) = self.before {
-                queries = body.binary(_::Add, &queries, &count);
-            }
-            let at = body.binary(_::Reshape, &queries, &body.ints([-1]));
+            let at = body.binary(_::Reshape, &query_positions(body, &self.q, &self.before), &body.ints([-1]));
             let rows = body.node(_::Gather, [kept, at], [int_holder("axis", 2)]);
             let places = body.positions_along(&self.k.tensor, 2, 1);
             return Result::Ok(body.node(_::Gather, [rows, places], [int_holder("axis", 3)]));
