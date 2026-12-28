@@ -55,6 +55,7 @@ use {
 use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
 use { Named, TEXT_DTYPE, index_checked, is_held, kind_of_dtype } from "./element.wado";
 use { declared_holder, given_by, reads_holders } from "./holder_ops.wado";
+use { with_lengths } from "./lengths.wado";
 use { looped } from "./loop.wado";
 use { given_of_maps } from "./map_ops.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -291,6 +292,11 @@ pub struct Checked {
     /// How many elements each tensor holds, where a symbol says, which a list
     /// can hold.
     pub counts: List<Poly> = [],
+    /// Of a list of integers the run computes, the tensors that hold the same
+    /// numbers in order, where it only joins or reshapes them.
+    pub joined: HashMap<String, List<String>> = HashMap::new(),
+    /// The numbers of each tensor the host counts lengths by.
+    pub lengths: HashMap<String, List<Poly>> = HashMap::new(),
     /// The scope of each region of an operation, keyed by the operation's first
     /// output, in the operation's order: the scope around it included, and what
     /// it owes where it runs.
@@ -852,11 +858,25 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// The core operations of `node`, one of `graph`'s, each checked as it is
 /// written: its function's body where its operator is a function, and its own
 /// otherwise.
+<<<<<<< HEAD
 fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let opsets = graph.opsets;
     if !reads_holders(node) {
         no_holders(node, &node.inputs, scope)?;
+||||||| 4a7292d0f48
+fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let opsets = &graph.opsets;
+    if !reads_holders(node) {
+        no_holders(node, &node.inputs, scope)?;
+=======
+fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let opsets = &graph.opsets;
+    if !reads_holders(given) {
+        no_holders(given, &given.inputs, scope)?;
+>>>>>>> origin/main
     }
+    let [numbered, mut core] = with_lengths(given, scope)?;
+    let node = &numbered;
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
@@ -877,7 +897,6 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
     let { steps, owed: mut owed } = body.unwrap_or(WrittenBody {
         steps: [BodyStep::One(Node { ..*node, is_core: true })],
     });
-    let mut core: List<CoreNode<CoreOp>> = [];
     for let step of steps {
         let written = match step {
             Inlined(inlined) => {
@@ -913,6 +932,8 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             core.extend(&looped(&written, scope, graph)?);
             continue;
         }
+        let [written, ahead] = with_lengths(&written, scope)?;
+        core.extend(&ahead);
         for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
@@ -1070,6 +1091,18 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             materialize_read(operation, &op.facts(), scope)?;
             let results = typed_results(operation, op, scope)?;
             hold_results(operation, results, scope)?;
+            let output = operation.results[0];
+            let keeps_numbers = match op {
+                Concat(_) | Reshape(_) | Carry(_) => true,
+                Convert(to) => to matches { _::I64 | _::I32 },
+                _ => false,
+            };
+            let is_integer = |x: &String| scope.elements.get(*x) matches { Some(_::I64 | _::I32) };
+            if keeps_numbers
+                && scope.shapes[output].rank() <= 1
+                && operation.operands.into_iter().all(&|x| is_integer(&x)) {
+                scope.joined[output] = operation.operands;
+            }
         },
         Attention(options) => {
             let read = materialize_read(operation, &ATTENTION_FACTS, scope)?;
@@ -1082,7 +1115,7 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             let given = match op {
                 Holders(on) => Option::Some(given_by(operation, on, scope)?),
                 Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
-                Kept(_) | Ranged(_) | Texts(_) => null,
+                Kept(_) | Length(_) | Ranged(_) | Texts(_) => null,
                 Mapped({ gives, .. }) | Looped({ gives, .. }) => {
                     for let [i, h] of gives.into_iter().enumerate() {
                         hold_value(&operation.results[i], &h, scope)?;
@@ -1099,6 +1132,10 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
                     no_texts(&site, &operation.operands, scope)?;
                     [scope.shapes[operation.operands[0]], scope.dtype(&operation.operands[0])];
                 },
+                Length(_) => [
+                    Shape { axes: [] },
+                    Option::Some(ElementKind::Bool.dtype()),
+                ],
                 Ranged(element) => [
                     Shape { axes: [] },
                     Option::Some(element.dtype()),

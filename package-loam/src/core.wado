@@ -48,6 +48,9 @@ pub variant HostOp {
     /// The first elements of the first operand along the axis, as many as the
     /// second, an i64 scalar, counts.
     Kept(i32),
+    /// A bool list as long as the element of the operand, i64 numbers, at the
+    /// place says. What reads its length reads the number.
+    Length(i32),
     /// `Range` over a start, a limit and a step, of which only the run knows
     /// one: scalars of the element, an i64 or an f32, which its values are of
     /// too.
@@ -65,7 +68,7 @@ impl HostOp {
     pub fn counted_axes(&self) -> List<[i32, i32]> {
         let of_first: List<i32> = match self {
             Kept(axis) => [*axis],
-            Ranged(_) => [0],
+            Length(_) | Ranged(_) => [0],
             Texts(op) => match op.counted_axis() {
                 Some(axis) => [axis],
                 null => [],
@@ -86,7 +89,7 @@ impl HostOp {
         return match self {
             Mapped(mapping) => Option::Some(mapping.body),
             Looped(looping) => Option::Some(looping.body),
-            Kept(_) | Ranged(_) | Texts(_) | Holders(_) | Maps(_) => null,
+            Kept(_) | Length(_) | Ranged(_) | Texts(_) | Holders(_) | Maps(_) => null,
         };
     }
 }
@@ -342,7 +345,15 @@ impl TextElement {
 /// The symbol of the length a host operation counts along `axis` of its result
 /// `tensor`. No two tensors share a name, so no two of these lengths do.
 pub fn counted_length(tensor: &String, axis: i32) -> String {
-    return `counted(${*tensor}[${axis}])`;
+    return `${COUNTED}${*tensor}[${axis}])`;
+}
+
+/// How each `counted_length` begins, and no `dim_param`.
+global COUNTED: String = "counted(";
+
+/// Whether `symbol` is a `counted_length`.
+pub fn is_counted_length(symbol: &String) -> bool {
+    return symbol.starts_with(COUNTED);
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -812,6 +823,7 @@ impl Display for HostOp {
     fn fmt(&self, f: &mut Formatter) {
         match self {
             Kept(_) => f.write_str("Kept"),
+            Length(_) => f.write_str("Length"),
             Ranged(_) => f.write_str("Ranged"),
             Texts(op) => op.fmt(f),
             Holders(op) => op.fmt(f),

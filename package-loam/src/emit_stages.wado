@@ -664,6 +664,7 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
     let operand = |index: i32| held[operation.operands[index]];
     return match op {
         Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})`,
+        Length(at) => `counted_length(${operand(0)}, ${at})`,
         Ranged(element) => {
             let of = if element == ElementKind::I64 { "ranged_i64" } else { "ranged_f32" };
             `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;

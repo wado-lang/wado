@@ -1414,6 +1414,18 @@ pub fn first_kept<E: Default, In, Out>(x: &Tensor<E, In>, axis: i32, count: &Ten
     return renamed(&resized(x, extents));
 }
 
+/// A list as long as element `at` of `numbers`, a length the graph computes.
+pub fn counted_length<In, Out>(numbers: &Tensor<i64, In>, at: i32) -> Tensor<bool, Out> {
+    let length = numbers.data[at];
+    if !(0 <= length <= i32::MAX as i64) {
+        panic(`a length the graph computes is ${length}`);
+    }
+    return Tensor {
+        data: List::filled(length as i32, false),
+        extents: [length as i32],
+    };
+}
+
 /// ONNX's `Range` over integers, from `start` to before `limit`: the last step
 /// may fall short, and a span running against `delta` holds none.
 pub fn stepped_i64(start: i64, limit: i64, delta: i64) -> Result<List<i64>, String> {

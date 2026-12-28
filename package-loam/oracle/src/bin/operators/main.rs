@@ -4102,8 +4102,9 @@ fn main() {
     );
     let dir = here.join("operators");
     let mut modules = Generated::new(dir.join("cases"));
-    let mut files = Generated::new(dir);
+    let mut files = Generated::new(dir.clone());
     let environment = onnxruntime();
+    let mut untested = Vec::new();
     for family in families() {
         for (name, c) in &family.cases {
             write_case(&environment, &mut files, name, c);
@@ -4116,9 +4117,26 @@ fn main() {
                 device_tests(device, &family),
             );
         }
+        let by_hand =
+            std::fs::read_to_string(dir.join(format!("{name}_test.wado"))).unwrap_or_default();
+        untested.extend(untested_by(&by_hand, &family));
     }
     modules.finish();
     files.finish();
+    assert!(
+        untested.is_empty(),
+        "no test runs these on `CpuBackend`: {untested:?}"
+    );
+}
+
+/// The cases of `family` that `tests`, its tests on `CpuBackend`, leave out.
+fn untested_by(tests: &str, family: &Family) -> Vec<String> {
+    family
+        .cases
+        .iter()
+        .map(|(name, _)| name.clone())
+        .filter(|name| !tests.contains(&format!("::<cases::{name}Case>(")))
+        .collect()
 }
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";

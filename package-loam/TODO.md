@@ -57,13 +57,18 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Lengths a value gives: a shape, a size or a count that only the run knows,
-     given to an operator other than `Range`, such as `Expand`, `Reshape`,
-     `ConstantOfShape`, `Tile` or `TopK`. Loam refuses each.
+   - Numbers a value gives, which only the run knows. Loam refuses the axes of
+     any operator, the steps of a `Slice`, the scales of a `Resize` or an
+     `Upsample`, the sizes a `Col2Im`, a `CropAndResize`, a `DFT` or a
+     `MelWeightMatrix` is given, those of a `Resize` with `antialias` or a
+     `keep_aspect_ratio_policy`, and a list whose own length the run counts. The
+     run stops where a number is no length but has a meaning of its own: the
+     `-1` and the `0` of a `Reshape`, the negative count of a `Pad`, and the `1`
+     by which an `Expand` keeps a longer axis. A `CenterCropPad` that only the
+     run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
-     whose length only the run knows, and `CenterCropPad` where a symbolic length
-     decides whether it crops or pads. Loam refuses all three.
+     whose length only the run knows. Loam refuses both.
    - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
@@ -288,17 +293,10 @@ beside the roadmap and holds no item up.
    `docs/ContribOperators.md` to onnxruntime in each form it documents, save
    the operators of training and those that hand a graph to one vendor's runtime,
    such as `EPContext` and `Snpe`, which are out of scope.
-7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
-   operand the build does not know stops the build. `Slice`, `Range` and
-   `ConstantOfShape` read their bounds or their shape at build time, so one the
-   run computes stops the build as well. So does a `Range` whose delta has a
-   sign the build cannot tell, since that decides which way it counts. Closing
-   this needs the escalation boundary drawn as a decidability question, as
-   Gale's is, rather than as a heuristic.
-
-   An output as long as a value the pass computes, as `NonZero`'s is, builds
-   ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)), with
-   these gaps:
+7. Shapes the run computes. An output as long as a value the pass computes, as
+   `NonZero`'s is, or as a number it is given, as a `Reshape`'s target may be,
+   builds ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)),
+   with these gaps:
    - A tensor one stage hands another goes through the host, though the device
      that runs both holds it.
    - Each stage compiles in the weights it reads, so one that two stages read

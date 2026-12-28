@@ -235,3 +235,67 @@ test "RemovePadding lists where each token was" {
     agrees_on_cpu::<cases::RemovePaddingEndsCase>();
     agrees_on_cpu::<cases::RemovePaddingLongestCase>();
 }
+
+test "Expand to a shape the run is given" {
+    agrees_on_cpu::<cases::ExpandFedCase>();
+}
+
+test "Reshape to a shape the run is given, whole or beside what the build knows" {
+    agrees_on_cpu::<cases::ReshapeFedCase>();
+    agrees_on_cpu::<cases::ReshapeFedInferredCase>();
+}
+
+test "Tile, TopK and Split of counts the run is given" {
+    agrees_on_cpu::<cases::TileFedCase>();
+    agrees_on_cpu::<cases::TopKFedCase>();
+    agrees_on_cpu::<cases::SplitFedCase>();
+}
+
+test "Pad by counts the run is given" {
+    agrees_on_cpu::<cases::PadFedCase>();
+    agrees_on_cpu::<cases::ContribPadFedCase>();
+    agrees_on_cpu::<cases::CenterCropPadFedCase>();
+}
+
+test "ConstantOfShape, AffineGrid and Resize to a shape the run is given" {
+    agrees_on_cpu::<cases::ConstantOfShapeFedCase>();
+    agrees_on_cpu::<cases::AffineGridFedCase>();
+    agrees_on_cpu::<cases::ResizeFedCase>();
+}
+
+test "Slice between bounds the run is given" {
+    agrees_on_cpu::<cases::SliceFedCase>();
+    agrees_on_cpu::<cases::SliceFedStepsCase>();
+    agrees_on_cpu::<cases::SliceFedNoneCase>();
+}
+
+test "Slice between a bound the run is given and one the build knows" {
+    agrees_on_cpu::<cases::SliceFedStartsCase>();
+    agrees_on_cpu::<cases::SliceFedReversedCase>();
+    agrees_on_cpu::<cases::SliceFedEndsCase>();
+}
+
+test "BifurcationDetector keeps the predicted tokens the pass agrees with" {
+    agrees_on_cpu::<cases::BifurcationCase>();
+    agrees_on_cpu::<cases::BifurcationWholeCase>();
+    agrees_on_cpu::<cases::BifurcationFromCase>();
+    agrees_on_cpu::<cases::BifurcationAtOnceCase>();
+    agrees_on_cpu::<cases::BifurcationEndCase>();
+}
+
+test "BifurcationDetector of no source, no prediction and no tokens" {
+    agrees_on_cpu::<cases::BifurcationNoSourceCase>();
+    agrees_on_cpu::<cases::BifurcationUnpredictedCase>();
+    agrees_on_cpu::<cases::BifurcationNoTokensCase>();
+}
+
+test "BifurcationDetector finds where the source goes on from the last tokens" {
+    agrees_on_cpu::<cases::BifurcationMatchCase>();
+    agrees_on_cpu::<cases::BifurcationLongerCase>();
+    agrees_on_cpu::<cases::BifurcationShorterCase>();
+    agrees_on_cpu::<cases::BifurcationLeastCase>();
+    agrees_on_cpu::<cases::BifurcationMissingCase>();
+    agrees_on_cpu::<cases::BifurcationMostCase>();
+    agrees_on_cpu::<cases::BifurcationDefaultMostCase>();
+    agrees_on_cpu::<cases::BifurcationDefaultsCase>();
+}

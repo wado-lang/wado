@@ -6,7 +6,7 @@ use { Extent } from "./extent.wado";
 use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
 use { AttrError, Elements, Known, Node, Stored } from "./graph.wado";
 use { Binary, Comparison, binary_i64, compared_f32, compared_i64, stepped_f32, stepped_i64 } from "./runtime/hlo.wado";
-use { Condition, Poly, owe } from "./poly.wado";
+use { Condition, Poly, owe, owe_equal } from "./poly.wado";
 use {
     broadcast_extents,
     ElementKind,
@@ -116,7 +116,7 @@ pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
 }
 
 /// Each of `extents` as a number, or `None` where one is symbolic.
-fn statics(extents: &List<Extent>) -> Option<List<i32>> {
+internal fn statics(extents: &List<Extent>) -> Option<List<i32>> {
     let mut found: List<i32> = [];
     for let e of *extents {
         let Static(n) = e else {
@@ -148,9 +148,10 @@ pub fn reshape_target(
 /// position unless `allowzero` is set, and one `-1` is what the rest leave.
 /// The target holds as many elements as the input for every value of the
 /// symbols, or once its derived symbols are read as `Poly::presumed` reads
-/// them, or where a `-1` the build cannot divide out divides exactly, which
-/// `owed` gains for the node `site` names; else the build cannot show the
-/// reshape sound.
+/// them, or where a `-1` the build cannot divide out divides exactly, or where
+/// the counts are equal and the run counts a length of either, which `owed`
+/// gains for the node `site` names; else the build cannot show the reshape
+/// sound.
 fn reshape_extents(
     written: &List<Poly>,
     input: &List<Extent>,
@@ -197,10 +198,16 @@ fn reshape_extents(
         owe(owed, site, &shortfall, `${rest}, which must divide ${total}`)?;
         return Result::Ok(extents);
     }
-    if excess(&extents, &total, owed) != Option::Some(Poly::constant(0)) {
-        return Result::Err(`${total} elements cannot take the shape ${spelled(written)}`);
+    let more = excess(&extents, &total, owed);
+    if more == Option::Some(Poly::constant(0)) {
+        return Result::Ok(extents);
     }
-    return Result::Ok(extents);
+    if let Some(m) = more && extents.into_iter().chain(input.into_iter()).any(&|e| e.is_counted()) {
+        let whole = `the shape ${spelled(written)} must hold the input's ${total} elements`;
+        owe_equal(owed, site, &m, &Poly::constant(0), whole)?;
+        return Result::Ok(extents);
+    }
+    return Result::Err(`${total} elements cannot take the shape ${spelled(written)}`);
 }
 
 /// What a symbolic target extent `w` owes. It is read as written, which is
@@ -887,7 +894,7 @@ fn in_int64(exact: Option<Poly>, counts: &List<Poly>, overflow: String) -> Resul
 }
 
 /// Integer elements as polynomials, symbolic or not; `None` for any other.
-fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
+internal fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
     return match elements {
         Ints(v) => Option::Some(v.into_iter().map(|c| Poly::constant(c)).collect()),
         Symbolic(v) => Option::Some(*v),

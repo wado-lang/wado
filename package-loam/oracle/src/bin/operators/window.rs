@@ -498,12 +498,13 @@ fn images(add: &mut impl FnMut(&str, Spec)) {
         )
     };
     add("MaxUnpool", unpooled([5, 7, 13, 15], &["A", "I"]));
-    add(
-        "MaxUnpoolOutputShape",
-        unpooled([6, 8, 16, 18], &["A", "I", "S"])
-            .inits(&[("S", int64(&[4], &[1, 1, 5, 5]))])
-            .exact(unpool_exact),
-    );
+    let shape = [("S", int64(&[4], &[1, 1, 5, 5]))];
+    let shaped = unpooled([6, 8, 16, 18], &["A", "I", "S"]).exact(unpool_exact);
+    add("MaxUnpoolOutputShape", shaped.clone().inits(&shape));
+    // Which the run is given.
+    let mut fed = shaped.counted();
+    fed.inputs.extend(named(&shape));
+    add("MaxUnpoolFed", fed);
 }
 
 /// `CausalConvWithState`, which onnxruntime does not run: the convolution of

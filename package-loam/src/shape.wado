@@ -545,8 +545,12 @@ impl Shape {
             }
             Shape::agree(&l, &r, op, owed, classes)?;
             // Met through a reading the inputs owe, the two are one length, and
-            // the one no run derives is the simpler to carry on.
-            axes.push(if l.extent.is_derived() && !r.extent.is_derived() { r } else { l });
+            // a number, or else the one no run derives, is the simpler to carry
+            // on.
+            axes.push(match [l.extent, r.extent] {
+                [Symbolic(_), Static(_)] => r,
+                [a, b] => if a.is_derived() && !b.is_derived() { r } else { l },
+            });
         }
         return Result::Ok(axes);
     }
@@ -554,8 +558,8 @@ impl Shape {
     /// Discharge the one condition an operation places on a pair of axes, that
     /// they are one axis: one class, and one length. Meeting joins the two
     /// classes, as `Axes::unify` can. What stage 0 cannot prove is an error,
-    /// save what `Extent::agreement` owes and the equality of two symbolic
-    /// lengths, which `owed` gains.
+    /// save what `Extent::agreement` owes and the equality of two lengths, which
+    /// `owed` gains.
     pub fn agree(
         left: &Axis,
         right: &Axis,
@@ -583,17 +587,19 @@ impl Shape {
         });
     }
 
-    /// What the inputs owe for two symbolic lengths of one axis to be one: their
+    /// What the inputs owe for two lengths of one axis to be one: their
     /// difference, read as `Extent::agreement` reads it, neither above 0 nor
-    /// below. `None` where either length is a number, which `dims` binds at
-    /// build time instead, or where the difference is never 0.
+    /// below. `None` where the difference is never 0, or where one is a number
+    /// and the other a length of the inputs, which `dims` binds at build time
+    /// instead.
     fn owed_equality(left: &Axis, right: &Axis, op: &String, classes: &Axes) -> Option<List<Condition>> {
-        let Symbolic(l) = left.extent else {
+        if [left.extent, right.extent] matches { [Static(_), e] | [e, Static(_)] && !e.is_counted() } {
             return null;
-        };
-        let Symbolic(r) = right.extent else {
-            return null;
-        };
+        }
+        let [l, r] = [
+            left.extent.poly(),
+            right.extent.poly(),
+        ];
         let mut conditions: List<Condition> = [];
         let difference = l.try_sub(&r)?.presumed(&mut conditions)?;
         let condition = `axis ${classes.label(left)} is ${l} on the left and ${r} on the right, and the two must be one length`;

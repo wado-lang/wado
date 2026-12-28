@@ -1258,8 +1258,8 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
                     out.insert(*local_index);
                     out.insert(src);
                 }
-                if needs_value_copy(*type_id, type_table)
-                    && let Some((local, root)) = body.interior_binding(s)
+                if let Some((local, root)) = body.interior_binding(s)
+                    && needs_value_copy(*type_id, type_table)
                 {
                     out.insert(local);
                     out.insert(root);
