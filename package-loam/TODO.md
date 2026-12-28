@@ -293,17 +293,10 @@ beside the roadmap and holds no item up.
    `docs/ContribOperators.md` to onnxruntime in each form it documents, save
    the operators of training and those that hand a graph to one vendor's runtime,
    such as `EPContext` and `Snpe`, which are out of scope.
-7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
-   operand the build does not know stops the build. `Slice`, `Range` and
-   `ConstantOfShape` read their bounds or their shape at build time, so one the
-   run computes stops the build as well. So does a `Range` whose delta has a
-   sign the build cannot tell, since that decides which way it counts. Closing
-   this needs the escalation boundary drawn as a decidability question, as
-   Gale's is, rather than as a heuristic.
-
-   An output as long as a value the pass computes, as `NonZero`'s is, builds
-   ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)), with
-   these gaps:
+7. Shapes the run computes. An output as long as a value the pass computes, as
+   `NonZero`'s is, or as a number it is given, as a `Reshape`'s target may be,
+   builds ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)),
+   with these gaps:
    - A tensor one stage hands another goes through the host, though the device
      that runs both holds it.
    - Each stage compiles in the weights it reads, so one that two stages read
