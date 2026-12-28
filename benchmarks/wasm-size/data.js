@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798468834322,
+  "lastUpdate": 1798470540537,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104337,6 +104337,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e1b65f33f9d480e711115519a53aa795fe871672"
         },
         "date": 1798468833431,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f48b986aedaa8efcb1cf1825621ef32b7cce162e",
+          "message": "Merge pull request #3347 from wado-lang/loam-lengths\n\nfeat(loam): build a graph whose shapes a value gives at run time (Reshape, TopK, Pad, …)",
+          "timestamp": "2026-12-28T23:31:04+09:00",
+          "tree_id": "22feac68b76d5371726a3961f7b97da885dcd2f7",
+          "url": "https://github.com/wado-lang/wado/commit/f48b986aedaa8efcb1cf1825621ef32b7cce162e"
+        },
+        "date": 1798470539523,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
