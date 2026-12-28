@@ -304,14 +304,6 @@ fn unpadded(
 /// before the request's first token come from the carry state".
 internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let site = node.site();
-    if decomposed.int_attr("state_slice_offset")? != 0 {
-        return Result::Err(`${site}: state_slice_offset is not compiled`);
-    }
-    decomposed.refused([
-        [9, "base_final_state"],
-        [10, "base_state_update"],
-    ])?;
     let capacity = updates_held(decomposed, [2], Option::Some(5))?;
     let moves = moving_kernel(decomposed)?;
     decomposed.ranked(0, 2)?;
@@ -320,10 +312,7 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
     let [channels, taps] = [weight[0], weight[2]];
     decomposed.extent_is([1, 1], &Poly::constant(1))?;
     decomposed.fitted([1, 0], [0, 1], _::Equal)?;
-    let width = decomposed.int_attr("total_state_channels")?;
-    if width != 0 && width != channels {
-        return Result::Err(`${site}: ${width} state channels are not the ${channels} of the input`);
-    }
+    let shared = SharedState::of(decomposed, channels)?;
     if node.has_operand(3) {
         decomposed.lists(3, channels)?;
     }
@@ -334,17 +323,18 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
     let scale = decomposed.float_given("output_scale")?;
     let skips = decomposed.int_attr("skip_connection")? != 0;
     let activation = decomposed.string_attr("activation")?;
-    let state = decomposed.required(4)?;
+    decomposed.required(4)?;
     let before = (taps - 1) * dilation;
     // A moving kernel has each step "round independently to the activation type".
     body.computes_in(if moves { decomposed.element_of(0)? } else { ElementKind::F32 });
     let requests = Requests::of(decomposed, body, 2)?;
     decomposed.ranked(4, 3)?;
     decomposed.extent_is([4, 0], &requests.count)?;
-    decomposed.fitted([4, 1], [0, 1], _::Equal)?;
+    decomposed.extent_is([4, 1], &Poly::constant(shared.total))?;
     decomposed.extent_is([4, 2], &Poly::constant(before))?;
 
     let given = node.inputs[0];
+    let state = body.sliced(&node.inputs[4], 1, shared.offset, shared.offset + channels);
     let history = if before == 0 { History::First } else { History::Given(body.permuted(&state, [0, 2, 1])) };
     if node.has_output(1) {
         let last = if before == 0 {
@@ -362,17 +352,17 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
                 );
             body.permuted(&read, [0, 2, 1]);
         };
-        body.output_to(_::Identity, [last], node.outputs[1]);
+        body.output_to(_::Identity, [shared.placed(decomposed, body, last, 1, 9)?], node.outputs[1]);
     }
     if node.has_output(2) {
         let place = body.held_within(&requests.leading(body, capacity), &body.extent(&given, 0));
         let is_captured = requests.captured(decomposed, body, 5, capacity)?;
-        let slots = [
+        let slots = body.node(_::Where, [
             body.binary(_::Unsqueeze, &is_captured, &body.ints([2])),
             body.binary(_::Gather, &given, &place),
             body.binary(_::CastLike, &body.constant(0.0), &given),
-        ] as List<String>;
-        body.output_to(_::Where, slots, node.outputs[2]);
+        ], []);
+        body.output_to(_::Identity, [shared.placed(decomposed, body, slots, 2, 10)?], node.outputs[2]);
     }
     if !node.has_output(0) {
         return Result::Ok(());
@@ -413,11 +403,61 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
     return Result::Ok(());
 }
 
+/// Where a convolution's channels lie in the states it reads and writes, "when
+/// multiple convolutions share a packed per-layer state tensor".
+struct SharedState {
+    offset: i64,
+    channels: i64,
+    total: i64,
+}
+
+impl SharedState {
+    fn of(decomposed: &mut Decomposed, channels: i64) -> Result<SharedState, String> {
+        let offset = decomposed.int_attr("state_slice_offset")?;
+        // "0 = same as input channels".
+        let total = match decomposed.int_attr("total_state_channels")? {
+            0 => channels,
+            given => given,
+        };
+        if offset < 0 || offset + channels > total {
+            return Result::Err(
+                `${decomposed.node.site()}: channels ${offset} to ${offset + channels} are not among the ${total} of its state`,
+            );
+        }
+        return Result::Ok(SharedState { offset, channels, total });
+    }
+
+    /// `own`, a state of the convolution's channels along `axis`, among the
+    /// others': operand `base` is the "carrier supplying channels [0,
+    /// state_slice_offset)". Those after its own are zeros, for a later
+    /// convolution to write.
+    fn placed(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        own: String,
+        axis: i32,
+        base: i32,
+    ) -> Result<String, String> {
+        let after = self.total - self.offset - self.channels;
+        let zero = body.binary(_::CastLike, &body.constant(0.0), &own);
+        let held = body.resized(&own, axis, [0, after], &zero);
+        if self.offset == 0 {
+            return Result::Ok(held);
+        }
+        let carrier = decomposed.required(base)?;
+        decomposed.ranked(base, 3)?;
+        decomposed.extent_is([base, axis], &Poly::constant(self.total))?;
+        let earlier = body.sliced(&carrier, axis, 0, self.offset);
+        return Result::Ok(body.node(_::Concat, [earlier, held], [int_holder("axis", axis as i64)]));
+    }
+}
+
 /// Whether a `VarlenCausalConvWithState` has a kernel for each token, its
 /// "dynamic grouped two-tap mode when kernel_delta and previous_mask are
 /// supplied together", which "requires kernel_size=2, dilation=1,
-/// activation='none', and no bias". The documentation does not say how it goes
-/// with what else the node may add, nor what a `delta_layout` is.
+/// activation='none', and no bias". The documentation does not say where it
+/// rounds a skip connection or a scale, which f32 leaves no choice in.
 fn moving_kernel(decomposed: &mut Decomposed) -> Result<bool, String> {
     let node = decomposed.node;
     let site = node.site();
@@ -426,8 +466,7 @@ fn moving_kernel(decomposed: &mut Decomposed) -> Result<bool, String> {
         return Result::Err(`${site}: is given one of kernel_delta and previous_mask without the other`);
     }
     // They lay out the deltas, and are read past where there are none.
-    let layout = decomposed.attr("delta_layout");
-    for let name of ["delta_offset", "group_size"] as List<String> {
+    for let name of ["delta_layout", "delta_offset", "group_size"] as List<String> {
         decomposed.attr(name);
     }
     if !moves {
@@ -437,24 +476,36 @@ fn moving_kernel(decomposed: &mut Decomposed) -> Result<bool, String> {
     if decomposed.known_extent(1, 2)? != 2 || decomposed.int_attr("dilation")? != 1 {
         return Result::Err(`${site}: moves a kernel other than one of two taps a token apart`);
     }
-    if layout matches { Some(_) }
-        || node.has_operand(3)
-        || node.has_operand(8)
-        || decomposed.string_attr("activation")? != "none"
-        || decomposed.int_attr("skip_connection")? != 0
-        || decomposed.float_given("output_scale")? matches { Some(_) } {
-        return Result::Err(`${site}: moves its kernel and computes more than the convolution`);
+    if node.has_operand(3) || decomposed.string_attr("activation")? != "none" {
+        return Result::Err(`${site}: moves its kernel and has a bias or an activation`);
+    }
+    let is_scaled = decomposed.int_attr("skip_connection")? != 0
+        || decomposed.float_given("output_scale")? matches { Some(_) };
+    if is_scaled && decomposed.element_of(0)? != ElementKind::F32 {
+        return Result::Err(`${site}: moves its kernel and scales or skips in other than f32`);
     }
     return Result::Ok(true);
 }
 
 /// What each token's kernel adds to the weight's, `[total_tokens, 2, channels]`,
-/// of a `kernel_delta` of "shape (total_tokens, projected_taps, groups)":
+/// of a `kernel_delta` whose layout is "'tap_major' (default, [total_tokens,
+/// projected_taps, groups]) or 'group_major' ([total_tokens, groups,
+/// projected_taps])":
 /// "delta_offset selects the current-token delta and delta_offset + 1 selects
 /// the previous-token delta; weight retains its (previous, current) tap order."
 fn delta_of(decomposed: &mut Decomposed, body: &mut FunctionBody, channels: i64) -> Result<String, String> {
     let node = decomposed.node;
     let site = node.site();
+    let layout = if decomposed.attr("delta_layout") matches { null } {
+        "tap_major";
+    } else {
+        decomposed.string_attr("delta_layout")?;
+    };
+    if !layout matches { "tap_major" | "group_major" } {
+        return Result::Err(`${site}: delta_layout ${layout} is not one it defines`);
+    }
+    // The axis of the taps, and of the groups.
+    let [across, along] = if layout == "tap_major" { [1, 2] } else { [2, 1] };
     let offset = decomposed.int_attr("delta_offset")?;
     let shared = decomposed.count_attr("group_size")?;
     if offset < 0 {
@@ -465,17 +516,16 @@ fn delta_of(decomposed: &mut Decomposed, body: &mut FunctionBody, channels: i64)
     }
     decomposed.ranked(6, 3)?;
     decomposed.fitted([6, 0], [0, 0], _::Equal)?;
-    let projected = decomposed.extent_of(6, 1)?.poly();
+    let projected = decomposed.extent_of(6, across)?.poly();
     decomposed.at_most(
         &Poly::constant(offset + 2),
         &projected,
-        `axis 1 of ${node.inputs[6]} must be at least ${offset + 2}`,
+        `axis ${across} of ${node.inputs[6]} must be at least ${offset + 2}`,
     )?;
-    decomposed.extent_is([6, 2], &Poly::constant(channels / shared))?;
-    let taps = body.node(_::Gather, [
-        body.cast(node.inputs[6]),
-        body.ints([offset + 1, offset]),
-    ], [int_holder("axis", 1)]);
+    decomposed.extent_is([6, along], &Poly::constant(channels / shared))?;
+    let given = body.cast(node.inputs[6]);
+    let by_tap = if across == 1 { given } else { body.permuted(&given, [0, 2, 1]) };
+    let taps = body.node(_::Gather, [by_tap, body.ints([offset + 1, offset])], [int_holder("axis", 1)]);
     let group: List<i64> = (0..<channels).into_iter().map(|c| c / shared).collect();
     return Result::Ok(body.node(_::Gather, [taps, body.ints(group)], [int_holder("axis", 2)]));
 }

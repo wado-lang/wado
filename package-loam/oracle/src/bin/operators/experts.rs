@@ -6,7 +6,8 @@ use loam_oracle::model::{Attr, BOOL, Node, UINT8, node};
 use super::block_product::greatest;
 use super::contrib_attention::small;
 use super::{
-    Spec, T, bytes, count, defined, f, float, floats, i, int64, integers, ints, one, s, to,
+    Oracle, Spec, T, bytes, count, defined, f, float, floats, i, int64, integers, ints, named, one,
+    s, to,
 };
 
 const EXPERTS: i64 = 4;
@@ -401,6 +402,17 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
     add("QMoeRouterWeightsAsGiven", spec.summed_within(super::QMOE));
 
     // onnxruntime computes the rest on CUDA alone.
+    let unchanged = vec![node("Identity", &["U"], &["M"], &[])];
+    let attrs = [
+        kind("identity"),
+        normalized.clone(),
+        ("routing_type", s("sigmoid")),
+        ("routed_scaling_factor", f(2.5)),
+    ];
+    let (spec, reals) = coded(WIDE, codes(4, true, false), &["B1"], &attrs);
+    let mut sigmoid = by_nodes(spec, WIDE, &reals, unchanged);
+    weigh_by_sigmoid(&mut sigmoid);
+    add("QMoeSigmoid", sigmoid.summed_within(super::QMOE));
     let mixed = Codes {
         bits: [4, 8, 4],
         blocks: false,
@@ -434,4 +446,33 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
         "QMoeApart",
         by_nodes(spec, WIDE, &reals, nodes).summed_within(super::QMOE),
     );
+}
+
+/// Weighs the picks of `by_nodes` by the sigmoid of their logits, "renormalized"
+/// and times 2.5, in place of a softmax.
+fn weigh_by_sigmoid(spec: &mut Spec) {
+    let Some(Oracle {
+        inits: Some(inits),
+        nodes: Some(nodes),
+        ..
+    }) = &mut spec.oracle
+    else {
+        panic!("a mixture runs its definition");
+    };
+    let at = nodes
+        .iter()
+        .position(|n| n.op == "Softmax")
+        .expect("a mixture weighs its picks");
+    inits.extend(named(&[
+        ("NOTHING", floats(&[], &[0.0])),
+        ("FACTOR", floats(&[], &[2.5])),
+    ]));
+    let weighed = [
+        node("Sigmoid", &["R"], &["SR"], &[]),
+        node("Where", &["PB", "SR", "NOTHING"], &["SP"], &[]),
+        node("ReduceSum", &["SP", "LAST"], &["SS"], &[]),
+        node("Div", &["SP", "SS"], &["SD"], &[]),
+        node("Mul", &["SD", "FACTOR"], &["G"], &[]),
+    ];
+    nodes.splice(at..=at, weighed);
 }

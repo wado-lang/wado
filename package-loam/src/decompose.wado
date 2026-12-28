@@ -66,6 +66,7 @@ use {
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
+use { expert_widths } from "./function/expert_weight.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { holder_op } from "./holder_ops.wado";
@@ -744,11 +745,12 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
 }
 
 /// A quantized operator's `bits` and `block_size`, which onnxruntime defines
-/// for 2, 4 or 8 bits in blocks of a power of two from 16. A `QMoE` names its
-/// bits `expert_weight_bits`.
+/// for 2, 4 or 8 bits in blocks of a power of two from 16. The products of a
+/// `QMoE` that `is_past_experts` leaves to its kernel share their bits.
 fn quantization(node: &Node) -> Result<Quantization, InferError> {
-    let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
-    let bits = int_attr(node, named)?;
+    let is_mixture = node.op == OnnxOp::ComMicrosoftQMoE;
+    let named = if is_mixture { "expert_weight_bits" } else { "bits" };
+    let bits = if is_mixture { attr_read(node, expert_widths(node))?[0] } else { int_attr(node, named)? };
     if !(bits == 2 || bits == 4 || bits == 8) {
         return Result::Err(attribute_error(node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
     }

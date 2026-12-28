@@ -285,6 +285,79 @@ fn convolutions(add: &mut impl FnMut(&str, Spec)) {
         );
     }
     add("VarlenCausalConvCapture", captured());
+    let state = convolved(1, false, false, 1);
+    add("VarlenCausalConvSharedState", sharing(state, 1));
+    add("VarlenCausalConvSharedCapture", sharing(captured(), 2));
+    add(
+        "VarlenCausalConvSharedOutput",
+        sharing(convolved(1, false, false, 0), 0),
+    );
+}
+
+/// `spec`, whose state holds 2 channels as the last of 5 that several
+/// convolutions share. The case checks the output `checked`.
+fn sharing(mut spec: Spec, checked: usize) -> Spec {
+    let own = spec
+        .inputs
+        .iter_mut()
+        .find(|(name, _)| name == "P")
+        .expect("a convolution is given its state");
+    let before = own.1.dims[2];
+    let held = [3, 5, before];
+    *own = ("STATES".to_string(), float(&held));
+    let carriers = [("FINAL", float(&held)), ("UPDATE", float(&[3, 3, 5]))];
+    let convolution = &mut spec.nodes[0];
+    convolution.inputs.resize(11, String::new());
+    convolution.inputs[4] = "STATES".to_string();
+    convolution.inputs[9] = "FINAL".to_string();
+    if checked == 2 {
+        convolution.inputs[10] = "UPDATE".to_string();
+    }
+    convolution.attrs.extend([
+        ("state_slice_offset".to_string(), i(3)),
+        ("total_state_channels".to_string(), i(5)),
+    ]);
+    let used = if checked == 2 { 2 } else { 1 };
+    spec.inputs.extend(named(&carriers[..used]));
+
+    let Some(Oracle {
+        inits: Some(inits),
+        nodes: Some(nodes),
+        ..
+    }) = &mut spec.oracle
+    else {
+        panic!("a convolution runs its definition");
+    };
+    let axis = i64::try_from(checked).expect("an output").max(1);
+    inits.extend(named(&[
+        ("FIRST", int64(&[1], &[0])),
+        ("THIRD", int64(&[1], &[3])),
+        ("FIFTH", int64(&[1], &[5])),
+        ("CHANNELS", int64(&[1], &[1])),
+        ("ACROSS", int64(&[1], &[axis])),
+    ]));
+    nodes.insert(
+        0,
+        node(
+            "Slice",
+            &["STATES", "THIRD", "FIFTH", "CHANNELS"],
+            &["P"],
+            &[],
+        ),
+    );
+    if checked != 0 {
+        nodes.last_mut().expect("a definition").outputs = vec!["OWN".to_string()];
+        nodes.extend([
+            node(
+                "Slice",
+                &[carriers[checked - 1].0, "FIRST", "THIRD", "ACROSS"],
+                &["EARLIER"],
+                &[],
+            ),
+            node("Concat", &["EARLIER", "OWN"], &["Y"], &[("axis", i(axis))]),
+        ]);
+    }
+    spec
 }
 
 /// The `state_update` of `VarlenCausalConvWithState`. The first request has
@@ -321,31 +394,48 @@ fn captured() -> Spec {
     )
 }
 
+/// How the kernel of a case moves.
+#[derive(Clone, Copy)]
+struct Moving {
+    /// How many of the 2 channels each delta is for.
+    shared: i64,
+    /// Whether it computes in float16.
+    half: bool,
+    /// Whether the taps are the deltas' last axis.
+    turned: bool,
+    /// Whether it adds the input, scales the sum and adds a residual.
+    scaled: bool,
+}
+
+/// The nodes that write `x`, rounded to `element`, as `into`, in float.
+fn rounded(x: &str, into: &str, element: i32) -> [Node; 2] {
+    let held = format!("{into}ROUNDED");
+    [
+        node("Cast", &[x], &[&held], &[to(element)]),
+        node("Cast", &[&held], &[into], &[to(FLOAT)]),
+    ]
+}
+
 /// `VarlenCausalConvWithState` whose kernel of 2 taps moves by the second and
-/// third of 3 projected ones, each for `shared` of its 2 channels, in float16
-/// where `half`. Each step then rounds, as the documentation says.
-fn moved(shared: i64, half: bool) -> Spec {
-    let groups = 2 / shared;
-    let fed = [
+/// third of 3 projected ones. Each step rounds, as the documentation says.
+fn moved(by: Moving) -> Spec {
+    let groups = 2 / by.shared;
+    let deltas = if by.turned {
+        [7, groups, 3]
+    } else {
+        [7, 3, groups]
+    };
+    let mut fed = vec![
         ("A", float(&[7, 2])),
         ("P", float(&[3, 2, 1])),
-        ("D", float(&[7, 3, groups])),
+        ("D", float(&deltas)),
         ("M", floats(&[7, 1], &[1.0, 0.0, 0.5, 1.0, 0.0, 1.0, 0.75])),
     ];
-    let element = if half { FLOAT16 } else { FLOAT };
+    let element = if by.half { FLOAT16 } else { FLOAT };
     let mut run = Vec::new();
     let mut nodes = Vec::new();
-    let mut rounded = |name: &str, into: &str| {
-        nodes.push(node(
-            "Cast",
-            &[name],
-            &[&format!("H{into}")],
-            &[to(element)],
-        ));
-        nodes.push(node("Cast", &[&format!("H{into}")], &[into], &[to(FLOAT)]));
-    };
     for name in ["A", "P", "D", "M", "W"] {
-        rounded(name, &format!("{name}R"));
+        nodes.extend(rounded(name, &format!("{name}R"), element));
         run.push(node(
             "Cast",
             &[name],
@@ -353,15 +443,25 @@ fn moved(shared: i64, half: bool) -> Spec {
             &[to(element)],
         ));
     }
+    let mut operands = vec!["GA", "GW", "C", "", "GP", "", "GD", "GM"];
+    let mut attrs = vec![("delta_offset", i(1)), ("group_size", i(by.shared))];
+    if by.turned {
+        attrs.push(("delta_layout", s("group_major")));
+    }
+    if by.scaled {
+        fed.push(("R", float(&[7, 2])));
+        operands.push("R");
+        attrs.extend([("skip_connection", i(1)), ("output_scale", f(0.5))]);
+    }
     run.push(node(
         "com.microsoft.VarlenCausalConvWithState",
-        &["GA", "GW", "C", "", "GP", "", "GD", "GM"],
+        &operands,
         &["GY", "GS"],
-        &[("delta_offset", i(1)), ("group_size", i(shared))],
+        &attrs,
     ));
     run.push(node("Cast", &["GY"], &["Y"], &[to(FLOAT)]));
 
-    let second = [("axis", i(1))];
+    let taps = [("axis", i(if by.turned { 2 } else { 1 }))];
     nodes.extend([
         node("Reshape", &["PR", "ROWS"], &["PAST"], &[]),
         node("Concat", &["PAST", "AR"], &["ALL"], &[("axis", i(0))]),
@@ -372,23 +472,25 @@ fn moved(shared: i64, half: bool) -> Spec {
         nodes.extend([
             node("Gather", &["WR", tap], &[&n("BASE")], &[("axis", i(2))]),
             node("Reshape", &[&n("BASE"), "ROW"], &[&n("B")], &[]),
-            node("Gather", &["DR", delta], &[&n("DELTA")], &second),
+            node("Gather", &["DR", delta], &[&n("DELTA")], &taps),
             node("Add", &[&n("B"), &n("DELTA")], &[&n("SUM")], &[]),
-            node("Cast", &[&n("SUM")], &[&n("SH")], &[to(element)]),
-            node("Cast", &[&n("SH")], &[&n("K")], &[to(FLOAT)]),
-            node("Mul", &[&n("K"), x], &[&n("XK")], &[]),
-            node("Cast", &[&n("XK")], &[&n("PH")], &[to(element)]),
-            node("Cast", &[&n("PH")], &[&n("T")], &[to(FLOAT)]),
+        ]);
+        nodes.extend(rounded(&n("SUM"), &n("K"), element));
+        nodes.push(node("Mul", &[&n("K"), x], &[&n("XK")], &[]));
+        nodes.extend(rounded(&n("XK"), &n("T"), element));
+    }
+    let sum = if by.scaled { "CONVOLVED" } else { "Y" };
+    nodes.push(node("Mul", &["TZERO", "MR"], &["MASKED"], &[]));
+    nodes.extend(rounded("MASKED", "OLD", element));
+    nodes.push(node("Add", &["TONE", "OLD"], &["WHOLE"], &[]));
+    nodes.extend(rounded("WHOLE", sum, element));
+    if by.scaled {
+        nodes.extend([
+            node("Add", &[sum, "A"], &["SKIPPED"], &[]),
+            node("Mul", &["SKIPPED", "HALF"], &["SCALED"], &[]),
+            node("Add", &["SCALED", "R"], &["Y"], &[]),
         ]);
     }
-    nodes.extend([
-        node("Mul", &["TZERO", "MR"], &["MASKED"], &[]),
-        node("Cast", &["MASKED"], &["MH"], &[to(element)]),
-        node("Cast", &["MH"], &["OLD"], &[to(FLOAT)]),
-        node("Add", &["TONE", "OLD"], &["WHOLE"], &[]),
-        node("Cast", &["WHOLE"], &["YH"], &[to(element)]),
-        node("Cast", &["YH"], &["Y"], &[to(FLOAT)]),
-    ]);
     Spec::new(&fed, run)
         .inits(&[
             ("W", floats(&[2, 1, 2], &[0.3, -1.1, 0.7, 1.9])),
@@ -404,16 +506,44 @@ fn moved(shared: i64, half: bool) -> Spec {
                 ("ZERO", int64(&[], &[0])),
                 ("ONE", int64(&[], &[1])),
                 ("TWO", int64(&[], &[2])),
+                ("HALF", floats(&[], &[0.5])),
             ],
             nodes,
         )
 }
 
 fn moving_convolutions(add: &mut impl FnMut(&str, Spec)) {
-    for (name, shared, half) in [("", 1, false), ("Shared", 2, false), ("Half", 1, true)] {
-        add(
-            &format!("VarlenCausalConvMoving{name}"),
-            moved(shared, half),
-        );
+    let plain = Moving {
+        shared: 1,
+        half: false,
+        turned: false,
+        scaled: false,
+    };
+    for (name, by) in [
+        ("", plain),
+        ("Shared", Moving { shared: 2, ..plain }),
+        (
+            "Half",
+            Moving {
+                half: true,
+                ..plain
+            },
+        ),
+        (
+            "Turned",
+            Moving {
+                turned: true,
+                ..plain
+            },
+        ),
+        (
+            "Scaled",
+            Moving {
+                scaled: true,
+                ..plain
+            },
+        ),
+    ] {
+        add(&format!("VarlenCausalConvMoving{name}"), moved(by));
     }
 }

@@ -2,6 +2,7 @@
 //! codes, as onnxruntime's `ContribOperators.md` defines each.
 
 use { is_block } from "../core.wado";
+use { AttrError, Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
@@ -30,10 +31,41 @@ internal struct WeightCodes {
     block: Option<i64>,
 }
 
+/// The operand that is the weight of a `QMoE`'s first product. Those of the
+/// others follow, each after a scale and a bias.
+global FIRST_WEIGHT: i32 = 2;
+
+global WIDTHS: List<String> = ["fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits"];
+
+/// The bits of the codes of each of a `QMoE`'s three products: "An omitted
+/// override inherits expert_weight_bits." Without a third weight, "FC3 is stored
+/// in FC1", whose width it has.
+internal fn expert_widths(node: &Node) -> Result<List<i64>, AttrError> {
+    let mut widths: List<i64> = [];
+    for let [i, name] of WIDTHS.into_iter().enumerate() {
+        widths.push(if node.attr(name) matches { Some(_) } {
+            node.int_attr(name)?;
+        } else if i == 2 && !node.has_operand(FIRST_WEIGHT + 3 * i) {
+            widths[0];
+        } else {
+            node.int_attr("expert_weight_bits")?;
+        });
+    }
+    return Result::Ok(widths);
+}
+
 impl ExpertProduct {
     /// Whether `decomposed` gives an operand of it.
     internal fn is_given(&self, decomposed: &Decomposed) -> bool {
-        return decomposed.node.has_operand(self.weight) || decomposed.node.has_operand(self.bias);
+        let node = decomposed.node;
+        return node.has_operand(self.weight)
+            || node.has_operand(self.bias)
+            || self.codes matches { Some(c) && node.has_operand(c.scales) || node.has_operand(c.zero_points) };
+    }
+
+    /// How many bits the codes of its weight have, where it holds codes.
+    internal fn width(&self) -> Option<i64> {
+        return self.codes.map(&|c| c.bits);
     }
 
     /// The product of the rows `x`, or of each expert's own rows, by each
@@ -62,11 +94,13 @@ impl ExpertProduct {
 }
 
 impl WeightCodes {
-    /// The three products of a `QMoE`. An override of the bits "inherits
-    /// expert_weight_bits when omitted".
+    /// The three products of a `QMoE`.
     internal fn products(decomposed: &mut Decomposed) -> Result<List<ExpertProduct>, String> {
         let site = decomposed.node.site();
-        let every = decomposed.int_attr("expert_weight_bits")?;
+        for let name of WIDTHS {
+            decomposed.attr(name);
+        }
+        let widths = decomposed.noted("expert_weight_bits", expert_widths(&decomposed.node))?;
         let block = match decomposed.attr("block_size") {
             Some(_) => Option::Some(decomposed.int_attr("block_size")?),
             null => null,
@@ -75,19 +109,15 @@ impl WeightCodes {
             return Result::Err(`${site}: block_size ${size} is not a power of 2 from 16`);
         }
         let mut products: List<ExpertProduct> = [];
-        for let i of 0..<3 {
-            let name = `fc${i + 1}_expert_weight_bits`;
-            let bits = match decomposed.attr(name) {
-                Some(_) => decomposed.int_attr(name)?,
-                null => every,
-            };
+        for let [i, bits] of widths.into_iter().enumerate() {
             if !bits matches { 2 | 3 | 4 | 8 } {
                 return Result::Err(`${site}: codes of ${bits} bits are not of 2, 3, 4 or 8`);
             }
+            let weight = FIRST_WEIGHT + 3 * i;
             products.push(ExpertProduct {
-                weight: 2 + 3 * i,
-                bias: 4 + 3 * i,
-                codes: Option::Some(WeightCodes { scales: 3 + 3 * i, zero_points: 11 + i, bits, block }),
+                weight,
+                bias: weight + 2,
+                codes: Option::Some(WeightCodes { scales: weight + 1, zero_points: 11 + i, bits, block }),
             });
         }
         return Result::Ok(products);

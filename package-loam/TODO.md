@@ -193,8 +193,8 @@ beside the roadmap and holds no item up.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `QMoE`, without a weight of 4- or 8-bit floats, a prepacked one, a sparse
-     mixer, or a `routing_type` and a `routed_scaling_factor` but their
-     defaults, of which the documentation says nothing. It skips the experts a
+     mixer, or a bias of its router, which the documentation does not say is
+     added to the logits or to their sigmoid. It skips the experts a
      token does not pick only as a SwiGLU of interleaved gate and up rows over
      weights of 2, 4 or 8 bits in blocks, weighed by its router: any other form
      runs every expert on every token.
@@ -216,10 +216,9 @@ beside the roadmap and holds no item up.
      counts on.
    - `MurmurHash3`, only of float, uint32, int32, int64 and strings: not of
      uint64 or double.
-   - `VarlenCausalConvWithState`, without a state several convolutions share, or
-     a `delta_layout`. A kernel that changes by token goes without a scale, a
-     skip connection or a residual. The documentation says nothing of any of
-     them.
+   - `VarlenCausalConvWithState`, without a scale or a skip connection beside a
+     kernel that changes by token in other than f32, which the documentation
+     does not say where to round.
    - `GatedDeltaNet`, without a `dt_bias` for each key element beside a decay
      for each head, whose sum the documentation does not say how to lay out, or
      tokens on one axis of a length the build cannot divide by the batch.

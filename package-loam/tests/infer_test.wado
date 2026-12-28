@@ -565,16 +565,25 @@ test "QMoE past its kernel refuses codes it does not read" {
     assert split == "Y = com.microsoft.QMoE: rows of 16 bytes in W2 are not whole blocks of 32 codes of 3 bits", split;
     let wide = asked(", fc2_expert_weight_bits = 8");
     assert wide == "Y = com.microsoft.QMoE: rows of 16 bytes in W2 are not whole blocks of 32 codes of 8 bits", wide;
+    let third = asked(", fc3_expert_weight_bits = 8");
+    assert third == "Y = com.microsoft.QMoE: gives a third product a width other than the first's, which holds it", third;
 }
 
-test "QMoE routes by a softmax over the experts, unscaled, and refuses any other routing" {
+test "QMoE keeps to its kernel where each product states the one width of its codes" {
+    let wide = y_axes(
+        experts("uint8[4, 64, 16] W1", `${SWIGLU}, fc1_expert_weight_bits = 8, fc2_expert_weight_bits = 8`),
+    ).unwrap_err();
+    assert wide == "Y = com.microsoft.QMoE: operand 2 is [4, 64, 16], and its packing makes it [4, 64, 32]", wide;
+}
+
+test "QMoE scales the weights of a sigmoid routing alone" {
     let routed = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`));
     assert routed(", routing_type = \"softmax\", routed_scaling_factor = 1.0").unwrap() == "T=T,X1=32";
-    let said = |routing: String| `Y = com.microsoft.QMoE: ${routing} are not softmax and 1, and the documentation says nothing of another`;
-    let sigmoid = routed(", routing_type = \"sigmoid\"").unwrap_err();
-    assert sigmoid == said("routing_type sigmoid and routed_scaling_factor 1"), sigmoid;
+    assert routed(", routing_type = \"sigmoid\", routed_scaling_factor = 2.5").unwrap() == "T=T,Y1=32";
     let scaled = routed(", routed_scaling_factor = 2.5").unwrap_err();
-    assert scaled == said("routing_type softmax and routed_scaling_factor 2.5"), scaled;
+    assert scaled == "Y = com.microsoft.QMoE: gives a softmax the routed_scaling_factor 2.5, which only a sigmoid takes", scaled;
+    let other = routed(", routing_type = \"hash\"").unwrap_err();
+    assert other == "Y = com.microsoft.QMoE: routing_type hash is not one it defines", other;
 }
 
 test "MatMulNBits packs 2, 4 or 8 bits in blocks of a power of two from 16" {
@@ -3913,7 +3922,11 @@ test "a convolution of packed sequences refuses what it does not compute" {
     let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
     assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
     let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
-    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
+    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: channels 1 to 3 are not among the 2 of its state", cut_state;
+    let bare = convolved("state_slice_offset = 1, total_state_channels = 3", "3, 3, 2", "Y, S");
+    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no operand 9, which it needs", bare;
+    let own = convolved("total_state_channels = 3", "3, 2, 2", "Y, S");
+    assert own == "Y = com.microsoft.VarlenCausalConvWithState: axis 1 of P must be 3, and it is not", own;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
     assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names U, which no capture fills", captured;
 }
@@ -3931,7 +3944,9 @@ test "a convolution moves only a kernel of two taps, and by deltas that fit" {
     let wide = moved(3, "dilation = 1", both);
     assert wide == "moves a kernel other than one of two taps a token apart", wide;
     let activated = moved(2, "activation = \"silu\"", both);
-    assert activated == "moves its kernel and computes more than the convolution", activated;
+    assert activated == "moves its kernel and has a bias or an activation", activated;
+    let turned = moved(2, "delta_layout = \"rows\"", both);
+    assert turned == "delta_layout rows is not one it defines", turned;
     let past = moved(2, "delta_offset = 2", both);
     assert past == "axis 1 of D must be at least 4, and it is not", past;
     let shared = moved(2, "group_size = 3", both);

@@ -871,7 +871,8 @@ fn gives_texts(node: &Node, texts: &HashSet<String>) -> bool {
 /// integer where the kernel takes a float alone, `Slice`'s bounds that the build
 /// has no numbers for, `MaxPool`'s indices as an output, a `Gemm`'s `A` of other
 /// than two axes, a `MatMulNBits`'s weight of no element or float zero points, or
-/// the options `is_past_kernel` names of an attention.
+/// the options `is_past_kernel` names of an attention and `is_past_experts` of a
+/// `QMoE`.
 fn is_past_core(
     node: &Node,
     elements: &HashMap<String, ElementKind>,

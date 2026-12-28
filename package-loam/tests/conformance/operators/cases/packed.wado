@@ -444,6 +444,122 @@ impl OperatorCase for VarlenCausalConvCaptureCase {
     }
 }
 
+use VarlenCausalConvSharedStateGraph from "../VarlenCausalConvSharedState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvSharedStateCase {
+}
+
+impl OperatorCase for VarlenCausalConvSharedStateCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvSharedState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvSharedStateGraph::Model::new(VarlenCausalConvSharedStateGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(VarlenCausalConvSharedStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvSharedStateGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvSharedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvSharedCaptureGraph from "../VarlenCausalConvSharedCapture.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvSharedCaptureCase {
+}
+
+impl OperatorCase for VarlenCausalConvSharedCaptureCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvSharedCapture.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvSharedCaptureGraph::Model::new(
+            VarlenCausalConvSharedCaptureGraph::Params::embedded(backend),
+        );
+        return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvSharedCaptureGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvSharedCaptureGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvSharedOutputGraph from "../VarlenCausalConvSharedOutput.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvSharedOutputCase {
+}
+
+impl OperatorCase for VarlenCausalConvSharedOutputCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvSharedOutput.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvSharedOutputGraph::Model::new(
+            VarlenCausalConvSharedOutputGraph::Params::embedded(backend),
+        );
+        return Computed::floats(VarlenCausalConvSharedOutputGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvSharedOutputGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvSharedOutputGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use VarlenCausalConvMovingGraph from "../VarlenCausalConvMoving.onnx"
     with {
         type: "onnx",
@@ -561,6 +677,89 @@ impl OperatorCase for VarlenCausalConvMovingHalfCase {
         let output = VarlenCausalConvMovingHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvMovingTurnedGraph from "../VarlenCausalConvMovingTurned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvMovingTurnedCase {
+}
+
+impl OperatorCase for VarlenCausalConvMovingTurnedCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvMovingTurned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvMovingTurnedGraph::Model::new(
+            VarlenCausalConvMovingTurnedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(VarlenCausalConvMovingTurnedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvMovingTurnedGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvMovingTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use VarlenCausalConvMovingScaledGraph from "../VarlenCausalConvMovingScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenCausalConvMovingScaledCase {
+}
+
+impl OperatorCase for VarlenCausalConvMovingScaledCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenCausalConvMovingScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenCausalConvMovingScaledGraph::Model::new(
+            VarlenCausalConvMovingScaledGraph::Params::embedded(backend),
+        );
+        return Computed::floats(VarlenCausalConvMovingScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenCausalConvMovingScaledGraph::Params::embedded(cpu);
+        let output = VarlenCausalConvMovingScaledGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
