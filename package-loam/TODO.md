@@ -192,10 +192,12 @@ beside the roadmap and holds no item up.
      quantized along its columns.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
-   - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
-     weights packed in blocks, routed by an unscaled softmax: without another
-     activation or routing, separate gate weights or router weights, a sparse
-     mixer, a prepacked weight, or a bit width apart for each projection.
+   - `QMoE`, without a weight of 4- or 8-bit floats, a prepacked one, a sparse
+     mixer, or a `routing_type` and a `routed_scaling_factor` but their
+     defaults, of which the documentation says nothing. It skips the experts a
+     token does not pick only as a SwiGLU of interleaved gate and up rows over
+     weights of 2, 4 or 8 bits in blocks, weighed by its router: any other form
+     runs every expert on every token.
    - `Inverse`, only of matrices whose extent the build knows and is at most 64.
    - `Attention`, `QAttention` and `DecoderMaskedSelfAttention`, without
      `do_rotary`: the documentation does not say which elements of a head it

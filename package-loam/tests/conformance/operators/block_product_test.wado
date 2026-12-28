@@ -102,6 +102,18 @@ test "MoE gates one half of a projection by the other" {
     agrees_on_cpu::<cases::MoEGegluCase>();
 }
 
+test "QMoE runs experts of integer codes past the form of its kernel" {
+    agrees_on_cpu::<cases::QMoeReluCase>();
+    agrees_on_cpu::<cases::QMoeGeluCase>();
+    agrees_on_cpu::<cases::QMoeSiluCase>();
+    agrees_on_cpu::<cases::QMoeIdentityCase>();
+    agrees_on_cpu::<cases::QMoeRouterWeightsCase>();
+    agrees_on_cpu::<cases::QMoeRouterWeightsAsGivenCase>();
+    agrees_on_cpu::<cases::QMoeWidthsCase>();
+    agrees_on_cpu::<cases::QMoeThreeBitsCase>();
+    agrees_on_cpu::<cases::QMoeApartCase>();
+}
+
 test "MatMulBlockQuantizedFp4Weight reads its weight in blocks" {
     agrees_on_cpu::<cases::Fp4WeightCase>();
     agrees_on_cpu::<cases::Fp4WeightBiasCase>();
