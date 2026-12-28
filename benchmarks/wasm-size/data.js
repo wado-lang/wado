@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798422720934,
+  "lastUpdate": 1798425584853,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103677,6 +103677,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6919895c48eefdc5ec762a0e95c8a9aff56035dd"
         },
         "date": 1798422719922,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0139d585b25d0ef7035232d2d4886fd12a21446b",
+          "message": "Merge pull request #3326 from wado-lang/loam-run-shapes\n\nfeat(loam): compile models whose output length depends on the data, such as detectors",
+          "timestamp": "2026-12-28T11:22:52+09:00",
+          "tree_id": "0d63c64950c43fc4a5d4f220715a7613e2d38af7",
+          "url": "https://github.com/wado-lang/wado/commit/0139d585b25d0ef7035232d2d4886fd12a21446b"
+        },
+        "date": 1798425584318,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
