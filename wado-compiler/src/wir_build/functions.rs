@@ -243,7 +243,7 @@ fn register_wasi_imports(ctx: &mut WirContext<'_>) {
     let cm_interface_registry = &ctx.package.cm_interface_registry;
 
     for interface_info in cm_interface_registry.interfaces() {
-        for func in &interface_info.functions {
+        for func in interface_info.functions {
             let local_name = func.local_alias_name();
 
             // Only register functions that are actually used (per-function check).

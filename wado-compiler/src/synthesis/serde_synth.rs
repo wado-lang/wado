@@ -159,8 +159,7 @@ fn generate_field_schema(
             (f.name.clone(), serialized_name, f.type_id, f.index)
         })
         .collect();
-    let compiler_items = tt.compiler_items().clone();
-    drop(tt);
+    let compiler_items = tt.compiler_items();
 
     // `#[wire(positional)]` flags, aligned with `fields` (enumerate index ==
     // the field index the derivation writes). A positional field is ordinal:
@@ -180,7 +179,7 @@ fn generate_field_schema(
         byte_ref_type,
         option_i32,
         span,
-        &compiler_items,
+        compiler_items,
     );
     let positional_at_func = generate_positional_at_function(
         target_fq,
@@ -188,7 +187,7 @@ fn generate_field_schema(
         &positional_flags,
         option_i32,
         span,
-        &compiler_items,
+        compiler_items,
     );
     // A generic struct's schema is one impl over `S<T, …>`, like its reflect
     // impls: the derivation calls `next_field::<T>()` with the instance, so the

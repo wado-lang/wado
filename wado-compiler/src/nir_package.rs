@@ -543,7 +543,7 @@ impl NirPackage {
     pub fn nested_dependencies(&self) -> Vec<NestedDependency<'_>> {
         let answered = self.component_plan.answered_interfaces();
         let registry = &self.cm_interface_registry;
-        let used_interfaces: IndexSet<String> = registry
+        let used_interfaces: IndexSet<&str> = registry
             .interfaces()
             .filter(|interface| {
                 interface
@@ -559,7 +559,7 @@ impl NirPackage {
                 let used = asset
                     .component_interfaces
                     .iter()
-                    .find(|exported| used_interfaces.contains(&exported.import))?;
+                    .find(|exported| used_interfaces.contains(exported.import.as_str()))?;
                 let provides: Vec<(&str, &str)> = asset
                     .component_interfaces
                     .iter()
@@ -995,8 +995,9 @@ impl NirPackage {
     /// program uses and the registry can lower. Declaring a supported but unused
     /// one would drag in resource types the world never imports.
     pub fn emits_cm_function(&self, func: &CmFunctionInfo) -> bool {
-        self.cm_interface_registry.is_component_import(func)
-            && self.used_wasi_functions.contains(&func.cm_identifier())
+        // The set first: it leaves few functions to ask the registry about.
+        self.used_wasi_functions.contains(&func.cm_identifier())
+            && self.cm_interface_registry.is_component_import(func)
     }
 
     /// The functions the import of the resource-defining `interface` declares,
@@ -1009,7 +1010,7 @@ impl NirPackage {
     ) -> Vec<&'a CmFunctionInfo> {
         let resources: IndexSet<&str> = self
             .cm_interface_registry
-            .resources_for_interface(&interface.path)
+            .resources_for_interface(interface.path)
             .map(|(wado_name, _)| wado_name)
             .collect();
         let of_resource = |func: &CmFunctionInfo| {
