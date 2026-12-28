@@ -1,0 +1,314 @@
+//! What Unidiff answers, for every change: write the change as a diff, read the
+//! diff, and the change comes back.
+//!
+//! Writing is the easy direction, so it is where the format is stated. Each
+//! line is written beside the `DiffLine` it is, and the package has to find
+//! that again from the text alone. The facts are those `git diff`,
+//! `git format-patch` and `diff -u` show.
+
+use { AddedLines, diff_files, diff_lines, DiffLine, HunkRanges, old_ranges } from "../src/lib.wado";
+use { Choices, exhaustive, random } from "./choices.wado";
+
+/// A line of a file and what the change does to it.
+struct Line {
+    side: Side,
+    text: String,
+}
+
+enum Side {
+    Kept,
+    Removed,
+    Added,
+}
+
+struct Hunk {
+    /// The first line on each side.
+    old: i32,
+    new: i32,
+    lines: List<Line>,
+    /// Whether each side ends with the hunk, and with no newline.
+    unterminated: bool,
+}
+
+enum Fate {
+    Changed,
+    Created,
+    Deleted,
+}
+
+struct Part {
+    path: String,
+    fate: Fate,
+    /// None where the change is to the mode alone, or a rename.
+    hunks: List<Hunk>,
+}
+
+/// What wrote the diff.
+enum Writer {
+    Git,
+    /// Git with `diff.mnemonicPrefix`, which names no `b/` path.
+    GitMnemonic,
+    /// `git format-patch`, whose mail ends in a signature.
+    GitMail,
+    /// `diff -u`, which starts a file with no line of its own.
+    Diff,
+}
+
+struct Change {
+    writer: Writer,
+    parts: List<Part>,
+}
+
+impl Hunk {
+    fn count(&self, side: Side) -> i32 {
+        return self.lines.iter_ref().filter(|l| l.side == Side::Kept || l.side == side).count();
+    }
+
+    /// Whether line `i` is the last of every side it is on.
+    fn ends_a_side(&self, i: i32) -> bool {
+        let side = self.lines[i].side;
+        return self.lines
+            .slice(i + 1, self.lines.len())
+            .iter_ref()
+            .all(&|l| side != Side::Kept && l.side != Side::Kept && l.side != side);
+    }
+
+    /// The numbers its added lines have in the new file.
+    fn added(&self) -> List<i32> {
+        let mut out: List<i32> = [];
+        let mut n = self.new;
+        for let line of self.lines {
+            if line.side == Side::Added {
+                out.push(n);
+            }
+            if line.side != Side::Removed {
+                n += 1;
+            }
+        }
+        return out;
+    }
+}
+
+// --- the format ---
+
+/// What follows `---` and `+++`. Git puts a tab after a name that holds a
+/// space, and `diff` quotes such a name and puts the time after every one.
+fn header(writer: Writer, name: &String) -> String {
+    let spaced = name.contains(" ");
+    return if writer == Writer::Diff {
+        `${quoted(name, spaced)}\t2026-12-28 11:07:22.695521212 +0900`;
+    } else {
+        `${quoted(name, false)}${if spaced { "\t" } else { "" }}`;
+    };
+}
+
+/// A name in quotes, where it holds a control character, a quote, a backslash
+/// or a byte past ASCII, or where `always`.
+fn quoted(name: &String, always: bool) -> String {
+    let mut text = "";
+    for let b of name.bytes() {
+        text.push_str(match b {
+            0x07 => #"\a"#,
+            0x08 => #"\b"#,
+            b'\t' => #"\t"#,
+            b'\n' => #"\n"#,
+            0x0B => #"\v"#,
+            0x0C => #"\f"#,
+            b'\r' => #"\r"#,
+            b'"' => #"\""#,
+            b'\\' => #"\\"#,
+            _ && 0x20 <= b < 0x7F => `${b as char}`,
+            _ => `\\${b:03o}`,
+        });
+    }
+    return if always || text != *name { `"${text}"` } else { text };
+}
+
+/// One side of a hunk header. A side of no lines names the line before it.
+fn range(first: i32, count: i32) -> String {
+    return match count {
+        0 => `${first - 1},0`,
+        1 => `${first}`,
+        _ => `${first},${count}`,
+    };
+}
+
+fn ranges(hunk: &Hunk) -> HunkRanges {
+    let side = |first: i32, count: i32| [if count == 0 { first - 1 } else { first }, count];
+    return HunkRanges {
+        old: side(hunk.old, hunk.count(Side::Removed)),
+        new: side(hunk.new, hunk.count(Side::Added)),
+    };
+}
+
+fn write_hunk(out: &mut List<[String, DiffLine]>, hunk: &Hunk) {
+    let old = range(hunk.old, hunk.count(Side::Removed));
+    let new = range(hunk.new, hunk.count(Side::Added));
+    out.push([`@@ -${old} +${new} @@ fn f() {`, DiffLine::Hunk(ranges(hunk))]);
+    for let i of 0..<hunk.lines.len() {
+        let line = hunk.lines[i];
+        out.push(match line.side {
+            _::Kept => [` ${line.text}`, DiffLine::Context],
+            _::Removed => [`-${line.text}`, DiffLine::Removed],
+            _::Added => [`+${line.text}`, DiffLine::Added],
+        });
+        if hunk.unterminated && hunk.ends_a_side(i) {
+            out.push([#"\ No newline at end of file"#, DiffLine::Other]);
+        }
+    }
+}
+
+/// The lines of `change` as its writer prints them, with what each is.
+fn written(change: &Change) -> List<[String, DiffLine]> {
+    let [a, b] = if change.writer == Writer::GitMnemonic { ["i/", "w/"] } else { ["a/", "b/"] };
+    let mut out: List<[String, DiffLine]> = [];
+    for let part of change.parts {
+        if change.writer != Writer::Diff {
+            let [old, new] = [`${a}${part.path}`, `${b}${part.path}`];
+            out.push([`diff --git ${quoted(&old, false)} ${quoted(&new, false)}`, DiffLine::Start]);
+            out.push(["index 587be6b..975fbec 100644", DiffLine::Other]);
+        }
+        if part.hunks.is_empty() {
+            continue;
+        }
+        let old = if part.fate == Fate::Created { "/dev/null" } else { `${a}${part.path}` };
+        let new = if part.fate == Fate::Deleted { "/dev/null" } else { `${b}${part.path}` };
+        out.push([`--- ${header(change.writer, &old)}`, DiffLine::Other]);
+        out.push([
+            `+++ ${header(change.writer, &new)}`, match part.fate {
+                _::Deleted => DiffLine::Deleted(if a == "a/" { part.path } else { "" }),
+                _ && b == "b/" => DiffLine::File(part.path),
+                _ => DiffLine::Other,
+            },
+        ]);
+        for let h of part.hunks {
+            write_hunk(&mut out, &h);
+        }
+    }
+    if change.writer == Writer::GitMail {
+        out.push(["-- ", DiffLine::Other]);
+        out.push(["2.43.0", DiffLine::Other]);
+    }
+    return out;
+}
+
+// --- the claim ---
+
+fn holds(change: &Change) {
+    let lines = written(change);
+    let mut diff = "";
+    for let [text, _] of lines {
+        diff.push_str(`${text}\n`);
+    }
+    let read = diff_lines(&diff);
+    assert read == lines, diff;
+
+    // The folds answer from the change, not from the lines above.
+    let named = change.writer != Writer::GitMnemonic;
+    let mut left: List<String> = [];
+    let mut replaced: List<[i32, i32]> = [];
+    let mut unplaced = 0;
+    let added = AddedLines::of(&diff);
+    for let part of change.parts {
+        if named && part.fate != Fate::Deleted && !part.hunks.is_empty() {
+            left.push(part.path);
+        }
+        let mut numbers: List<i32> = [];
+        for let hunk of part.hunks {
+            numbers.extend(&hunk.added());
+            let count = hunk.count(Side::Removed);
+            if count >= 1 {
+                replaced.push([hunk.old, hunk.old + count - 1]);
+            }
+        }
+        if !named {
+            unplaced += numbers.len();
+            numbers = [];
+        }
+        assert added.files().contains(&part.path) == !numbers.is_empty(), diff;
+        for let first of 0..=6 {
+            for let last of first..=6 {
+                let inside = numbers.iter_ref().any(&|n| first <= *n <= last);
+                assert added.touches(&part.path, first, last) == inside, diff;
+            }
+        }
+    }
+    assert diff_files(&diff) == left, diff;
+    for let least of 1..=3 {
+        let long = replaced.into_iter().filter(|r| r.1 - r.0 + 1 >= least).collect();
+        assert old_ranges(&diff, least) == long, diff;
+    }
+    assert added.unplaced == unplaced, diff;
+}
+
+// --- the changes there are ---
+
+/// Texts that read as something else once a marker leads them.
+global TEXTS: List<String> = ["x", "", "-- a/g", "++ b/g", "-- ", "@@ -1 +1 @@", "diff --git a/g b/g"];
+
+global PATHS: List<String> = [
+    "f", "a b", "b/f", "café", "a \"b\"", "back\\slash", "\u{1}\u{7}\u{8}\t\n\u{B}\u{C}\r\u{7F}",
+];
+
+global WRITERS: List<Writer> = [Writer::Git, Writer::GitMnemonic, Writer::GitMail, Writer::Diff];
+
+struct Size {
+    parts: i32,
+    hunks: i32,
+    lines: i32,
+}
+
+fn any_hunk(c: &mut Choices, fate: Fate, first: [i32, i32], most: i32) -> Hunk {
+    let mut lines: List<Line> = [];
+    for let _ of 0..=c.pick(most) {
+        let side = match fate {
+            _::Changed => c.of(&[Side::Added, Side::Removed, Side::Kept]),
+            _::Created => Side::Added,
+            _::Deleted => Side::Removed,
+        };
+        lines.push(Line { side, text: c.of(&TEXTS) });
+    }
+    return Hunk {
+        old: first.0,
+        new: first.1,
+        lines,
+        unterminated: c.pick(2) == 1,
+    };
+}
+
+fn any_change(c: &mut Choices, size: Size) -> Change {
+    let writer = c.of(&WRITERS);
+    let mut parts: List<Part> = [];
+    let start = c.pick(PATHS.len());
+    for let i of 0..=c.pick(size.parts) {
+        let fate = c.of(&[Fate::Changed, Fate::Created, Fate::Deleted]);
+        let mut hunks: List<Hunk> = [];
+        let mut at = [1, 1];
+        let count = if fate == Fate::Changed { c.pick(size.hunks + 1) } else { 1 };
+        for let _ of 0..<count {
+            let next = any_hunk(c, fate, at, size.lines);
+            at = [
+                at.0 + next.count(Side::Removed) + 1,
+                at.1 + next.count(Side::Added) + 1,
+            ];
+            hunks.push(next);
+        }
+        parts.push(Part {
+            path: PATHS[(start + i) % PATHS.len()],
+            fate,
+            hunks,
+        });
+    }
+    return Change { writer, parts };
+}
+
+#[timeout(seconds = 60)]
+test "every small change comes back" {
+    let inputs = exhaustive(&|c| holds(&any_change(c, Size { parts: 1, hunks: 1, lines: 2 })));
+    assert inputs > 10_000;
+}
+
+#[timeout(seconds = 60)]
+test "larger changes come back" {
+    random(2_000, &|c| holds(&any_change(c, Size { parts: 3, hunks: 3, lines: 6 })));
+}

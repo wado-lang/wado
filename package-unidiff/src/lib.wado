@@ -4,7 +4,8 @@ use { HashMap } from "core:collections";
 
 /// What one line of a unified diff is. A line inside a hunk is read by its
 /// first character alone, so a removed line that reads `--- x` or an added one
-/// that reads `+++ b/x` is a line of the file, not a header.
+/// that reads `+++ b/x` is a line of the file, not a header. A hunk ends with
+/// the last line its header counts.
 pub variant DiffLine {
     /// `diff --git …`, which starts a file's part.
     Start,
@@ -33,30 +34,41 @@ pub struct HunkRanges {
 /// Each line of `diff`, with what it is.
 pub fn diff_lines(diff: &String) -> List<[String, DiffLine]> {
     let mut out: List<[String, DiffLine]> = [];
-    let mut in_hunk = false;
+    // The lines of each side the hunk has yet to give.
+    let mut [old, new] = [0, 0];
     let mut old_path = "";
     for let l of diff.lines() {
         let line = l.to_string();
+        let in_hunk = old > 0 || new > 0;
         let kind = if l.starts_with("diff --git ") {
-            in_hunk = false;
+            [old, new] = [0, 0];
             DiffLine::Start;
         } else if let Some(hunk) = l.strip_prefix("@@ ") {
-            in_hunk = true;
-            DiffLine::Hunk(hunk_ranges(hunk));
-        } else if !in_hunk && let Some(path) = header_path(l, "--- ", "a/") {
-            old_path = path;
+            let ranges = hunk_ranges(hunk);
+            [old, new] = [ranges.old.1, ranges.new.1];
+            DiffLine::Hunk(ranges);
+        } else if !in_hunk && let Some(rest) = l.strip_prefix("--- ") {
+            old_path = side_path(&header_name(rest), "a/").unwrap_or("");
             DiffLine::Other;
-        } else if !in_hunk && l == "+++ /dev/null" {
-            DiffLine::Deleted(old_path);
-        } else if !in_hunk && let Some(path) = header_path(l, "+++ ", "b/") {
-            DiffLine::File(path);
+        } else if !in_hunk && let Some(rest) = l.strip_prefix("+++ ") {
+            let name = header_name(rest);
+            if name == "/dev/null" {
+                DiffLine::Deleted(old_path);
+            } else if let Some(path) = side_path(&name, "b/") {
+                DiffLine::File(path);
+            } else {
+                DiffLine::Other;
+            }
         } else if !in_hunk || l.starts_with("\\") {
             DiffLine::Other;
         } else if l.starts_with("+") {
+            new -= 1;
             DiffLine::Added;
         } else if l.starts_with("-") {
+            old -= 1;
             DiffLine::Removed;
         } else {
+            [old, new] = [old - 1, new - 1];
             DiffLine::Context;
         };
         out.push([line, kind]);
@@ -78,15 +90,19 @@ pub fn old_ranges(diff: &String, min_lines: i32) -> List<[i32, i32]>
     return out;
 }
 
-/// The path a `marker` header names on `side` (`a/` or `b/`). Git quotes a path
+/// The name a `--- ` or `+++ ` header gives after its marker. Git quotes a name
 /// C-style when it holds a byte it would otherwise have to escape, which
-/// `core.quotePath` widens to every byte past ASCII.
-fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<String> {
-    let Some(rest) = line.as_str_slice().strip_prefix(&marker) else {
-        return null;
-    };
-    let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
-    return named.strip_prefix(&side).map(&|p| p.to_string());
+/// `core.quotePath` widens to every byte past ASCII. A tab is such a byte, so
+/// one in the header ends the name: git writes it after a name that holds a
+/// space, and `diff` before a time.
+fn header_name(rest: StrSlice) -> String {
+    let name = rest.split("\t").next().unwrap().to_string();
+    return if name.starts_with("\"") { unquoted(name) } else { name };
+}
+
+/// The path `name` gives on `side`, `a/` or `b/`.
+fn side_path(name: &String, side: String) -> Option<String> {
+    return name.strip_prefix(&side).map(&|p| p.to_string());
 }
 
 /// A C-style quoted string's text: its escapes are single characters or three

@@ -1,0 +1,98 @@
+//! Runs one claim over many inputs, each built from a list of choices.
+//!
+//! A builder asks [`Choices::pick`] which alternative to take, and never where
+//! the answer comes from. So one builder serves [`exhaustive`], which takes
+//! every list of choices there is, and [`random`], which draws them.
+
+use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
+
+/// The choices one input is built from.
+pub struct Choices {
+    taken: List<i32>,
+    limits: List<i32>,
+    at: i32,
+    /// Draws the choices past the ones taken. Without it each of them is 0.
+    rng: Option<Xoshiro256pp>,
+}
+
+impl Choices {
+    /// One of `0..<n`. The input built from zeros alone is the simplest.
+    pub fn pick(&mut self, n: i32) -> i32
+        contract n > 0
+    {
+        if self.at == self.taken.len() {
+            let drawn = if let Some(rng) = &mut self.rng {
+                rng.random_range(0..<n);
+            } else {
+                0;
+            };
+            self.taken.push(drawn);
+            self.limits.push(n);
+        }
+        self.at += 1;
+        return self.taken[self.at - 1];
+    }
+
+    pub fn of<T>(&mut self, alternatives: &List<T>) -> T {
+        return alternatives[self.pick(alternatives.len())];
+    }
+
+    /// Moves to the next list of choices, or answers `false` after the last.
+    fn advance(&mut self) -> bool {
+        self.at = 0;
+        while let Some(last) = self.taken.pop() {
+            let limit = self.limits.pop().unwrap();
+            if last + 1 < limit {
+                self.taken.push(last + 1);
+                self.limits.push(limit);
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+/// Runs `claim` on every input its choices can build, and answers how many
+/// there were.
+pub fn exhaustive(claim: &fn(&mut Choices)) -> i32 {
+    let mut choices = Choices {
+        taken: [],
+        limits: [],
+        at: 0,
+        rng: null,
+    };
+    let mut inputs = 0;
+    loop {
+        claim(&mut choices);
+        inputs += 1;
+        if !choices.advance() {
+            return inputs;
+        }
+    }
+}
+
+/// Runs `claim` on `inputs` inputs drawn from a fixed seed.
+pub fn random(inputs: i32, claim: &fn(&mut Choices)) {
+    for let i of 0..<inputs {
+        claim(&mut Choices {
+            taken: [],
+            limits: [],
+            at: 0,
+            rng: Option::Some(Xoshiro256pp::from_seed(Seed::from_u64(i as u64))),
+        });
+    }
+}
+
+test "every list of choices is taken once, the shorter ones too" {
+    let seen = Shared::new([] as List<String>);
+    let inputs = exhaustive(&|c| {
+        let n = c.pick(3);
+        let mut text = `${n}`;
+        for let _ of 0..<n {
+            text.push_str(`${c.pick(2)}`);
+        }
+        seen.value.push(text);
+    });
+    assert inputs == 7;
+    assert seen.value == ["0", "10", "11", "200", "201", "210", "211"];
+}
