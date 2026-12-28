@@ -3604,7 +3604,9 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
         `g (int64[8] I, int64[3] M, int64[4] V, int32[4] C, int32[3, 2] Q) => (int64[?, ?] Y) { Y = com.microsoft.VarlenNGramHashMapping <max_ngram_size = 3, n_head_per_ngram = 2, pad_id = 0${attrs}> (I, M, V, C${given}) }`,
     );
     let captured = packed(", state_update_capacity = 2", "");
-    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: captures the states after a prefix, which is not compiled", captured;
+    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: capture_count is given exactly where state_update_capacity is positive", captured;
+    let bare = packed("", `, "", "", "", "", "", C`);
+    assert bare == captured, bare;
     let segments = packed("", `, "", "", "", "", Q`);
     assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
 }
@@ -3894,7 +3896,27 @@ test "a convolution of packed sequences refuses what it does not compute" {
     let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
     assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
-    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
+    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names U, which no capture fills", captured;
+}
+
+test "a convolution moves only a kernel of two taps, and by deltas that fit" {
+    let moved = |taps: i32, attrs: String, given: String| -> String {
+        let refusal = refused(
+            `g (float[7, 2] X, float[2, 1, ${taps}] W, int32[4] C, float[3, 2, ${taps - 1}] P, float[7, 3, 2] D, float[7, 1] M) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState <${attrs}> (X, W, C, "", P, ""${given}) }`,
+        );
+        return refusal.trim_prefix("Y = com.microsoft.VarlenCausalConvWithState: ").to_string();
+    };
+    let both = ", D, M";
+    let alone = moved(2, "dilation = 1", ", D");
+    assert alone == "is given one of kernel_delta and previous_mask without the other", alone;
+    let wide = moved(3, "dilation = 1", both);
+    assert wide == "moves a kernel other than one of two taps a token apart", wide;
+    let activated = moved(2, "activation = \"silu\"", both);
+    assert activated == "moves its kernel and computes more than the convolution", activated;
+    let past = moved(2, "delta_offset = 2", both);
+    assert past == "axis 1 of D must be at least 4, and it is not", past;
+    let shared = moved(2, "group_size = 3", both);
+    assert shared == "group_size 3 does not divide 2 channels", shared;
 }
 
 test "packed operators take as many requests and tokens as the run gives" {
@@ -4083,7 +4105,7 @@ test "a GatedDeltaNet refuses operands that do not go together" {
 
 test "a GatedDeltaNet names an update only where it captures one" {
     let update = gated_delta_net("Y, L, U", "qk_l2_norm = 1", "Q, Q, V, \"\", D, D, S");
-    assert update == "Y = com.microsoft.GatedDeltaNet: names state_update, which no capture fills", update;
+    assert update == "Y = com.microsoft.GatedDeltaNet: names U, which no capture fills", update;
     let over = gated_delta_net("Y, L, U", "state_update_capacity = 9", "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
     assert over == "Y = com.microsoft.GatedDeltaNet: state_update_capacity 9 is not in [0, 8]", over;
 }

@@ -217,9 +217,10 @@ beside the roadmap and holds no item up.
      counts on.
    - `MurmurHash3`, only of float, uint32, int32, int64 and strings: not of
      uint64 or double.
-   - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
-     states `capture_count` asks for, and the convolution without a kernel that
-     changes by token or a state several convolutions share.
+   - `VarlenCausalConvWithState`, without a state several convolutions share, or
+     a `delta_layout`. A kernel that changes by token goes without a scale, a
+     skip connection or a residual. The documentation says nothing of any of
+     them.
    - `GatedDeltaNet`, without a `dt_bias` for each key element beside a decay
      for each head, whose sum the documentation does not say how to lay out, or
      tokens on one axis of a length the build cannot divide by the batch.

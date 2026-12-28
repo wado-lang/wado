@@ -9,7 +9,7 @@ use { opened } from "./gate.wado";
 use { one_for_each_token, width_of } from "./heads.wado";
 use { lp_normalized, rms_scaled } from "./normalization.wado";
 use { Requests } from "./packed.wado";
-use { Causal, MOST_STATES, channels_second, places_in, states_held } from "./window.wado";
+use { Causal, MOST_STATES, channels_second, places_in, states_held, updates_held } from "./window.wado";
 
 /// Which terms the `update_rule` keeps.
 struct Rule {
@@ -362,13 +362,8 @@ impl Laid {
                     body.extents(&part, 0, Option::Some(1)),
                     body.ints([size]),
                 ]);
-                let column = body.ints([1]);
-                let at = body.binary(
-                    _::Add,
-                    &body.binary(_::Unsqueeze, &requests.starts, &column),
-                    &body.counted_to(0, &body.ints([capacity])),
-                );
-                let own = body.binary(_::Less, &at, &body.binary(_::Unsqueeze, &requests.ends, &column));
+                let at = requests.leading(body, capacity);
+                let own = body.binary(_::Less, &at, &body.binary(_::Unsqueeze, &requests.ends, &body.ints([1])));
                 // The row of zeros after the last token.
                 let place = body.node(_::Where, [own, at, body.extent(&part, 0)], []);
                 body.binary(_::Gather, &body.resized(&flat, 0, [0, 1], &zero), &place);
@@ -493,10 +488,7 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let gate = decomposed.string_attr("gate_activation")?;
     let lower = decomposed.float_attr("gate_lower_bound")?;
     let beta = decomposed.string_attr("beta_activation")?;
-    let capacity = updates_held(decomposed, CAPTURE_COUNT)?;
-    if node.has_output(2) && capacity == 0 {
-        return Result::Err(`${site}: names state_update, which no capture fills`);
-    }
+    let capacity = updates_held(decomposed, CAPTURE_COUNT, [2])?;
     let packed = !node.has_operand(1);
     if packed == node.has_operand(2) {
         return Result::Err(`${site}: is given one of the key and the value without the other`);
@@ -670,18 +662,6 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     return Result::Ok(());
 }
 
-/// The node's `state_update_capacity`. Its `capture_count`, operand `count`, is
-/// "Required exactly when state_update_capacity is positive".
-fn updates_held(decomposed: &mut Decomposed, count: i32) -> Result<i64, String> {
-    let capacity = states_held(decomposed, "state_update_capacity")?;
-    if (capacity > 0) != decomposed.node.has_operand(count) {
-        return Result::Err(
-            `${decomposed.node.site()}: capture_count is given exactly where state_update_capacity is positive`,
-        );
-    }
-    return Result::Ok(capacity);
-}
-
 /// Owes that operand `index` has the first `lead` axes of operand 0, its tokens.
 fn owes_tokens(decomposed: &mut Decomposed, index: i32, lead: i32) -> Result<(), String> {
     for let axis of 0..<lead {
@@ -753,10 +733,7 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     let scale = decomposed.asked_scale()?;
     let turned = decomposed.int_attr("transpose_value_heads")? != 0;
     let length = decomposed.int_attr("state_length")?;
-    let capacity = updates_held(decomposed, count)?;
-    if capacity == 0 && (node.has_output(3) || node.has_output(4)) {
-        return Result::Err(`${site}: names an update of a state, which no capture fills`);
-    }
+    let capacity = updates_held(decomposed, count, [3, 4])?;
     for let index of [decay, 4, conv_state, state, a_log, dt_bias, norm] {
         decomposed.required(index)?;
     }

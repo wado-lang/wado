@@ -2,14 +2,15 @@
 //! onnxruntime computes them on a device alone, so each case runs what its
 //! documentation says of the padded batch, or of each sequence.
 
-use loam_oracle::model::{Attr, INT32, Node, node};
+use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT32, Node, node};
 
 use super::contrib_attention::small;
-use super::{Oracle, Spec, T, f, float, floats, i, int64, integers, named, s};
+use super::{Oracle, Spec, T, f, float, floats, i, int32, int64, integers, named, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     attentions(add);
     convolutions(add);
+    moving_convolutions(add);
 }
 
 /// Where each of three sequences of 1, 2 and 4 tokens starts, and the last ends.
@@ -281,6 +282,138 @@ fn convolutions(add: &mut impl FnMut(&str, Spec)) {
         add(
             &format!("VarlenCausalConv{name}"),
             convolved(dilation, biased, activated, checked),
+        );
+    }
+    add("VarlenCausalConvCapture", captured());
+}
+
+/// The `state_update` of `VarlenCausalConvWithState`. The first request has
+/// fewer tokens than it asks for, the second asks for fewer than it has, and the
+/// third for more than the capacity.
+fn captured() -> Spec {
+    let taken = [[1, 0, 0], [1, 0, 0], [1, 1, 1]].concat();
+    let places = [[0, 0, 0], [1, 0, 0], [3, 4, 5]].concat();
+    Spec::new(
+        &[("A", float(&[7, 2])), ("P", float(&[3, 2, 2]))],
+        vec![node(
+            "com.microsoft.VarlenCausalConvWithState",
+            &["A", "W", "C", "", "P", "N"],
+            &["Z", "S", "Y"],
+            &[("state_update_capacity", i(3))],
+        )],
+    )
+    .inits(&[
+        ("W", floats(&[2, 1, 3], &[1.0; 6])),
+        ("C", integers(INT32, &[4], &BOUNDS)),
+        ("N", int32(&[3], &[5, 1, 9])),
+    ])
+    .microsoft()
+    .by(
+        &[
+            ("AT", int64(&[3, 3], &places)),
+            ("ONES", int64(&[3, 3, 1], &taken)),
+        ],
+        vec![
+            node("Gather", &["A", "AT"], &["ROWS"], &[]),
+            node("Cast", &["ONES"], &["KEPT"], &[to(FLOAT)]),
+            node("Mul", &["ROWS", "KEPT"], &["Y"], &[]),
+        ],
+    )
+}
+
+/// `VarlenCausalConvWithState` whose kernel of 2 taps moves by the second and
+/// third of 3 projected ones, each for `shared` of its 2 channels, in float16
+/// where `half`. Each step then rounds, as the documentation says.
+fn moved(shared: i64, half: bool) -> Spec {
+    let groups = 2 / shared;
+    let fed = [
+        ("A", float(&[7, 2])),
+        ("P", float(&[3, 2, 1])),
+        ("D", float(&[7, 3, groups])),
+        ("M", floats(&[7, 1], &[1.0, 0.0, 0.5, 1.0, 0.0, 1.0, 0.75])),
+    ];
+    let element = if half { FLOAT16 } else { FLOAT };
+    let mut run = Vec::new();
+    let mut nodes = Vec::new();
+    let mut rounded = |name: &str, into: &str| {
+        nodes.push(node(
+            "Cast",
+            &[name],
+            &[&format!("H{into}")],
+            &[to(element)],
+        ));
+        nodes.push(node("Cast", &[&format!("H{into}")], &[into], &[to(FLOAT)]));
+    };
+    for name in ["A", "P", "D", "M", "W"] {
+        rounded(name, &format!("{name}R"));
+        run.push(node(
+            "Cast",
+            &[name],
+            &[&format!("G{name}")],
+            &[to(element)],
+        ));
+    }
+    run.push(node(
+        "com.microsoft.VarlenCausalConvWithState",
+        &["GA", "GW", "C", "", "GP", "", "GD", "GM"],
+        &["GY", "GS"],
+        &[("delta_offset", i(1)), ("group_size", i(shared))],
+    ));
+    run.push(node("Cast", &["GY"], &["Y"], &[to(FLOAT)]));
+
+    let second = [("axis", i(1))];
+    nodes.extend([
+        node("Reshape", &["PR", "ROWS"], &["PAST"], &[]),
+        node("Concat", &["PAST", "AR"], &["ALL"], &[("axis", i(0))]),
+        node("Gather", &["ALL", "BEFORE"], &["LAST"], &[]),
+    ]);
+    for (tap, delta, x) in [("ONE", "ONE", "AR"), ("ZERO", "TWO", "LAST")] {
+        let n = |name: &str| format!("{name}{tap}");
+        nodes.extend([
+            node("Gather", &["WR", tap], &[&n("BASE")], &[("axis", i(2))]),
+            node("Reshape", &[&n("BASE"), "ROW"], &[&n("B")], &[]),
+            node("Gather", &["DR", delta], &[&n("DELTA")], &second),
+            node("Add", &[&n("B"), &n("DELTA")], &[&n("SUM")], &[]),
+            node("Cast", &[&n("SUM")], &[&n("SH")], &[to(element)]),
+            node("Cast", &[&n("SH")], &[&n("K")], &[to(FLOAT)]),
+            node("Mul", &[&n("K"), x], &[&n("XK")], &[]),
+            node("Cast", &[&n("XK")], &[&n("PH")], &[to(element)]),
+            node("Cast", &[&n("PH")], &[&n("T")], &[to(FLOAT)]),
+        ]);
+    }
+    nodes.extend([
+        node("Mul", &["TZERO", "MR"], &["MASKED"], &[]),
+        node("Cast", &["MASKED"], &["MH"], &[to(element)]),
+        node("Cast", &["MH"], &["OLD"], &[to(FLOAT)]),
+        node("Add", &["TONE", "OLD"], &["WHOLE"], &[]),
+        node("Cast", &["WHOLE"], &["YH"], &[to(element)]),
+        node("Cast", &["YH"], &["Y"], &[to(FLOAT)]),
+    ]);
+    Spec::new(&fed, run)
+        .inits(&[
+            ("W", floats(&[2, 1, 2], &[0.3, -1.1, 0.7, 1.9])),
+            ("C", integers(INT32, &[4], &BOUNDS)),
+        ])
+        .microsoft()
+        .by(
+            &[
+                ("ROWS", int64(&[2], &[3, 2])),
+                ("ROW", int64(&[2], &[1, 2])),
+                // Of the three rows of the history and then the tokens.
+                ("BEFORE", int64(&[7], &[0, 1, 4, 2, 6, 7, 8])),
+                ("ZERO", int64(&[], &[0])),
+                ("ONE", int64(&[], &[1])),
+                ("TWO", int64(&[], &[2])),
+            ],
+            nodes,
+        )
+}
+
+fn moving_convolutions(add: &mut impl FnMut(&str, Spec)) {
+    for (name, shared, half) in [("", 1, false), ("Shared", 2, false), ("Half", 1, true)] {
+        add(
+            &format!("VarlenCausalConvMoving{name}"),
+            moved(shared, half),
         );
     }
 }

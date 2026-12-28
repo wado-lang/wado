@@ -7,6 +7,7 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
 use { History, Requests } from "./packed.wado";
 use { single } from "./quantization.wado";
+use { updates_held } from "./window.wado";
 
 /// `NGramRepeatBlock`: "Scores are set to `-inf` for tokens that form a repeated
 /// n-gram if added to the back of the input_ids", which are the ones that follow
@@ -51,6 +52,7 @@ struct Hashing {
     /// How many ids before a token reach its longest n-gram.
     before: i64,
     heads: i64,
+    pad: i64,
     /// The id before the start of a sequence: "pad_id, or eos_token_id when it is
     /// provided".
     missing: String,
@@ -94,6 +96,7 @@ impl Hashing {
         return Result::Ok(Hashing {
             before: longest - 1,
             heads,
+            pad,
             missing: if let Some(e) = end {
                 e;
             } else {
@@ -214,9 +217,7 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
     let node = decomposed.node;
     let site = node.site();
     decomposed.ranked(0, 1)?;
-    if decomposed.int_attr("state_update_capacity")? != 0 || node.has_operand(9) || node.has_output(3) {
-        return Result::Err(`${site}: captures the states after a prefix, which is not compiled`);
-    }
+    let capacity = updates_held(decomposed, 9, [3])?;
     if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
         return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
     }
@@ -257,6 +258,20 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
         return Result::Ok([own, history]);
     };
     let [ids, history] = carried(decomposed, body, [0, 4, 1], History::Alike(hashing.missing))?;
+    if node.has_output(3) {
+        // "Optional trailing id states after each captured prefix token". "Unused
+        // slots are pad_id."
+        let ends = body.binary(_::Unsqueeze, &requests.leading(body, capacity), &body.ints([2]));
+        let window = body.binary(_::Add, &ends, &body.counted_to(1 - before, &body.ints([1])));
+        let by_request = body.ints([0, capacity * before]);
+        let read = of_requests.read(body, &ids, &history, before, &body.binary(_::Reshape, &window, &by_request));
+        let slots = body.node(_::Where, [
+            body.binary(_::Unsqueeze, &requests.captured(decomposed, body, 9, capacity)?, &body.ints([2])),
+            body.binary(_::Reshape, &read, &body.unary(_::Shape, &window)),
+            body.whole(hashing.pad),
+        ], []);
+        body.output_to(_::CastLike, [slots, node.inputs[0]], node.outputs[3]);
+    }
     let mut segments: Option<List<String>> = null;
     if node.has_operand(7) {
         decomposed.shaped_as(7, 0)?;
