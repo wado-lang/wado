@@ -112,3 +112,27 @@ test "GatedDeltaNetStateReplay replays what a capsule holds into its place" {
     agrees_on_cpu::<cases::GatedDeltaNetStateReplayCase>();
     agrees_on_cpu::<cases::GatedDeltaNetStateReplayKeyDecayCase>();
 }
+
+test "Mamba2Verify" {
+    agrees_on_cpu::<cases::Mamba2VerifyCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyConvolvedCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyStatesCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyMixedCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyReadoutCase>();
+}
+
+test "Mamba2Verify of more tokens than snapshots, and of one" {
+    agrees_on_cpu::<cases::Mamba2VerifyTrailingConvolvedCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyTrailingStatesCase>();
+    agrees_on_cpu::<cases::Mamba2VerifySingleCase>();
+}
+
+test "Mamba2Verify clamps its steps" {
+    agrees_on_cpu::<cases::Mamba2VerifyStepsCase>();
+}
+
+test "Mamba2Verify from a snapshot it does not hold" {
+    agrees_on_cpu::<cases::Mamba2VerifyPastCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyBeforeCase>();
+    agrees_on_cpu::<cases::Mamba2VerifyPastAllCase>();
+}

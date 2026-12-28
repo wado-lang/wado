@@ -459,6 +459,533 @@ impl OperatorCase for OneHotFedCase {
     }
 }
 
+use ExpandFedGraph from "../ExpandFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ExpandFedCase {
+}
+
+impl OperatorCase for ExpandFedCase {
+    fn oracle() -> String {
+        return #include_str("../ExpandFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ExpandFedGraph::Model::new(ExpandFedGraph::Params::embedded(backend));
+        return Computed::floats(ExpandFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ExpandFedCase::computed(cpu, inputs);
+    }
+}
+
+use ReshapeFedGraph from "../ReshapeFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReshapeFedCase {
+}
+
+impl OperatorCase for ReshapeFedCase {
+    fn oracle() -> String {
+        return #include_str("../ReshapeFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReshapeFedGraph::Model::new(ReshapeFedGraph::Params::embedded(backend));
+        return Computed::floats(ReshapeFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ReshapeFedCase::computed(cpu, inputs);
+    }
+}
+
+use ReshapeFedInferredGraph from "../ReshapeFedInferred.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReshapeFedInferredCase {
+}
+
+impl OperatorCase for ReshapeFedInferredCase {
+    fn oracle() -> String {
+        return #include_str("../ReshapeFedInferred.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReshapeFedInferredGraph::Model::new(ReshapeFedInferredGraph::Params::embedded(backend));
+        return Computed::floats(ReshapeFedInferredGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ReshapeFedInferredCase::computed(cpu, inputs);
+    }
+}
+
+use TileFedGraph from "../TileFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TileFedCase {
+}
+
+impl OperatorCase for TileFedCase {
+    fn oracle() -> String {
+        return #include_str("../TileFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TileFedGraph::Model::new(TileFedGraph::Params::embedded(backend));
+        return Computed::floats(TileFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return TileFedCase::computed(cpu, inputs);
+    }
+}
+
+use TopKFedGraph from "../TopKFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKFedCase {
+}
+
+impl OperatorCase for TopKFedCase {
+    fn oracle() -> String {
+        return #include_str("../TopKFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKFedGraph::Model::new(TopKFedGraph::Params::embedded(backend));
+        return Computed::floats(TopKFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return TopKFedCase::computed(cpu, inputs);
+    }
+}
+
+use SplitFedGraph from "../SplitFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SplitFedCase {
+}
+
+impl OperatorCase for SplitFedCase {
+    fn oracle() -> String {
+        return #include_str("../SplitFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SplitFedGraph::Model::new(SplitFedGraph::Params::embedded(backend));
+        return Computed::floats(SplitFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SplitFedCase::computed(cpu, inputs);
+    }
+}
+
+use PadFedGraph from "../PadFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PadFedCase {
+}
+
+impl OperatorCase for PadFedCase {
+    fn oracle() -> String {
+        return #include_str("../PadFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PadFedGraph::Model::new(PadFedGraph::Params::embedded(backend));
+        return Computed::floats(PadFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return PadFedCase::computed(cpu, inputs);
+    }
+}
+
+use ContribPadFedGraph from "../ContribPadFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribPadFedCase {
+}
+
+impl OperatorCase for ContribPadFedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribPadFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribPadFedGraph::Model::new(ContribPadFedGraph::Params::embedded(backend));
+        return Computed::floats(ContribPadFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ContribPadFedCase::computed(cpu, inputs);
+    }
+}
+
+use ConstantOfShapeFedGraph from "../ConstantOfShapeFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ConstantOfShapeFedCase {
+}
+
+impl OperatorCase for ConstantOfShapeFedCase {
+    fn oracle() -> String {
+        return #include_str("../ConstantOfShapeFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ConstantOfShapeFedGraph::Model::new(ConstantOfShapeFedGraph::Params::embedded(backend));
+        return Computed::floats(ConstantOfShapeFedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ConstantOfShapeFedCase::computed(cpu, inputs);
+    }
+}
+
+use CenterCropPadFedGraph from "../CenterCropPadFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct CenterCropPadFedCase {
+}
+
+impl OperatorCase for CenterCropPadFedCase {
+    fn oracle() -> String {
+        return #include_str("../CenterCropPadFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = CenterCropPadFedGraph::Model::new(CenterCropPadFedGraph::Params::embedded(backend));
+        return Computed::floats(CenterCropPadFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return CenterCropPadFedCase::computed(cpu, inputs);
+    }
+}
+
+use AffineGridFedGraph from "../AffineGridFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AffineGridFedCase {
+}
+
+impl OperatorCase for AffineGridFedCase {
+    fn oracle() -> String {
+        return #include_str("../AffineGridFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AffineGridFedGraph::Model::new(AffineGridFedGraph::Params::embedded(backend));
+        return Computed::floats(AffineGridFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return AffineGridFedCase::computed(cpu, inputs);
+    }
+}
+
+use ResizeFedGraph from "../ResizeFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ResizeFedCase {
+}
+
+impl OperatorCase for ResizeFedCase {
+    fn oracle() -> String {
+        return #include_str("../ResizeFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ResizeFedGraph::Model::new(ResizeFedGraph::Params::embedded(backend));
+        return Computed::floats(ResizeFedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ResizeFedCase::computed(cpu, inputs);
+    }
+}
+
+use SliceFedGraph from "../SliceFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SliceFedCase {
+}
+
+impl OperatorCase for SliceFedCase {
+    fn oracle() -> String {
+        return #include_str("../SliceFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SliceFedGraph::Model::new(SliceFedGraph::Params::embedded(backend));
+        return Computed::floats(SliceFedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SliceFedCase::computed(cpu, inputs);
+    }
+}
+
+use SliceFedStepsGraph from "../SliceFedSteps.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SliceFedStepsCase {
+}
+
+impl OperatorCase for SliceFedStepsCase {
+    fn oracle() -> String {
+        return #include_str("../SliceFedSteps.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SliceFedStepsGraph::Model::new(SliceFedStepsGraph::Params::embedded(backend));
+        return Computed::floats(SliceFedStepsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SliceFedStepsCase::computed(cpu, inputs);
+    }
+}
+
+use SliceFedNoneGraph from "../SliceFedNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SliceFedNoneCase {
+}
+
+impl OperatorCase for SliceFedNoneCase {
+    fn oracle() -> String {
+        return #include_str("../SliceFedNone.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SliceFedNoneGraph::Model::new(SliceFedNoneGraph::Params::embedded(backend));
+        return Computed::floats(SliceFedNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SliceFedNoneCase::computed(cpu, inputs);
+    }
+}
+
+use SliceFedStartsGraph from "../SliceFedStarts.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SliceFedStartsCase {
+}
+
+impl OperatorCase for SliceFedStartsCase {
+    fn oracle() -> String {
+        return #include_str("../SliceFedStarts.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SliceFedStartsGraph::Model::new(SliceFedStartsGraph::Params::embedded(backend));
+        return Computed::floats(SliceFedStartsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SliceFedStartsCase::computed(cpu, inputs);
+    }
+}
+
+use SliceFedReversedGraph from "../SliceFedReversed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SliceFedReversedCase {
+}
+
+impl OperatorCase for SliceFedReversedCase {
+    fn oracle() -> String {
+        return #include_str("../SliceFedReversed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SliceFedReversedGraph::Model::new(SliceFedReversedGraph::Params::embedded(backend));
+        return Computed::floats(SliceFedReversedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SliceFedReversedCase::computed(cpu, inputs);
+    }
+}
+
+use SliceFedEndsGraph from "../SliceFedEnds.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SliceFedEndsCase {
+}
+
+impl OperatorCase for SliceFedEndsCase {
+    fn oracle() -> String {
+        return #include_str("../SliceFedEnds.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SliceFedEndsGraph::Model::new(SliceFedEndsGraph::Params::embedded(backend));
+        return Computed::floats(SliceFedEndsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SliceFedEndsCase::computed(cpu, inputs);
+    }
+}
+
 use CompressGraph from "../Compress.onnx"
     with {
         type: "onnx",

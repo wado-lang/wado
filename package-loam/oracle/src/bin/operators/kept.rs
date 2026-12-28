@@ -2,13 +2,16 @@
 
 use loam_oracle::model::{Attr, BOOL, FLOAT, INT32, INT64, node};
 
-use super::{Elements, Spec, T, Values, float, floats, i, int64, integers, one, over_halves, to};
+use super::{
+    Elements, Spec, T, Values, float, floats, i, int64, integers, one, over_halves, s, to,
+};
 
 type Attrs<'a> = &'a [(&'static str, Attr)];
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     places(add);
     ranges(add);
+    lengths(add);
     slices(add);
     uniques(add);
     several(add);
@@ -60,6 +63,88 @@ fn ranges(add: &mut impl FnMut(&str, Spec)) {
     )
     .inits(&[("C", floats(&[2], &[0.25, 2.0]))]);
     add("OneHotFed", hot.counted());
+}
+
+/// An operator whose shape, size or count the run is given.
+fn lengths(add: &mut impl FnMut(&str, Spec)) {
+    let list = |v: &[i64]| int64(&[v.len() as i64], v);
+    let fed = |op: &str, a: T, b: &[i64], attrs: Attrs| {
+        Spec::new(&[("A", a), ("B", list(b))], one(op, &["A", "B"], attrs)).counted()
+    };
+    add("ExpandFed", fed("Expand", float(&[3, 1]), &[2, 3, 4], &[]));
+    add(
+        "ReshapeFed",
+        fed("Reshape", float(&[2, 6]), &[3, 2, 2], &[]),
+    );
+    // Of a target the build knows the ends of.
+    let mut joined =
+        fed("Reshape", float(&[2, 6]), &[4], &[]).inits(&[("K", list(&[1])), ("L", list(&[-1]))]);
+    joined.nodes = vec![
+        node("Cast", &["B"], &["N"], &[to(INT32)]),
+        node("Cast", &["N"], &["M"], &[to(INT64)]),
+        node("Concat", &["K", "M", "L"], &["T"], &[("axis", i(0))]),
+        node("Reshape", &["A", "T"], &["Y"], &[]),
+    ];
+    add("ReshapeFedInferred", joined);
+    add("TileFed", fed("Tile", float(&[2, 3]), &[2, 3], &[]));
+    let mut largest = fed("TopK", float(&[3, 5]), &[2], &[]);
+    largest.nodes = vec![node("TopK", &["A", "B"], &["Y", "I"], &[])];
+    add("TopKFed", largest);
+    let mut halves = fed("Split", float(&[2, 5]), &[2, 3], &[]);
+    halves.nodes = vec![node("Split", &["A", "B"], &["Z", "Y"], &[("axis", i(1))])];
+    add("SplitFed", halves);
+    let padded = |op: &str, attrs: Attrs| fed(op, float(&[2, 3]), &[1, 0, 0, 2], attrs);
+    add("PadFed", padded("Pad", &[("mode", s("reflect"))]));
+    // Of the counts as one row, "a 2D tensor of shape [1, 2 * input_rank]".
+    let mut row = padded("com.microsoft.Pad", &[]).microsoft();
+    row.inputs[1].1 = int64(&[1, 4], &[1, 0, 0, 2]);
+    add("ContribPadFed", row);
+    add(
+        "ConstantOfShapeFed",
+        Spec::new(&[("B", list(&[2, 3]))], one("ConstantOfShape", &["B"], &[])).counted(),
+    );
+    // One axis is cropped by an odd count and one padded by another.
+    add(
+        "CenterCropPadFed",
+        fed("CenterCropPad", float(&[5, 2]), &[2, 5], &[]).opset(18),
+    );
+    add(
+        "AffineGridFed",
+        fed("AffineGrid", float(&[2, 2, 3]), &[2, 1, 3, 4], &[]).opset(20),
+    );
+    let resized = Spec::new(
+        &[("A", float(&[1, 1, 2, 3])), ("B", list(&[1, 1, 5, 2]))],
+        one("Resize", &["A", "", "", "B"], &[("mode", s("linear"))]),
+    );
+    add("ResizeFed", resized.counted());
+
+    // `bounds` are the starts and the ends, of which `known` are the build's.
+    let cut = |bounds: [&[i64]; 2], axes: &[i64], steps: &[i64], known: Option<usize>| {
+        let [starts, ends] = bounds.map(list);
+        let mut given = vec![("A", float(&[4, 5])), ("B", starts), ("C", ends)];
+        let mut inits = vec![("X", list(axes)), ("S", list(steps))];
+        if let Some(at) = known {
+            inits.push(given.remove(at + 1));
+        }
+        Spec::new(&given, one("Slice", &["A", "B", "C", "X", "S"], &[]))
+            .inits(&inits)
+            .counted()
+    };
+    add("SliceFed", cut([&[1, 0], &[3, 4]], &[0, 1], &[1, 1], None));
+    add(
+        "SliceFedSteps",
+        cut([&[-1, -4], &[0, 9]], &[1, 0], &[-2, 3], None),
+    );
+    add("SliceFedNone", cut([&[3], &[1]], &[1], &[1], None));
+    add(
+        "SliceFedStarts",
+        cut([&[-2], &[i64::MAX]], &[1], &[1], Some(1)),
+    );
+    add(
+        "SliceFedReversed",
+        cut([&[9], &[i64::MIN]], &[1], &[-1], Some(1)),
+    );
+    add("SliceFedEnds", cut([&[1], &[-1]], &[0], &[1], Some(0)));
 }
 
 /// `NonZero` of every rank a coordinate is read at.

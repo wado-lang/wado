@@ -76,6 +76,7 @@ use {
     reverse_sequence,
     scatter_elements,
     scatter_nd,
+    slice_between,
     tensor_scatter,
     top_k,
     torch_embedding,
@@ -703,6 +704,8 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 ///   optional operand, or before opset 11 an optional attribute.
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
+/// - `Slice` between bounds the build has no numbers for gathers the positions
+///   between them.
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
@@ -711,8 +714,9 @@ internal fn function_body(
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
+    let unbounded = node.op == OnnxOp::Slice && (is_computed(node, 1, known) || is_computed(node, 2, known));
     let function = function_of(node.op);
-    if !packed && function matches { null } {
+    if !packed && !unbounded && function matches { null } {
         return Result::Ok(null);
     }
     // `upgraded`, which every reader calls, refused a node without a form.
@@ -725,6 +729,7 @@ internal fn function_body(
     };
     let steps = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
+        null && unbounded => body_written(&mut decomposed, 3, slice_between)?,
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
@@ -739,6 +744,11 @@ internal struct WrittenBody {
 
 fn function_of(op: OnnxOp) -> Option<Function> {
     return FUNCTIONS.into_iter().find(&|f| f.op == op);
+}
+
+/// Whether `node` has an operand `index` that only the run computes.
+fn is_computed(node: &Node, index: i32, known: &HashMap<String, Known>) -> bool {
+    return node.has_operand(index) && !known.contains_key(node.inputs[index]);
 }
 
 fn body_written(
