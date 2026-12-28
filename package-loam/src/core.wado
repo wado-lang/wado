@@ -9,6 +9,7 @@ use { Extent } from "./extent.wado";
 use { Geometry } from "./window.wado";
 use { Accumulation, Binary, Comparison, Fold, Sorting } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
+use { Casing, TokenRows, TokenRule } from "./runtime/text.wado";
 
 /// A core operation, each carrying its attributes typed.
 pub variant CoreOp {
@@ -36,16 +37,114 @@ pub variant CoreOp {
     /// slice of each output, which the results stack along a new first axis
     /// after the last states.
     Scan(i32),
-    /// The first elements of the first operand along the axis, as many as the
-    /// second, an i64 scalar, counts: a length only the run knows, which is a
-    /// symbol of its own.
-    Kept(i32),
+    /// An operation the host computes, of one result.
+    Host(HostOp),
 }
 
-/// The symbol of how many elements a `Kept` keeps, whose result is `tensor`. No
-/// two tensors share a name, so no two of these lengths do.
-pub fn kept_length(tensor: &String) -> String {
-    return `kept(${*tensor})`;
+/// An operation no device computes. `stages` ends a program at each, and the
+/// host computes it before the next.
+pub variant HostOp {
+    /// The first elements of the first operand along the axis, as many as the
+    /// second, an i64 scalar, counts.
+    Kept(i32),
+    /// Each text of the first operand before that of the second, broadcast as
+    /// `Binary` is.
+    Join,
+    /// The number the table gives each text.
+    Number(TextTable),
+    /// The text the table gives each number.
+    Spell(TextTable),
+    Normalize(Normalizing),
+    Split(Splitting),
+    /// How many texts `Split` makes of each.
+    SplitCount(Splitting),
+    /// Whether the pattern, in ECMA-262's syntax, matches the whole of each
+    /// text.
+    Match(String),
+    Tokenize(Tokenizing),
+}
+
+/// Texts and the number of each, in pairs.
+pub struct TextTable {
+    pub texts: List<String>,
+    pub numbers: List<i64>,
+    /// What stands for a text or a number the table does not hold.
+    pub other_number: i64 = -1,
+    pub other_text: String = "_Unused",
+}
+
+/// `StringNormalizer`'s attributes, over the operand's last axis.
+pub struct Normalizing {
+    pub axis: i32,
+    pub casing: Casing,
+    pub stop: List<String>,
+    pub is_case_sensitive: bool,
+    pub locale: String,
+}
+
+/// `StringSplit`'s attributes.
+pub struct Splitting {
+    /// The axis the parts of a text lie along, past the operand's last.
+    pub axis: i32,
+    /// Empty where a run of whitespace is what separates.
+    pub delimiter: String,
+    pub most: i64,
+}
+
+/// `Tokenizer`'s attributes.
+pub struct Tokenizing {
+    /// The axis the tokens of a text lie along, past the operand's last.
+    pub axis: i32,
+    pub tokens: TokenRule,
+    pub rows: TokenRows,
+}
+
+impl HostOp {
+    /// The axis of the result that is as long as the operation counts, a length
+    /// only the run knows.
+    pub fn counted_axis(&self) -> Option<i32> {
+        return match self {
+            Kept(axis) => Option::Some(*axis),
+            // Without a word to stop, every text stays.
+            Normalize(n) => if n.stop.is_empty() { null } else { Option::Some(n.axis) },
+            Split(s) => Option::Some(s.axis),
+            Tokenize(t) => Option::Some(t.axis),
+            _::Join | Number(_) | Spell(_) | SplitCount(_) | Match(_) => null,
+        };
+    }
+
+    /// What each operand holds.
+    pub fn reads(&self) -> HostElement {
+        return match self {
+            Kept(_) => HostElement::AnyNumber,
+            Spell(_) => HostElement::Of(ElementKind::I64),
+            _::Join | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) => HostElement::Text,
+        };
+    }
+
+    /// What the result holds.
+    pub fn gives(&self) -> HostElement {
+        return match self {
+            Kept(_) => HostElement::AnyNumber,
+            Number(_) | SplitCount(_) => HostElement::Of(ElementKind::I64),
+            Match(_) => HostElement::Of(ElementKind::Bool),
+            _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) => HostElement::Text,
+        };
+    }
+}
+
+/// The element of a tensor a host operation reads or gives.
+pub variant HostElement {
+    /// Any a kernel holds. A result's is its first operand's.
+    AnyNumber,
+    Of(ElementKind),
+    Text,
+}
+
+/// The symbol of the length a host operation counts, whose result is `tensor`.
+/// No two tensors share a name, so no two of these lengths do.
+pub fn counted_length(tensor: &String) -> String {
+    return `counted(${*tensor})`;
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -55,8 +154,7 @@ pub variant RunOp {
     Attention(AttentionOptions),
     If,
     Scan(i32),
-    /// `stages` cuts the graph at each, so no pass runs one.
-    Kept(i32),
+    Host(HostOp),
 }
 
 /// A core operation the build computes as one call, each carrying its
@@ -495,7 +593,7 @@ impl Display for CoreOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
-            Kept(_) => f.write_str("Kept"),
+            Host(h) => h.fmt(f),
         }
     }
 }
@@ -507,8 +605,24 @@ impl Display for RunOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
-            Kept(_) => f.write_str("Kept"),
+            Host(h) => h.fmt(f),
         }
+    }
+}
+
+impl Display for HostOp {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            Kept(_) => "Kept",
+            _::Join => "Join",
+            Number(_) => "Number",
+            Spell(_) => "Spell",
+            Normalize(_) => "Normalize",
+            Split(_) => "Split",
+            SplitCount(_) => "SplitCount",
+            Match(_) => "Match",
+            Tokenize(_) => "Tokenize",
+        });
     }
 }
 
@@ -635,7 +749,7 @@ impl RunOp {
         return match self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            _::If | Scan(_) | Kept(_) => OpFacts {},
+            _::If | Scan(_) | Host(_) => OpFacts {},
         };
     }
 
@@ -644,7 +758,7 @@ impl RunOp {
         return match self {
             _::If => ["then_branch", "else_branch"],
             Scan(_) => ["body"],
-            Computed(_) | Attention(_) | Kept(_) => [],
+            Computed(_) | Attention(_) | Host(_) => [],
         };
     }
 }

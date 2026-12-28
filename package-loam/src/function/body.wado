@@ -419,6 +419,15 @@ internal fn ints_holder(name: String, values: &List<i64>) -> Attr {
     return Attr { name, values: values.into_iter().map(|v| `${v}`).collect(), is_list: true };
 }
 
+/// `0..<count`.
+internal fn ordinals(count: i32) -> List<i64> {
+    return (0..<count).into_iter().map(|i| i as i64).collect();
+}
+
+internal fn strings_holder(name: String, values: &List<String>) -> Attr {
+    return Attr { name, values: *values, is_list: true, is_string: true };
+}
+
 /// A function's body as it is written out, each tensor named under `prefix`.
 internal struct FunctionBody {
     internal prefix: String,
@@ -1131,6 +1140,25 @@ impl FunctionBody {
     /// in. Only the rows read are cast, since a table may hold many more.
     internal fn looked_up(&mut self, table: &String, indices: &String) -> String {
         return self.cast(self.binary(_::Gather, table, indices));
+    }
+
+    /// The one of `numbers` beside the one of `texts` that each of `x`, strings,
+    /// equals, or `other`. The last of a repeated text counts.
+    internal fn numbered(&mut self, x: &String, texts: &List<String>, numbers: &List<i64>, other: i64) -> String {
+        return self.node(_::AiOnnxMlCategoryMapper, [*x], [
+            strings_holder("cats_strings", texts),
+            ints_holder("cats_int64s", numbers),
+            int_holder("default_int64", other),
+        ]);
+    }
+
+    /// The one of `texts` at each place of `at`, or `other` past its ends.
+    internal fn spelled(&mut self, at: &String, texts: &List<String>, other: String) -> String {
+        return self.node(_::AiOnnxMlCategoryMapper, [*at], [
+            strings_holder("cats_strings", texts),
+            ints_holder("cats_int64s", &ordinals(texts.len())),
+            string_holder("default_string", other),
+        ]);
     }
 
     /// Operand `index` in the element the body then computes in.
