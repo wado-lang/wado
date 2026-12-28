@@ -131,6 +131,42 @@ internal fn marked(decomposed: &Decomposed, body: &mut FunctionBody, at: [String
     return body.binary(_::Less, &zero, &placed(decomposed, body, &ones, at, width, &zero));
 }
 
+/// `table`, whose first axis is slots, with each of `rows` at the one `slots`,
+/// a list, gives it, where that is at least 0. They take the element of the
+/// table.
+internal fn replaced(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    table: &String,
+    rows: &String,
+    slots: &String,
+) -> String {
+    let count = body.extents(rows, 0, Option::Some(1));
+    let zero = body.whole(0);
+    let as_row = body.ints([0]);
+    let at = body.binary(_::Unsqueeze, slots, &as_row);
+    let own = body.binary(_::Unsqueeze, &body.counted_to(0, &count), &as_row);
+    let is_written = body.binary(_::LessOrEqual, &zero, &at);
+    // The row of each slot is looked up, so that one scatter of indices serves
+    // rows of any shape.
+    let row = placed(
+        decomposed,
+        body,
+        &own,
+        [at, is_written],
+        &body.extents(table, 0, Option::Some(1)),
+        &body.whole(-1),
+    );
+    let flat = body.binary(_::Squeeze, &row, &as_row);
+    let shape = body.joined([
+        body.extents(table, 0, Option::Some(1)),
+        body.binary(_::Expand, &body.ints([1]), &body.binary(_::Sub, &body.rank(table), &body.ints([1]))),
+    ]);
+    let is_new = body.shaped(&body.binary(_::LessOrEqual, &zero, &flat), [shape]);
+    let new = body.binary(_::Gather, &body.binary(_::CastLike, rows, table), &body.held_within(&flat, &count));
+    return body.node(_::Where, [is_new, new, *table], []);
+}
+
 /// Distinct indices in rows, in int64.
 struct Selection {
     entries: String,

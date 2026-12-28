@@ -13,6 +13,8 @@ use { activated, weight_extents } from "./window.wado";
 internal variant History {
     /// A row of each request's `before` elements.
     Given(String),
+    /// The first rows of each request, as many as the second says of it.
+    Queued([String, String]),
     /// One element at every place.
     Alike(String),
     /// The request's own first element.
@@ -35,7 +37,8 @@ internal struct Packed {
 
 impl Packed {
     /// What `x` holds at `positions` of the packed tokens, or `history`, at most
-    /// `before` elements back, where a position is before the request's start.
+    /// `before` elements back where it is a `Given` one, where a position is
+    /// before the request's start.
     internal fn read(
         &self,
         body: &mut FunctionBody,
@@ -47,12 +50,14 @@ impl Packed {
     ) -> String {
         let extent = body.extent(x, 0);
         let own = body.binary(_::Gather, x, &body.held_within(positions, &extent));
+        // The row of `table` for a position `length` rows after its first.
+        let mut past = |table: &String, length: String| {
+            let place = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
+            return body.gathered_at(table, [self.request, body.held_within(&place, &body.extent(table, 1))], []);
+        };
         let earlier = match history {
-            Given(table) => {
-                let length = body.whole(before);
-                let past = body.binary(_::Add, &body.binary(_::Sub, positions, &self.start), &length);
-                body.gathered_at(table, [self.request, body.held_within(&past, &length)], []);
-            },
+            Given(table) => past(table, body.whole(before)),
+            Queued(held) => past(&held.0, body.binary(_::Gather, &held.1, &self.request)),
             Alike(element) => *element,
             // A request without tokens may start past the last one.
             _::First => body.binary(_::Gather, x, &body.held_within(&self.start, &extent)),
@@ -91,6 +96,20 @@ impl Requests {
             starts: body.sliced(&bounds, 0, 0, -1),
             ends: body.sliced(&bounds, 0, 1, i64::MAX),
         });
+    }
+
+    /// Whether each of `count` tokens is of one request, a scalar:
+    /// "cumulative_sequence_lengths[0] must be 0 and
+    /// cumulative_sequence_lengths[batch_size] must equal total_tokens".
+    internal fn covers(&self, body: &mut FunctionBody, count: &String) -> String {
+        let zero = body.whole(0);
+        let turns_back = body.binary(_::Less, &self.ends, &self.starts);
+        let turns = body.reduced_away(_::ReduceSum, &body.cast_to(turns_back, ElementKind::I64), [0]);
+        return body.folded(_::And, [
+            body.binary(_::Equal, &body.element(&self.starts, 0), &zero),
+            body.binary(_::Equal, &body.element(&self.ends, -1), count),
+            body.binary(_::Equal, &turns, &zero),
+        ]);
     }
 
     /// The place of each of `positions`, one for each token.
@@ -217,7 +236,8 @@ fn unpadded(
     let width = body.ints([sizes.0 + sizes.1 + sizes.2]);
     let empty = body.binary(_::Expand, &body.constant(0.0), &body.joined([whole, width]));
     let unpacked = body.scattered(decomposed, &empty, &body.binary(_::Unsqueeze, &own, &body.ints([-1])), rows, "none");
-    let [q, k, v] = beside(decomposed, body, &body.shaped(&unpacked, [shape, width]), sizes, count)?;
+    let apart = body.shaped(&unpacked, [shape, width]);
+    let [q, k, v] = beside(decomposed, body, &apart, sizes, [count, count, count])?;
 
     let mut scores = scored(body, &q, &k, scale);
     let lengths = body.binary(_::Sub, &requests.ends, &requests.starts);

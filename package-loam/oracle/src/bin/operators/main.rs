@@ -42,7 +42,9 @@ mod linear_attention;
 mod low_rank;
 mod normalization;
 mod packed;
+mod packed_indexer;
 mod packed_weight;
+mod paged_attention;
 mod quantization;
 mod recurrence;
 mod reduction;
@@ -1524,7 +1526,10 @@ fn without(mut c: Spec, names: &[&str]) -> Spec {
 
 /// The cases of operators of one kind, which one test file of each backend runs.
 /// The memory a file takes to compile grows faster than its cases do: 2 GiB at
-/// 150 of them, and 4 at 300. So a family holds `MOST` at the most.
+/// 150 of them, and 4 at 300. So a family holds `MOST` at the most. That is for
+/// a case of a few nodes. An operator whose body is hundreds of them needs a
+/// family of far fewer cases: 22 of `packed_indexer` take 9 GiB. `wado test`
+/// prints the peak of a file.
 struct Family {
     name: &'static str,
     cases: Vec<(String, Spec)>,
@@ -1587,7 +1592,11 @@ fn families() -> Vec<Family> {
             normalization::cases(&mut add);
         }),
         Family::new("packed", |mut add| packed::cases(&mut add)),
+        Family::new("packed_indexer", |mut add| packed_indexer::cases(&mut add)),
         Family::new("packed_weight", |mut add| packed_weight::cases(&mut add)),
+        Family::new("paged_attention", |mut add| {
+            paged_attention::cases(&mut add);
+        }),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);

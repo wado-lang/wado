@@ -5,8 +5,8 @@ use half::bf16;
 use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, Node};
 
 use super::definition::{
-    Given, apart, asked, defined_node, number, placed, read, rms_normalized, rounded, scale_of,
-    text, with,
+    Given, apart, asked, attended, defined_node, dot, number, placed, quantize, read,
+    rms_normalized, rounded, scale_of, text, turn_pairs, with,
 };
 use super::{
     Named, Reals, Spec, T, Values, f, floats, i, int32, int64, integers, narrowed, s, turns,
@@ -96,7 +96,6 @@ impl Dynamic<'_> {
             return;
         }
         let [cos, sin] = ["COS", "SIN"].map(|name| self.get(name).expect("a table is given"));
-        let pairs = cos.dims[1] as usize;
         let from = number(self.n, "rotary_offset", 0.0) as usize;
         let places = self.get("P").map(|p| p.data);
         for (b, entry) in rows.iter_mut().enumerate() {
@@ -105,15 +104,8 @@ impl Dynamic<'_> {
                     Some(places) => places[b * self.steps + t] as usize,
                     None => first[b] + t,
                 };
-                for p in 0..pairs {
-                    let [x, y] = if self.switched("rotary_interleaved") {
-                        [from + 2 * p, from + 2 * p + 1]
-                    } else {
-                        [from + p, from + pairs + p]
-                    };
-                    let [c, s] = [&cos, &sin].map(|table| table.data[place * pairs + p]);
-                    [row[x], row[y]] = [c * row[x] - s * row[y], s * row[x] + c * row[y]];
-                }
+                let is_interleaved = self.switched("rotary_interleaved");
+                turn_pairs(row, [&cos, &sin], place, from, is_interleaved);
             }
         }
     }
@@ -145,9 +137,7 @@ impl Dynamic<'_> {
                 let scale = scales.as_ref().map(|s| &s.data[g * self.width..]);
                 if let Some(scale) = scale {
                     for row in &mut kept[first[b]..first[b] + self.steps] {
-                        for (v, s) in row.iter_mut().zip(scale) {
-                            *v = (*v / s).round_ties_even().clamp(-128.0, 127.0);
-                        }
+                        quantize(row, scale);
                     }
                 }
                 seen[b][g].clone_from(kept);
@@ -184,23 +174,27 @@ impl Dynamic<'_> {
             for (h, queries) in q[b].iter().enumerate() {
                 let g = h / (self.heads / self.groups);
                 let mut reads = Vec::new();
+                let mut read = |[keys, values]: [&Rows; 2], j: usize| {
+                    let score = scale * dot(&queries[t], &keys[b][g][j]);
+                    reads.push((score, values[b][g][j].clone()));
+                };
                 let mut source = main;
                 if is_local {
                     let end = first[b] + t + 1;
                     for j in end.saturating_sub(window)..end {
-                        reads.push(source.map(|rows| &rows[b][g][j]));
+                        read(source, j);
                     }
                     source =
                         [&auxiliary, &value].map(|rows| rows.as_ref().expect("a source is given"));
                 }
                 for j in chosen {
-                    reads.push(source.map(|rows| &rows[b][g][*j as usize]));
+                    read(source, *j as usize);
                 }
                 let sink = match &sinks {
                     Some(sinks) => Some(sinks[h]),
                     None => self.switched("smooth_softmax").then_some(0.0),
                 };
-                data.extend(attended(&queries[t], &reads, scale, sink));
+                data.extend(attended(&reads, sink, self.width));
             }
         }
         data
@@ -214,22 +208,6 @@ impl Dynamic<'_> {
             data: rows.iter().flatten().flatten().flatten().copied().collect(),
         }
     }
-}
-
-/// The values of `read`, each a key and a value, that `q` reads, and `none`
-/// where it reads nothing. A `sink` "contributes to the shared softmax
-/// denominator but has no value vector".
-fn attended(q: &[f64], read: &[[&Vec<f64>; 2]], scale: f64, sink: Option<f64>) -> Vec<f64> {
-    let score = |k: &[f64]| (scale * q.iter().zip(k).map(|(q, k)| q * k).sum::<f64>()).exp();
-    let weights: Vec<f64> = read.iter().map(|[k, _]| score(k)).collect();
-    let sum = weights.iter().sum::<f64>() + sink.map_or(0.0, f64::exp);
-    let mut y = vec![0.0; q.len()];
-    for ([_, v], weight) in read.iter().zip(&weights) {
-        for (y, v) in y.iter_mut().zip(*v) {
-            *y += weight / sum * v;
-        }
-    }
-    y
 }
 
 fn dynamic_exact(c: &Spec, given: &Named) -> Values {
