@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798492087750,
+  "lastUpdate": 1798494968099,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104865,6 +104865,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fd0f9b0d585f842e4d1c90f623eff293ec3b6499"
         },
         "date": 1798492087250,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d91cc48fed435c3d3d29f0aedd5a5a6f4309828c",
+          "message": "Merge pull request #3348 from wado-lang/gfx/intelligent-albattani-trldge\n\nrefactor(compiler): build the trait solver and the effect declarations once per compile",
+          "timestamp": "2026-12-29T06:34:01+09:00",
+          "tree_id": "5df970ac7427a5722487c1836b087ece9a5af120",
+          "url": "https://github.com/wado-lang/wado/commit/d91cc48fed435c3d3d29f0aedd5a5a6f4309828c"
+        },
+        "date": 1798494966892,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
