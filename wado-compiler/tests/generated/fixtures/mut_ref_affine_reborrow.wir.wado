@@ -357,23 +357,23 @@ fn "./mut_ref_affine_reborrow.wado/$test_8_a_for_over__mut_writes_each_element"(
     let $v_6_seen: bool;
     let $v_7: bool;
     let $v_7_seen: bool;
-    let $sroa_xs_repr_53: ref "Array<./mut_ref_affine_reborrow.wado/Counter>";
+    let elements: ref "Array<./mut_ref_affine_reborrow.wado/Counter>";
     let x: ref "./mut_ref_affine_reborrow.wado//Counter";
-    $sroa_xs_repr_53 = array.new_fixed<ref "./mut_ref_affine_reborrow.wado//Counter">(struct.new "./mut_ref_affine_reborrow.wado//Counter" { n: 1 }, struct.new "./mut_ref_affine_reborrow.wado//Counter" { n: 2 });
+    elements = array.new_fixed<ref "./mut_ref_affine_reborrow.wado//Counter">(struct.new "./mut_ref_affine_reborrow.wado//Counter" { n: 1 }, struct.new "./mut_ref_affine_reborrow.wado//Counter" { n: 2 });
     $index_2 = 0;
     b14: block {
         l15: loop {
             break_if b14 $index_2 >= 2;
-            local.tee x(builtin::array_get_value<ref "./mut_ref_affine_reborrow.wado//Counter">($sroa_xs_repr_53, $index_2)).n = x.n * 10;
+            local.tee x(builtin::array_get_value<ref "./mut_ref_affine_reborrow.wado//Counter">(elements, $index_2)).n = x.n * 10;
             $index_2 = $index_2 + 1;
             continue l15;
         };
     };
-    $v_5 = local.tee $index_2(builtin::array_get_value<ref "./mut_ref_affine_reborrow.wado//Counter">($sroa_xs_repr_53, 0).n) == 10;
+    $v_5 = local.tee $index_2(builtin::array_get_value<ref "./mut_ref_affine_reborrow.wado//Counter">(elements, 0).n) == 10;
     $v_6_seen = 0;
     $v_7_seen = 0;
     if @unlikely((if $v_5 -> i32 {
-        $v_7 = $v_6 = builtin::array_get_value<ref "./mut_ref_affine_reborrow.wado//Counter">($sroa_xs_repr_53, 1).n; $v_6_seen = 1; $v_6 == 20;
+        $v_7 = $v_6 = builtin::array_get_value<ref "./mut_ref_affine_reborrow.wado//Counter">(elements, 1).n; $v_6_seen = 1; $v_6 == 20;
         $v_7_seen = 1;
         $v_7;
     } else {

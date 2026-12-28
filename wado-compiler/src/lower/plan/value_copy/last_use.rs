@@ -15,6 +15,7 @@ use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::place::field_owner;
 use crate::lower::plan::value_copy::{ValueCopyPlan, analyze, modref, place};
 use crate::module_source::ModuleSource;
@@ -3616,7 +3617,7 @@ impl<'a> Analyzer<'a> {
             }
             // Drop glue's test reads the place's drop flag, never what it
             // holds, so a field moved out before it is read no later.
-            TirExprKind::Call { func, .. } if func.is_builtin_named("is_moved") => {}
+            TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::IsMoved) => {}
             TirExprKind::Call { func, args, .. } => {
                 self.walk_named_call(expr, (func, args), HandedOn::Result, live, record);
             }

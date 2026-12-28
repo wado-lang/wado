@@ -47,14 +47,11 @@ use crate::elaborator::sem::types::DesugarKind;
 use crate::elaborator::trait_env::ImplMethodEntry;
 use crate::elaborator::types::{RealTypeParams, VariantCaseData, VariantInfo};
 use crate::escape::bytes_value;
-use crate::marker::WRAP_IN_CASE;
+use crate::intrinsic::Intrinsic;
 use crate::primitive::PrimitiveType;
 use crate::source_place::{Step, bases_through};
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::{Span, token};
-
-/// The builtin that reads an `Array<T>` out of a byte literal.
-pub(crate) const ARRAY_NEW_DATA: &str = "array_new_data";
 
 /// An expression as a byte literal.
 enum ByteLiteral {
@@ -1537,7 +1534,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Check the lane immediates of a SIMD builtin call. Wasm encodes each as
     /// an instruction immediate, so only a literal naming a lane that exists
     /// can be lowered — anything else reaches codegen as an invalid module.
-    fn check_simd_lane_immediates(&self, builtin: &str, args: &[Expr]) {
+    fn check_simd_lane_immediates(&self, builtin: Intrinsic, args: &[Expr]) {
         let Some(SimdLaneShape {
             immediates,
             arity,
@@ -1569,6 +1566,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Check a `builtin::array_new_data` call. Its bytes become a constant read
     /// as whole elements, so they must be known at compile time.
     fn check_array_new_data(&self, args: &[Expr], result: TypeId, span: Span) {
+        let builtin = Intrinsic::ArrayNewData;
         let width = self
             .tysys
             .type_table
@@ -1577,15 +1575,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .and_then(PrimitiveType::data_width);
         let message = match (args, width) {
             (_, None) => format!(
-                "`builtin::{ARRAY_NEW_DATA}` needs a numeric primitive element type, written as `builtin::{ARRAY_NEW_DATA}::<T>`"
+                "`builtin::{builtin}` needs a numeric primitive element type, written as `builtin::{builtin}::<T>`"
             ),
             ([arg], Some(width)) => match self.byte_literal(arg) {
-                ByteLiteral::Not => format!(
-                    "`builtin::{ARRAY_NEW_DATA}` needs a byte string literal or `#include_bytes`"
-                ),
-                ByteLiteral::Len(len) if len % width != 0 => format!(
-                    "`builtin::{ARRAY_NEW_DATA}` reads {width}-byte elements, but has {len} bytes"
-                ),
+                ByteLiteral::Not => {
+                    format!("`builtin::{builtin}` needs a byte string literal or `#include_bytes`")
+                }
+                ByteLiteral::Len(len) if len % width != 0 => {
+                    format!("`builtin::{builtin}` reads {width}-byte elements, but has {len} bytes")
+                }
                 ByteLiteral::Len(_) | ByteLiteral::Unknown => return,
             },
             // A miscounted call is the arity error's to report.
@@ -2514,8 +2512,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if prefix == BUILTIN_NAMESPACE {
             let builtin_source = ModuleSource::builtin();
             self.check_namespaced_visibility(&builtin_source, suffix, ident.span);
-            self.check_simd_lane_immediates(suffix, &call.args);
-            return ControlFlow::Continue(self.callee_in_module(&builtin_source, suffix));
+            let callee = self.callee_in_module(&builtin_source, suffix);
+            if let Some(intrinsic) = callee.as_ref().and_then(CalleeRef::intrinsic) {
+                self.check_simd_lane_immediates(intrinsic, &call.args);
+            }
+            return ControlFlow::Continue(callee);
         }
         // Every arm on a receiver reads `Type::method` and `ns::Type::method`
         // alike: the receiver may be `ns::Type`, which no prefix names.
@@ -2857,10 +2858,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // (it pins the per-call monomorphic shape reify needs to seed
         // mangled-name construction).
         self.record_generic_instantiation(call.id, type_args.clone(), return_type);
-        if callee.intrinsic() == Some(ARRAY_NEW_DATA) {
+        if callee.intrinsic() == Some(Intrinsic::ArrayNewData) {
             self.check_array_new_data(&call.args, return_type, call.span);
         }
-        if callee.intrinsic() == Some(WRAP_IN_CASE)
+        if callee.intrinsic() == Some(Intrinsic::WrapInCase)
             && let [target, source] = type_args[..]
         {
             self.check_wrap_in_case(call.id, target, source, call.span);
@@ -3401,9 +3402,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `builtin::array_new(n)` infer their generic type parameters from
         // argument types or LHS annotations the same way ordinary generic
         // functions do.
-        if let Some(intrinsic) = callee.intrinsic()
-            && let Some(info) = self.tysys.builtin_registry.intrinsic(intrinsic)
-        {
+        if let Some(intrinsic) = callee.intrinsic() {
+            let info = self.tysys.builtin_registry.intrinsic(intrinsic);
             if info.type_params.is_empty() {
                 return vec![];
             }
@@ -4926,10 +4926,8 @@ impl TypeSystem {
     }
 
     /// A builtin's return type, `TypeParam`-based for a generic one.
-    pub(super) fn get_builtin_return_type(&self, name: &str) -> TypeId {
-        self.builtin_registry
-            .intrinsic(name)
-            .map_or(TypeTable::UNIT, |f| f.return_type)
+    pub(super) fn get_builtin_return_type(&self, intrinsic: Intrinsic) -> TypeId {
+        self.builtin_registry.intrinsic(intrinsic).return_type
     }
 
     /// Whether `ty` is a type argument nothing has determined yet: a slot left
@@ -5023,33 +5021,23 @@ struct SimdLaneShape {
     lanes: i128,
 }
 
-/// The lane shape a SIMD builtin's name spells out. `i8x16.shuffle` indexes a
-/// pair of vectors, so its bound is twice a single vector's.
-fn simd_lane_immediates(builtin: &str) -> Option<SimdLaneShape> {
-    if builtin == "i8x16_shuffle" {
-        return Some(SimdLaneShape {
-            immediates: 16,
-            arity: 18,
-            lanes: 32,
-        });
-    }
-    let (vector, operation) = builtin.split_once('_')?;
-    let arity = if operation.starts_with("extract_lane") {
-        2
-    } else if operation.starts_with("replace_lane") {
-        3
-    } else {
-        return None;
-    };
-    let lanes = match vector {
-        "i8x16" => 16,
-        "i16x8" => 8,
-        "i32x4" | "f32x4" => 4,
-        "i64x2" | "f64x2" => 2,
+/// The lane shape of a SIMD builtin that takes lane immediates. `i8x16.shuffle`
+/// indexes a pair of vectors, so its bound is twice a single vector's.
+fn simd_lane_immediates(intrinsic: Intrinsic) -> Option<SimdLaneShape> {
+    let (immediates, arity, lanes) = match intrinsic {
+        Intrinsic::I8x16Shuffle => (16, 18, 32),
+        Intrinsic::I8x16ExtractLaneS | Intrinsic::I8x16ExtractLaneU => (1, 2, 16),
+        Intrinsic::I16x8ExtractLaneS | Intrinsic::I16x8ExtractLaneU => (1, 2, 8),
+        Intrinsic::I32x4ExtractLane | Intrinsic::F32x4ExtractLane => (1, 2, 4),
+        Intrinsic::I64x2ExtractLane | Intrinsic::F64x2ExtractLane => (1, 2, 2),
+        Intrinsic::I8x16ReplaceLane => (1, 3, 16),
+        Intrinsic::I16x8ReplaceLane => (1, 3, 8),
+        Intrinsic::I32x4ReplaceLane | Intrinsic::F32x4ReplaceLane => (1, 3, 4),
+        Intrinsic::I64x2ReplaceLane | Intrinsic::F64x2ReplaceLane => (1, 3, 2),
         _ => return None,
     };
     Some(SimdLaneShape {
-        immediates: 1,
+        immediates,
         arity,
         lanes,
     })

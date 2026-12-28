@@ -983,7 +983,8 @@ fn prelude_defines(namespace: &str) -> Vec<String> {
 
 #[test]
 fn the_builtins_translated_are_those_the_prelude_defines() {
-    assert_eq!(prelude_defines("Builtin"), PRELUDE_BUILTINS);
+    let translated: Vec<_> = PRELUDE_BUILTINS.iter().map(|b| b.name()).collect();
+    assert_eq!(prelude_defines("Builtin"), translated);
 }
 
 #[test]
@@ -1005,7 +1006,8 @@ fn realloc_runs_the_allocator_the_build_selects() {
 
 #[test]
 fn the_allocator_builtins_are_those_the_prelude_defines() {
-    assert_eq!(prelude_defines("Allocator"), ALLOCATOR_BUILTINS);
+    let translated: Vec<_> = ALLOCATOR_BUILTINS.iter().map(|b| b.name()).collect();
+    assert_eq!(prelude_defines("Allocator"), translated);
 }
 
 #[test]
