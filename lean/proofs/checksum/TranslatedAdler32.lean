@@ -262,10 +262,10 @@ theorem bytes_lanes (data : ByteArray) (p j : Nat) :
 
 /-! ## The proof -/
 
-theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P a b q len F : Nat)
+theorem unchecked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>») (P a b q len F : Nat)
     (hp : buf.ptr = Int32.ofNat P) (ha : a < 65521) (hb : b < 65521) (hq : q + len < 2 ^ 31)
     (hF : len / 16 + 2049 ≤ F) :
-    Yields F («core:deflate/adler32$unchecked» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
+    Returns F («core:deflate/adler32$unchecked» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
       (UInt32.ofNat ((G data a b q len).2 * 65536 + (G data a b q len).1))
       (Viewed P data q (q + len) buf.released) := by
   have live : ∀ mem, Viewed P data q (q + len) buf.released mem → mem.cells[buf.released.id]? = some 0 :=
@@ -273,7 +273,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
   simp only [«core:deflate/adler32$unchecked», «core:deflate/adler32$unchecked$loop_1».eq_unfold,
     «core:deflate/adler32$unchecked$loop_2».eq_unfold, «core:deflate/adler32$unchecked$loop_3».eq_unfold, weights_low, weights_high, pure_bind]
   simp (disch := omega) only [low_half, high_half, cast_u32_u64, i32_add, i32_lit, splat32_zero, pure_bind]
-  refine Yields.bind (loop_yields _ _ (Rout data a b q len) ((len / 16 + 2047) / 2048) F
+  refine Returns.bind (loop_returns _ _ (Rout data a b q len) ((len / 16 + 2047) / 2048) F
     (by simp [Rout, taken, G, go]) (by omega) ?_ ?_) ?_
   · intro g hg
     have hc : taken len g = 32768 * g := by simp only [taken]; omega
@@ -289,7 +289,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       pure_bind]
     generalize hpq : q + 32768 * g = p at *
     have hpl : q ≤ p ∧ p + 16 * nb ≤ q + len := by omega
-    refine Yields.bind (loop_yields _ _ (Rin data p nb) nb F rfl (by omega) ?_ ?_) ?_
+    refine Returns.bind (loop_returns _ _ (Rin data p nb) nb F rfl (by omega) ?_ ?_) ?_
     · intro j hj
       have hl := fun i => lanes_lt data p j i (by omega)
       have hc := byte_lt data p j
@@ -300,9 +300,9 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       simp only [S, W] at hS1 hW1
       simp (disch := omega) only [Rin, next_some, pure_bind,
         «core:linear/core:linear/ListView<u8>::load_at$unchecked<v128>», hp, bind_assoc]
-      refine Yields.bind (shared_get_false _ live) ?_
+      refine Returns.bind (shared_get_false _ live) ?_
       simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      refine Yields.bind ((load_yields P (p + 16 * j) data q (q + len) F (by omega)
+      refine Returns.bind ((load_returns P (p + 16 * j) data q (q + len) F (by omega)
         (by show p + 16 * j + 16 ≤ q + len; omega) (by decide)).mono fun _ h => h.1) ?_
       simp only [bytes_lanes]
       rw [i32x4_add_lanes (Pre data p j) (S data p j) (fun i => by have := hl i; omega)
@@ -328,9 +328,9 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       rw [i32x4_add_lanes (W data p j) (wt (byte data p j)) (fun i => by have := hl i; omega)
           (fun i => by have := hW1 i; omega)]
       simp only [pure_bind, i32_add]
-      exact Yields.pure_of_eq (by rw [Nat.mul_succ, Nat.add_assoc]; rfl)
+      exact Returns.pure_of_eq (by rw [Nat.mul_succ, Nat.add_assoc]; rfl)
     · simp (disch := omega) only [Rin, next_none, pure_bind]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · have hl := fun i => lanes_lt data p nb i hnb.2.1
       have h0 := hl 0; have h1 := hl 1; have h2 := hl 2; have h3 := hl 3
       generalize hA : (G data a b q (32768 * g)).fst = A
@@ -342,7 +342,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       rw [lane_sum_lanes _ (fun i => (hl i).2.2), lane_sum_lanes _ (fun i => (hl i).2.1),
         lane_sum_lanes _ (fun i => (hl i).1)]
       simp (disch := omega) only [pure_bind, cast_i32_u64, u64_lit, u64_mul, u64_add, u64_rem]
-      refine Yields.pure_of_eq ?_
+      refine Returns.pure_of_eq ?_
       have hG : G data a b q (32768 * g + 16 * nb)
           = ((go rawStep data (16 * nb) p (A, B)).1 % 65521, (go rawStep data (16 * nb) p (A, B)).2 % 65521) := by
         have : go modStep data (32768 * g) q (a, b) = (A % 65521, B % 65521) := by
@@ -353,7 +353,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
   · have hend : taken len ((len / 16 + 2047) / 2048) = 16 * (len / 16) := by simp only [taken]; omega
     simp (disch := omega) only [Rout, hend, GE.ge, i32_sub, Nat.add_sub_add_left, i32_le,
       show ¬ 16 ≤ len - 16 * (len / 16) by omega, decide_false, Bool.not_false, ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · have hend : taken len ((len / 16 + 2047) / 2048) = 16 * (len / 16) := by simp only [taken]; omega
     simp only [Rout, hend]
     generalize hA : (G data a b q (16 * (len / 16))).fst = A
@@ -361,18 +361,18 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     have hAB : A < 65521 ∧ B < 65521 := hA ▸ hB ▸ go_mod_lt data _ _ _ _ ha hb
     have ht : q + 16 * (len / 16) + len % 16 = q + len := by omega
     generalize hT : q + 16 * (len / 16) = t at *
-    refine Yields.bind (loop_yields _ _ (Rtail data A B t) (len % 16) F (by simp [Rtail, go]) (by omega)
+    refine Returns.bind (loop_returns _ _ (Rtail data A B t) (len % 16) F (by simp [Rtail, go]) (by omega)
       ?_ ?_) ?_
     · intro j hj
       simp (disch := omega) only [Rtail, i32_lt, show t + j < q + len by omega, decide_true,
         Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      refine Yields.bind (at_yields data buf P (t + j) q (q + len) F hp (by omega) (by omega)) ?_
+      refine Returns.bind (at_returns data buf P (t + j) q (q + len) F hp (by omega) (by omega)) ?_
       simp only [cast_u8_u64, u64_add, i32_add]
-      refine Yields.pure_of_eq ?_
+      refine Returns.pure_of_eq ?_
       simp only [go_succ, rawStep, Nat.add_assoc]
     · simp (disch := omega) only [Rtail, i32_lt, ht, Nat.lt_irrefl, decide_false, Bool.not_false,
         ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · have h1 := go_raw_bound data (len % 16) t A B
       have h2 : 2 * (len % 16) * A ≤ 2 * 15 * 65521 :=
         Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
@@ -381,7 +381,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       simp (disch := omega) only [Rtail, show (65521 : UInt64) = UInt64.ofNat 65521 from rfl, u64_rem,
         pure_bind]
       rw [halves64 _ _ (by omega) (by omega), cast_u64_u32]
-      refine Yields.pure_of_eq ?_
+      refine Returns.pure_of_eq ?_
       have hG : G data a b q len
           = ((go rawStep data (len % 16) t (A, B)).1 % 65521, (go rawStep data (len % 16) t (A, B)).2 % 65521) := by
         have : go modStep data (16 * (len / 16)) q (a, b) = (A % 65521, B % 65521) := by
@@ -392,15 +392,15 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
         rw [G, e, this, go_mod]
       rw [hG]
 
-theorem checked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P a b q len N F : Nat)
+theorem checked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>») (P a b q len N F : Nat)
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat N) (hN : N < 2 ^ 31)
     (hqn : q + len ≤ N) (ha : a < 65521) (hb : b < 65521) (hF : len / 16 + 2049 ≤ F) :
-    Yields F («core:deflate/adler32» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
+    Returns F («core:deflate/adler32» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
       (UInt32.ofNat ((G data a b q len).2 * 65536 + (G data a b q len).1))
       (Viewed P data q (q + len) buf.released) := by
   simp (disch := omega) only [«core:deflate/adler32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  exact unchecked_yields data buf P a b q len F hp ha hb (by omega) hF
+  exact unchecked_returns data buf P a b q len F hp ha hb (by omega) hF
 
 /-- The translated `adler32` over every byte array a `ListView<u8>` can hold,
 from any memory that holds it at the view's address and in which the view is
@@ -411,7 +411,7 @@ theorem adler32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F 
     (hm : Viewed P data 0 data.size buf.released mem) :
     «core:deflate/adler32» 1 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.adler32 data, mem) := by
   rw [spec_eq_G]
-  exact checked_yields data buf P 1 0 0 data.size data.size F hp hl hs (by omega) (by decide)
+  exact checked_returns data buf P 1 0 0 data.size data.size F hp hl hs (by omega) (by decide)
     (by decide) hF mem (by rw [Nat.zero_add]; exact hm)
 
 end TranslatedAdler32

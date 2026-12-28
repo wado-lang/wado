@@ -54,12 +54,12 @@ theorem hasCode_of (L f : Nat → Nat) (n S : Nat) (hfit : ∀ x, x < S → (0 <
 theorem bits_bind {β : Type} (w : BW) (bs : List Bool) (h : Holds w bs) (v count : Nat) (hv : v < 2 ^ count)
     (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 31) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
     (k : Unit × BW → M β) (R : β → Prop)
-    (hk : ∀ w', Holds w' (bs ++ lsbBits v count) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
-    ∃ b, R b ∧ Yields F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count) >>= k)
+    (hk : ∀ w', Holds w' (bs ++ lsbBits v count) → ∃ b, R b ∧ Returns F (k ((), w')) b H) :
+    ∃ b, R b ∧ Returns F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count) >>= k)
       b H := by
   obtain ⟨w', hy, hw'⟩ := write_bits_ok F hF w bs h v count hv hc hs
   obtain ⟨b, hb, hk'⟩ := hk w' hw'
-  exact ⟨b, hb, Yields.bind (hy.mono fun _ _ => trivial) hk'⟩
+  exact ⟨b, hb, Returns.bind (hy.mono fun _ _ => trivial) hk'⟩
 
 theorem flat3 (l : List Nat) : (l.flatMap (lsbBits · 3)).length = 3 * l.length := by
   induction l with
@@ -87,7 +87,7 @@ theorem flat_take_le {α : Type} (f : α → List Bool) (l : List α) (k : Nat) 
   omega
 
 theorem next_cps {σ : Type} {F : Nat} {H : Mem → Prop} {m : M (Step σ)} {Q : BW → Prop} {f : BW → σ}
-    (h : ∃ b, (∃ s', Q s' ∧ b = .next (f s')) ∧ Yields F m b H) : ∃ s', Q s' ∧ Yields F m (.next (f s')) H := by
+    (h : ∃ b, (∃ s', Q s' ∧ b = .next (f s')) ∧ Returns F m b H) : ∃ s', Q s' ∧ Returns F m (.next (f s')) H := by
   obtain ⟨_, ⟨s', h1, rfl⟩, hy⟩ := h
   exact ⟨s', h1, hy⟩
 
@@ -138,12 +138,12 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (fina
     (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) (hp : PlanFor p fL fD d LL DL BL) (W : Nat)
     (hok : ∀ t ∈ ts, FreqOk fL fD W t) (hbits : bs.length + (dynamicBlock final d ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 400 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:deflate/write_dynamic_block» w final tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩
+    ∃ w', Returns F («core:deflate/write_dynamic_block» w final tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩
         ⟨distTab, 512⟩) ((), w') H ∧ Holds w' (bs ++ dynamicBlock final d ts) := by
   obtain ⟨hd, hlit, hdist, hcl, hfitL, hzL, hfitD, hzD, hd30, hlt, hdt, hbt, hbl, hrle, hext, hnlit, hndist, hnbl,
     hclEq⟩ := hp
   suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ dynamicBlock final d ts) ∧
-      Yields F («core:deflate/write_dynamic_block» w final tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩
+      Returns F («core:deflate/write_dynamic_block» w final tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩
         ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
@@ -185,15 +185,15 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (fina
       (fun st => ∃ s', Holds s' (B5 ++ (d.cl.take (i + 1)).flatMap (lsbBits · 3)) ∧
         st = .next (s', Int32.ofNat (i + 1)))
       (fun w' hw' => ⟨_, ⟨w', by rw [List.take_succ_eq_append_getElem hi, hci]; simpa using hw', by rw [i32_add]⟩,
-        Yields.pure _ _ _⟩)
+        Returns.pure _ _ _⟩)
     obtain ⟨s', hs', rfl⟩ := hb
-    refine ⟨s', hs', Yields.bind (lens_get _ BL 19 hbl _ hord F H) ?_⟩
+    refine ⟨s', hs', Returns.bind (lens_get _ BL 19 hbl _ hord F H) ?_⟩
     rw [cast_lens_u32 _ (by omega)]
     exact hy
   · intro s _
     simp only [i32_lt d.cl.length d.cl.length (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
-    exact ⟨_, Yields.pure _ _ _⟩
+    exact ⟨_, Returns.pure _ _ _⟩
   intro _ w6 hw6
   rw [List.take_length] at hw6
   simp only
@@ -227,14 +227,14 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (fina
       simp only [LenOp.sym, i32_beq l 16 (by omega) (by omega), i32_beq l 17 (by omega) (by omega),
         i32_beq l 18 (by omega) (by omega), show ¬l = 16 by omega, show ¬l = 17 by omega, show ¬l = 18 by omega,
         decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, ⟨w', by simp only [LenOp.bits, ← List.append_assoc]; exact hw', rfl⟩, Yields.pure _ _ _⟩
+      exact ⟨_, ⟨w', by simp only [LenOp.bits, ← List.append_assoc]; exact hw', rfl⟩, Returns.pure _ _ _⟩
     | rep n =>
       simp only [LenOp.Ok] at hoa
       simp only [LenOp.bits, List.length_append, lsbBits_length] at hfl
       simp only [LenOp.sym, opExtra, beq_self_eq_true, ↓reduceIte, cast_i32_u32 (n - 3) (by omega)]
       exact bits_bind w' _ hw' (n - 3) 2 (by omega) (by decide) (by simp only [List.length_append, LenOp.sym]; omega) F
         (by omega) H _ _ fun w'' hw'' =>
-          ⟨_, ⟨w'', by simp only [LenOp.bits, ← List.append_assoc]; exact hw'', rfl⟩, Yields.pure _ _ _⟩
+          ⟨_, ⟨w'', by simp only [LenOp.bits, ← List.append_assoc]; exact hw'', rfl⟩, Returns.pure _ _ _⟩
     | zeros n =>
       simp only [LenOp.Ok] at hoa
       simp only [LenOp.bits, List.length_append, lsbBits_length] at hfl
@@ -242,7 +242,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (fina
         Nat.reduceEqDiff, Bool.false_eq_true, ↓reduceIte, cast_i32_u32 (n - 3) (by omega)]
       exact bits_bind w' _ hw' (n - 3) 3 (by omega) (by decide) (by simp only [List.length_append, LenOp.sym]; omega) F
         (by omega) H _ _ fun w'' hw'' =>
-          ⟨_, ⟨w'', by simp only [LenOp.bits, ← List.append_assoc]; exact hw'', rfl⟩, Yields.pure _ _ _⟩
+          ⟨_, ⟨w'', by simp only [LenOp.bits, ← List.append_assoc]; exact hw'', rfl⟩, Returns.pure _ _ _⟩
     | zerosLong n =>
       simp only [LenOp.Ok] at hoa
       simp only [LenOp.bits, List.length_append, lsbBits_length] at hfl
@@ -251,11 +251,11 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (fina
         cast_i32_u32 (n - 11) (by omega)]
       exact bits_bind w' _ hw' (n - 11) 7 (by omega) (by decide) (by simp only [List.length_append, LenOp.sym]; omega) F
         (by omega) H _ _ fun w'' hw'' =>
-          ⟨_, ⟨w'', by simp only [LenOp.bits, ← List.append_assoc]; exact hw'', rfl⟩, Yields.pure _ _ _⟩
+          ⟨_, ⟨w'', by simp only [LenOp.bits, ← List.append_assoc]; exact hw'', rfl⟩, Returns.pure _ _ _⟩
   · intro s _
     simp only [filled_len _ _ hrle, symBytes_size, pure_bind, i32_lt d.ops.length d.ops.length (by omega) (by omega),
       Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-    exact ⟨_, Yields.pure _ _ _⟩
+    exact ⟨_, Returns.pure _ _ _⟩
   intro _ w7 hw7
   rw [List.take_length] at hw7
   have h256 := hd.2.2.2.2.2.2.2.2.2.1
@@ -272,7 +272,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (fina
     ⟨by rw [lensArr_size]; omega, by rw [lensArr_get _ _ _ (by omega)]; exact h256a,
       by rw [lensArr_get _ _ _ (by omega)]; exact h256b⟩
     (by rw [hdata, List.length_append, hB6l]; omega) hn F (by omega) H
-  refine ⟨((), w8), ?_, Yields.bind hy (Yields.pure _ _ _)⟩
+  refine ⟨((), w8), ?_, Returns.bind hy (Returns.pure _ _ _)⟩
   rw [hdata] at hw8
   subst hB6 hB5
   simpa [dynamicBlock, Dyn.bits] using hw8

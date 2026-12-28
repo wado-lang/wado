@@ -258,7 +258,6 @@ fn make_trait_method(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -988,7 +987,8 @@ fn generate_struct_default_slot_fn(
         span,
     }];
     let frame = LocalFrame::from(locals_from_params(&params));
-    let items = type_table.borrow().compiler_items().clone();
+    let tt = type_table.borrow();
+    let items = tt.compiler_items();
     let elements = fields
         .iter()
         .zip(slot_types)
@@ -1008,16 +1008,16 @@ fn generate_struct_default_slot_fn(
                         arms: vec![
                             arm(
                                 TirPattern::Literal(TirLiteralPattern::I128(i128::from(f.index))),
-                                option_some(value, slot_type, &items),
+                                option_some(value, slot_type, items),
                             ),
-                            arm(TirPattern::Wildcard, common::option_none(slot_type, &items)),
+                            arm(TirPattern::Wildcard, common::option_none(slot_type, items)),
                         ],
                     },
                     slot_type,
                     span,
                 )
             }
-            None => common::option_none(slot_type, &items),
+            None => common::option_none(slot_type, items),
         })
         .collect();
 
@@ -1057,10 +1057,11 @@ fn generate_struct_empty_slots_fn(
 ) -> TirFunction {
     let method_info = trait_method_info(receiver, reflect_trait_name, &env.empty_slots_method);
     let qualified_name = method_info.to_mangled_name();
-    let items = type_table.borrow().compiler_items().clone();
+    let tt = type_table.borrow();
+    let items = tt.compiler_items();
     let elements = slot_types
         .iter()
-        .map(|&slot_type| common::option_none(slot_type, &items))
+        .map(|&slot_type| common::option_none(slot_type, items))
         .collect();
 
     let body = TirBlock::new(
@@ -3422,7 +3423,6 @@ struct WrittenCmp {
 
 /// Every written `cmp` in `module`.
 fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
-    let ord = tt.compiler_items().trait_def(CompilerItem::Ord);
     module
         .functions
         .iter()
@@ -3430,10 +3430,7 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
             let func = func.borrow();
             let block = func.impl_origin?;
             let method = func.method_info.as_ref()?;
-            let of_ord = ord.is_some_and(|ord| {
-                method.trait_name.as_ref().and_then(FqTraitName::canonical) == Some(ord)
-            });
-            if !of_ord || method.method_name != "cmp" {
+            if tt.implemented_item(method) != Some(CompilerItem::Ord) {
                 return None;
             }
             // A reference reads no row of the comparison table, so it gets no `eq`.
@@ -3482,10 +3479,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
     let eq_trait_name = tt.compiler_trait_fq(CompilerItem::Eq);
     let eq_key = eq_trait_name.canonical().expect(KEYED);
     let ord_key = tt.compiler_items().trait_def(CompilerItem::Ord);
-    let eq_decl = ctx
-        .trait_env
-        .trait_method_decl(eq_key, "eq")
-        .expect("`Eq` declares `eq`");
+    let eq_decl = tt.compiler_items().trait_method_def(CompilerItem::Eq);
 
     let solver = tt.solver();
     let mut generated = Vec::new();
@@ -4164,7 +4158,6 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     struct CalledStubs<'a> {
         tt: &'a TypeTable,
         names: &'a TraitsStdlibNames,
-        inspect: DefId,
         /// `(module, stub name)` per call, and the signature each name stands for.
         called: hashmap::IndexMap<(ModuleSource, String), FnSignature>,
     }
@@ -4174,11 +4167,9 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
                 return;
             };
-            let is_inspect = func.method_info.as_ref().is_some_and(|info| {
-                info.trait_decl() == Some(self.inspect)
-                    && info.method_name == self.names.inspect_method
-            });
-            if !is_inspect {
+            let implemented =
+                (func.method_info.as_ref()).and_then(|info| self.tt.implemented_item(info));
+            if implemented != Some(CompilerItem::Inspect) {
                 return;
             }
             // `inspect` takes `&self`: the call is the fn type's only where
@@ -4222,7 +4213,6 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     let mut calls = CalledStubs {
         tt: &tt,
         names: &names,
-        inspect: names.inspect_fq.called_decl(),
         called: hashmap::IndexMap::default(),
     };
     for func_rc in &flat.functions {

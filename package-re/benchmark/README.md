@@ -41,28 +41,28 @@ which is the bar a literal pattern is held to.
 | `lookbehind-captures` | `(?<=T(\d{2}):\d{2}:\d{2}Z )[A-Z]+`                            | summing group 1 of every match    |
 | `pathological`        | `(?:x+x+)+y`                                                   | one failing search of the 24 `x`s |
 
-The four lookaround rows each take a different path: a lookahead and a
-lookbehind whose tables a DFA fills, two lookarounds that each ask about one
-byte, and a lookbehind whose group is read after the match.
+The four lookaround rows each take a different path: a lookahead whose table a
+DFA fills, a lookbehind and then two lookarounds of one byte that the search
+answers itself, and a lookbehind whose group is read after the match.
 
 ## Results
 
-Environment: Wado 2026-12-27 (`-O2`), wasmtime 52.0.1, Node.js v26.15.1,
+Environment: Wado 2026-12-28 (`-O2`), wasmtime 52.0.1, Node.js v26.15.1,
 Linux x86_64. Best of three runs, picked by `benchmark/tools/pick.wado`.
 
 | Case                  |     Node.js |        Wado | Node.js ms/iter | Wado ms/iter | Wado vs Node.js |
 | --------------------- | ----------: | ----------: | --------------: | -----------: | --------------- |
-| `literal`             |   4.63 GB/s |   1.06 GB/s |           0.014 |        0.062 | 4.4x slower     |
-| `literal-find`        |   9.89 GB/s |   1.21 GB/s |           0.007 |        0.054 | 8.2x slower     |
-| `literal-ignore-case` |   1.68 GB/s | 514.12 MB/s |           0.039 |        0.128 | 3.3x slower     |
-| `email`               | 105.14 MB/s | 576.21 MB/s |           0.625 |        0.114 | 5.5x faster     |
-| `uri`                 | 130.80 MB/s | 379.90 MB/s |           0.502 |        0.173 | 2.9x faster     |
-| `timestamp-captures`  |   1.08 GB/s | 432.44 MB/s |           0.061 |        0.152 | 2.5x slower     |
-| `lookahead`           |  75.27 MB/s | 104.33 MB/s |           0.873 |        0.630 | 1.4x faster     |
-| `lookbehind`          | 463.50 MB/s | 260.38 MB/s |           0.142 |        0.252 | 1.8x slower     |
-| `negated-lookaround`  |   1.12 GB/s | 152.60 MB/s |           0.059 |        0.430 | 7.3x slower     |
-| `lookbehind-captures` |   1.20 GB/s | 160.96 MB/s |           0.055 |        0.408 | 7.5x slower     |
-| `pathological`        |  202.72 B/s | 196.75 MB/s |         118.388 |      < 0.001 | 10⁶x faster     |
+| `literal`             |   5.10 GB/s |   1.06 GB/s |           0.013 |        0.062 | 4.8x slower     |
+| `literal-find`        |   9.87 GB/s |   1.24 GB/s |           0.007 |        0.053 | 8.0x slower     |
+| `literal-ignore-case` |   1.57 GB/s | 491.86 MB/s |           0.042 |        0.134 | 3.2x slower     |
+| `email`               | 105.45 MB/s | 593.63 MB/s |           0.623 |        0.111 | 5.6x faster     |
+| `uri`                 | 131.00 MB/s | 445.58 MB/s |           0.501 |        0.147 | 3.4x faster     |
+| `timestamp-captures`  |   1.02 GB/s | 434.86 MB/s |           0.064 |        0.151 | 2.3x slower     |
+| `lookahead`           |  75.16 MB/s | 107.41 MB/s |           0.874 |        0.611 | 1.4x faster     |
+| `lookbehind`          | 457.35 MB/s | 438.33 MB/s |           0.144 |        0.150 | 1.0x slower     |
+| `negated-lookaround`  |   1.13 GB/s | 310.79 MB/s |           0.058 |        0.211 | 3.6x slower     |
+| `lookbehind-captures` |   1.20 GB/s | 277.93 MB/s |           0.055 |        0.236 | 4.3x slower     |
+| `pathological`        |  205.25 B/s | 177.63 MB/s |         116.928 |      < 0.001 | 10⁶x faster     |
 
 ## Fuel
 

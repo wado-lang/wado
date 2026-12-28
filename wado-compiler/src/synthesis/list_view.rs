@@ -143,7 +143,6 @@ pub fn lending_function(
         local_count: params.len() as u32,
         params,
         body: Some(block(vec![return_stmt(Some(call))])),
-        is_dispatch_wrapper: false,
         ..callee.clone()
     })
 }
