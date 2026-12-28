@@ -740,17 +740,19 @@ theorem at_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.R
         show (Int32.ofNat 2 == 2) = true by decide, Bool.false_eq_true, ↓reduceIte, bind_assoc]
       obtain ⟨la0, hl, hla⟩ := hB.hl
       obtain ⟨wa0, hw, hwa⟩ := hB.hw
-      refine Reaches.bind ((dyn_reaches { st with fixed := false } data w input Pi Q (pos + 3) (b1 - 3) F out _ la0 wa0
-        hl hla hw hwa (by simp [hB.hc, codesAt]) (by simp [hB.hc, codesAt]) L.hpi hB.he hf3 (by omega)
-        (outG_framed L.oq.hpre L.hdi L.hPQ) hH0 L.hFd).mono (fun _ h => tbl_of (OutG.imp h And.left))
-        (fun _ _ h => h)) ?_
+      rw [← seekIn_zero]
+      refine Reaches.bind ((dyn_reaches { st with fixed := false } data w input Pi Q 0 (pos + 3) (b1 - 3) F out _ la0
+        wa0 hl hla hw hwa (by simp [hB.hc, codesAt]) (by simp [hB.hc, codesAt]) L.hpi (by rw [hB.he, Nat.sub_zero])
+        hf3 (Nat.zero_le _) (by omega) (outG_framed L.oq.hpre L.hdi L.hPQ)
+        (by simpa only [ByteArray.extract_zero_size] using hH0) L.hFd).mono
+        (fun _ h => tbl_of (OutG.imp h And.left)) (fun _ _ h => h)) ?_
       rintro ⟨r, st'⟩ mem hq
       cases r with
       | Ok =>
-        obtain ⟨la, wl, wr, nlen, ndist, pos', b', dB, hRs, hf', hb', hla', hwr, rfl, hC, hWl, hO, hD⟩ := hq
+        obtain ⟨la, wl, wr, nlen, ndist, pos', b', dB, hRs, hf', -, hb', hla', hwr, rfl, hC, hWl, hO, hD⟩ := hq
         simp only [pure_bind, openedN]
         refine ⟨_, _, rfl, mid_of (P := fun m' => m' = mem) ?_ rfl⟩
-        rw [body_coded, seek_setTabs]
+        rw [body_coded, seekIn_zero, seek_setTabs]
         exact dyn_tail (st := { st with fixed := false }) L hR hn hp hfin ⟨hB.hc, hB.hm, hB.he, hB.hl, hB.hw⟩ hRs hf'
           hb' hla' hwr hC hWl hO hD rfl hs hc
       | Err e =>
