@@ -676,15 +676,19 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
     };
 }
 
-/// The call that computes `op` over the operand `x` spells.
-fn map_call(op: &MapOp, x: &String) -> String {
-    let listed = |keys: &MapKeys| match keys {
+/// The keys as the generated code lists them.
+fn key_list(keys: &MapKeys) -> String {
+    return match keys {
         Numbers(v) => `[${v.join(", ")}]`,
         Texts(v) => texts(v),
     };
+}
+
+/// The call that computes `op` over the operand `x` spells.
+fn map_call(op: &MapOp, x: &String) -> String {
     return match op {
-        Zipped(keys) => `rows_zipped(${*x}, ${listed(keys)})`,
-        Vectorized(keys) => `map_vectorized(${*x}, ${listed(keys)})`,
+        Zipped(keys) => `rows_zipped(${*x}, ${key_list(keys)})`,
+        Vectorized(keys) => `map_vectorized(${*x}, ${key_list(keys)})`,
         Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})`,
         Values({ length: null, .. }) => `map_values(${*x})`,
     };
@@ -742,6 +746,7 @@ fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
         Held(_) => unreachable(),
         _::Join => `texts_joined(${x}, ${operand(1)})`,
         _::Equal => `texts_equal(${x}, ${operand(1)})`,
+        Place(keys) => `places_among(${x}, ${key_list(keys)})`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
         Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(

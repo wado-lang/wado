@@ -6,7 +6,7 @@
 use half::{bf16, f16};
 use loam_oracle::model::UINT8;
 
-use super::{T, count, floats, integers};
+use super::{T, codebook, count, floats, integers};
 
 /// How large a block of a format is, and where its half scales lie.
 #[derive(Clone, Copy)]
@@ -45,8 +45,8 @@ pub(super) const Q8_0: Format = format("q8_0", 8, 32, 34, &[0]);
 pub(super) const Q4_K: Format = format("q4_k", 12, 256, 144, &[0, 2]);
 pub(super) const NVFP4: Format = format("nvfp4", 40, 64, 36, &[]);
 
-/// The formats ONNX's `DequantizePacked` reads, but those over a codebook.
-pub(super) const GGUF: [Format; 20] = [
+/// The formats ONNX's `DequantizePacked` reads.
+pub(super) const GGUF: [Format; 27] = [
     Q4_0,
     format("q4_1", -1, 32, 20, &[0, 2]),
     format("q5_0", 6, 32, 22, &[0]),
@@ -59,8 +59,15 @@ pub(super) const GGUF: [Format; 20] = [
     format("q5_k", 13, 256, 176, &[0, 2]),
     format("q6_k", 14, 256, 210, &[208]),
     format("q8_k", -1, 256, 292, &[]),
+    format("iq2_xxs", -1, 256, 66, &[0]),
+    format("iq2_xs", -1, 256, 74, &[0]),
+    format("iq3_xxs", -1, 256, 98, &[0]),
+    format("iq1_s", -1, 256, 50, &[0]),
     format("iq4_nl", 20, 32, 18, &[0]),
+    format("iq3_s", -1, 256, 110, &[0]),
+    format("iq2_s", -1, 256, 82, &[0]),
     format("iq4_xs", 23, 256, 136, &[0]),
+    format("iq1_m", -1, 256, 56, &[]),
     format("tq1_0", -1, 256, 54, &[52]),
     format("tq2_0", -1, 256, 66, &[64]),
     format("mxfp4", -1, 32, 17, &[]),
@@ -107,6 +114,18 @@ impl Format {
             "f16" => b[1] = [0x00, 0x81, 0x3C, 0xB9, 0x35, 0xAE, 0x41][seed % 7],
             "bf16" => b[1] = 0x3F | sign,
             "mxfp4" => b[0] = u8::try_from(0x7E + seed % 4).unwrap(),
+            "iq1_m" => {
+                // The nibbles of a scale's bits, the lowest first.
+                let nibbles = [
+                    seed % 16,
+                    5,
+                    9,
+                    if seed.is_multiple_of(2) { 0x3 } else { 0xB },
+                ];
+                for (k, nibble) in nibbles.into_iter().enumerate() {
+                    b[49 + 2 * k] = b[49 + 2 * k] % 16 + u8::try_from(16 * nibble).unwrap();
+                }
+            }
             "nvfp4" => {
                 // The two that decode to zero and the least one are among them.
                 let scales = [
@@ -169,6 +188,7 @@ impl Format {
                 let scale = plane(&b[4..8], 4, 1, k) + 16.0 * plane(&b[2..4], 2, 1, k);
                 half(0) * (scale - 32.0) * IQ4[code(&b[8..], 4, 16, j)]
             }
+            name if name.starts_with("iq") => codebook::element(name, b, j),
             "tq1_0" => half(52) * trit(b, &[(0, 32), (32, 16), (48, 4)], j),
             "ptq1_0" => half(26) * trit(b, &[(0, 16), (16, 8), (24, 2)], j),
             "tq2_0" => half(64) * (plane(&b[..64], 2, 32, j) - 1.0),

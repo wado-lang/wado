@@ -2,6 +2,7 @@
 //! as ONNX's `Operators-ml.md` defines each. A body holds no string but between a
 //! `CategoryMapper` and the graph: the rest of it computes over places in a list.
 
+use { MapKeys, TextOp } from "../core.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
@@ -157,20 +158,28 @@ internal fn normalizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 
 /// `OneHotEncoder`: "Replace each input element with an array of ones and zeros,
 /// where a single one is placed at the index of the category that was passed
-/// in", and a float is "cast to integers".
+/// in", and a float is "cast to integers". Where `zeros` is "false and a
+/// category if not found, the operator will fail".
 internal fn one_hot_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let categories = Labels::of(decomposed, "cats_int64s", "cats_strings")?;
-    if decomposed.int_attr("zeros")? == 0 {
-        return Result::Err(
-            `${node.site()}: zeros is 0, so a category it does not list fails the run, which Loam does not check`,
-        );
-    }
+    let is_checked = decomposed.int_attr("zeros")? == 0;
+    let places = ordinals(categories.len());
     let [given, among] = match &categories {
-        Integers(v) => [body.cast_to(node.inputs[0], ElementKind::I64), *v],
+        Integers(v) => {
+            let x = body.cast_to(node.inputs[0], ElementKind::I64);
+            if is_checked {
+                [body.text(TextOp::Place(MapKeys::Numbers(*v)), [x]), places];
+            } else {
+                [x, *v];
+            }
+        },
         Texts(v) => [
-            body.numbered(&node.inputs[0], v, &ordinals(v.len()), -1),
-            ordinals(v.len()),
+            if is_checked {
+                body.text(TextOp::Place(MapKeys::Texts(*v)), [node.inputs[0]]);
+            } else {
+                body.numbered(&node.inputs[0], v, &places, -1);
+            }, places,
         ],
     };
     let x = body.binary(_::Unsqueeze, &given, &body.ints([-1]));

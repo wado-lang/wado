@@ -3721,8 +3721,8 @@ test "a packed weight is whole blocks of a format Loam reads" {
     let decoded = |attrs: String| refused(
         `g (uint8[36] X) => (float[?, ?] Y) { Y = DequantizePacked <${attrs}> (X) }`,
     );
-    let codebook = decoded("format = \"gguf:iq2_s\", shape = [1, 256]");
-    assert codebook == "Y = DequantizePacked: format gguf:iq2_s is not compiled", codebook;
+    let unlisted = decoded("format = \"gguf:Q4_0\", shape = [1, 32]");
+    assert unlisted == "Y = DequantizePacked: format gguf:Q4_0 is not one ONNX defines", unlisted;
     let split = decoded("format = \"gguf:q4_0\", shape = [2, 33]");
     assert split == "Y = DequantizePacked: 33 elements are not whole blocks of 32", split;
     let more = decoded("format = \"gguf:q4_0\", shape = [3, 32]");
@@ -4551,8 +4551,6 @@ test "a linear model refuses coefficients its models do not share" {
 test "the operators of ai.onnx.ml refuse a mode they do not compile" {
     let norm = classical_refusal("Normalizer", "norm = \"L3\"");
     assert norm == "norm L3 is not MAX, L1 or L2", norm;
-    let zeros = classical_refusal("OneHotEncoder", "cats_int64s = [1], zeros = 0");
-    assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
 }
 
 /// As `classical_refusal`, of `version` of `ai.onnx.ml` rather than 4.

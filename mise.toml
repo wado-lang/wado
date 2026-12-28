@@ -890,7 +890,7 @@ cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin ort_inspe
 """
 
 [tasks.loam-schema]
-description = "Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation"
+description = "Regenerate Loam's operators, their forms and its codebooks from ONNX's and onnxruntime's documentation"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -904,6 +904,8 @@ wado run --dir . package-loam/tools/onnx_schema.wado -- \
   vendor/onnx/docs/Changelog.md vendor/onnx/docs/Changelog-ml.md \
   package-loam/build/onnxruntime/ContribOperators.md \
   package-loam/src/onnx_op.wado package-loam/src/schema_forms.wado
+wado run --dir . package-loam/tools/onnx_codebooks.wado -- \
+  vendor/onnx/docs/DequantizePacked.md package-loam/assets/codebooks
 """
 
 [tasks.loam-oracle-operators]

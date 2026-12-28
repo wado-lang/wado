@@ -28,6 +28,7 @@ mod attention;
 mod block_format;
 mod block_product;
 mod classical;
+mod codebook;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;

@@ -71,9 +71,8 @@ beside the roadmap and holds no item up.
      whose height or width only the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last two. `MaxPool`'s indices list every element of every
      window, so their memory grows with the kernel.
-   - Quantization: `DequantizePacked` of the formats that read a codebook,
-     `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
-     into a double, which it refuses. A `DequantizeLinear` with a `block_size`
+   - Quantization: `DequantizePacked` into a double, which Loam refuses. A
+     `DequantizeLinear` with a `block_size`
      before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
@@ -122,8 +121,6 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
-   - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
-     list fails the run.
    - The models, without the double tensors an attribute may hold, and only of a
      number of features the build knows.
    - The classifiers, without `PROBIT` where two labels share one score, which

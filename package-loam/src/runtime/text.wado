@@ -155,6 +155,21 @@ fn read_by<E, Failure: Error, In, Out>(
     return Tensor { data, extents: x.extents };
 }
 
+/// Where each element of `x` stands in `keys`, which must hold it.
+pub fn places_among<K: Hash + Eq, In, Out>(x: &Tensor<K, In>, keys: List<K>) -> Tensor<i64, Out> {
+    let mut table = HashMap::<K, i64>::with_capacity(keys.len());
+    for let [i, key] of keys.into_iter().enumerate() {
+        table[key] = i as i64;
+    }
+    let place = |e: K| {
+        let Some(at) = table.get(e) else {
+            panic(`${e:?} is none of the categories the model lists`);
+        };
+        return at;
+    };
+    return Tensor { data: x.data.into_iter().map(|e| place(e)).collect(), extents: x.extents };
+}
+
 /// The one of `values` beside each element of `x` in `keys`, or `other` where
 /// `keys` does not hold it. The last of a repeated key counts.
 pub fn looked_up<K: Hash + Eq, V, In, Out>(
