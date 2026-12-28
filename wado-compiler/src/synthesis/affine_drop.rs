@@ -873,8 +873,7 @@ fn drop_impls<'f>(
 /// The type `func` implements `Drop` for, where `func` is that impl's `drop`.
 fn drop_impl_of(func: &TirFunction, tt: &TypeTable) -> Option<DefId> {
     let info = func.method_info.as_ref()?;
-    let implemented = info.trait_name.as_ref()?.canonical()?;
-    if !tt.is_compiler_item(implemented, CompilerItem::Drop) {
+    if tt.implemented_item(info) != Some(CompilerItem::Drop) {
         return None;
     }
     let Receiver::Type(implementor) = info.receiver() else {
@@ -1856,6 +1855,13 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::WithHandler { .. } => {
             unreachable!("effect dispatch desugars `with` ahead of drop elaboration")
         }
+        TirExprKind::ContextSlot { .. } => {}
+        TirExprKind::WithContext { installs, body } => {
+            for install in installs {
+                elab_expr(&mut install.record, true, cx);
+            }
+            elab_block(body, cx.yields(type_id), cx);
+        }
 
         TirExprKind::StructLiteral { fields, .. } => {
             let owns_fields = !cx.affine_types.is_template(type_id);
@@ -2501,6 +2507,7 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
             | TirExprKind::ArrayLiteral { .. }
             | TirExprKind::VariantConstruct { .. }
             | TirExprKind::LabeledBlock { .. }
+            | TirExprKind::WithContext { .. }
             | TirExprKind::If { .. }
             | TirExprKind::Match { .. }
             | TirExprKind::Convert { .. }

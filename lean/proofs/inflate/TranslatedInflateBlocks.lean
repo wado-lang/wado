@@ -373,7 +373,7 @@ theorem body_stored (input : Input) (z : IS) (st : St) (o : Output) (lb : Bool) 
 
 theorem reaches_pure {α : Type} {F : Nat} {a : α} {P : Mem → Prop} {S : α → Mem → Prop}
     (h : ∀ mem, P mem → S a mem) : Reaches F (pure a : Wado.M α) P S :=
-  Reaches.of_yields (Yields.pure _ _ _) (fun _ _ => trivial) h
+  Reaches.of_returns (Returns.pure _ _ _) (fun _ _ => trivial) h
 
 /-- The loop's state before a block: `out` written, the buffer at `pos`, the
 block's header not yet read, and the spec's run from there with `n` fuel
@@ -445,7 +445,7 @@ theorem ok_tail {R : Zlib.Result Unit} {f bt fin pos pos' b' : Nat} {out0 out' :
       by omega⟩
   · simp only [tailN, show (Int32.ofNat 1 != 0) = true by decide, ↓reduceIte, show ((1 : Nat) == 0) = false from rfl,
       Bool.false_eq_true] at hR ⊢
-    refine Reaches.bind_yields (drop_to_byte_boundary_yields st' data pos' b' F _ hf) (fun _ _ => trivial) ?_
+    refine Reaches.bind_returns (drop_to_byte_boundary_returns st' data pos' b' F _ hf) (fun _ _ => trivial) ?_
     exact reaches_pure fun mem hm => ⟨st', pos', b', out', bytes', by rw [← hR]; rfl, hs, hB, hf, hb,
       by rw [Nat.mod_eq_of_lt hb, Nat.sub_self], hm⟩
 
@@ -607,7 +607,7 @@ theorem stored_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zl
       show ErrOk (Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩) s mx e
       rw [hspec]; simp only [h3, ↓reduceIte]; trivial)
   by_cases hfull : mx < s + out.size + here
-  · refine Reaches.bind_yields (stored_full _ input (outWith o bytes (s + out.size)) (s + out.size) mx here F _ rfl
+  · refine Reaches.bind_returns (stored_full _ input (outWith o bytes (s + out.size)) (s + out.size) mx here F _ rfl
       L.oq.hm hs (by have := L.oq.hmx; omega) (by omega) hfull) (fun _ h => h) ?_
     simp only [tailS]
     refine fun _ h => ⟨_, _, rfl, done_err (fun _ h => h.1) _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _ ?_ h⟩
@@ -665,7 +665,7 @@ theorem at_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.R
   have hK : ∀ m, Kept data Pi Q st m → Holds Pi data 0 data.size m := fun _ h => h.1
   rw [body_none]
   simp only [«core:deflate/open_block», bind_assoc]
-  refine Reaches.bind_yields (need_bits_checked_yields st data input Pi pos b 3 F L.hpi hf hB.he (by decide)
+  refine Reaches.bind_returns (need_bits_checked_returns st data input Pi pos b 3 F L.hpi hf hB.he (by decide)
     (by have := L.hFd; omega)) hH ?_
   by_cases hp : pos + 3 ≤ data.size * 8
   · obtain ⟨f, rfl⟩ : ∃ f, n = f + 1 := ⟨n - 1, by omega⟩
@@ -674,9 +674,9 @@ theorem at_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.R
     simp only [hp, ↓reduceIte, bind_assoc]
     generalize b + 8 * ((3 - b + 7) / 8) = b1 at hf1 hb1 hn1 ⊢
     obtain ⟨g1, g2, g3, g4⟩ := hf1
-    refine Reaches.bind_yields (take_bits_yields st data pos b1 1 F _ ⟨g1, g2, g3, g4⟩ (by omega) (by decide))
+    refine Reaches.bind_returns (take_bits_returns st data pos b1 1 F _ ⟨g1, g2, g3, g4⟩ (by omega) (by decide))
       (fun _ _ => trivial) ?_
-    refine Reaches.bind_yields (take_bits_yields st data (pos + 1) (b1 - 1) 2 F _
+    refine Reaches.bind_returns (take_bits_returns st data (pos + 1) (b1 - 1) 2 F _
       ⟨g1, by omega, by omega, by omega⟩ (by omega) (by decide)) (fun _ _ => trivial) ?_
     have hf3 : Fits data (pos + 3) (b1 - 3) := ⟨g1, by omega, by omega, by omega⟩
     simp only [show pos + 1 + 2 = pos + 3 by omega, show b1 - 1 - 2 = b1 - 3 by omega]
@@ -686,7 +686,7 @@ theorem at_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Zlib.R
     generalize lsb data (pos + 1) 2 = bt at hbt hR ⊢
     rcases (show bt = 0 ∨ bt = 1 ∨ bt = 2 ∨ bt = 3 by omega) with rfl | rfl | rfl | rfl
     · simp only [show (Int32.ofNat 0 == 0) = true by decide, ↓reduceIte, bind_assoc]
-      refine Reaches.bind_yields (length_yields L.hpi hB.he (pos + 3) (b1 - 3) F hf3 (by omega)
+      refine Reaches.bind_returns (length_returns L.hpi hB.he (pos + 3) (b1 - 3) F hf3 (by omega)
         (by have := L.hF; omega)) hH ?_
       have hspec := stored_spec data w (pos + 3) out (by omega)
       obtain ⟨q, hq⟩ : ∃ q, q = (pos + 3 + 7) / 8 := ⟨_, rfl⟩

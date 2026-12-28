@@ -23,9 +23,8 @@ use crate::tir::{TirExpr, TirExprKind, TirUnaryOp};
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
 
-/// What lowering refuses, judged over everything monomorphization kept: it
-/// runs ahead of the prune of what no root reaches, so each module
-/// `LivenessScope::judges_whole` answers for is judged whole.
+/// What lowering refuses. The prune ahead of it keeps each module
+/// `LivenessScope::judges_whole` answers for whole, and so it is judged whole.
 pub fn check(
     flat: &mut FlatPackage,
     errors: &dyn ErrorSink,

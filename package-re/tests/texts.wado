@@ -1,0 +1,15 @@
+/// An empty text, and texts of `pieces` in an order a fixed seed gives. Where
+/// the pieces are parts of what a pattern matches, near misses are common.
+internal fn texts_of(pieces: &List<String>) -> List<String> {
+    let mut state: u32 = 12345;
+    let mut made: List<String> = [""];
+    for let length of 1..=60 {
+        let mut text = "";
+        for let _i of 0..<length % 12 + 1 {
+            state = state * 1664525 + 1013904223;
+            text.push_str(&pieces[(state >> 16) as i32 % pieces.len()]);
+        }
+        made.push(text);
+    }
+    return made;
+}

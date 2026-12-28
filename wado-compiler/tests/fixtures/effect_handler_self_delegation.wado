@@ -1,11 +1,9 @@
-// Phase 4 self-delegation: a handler method calls its own effect's
-// operation, which must reach the OUTER handler rather than recursing
-// through itself.
+// Self-delegation: a handler method calls its own effect's operation, which
+// must reach the OUTER handler rather than recursing through itself.
 //
-// The dispatch wrapper restores `outer` into the per-effect global
-// BEFORE invoking the closure, so the handler-method body executes
-// with the outer dispatch chain visible. A nested `Counter::next()`
-// call from the inner handler therefore routes to the outer handler.
+// The dispatcher runs the handler's method with the next handler out
+// installed. A nested `Counter::next()` call from the inner handler
+// therefore routes to the outer handler.
 
 use { println, Stdout } from "core:cli";
 
@@ -26,9 +24,7 @@ impl Counter for BaseCounter {
 
 // Wraps an outer handler and adds 1000 to whatever `Counter::next()`
 // returns from the outer scope. The `Counter::next()` call inside
-// `next` here is self-delegation: Phase 4's dispatch wrapper restores
-// the outer chain before invoking this closure, so the recursive call
-// sees BaseCounter, not OffsetCounter.
+// `next` here is self-delegation: it sees BaseCounter, not OffsetCounter.
 struct OffsetCounter {
     offset: i32,
 }

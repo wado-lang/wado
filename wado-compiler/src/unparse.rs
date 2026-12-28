@@ -5310,6 +5310,7 @@ impl<'a> TirUnparser<'a> {
                     self.output.push_str(&Self::quote_if_needed(&full_name));
                 }
                 self.unparse_type_args(type_args);
+                let rest = self.shown(rest, |arg| arg.expr.type_id);
                 self.delimited("(", ")", rest, |s, arg| s.unparse_expr(&arg.expr));
             }
             TirExprKind::CmRawCall { target, args } => {
@@ -5444,6 +5445,7 @@ impl<'a> TirUnparser<'a> {
             }
             TirExprKind::IndirectCall { callee, args } => {
                 self.unparse_expr(callee);
+                let args = self.shown(args, |arg| arg.type_id);
                 self.delimited("(", ")", args, TirUnparser::unparse_expr);
             }
             TirExprKind::LabeledBlock { label, block, .. } => {
@@ -5489,12 +5491,35 @@ impl<'a> TirUnparser<'a> {
                 self.output.push_str(" do ");
                 self.unparse_block(body);
             }
+            TirExprKind::ContextSlot { slot } => {
+                self.output.push_str("$context_slot(");
+                self.output.push_str(&format!("{slot})"));
+            }
+            TirExprKind::WithContext { installs, body } => {
+                self.output.push_str("$with_context ");
+                self.comma_sep(installs, |s, install| {
+                    s.output.push_str(&format!("{} => ", install.slot));
+                    s.unparse_expr(&install.record);
+                });
+                self.output.push_str(" do ");
+                self.unparse_block(body);
+            }
         }
     }
 
     fn write_indent(&mut self) {
         for _ in 0..self.indent_level {
             self.output.push_str("    ");
+        }
+    }
+
+    /// What to print of a parameter or argument list: source form leaves out
+    /// the handler context, which no source spells.
+    fn shown<'p, P>(&self, list: &'p [P], ty: impl Fn(&P) -> TypeId) -> &'p [P] {
+        if self.source_form {
+            self.type_table.written_params(list, ty)
+        } else {
+            list
         }
     }
 
@@ -5509,6 +5534,7 @@ impl<'a> TirUnparser<'a> {
         captures: &[TirCapture],
         body: &TirExpr,
     ) {
+        let params = self.shown(params, |param| param.type_id);
         self.delimited("|", "|", params, |s, param| {
             if param.is_mut {
                 s.output.push_str("mut ");

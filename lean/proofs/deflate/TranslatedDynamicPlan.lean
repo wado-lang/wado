@@ -92,11 +92,11 @@ theorem ofLengths_trunc (L : Nat → Nat) (n S : Nat) (hnS : n ≤ S) (hz : ∀ 
 theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (P : Nat → σ → Prop) (s0 : σ)
     (hs0 : P 0 s0) (body : σ × Int32 → M (Step (σ × Int32))) (F : Nat) (hF : N < F)
     (hstep : ∀ i s, i < N → P i s →
-      ∃ s', P (i + 1) s' ∧ Yields F (body (s, Int32.ofNat i)) (.next (s', Int32.ofNat (i + 1))) H)
-    (hend : ∀ s, P N s → ∃ e, Yields F (body (s, Int32.ofNat N)) (.done e (s, Int32.ofNat N)) H)
+      ∃ s', P (i + 1) s' ∧ Returns F (body (s, Int32.ofNat i)) (.next (s', Int32.ofNat (i + 1))) H)
+    (hend : ∀ s, P N s → ∃ e, Returns F (body (s, Int32.ofNat N)) (.done e (s, Int32.ofNat N)) H)
     (f : Nat × (σ × Int32) → M β) (R : β → Prop)
-    (hk : ∀ e s, P N s → ∃ b, R b ∧ Yields F (f (e, (s, Int32.ofNat N))) b H) :
-    ∃ b, R b ∧ Yields F (Wado.loop (s0, Int32.ofNat 0) body >>= f) b H := by
+    (hk : ∀ e s, P N s → ∃ b, R b ∧ Returns F (f (e, (s, Int32.ofNat N))) b H) :
+    ∃ b, R b ∧ Returns F (Wado.loop (s0, Int32.ofNat 0) body >>= f) b H := by
   refine loop_bind_measure (s0, Int32.ofNat 0) body f (fun st => ∃ i, i ≤ N ∧ st.2 = Int32.ofNat i ∧ P i st.1)
     (fun st => N - st.2.toBitVec.toNat) (fun r => ∃ s, r.2 = (s, Int32.ofNat N) ∧ P N s) F ?_
     ⟨0, Nat.zero_le _, rfl, hs0⟩ (by show N - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega)
@@ -117,8 +117,8 @@ theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (
 theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int32) (LL DL : Nat → Nat) (SL : Nat)
     (h1 : IntsHold lf vL 286) (h2 : IntsHold df vD 30) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL)
     (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (H : Mem → Prop) :
-    ∃ v, Yields F («core:deflate/encoded_data_bits» lf df ll dl) v H := by
-  suffices hs : ∃ v, True ∧ Yields F («core:deflate/encoded_data_bits» lf df ll dl) v H by
+    ∃ v, Returns F («core:deflate/encoded_data_bits» lf df ll dl) v H := by
+  suffices hs : ∃ v, True ∧ Returns F («core:deflate/encoded_data_bits» lf df ll dl) v H by
     obtain ⟨v, _, hy⟩ := hs; exact ⟨v, hy⟩
   simp only [«core:deflate/encoded_data_bits», «core:deflate/encoded_data_bits$loop_1».eq_unfold,
     «core:deflate/encoded_data_bits$loop_2».eq_unfold, «core:deflate/encoded_data_bits$loop_3».eq_unfold, i32_lit]
@@ -126,10 +126,10 @@ theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int3
   · intro i s hi _
     simp only [i32_lt i 286 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       ints_get lf vL 286 h1 i hi, pure_bind]
-    exact ⟨_, trivial, Yields.bind (lens_get ll LL SL h3 i (by omega) _ H) (by rw [i32_add]; exact Yields.pure _ _ _)⟩
+    exact ⟨_, trivial, Returns.bind (lens_get ll LL SL h3 i (by omega) _ H) (by rw [i32_add]; exact Returns.pure _ _ _)⟩
   · intro s _
     simp only [i32_lt 286 286 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-    exact ⟨_, Yields.pure _ _ _⟩
+    exact ⟨_, Returns.pure _ _ _⟩
   · intro _ s _
     simp only
     refine for_bind 29 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
@@ -138,13 +138,13 @@ theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int3
         i32_add, ints_get lf vL 286 h1 (257 + i) (by omega), pure_bind]
       have y := length_extra (F - 1) H
       rw [show F - 1 + 1 = F by omega] at y
-      refine ⟨?s, trivial, Yields.bind y ?h⟩
+      refine ⟨?s, trivial, Returns.bind y ?h⟩
       case h =>
         rw [ints_get _ _ 29 (column_hold lengthRows 29 Row.extra (by omega)) i hi, pure_bind]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
     · intro s _
       simp only [i32_lt 29 29 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-      exact ⟨_, Yields.pure _ _ _⟩
+      exact ⟨_, Returns.pure _ _ _⟩
     · intro _ s _
       simp only
       refine for_bind 30 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
@@ -153,15 +153,15 @@ theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int3
           ↓reduceIte, i32_add, ints_get df vD 30 h2 i hi, pure_bind]
         have y := dist_extra (F - 1) H
         rw [show F - 1 + 1 = F by omega] at y
-        refine ⟨?s2, trivial, Yields.bind (lens_get dl DL 30 h4 i hi _ H) (Yields.bind y ?h2)⟩
+        refine ⟨?s2, trivial, Returns.bind (lens_get dl DL 30 h4 i hi _ H) (Returns.bind y ?h2)⟩
         case h2 =>
           rw [ints_get _ _ 30 (column_hold distanceRows 30 Row.extra (by omega)) i hi, pure_bind]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
       · intro s _
         simp only [i32_lt 30 30 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-        exact ⟨_, Yields.pure _ _ _⟩
+        exact ⟨_, Returns.pure _ _ _⟩
       · intro _ s _
-        exact ⟨_, trivial, Yields.pure _ _ _⟩
+        exact ⟨_, trivial, Returns.pure _ _ _⟩
 
 /-- `l` holds the numbers `vs`, with room to grow. -/
 structure IntsHas (l : Ints) (vs : List Int32) : Prop where
@@ -230,8 +230,8 @@ theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (
     (hL : ∀ x, x < S → L x < 256) (hlo : 1 ≤ lo) (hS : lo ≤ S) (F : Nat) (hF : S < F)
     (k : Nat × Int32 → M β) (R : β → Prop)
     (hk : ∀ e n, lo ≤ n → n ≤ S → (∀ x, n ≤ x → x < S → L x = 0) →
-      ∃ b, R b ∧ Yields F (k (e, Int32.ofNat n)) b H) :
-    ∃ b, R b ∧ Yields F (Wado.loop (Int32.ofNat S) (fun n =>
+      ∃ b, R b ∧ Returns F (k (e, Int32.ofNat n)) b H) :
+    ∃ b, R b ∧ Returns F (Wado.loop (Int32.ofNat S) (fun n =>
       if decide (n > Int32.ofNat lo) = true then
         ((«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index»
             ll (n - Int32.ofNat 1) >>= fun d => pure (d == 0)) >>= fun d =>
@@ -253,23 +253,23 @@ theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (
       have hL1 := hL (n - 1) (by omega)
       by_cases h0 : L (n - 1) = 0
       · refine ⟨_, Or.inl ⟨_, rfl, ⟨n - 1, rfl, by omega, by omega, fun x hx1 hx2 => ?_⟩, ?_⟩,
-          Yields.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
+          Returns.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
         · by_cases e : x = n - 1
           · subst e; exact h0
           · exact hz x (by omega) hx2
         · show (Int32.ofNat (n - 1)).toBitVec.toNat < (Int32.ofNat n).toBitVec.toNat
           rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
         · simp only [h0]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
       · refine ⟨_, Or.inr ⟨0, _, rfl, n, rfl, h1, h2, hz⟩,
-          Yields.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
+          Returns.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
         have hz0 : ((L (n - 1)).toUInt8 == 0) = false := by
           have := toUInt8_beq (L (n - 1)) 0 hL1 (by decide); simp only [h0, decide_false] at this; exact this
         simp only [hz0, Bool.not_false, ↓reduceIte]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
     · simp only [gt_iff_lt, i32_lt lo n (by omega) (by omega), hn, decide_false, Bool.false_eq_true,
         ↓reduceIte, pure_bind, Bool.not_false]
-      exact ⟨_, Or.inr ⟨0, _, rfl, n, rfl, h1, h2, hz⟩, Yields.pure _ _ _⟩
+      exact ⟨_, Or.inr ⟨0, _, rfl, n, rfl, h1, h2, hz⟩, Returns.pure _ _ _⟩
   · rintro ⟨e, s⟩ ⟨n, hs, h1, h2, hz⟩
     simp only at hs; subst hs
     exact hk e n h1 h2 hz
@@ -578,10 +578,10 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
     (hl : IntsHold lf (fun x => Int32.ofNat (fL x)) 286) (hd : IntsHold df (fun x => Int32.ofNat (fD x)) 30)
     (hfL : ∀ x, x < 286 → fL x < 2 ^ 30) (hfD : ∀ x, x < 30 → fD x < 2 ^ 30) (h256 : 0 < fL 256)
     (h2 : 2 ≤ (TranslatedHuffmanLengths.usedTo fL 286).length) (F : Nat) (hF : 10 ^ 7 < F) (H : Mem → Prop) :
-    ∃ p df', Yields F («core:deflate/plan_dynamic_block» lf df) (p, df') H ∧ PlanOk p fL fD ∧
+    ∃ p df', Returns F («core:deflate/plan_dynamic_block» lf df) (p, df') H ∧ PlanOk p fL fD ∧
       IntsHold df' (fun x => Int32.ofNat (fD x)) 30 := by
   suffices hs : ∃ r, (PlanOk r.1 fL fD ∧ IntsHold r.2 (fun x => Int32.ofNat (fD x)) 30) ∧
-      Yields F («core:deflate/plan_dynamic_block» lf df) r H by
+      Returns F («core:deflate/plan_dynamic_block» lf df) r H by
     obtain ⟨⟨p, df'⟩, ⟨h1, h2⟩, hy⟩ := hs
     exact ⟨p, df', hy, h1, h2⟩
   simp (config := { zeta := false }) only [«core:deflate/plan_dynamic_block»,
@@ -600,16 +600,16 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
     by_cases h0 : 0 < fD i
     · refine ⟨false, ⟨fun h => absurd h (by decide), fun h => absurd (h i (by omega)) (by omega)⟩, ?_⟩
       simp only [h0, decide_true, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · refine ⟨b, ⟨fun h => fun j hj => ?_, fun h => hb.mpr fun j hj => h j (by omega)⟩, ?_⟩
       · by_cases e : j = i
         · subst e; omega
         · exact hb.mp h j (by omega)
       · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
   · intro b _
     simp only [i32_lt 30 30 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-    exact ⟨_, Yields.pure _ _ _⟩
+    exact ⟨_, Returns.pure _ _ _⟩
   · intro _ forced hforced
     cases forced <;> simp only [Bool.false_eq_true, ↓reduceIte]
     case' false =>
@@ -668,7 +668,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         simp only [i32_lt i nlit (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, i32_add]
         obtain ⟨es, hs⟩ := lens_set c _ _ hc i (by omega) (LL i)
-        refine ⟨_, lens_congr hs fun x _ => ?_, Yields.bind (lens_get ll LL 286 hLL i (by omega) F H) ?_⟩
+        refine ⟨_, lens_congr hs fun x _ => ?_, Returns.bind (lens_get ll LL 286 hLL i (by omega) F H) ?_⟩
         · simp only [upd]
           by_cases e : x = i
           · simp [e]
@@ -676,10 +676,10 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             · simp [e, hx, show x < i + 1 by omega]
             · simp [e, hx, show ¬ x < i + 1 by omega]
         · rw [es, pure_bind]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
       · intro c _
         simp only [i32_lt nlit nlit (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-        exact ⟨_, Yields.pure _ _ _⟩
+        exact ⟨_, Returns.pure _ _ _⟩
       intro _ c1 hc1
       simp only
       refine for_bind ndist (by omega) (fun i c => LensHold c (fun x => if x < nlit then LL x else
@@ -689,7 +689,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         simp only [i32_lt i ndist (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, i32_add]
         obtain ⟨es, hs⟩ := lens_set c _ _ hc (nlit + i) (by omega) (DL i)
-        refine ⟨_, lens_congr hs fun x _ => ?_, Yields.bind (lens_get dl DL 30 hDL i (by omega) F H) ?_⟩
+        refine ⟨_, lens_congr hs fun x _ => ?_, Returns.bind (lens_get dl DL 30 hDL i (by omega) F H) ?_⟩
         · simp only [upd]
           by_cases e : x = nlit + i
           · simp [e, show ¬ nlit + i < nlit by omega]
@@ -699,10 +699,10 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               · simp [e, hx, hx', show x < nlit + (i + 1) by omega]
               · simp [e, hx, hx', show ¬ x < nlit + (i + 1) by omega]
         · rw [es, pure_bind]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
       · intro c _
         simp only [i32_lt ndist ndist (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-        exact ⟨_, Yields.pure _ _ _⟩
+        exact ⟨_, Returns.pure _ _ _⟩
       intro _ cm hcm
       simp only
       generalize hCdef : (fun x => if x < nlit then LL x else if x < nlit + ndist then DL (x - nlit) else 0) = C
@@ -756,7 +756,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             · simp only [hck, decide_true, ↓reduceIte, bind_assoc, pure_bind]
               by_cases he : C (c + k) = C c
               · refine ⟨_, Or.inl ⟨_, rfl, ⟨k + 1, rfl, by omega, by omega, fun j h1 h2 => ?_⟩, ?_⟩,
-                  Yields.bind (lens_get cm C T hcm (c + k) hck F H) ?_⟩
+                  Returns.bind (lens_get cm C T hcm (c + k) hck F H) ?_⟩
                 · by_cases e : j = k
                   · subst e; exact he
                   · exact hrun j h1 (by omega)
@@ -764,13 +764,13 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                   rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
                 · simp only [toUInt8_beq _ _ (hC8 _) (hC8 _), he, decide_true, Bool.not_true, Bool.false_eq_true,
                     ↓reduceIte]
-                  exact Yields.pure _ _ _
+                  exact Returns.pure _ _ _
               · refine ⟨_, Or.inr ⟨0, _, rfl, k, rfl, hk1, hkT, hrun, Or.inr he⟩,
-                  Yields.bind (lens_get cm C T hcm (c + k) hck F H) ?_⟩
+                  Returns.bind (lens_get cm C T hcm (c + k) hck F H) ?_⟩
                 simp only [toUInt8_beq _ _ (hC8 _) (hC8 _), he, decide_false, Bool.not_false, ↓reduceIte]
-                exact Yields.pure _ _ _
+                exact Returns.pure _ _ _
             · simp only [hck, decide_false, Bool.false_eq_true, ↓reduceIte, pure_bind, Bool.not_false]
-              exact ⟨_, Or.inr ⟨0, _, rfl, k, rfl, hk1, hkT, hrun, Or.inl (by omega)⟩, Yields.pure _ _ _⟩
+              exact ⟨_, Or.inr ⟨0, _, rfl, k, rfl, hk1, hkT, hrun, Or.inl (by omega)⟩, Returns.pure _ _ _⟩
           rintro ⟨_, cnt⟩ ⟨k, hcnt, hk1, hkT, hrunk, hend⟩
           simp only at hcnt; subst hcnt
           have hclc : cl[c]'(by omega) = C c := by
@@ -812,7 +812,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               · subst hr0
                 simp only [gt_iff_lt, i32_lt 0 0 (by omega) (by omega), Nat.lt_irrefl, decide_false,
                   Bool.not_false, ↓reduceIte]
-                refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Yields.pure _ _ _⟩
+                refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Returns.pure _ _ _⟩
                 rw [hro, hpre, zeroRun_zero, List.append_nil]
                 exact ⟨hf, hi⟩
               simp only [gt_iff_lt, i32_lt 0 r (by omega) (by omega), show 0 < r by omega, decide_true,
@@ -826,7 +826,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                 refine ⟨_, Or.inl ⟨_, rfl, ⟨r - min r 138, pre ++ [.zerosLong (min r 138)],
                   by show Int32.ofNat r - Int32.ofNat (min r 138) = _; rw [i32_sub _ _ (by omega)],
                   by rw [hpre, zeroRun_long r h11]; simp, by simpa using hf', by simpa using hi',
-                  by simp; omega⟩, ?_⟩, Yields.pure _ _ _⟩
+                  by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
                 show (Int32.ofNat r - Int32.ofNat (min r 138)).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
                 rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
               simp only [h11, decide_false, Bool.false_eq_true, ↓reduceIte, i32_le 3 r (by omega) (by omega)]
@@ -837,7 +837,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                 rw [e1, pure_bind, e2, pure_bind]
                 refine ⟨_, Or.inl ⟨_, rfl, ⟨0, pre ++ [.zeros r], rfl,
                   by rw [hpre, zeroRun_mid r h3 (by omega), zeroRun_zero]; simp, by simpa using hf',
-                  by simpa using hi', by simp; omega⟩, ?_⟩, Yields.pure _ _ _⟩
+                  by simpa using hi', by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
                 show (Int32.ofNat 0).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
                 rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
               simp only [h3, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -846,11 +846,11 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               refine ⟨_, Or.inl ⟨_, rfl, ⟨r - 1, pre ++ [.len 0],
                 by show Int32.ofNat r - Int32.ofNat 1 = _; rw [i32_sub _ _ (by omega)],
                 by rw [hpre, zeroRun_short r (by omega) (by omega)]; simp, by simpa using hf',
-                by simpa using hi', by simp; omega⟩, ?_⟩, Yields.pure _ _ _⟩
+                by simpa using hi', by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
               show (Int32.ofNat r - Int32.ofNat 1).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
               rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · rintro ⟨e, r1, r2, rem⟩ ⟨hf, hi⟩
-              refine ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Yields.pure _ _ _⟩
+              refine ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Returns.pure _ _ _⟩
               · exact ⟨c + k, done ++ runOps (C c) k, i32_add c k, by omega, hf, hi, hnext, hlen⟩
               · exact hμ
           · have hz : ((C c).toUInt8 == 0) = false := by
@@ -878,7 +878,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               · subst hr0
                 simp only [gt_iff_lt, i32_lt 0 0 (by omega) (by omega), Nat.lt_irrefl, decide_false,
                   Bool.not_false, ↓reduceIte]
-                refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Yields.pure _ _ _⟩
+                refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Returns.pure _ _ _⟩
                 rw [hro, hpre, repRun_zero, List.append_nil]
                 exact ⟨hf, hi⟩
               simp only [gt_iff_lt, i32_lt 0 r (by omega) (by omega), show 0 < r by omega, decide_true,
@@ -892,7 +892,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                 refine ⟨_, Or.inl ⟨_, rfl, ⟨r - min r 6, pre ++ [.rep (min r 6)],
                   by show Int32.ofNat r - Int32.ofNat (min r 6) = _; rw [i32_sub _ _ (by omega)],
                   by rw [hpre, repRun_long _ r h3]; simp, by simpa using hf', by simpa using hi',
-                  by simp; omega⟩, ?_⟩, Yields.pure _ _ _⟩
+                  by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
                 show (Int32.ofNat r - Int32.ofNat (min r 6)).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
                 rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
               simp only [h3, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -902,16 +902,16 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               refine ⟨_, Or.inl ⟨_, rfl, ⟨r - 1, pre ++ [.len (C c)],
                 by show Int32.ofNat r - Int32.ofNat 1 = _; rw [i32_sub _ _ (by omega)],
                 by rw [hpre, repRun_short _ r (by omega) (by omega)]; simp, by simpa using hf',
-                by simpa using hi', by simp; omega⟩, ?_⟩, Yields.pure _ _ _⟩
+                by simpa using hi', by simp; omega⟩, ?_⟩, Returns.pure _ _ _⟩
               show (Int32.ofNat r - Int32.ofNat 1).toBitVec.toNat < (Int32.ofNat r).toBitVec.toNat
               rw [i32_sub _ _ (by omega), toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · rintro ⟨e, r1, r2, rem⟩ ⟨hf, hi⟩
-              refine ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Yields.pure _ _ _⟩
+              refine ⟨_, Or.inl ⟨_, rfl, ?_, ?_⟩, Returns.pure _ _ _⟩
               · exact ⟨c + k, done ++ runOps (C c) k, i32_add c k, by omega, hf, hi, hnext, hlen⟩
               · exact hμ
         · obtain rfl : c = T := by omega
           simp only [i32_lt c c (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-          refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Yields.pure _ _ _⟩
+          refine ⟨_, Or.inr ⟨0, _, rfl, ?_⟩, Returns.pure _ _ _⟩
           have : cl.drop c = [] := by simp [hcl_len]
           rw [this, show rleOps [] = [] by simp [rleOps], List.append_nil] at hdone
           rw [← hdone]
@@ -945,11 +945,11 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           · refine ⟨_, hs, ?_⟩
             rw [filled_get rle _ hrle i (by rw [symBytes_size]; exact hi), pure_bind, symBytes_get ops i hi, hcast, ints_get f _ 19 hf _ (by omega), pure_bind, es, pure_bind]
             simp only [i32_add]
-            exact Yields.pure _ _ _
+            exact Returns.pure _ _ _
         · intro f _
           simp only [i32_lt ops.length ops.length (by omega) (by omega), Nat.lt_irrefl, decide_false,
             Bool.not_false, ↓reduceIte]
-          exact ⟨_, Yields.pure _ _ _⟩
+          exact ⟨_, Returns.pure _ _ _⟩
         intro _ fb hfb
         simp only [show symCount ops ops.length = fun x => ops.countP fun o => o.sym == x by
           funext x; simp [symCount]] at hfb
@@ -993,19 +993,19 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             have ho := codeLengthOrder_lt (j - 1) (by omega)
             by_cases hb : BL codeLengthOrder[j - 1]! = 0
             · refine ⟨_, Or.inl ⟨_, rfl, ⟨j - 1, rfl, by omega, by omega, fun t h1 h2 => ?_⟩, ?_⟩,
-                Yields.bind (lens_get bl BL 19 hBL _ ho F H) ?_⟩
+                Returns.bind (lens_get bl BL 19 hBL _ ho F H) ?_⟩
               · by_cases e : t = j - 1
                 · subst e; exact hb
                 · exact hz t (by omega) h2
               · show (Int32.ofNat (j - 1)).toBitVec.toNat < (Int32.ofNat j).toBitVec.toNat
                 rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
               · simp only [hb]
-                exact Yields.pure _ _ _
-            · refine ⟨_, Or.inr ⟨0, _, rfl, j, rfl, h4, h19, hz⟩, Yields.bind (lens_get bl BL 19 hBL _ ho F H) ?_⟩
+                exact Returns.pure _ _ _
+            · refine ⟨_, Or.inr ⟨0, _, rfl, j, rfl, h4, h19, hz⟩, Returns.bind (lens_get bl BL 19 hBL _ ho F H) ?_⟩
               simp only [u8_beqB _ ho, hb, decide_false, Bool.not_false, ↓reduceIte]
-              exact Yields.pure _ _ _
+              exact Returns.pure _ _ _
           · simp only [hj, decide_false, Bool.false_eq_true, ↓reduceIte, Bool.not_false]
-            exact ⟨_, Or.inr ⟨0, _, rfl, j, rfl, h4, h19, hz⟩, Yields.pure _ _ _⟩
+            exact ⟨_, Or.inr ⟨0, _, rfl, j, rfl, h4, h19, hz⟩, Returns.pure _ _ _⟩
         rintro ⟨_, nb⟩ ⟨nbl, hnb, h4, h19, hzB⟩
         simp only at hnb; subst hnb
         refine for_bind ops.length (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
@@ -1019,15 +1019,15 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             ints_get bt _ 19 hbt _ (by omega), pure_bind]
           simp only [«core:deflate/enc_len», pure_bind, i32_add]
           repeat' split
-          all_goals exact ⟨_, trivial, Yields.pure _ _ _⟩
+          all_goals exact ⟨_, trivial, Returns.pure _ _ _⟩
         · intro s _
           simp only [i32_lt ops.length ops.length (by omega) (by omega), Nat.lt_irrefl, decide_false,
             Bool.not_false, ↓reduceIte]
-          exact ⟨_, Yields.pure _ _ _⟩
+          exact ⟨_, Returns.pure _ _ _⟩
         intro _ bits _
         obtain ⟨v, eyv⟩ := encoded_data_bits_ok lf dfr ll dl _ _ LL DL 286 ‹IntsHold lf _ 286› hdfr hLL (Nat.le_refl _) hDL F
           (by omega) H
-        refine ⟨_, ⟨?_, hdfr⟩, Yields.bind eyv (Yields.pure _ _ _)⟩
+        refine ⟨_, ⟨?_, hdfr⟩, Returns.bind eyv (Returns.pure _ _ _)⟩
         have hcBL : ∀ op ∈ rleOps cl, HasCode (lensArr BL 19) op.sym := fun op hop => by
           rw [hops] at hop
           have hs := hsym op hop

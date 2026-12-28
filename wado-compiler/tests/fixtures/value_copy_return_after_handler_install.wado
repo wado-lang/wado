@@ -1,6 +1,6 @@
-// A `with` installs the handler for its body only and restores the slot on
-// every path out, so a handler local returned after the `with` leaves the
-// frame without a copy.
+// A `with` installs the handler for its body only, so nothing holds it once the
+// body has ended: a handler local returned after the `with` leaves the frame
+// without a copy.
 
 use { println, Stdout } from "core:cli";
 
@@ -40,6 +40,6 @@ __DATA__
     "wir_pass": {"O2": ["lower/value_copy/share"]},
     "wir_contrast": {"O2": [{"return sink.lines;": "let out = sink.lines; sink.lines.push(\"c\"); return out;"}]},
     "stdout": "[\"a\", \"b\", \"c\"]\n",
-    "wir_scope": "value_copy_return_after_handler_install.wado/collect\"",
+    "wir_scope": "value_copy_return_after_handler_install.wado/collect",
     "wir_not_expect:O2": ["array_clone", "$value_copy$"]
 }
