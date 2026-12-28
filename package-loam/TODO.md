@@ -77,14 +77,18 @@ beside the roadmap and holds no item up.
      along another axis than the first where its body declares no rank for it,
      and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
      which ONNX states no default. Loam refuses the last three.
-   - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
-     `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
-     `OptionalGetElement`, over the value types they need. Those types live on
-     the CPU alone, as do strings and maps, and never reach a device.
+   - Sequences and optionals: `SequenceMap`, and a sequence or an optional read
+     or given by the branch of an `If` or the body of a `Scan`. Loam refuses a
+     sequence of tensors of different ranks, or one the graph declares of no
+     rank. A symbol that the declared type of a sequence names is not held to
+     the length the rest of the graph gives it. Every operator on a sequence
+     ends the program before it, though the build may know the tensor it picks.
+     An `Optional` with a `type` has no text form, so only a binary model
+     carries one.
    - Strings: a tensor of strings the model holds, as a `Constant`, an
      initializer or a tensor attribute, and the operators that move elements
-     without reading them, such as `Identity`, `Gather`, `Concat`, `Where` and
-     `Reshape`, over strings. Loam refuses both. It also refuses a
+     without reading them, such as `Gather`, `Concat`, `Where` and `Reshape`,
+     over strings. Loam refuses both. It also refuses a
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.

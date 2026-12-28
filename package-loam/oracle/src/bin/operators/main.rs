@@ -51,6 +51,7 @@ mod quantization;
 mod recurrence;
 mod reduction;
 mod region;
+mod sequences;
 mod signal;
 mod sparse_attention;
 mod sparse_indexer;
@@ -1627,6 +1628,7 @@ fn families() -> Vec<Family> {
             reductions(&mut add);
             reduction::cases(&mut add);
         }),
+        Family::new("sequences", |mut add| sequences::cases(&mut add)),
         Family::new("signal", |mut add| signal::cases(&mut add)),
         Family::new("sparse_attention", |mut add| {
             sparse_attention::cases(&mut add);

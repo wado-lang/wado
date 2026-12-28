@@ -59,7 +59,7 @@ fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError>
 fn value_infos(list: &List<ValueInfo>) -> Result<String, PrintError> {
     let mut spelled: List<String> = [];
     for let vi of *list {
-        spelled.push(`${tensor_type(&vi.dtype, &vi.rank)?} ${name(&vi.name)?}`);
+        spelled.push(`${vi.form.typed(tensor_type(&vi.dtype, &vi.rank)?)} ${name(&vi.name)?}`);
     }
     return Result::Ok(spelled.join(", "));
 }

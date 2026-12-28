@@ -2,7 +2,7 @@
 //! through `CpuBackend`. They share one file because each file compiles the runtime
 //! again.
 
-use { CpuBackend, Holds, Sampling, Tensor } from "wado-lang:loam";
+use { CpuBackend, Each, Holds, Sampling, Tensor, element_count } from "wado-lang:loam";
 use { assert_close } from "./oracle.wado";
 use { decoded_tokens, requested_tokens, requests_apart, samplers, stepped_tokens, steps_taken } from "./decoded.wado";
 use folded from "./folded.onnxtext"
@@ -46,6 +46,11 @@ use indexed32 from "./indexed32.onnxtext"
         generator: { module: "wado-lang:loam" },
     };
 use joined from "./joined.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
+use sequences from "./sequences.onnxtext"
     with {
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
@@ -696,4 +701,95 @@ test "strings go in and come out around a program over numbers" {
     assert given.Words.data.slice(0, 7).to_list() == ["one", "two", "", "", "", "three", ""] as List<String>;
     assert given.Share.data == [0.25, 0.125, 0.625] as List<f32>;
     assert given.Named.data == ["two", "one `${1}` {}", "many"] as List<String>;
+}
+
+test "sequences and optionals go in and come out around a program" {
+    let cpu = &mut CpuBackend {};
+    let mut model = sequences::Model::new(sequences::Params::embedded(cpu));
+    let page = |values: List<f32>| Tensor::<f32, [Each, Each]> {
+        data: values,
+        extents: [values.len() / 2, 2],
+    };
+    let pages = [
+        page([1.0, 2.0]),
+        page([3.0, 4.0, 5.0, 6.0]),
+    ] as List<Tensor<f32, [Each, Each]>>;
+    let bias: Option<Tensor<f32, [Each]>> = null;
+    let names = Option::Some([
+        Tensor::<String, [Each]> {
+            data: ["a", "b"],
+            extents: [2],
+        },
+        Tensor::<String, [Each]> {
+            data: [],
+            extents: [0],
+        },
+    ] as List<Tensor<String, [Each]>>);
+    let at = Tensor::<i64, []> {
+        data: [-1],
+        extents: [],
+    };
+    let extra = Tensor::<f32, [sequences::N, sequences::Extra1]> {
+        data: [7.0, 8.0],
+        extents: [1, 2],
+    };
+    let given = sequences::compute(cpu, &pages, &bias, &names, &at, &extra, &mut model);
+    // Ahead of the last, as a position counts from the back.
+    let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
+    assert longer == [
+        [1.0, 2.0],
+        [7.0, 8.0],
+        [3.0, 4.0, 5.0, 6.0],
+    ] as List<List<f32>>;
+    assert given.Page.data == [6.0, 8.0, 10.0, 12.0] as List<f32>;
+    assert given.Biased.data == [false] as List<bool>;
+    assert given.Whole.data == [7.0, 8.0, 3.0, 4.0, 5.0, 6.0] as List<f32>;
+    assert given.Row.unwrap().data == [15.0, 18.0] as List<f32>;
+    assert given.Count.data == [3] as List<i64>;
+    assert given.Named.into_iter().map(|t| t.data).collect() == [
+        ["a", "b"],
+        [],
+    ] as List<List<String>>;
+}
+
+/// What the graph of sequences computes over pages of `extents`, and none of
+/// what it needs none of.
+fn over_pages(extents: List<i32>, at: i64) {
+    let cpu = &mut CpuBackend {};
+    let mut model = sequences::Model::new(sequences::Params::embedded(cpu));
+    let page = Tensor::<f32, [Each, Each]> { data: List::filled(element_count(&extents), 0.0), extents };
+    sequences::compute(
+        cpu,
+        &([page] as List<Tensor<f32, [Each, Each]>>),
+        &Option::<Tensor<f32, [Each]>>::None,
+        &Option::Some([] as List<Tensor<String, [Each]>>),
+        &Tensor {
+            data: [at],
+            extents: [],
+        },
+        &Tensor {
+            data: [7.0, 8.0],
+            extents: [1, 2],
+        },
+        &mut model,
+    );
+}
+
+test "a tensor of a sequence is of the lengths the graph states" {
+    over_pages([3, 2], 1);
+}
+
+#[expect_trap]
+test "a tensor of a sequence longer than the graph states is refused" {
+    over_pages([2, 3], 1);
+}
+
+#[expect_trap]
+test "a tensor of a sequence of another rank is refused" {
+    over_pages([4], 1);
+}
+
+#[expect_trap]
+test "a position past the end of a sequence is refused" {
+    over_pages([3, 2], 2);
 }

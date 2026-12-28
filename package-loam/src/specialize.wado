@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
-use { ComputedOp, CoreNode, Ranking, RunOp } from "./core.wado";
+use { ComputedOp, CoreNode, Ranking, RunOp, counted_length } from "./core.wado";
 use { Dim, Graph, Node, Origin, Rank, ValueInfo } from "./graph.wado";
 use { function_cut } from "./function.wado";
 use { Splice, Uses } from "./rewrite.wado";
@@ -181,7 +181,13 @@ fn output_with_axis<N>(
     let Some(at) = graph.outputs.position(&|vi| vi.name == *output) else {
         return conflict(option, `the graph declares no output ${*output}`);
     };
-    let rank = checked.shapes.get(*output).unwrap().rank();
+    let Some(shape) = checked.shapes.get(*output) else {
+        return conflict(
+            option,
+            `${*output} is ${graph.outputs[at].form.typed(graph.outputs[at].dtype)}, and has no axes`,
+        );
+    };
+    let rank = shape.rank();
     if axis < 0 || axis >= rank {
         return conflict(option, `${*output} has ${rank} axes, and no axis ${axis}`);
     }
@@ -339,6 +345,13 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     if cut_after {
         rename_computed(graph, output, whole);
     }
+    // A length the run counts goes by the tensor it is counted of.
+    let mut whole_shape = shapes[*output];
+    for let i of 0..<whole_shape.rank() {
+        if whole_shape.axes[i].extent == Extent::symbol(&counted_length(output, i)) {
+            whole_shape.axes[i].extent = Extent::symbol(&counted_length(&whole, i));
+        }
+    }
     // A slice a node computes ahead of every cut node, as an earlier cut along
     // the axis leaves one, is read where it is; any other is minted fresh.
     let first_cut = cut.keys().min().unwrap_or(0);
@@ -378,11 +391,11 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
         }
     }
     if cut_after && maker matches { null } {
-        edits.insert_before(0, slice(&whole, &shapes[*output], *output));
+        edits.insert_before(0, slice(&whole, &whole_shape, *output));
     }
     for let [i, operation] of graph.nodes.into_iter().enumerate() {
         if cut_after && maker == Option::Some(i) {
-            edits.insert_after(i, slice(&whole, &shapes[*output], *output));
+            edits.insert_after(i, slice(&whole, &whole_shape, *output));
         }
         for let v of operation.results {
             if wanted.remove(v) {
