@@ -221,6 +221,14 @@ over what the programs before returned, and hands the results on. A stage's
 program is kept by the extents it is given, as any pass's is, so a run that
 counts what an earlier one did compiles nothing.
 
+The other way is a buffer of the longest length and a count beside it, carried
+through every operation after. It keeps one program, but each kernel then
+computes over elements nobody kept, and each reduction, product and softmax
+needs a mask. A stage boundary costs one read of the device instead, and leaves
+every other operation as it is.
+
+### Strings, Sequences and Optionals
+
 The operators on strings are host operations too, since no device holds a
 string. A program may still read how long a tensor of strings is, so it takes a
 bool tensor of the same extents in its place, `outline`. A function over strings
@@ -229,11 +237,16 @@ into a place ahead of the body, or a place into a string after it. Their pattern
 are RE2's, which `re2.wado` writes in the syntax `wado-lang:re` matches at build
 time.
 
-The other way is a buffer of the longest length and a count beside it, carried
-through every operation after. It keeps one program, but each kernel then
-computes over elements nobody kept, and each reduction, product and softmax
-needs a mask. A stage boundary costs one read of the device instead, and leaves
-every other operation as it is.
+So are the operators on sequences and optionals. A sequence is a list of tensors
+of one element type and rank, and an optional is an `Option`, in `compute`'s
+signature as in the stages between. The build knows a `Holder` of each: the
+extents its tensors share, and none along an axis where they may differ. A
+tensor taken out has a counted length along such an axis, as a cut one has. In
+the type of a tensor that stays in a sequence, the axis is `Each`.
+
+A holder has no shape in the checked graph, so an operator on tensors cannot
+read one for a tensor. `holder_ops.wado` names the operators that read them, and
+the build refuses one given to any other.
 
 ## Weight Sources
 

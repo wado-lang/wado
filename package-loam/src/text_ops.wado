@@ -2,7 +2,7 @@
 //! attributes read and its patterns put in the syntax the host matches.
 
 use { Locale } from "core:icu";
-use { HostOp, Normalizing, Splitting, TextTable, Tokenizing } from "./core.wado";
+use { Normalizing, Splitting, TextOp, TextTable, Tokenizing } from "./core.wado";
 use { attr_read, extents_in } from "./decompose.wado";
 use { Extent } from "./extent.wado";
 use { AttrError, Node } from "./graph.wado";
@@ -11,31 +11,31 @@ use { Condition, Poly } from "./poly.wado";
 use { ecma262_of } from "./re2.wado";
 use { Casing, TokenRows, TokenRule } from "./runtime/text.wado";
 
-/// An operation of a string operator's: what it writes, over every operand of
-/// the node, and what it owes.
-internal struct TextOp {
-    internal op: HostOp,
+/// An operation a string operator becomes: what it writes, over every operand
+/// of the node, and what it owes.
+internal struct WrittenText {
+    internal op: TextOp,
     internal result: String,
     internal owed: List<Condition> = [],
 }
 
 /// The operations of `node`, or `None` where it is no operator on strings.
-internal fn text_ops(node: &Node, scope: &Checked) -> Result<Option<List<TextOp>>, InferError> {
+internal fn text_ops(node: &Node, scope: &Checked) -> Result<Option<List<WrittenText>>, InferError> {
     let mut owed: List<Condition> = [];
     let one = match node.op {
-        _::StringConcat => HostOp::Join,
+        _::StringConcat => TextOp::Join,
         _::AiOnnxMlCategoryMapper => category_mapper(node, scope)?,
-        _::RegexFullMatch => HostOp::Match(pattern_of(node, "pattern", &attr_read(node, node.string_attr("pattern"))?)?),
-        _::StringNormalizer => HostOp::Normalize(normalizing(node, &extents_in(scope, &node.inputs[0]), &mut owed)?),
-        _::ComMicrosoftTokenizer => HostOp::Tokenize(tokenizing(node, extents_in(scope, &node.inputs[0]).len())?),
+        _::RegexFullMatch => TextOp::Match(pattern_of(node, "pattern", &attr_read(node, node.string_attr("pattern"))?)?),
+        _::StringNormalizer => TextOp::Normalize(normalizing(node, &extents_in(scope, &node.inputs[0]), &mut owed)?),
+        _::ComMicrosoftTokenizer => TextOp::Tokenize(tokenizing(node, extents_in(scope, &node.inputs[0]).len())?),
         _::StringSplit => {
             let split = splitting(node, extents_in(scope, &node.inputs[0]).len())?;
-            let mut ops: List<TextOp> = [];
+            let mut ops: List<WrittenText> = [];
             if node.has_output(0) {
-                ops.push(TextOp { op: HostOp::Split(split), result: node.outputs[0] });
+                ops.push({ op: TextOp::Split(split), result: node.outputs[0] });
             }
             if node.has_output(1) {
-                ops.push(TextOp { op: HostOp::SplitCount(split), result: node.outputs[1] });
+                ops.push({ op: TextOp::SplitCount(split), result: node.outputs[1] });
             }
             return Result::Ok(Option::Some(ops));
         },
@@ -72,7 +72,7 @@ fn pattern_of(node: &Node, name: String, written: &String) -> Result<String, Inf
 /// "Each operator converts either integers to strings or strings to integers,
 /// depending on which default value attribute is provided." The operand says
 /// which too, and a node may give both defaults.
-fn category_mapper(node: &Node, scope: &Checked) -> Result<HostOp, InferError> {
+fn category_mapper(node: &Node, scope: &Checked) -> Result<TextOp, InferError> {
     let texts = texts_given(node, "cats_strings")?;
     let numbers = given(node, "cats_int64s", |n| node.ints_attr(n))?.unwrap_or([]);
     if texts.len() != numbers.len() {
@@ -94,12 +94,12 @@ fn category_mapper(node: &Node, scope: &Checked) -> Result<HostOp, InferError> {
         if is_asked == [false, true] {
             return Result::Err(refusal(node, `default_string is given, and ${x} holds strings`));
         }
-        return Result::Ok(HostOp::Number(table));
+        return Result::Ok(TextOp::Number(table));
     }
     if is_asked == [true, false] {
         return Result::Err(refusal(node, `default_int64 is given, and ${x} holds no string`));
     }
-    return Result::Ok(HostOp::Spell(table));
+    return Result::Ok(TextOp::Spell(table));
 }
 
 /// "This operator only accepts [C]- and [1, C]-tensor."
