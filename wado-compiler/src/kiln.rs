@@ -22,8 +22,8 @@ pub use cache::{
     hash_options_canonical, hex_digest,
 };
 pub use harvest::{
-    DeclaringModule, Harvest, PackageRoot, PackageUse, PackageUseSite, Unloaded,
-    harvest_module_graph, remap_decl_files,
+    DeclaringModule, Harvest, PackageUse, PackageUseSite, Unloaded, harvest_module_graph,
+    remap_decl_files,
 };
 pub use header::{GeneratedHeader, has_generated_marker, parse_header};
 pub use inline::{

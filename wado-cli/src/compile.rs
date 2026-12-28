@@ -10,7 +10,7 @@ use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::codegen_flags::Pgo;
-use wado_compiler::kiln::{DeclaringModule, PackageRoot, PackageUse, PackageUseSite};
+use wado_compiler::kiln::{ClausePackage, DeclaringModule, PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
@@ -1080,7 +1080,7 @@ pub(crate) async fn walk_acquiring(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
-    own: &PackageRoot,
+    own: &ClausePackage,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
@@ -1155,11 +1155,11 @@ async fn prepare_kiln(
     let foreign = absolute(&manifest_root) != absolute(&package_root);
     // A generator in no package names its files from the build's root.
     let own = match &project {
-        Some(project) if foreign => PackageRoot::new(
+        Some(project) if foreign => ClausePackage::new(
             relative_path(&absolute(&manifest_root), &absolute(&project.root)),
             project.manifest.package.as_ref().map(|p| p.coordinate()),
         ),
-        Some(_) | None => PackageRoot::default(),
+        Some(_) | None => ClausePackage::default(),
     };
     let Harvested {
         invocations,
@@ -1709,7 +1709,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
-    own: &PackageRoot,
+    own: &ClausePackage,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
@@ -2188,7 +2188,7 @@ mod kiln_dir_module_tests {
                 entry,
                 None,
                 root,
-                &PackageRoot::default(),
+                &ClausePackage::default(),
                 &host,
                 &mut Settled::default(),
                 &wado_compiler::kiln::InvocationIndex::default(),

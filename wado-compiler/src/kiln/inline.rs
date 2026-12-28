@@ -147,7 +147,10 @@ pub type ExportedFiles<'a> = &'a dyn Fn(&str, &str, &str) -> Result<ExportedInpu
 /// the driver to type once the generator is known.
 ///
 /// Every module in `modules` is of `package`: what a clause names, it names
-/// from that package's root.
+/// from that package's root. `manifest_dir` is where the manifest root lies,
+/// absolute: a path leaving the package's root through a `..` is named through
+/// the directories it holds. It is read only where `package` is not the
+/// build's own.
 ///
 /// Returns what lowered alongside the diagnostics, so one malformed clause
 /// costs its own invocation and no other. A batch build refuses to proceed on
@@ -156,7 +159,8 @@ pub fn collect_inline_invocations<'a, I>(
     modules: I,
     exported: ExportedFiles<'_>,
     manifest_root: &str,
-    package: ClausePackage<'_>,
+    manifest_dir: &str,
+    package: &ClausePackage,
 ) -> (Vec<Invocation>, Vec<Diagnostic>)
 where
     I: IntoIterator<Item = (&'a str, &'a Module)>,
@@ -173,6 +177,7 @@ where
             let clause = Clause {
                 module_path,
                 manifest_root,
+                manifest_dir,
                 package,
                 use_decl,
                 exported,
@@ -277,12 +282,13 @@ pub fn located_apart_message(
 }
 
 /// One generated import: the module declaring it, the manifest root its paths
-/// are read from, the package whose root they are named from, the `use`, and
-/// how a `"<package>/<file>"` path resolves.
+/// are read from and where that lies, the package whose root they are named
+/// from, the `use`, and how a `"<package>/<file>"` path resolves.
 struct Clause<'a> {
     module_path: &'a str,
     manifest_root: &'a str,
-    package: ClausePackage<'a>,
+    manifest_dir: &'a str,
+    package: &'a ClausePackage,
     use_decl: &'a UseDecl,
     exported: ExportedFiles<'a>,
 }
@@ -512,7 +518,7 @@ fn lower_inline(
         &inputs,
         None,
         &written_options,
-        clause.package.name,
+        &clause.package.name,
     );
     let synthetic_id = format!("kiln-{}", &digest[..16]);
 
@@ -525,7 +531,7 @@ fn lower_inline(
             synthetic_id,
         }],
         invoked_as,
-        package: clause.package.name.to_string(),
+        package: clause.package.name.clone(),
         module,
         use_type,
         from,
@@ -678,17 +684,18 @@ fn resolve_source(
 }
 
 impl Clause<'_> {
-    /// `path`, which lies where the walk's root spells it, named from the root
+    /// `path`, which lies where the build's root spells it, named from the root
     /// of the clause's package.
     fn named(&self, path: &InvocationPath) -> InvocationPath {
-        let ClausePackage {
-            root, manifest_dir, ..
-        } = self.package;
+        let root = &self.package.root;
         if root.is_empty() {
             return path.clone();
         }
-        assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
-        let manifest_dir = WadoPath::parse(manifest_dir).expect("checked where read");
+        assert!(
+            !self.manifest_dir.is_empty(),
+            "a package root needs its anchor"
+        );
+        let manifest_dir = WadoPath::parse(self.manifest_dir).expect("checked where read");
         let anchored = |path: &str| {
             manifest_dir
                 .join(path)
@@ -901,8 +908,8 @@ fn identity_key(inv: &Invocation) -> String {
 /// content, as a local file's digest does. The synthetic id leaves out the
 /// output directory, since by default the directory is named for it. Two
 /// packages name their files alike, so the [`ClausePackage::name`] of a package
-/// other than the walk's keeps their clauses apart; the walk's own adds
-/// nothing, and its clauses keep the ids they had.
+/// other than the build's keeps their clauses apart; the build's own adds
+/// nothing.
 fn clause_digest(
     module: &str,
     use_type: Option<&str>,
@@ -960,34 +967,36 @@ mod tests {
         Span::new(0, 0, 1, 1)
     }
 
-    /// The clauses of the walk's own package.
+    /// The clauses of the build's own package.
     fn collect_inline_invocations<'a>(
         modules: impl IntoIterator<Item = (&'a str, &'a Module)>,
         exported: ExportedFiles<'_>,
         manifest_root: &str,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
-        collect_in_package(modules, exported, manifest_root, ClausePackage::OWN)
+        collect_in_package(
+            modules,
+            exported,
+            manifest_root,
+            "",
+            &ClausePackage::default(),
+        )
     }
 
     /// A clause of another package names its files and a path generator from
-    /// that package's root, and reads them where the walk's root spells them.
+    /// that package's root, and reads them where the build's root spells them.
     /// Its id follows the package's name, not where the package lies, and a
-    /// clause naming the same files in the walk's own package is another.
+    /// clause naming the same files in the build's own package is another.
     #[test]
     fn a_clause_of_another_package_names_from_its_root() {
         let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
         let module = module_with_use("./schema.idl", attrs.clone());
         let at = |root: &str, decl: &str| {
-            let package = ClausePackage {
-                root,
-                manifest_dir: "/r/app",
-                name: "acme:lib@0.1.0",
-            };
             expect_ok(collect_in_package(
                 [(decl, &module)],
                 &no_exports,
                 "",
-                package,
+                "/r/app",
+                &ClausePackage::new(root.to_string(), Some("acme:lib@0.1.0".to_string())),
             ))
         };
         let theirs = at("../lib", "../lib/src/lib.wado");
@@ -1026,16 +1035,12 @@ mod tests {
     fn a_clause_reaching_out_of_its_package_names_from_its_root() {
         let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
         let module = module_with_use("../../app/src/schema.idl", attrs);
-        let package = ClausePackage {
-            root: "../lib",
-            manifest_dir: "/r/app",
-            name: "acme:lib@0.1.0",
-        };
         let collected = expect_ok(collect_in_package(
             [("/r/lib/src/lib.wado", &module)],
             &no_exports,
             "/r/app",
-            package,
+            "/r/app",
+            &ClausePackage::new("../lib".to_string(), Some("acme:lib@0.1.0".to_string())),
         ));
         assert_eq!(collected[0].from.as_str(), "../app/src/schema.idl");
         assert_eq!(

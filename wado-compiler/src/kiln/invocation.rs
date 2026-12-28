@@ -247,7 +247,7 @@ pub struct Invocation {
     /// Supplementary schema files, resolved relative to the declaring `.wado`
     /// file, preserving declaration order.
     pub inputs: Vec<InvocationInput>,
-    /// Where each local file the invocation names is read, as the walk's root
+    /// Where each local file the invocation names is read, as the build's root
     /// spells it, by the path or package reference (`ns:pkg@ver/path`) naming
     /// it. One spelling for both is what lets a path and a reference to one
     /// file be compared.
@@ -366,29 +366,26 @@ impl Invocation {
 }
 
 /// The package a clause is written in: where its root lies, which its paths
-/// are named from, and what names it in the clause's identity.
-#[derive(Debug, Clone, Copy)]
-pub struct ClausePackage<'a> {
-    /// The package root, spelled from the walk's root and normalized; empty
-    /// for the walk's own package and for no package.
-    pub root: &'a str,
-    /// The manifest root, absolute, which `root` and the paths of a clause are
-    /// spelled from: a path leaving `root` through a `..` is named through the
-    /// directories this holds. Empty only where `root` is.
-    pub manifest_dir: &'a str,
+/// are named from, and what names it in the clause's identity. The default is
+/// the build's own package, which also stands for no package.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct ClausePackage {
+    /// The package root, spelled from the build's root and normalized; empty
+    /// for the build's own.
+    pub root: String,
     /// The package's coordinate, or where it has none, its root: a name that
     /// does not depend on where a checkout lies wherever one exists. Empty for
-    /// the walk's own package, whose clauses keep the ids they had.
-    pub name: &'a str,
+    /// the build's own, whose clauses' ids hold no package.
+    pub name: String,
 }
 
-impl ClausePackage<'_> {
-    /// The walk's own package, and the modules in no package.
-    pub const OWN: Self = Self {
-        root: "",
-        manifest_dir: "",
-        name: "",
-    };
+impl ClausePackage {
+    /// The package at `root`, which its manifest names `coordinate`.
+    #[must_use]
+    pub fn new(root: String, coordinate: Option<String>) -> Self {
+        let name = coordinate.unwrap_or_else(|| root.clone());
+        Self { root, name }
+    }
 }
 
 #[cfg(test)]

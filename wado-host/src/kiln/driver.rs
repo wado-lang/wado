@@ -37,8 +37,8 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 #[cfg(test)]
 use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
-    DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
-    InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageRoot, PackageUse,
+    ClausePackage, DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule,
+    Invocation, InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse,
     Plan, PlanError, Unloaded, content_hash, disagreeing, disagreement, file_hash,
     generator_identity, harvest_module_graph, has_generated_marker, hex_digest,
     located_apart_message, parse_header, validate_options,
@@ -1183,7 +1183,7 @@ pub async fn harvest_invocations(
     entry_identity: &str,
     entry_key: &str,
     manifest_root: &Path,
-    own: &PackageRoot,
+    own: &ClausePackage,
     settled: &mut IndexSet<String>,
     redirects: &wado_compiler::kiln::InvocationIndex,
     dependencies: &DependencyIndex,
