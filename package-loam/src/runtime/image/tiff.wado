@@ -12,6 +12,7 @@ global IMAGE_LENGTH: i32 = 257;
 global BITS_PER_SAMPLE: i32 = 258;
 global COMPRESSION: i32 = 259;
 global PHOTOMETRIC: i32 = 262;
+global FILL_ORDER: i32 = 266;
 global STRIP_OFFSETS: i32 = 273;
 global SAMPLES_PER_PIXEL: i32 = 277;
 global ROWS_PER_STRIP: i32 = 278;
@@ -149,7 +150,12 @@ impl Layout {
         if directory.numbers(SAMPLE_FORMAT, [1])?.into_iter().any(&|f| f != 1) {
             undecoded("a TIFF of samples that are not unsigned integers");
         }
-        let predictor = directory.number(PREDICTOR, 1)?;
+        if directory.number(FILL_ORDER, 1)? == 2 {
+            undecoded("a TIFF whose bytes hold their first pixel in their lowest bits");
+        }
+        let compression = directory.number(COMPRESSION, 1)?;
+        // "Currently this field is used only with LZW", and with Deflate since.
+        let predictor = if compression matches { 5 | 8 | 32946 } { directory.number(PREDICTOR, 1)? } else { 1 };
         if predictor > 2 {
             undecoded("a TIFF with a predictor of floats");
         }
@@ -174,7 +180,7 @@ impl Layout {
             return null;
         }
         return Option::Some(Layout {
-            compression: directory.number(COMPRESSION, 1)?,
+            compression,
             depth: depth as i32,
             samples: samples as i32,
             is_planar,

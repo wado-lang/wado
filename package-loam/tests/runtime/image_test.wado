@@ -773,6 +773,8 @@ test "a lossy WebP of each filter, segment and partition" {
         [#include_str("../images/random-simple.webp.hex"), #include_str("../images/random-simple.rgb.hex")],
         [#include_str("../images/random-normal.webp.hex"), #include_str("../images/random-normal.rgb.hex")],
         [#include_str("../images/random-shifted.webp.hex"), #include_str("../images/random-shifted.rgb.hex")],
+        [#include_str("../images/random-quantized.webp.hex"), #include_str("../images/random-quantized.rgb.hex")],
+        [#include_str("../images/random-unfiltered.webp.hex"), #include_str("../images/random-unfiltered.rgb.hex")],
     ];
     for let [i, [file, expected]] of files.into_iter().enumerate() {
         assert farthest(&file, &expected) <= WEBP_TOLERANCE, `${i}`;
@@ -866,6 +868,14 @@ test "a WebP whose image breaks its format holds none" {
     assert is_empty(&webp([
         [b"VP8L", lossless],
     ]));
+    // A code of the distances whose one symbol is none of the 40, and a color
+    // table that has another use for it.
+    let mut indexed = only_chunk(&#include_str("../images/stripes-indexed.webp.hex"));
+    indexed[4] = 0x04;
+    indexed[53] = 0x56;
+    assert is_empty(&webp([
+        [b"VP8L", indexed],
+    ]));
 }
 
 #[expect_trap]
@@ -921,11 +931,47 @@ fn tiff(width: i32, height: i32, data: &ByteList, fields: List<[i32, i32]> = [])
 test "a TIFF takes what a field leaves out from its default" {
     let file = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06");
     assert rows(&file, PixelFormat::Grayscale) == ["010203", "040506"] as List<String>;
-    // Two rows to a strip, more than the image has.
+    // More rows to a strip than the image has.
     let same = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
         [278, 1000],
     ]);
     assert rows(&same, PixelFormat::Grayscale) == ["010203", "040506"] as List<String>;
+}
+
+test "the predictor of a TIFF is of the compressions that take one" {
+    let plain: ByteList = b"\x01\x02\x03\x04\x05\x06";
+    for let [compression, predictor, data, held] of [
+        [
+            1,
+            2,
+            plain,
+            ["010203", "040506"],
+        ],
+        [
+            1,
+            3,
+            plain,
+            ["010203", "040506"],
+        ],
+        [
+            32773,
+            2,
+            b"\x05\x01\x02\x03\x04\x05\x06",
+            ["010203", "040506"],
+        ],
+        [
+            5,
+            2,
+            lzw(&plain),
+            ["010306", "04090f"],
+        ],
+    ] as List<[i32, i32, ByteList, List<String>]> {
+        let file = tiff(3, 2, &data, [
+            [259, compression],
+            [317, predictor],
+        ]);
+        assert rows(&file, PixelFormat::Grayscale) == held, `${compression} ${predictor}`;
+    }
 }
 
 test "a TIFF whose fields do not fit one another holds no image" {
@@ -1029,6 +1075,13 @@ test "a TIFF in a compression of facsimiles is not decoded yet" {
 test "a TIFF of floats is not decoded yet" {
     decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
         [339, 3],
+    ]));
+}
+
+#[expect_trap]
+test "a TIFF whose bytes hold their first pixel lowest is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [266, 2],
     ]));
 }
 

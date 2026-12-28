@@ -69,13 +69,14 @@ beside the roadmap and holds no item up.
      the run knows. Loam refuses both.
    - Images: `ImageDecoder` over an animated WebP, over a JPEG that is lossless,
      hierarchical or in arithmetic codes, of 12-bit samples, of the colors CMYK,
-     or that states its height
-     after its first scan, over a TIFF that is compressed as a facsimile or a
-     JPEG, of the colors CMYK, YCbCr or L\*a\*b\*, or of samples that are floats,
-     signed or of another depth than 1, 2, 4, 8 or 16 bits, and over a JPEG 2000
+     or that states its height after its first scan, over a TIFF in another
+     compression than PackBits, LZW and Deflate, of other colors than gray, RGB
+     and a palette of it, of samples that are floats, signed or of another depth
+     than 1, 2, 4, 8 or 16 bits, of more than 8 bytes a pixel, or whose
+     `Predictor` is that of floats or whose `FillOrder` is 2, and over a JPEG 2000
      of samples that are signed or of more than 16 bits, of other colors than
-     gray, sRGB and sYCC, or that uses a later part of its standard. The run
-     stops where the file is one.
+     gray, sRGB and sYCC, or that uses a later part of its standard. The run stops
+     where the file is one.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every
