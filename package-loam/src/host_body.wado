@@ -8,7 +8,6 @@ use { Extent } from "./extent.wado";
 use { Dim, Form, Graph, Known, Node, ValueInfo, dims_of, rank_of } from "./graph.wado";
 use { shared_extents } from "./holder_ops.wado";
 use { Checked, InferError, fresh, refusal } from "./infer.wado";
-use { Poly } from "./poly.wado";
 
 /// The model an operator's graph becomes, as far as it has been given operands.
 internal struct HostBody {
@@ -104,19 +103,16 @@ internal fn whole(node: &Node, name: &String, scope: &Checked) -> Result<ValueIn
 internal fn dim_of(extent: &Option<Extent>) -> Dim {
     return match extent {
         Some(Static(n)) => Dim::Static(*n),
-        Some(Symbolic(p)) && is_symbol(p) => Dim::Computed(*p),
-        _ => Dim::Unknown,
+        Some(Symbolic(p)) => Dim::Computed(*p),
+        null => Dim::Unknown,
     };
-}
-
-fn is_symbol(p: &Poly) -> bool {
-    return p.symbols() matches { symbols && symbols.len() == 1 && *p == Poly::symbol(&symbols[0]) };
 }
 
 /// The input `declared` of the graph `node` runs over `taken`, a value of the
 /// form the graph declares.
 internal fn declared_over(node: &Node, taken: &ValueInfo, declared: &ValueInfo) -> Result<ValueInfo, InferError> {
-    if declared.form != taken.form || declared.dtype != taken.dtype {
+    // A function's body declares no type.
+    if declared.form != taken.form || declared.dtype != "" && declared.dtype != taken.dtype {
         return Result::Err(refusal(
             node,
             `its body declares ${declared.name} ${declared.form.typed(declared.dtype)}, and is given ${taken.form.typed(

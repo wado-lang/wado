@@ -13,6 +13,7 @@ use {
     Element,
     Event,
     EventInit,
+    EventListener,
     EventTarget,
     HtmlElement,
     HtmlInputElement,
@@ -96,6 +97,12 @@ export fn run() with (Dom, MonotonicClock) {
     ]);
     let appended = div.text_content() == Option::Some("text") && div.last_child() == Option::Some(child as Node);
     report("records", `${bubbled.value} ${captured.value} ${once.value} ${appended}`);
+
+    // The host takes a listener off by the closure it was added with.
+    let dismissed = Shared::new(0);
+    hear_once(input, |_event: Event| dismissed.value += 1);
+    input.dispatch_event(Event::new("heard"));
+    report("dismissed", `${dismissed.value}`);
 
     // A promise settles to its value, or to the reason it was rejected for.
     report("settled", `${doc.has_storage_access().wait() matches { Ok(true) }}`);
@@ -181,6 +188,13 @@ impl Mood for Cheerful {
     fn name(&self) -> String {
         resume "cheerful";
     }
+}
+
+/// Has `target` hear one "heard" with `listener`, and none after.
+fn hear_once(target: EventTarget, listener: fn(Event) with Dom) with Dom {
+    target.add_event_listener("heard", listener as EventListener);
+    target.dispatch_event(Event::new("heard"));
+    target.remove_event_listener("heard", listener as EventListener);
 }
 
 // A listener's type names no effect but the page's.

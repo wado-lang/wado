@@ -1,0 +1,19 @@
+// A diverging argument where an import takes a callback has no closure to hand
+// over, and the call it never reaches goes to the import itself.
+
+#[cm("example:demo/target", linearity = "unrestricted", repr = "externref")]
+resource Target {
+    #[cm("example:demo/target#listen")]
+    #[cm_params("self", "listener")]
+    fn listen(&self, listener: fn(i32));
+}
+
+export fn run() with Target {
+    if builtin::black_box(false) {
+        let target = Target::backed_by("target");
+        target.listen(panic("unset"));
+    }
+}
+
+__DATA__
+{"stdout": ""}

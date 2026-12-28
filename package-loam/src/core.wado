@@ -48,6 +48,10 @@ pub variant HostOp {
     /// The first elements of the first operand along the axis, as many as the
     /// second, an i64 scalar, counts.
     Kept(i32),
+    /// `Range` over a start, a limit and a step, of which only the run knows
+    /// one: scalars of the element, an i64 or an f32, which its values are of
+    /// too.
+    Ranged(ElementKind),
     Texts(TextOp),
     Holders(HolderOp),
     Maps(MapOp),
@@ -61,6 +65,7 @@ impl HostOp {
     pub fn counted_axes(&self) -> List<[i32, i32]> {
         let of_first: List<i32> = match self {
             Kept(axis) => [*axis],
+            Ranged(_) => [0],
             Texts(op) => match op.counted_axis() {
                 Some(axis) => [axis],
                 null => [],
@@ -81,7 +86,7 @@ impl HostOp {
         return match self {
             Mapped(mapping) => Option::Some(mapping.body),
             Looped(looping) => Option::Some(looping.body),
-            Kept(_) | Texts(_) | Holders(_) | Maps(_) => null,
+            Kept(_) | Ranged(_) | Texts(_) | Holders(_) | Maps(_) => null,
         };
     }
 }
@@ -807,6 +812,7 @@ impl Display for HostOp {
     fn fmt(&self, f: &mut Formatter) {
         match self {
             Kept(_) => f.write_str("Kept"),
+            Ranged(_) => f.write_str("Ranged"),
             Texts(op) => op.fmt(f),
             Holders(op) => op.fmt(f),
             Maps(op) => op.fmt(f),

@@ -1,0 +1,44 @@
+// The host tells one closure from another: it registers one listener per
+// closure, however often that one is added. Each run of a closure expression
+// makes a closure of its own, though it captures nothing.
+
+#[cm("example:demo/event", linearity = "unrestricted", repr = "externref")]
+resource Event {}
+
+#[cm("example:demo/target", linearity = "unrestricted", repr = "externref")]
+resource Target {
+    #[cm("example:demo/target#listen")]
+    #[cm_params("self", "listener")]
+    fn listen(&self, listener: fn(Event));
+}
+
+global mut HEARD: i32 = 0;
+
+#[inline(never)]
+fn keep(f: fn(Event)) {
+    builtin::black_box(f);
+}
+
+#[inline(never)]
+fn register(target: Target, times: i32) with Target {
+    for let _ of 0..<times {
+        target.listen(|_| HEARD += 1);
+    }
+}
+
+export fn run() with Target {
+    if builtin::black_box(false) {
+        let target = Target::backed_by("target");
+        register(target, 3);
+        keep(|_| HEARD += 1);
+    }
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_scope": "/register",
+    "wir_pass": {"O2": ["wir/share_constant_objects"]},
+    "wir_expect:O2": ["struct.new \"canonical//CanonicalClosure_0\""],
+    "wir_contrast": {"O2": [{"target.listen(|_| HEARD += 1)": "keep(|_| HEARD += 1)"}]}
+}

@@ -369,11 +369,16 @@ impl Symbols {
         return symbols;
     }
 
-    /// The symbols `carriers` bind, each bound to 1.
-    internal fn at_one(carriers: &List<Carrier>, names: &Names, counts: List<Poly>) -> Symbols {
+    /// The symbols `carriers` bind, each bound to what `lengths` holds.
+    internal fn at(
+        carriers: &List<Carrier>,
+        names: &Names,
+        counts: List<Poly>,
+        lengths: &HashMap<String, i64>,
+    ) -> Symbols {
         let mut symbols = Symbols::of(carriers, names, counts, |_, _| "1");
         for let c of *carriers {
-            symbols.sources[c.solved.symbol] = "1 as i64";
+            symbols.sources[c.solved.symbol] = `${lengths[c.solved.symbol]} as i64`;
             symbols.requires[c.solved.symbol] = [];
         }
         return symbols;
