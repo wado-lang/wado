@@ -763,15 +763,7 @@ fn run_effect_checks(
                 Item::Trait(trait_decl) => {
                     let enclosing = allows(&trait_decl.attrs);
                     for method in &trait_decl.methods {
-<<<<<<< HEAD
                         let held = Held::Only(&[]);
-||||||| 5d5af8c3900
-                        let declared = &index.trait_method_effects[&(def, method.name.clone())];
-                        let held = Held::Only(declared);
-=======
-                        let declared = index.resolutions.defs().def_at(method.id);
-                        let held = Held::Only(&index.trait_method_effects[&declared]);
->>>>>>> origin/main
                         check_function_effects_sem(
                             sem, src, method, index, held, enclosing, out, solved, log,
                         );
@@ -1238,14 +1230,6 @@ pub(crate) struct OwnedEffectData {
     fn_returns: IndexMap<AstId, TypeId>,
     mangled_index: IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     mangled_params: IndexMap<(ModuleSource, String), Vec<TypeId>>,
-<<<<<<< HEAD
-    trait_method_decls: IndexMap<TraitMethodKey, AstId>,
-||||||| 5d5af8c3900
-    trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>>,
-    trait_method_decls: IndexMap<TraitMethodKey, AstId>,
-=======
-    trait_method_effects: IndexMap<DefId, Vec<EffectRef>>,
->>>>>>> origin/main
     /// The trait methods whose `#[ambient(_)]` every impl inherits.
     ambient_trait_methods: IndexSet<DefId>,
     /// The traits that leave their effects to the impl — a `with _` head, or a
@@ -1350,37 +1334,14 @@ impl OwnedEffectData {
         let handler_held =
             build_propagation_closure_sem(modules, types, state, &members, Holder::Handler);
 
-<<<<<<< HEAD
-        let mut trait_method_decls: IndexMap<TraitMethodKey, AstId> = IndexMap::default();
-||||||| 5d5af8c3900
-        // An empty entry is meaningful: the method exists and grants nothing.
-        // A declaration has no body, so `fn_effects` holds nothing for it.
-        let mut trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>> =
-            IndexMap::default();
-        let mut trait_method_decls: IndexMap<TraitMethodKey, AstId> = IndexMap::default();
-=======
-        // An empty entry is meaningful: the method exists and grants nothing.
-        // A declaration has no body, so `fn_effects` holds nothing for it.
-        let mut trait_method_effects: IndexMap<DefId, Vec<EffectRef>> = IndexMap::default();
->>>>>>> origin/main
         let mut open_traits: IndexSet<DefId> = IndexSet::default();
         let mut supertraits: IndexMap<DefId, Vec<DefId>> = IndexMap::default();
         // The trait methods that write no clause of their own, so the head's
         // effects are theirs. An impl of one of these alone brings what the
         // head resolves to; a method's own clause overrides the head.
-<<<<<<< HEAD
-        let mut head_methods: IndexSet<TraitMethodKey> = IndexSet::default();
-        let mut ambient_trait_methods: IndexSet<TraitMethodKey> = IndexSet::default();
-        for module in modules.values() {
-||||||| 5d5af8c3900
-        let mut head_methods: IndexSet<TraitMethodKey> = IndexSet::default();
-        let mut ambient_trait_methods: IndexSet<TraitMethodKey> = IndexSet::default();
-        for (src, module) in modules {
-=======
         let mut head_methods: IndexSet<DefId> = IndexSet::default();
         let mut ambient_trait_methods: IndexSet<DefId> = IndexSet::default();
-        for (src, module) in modules {
->>>>>>> origin/main
+        for module in modules.values() {
             for item in &module.items {
                 let Item::Trait(trait_decl) = item else {
                     continue;
@@ -1398,24 +1359,6 @@ impl OwnedEffectData {
                     if ambient_admits_every(&method.attrs) {
                         ambient_trait_methods.insert(declared);
                     }
-<<<<<<< HEAD
-                    trait_method_decls.insert((def, method.name.clone()), method.id);
-||||||| 5d5af8c3900
-                    let effects = method
-                        .effects
-                        .iter()
-                        .map(|effect| resolutions.effect_named(effect, src))
-                        .collect();
-                    trait_method_effects.insert((def, method.name.clone()), effects);
-                    trait_method_decls.insert((def, method.name.clone()), method.id);
-=======
-                    let effects = method
-                        .effects
-                        .iter()
-                        .map(|effect| resolutions.effect_named(effect, src))
-                        .collect();
-                    trait_method_effects.insert(declared, effects);
->>>>>>> origin/main
                     if method.effects_source == ast::EffectsSource::Inherited {
                         head_methods.insert(declared);
                     }
@@ -1578,14 +1521,6 @@ impl OwnedEffectData {
             fn_returns,
             mangled_index,
             mangled_params,
-<<<<<<< HEAD
-            trait_method_decls,
-||||||| 5d5af8c3900
-            trait_method_effects,
-            trait_method_decls,
-=======
-            trait_method_effects,
->>>>>>> origin/main
             ambient_trait_methods,
             open_traits,
             supertraits,
@@ -1622,14 +1557,6 @@ impl OwnedEffectData {
             fn_returns: &self.fn_returns,
             mangled_index: &self.mangled_index,
             mangled_params: &self.mangled_params,
-<<<<<<< HEAD
-            trait_method_decls: &self.trait_method_decls,
-||||||| 5d5af8c3900
-            trait_method_effects: &self.trait_method_effects,
-            trait_method_decls: &self.trait_method_decls,
-=======
-            trait_method_effects: &self.trait_method_effects,
->>>>>>> origin/main
             ambient_trait_methods: &self.ambient_trait_methods,
             open_traits: &self.open_traits,
             supertraits: &self.supertraits,
@@ -1676,21 +1603,7 @@ struct EffectIndex<'a> {
     mangled_index: &'a IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     /// `(module, mangled name)` → parameter type ids.
     mangled_params: &'a IndexMap<(ModuleSource, String), Vec<TypeId>>,
-<<<<<<< HEAD
-    trait_method_decls: &'a IndexMap<TraitMethodKey, AstId>,
-    ambient_trait_methods: &'a IndexSet<TraitMethodKey>,
-||||||| 5d5af8c3900
-    /// Trait method → the effects it declares. A call through a type
-    /// parameter's bound selects no impl, so this is what it can demand.
-    trait_method_effects: &'a IndexMap<TraitMethodKey, Vec<EffectRef>>,
-    trait_method_decls: &'a IndexMap<TraitMethodKey, AstId>,
-    ambient_trait_methods: &'a IndexSet<TraitMethodKey>,
-=======
-    /// Trait method → the effects it declares. A call through a type
-    /// parameter's bound selects no impl, so this is what it can demand.
-    trait_method_effects: &'a IndexMap<DefId, Vec<EffectRef>>,
     ambient_trait_methods: &'a IndexSet<DefId>,
->>>>>>> origin/main
     /// The traits that leave their effects to the impl.
     open_traits: &'a IndexSet<DefId>,
     /// Each trait's transitive supertraits.
@@ -1921,7 +1834,7 @@ fn check_impl_effect_conformance(
         let Some(declared_by_trait) = trait_name
             .canonical()
             .and_then(|trait_| defs.declared_method(trait_, &method.name))
-            .and_then(|declared| index.trait_method_effects.get(&declared))
+            .and_then(|declared| index.trait_method_effects(declared))
         else {
             continue;
         };
@@ -3250,41 +3163,20 @@ impl EffectIndex<'_> {
     /// The effects the trait method behind a dispatch declares. `None` where
     /// the dispatch names no trait, or names an `interface` or a `resource`.
     fn declared_by_trait(&self, func_ref: &FunctionRef) -> Option<&[EffectRef]> {
-<<<<<<< HEAD
-        let method_info = func_ref.method_info.as_ref()?;
-        self.effects_declared_by(
-            method_info.trait_name.as_ref()?,
-            method_info.declared_method_name(),
-        )
-    }
-
-    /// The effects one trait method declares. `None` for a name no trait
-    /// declares, an `interface` operation, or a `resource` method.
-    fn effects_declared_by(&self, trait_name: &FqTraitName, method: &str) -> Option<&[EffectRef]> {
-        let declaration = self
-            .trait_method_decls
-            .get(&(trait_name.canonical()?, method.to_string()))?;
-        Some(&self.fn_effects[declaration])
-||||||| 5d5af8c3900
-        let method_info = func_ref.method_info.as_ref()?;
-        self.effects_declared_by(
-            method_info.trait_name.as_ref()?,
-            method_info.declared_method_name(),
-        )
-    }
-
-    /// The effects one trait method declares. `None` for a name no trait
-    /// declares, an `interface` operation, or a `resource` method.
-    fn effects_declared_by(&self, trait_name: &FqTraitName, method: &str) -> Option<&[EffectRef]> {
-        self.trait_method_effects
-            .get(&(trait_name.canonical()?, method.to_string()))
-            .map(Vec::as_slice)
-=======
         let method = self
             .types
             .implemented_method(func_ref.method_info.as_ref()?)?;
-        self.trait_method_effects.get(&method).map(Vec::as_slice)
->>>>>>> origin/main
+        self.trait_method_effects(method)
+    }
+
+    /// The effects a trait's own declaration of a method declares, which is all
+    /// a call through a bound can demand. `None` for an `interface` operation
+    /// or a `resource` method.
+    fn trait_method_effects(&self, method: DefId) -> Option<&[EffectRef]> {
+        let defs = self.resolutions.defs();
+        let owner = defs.parent(method).expect("a method has an owner");
+        (defs.kind(owner) == DefKind::Trait)
+            .then(|| self.fn_effects[&defs.ast_id(method)].as_slice())
     }
 
     /// Parameter type ids for a method / static dispatch target.
