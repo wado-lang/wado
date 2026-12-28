@@ -219,17 +219,6 @@ pub fn weights_of(indexes: List<[String, ByteList]>, files: List<CheckpointFile>
 }
 
 /// The module `model`'s `compute` runs in, importing its runtime from the
-<<<<<<< HEAD
-/// package spec `runtime`, once `model` is checked against `weights`.
-pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
-    let graph = model.graph;
-    let shapes = model.checked.shapes;
-||||||| d21750a7ef3
-/// package spec `runtime`, once `model` is checked against `weights`.
-pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
-    let graph = &model.graph;
-    let shapes = &model.checked.shapes;
-=======
 /// package spec `runtime`, once `model` is checked against `weights`. The
 /// module is to be the file `stem` and `.wado`, which names the files beside it.
 pub fn generate_model(
@@ -264,9 +253,8 @@ pub fn generate_model(
 
 /// `generate_model` for a pass of one stage.
 fn generate_pass(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
-    let graph = &model.graph;
-    let shapes = &model.checked.shapes;
->>>>>>> origin/main
+    let graph = model.graph;
+    let shapes = model.checked.shapes;
     // Emitting first refuses an element type no tensor holds, which the checks
     // below take as given.
     let emit_with = |weights_from: Placement| emit(

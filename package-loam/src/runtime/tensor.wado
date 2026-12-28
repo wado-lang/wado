@@ -646,15 +646,15 @@ internal fn permuting(extents: &List<i32>, perm: &List<i32>) -> Walk {
 
 /// The elements of `data` that `walk` takes.
 internal fn walked<E>(data: &List<E>, walk: &Walk) -> List<E> {
-    let extents = &walk.extents;
-    let count = element_count(extents);
+    let extents = walk.extents;
+    let count = element_count(&extents);
     let mut out = List::<E>::with_capacity(count);
-    let steps = carries(&walk.strides, extents);
+    let steps = carries(&walk.strides, &extents);
     let mut index = List::<i32>::filled(extents.len(), 0);
     let mut at = walk.base;
     for let _ of 0..<count {
         out.push(data[at]);
-        let axis = advance(&mut index, extents);
+        let axis = advance(&mut index, &extents);
         if axis >= 0 {
             at += steps[axis];
         }

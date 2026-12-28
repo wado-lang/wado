@@ -2402,8 +2402,8 @@ fn reads_over(
     per_row.push(1);
     let mut reads: List<PlacedRead<Untyped>> = [];
     for let o of *operands {
-        let read_over = if o.extents == *extents { space } else { &per_row };
-        reads.push(PlacedRead::<Untyped> { view: g.reshaped(&view_of(g, values, o.node), read_over) });
+        let read_over = if o.extents == *extents { *space } else { per_row };
+        reads.push(PlacedRead::<Untyped> { view: g.reshaped(&view_of(g, values, o.node), &read_over) });
     }
     return reads;
 }

@@ -770,7 +770,7 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// written: its function's body where its operator is a function, and its own
 /// otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let opsets = &graph.opsets;
+    let opsets = graph.opsets;
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
@@ -933,18 +933,18 @@ fn host_result(
     op: &HostOp,
     scope: &mut Checked,
 ) -> Result<[Shape, Option<ElementKind>], InferError> {
-    let site = &operation.origin;
+    let site = operation.origin;
     match op.reads() {
-        _::AnyNumber => no_texts(site, &operation.operands, scope)?,
-        Of(element) => holding(site, &operation.operands, element.dtype(), scope)?,
-        _::Text => holding(site, &operation.operands, TEXT_DTYPE, scope)?,
+        _::AnyNumber => no_texts(&site, &operation.operands, scope)?,
+        Of(element) => holding(&site, &operation.operands, element.dtype(), scope)?,
+        _::Text => holding(&site, &operation.operands, TEXT_DTYPE, scope)?,
     }
     let first = operation.operands[0];
     let output = operation.results[0];
     let mut shape = scope.shapes[first];
     if op matches { _::Join } {
         let other = scope.shapes[operation.operands[1]];
-        shape = at_node(site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes))?;
+        shape = at_node(&site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes))?;
     }
     if let Some(axis) = op.counted_axis() {
         let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output)), &mut scope.axes);
@@ -1350,22 +1350,14 @@ fn joined_branches<L: Located>(
     for let branch of [&then_scope, &else_scope] {
         hoist_constants(node, scope, branch)?;
     }
-<<<<<<< HEAD
     let [then_graph, else_graph] = [branches[0], branches[1]];
-    for let [i, output] of results.into_iter().enumerate() {
-||||||| d21750a7ef3
-    let [then_graph, else_graph] = [&branches[0], &branches[1]];
-    for let [i, output] of (*results).into_iter().enumerate() {
-=======
-    let [then_graph, else_graph] = [&branches[0], &branches[1]];
     for let [branch, own] of [
-        [then_graph, &then_scope],
-        [else_graph, &else_scope],
+        [&then_graph, &then_scope],
+        [&else_graph, &else_scope],
     ] {
         no_texts(node, &branch.outputs.into_iter().map(|vi| vi.name).collect(), own)?;
     }
     for let [i, output] of (*results).into_iter().enumerate() {
->>>>>>> origin/main
         let t = then_scope.shapes[then_graph.outputs[i].name];
         let e = else_scope.shapes[else_graph.outputs[i].name];
         if t.rank() != e.rank() {
@@ -1537,7 +1529,7 @@ fn scanned(node: &Node, origin: &Origin, scope: &mut Checked) -> Result<CoreNode
     let before = scope.owed.len();
     let mut inner = scan_scope(origin, states, &node.inputs, &body, scope)?;
     let region = checked_nodes(body, &mut inner)?;
-    joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
+    joined_scan(origin, states, &node.inputs, &node.outputs, &region, inner, scope)?;
     return Result::Ok(CoreNode {
         op: CoreOp::Scan(states),
         operands: node.inputs,
@@ -1554,7 +1546,7 @@ fn rescanned(operation: &CoreNode<CoreOp>, states: i32, scope: &mut Checked) -> 
     let region = operation.regions[0];
     let mut inner = scan_scope(&origin, states, &operation.operands, &region, scope)?;
     rechecked_nodes(&region, &mut inner)?;
-    return joined_scan(&origin, states, [&operation.operands, &operation.results], &region, inner, scope);
+    return joined_scan(&origin, states, &operation.operands, &operation.results, &region, inner, scope);
 }
 
 /// The scope a scan's `body` is checked in: its first inputs the `states`
@@ -1602,12 +1594,12 @@ fn scan_scope<N>(
 fn joined_scan(
     origin: &Origin,
     states: i32,
-    tensors: [&List<String>, &List<String>],
+    operands: &List<String>,
+    results: &List<String>,
     body: &Graph<CoreNode<CoreOp>>,
     checked: Checked,
     scope: &mut Checked,
 ) -> Result<(), InferError> {
-    let [operands, results] = tensors;
     no_texts(origin, operands, scope)?;
     no_texts(origin, &body.outputs.into_iter().map(|vi| vi.name).collect(), &checked)?;
     let mut inner = checked;

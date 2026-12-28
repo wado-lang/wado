@@ -1359,13 +1359,7 @@ fn prepared_entry(
 /// is there.
 fn entry_lines(context: &EntryContext, symbols: &Symbols, lines: &List<String>) -> List<String> {
     let Prepared { names, crossing, .. } = context.prepared;
-<<<<<<< HEAD
-    let mut all = input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached).host;
-||||||| d21750a7ef3
-    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached).host;
-=======
-    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached, held_extent).host;
->>>>>>> origin/main
+    let mut all = input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached, held_extent).host;
     all.extend(&symbols.bindings());
     all.extend(lines);
     return all;
@@ -2514,13 +2508,7 @@ fn emit_entry(
     }
     let passed_type = if several { `${PASSED}<${BACKEND_PARAM}>` } else { prepared_type(checked, &returned[0]) };
     entry.add_param({ name: "weights", type: `&${PARAMS_TYPE}` }).set_return_type(passed_type).add_effect("_");
-<<<<<<< HEAD
-    let checks = input_checks(graph, &shapes, &names, &crossing.cached);
-||||||| d21750a7ef3
-    let checks = input_checks(graph, shapes, names, &crossing.cached);
-=======
-    let checks = input_checks(graph, shapes, names, &crossing.cached, held_extent);
->>>>>>> origin/main
+    let checks = input_checks(graph, &shapes, &names, &crossing.cached, held_extent);
     let mut owed: List<String> = [];
     // A tensor each row's lengths computed holds as many rows as each length.
     if symbols.uses(&SLOTS) {

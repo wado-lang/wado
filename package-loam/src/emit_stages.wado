@@ -47,7 +47,7 @@ pub fn emit_stages(
     let mut programs: List<i32> = [];
     let mut inner: List<Option<Names>> = [];
     for let [at, stage] of stages.into_iter().enumerate() {
-        let Some(program) = &stage.program else {
+        let Some(program) = stage.program else {
             inner.push(null);
             continue;
         };
@@ -217,7 +217,7 @@ fn emit_run(
             held[result] = `&${ident}`;
             body.holds(&result)?;
         }
-        let Some(program) = &stage.program else {
+        let Some(program) = stage.program else {
             continue;
         };
         let mut given: List<String> = ["backend"];
@@ -234,7 +234,7 @@ fn emit_run(
     }
     body.settled()?;
     let output = |tensor: &String| `renamed(${held[*tensor]})`;
-    let returned = &graph.outputs;
+    let returned = graph.outputs;
     if returned.len() > 1 {
         let fields: List<String> = returned
             .into_iter()

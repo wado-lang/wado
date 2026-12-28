@@ -735,15 +735,15 @@ impl Prepared {
     /// The score of each query for each slot `back` from it, `[1, heads, tokens,
     /// slots]`: "it is zero when p_t - p_j is negative or at least rel_extent".
     fn by_distance(&self, body: &mut FunctionBody, back: &String) -> String {
-        let table = &self.by_distance;
-        let extent = body.extent(table, 2);
+        let table = self.by_distance;
+        let extent = body.extent(&table, 2);
         let within = body.held_within(back, &extent);
         let coordinates: List<String> = [
-            body.positions_along(table, 0, 3),
-            body.positions_along(table, 1, 3),
+            body.positions_along(&table, 0, 3),
+            body.positions_along(&table, 1, 3),
             within,
         ];
-        let read = body.gathered_at(table, coordinates, []);
+        let read = body.gathered_at(&table, coordinates, []);
         let term = body.node(
             _::Where,
             [

@@ -11182,7 +11182,6 @@ fn call_with_params(
             generic_name: callee.name.clone(),
             impl_type_args: slots.expect("a slot is a parameter's or the target writes it"),
             method_type_args: type_args.clone(),
-            is_blanket: false,
         });
     }
     assert_eq!(func.type_params.len(), callee.type_params.len());

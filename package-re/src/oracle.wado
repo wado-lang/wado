@@ -68,8 +68,8 @@ internal fn trails(program: &Program, lookarounds: &List<LookaroundPrograms>, ma
         return false;
     }
     for let index of 0..<lookarounds.len() {
-        let l = &lookarounds[index];
-        let body = &l.holds;
+        let l = lookarounds[index];
+        let body = l.holds;
         let answers = if l.is_ahead() {
             markers.each[index].by_byte;
         } else {
@@ -120,24 +120,10 @@ impl Markers {
             // byte beside the position: a lookahead's matches where its byte
             // stands, and a lookbehind's at the position after.
             if marks
-<<<<<<< HEAD
-                && body.match_len == Some(1)
-                && asserts_nothing(&body)
-                && let Some(matched) = Dfa::new(body, DfaScan::Every, &none).matches_byte() {
-                let ahead = body.direction == Direction::Reverse;
-                let bit = 1 << if ahead { index } else { index + MAX_BYTE_MARKED };
-||||||| d21750a7ef3
-                && body.match_len == Some(1)
-                && asserts_nothing(body)
-                && let Some(matched) = Dfa::new(*body, DfaScan::Every, &none).matches_byte() {
-                let ahead = body.direction == Direction::Reverse;
-                let bit = 1 << if ahead { index } else { index + MAX_BYTE_MARKED };
-=======
                 && body.match_len() == Some(1)
                 && !body.asserts()
-                && let Some(matched) = Dfa::new(*body, DfaScan::Every, &none).matches_byte() {
+                && let Some(matched) = Dfa::new(body, DfaScan::Every, &none).matches_byte() {
                 let bit = 1 << if lookarounds[index].is_ahead() { index } else { index + MAX_BYTE_MARKED };
->>>>>>> origin/main
                 for let b of 0..<256 {
                     if matched[b] {
                         by_byte[b] |= bit;
@@ -238,7 +224,7 @@ impl Oracle {
         self.debt += FILL_COST + to - from;
         self.make_room(text);
         for let index of 0..<lookarounds.len() {
-            let l = &lookarounds[index];
+            let l = lookarounds[index];
             let [first, last] = if l.is_ahead() {
                 [from, i32::min(text.len(), to + l.holds.longest)];
             } else {
@@ -373,22 +359,14 @@ impl Oracle {
         }
         let gave_up = match &mut marker.dfa {
             Some(dfa) => {
-                dfa.mark(text, self, index);
+                // Only `fill` asks for less than the whole text, of bodies that
+                // `trails` found to assert nothing.
+                vouched dfa.mark(text, self, index, from, to);
                 dfa.gave_up;
             },
             null => unreachable(),
         };
-<<<<<<< HEAD
         if !gave_up {
-||||||| d21750a7ef3
-        dfa.mark(text, self, index);
-        if !dfa.gave_up {
-=======
-        // Only `fill` asks for less than the whole text, of bodies that `trails`
-        // found to assert nothing.
-        vouched dfa.mark(text, self, index, from, to);
-        if !dfa.gave_up {
->>>>>>> origin/main
             return true;
         }
         marker.off = true;
@@ -408,16 +386,8 @@ impl Oracle {
     /// position at once, and only for whether it matches: no thread holds a
     /// slot, and one is dropped wherever another reached its instruction.
     fn scan(&mut self, index: i32, lookaround: &LookaroundPrograms, text: StrSlice) {
-<<<<<<< HEAD
         let program = lookaround.holds;
-        let forward = program.direction == Direction::Forward;
-||||||| d21750a7ef3
-        let program = &lookaround.holds;
-        let forward = program.direction == Direction::Forward;
-=======
-        let program = &lookaround.holds;
         let forward = !lookaround.is_ahead();
->>>>>>> origin/main
         let [mut pos, limit, step] = if forward { [0, text.len(), 1] } else { [text.len(), 0, -1] };
         let mut threads = Threads {
             current: [],

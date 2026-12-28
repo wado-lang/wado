@@ -54,19 +54,9 @@ fn read_model<S: AsStrSlice>(source: S) -> Result<Graph<Node>, String> {
     let Some(graph) = first_child_of_kind(&s, 0, onnx::NodeKind::graph) else {
         return Result::Err("a model without a graph");
     };
-<<<<<<< HEAD
-    let opset = default_opset(&read_opset_imports(&s, &toks)?);
+    let opsets = Opsets::new(read_opset_imports(&s, &toks)?);
     let written = read_graph(&s, &toks, graph)?;
-    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, opset)?, opset });
-||||||| d21750a7ef3
-    let opset = default_opset(&read_opset_imports(s, toks)?);
-    let written = read_graph(s, toks, graph)?;
-    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, opset)?, opset });
-=======
-    let opsets = Opsets::new(read_opset_imports(s, toks)?);
-    let written = read_graph(s, toks, graph)?;
     return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, &opsets)?, opsets });
->>>>>>> origin/main
 }
 
 /// The `(domain, version)` pairs the model's metadata lists under `opset_import`.

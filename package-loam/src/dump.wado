@@ -106,47 +106,18 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-<<<<<<< HEAD
-    let Model { graph, checked, sources, cache, .. } = *model;
-    return Report {
-||||||| d21750a7ef3
-    let Model { graph, checked, sources, cache, .. } = model;
-    return Report {
-=======
-    let Model { graph, checked, sources, cache, stages, .. } = model;
+    let Model { graph, checked, sources, cache, stages, .. } = *model;
     let mut r = Report {
->>>>>>> origin/main
         graph: graph.name,
-<<<<<<< HEAD
-        opset: graph.opset,
-        scope: scope(&graph, &checked, &sources),
-        padding: padding(&graph, &checked),
-        rows: match rows_judged(&graph, &checked, cache) {
-            Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
-            Ok(null) => null,
-            Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
-            Err(e) => Option::Some(`${e}`),
-        },
-||||||| d21750a7ef3
-        opset: graph.opset,
-        scope: scope(graph, checked, sources),
-        padding: padding(graph, checked),
-        rows: match rows_judged(graph, checked, *cache) {
-            Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
-            Ok(null) => null,
-            Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
-            Err(e) => Option::Some(`${e}`),
-        },
-=======
         opset: graph.opsets.of_domain(""),
-        scope: scope(graph, checked, sources),
+        scope: scope(&graph, &checked, &sources),
         padding: [],
     };
     if stages.is_empty() {
-        r.padding = padding(graph, checked);
-        r.rows = rows_text(graph, checked, *cache);
+        r.padding = padding(&graph, &checked);
+        r.rows = rows_text(&graph, &checked, cache);
     }
-    for let stage of stages {
+    for let stage of &stages {
         r.stages.push(StageReport {
             host: stage.host.into_iter().map(|o| `${o.results[0]} = ${o.op}`).collect(),
             program: stage.program.map(&|p| ProgramReport {
@@ -167,7 +138,6 @@ fn rows_text(graph: &Graph<CoreNode>, checked: &Checked, cache: Option<HashMap<S
         Ok(null) => null,
         Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
         Err(e) => Option::Some(`${e}`),
->>>>>>> origin/main
     };
 }
 

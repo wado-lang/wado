@@ -46,23 +46,6 @@ fn by_op() -> HashMap<OnnxOp, List<OperatorForm>> {
     return forms;
 }
 
-<<<<<<< HEAD
-/// `op`'s form at `opset`, the default domain's version the model imports: the
-/// newest one defined from that version or before. An operator of another
-/// domain, or a model naming no opset, takes the newest form. `None` where the
-/// specification defines no form of `op` by then.
-pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<OperatorForm> {
-    let version = if op.name().contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
-    let mut found: Option<OperatorForm> = null;
-||||||| d21750a7ef3
-/// `op`'s form at `opset`, the default domain's version the model imports: the
-/// newest one defined from that version or before. An operator of another
-/// domain, or a model naming no opset, takes the newest form. `None` where the
-/// specification defines no form of `op` by then.
-pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<&OperatorForm> {
-    let version = if op.name().contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
-    let mut found: Option<&OperatorForm> = null;
-=======
 /// The version a model imports each domain at, which fixes what an operator of
 /// the domain means.
 pub struct Opsets {
@@ -116,10 +99,9 @@ pub fn is_default_domain(domain: &String) -> bool {
 /// `op`'s form at `opset`, the version of its domain the model imports: the
 /// newest one defined from that version or before, or the newest of all for
 /// `None`. `None` where the specification defines no form of `op` by then.
-pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<&OperatorForm> {
+pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<OperatorForm> {
     let version = opset.unwrap_or(i64::MAX);
-    let mut found: Option<&OperatorForm> = null;
->>>>>>> origin/main
+    let mut found: Option<OperatorForm> = null;
     for let form of &BY_OP[op] {
         if form.since <= version && !found matches { Some(f) && f.since > form.since } {
             found = Option::Some(*form);

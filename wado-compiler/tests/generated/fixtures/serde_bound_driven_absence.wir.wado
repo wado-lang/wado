@@ -7,13 +7,15 @@ struct core:prelude/string.wado//String {  // TypeId(0)
     mut used: i32,
 }
 
-array Array<u8> (mut u8);  // TypeId(1)
+struct core:serde//SerializeError {}  // TypeId(1)
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(2)
+array Array<u8> (mut u8);  // TypeId(2)
 
-type "functype//./serde_bound_driven_absence.wado/$cm_export__run" = fn();  // TypeId(3)
+variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(3)
+    Ok(ref "core:prelude/string.wado//String"),
+    Err(ref "core:serde//SerializeError"),
+}
 
-<<<<<<< HEAD
 struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok {  // TypeId(4)
     discriminant: i32,
     payload_0: ref "core:prelude/string.wado//String",
@@ -37,25 +39,6 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 type "functype//core:serde/i32^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,&mut(s.buf)]" = fn(i32, ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(11)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(12)
-||||||| d21750a7ef3
-struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok {  // TypeId(4)
-    discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Err {  // TypeId(5)
-    discriminant: i32,
-    payload_0: ref "core:serde//SerializeError",
-}
-
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(6)
-
-type "functype//./serde_bound_driven_absence.wado/$cm_export__run" = fn();  // TypeId(7)
-
-type "functype//wasi/task-return" = fn(i32);  // TypeId(8)
-=======
-type "functype//wasi/task-return" = fn(i32);  // TypeId(4)
->>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import memory (1) from "mem/memory";
@@ -65,7 +48,6 @@ global global:./serde_bound_driven_absence.wado::$const_obj_0: ref Array<u8> = a
 global global:./serde_bound_driven_absence.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(120);
 
 fn "./serde_bound_driven_absence.wado/$cm_export__run"() {
-<<<<<<< HEAD
     let $sroa_ser_buf_136: ref "core:prelude/string.wado//String";
     let new_used_93: i32;
     let start_94: i32;
@@ -96,75 +78,12 @@ fn "./serde_bound_driven_absence.wado/$cm_export__run"() {
         };
         break $inline_core_json_to_string___serde_bound_driven_absence_wado_UsedForSerialize__sroa_value_x__3: struct.new "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok" { discriminant: 0, payload_0: $sroa_ser_buf_136 };
     });
-||||||| d21750a7ef3
-    let pos: i32;
-    let tens: i32;
-    let pair: i32;
-    let $sroa_buf_repr_475: ref Array<u8>;
-    let $array_clone_dst_2: ref Array<u8>;
-    let t: u64;
-    let q: u64;
-    builtin::array_set<u8>(local.tee $sroa_buf_repr_475(builtin::array_new<u8>(128)), 0, 123);
-    drop($inline_core_json_to_string___serde_bound_driven_absence_wado_UsedForSerialize__sroa_value_x__3: block -> ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>" {
-        builtin::array_set<u8>($sroa_buf_repr_475, 1, 34);
-        builtin::array_copy<u8>($sroa_buf_repr_475, 2, global:./serde_bound_driven_absence.wado::$const_obj_1, 0, 1);
-        builtin::array_copy<u8>($sroa_buf_repr_475, 3, global:./serde_bound_driven_absence.wado::$const_obj_0, 0, 2);
-        pos = 6;
-        t = 1_i64;
-        b0: block {
-            l1: loop {
-                break_if b0 (pos - 5) < 2;
-                tens = local.tee pair(builtin::i32_wrap_i64(t - (local.tee q(t /u 100_i64) * 100_i64))) / 10;
-                builtin::array_set<u8>($sroa_buf_repr_475, pos - 1, (48 + pair) - (tens * 10));
-                builtin::array_set<u8>($sroa_buf_repr_475, pos - 2, 48 + tens);
-                pos = pos - 2;
-                t = q;
-                continue l1;
-            };
-        };
-        if pos > 5 {
-            builtin::array_set<u8>($sroa_buf_repr_475, 5, 48 + builtin::i32_wrap_i64(t %u 10_i64));
-        }
-        builtin::array_set<u8>($sroa_buf_repr_475, 6, 125);
-        break $inline_core_json_to_string___serde_bound_driven_absence_wado_UsedForSerialize__sroa_value_x__3: struct.new "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(7)), 0, $sroa_buf_repr_475, 0, 7); $array_clone_dst_2, used: 7 } };
-    });
-=======
-    let pos: i32;
-    let tens: i32;
-    let pair: i32;
-    let $sroa_buf_repr_475: ref Array<u8>;
-    let t: u64;
-    let q: u64;
-    builtin::array_set<u8>(local.tee $sroa_buf_repr_475(builtin::array_new<u8>(128)), 0, 123);
-    builtin::array_set<u8>($sroa_buf_repr_475, 1, 34);
-    builtin::array_copy<u8>($sroa_buf_repr_475, 2, global:./serde_bound_driven_absence.wado::$const_obj_1, 0, 1);
-    builtin::array_copy<u8>($sroa_buf_repr_475, 3, global:./serde_bound_driven_absence.wado::$const_obj_0, 0, 2);
-    pos = 6;
-    t = 1_i64;
-    b0: block {
-        l1: loop {
-            break_if b0 (pos - 5) < 2;
-            tens = local.tee pair(builtin::i32_wrap_i64(t - (local.tee q(t /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_buf_repr_475, pos - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>($sroa_buf_repr_475, pos - 2, 48 + tens);
-            pos = pos - 2;
-            t = q;
-            continue l1;
-        };
-    };
-    if pos > 5 {
-        builtin::array_set<u8>($sroa_buf_repr_475, 5, 48 + builtin::i32_wrap_i64(t %u 10_i64));
-    }
-    builtin::array_set<u8>($sroa_buf_repr_475, 6, 125);
-    builtin::array_copy<u8>(builtin::array_new<u8>(7), 0, $sroa_buf_repr_475, 0, 7);
->>>>>>> origin/main
     "wasi/task-return"(0);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee low(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
+    let a_4: i64;
+    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, new_capacity) {

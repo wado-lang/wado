@@ -1056,97 +1056,9 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<TirFunction> {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
-<<<<<<< HEAD
-        let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
-            panic!(
-                "instance `{mangled_name}` leaves one of the impl parameters {:?} of {:?} unbound: {:?}",
-                generic.impl_type_params, generic.impl_origin, key.impl_type_args
-            )
-        });
-
-        // Mangle through `mangle_type_arg_for_generic` so the definition-side
-        // struct name matches what call-site rewrites produce. With
-        // `mangle_type_name` the definition said `Node<String>` and the call
-        // site `Node<core:prelude/string.wado/String>`; the inliner then lost
-        // the self-call link and `-O3` recursed into a stack overflow.
-        let method_info = generic.method_info.as_ref().map(|info| {
-            let impl_type_arg_names: Vec<FqTypeName> = key
-                .impl_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            let method_type_arg_names: Vec<FqTypeName> = key
-                .method_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            // A blanket impl's receiver IS one of its type params (e.g.
-            // "I"): substitute the concrete name instead of appending args.
-            let is_blanket = info
-                .receiver()
-                .is_declared_binder_of(generic.impl_type_params.iter().map(|p| p.name.as_str()));
-            if let Some(named) = named_at_trait_args(generic, &key.impl_type_args, type_table) {
-                LocalMethodName {
-                    method_type_args: method_type_arg_names,
-                    ..named
-                }
-            } else {
-                let info = trait_at_substitution(generic, info, &substitution, type_table);
-                if is_blanket && !impl_type_arg_names.is_empty() {
-                    info.at_owner(&impl_type_arg_names[0])
-                } else {
-                    info.with_type_args(&impl_type_arg_names, &method_type_arg_names)
-                }
-            }
-        });
-||||||| d21750a7ef3
-        let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
-            panic!(
-                "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
-                key.impl_type_args
-            )
-        });
-
-        // Mangle through `mangle_type_arg_for_generic` so the definition-side
-        // struct name matches what call-site rewrites produce. With
-        // `mangle_type_name` the definition said `Node<String>` and the call
-        // site `Node<core:prelude/string.wado/String>`; the inliner then lost
-        // the self-call link and `-O3` recursed into a stack overflow.
-        let method_info = generic.method_info.as_ref().map(|info| {
-            let impl_type_arg_names: Vec<FqTypeName> = key
-                .impl_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            let method_type_arg_names: Vec<FqTypeName> = key
-                .method_type_args
-                .iter()
-                .map(|&t| type_table.fq_type_name(t))
-                .collect();
-            // A blanket impl's receiver IS one of its type params (e.g.
-            // "I"): substitute the concrete name instead of appending args.
-            let is_blanket = info
-                .receiver()
-                .is_declared_binder_of(generic.impl_type_params.iter().map(|p| p.name.as_str()));
-            if let Some(named) = named_at_trait_args(generic, &key.impl_type_args, type_table) {
-                LocalMethodName {
-                    method_type_args: method_type_arg_names,
-                    ..named
-                }
-            } else {
-                let info = trait_at_substitution(generic, info, &substitution, type_table);
-                if is_blanket && !impl_type_arg_names.is_empty() {
-                    info.at_owner(&impl_type_arg_names[0])
-                } else {
-                    info.with_type_args(&impl_type_arg_names, &method_type_arg_names)
-                }
-            }
-        });
-=======
         let substitution = instance_substitution(generic, key, type_table)
             .expect("an instance binds each of its impl's parameters");
         let method_info = method_at_instance(generic, key, &substitution, type_table);
->>>>>>> origin/main
         let identity = InstanceIdentity {
             name: mangled_name,
             module_source: key.module_source.clone(),
@@ -2728,21 +2640,6 @@ impl Monomorphizer {
         }
         new_info.trait_type_args = self.trait_args_at_instance(&info, substitution, type_table);
 
-<<<<<<< HEAD
-        // A slot the trait reference sets shows in no name, only in the
-        // arguments the call recorded.
-        if let Some(mi) = &mut method_func.monomorph_info {
-            for arg in &mut mi.impl_type_args {
-                *arg = self.substitute_type(*arg, substitution, type_table);
-||||||| d21750a7ef3
-        if new_func_name == old_func_name {
-            // A slot the trait reference sets shows in no name, only in the
-            // arguments the call recorded.
-            if let Some(mi) = &mut method_func.monomorph_info {
-                for arg in &mut mi.impl_type_args {
-                    *arg = self.substitute_type(*arg, substitution, type_table);
-                }
-=======
         if info.is_type_param_receiver {
             let receiver = type_table.peel_spelled_refs(receiver_type_id);
             let template = ref_impl_template.or_else(|| {
@@ -2767,18 +2664,14 @@ impl Monomorphizer {
             return;
         }
 
-        let new_func_name = new_info.to_mangled_name();
-        if new_func_name == method_func.name {
-            // A slot the trait reference sets shows in no name, only in the
-            // arguments the call recorded.
-            if let Some(mi) = &mut method_func.monomorph_info {
-                for arg in &mut mi.impl_type_args {
-                    *arg = self.substitute_type(*arg, substitution, type_table);
-                }
->>>>>>> origin/main
+        // A slot the trait reference sets shows in no name, only in the
+        // arguments the call recorded.
+        if let Some(mi) = &mut method_func.monomorph_info {
+            for arg in &mut mi.impl_type_args {
+                *arg = self.substitute_type(*arg, substitution, type_table);
             }
         }
-        if new_func_name == old_func_name {
+        if new_info.to_mangled_name() == method_func.name {
             return;
         }
         self.resolve_generic_dispatch(
