@@ -1,0 +1,42 @@
+// An operation in a function that is not inlined into the `with` allocates no
+// record per call: the one its handler's method runs under holds no handler, so
+// it is built once.
+
+use { println, Stdout } from "core:cli";
+
+interface Counter {
+    fn next() -> i32;
+}
+
+struct Mine { value: i32 }
+
+impl Counter for Mine {
+    fn next(&mut self) -> i32 {
+        self.value += 1;
+        resume self.value
+    }
+}
+
+#[inline(never)]
+fn sum(n: i32) -> i64 with Counter {
+    let mut total = 0 as i64;
+    for let _ of 0..<n {
+        total += Counter::next() as i64;
+    }
+    return total;
+}
+
+export fn run() with Stdout {
+    let mut mine = Mine { value: 0 };
+    with Counter => &mut mine do {
+        println(`${sum(builtin::black_box(10))}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "55\n",
+    "wir_scope": "/sum\"",
+    "wir_pass": {"O2": ["wir/freeze_unwritten_fields"]},
+    "wir_not_expect:O2": ["struct.new"]
+}

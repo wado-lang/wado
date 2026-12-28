@@ -17,6 +17,7 @@ use crate::hashmap::IndexSet;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
 use crate::name::{MODULE_INIT_FUNCTION, retired_name};
@@ -425,20 +426,12 @@ fn resolve_imports(project: &mut NirPackage, graph: &AnalysisGraph, reachable: &
         .flat_map(|&pos| graph.analyses[pos].effect_calls.iter().cloned())
         .collect();
 
-    // Asked of the declaration, so a monomorphized builtin answers by the name
-    // it was declared under.
-    let reached_intrinsics: Vec<String> = (reachable.iter())
-        .filter_map(|&pos| {
-            project.functions[pos]
-                .borrow()
-                .intrinsic()
-                .map(str::to_string)
-        })
+    let reached_intrinsics: IndexSet<Intrinsic> = (reachable.iter())
+        .filter_map(|&pos| project.functions[pos].borrow().intrinsic())
         .collect();
-    let reaches_intrinsic = |name: &str| reached_intrinsics.iter().any(|reached| reached == name);
 
     for stream in AmbientStream::ALL {
-        if reaches_intrinsic(stream.write_builtin()) {
+        if reached_intrinsics.contains(&stream.write_intrinsic()) {
             used_wasi_functions.insert(stream.write_operation(&project.cm_interface_registry));
         }
     }
@@ -470,7 +463,11 @@ fn resolve_imports(project: &mut NirPackage, graph: &AnalysisGraph, reachable: &
     }
 
     // realloc is always needed for memory management
-    add_import(&mut imports, &ModuleSource::builtin(), "realloc");
+    add_import(
+        &mut imports,
+        &ModuleSource::builtin(),
+        Intrinsic::Realloc.name(),
+    );
 
     // No `task-return` here: WIR translation types each delivery's canon from
     // the flat args at its own call site.
@@ -842,7 +839,7 @@ impl DceWalker<'_> {
                         // An element-copying builtin reaches its helper by the
                         // element type of its first operand's array, as WIR
                         // build reads it, not by a call edge.
-                        if copies_array_elements(callee.intrinsic())
+                        if callee.intrinsic().is_some_and(copies_array_elements)
                             && let Some(array) = args.first()
                         {
                             let array = self
@@ -1473,7 +1470,7 @@ fn lazy_guard_global(
         return None;
     };
     let callee = callee_descriptor(descriptors, *func_id);
-    if !callee.is_builtin_named("is_uninitialized") {
+    if !callee.is_intrinsic(Intrinsic::IsUninitialized) {
         return None;
     }
     let [arg] = &args[..] else {

@@ -122,6 +122,8 @@ test("the host answers identity, narrowing and a listener while `run` waits", as
   // Of two events, the one made with `bubbles` reached `<body>`, both were
   // captured, and the listener added with `once` heard the first.
   assert.equal(found.records, "1 2 1 true");
+  // The listener was taken off before the second event.
+  assert.equal(found.dismissed, "1");
 
   // The dispatcher keeps its handler while the listener it ran waits. The
   // listener keeps it too, and leaves none behind once it ends.

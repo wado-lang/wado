@@ -4,7 +4,7 @@
 
 struct core:prelude/string.wado//String {  // TypeId(0)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(1)
@@ -12,13 +12,13 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 array Array<u8> (mut u8);  // TypeId(2)
 
 struct tuple//[i32, core:prelude/string.wado/String] {  // TypeId(3)
-    mut 0: i32,
-    mut 1: ref "core:prelude/string.wado//String",
+    0: i32,
+    1: ref "core:prelude/string.wado//String",
 }
 
 struct tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue] {  // TypeId(4)
-    mut 0: ref "./tuple_destructuring.wado//TupleValue",
-    mut 1: ref "./tuple_destructuring.wado//TupleValue",
+    0: ref "./tuple_destructuring.wado//TupleValue",
+    1: ref "./tuple_destructuring.wado//TupleValue",
 }
 
 array Array<[i32,core:prelude/string.wado/String]> (mut ref "tuple//[i32, core:prelude/string.wado/String]");  // TypeId(5)
@@ -205,10 +205,9 @@ global global:core:prelude/string.wado::$const_obj_23: ref Array<u8> = array.new
 global global:core:prelude/string.wado::$const_obj_24: ref Array<u8> = array.new_fixed<u8>(98, 111, 111, 108, 115, 58, 32);
 global global:core:prelude/string.wado::$const_obj_26: ref Array<u8> = array.new_fixed<u8>(110, 117, 109, 115, 58, 32);
 global global:core:prelude/string.wado::$const_obj_28: ref Array<u8> = array.new_fixed<u8>(116, 101, 120, 116, 115, 58, 32);
-global global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Bool$0: ref "./tuple_destructuring.wado//TupleValue::Bool" = struct.new "./tuple_destructuring.wado//TupleValue::Bool" { discriminant: 1, payload_0: 1 };
-global global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Bool$1: ref "./tuple_destructuring.wado//TupleValue::Bool" = struct.new "./tuple_destructuring.wado//TupleValue::Bool" { discriminant: 1, payload_0: 0 };
-global global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Number$2: ref "./tuple_destructuring.wado//TupleValue::Number" = struct.new "./tuple_destructuring.wado//TupleValue::Number" { discriminant: 2, payload_0: 1 };
-global global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Number$3: ref "./tuple_destructuring.wado//TupleValue::Number" = struct.new "./tuple_destructuring.wado//TupleValue::Number" { discriminant: 2, payload_0: 2 };
+global global:core:builtin::$shared$tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]$0: ref "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" = struct.new "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" { 0: ref.as_non_null(struct.new "./tuple_destructuring.wado//TupleValue::Bool" { discriminant: 1, payload_0: 1 }), 1: ref.as_non_null(struct.new "./tuple_destructuring.wado//TupleValue::Bool" { discriminant: 1, payload_0: 0 }) };
+global global:core:builtin::$shared$tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]$1: ref "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" = struct.new "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" { 0: ref.as_non_null(struct.new "./tuple_destructuring.wado//TupleValue::Number" { discriminant: 2, payload_0: 1 }), 1: ref.as_non_null(struct.new "./tuple_destructuring.wado//TupleValue::Number" { discriminant: 2, payload_0: 2 }) };
+global global:core:builtin::$shared$tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]$2: ref "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" = struct.new "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" { 0: ref.as_non_null(struct.new "./tuple_destructuring.wado//TupleValue::Bool" { discriminant: 1, payload_0: 1 }), 1: ref.as_non_null(struct.new "./tuple_destructuring.wado//TupleValue::Number" { discriminant: 2, payload_0: 1 }) };
 
 fn "./tuple_destructuring.wado/destruct_for_of"() with Stdout {
     let $sroa_$iter_0_index_25: i32;
@@ -364,7 +363,7 @@ fn "./tuple_destructuring.wado/destruct_variant"() with Stdout {
     let x_70: ref null "core:prelude/string.wado//String";
     let y_71: ref null "core:prelude/string.wado//String";
     let $mv_arg_31: ref "core:prelude/string.wado//String";
-    $match_scrut_0 = struct.new "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" { 0: global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Bool$0, 1: global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Bool$1 };
+    $match_scrut_0 = global:core:builtin::$shared$tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]$0;
     "core:cli/println"(local.tee $mv_arg_31((if (if ref.test "./tuple_destructuring.wado//TupleValue::Bool"(local.tee $local_10_10($match_scrut_0.0)) & ref.test "./tuple_destructuring.wado//TupleValue::Bool"(local.tee $local_11_11($match_scrut_0.1)) -> i32 {
         x_2 = ref.cast "./tuple_destructuring.wado//TupleValue::Bool"($local_10_10).payload_0;
         y_3 = ref.cast "./tuple_destructuring.wado//TupleValue::Bool"($local_11_11).payload_0;
@@ -395,7 +394,7 @@ fn "./tuple_destructuring.wado/destruct_variant"() with Stdout {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("mismatch"), used: 8 };
     })).repr, $mv_arg_31.used);
-    $match_scrut_0 = struct.new "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" { 0: global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Number$2, 1: global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Number$3 };
+    $match_scrut_0 = global:core:builtin::$shared$tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]$1;
     "core:cli/println"(local.tee $mv_arg_31((if (if ref.test "./tuple_destructuring.wado//TupleValue::Bool"(local.tee $local_10_10($match_scrut_0.0)) & ref.test "./tuple_destructuring.wado//TupleValue::Bool"(local.tee $local_11_11($match_scrut_0.1)) -> i32 {
         x_18 = ref.cast "./tuple_destructuring.wado//TupleValue::Bool"($local_10_10).payload_0;
         y_19 = ref.cast "./tuple_destructuring.wado//TupleValue::Bool"($local_11_11).payload_0;
@@ -458,7 +457,7 @@ fn "./tuple_destructuring.wado/destruct_variant"() with Stdout {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("mismatch"), used: 8 };
     })).repr, $mv_arg_31.used);
-    $match_scrut_0 = struct.new "tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]" { 0: global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Bool$0, 1: global:core:builtin::$shared$./tuple_destructuring.wado//TupleValue::Number$2 };
+    $match_scrut_0 = global:core:builtin::$shared$tuple//[./tuple_destructuring.wado/TupleValue, ./tuple_destructuring.wado/TupleValue]$2;
     "core:cli/println"(local.tee $mv_arg_31((if (if ref.test "./tuple_destructuring.wado//TupleValue::Bool"(local.tee $local_10_10($match_scrut_0.0)) & ref.test "./tuple_destructuring.wado//TupleValue::Bool"(local.tee $local_11_11($match_scrut_0.1)) -> i32 {
         x_66 = ref.cast "./tuple_destructuring.wado//TupleValue::Bool"($local_10_10).payload_0;
         y_67 = ref.cast "./tuple_destructuring.wado//TupleValue::Bool"($local_11_11).payload_0;

@@ -6,6 +6,7 @@
 
 use crate::compiler_item::CompilerItem;
 use crate::flat_package::FlatPackage;
+use crate::intrinsic::Intrinsic;
 use crate::name::minted_name;
 use crate::synthesis::common::{deref_expr, let_mut_stmt, mut_ref_expr};
 use crate::tir::{FrameLocals, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
@@ -66,7 +67,7 @@ impl TirMutVisitor for Rewriter<'_> {
             }
             // A `&` of a cell is a box holding it, so two of them say nothing
             // about the cells.
-            TirExprKind::Call { func, args, .. } if func.is_builtin_named("ref_eq") => {
+            TirExprKind::Call { func, args, .. } if func.is_intrinsic(Intrinsic::RefEq) => {
                 for arg in args.iter_mut() {
                     self.visit_expr(&mut arg.expr);
                     if let Some(cell) = self.table.spelled_ref_pointee(arg.expr.type_id)

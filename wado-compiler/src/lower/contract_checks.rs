@@ -18,14 +18,14 @@ use crate::defs::DefId;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::place::{
     in_place_binding, is_source_place, names_storage, place_root,
 };
 use crate::lower::translate::{convert_function_ref, tir_function_key};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    CONTRACT_ARG, CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FunctionId, LocalMethodName,
-    RefKind, contract_report_name, minted_name,
+    CONTRACT_ARG, FunctionId, LocalMethodName, RefKind, contract_report_name, minted_name,
 };
 use crate::rarity::Mark;
 use crate::synthesis::common::{cold_path_stmt, marker_stmt_mark};
@@ -445,7 +445,7 @@ fn find_site(block: &TirBlock) -> Option<TirExpr> {
             if self.0.is_some() {
                 return;
             }
-            if is_intrinsic_call(expr, CONTRACT_SITE_INTRINSIC) {
+            if is_intrinsic_call(expr, Intrinsic::ContractSite) {
                 self.0 = Some(expr.clone());
             } else {
                 self.walk_expr(expr);
@@ -646,12 +646,12 @@ fn written_params(clauses: &[TirStmt], params: u32) -> IndexSet<u32> {
 pub fn is_contract_clause(stmt: &TirStmt) -> bool {
     matches!(
         &stmt.kind,
-        TirStmtKind::If { condition, else_block: None, .. } if is_intrinsic_call(condition, CONTRACT_CLAUSE_INTRINSIC)
+        TirStmtKind::If { condition, else_block: None, .. } if is_intrinsic_call(condition, Intrinsic::ContractClause)
     )
 }
 
-fn is_intrinsic_call(expr: &TirExpr, intrinsic: &str) -> bool {
-    matches!(&expr.kind, TirExprKind::Call { func, .. } if func.is_builtin_named(intrinsic))
+fn is_intrinsic_call(expr: &TirExpr, intrinsic: Intrinsic) -> bool {
+    matches!(&expr.kind, TirExprKind::Call { func, .. } if func.is_intrinsic(intrinsic))
 }
 
 struct Expander<'a> {
@@ -1079,7 +1079,7 @@ impl TirMutVisitor for Substitute<'_> {
             {
                 *expr = self.substitutes[(index - self.offset) as usize].clone();
             }
-            _ if is_intrinsic_call(expr, CONTRACT_SITE_INTRINSIC) => {
+            _ if is_intrinsic_call(expr, Intrinsic::ContractSite) => {
                 expr.kind = self.site.clone();
             }
             _ => self.walk_expr(expr),
@@ -1131,7 +1131,7 @@ impl TirMutVisitor for Unwrap {
     }
 
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if is_intrinsic_call(expr, CONTRACT_SITE_INTRINSIC) {
+        if is_intrinsic_call(expr, Intrinsic::ContractSite) {
             let TirExprKind::Call { args, .. } = &mut expr.kind else {
                 unreachable!("an intrinsic is called");
             };
@@ -1143,8 +1143,8 @@ impl TirMutVisitor for Unwrap {
             return;
         }
         assert!(
-            !is_intrinsic_call(expr, CONTRACT_CLAUSE_INTRINSIC),
-            "`{CONTRACT_CLAUSE_INTRINSIC}()` outside the clause it heads"
+            !is_intrinsic_call(expr, Intrinsic::ContractClause),
+            "`$contract_clause()` outside the clause it heads"
         );
         self.walk_expr(expr);
     }

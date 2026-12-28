@@ -1904,7 +1904,12 @@ pub enum WirInstr {
     I31GetS(Box<WirInstr>),
     I31GetU(Box<WirInstr>),
     ExternInternalize(Box<WirInstr>),
-    ExternExternalize(Box<WirInstr>),
+    /// Hand the object `expr`, a struct of type `type_id`, over as an
+    /// `externref`, by which its holder tells it from any other.
+    ExternExternalize {
+        type_id: WirTypeId,
+        expr: Box<WirInstr>,
+    },
 
     // === Control Flow ===
     /// Block with optional label and result type.
@@ -2575,7 +2580,7 @@ macro_rules! visit_children {
             | Self::I31GetS(o)
             | Self::I31GetU(o)
             | Self::ExternInternalize(o)
-            | Self::ExternExternalize(o)
+            | Self::ExternExternalize { expr: o, .. }
             | Self::ArrayLen(o)
             | Self::V128Not(o)
             | Self::I8x16Splat(o)

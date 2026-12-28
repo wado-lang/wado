@@ -18,16 +18,14 @@ use rayon::prelude::*;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::optimize::pass_dump::SkipScope;
 
-/// `f`, entering on whichever thread runs it the skip list of the thread that
-/// handed it out. Called before `install`, which runs its closure on a pool
-/// thread.
+/// What enters, on the thread that calls it, the skip list of this thread.
+/// Called before `install`, which runs its closure on a pool thread. A visit
+/// enters it once per run of items a thread takes, not once per item: the list
+/// is shared, so entering it writes a count every thread writes.
 #[cfg(not(target_arch = "wasm32"))]
-fn carrying_skips<A, R>(f: impl Fn(A) -> R + Sync + Send) -> impl Fn(A) -> R + Sync + Send {
+fn carried_skips() -> impl Fn() -> SkipScope + Sync + Send {
     let skips = SkipScope::current();
-    move |a| {
-        let _scope = SkipScope::resume(&skips);
-        f(a)
-    }
+    move || SkipScope::resume(&skips)
 }
 
 /// The stack of every thread that compiles, the optimizer's included: the
@@ -134,8 +132,13 @@ impl Executor {
     pub fn map<T: Sync, R: Send>(&self, items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let f = carrying_skips(f);
-            return pool.install(|| items.par_iter().map(f).collect());
+            let enter = carried_skips();
+            return pool.install(|| {
+                items
+                    .par_iter()
+                    .map_init(enter, |_scope, item| f(item))
+                    .collect()
+            });
         }
         items.iter().map(f).collect()
     }
@@ -151,14 +154,15 @@ impl Executor {
     ) -> Vec<R> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let skips = SkipScope::current();
+            let enter = carried_skips();
+            let entered = || {
+                let scope = enter();
+                (init(), scope)
+            };
             return pool.install(|| {
                 items
                     .par_iter()
-                    .map_init(init, |state, item| {
-                        let _scope = SkipScope::resume(&skips);
-                        f(state, item)
-                    })
+                    .map_init(entered, |(state, _scope), item| f(state, item))
                     .collect()
             });
         }
@@ -170,8 +174,13 @@ impl Executor {
     pub fn map_indices<R: Send>(&self, len: usize, f: impl Fn(usize) -> R + Sync + Send) -> Vec<R> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(len) {
-            let f = carrying_skips(f);
-            return pool.install(|| (0..len).into_par_iter().map(f).collect());
+            let enter = carried_skips();
+            return pool.install(|| {
+                (0..len)
+                    .into_par_iter()
+                    .map_init(enter, |_scope, i| f(i))
+                    .collect()
+            });
         }
         (0..len).map(f).collect()
     }
@@ -182,12 +191,7 @@ impl Executor {
         items: &[T],
         f: impl Fn(&T) -> Option<R> + Sync + Send,
     ) -> Vec<R> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(pool) = self.pool_for(items.len()) {
-            let f = carrying_skips(f);
-            return pool.install(|| items.par_iter().filter_map(f).collect());
-        }
-        items.iter().filter_map(f).collect()
+        self.map(items, f).into_iter().flatten().collect()
     }
 
     /// [`Self::map_indices`] keeping the `Some`s, in index order.
@@ -196,20 +200,19 @@ impl Executor {
         len: usize,
         f: impl Fn(usize) -> Option<R> + Sync + Send,
     ) -> Vec<R> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(pool) = self.pool_for(len) {
-            let f = carrying_skips(f);
-            return pool.install(|| (0..len).into_par_iter().filter_map(f).collect());
-        }
-        (0..len).filter_map(f).collect()
+        self.map_indices(len, f).into_iter().flatten().collect()
     }
 
     /// `f` on each item, for what it does to the state the items reach.
     pub fn for_each<T: Sync>(&self, items: &[T], f: impl Fn(&T) + Sync + Send) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let f = carrying_skips(f);
-            pool.install(|| items.par_iter().for_each(f));
+            let enter = carried_skips();
+            pool.install(|| {
+                items
+                    .par_iter()
+                    .for_each_init(enter, |_scope, item| f(item));
+            });
             return;
         }
         items.iter().for_each(f);
@@ -219,8 +222,12 @@ impl Executor {
     pub fn for_each_mut<T: Send>(&self, items: &mut [T], f: impl Fn(&mut T) + Sync + Send) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let f = carrying_skips(f);
-            pool.install(|| items.par_iter_mut().for_each(f));
+            let enter = carried_skips();
+            pool.install(|| {
+                items
+                    .par_iter_mut()
+                    .for_each_init(enter, |_scope, item| f(item));
+            });
             return;
         }
         items.iter_mut().for_each(f);
@@ -230,8 +237,12 @@ impl Executor {
     pub fn for_each_index(&self, len: usize, f: impl Fn(usize) + Sync + Send) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(len) {
-            let f = carrying_skips(f);
-            pool.install(|| (0..len).into_par_iter().for_each(f));
+            let enter = carried_skips();
+            pool.install(|| {
+                (0..len)
+                    .into_par_iter()
+                    .for_each_init(enter, |_scope, i| f(i));
+            });
             return;
         }
         (0..len).for_each(f);

@@ -184,7 +184,7 @@ theorem fits_after {data : ByteArray} {pos b L : Nat} (hf : Fits data pos b) (hb
     (hin : pos + L ≤ data.size * 8) :
     Fits data (pos + L) (b + 8 * ((L - b + 7) / 8) - L) ∧ b + 8 * ((L - b + 7) / 8) - L < 8 := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
-  simp only [Fits]
+  simp only [Fits, FitsIn]
   omega
 
 /-- What `need_bits` of a few bits leaves held, where the input has them. -/
@@ -193,7 +193,7 @@ theorem fits_need {data : ByteArray} {pos b n : Nat} (hf : Fits data pos b) (hb 
     Fits data pos (b + 8 * ((n - b + 7) / 8)) ∧ b + 8 * ((n - b + 7) / 8) - n < 8 ∧
       n ≤ b + 8 * ((n - b + 7) / 8) := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
-  simp only [Fits]
+  simp only [Fits, FitsIn]
   omega
 
 /-- The operations a length or distance entry holds: its extra bits plus 16. -/
