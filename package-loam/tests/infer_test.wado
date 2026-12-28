@@ -1846,10 +1846,34 @@ test "a number the run gives is a length of its own where an operator reads one"
         // Of a joined list only the number the run gives is one.
         ["T = Concat <axis = 0> (Two, N)\n F = Cast <to = 1> (One)\n Y = Expand(F, T)", `Y0=2,Y1=${lone}`],
         ["T = Concat <axis = 0> (N, Rest)\n Y = Reshape(X, T)", `Y0=${lone}`],
+        // A list reshaped from one whose own length the run counts.
+        [
+            "T = NonZero(N)\n U = Reshape(T, Two)\n Y = Reshape(X, U)",
+            "Y0=\"counted(U/length_0[0])\",Y1=\"counted(U/length_1[0])\"",
+        ],
     ] as List<[String, String]> {
         let found = y_axes(given_numbers(node)).unwrap();
         assert found.starts_with(axes), `${node}: ${found}`;
     }
+}
+
+test "two axes of one number that meet keep the first, with the axes of 1 folded into it" {
+    let source = `g (float[1, 4] X, float[4] C) => (float[1, 4] Y) <int64[1] Flat = {4}, int64[2] Whole = {1, 4}> {
+        A = Reshape(X, Flat)
+        B = Add(A, C)
+        Y = Reshape(B, Whole)
+    }`;
+    assert y_axes(source).unwrap() == "X0=1,X1=4";
+}
+
+test "a length of the inputs a Loop's body reads is bound by dims, not owed as one the run counts" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (int64 M, bool G, float[S] X, float[4] V) => (float[4] Y) {
+        Y = Loop <body = b (int64 i, bool c, float[4] v) => (bool d, float[4] w) {
+            d = Identity(c)
+            w = Add(X, v)
+        }> (M, G, V)
+    }`;
+    assert refused(source).contains("is S on the left and 4 on the right"), refused(source);
 }
 
 test "a number the run gives owes that it is the length it meets" {

@@ -2,6 +2,7 @@
 //! two of them.
 
 use { HashSet, HashMap } from "core:collections";
+use { is_counted_length } from "./core.wado";
 use { Condition, Poly } from "./poly.wado";
 
 /// A length the graph states, or one only the run knows.
@@ -79,6 +80,12 @@ impl Extent {
     /// Whether the length reads a symbol the run derives.
     pub fn is_derived(&self) -> bool {
         return self matches { Symbolic(p) && p.is_derived() };
+    }
+
+    /// Whether the length reads one the host counts, which no caller's `dims`
+    /// binds.
+    pub fn is_counted(&self) -> bool {
+        return self.poly().symbols().into_iter().any(&|s| is_counted_length(&s));
     }
 
     /// Whether this is the extent ONNX's broadcasting stretches to any other.

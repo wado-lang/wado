@@ -95,10 +95,10 @@ fn lengths(add: &mut impl FnMut(&str, Spec)) {
     add("SplitFed", halves);
     let padded = |op: &str, attrs: Attrs| fed(op, float(&[2, 3]), &[1, 0, 0, 2], attrs);
     add("PadFed", padded("Pad", &[("mode", s("reflect"))]));
-    add(
-        "ContribPadFed",
-        padded("com.microsoft.Pad", &[]).microsoft(),
-    );
+    // Of the counts as one row, "a 2D tensor of shape [1, 2 * input_rank]".
+    let mut row = padded("com.microsoft.Pad", &[]).microsoft();
+    row.inputs[1].1 = int64(&[1, 4], &[1, 0, 0, 2]);
+    add("ContribPadFed", row);
     add(
         "ConstantOfShapeFed",
         Spec::new(&[("B", list(&[2, 3]))], one("ConstantOfShape", &["B"], &[])).counted(),

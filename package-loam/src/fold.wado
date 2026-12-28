@@ -16,7 +16,7 @@ use {
     from_end,
     stretched_strides,
 } from "./runtime/tensor.wado";
-use { Axes, Shape } from "./shape.wado";
+use { Shape } from "./shape.wado";
 
 /// The tensor `operation` produces by `op` when every operand it reads is
 /// known, or `None` where the run computes it. `Err` says why the build cannot
@@ -127,19 +127,17 @@ internal fn statics(extents: &List<Extent>) -> Option<List<i32>> {
     return Option::Some(found);
 }
 
-/// The extents `Reshape` gives `input`, of the axes `axes` holds. `owed` gains
-/// what the regrouping relies on and cannot prove.
+/// The extents `Reshape` gives `input`. `owed` gains what the regrouping
+/// relies on and cannot prove.
 pub fn reshape_target(
     node: &Node,
     known: &HashMap<String, Known>,
     input: &List<Extent>,
-    axes: &Axes,
     owed: &mut List<Condition>,
 ) -> Result<List<Extent>, String> {
     return reshape_extents(
         &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
         input,
-        axes,
         int_attr(node, "allowzero")? != 0,
         owed,
         &node.site(),
@@ -157,7 +155,6 @@ pub fn reshape_target(
 fn reshape_extents(
     written: &List<Poly>,
     input: &List<Extent>,
-    axes: &Axes,
     allow_zero: bool,
     owed: &mut List<Condition>,
     site: &String,
@@ -205,7 +202,7 @@ fn reshape_extents(
     if more == Option::Some(Poly::constant(0)) {
         return Result::Ok(extents);
     }
-    if let Some(m) = more && extents.into_iter().chain(input.into_iter()).any(&|e| axes.counts(&e)) {
+    if let Some(m) = more && extents.into_iter().chain(input.into_iter()).any(&|e| e.is_counted()) {
         let whole = `the shape ${spelled(written)} must hold the input's ${total} elements`;
         owe_equal(owed, site, &m, &Poly::constant(0), whole)?;
         return Result::Ok(extents);

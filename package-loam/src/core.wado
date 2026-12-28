@@ -345,7 +345,15 @@ impl TextElement {
 /// The symbol of the length a host operation counts along `axis` of its result
 /// `tensor`. No two tensors share a name, so no two of these lengths do.
 pub fn counted_length(tensor: &String, axis: i32) -> String {
-    return `counted(${*tensor}[${axis}])`;
+    return `${COUNTED}${*tensor}[${axis}])`;
+}
+
+/// How each `counted_length` begins, and no `dim_param`.
+global COUNTED: String = "counted(";
+
+/// Whether `symbol` is a `counted_length`.
+pub fn is_counted_length(symbol: &String) -> bool {
+    return symbol.starts_with(COUNTED);
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0

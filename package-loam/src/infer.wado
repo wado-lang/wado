@@ -1148,7 +1148,7 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
                 },
             };
             for let [_, axis] of op.counted_axes() {
-                let own = counted_axis(&output, axis, &mut scope.axes);
+                let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output, axis)), &mut scope.axes);
                 if axis == shape.rank() {
                     shape.axes.push(own);
                 } else {
@@ -1245,10 +1245,9 @@ fn hold_value(result: &String, h: &Holder, scope: &mut Checked) -> Result<(), In
     }
     let mut axes: List<Axis> = [];
     for let [i, e] of h.extents.unwrap().into_iter().enumerate() {
-        axes.push(match e {
-            Some(e) => new_axis(result, i, e, &mut scope.axes),
-            null => counted_axis(result, i, &mut scope.axes),
-        });
+        axes.push(
+            new_axis(result, i, e.unwrap_or(Extent::symbol(&counted_length(result, i))), &mut scope.axes),
+        );
     }
     scope.shapes[*result] = held(result, Shape { axes })?;
     if let Some(element) = kind_of_dtype(&h.dtype) {
@@ -2117,10 +2116,6 @@ fn declared_shape(vi: &ValueInfo, axes: &mut Axes) -> Result<Shape, InferError> 
     for let [i, dim] of dims.into_iter().enumerate() {
         let origin = `${vi.name}[${i}]`;
         let extent = extent_of(&dim, &origin);
-        // No model states it, so no `dims` binds it.
-        if dim matches { Computed(_) } {
-            axes.note_counted(&extent);
-        }
         shape.push(axes.mint(origin, extent));
     }
     return held(&vi.name, Shape { axes: shape });
@@ -2804,11 +2799,6 @@ fn windowed(
 /// its own.
 fn new_axis(output: &String, index: i32, extent: Extent, classes: &mut Axes) -> Axis {
     return classes.mint(`${*output}[${index}]`, extent);
-}
-
-/// `new_axis` of a length the run counts.
-fn counted_axis(output: &String, index: i32, classes: &mut Axes) -> Axis {
-    return classes.mint_counted(`${*output}[${index}]`, counted_length(output, index));
 }
 
 /// Each axis of `left` with the one of `right` at its place.

@@ -63,16 +63,20 @@ internal fn with_lengths(node: &Node, scope: &mut Checked) -> Result<[Node, List
     ]);
 }
 
-/// Whether `x` is a list or a scalar of integers that the run computes, as many
-/// as the build knows.
+/// Whether `x` holds integers that the run computes, as many as the build knows.
 fn is_counted(x: &String, scope: &Checked) -> bool {
     return !scope.known.contains_key(*x)
         && scope.elements.get(*x) matches { Some(_::I64 | _::I32) }
-        && scope.shapes.get(*x) matches { Some(shape) && shape.rank() <= 1 }
-        && statics(&extents_in(scope, x)) matches { Some(_) };
+        && how_many(x, scope) matches { Some(_) };
 }
 
-/// The tensors that hold the numbers of `x` in order.
+/// How many elements `x` holds, where the build knows.
+fn how_many(x: &String, scope: &Checked) -> Option<i32> {
+    return statics(&extents_in(scope, x)).map(&|extents| element_count(&extents));
+}
+
+/// The tensors that hold the numbers of `x` in order, down to those of which
+/// the build knows how many each holds.
 fn parts(x: &String, scope: &Checked) -> List<String> {
     if scope.known.contains_key(*x) {
         return [*x];
@@ -80,6 +84,9 @@ fn parts(x: &String, scope: &Checked) -> List<String> {
     let Some(joined) = scope.joined.get(*x) else {
         return [*x];
     };
+    if joined.into_iter().any(&|part| how_many(&part, scope) matches { null }) {
+        return [*x];
+    }
     let mut all: List<String> = [];
     for let part of joined {
         all.extend(&parts(&part, scope));
@@ -97,7 +104,7 @@ fn counted(
     if let Some(k) = scope.known.get(*x) {
         return Result::Ok(integer_polys(&k.elements).unwrap());
     }
-    let count = element_count(&statics(&extents_in(scope, x)).unwrap());
+    let count = how_many(x, scope).unwrap();
     let mut add = |op: CoreOp, operand: String, result: String| -> Result<(), InferError> {
         let operation = CoreNode {
             op,

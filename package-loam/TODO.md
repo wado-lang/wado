@@ -60,10 +60,12 @@ beside the roadmap and holds no item up.
    - Numbers a value gives, which only the run knows. Loam refuses the axes of
      any operator, the steps of a `Slice`, the scales of a `Resize` or an
      `Upsample`, the sizes a `Col2Im`, a `CropAndResize`, a `DFT` or a
-     `MelWeightMatrix` is given, and a list whose own length the run counts. The
+     `MelWeightMatrix` is given, those of a `Resize` with `antialias` or a
+     `keep_aspect_ratio_policy`, and a list whose own length the run counts. The
      run stops where a number is no length but has a meaning of its own: the
      `-1` and the `0` of a `Reshape`, the negative count of a `Pad`, and the `1`
-     by which an `Expand` keeps a longer axis.
+     by which an `Expand` keeps a longer axis. A `CenterCropPad` that only the
+     run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
      whose length only the run knows. Loam refuses both.

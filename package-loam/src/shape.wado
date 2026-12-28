@@ -1,7 +1,7 @@
 //! A tensor's axes as stage 0 sees them, and the extent conditions each
 //! operation owes before it can emit anything.
 
-use { HashMap, HashSet } from "core:collections";
+use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
 use { Condition, Poly, owe_equal } from "./poly.wado";
 
@@ -89,8 +89,6 @@ pub struct Axes {
     declared: HashMap<String, Axis> = HashMap::new(),
     /// How many `dim_param`s the graph has declared so far.
     declarations: i32 = 0,
-    /// The symbols of the lengths the run counts.
-    counted: HashSet<String> = HashSet::new(),
     /// How many branches deep the graph being checked is.
     pub depth: i32 = 0,
     /// The next variable's serial.
@@ -108,26 +106,6 @@ impl Axes {
         self.next += 1;
         self.classes[key(serial)] = Class { serial, origin };
         return Axis { name: key(serial), extent };
-    }
-
-    /// A new class as long as the run counts by `symbol`, first reached at
-    /// `origin`.
-    pub fn mint_counted(&mut self, origin: String, symbol: String) -> Axis {
-        let extent = Extent::symbol(&symbol);
-        self.note_counted(&extent);
-        return self.mint(origin, extent);
-    }
-
-    /// Notes that the run counts the lengths `extent` reads.
-    pub fn note_counted(&mut self, extent: &Extent) {
-        for let symbol of extent.poly().symbols() {
-            self.counted.insert(symbol);
-        }
-    }
-
-    /// Whether the run counts a length `extent` reads.
-    pub fn counts(&self, extent: &Extent) -> bool {
-        return extent.poly().symbols().into_iter().any(&|s| self.counted.contains(s));
     }
 
     /// Record that `axis` was declared with the `dim_param` `word` at `tensor`,
@@ -569,8 +547,10 @@ impl Shape {
             // Met through a reading the inputs owe, the two are one length, and
             // a number, or else the one no run derives, is the simpler to carry
             // on.
-            let simpler = r.extent matches { Static(_) } || l.extent.is_derived() && !r.extent.is_derived();
-            axes.push(if simpler { r } else { l });
+            axes.push(match [l.extent, r.extent] {
+                [Symbolic(_), Static(_)] => r,
+                [a, b] => if a.is_derived() && !b.is_derived() { r } else { l },
+            });
         }
         return Result::Ok(axes);
     }
@@ -613,7 +593,7 @@ impl Shape {
     /// and the other a length of the inputs, which `dims` binds at build time
     /// instead.
     fn owed_equality(left: &Axis, right: &Axis, op: &String, classes: &Axes) -> Option<List<Condition>> {
-        if [left.extent, right.extent] matches { [Static(_), e] | [e, Static(_)] && !classes.counts(&e) } {
+        if [left.extent, right.extent] matches { [Static(_), e] | [e, Static(_)] && !e.is_counted() } {
             return null;
         }
         let [l, r] = [
