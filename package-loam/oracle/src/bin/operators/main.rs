@@ -55,6 +55,7 @@ mod signal;
 mod sparse_attention;
 mod sparse_indexer;
 mod support_vector;
+mod texts;
 mod tokens;
 mod tree;
 mod window;
@@ -444,10 +445,11 @@ impl Spec {
 /// subtracts exactly. An integer output is held exactly whatever this says.
 fn rounds_nothing(node: &Node) -> bool {
     match node.op.as_str() {
-        "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
-        | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "EyeLike" | "OneHot" | "Trilu"
-        | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
-        | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
+        "Abs" | "And" | "BitCast" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr"
+        | "BitwiseXor" | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "Compress"
+        | "EyeLike" | "OneHot" | "RemovePadding" | "TopK" | "Trilu" | "Unique" | "Clip"
+        | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout" | "Equal"
+        | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
         | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
         | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"
@@ -1630,6 +1632,7 @@ fn families() -> Vec<Family> {
             sparse_attention::cases(&mut add);
         }),
         Family::new("support_vector", |mut add| support_vector::cases(&mut add)),
+        Family::new("texts", |mut add| texts::cases(&mut add)),
         Family::new("tokens", |mut add| tokens::cases(&mut add)),
         Family::new("tree", |mut add| tree::cases(&mut add)),
         Family::new("window", |mut add| window::cases(&mut add)),

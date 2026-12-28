@@ -1,0 +1,280 @@
+//! What the host computes over tensors of strings, which no device holds.
+
+use { HashMap } from "core:collections";
+use { Locale } from "core:icu";
+use { Match, Regex } from "wado-lang:re";
+use { Tensor, advance, element_count } from "./tensor.wado";
+
+/// A bool under the axes of `t` that `Out` names: how a program takes the
+/// extents of a tensor whose strings it cannot.
+pub fn outline<E, In, Out>(t: &Tensor<E, In>) -> Tensor<bool, Out> {
+    return Tensor { data: List::filled(element_count(&t.extents), false), extents: t.extents };
+}
+
+/// Each text of `a` before that of `b`, the two broadcast as numpy does.
+pub fn texts_joined<A, B, Out>(a: &Tensor<String, A>, b: &Tensor<String, B>) -> Tensor<String, Out> {
+    let rank = i32::max(a.extents.len(), b.extents.len());
+    let padded = |extents: List<i32>| {
+        let mut all = List::<i32>::filled(rank - extents.len(), 1);
+        all.extend(&extents);
+        return all;
+    };
+    let [of_a, of_b] = [
+        padded(a.extents),
+        padded(b.extents),
+    ];
+    let extents: List<i32> = (0..<rank).into_iter().map(|i| if of_a[i] == 1 { of_b[i] } else { of_a[i] }).collect();
+    // An axis of 1 stays at its one position.
+    let place = |index: &List<i32>, own: &List<i32>| {
+        let mut at = 0;
+        for let i of 0..<rank {
+            at = at * own[i] + if own[i] == 1 { 0 } else { index[i] };
+        }
+        return at;
+    };
+    let count = element_count(&extents);
+    let mut data = List::<String>::with_capacity(count);
+    let mut index = List::<i32>::filled(rank, 0);
+    for let _ of 0..<count {
+        data.push(`${a.data[place(&index, &of_a)]}${b.data[place(&index, &of_b)]}`);
+        advance(&mut index, &extents);
+    }
+    return Tensor { data, extents };
+}
+
+/// The one of `values` beside each element of `x` in `keys`, or `other` where
+/// `keys` does not hold it. The last of a repeated key counts.
+pub fn looked_up<K: Hash + Eq, V, In, Out>(
+    x: &Tensor<K, In>,
+    keys: List<K>,
+    values: List<V>,
+    other: V,
+) -> Tensor<V, Out>
+    contract keys.len() == values.len()
+{
+    let mut table = HashMap::<K, V>::with_capacity(keys.len());
+    for let [i, key] of keys.into_iter().enumerate() {
+        table[key] = values[i];
+    }
+    return Tensor { data: x.data.into_iter().map(|e| table.get(e).unwrap_or(other)).collect(), extents: x.extents };
+}
+
+/// How `texts_normalized` changes the case of a text.
+pub enum Casing {
+    Unchanged,
+    Lower,
+    Upper,
+}
+
+/// The texts of `x`, a list or one row of one, without those of `stop`, each
+/// in the case `casing` says. An empty text stands where none is left.
+pub fn texts_normalized<In, Out>(
+    x: &Tensor<String, In>,
+    casing: Casing,
+    stop: List<String>,
+    is_case_sensitive: bool,
+    locale: String,
+) -> Tensor<String, Out> {
+    let locale = Locale::from(locale);
+    let compared = |text: String| if is_case_sensitive { text } else { locale.fold(text) };
+    let stopped: List<String> = stop.into_iter().map(|t| compared(t)).collect();
+    let mut data: List<String> = [];
+    for let text of x.data {
+        if stop.is_empty() || !stopped.contains(&compared(text)) {
+            data.push(match casing {
+                _::Unchanged => text,
+                _::Lower => locale.lowercase(text),
+                _::Upper => locale.uppercase(text),
+            });
+        }
+    }
+    if data.is_empty() && !stop.is_empty() {
+        data.push("");
+    }
+    let mut extents = x.extents;
+    extents[extents.len() - 1] = data.len();
+    return Tensor { data, extents };
+}
+
+/// The parts of `text` between the places `delimiter` stands, or between runs
+/// of whitespace where it is empty, of at most `most` places. An empty text has
+/// no part, as onnxruntime has it.
+fn parts_of(text: &String, delimiter: &String, most: i64) -> List<String> {
+    let mut parts: List<String> = [];
+    let mut rest = if delimiter.is_empty() { text.trim() } else { text.as_str_slice() };
+    if rest.is_empty() {
+        return parts;
+    }
+    while most > parts.len() as i64 {
+        let cut = if delimiter.is_empty() { first_space(rest) } else { rest.find(delimiter) };
+        let Some(at) = cut else {
+            break;
+        };
+        parts.push(rest.slice(0, at).to_string());
+        rest = if delimiter.is_empty() {
+            rest.slice(at, rest.len()).trim_start();
+        } else {
+            rest.slice(at + delimiter.len(), rest.len());
+        };
+    }
+    parts.push(rest.to_string());
+    return parts;
+}
+
+/// Where the first whitespace of `text` starts.
+fn first_space(text: StrSlice) -> Option<i32> {
+    let mut at = 0;
+    for let c of text.chars() {
+        if c.is_whitespace() {
+            return Option::Some(at);
+        }
+        at += c.len_utf8();
+    }
+    return null;
+}
+
+/// The lists of `rows` as one tensor along a new last axis of `extents`, as long
+/// as the longest, each filled up with `pad`.
+fn stacked_rows<Out>(rows: List<List<String>>, extents: &List<i32>, pad: String) -> Tensor<String, Out> {
+    let mut longest = 0;
+    for let row of rows {
+        longest = i32::max(longest, row.len());
+    }
+    let mut data = List::<String>::with_capacity(rows.len() * longest);
+    for let row of rows {
+        data.extend(&row);
+        for let _ of row.len()..<longest {
+            data.push(pad);
+        }
+    }
+    let mut whole = *extents;
+    whole.push(longest);
+    return Tensor { data, extents: whole };
+}
+
+/// Each text split at `delimiter`, or at runs of whitespace where it is empty,
+/// at most `most` times, along a new last axis which empty texts fill up.
+pub fn texts_split<In, Out>(x: &Tensor<String, In>, delimiter: String, most: i64) -> Tensor<String, Out> {
+    let rows: List<List<String>> = x.data.into_iter().map(|t| parts_of(&t, &delimiter, most)).collect();
+    return stacked_rows(rows, &x.extents, "");
+}
+
+/// How many parts `texts_split` makes of each text.
+pub fn split_counts<In, Out>(x: &Tensor<String, In>, delimiter: String, most: i64) -> Tensor<i64, Out> {
+    return Tensor {
+        data: x.data.into_iter().map(|t| parts_of(&t, &delimiter, most).len() as i64).collect(),
+        extents: x.extents,
+    };
+}
+
+/// Whether `pattern`, in ECMA-262's syntax, matches the whole of each text.
+pub fn texts_matched<In, Out>(x: &Tensor<String, In>, pattern: String) -> Tensor<bool, Out> {
+    let whole = regex(&`^(?:${pattern})$`);
+    return Tensor { data: x.data.into_iter().map(|t| whole.is_match(&t)).collect(), extents: x.extents };
+}
+
+/// `pattern`, which the generator compiled before it wrote it.
+fn regex(pattern: &String) -> Regex {
+    return match Regex::new(pattern) {
+        Ok(r) => r,
+        Err(e) => panic(`${*pattern}: ${e}`),
+    };
+}
+
+/// Which parts of a text are its tokens, each pattern in ECMA-262's syntax.
+pub variant TokenRule {
+    Characters,
+    /// What lies between the matches of any of these.
+    Between(List<String>),
+    /// The matches of this, each the longest where it starts.
+    Matching(String),
+}
+
+/// What `texts_tokenized` returns beside the tokens.
+pub struct TokenRows {
+    /// Whether U+0002 starts the tokens of each text and U+0003 ends them.
+    pub marks: bool,
+    /// What fills up the texts of fewer tokens.
+    pub pad: String,
+    /// The fewest characters of a token kept.
+    pub fewest: i64,
+}
+
+/// The tokens of each text along a new last axis.
+pub fn texts_tokenized<In, Out>(x: &Tensor<String, In>, tokens: TokenRule, rows: TokenRows) -> Tensor<String, Out> {
+    let patterns: List<Regex> = match &tokens {
+        _::Characters => [],
+        Between(separators) => (*separators).into_iter().map(|s| regex(&s)).collect(),
+        Matching(token) => [regex(token)],
+    };
+    let mut found: List<List<String>> = [];
+    let mut is_empty = true;
+    for let text of x.data {
+        let own: List<StrSlice> = match &tokens {
+            _::Characters => characters(text.as_str_slice()),
+            Between(_) => between(text.as_str_slice(), &patterns),
+            Matching(_) => longest_matches(text.as_str_slice(), &patterns[0]).into_iter().map(|m| m.as_str()).collect(),
+        };
+        let kept: List<String> = own
+            .into_iter()
+            .filter(|t| t.chars().count() as i64 >= rows.fewest)
+            .map(|t| t.to_string())
+            .collect();
+        is_empty = is_empty && kept.is_empty();
+        found.push(kept);
+    }
+    if rows.marks && !is_empty {
+        for let row of &mut found {
+            row.insert(0, "\u{2}");
+            row.push("\u{3}");
+        }
+    }
+    return stacked_rows(found, &x.extents, rows.pad);
+}
+
+fn characters(text: StrSlice) -> List<StrSlice> {
+    let mut found: List<StrSlice> = [];
+    let mut at = 0;
+    for let c of text.chars() {
+        found.push(text.slice(at, at + c.len_utf8()));
+        at += c.len_utf8();
+    }
+    return found;
+}
+
+/// `text` without the matches of each of `separators` in turn.
+fn between(text: StrSlice, separators: &List<Regex>) -> List<StrSlice> {
+    let mut parts = [text] as List<StrSlice>;
+    for let separator of separators {
+        let mut finer: List<StrSlice> = [];
+        for let part of parts {
+            let mut at = 0;
+            for let cut of longest_matches(part, separator) {
+                finer.push(part.slice(at, cut.start()));
+                at = cut.end();
+            }
+            finer.push(part.slice(at, part.len()));
+        }
+        parts = finer;
+    }
+    return parts;
+}
+
+/// The matches of `pattern` in `text`, each the longest at the first place one
+/// starts after the last, without the empty ones.
+fn longest_matches(text: StrSlice, pattern: &Regex) -> List<Match> {
+    let mut found: List<Match> = [];
+    let mut at = 0;
+    while let Some(first) = pattern.find_from(text, at) {
+        let longest = pattern.longest_at(text, first.start()).unwrap();
+        at = longest.end();
+        if longest.start() < longest.end() {
+            found.push(longest);
+        } else if at < text.len() {
+            at += text.char_at_byte(at).len_utf8();
+        } else {
+            break;
+        }
+    }
+    return found;
+}
