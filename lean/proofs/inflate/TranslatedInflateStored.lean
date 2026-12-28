@@ -102,7 +102,7 @@ LEN from the next byte boundary, where the input has it and NLEN, and NLEN is
 its complement. -/
 theorem length_in_returns {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi a : Nat}
     (hpi : input.block.ptr = Int32.ofNat Pi) (he : st.«end» = Int32.ofNat (data.size - a)) (pos b F : Nat)
-    (hlo : 8 * a ≤ pos + b) (hf : Fits data pos b) (hb : b < 40) (hF : 8 < F) :
+    (hlo : 8 * a ≤ pos + b) (hf : FitsIn data a pos b) (hb : b < 40) (hF : 8 < F) :
     Returns F («core:deflate/stored_length» (seekIn st data a pos b) input)
       (if data.size * 8 < (pos + 7) / 8 * 8 + 32 then
         (.Err .TruncatedDeflateData, seekIn st data a ((pos + 7) / 8 * 8) (data.size * 8 - (pos + 7) / 8 * 8))
@@ -155,7 +155,7 @@ has them and they fit in `max`. -/
 theorem stored_in_reaches {st : TranslatedInflateBits.State} {input : Input} {o : «core:deflate/Output»}
     {data : ByteArray} {Pi a base s mx M F : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop}
     (c : Ctx st input o (data.extract a data.size) Pi mx Fr) (rm : Room base M F S Fr) (hpre : pre.size ≤ s)
-    (p L : Nat) (bytes : Arr) (out : ByteArray) (hs31 : data.size < 2 ^ 31) (hp : p % 8 = 0) (hlo : 8 * a ≤ p)
+    (p L : Nat) (bytes : Arr) (out : ByteArray) (hs31 : data.size - a < 2 ^ 31) (hp : p % 8 = 0) (hlo : 8 * a ≤ p)
     (hL : p / 8 + L ≤ data.size) (hmx : s + out.size + L ≤ mx) (hM : s + out.size + L ≤ M) :
     Reaches F («core:deflate/inflate_stored» (seekIn st data a p 0) input (outWith o bytes (s + out.size))
         (Int32.ofNat L))

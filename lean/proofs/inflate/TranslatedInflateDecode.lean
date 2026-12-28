@@ -275,7 +275,7 @@ theorem decode_pass_in (st : TranslatedInflateBits.State) (data : ByteArray) (in
     (H : Mem → Prop) (hHi : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem)
     (hp : input.block.ptr = Int32.ofNat P) (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + m)
     (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>»)
-    (ent L : Nat) (hfm : Fits data pos m) (hL1 : 1 ≤ L) (hL15 : L ≤ 15)
+    (ent L : Nat) (hfm : FitsIn data a pos m) (hL1 : 1 ≤ L) (hL15 : L ≤ 15)
     (hlook : Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat Rb)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat L) H) :
     Returns F (decodeBody input ts Rb (seekIn st data a pos m, ret))
@@ -322,7 +322,7 @@ theorem decode_in_returns {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : 
     (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
       Words Q (tabOf ct R0 ts la lo n wa0) mem)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
-    (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + b) (hf : Fits data pos b) (hF : 8 < F) :
+    (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + b) (hf : FitsIn data a pos b) (hF : 8 < F) :
     Returns F («core:deflate/core:deflate/InflateState::decode» (seekIn st data a pos b) input (Int32.ofNat ts)
         (Int32.ofNat (rootOf R0 (cntOf la lo n))))
       (match (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
@@ -335,11 +335,11 @@ theorem decode_in_returns {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : 
   have hHi := fun mem hm => (hH mem hm).1
   have hHw : ∀ mem, H mem → Words Q (tabOf ct R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
   obtain ⟨hs31, ha, hw, hb⟩ := hf
-  have pass := fun m ret (s' : Nat) (hfm : Fits data pos m) (hm : b ≤ m) (_ : s' < n) (hL1 : 1 ≤ (lensOf la lo n)[s']!)
+  have pass := fun m ret (s' : Nat) (hfm : FitsIn data a pos m) (hm : b ≤ m) (_ : s' < n) (hL1 : 1 ≤ (lensOf la lo n)[s']!)
       (hL15 : (lensOf la lo n)[s']! ≤ 15) =>
     decode_pass_in st data input P a ts (rootOf R0 (cntOf la lo n)) pos m F H hHi hp he (by omega) hF ret
       (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s']! s') _ hfm hL1 hL15
-  have hlsb : ∀ m, Fits data pos m → lsb data pos m < 2 ^ 64 := fun m hfm => lsb_lt_pow data pos m 64 hfm.2.2.2
+  have hlsb : ∀ m, FitsIn data a pos m → lsb data pos m < 2 ^ 64 := fun m hfm => lsb_lt_pow data pos m 64 hfm.2.2.2
   have hkr : ∀ L, 1 ≤ L → L ≤ 15 → firstCode (blCount (lensOf la lo n)) L + blCount (lensOf la lo n) L ≤ 2 ^ L :=
     fun L _ h15 => h.kraft L h15
   cases hr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
@@ -350,7 +350,7 @@ theorem decode_in_returns {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : 
     obtain ⟨k, hkdef⟩ : ∃ k, k = ((lensOf la lo n)[s]! - b + 7) / 8 := ⟨_, rfl⟩
     dsimp only
     rw [← hkdef]
-    have hfit : ∀ i, i ≤ k → Fits data pos (b + 8 * i) := fun i hi => ⟨hs31, by omega, by omega, by omega⟩
+    have hfit : ∀ i, i ≤ k → FitsIn data a pos (b + 8 * i) := fun i hi => ⟨hs31, by omega, by omega, by omega⟩
     refine Returns.bind (loop_leaves (H := H) _ _ (fun i => (seekIn st data a pos (b + 8 * i), default)) k F 1
       (seekIn st data a (pos + (lensOf la lo n)[s]!) (b + 8 * k - (lensOf la lo n)[s]!),
         .Ok (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)))
@@ -398,7 +398,7 @@ theorem decode_in_returns {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : 
       obtain ⟨s', hs', hL1', hL15', hbits', hdec', -⟩ := lookup_returns h st.codes Q ts (lsb data pos (b + 8 * k)) F H hHw hq
       have := hlong k (Nat.le_refl _) s' hs' hL1' hbits' hdec'
       omega
-    have hfit : ∀ i, i ≤ k → Fits data pos (b + 8 * i) := fun i hi => ⟨hs31, by omega, by omega, by omega⟩
+    have hfit : ∀ i, i ≤ k → FitsIn data a pos (b + 8 * i) := fun i hi => ⟨hs31, by omega, by omega, by omega⟩
     dsimp only
     refine Returns.bind (loop_leaves (H := H) _ _ (fun i => (seekIn st data a pos (b + 8 * i), default)) k F 1
       (seekIn st data a pos (data.size * 8 - pos), .Err .TruncatedDeflateData) (by simp) (by omega) ?_ ?_)

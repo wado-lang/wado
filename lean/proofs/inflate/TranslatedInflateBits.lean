@@ -81,9 +81,13 @@ def seek (st : State) (data : ByteArray) (pos b : Nat) : State :=
 @[simp] theorem seek_end (st : State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).«end» = st.«end» := rfl
 
-/-- A buffer of `b` bits from `pos` ends on a byte boundary within `data`. -/
-def Fits (data : ByteArray) (pos b : Nat) : Prop :=
-  data.size < 2 ^ 31 ∧ (pos + b) % 8 = 0 ∧ pos + b ≤ data.size * 8 ∧ b ≤ 64
+/-- A buffer of `b` bits from `pos` ends on a byte boundary within `data`, read
+from a piece from byte `a` that an `i32` counts. -/
+def FitsIn (data : ByteArray) (a pos b : Nat) : Prop :=
+  data.size - a < 2 ^ 31 ∧ (pos + b) % 8 = 0 ∧ pos + b ≤ data.size * 8 ∧ b ≤ 64
+
+/-- `FitsIn` for all the input at once. -/
+def Fits (data : ByteArray) (pos b : Nat) : Prop := FitsIn data 0 pos b
 
 theorem lsb_lt_pow (data : ByteArray) (pos b m : Nat) (hb : b ≤ m) : lsb data pos b < 2 ^ m :=
   Nat.lt_of_lt_of_le (lsb_lt data pos b) (Nat.pow_le_pow_right (by decide) hb)
@@ -119,7 +123,7 @@ theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st da
     (seekIn st data a pos b).next = Int32.ofNat ((pos + b) / 8 - a) := rfl
 
 theorem drop_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) (hn : n ≤ b) (hn64 : n < 64) :
+    (hf : FitsIn data a pos b) (hn : n ≤ b) (hn64 : n < 64) :
     Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seekIn st data a pos b) (Int32.ofNat n))
       ((), seekIn st data a (pos + n) (b - n)) H := by
   obtain ⟨hs, -, -, hb⟩ := hf
@@ -135,7 +139,7 @@ theorem drop_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H :
   simpa only [seekIn_zero] using drop_bits_in_returns st data 0 pos b n F H hf hn hn64
 
 theorem take_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
+    (hf : FitsIn data a pos b) (hn : n ≤ b) (hn31 : n < 31) :
     Returns F («core:deflate/core:deflate/InflateState::take_bits» (seekIn st data a pos b) (Int32.ofNat n))
       (Int32.ofNat (lsb data pos n), seekIn st data a (pos + n) (b - n)) H := by
   have hb := hf.2.2.2
@@ -184,7 +188,7 @@ abbrev Unit' := «core:prelude/option.wado/Result<(),core:deflate/DeflateError>�
 are held, and fails where the piece ends first: where `data` has fewer than `n`
 bits from `pos` before byte `e`. -/
 theorem need_bits_in_returns (st : State) (data : ByteArray) (input : Input) (P a e pos b n F : Nat)
-    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : data.size < 2 ^ 31)
+    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : e - a < 2 ^ 31)
     (ha : (pos + b) % 8 = 0) (hlo : 8 * a ≤ pos + b) (hw : pos + b ≤ e * 8) (hb : b ≤ 64)
     (he : st.«end» = Int32.ofNat (e - a)) (hn : n ≤ 57) (hF : 8 < F) :
     Returns F («core:deflate/core:deflate/InflateState::need_bits$unchecked» (seekIn st data a pos b) input
@@ -247,7 +251,7 @@ theorem need_bits_returns (st : State) (data : ByteArray) (input : Input) (P pos
   exact h
 
 theorem need_bits_checked_in_returns (st : State) (data : ByteArray) (input : Input) (P a e pos b n F : Nat)
-    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : data.size < 2 ^ 31)
+    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : e - a < 2 ^ 31)
     (ha : (pos + b) % 8 = 0) (hlo : 8 * a ≤ pos + b) (hw : pos + b ≤ e * 8) (hb : b ≤ 64)
     (he : st.«end» = Int32.ofNat (e - a)) (hn : n ≤ 57) (hF : 8 < F) :
     Returns F («core:deflate/core:deflate/InflateState::need_bits» (seekIn st data a pos b) input (Int32.ofNat n))
@@ -275,7 +279,7 @@ theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input
 /-- Dropping to a byte boundary moves the position as a stored block's start
 does (RFC 1951 section 3.2.4). -/
 theorem drop_to_byte_boundary_in_returns (st : State) (data : ByteArray) (a pos b F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) :
+    (hf : FitsIn data a pos b) :
     Returns F («core:deflate/core:deflate/InflateState::drop_to_byte_boundary» (seekIn st data a pos b))
       ((), seekIn st data a ((pos + 7) / 8 * 8) (b - b % 8)) H := by
   obtain ⟨hs, ha, hw, hb⟩ := hf
