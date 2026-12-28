@@ -105,47 +105,47 @@ _Fields are private._
 
 _Fields are private._
 
-#### `impl SerializeSeq for ValueSeqSerializer`
+#### `impl SerializeSeq<ValueSerializer> for ValueSeqSerializer`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn element<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError>`
 
 ### `pub struct ValueMapSerializer`
 
 _Fields are private._
 
-#### `impl SerializeMap for ValueMapSerializer`
+#### `impl SerializeMap<ValueSerializer> for ValueMapSerializer`
 
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, _s: &mut ValueSerializer, key: &T) -> Result<(), SerializeError>`
 
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError>`
 
 ### `pub struct ValueStructSerializer`
 
 _Fields are private._
 
-#### `impl SerializeStruct for ValueStructSerializer`
+#### `impl SerializeStruct<ValueSerializer> for ValueStructSerializer`
 
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, _s: &mut ValueSerializer, name: N, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError>`
 
 ### `pub struct ValueVariantSerializer`
 
 _Fields are private._
 
-#### `impl SerializeVariant for ValueVariantSerializer`
+#### `impl SerializeVariant<ValueSerializer> for ValueVariantSerializer`
 
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn payload<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut ValueSerializer) -> Result<(), SerializeError>`
 
 ### `pub struct ValueDeserializer`
 
-Reads a typed value out of the `Value` it points at.
+Reads a typed value out of a `Value`.
 
 _Fields are private._
 
@@ -197,11 +197,11 @@ Reads the elements of a `List` value.
 
 _Fields are private._
 
-#### `impl DeserializeSeq for ValueSeqAccess`
+#### `impl DeserializeSeq<ValueDeserializer> for ValueSeqAccess`
 
-##### `fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>`
+##### `fn next_element<affine T: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<Option<T>, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError>`
 
 ### `pub struct ValueObjectAccess`
 
@@ -209,25 +209,25 @@ Serves both a map and a struct: a `Value` spells them the same way.
 
 _Fields are private._
 
-#### `impl DeserializeMap for ValueObjectAccess`
+#### `impl DeserializeMap<ValueDeserializer> for ValueObjectAccess`
 
-##### `fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError>`
+##### `fn next_key<K: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<Option<K>, DeserializeError>`
 
-##### `fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError>`
+##### `fn next_value<V: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<V, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError>`
 
-#### `impl DeserializeStruct for ValueObjectAccess`
+#### `impl DeserializeStruct<ValueDeserializer> for ValueObjectAccess`
 
-##### `fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>`
+##### `fn next_field<S: FieldSchema>(&mut self, _d: &mut ValueDeserializer) -> Result<Option<i32>, DeserializeError>`
 
-##### `fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn value<T: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<T, DeserializeError>`
 
-##### `fn skip(&mut self) -> Result<(), DeserializeError>`
+##### `fn skip(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn tag<S: AsStrSlice>(&mut self, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
+##### `fn tag<S: AsStrSlice>(&mut self, _d: &mut ValueDeserializer, key: S, _on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
 
 An object holds a key once, so nothing repeats it.
 
@@ -238,17 +238,17 @@ payload.
 
 _Fields are private._
 
-#### `impl DeserializeVariant for ValueVariantAccess`
+#### `impl DeserializeVariant<ValueDeserializer> for ValueVariantAccess`
 
-##### `fn variant_name(&mut self) -> Result<String, DeserializeError>`
+##### `fn variant_name(&mut self, _d: &mut ValueDeserializer) -> Result<String, DeserializeError>`
 
-##### `fn disc(&mut self) -> Result<i32, DeserializeError>`
+##### `fn disc(&mut self, _d: &mut ValueDeserializer) -> Result<i32, DeserializeError>`
 
-##### `fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn payload<T: Deserialize>(&mut self, _d: &mut ValueDeserializer) -> Result<T, DeserializeError>`
 
-##### `fn is_unit(&mut self) -> Result<bool, DeserializeError>`
+##### `fn is_unit(&mut self, _d: &mut ValueDeserializer) -> Result<bool, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, _d: &mut ValueDeserializer) -> Result<(), DeserializeError>`
 
 ## Variants
 

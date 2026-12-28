@@ -167,7 +167,7 @@ fn census(m: &Merge, commit_pr: &HashMap<String, i32>, pr_sha: &HashMap<i32, Str
     }
     let mut ranked: List<Blamed> = [];
     for let b of blamed.values() {
-        ranked.push(*b);
+        ranked.push(b);
     }
     ranked.sort_by(&|a, b| b.n.cmp(&a.n));
     return FixResult { pr: m.num, sha: m.sha, date: m.date, title: m.title, adds_test, old_lines, blamed: ranked };

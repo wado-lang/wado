@@ -1,0 +1,44 @@
+// A `contract` binds an impl whose parameter only the trait reference names,
+// where the receiver has type arguments that do not say what it is.
+trait Reads<E> with () {
+    fn read_at(&self, i: i32) -> E
+        contract i >= 0;
+}
+
+struct Store<T> { v: T }
+
+impl<E: Default> Reads<E> for Store<i32> {
+    fn read_at(&self, i: i32) -> E {
+        assert i == self.v;
+        return E::default();
+    }
+}
+
+impl<E: Default, S: Eq> Reads<E> for List<S> {
+    fn read_at(&self, i: i32) -> E {
+        assert i < self.len();
+        return E::default();
+    }
+}
+
+fn checked<E, R: Reads<E>>(r: &R, i: i32) -> E {
+    return r.read_at(i);
+}
+
+fn trusted<E, R: Reads<E>>(r: &R, i: i32) -> E {
+    return vouched r.read_at(i);
+}
+
+test "a contracted method of such an impl is called through a bound" {
+    let store = Store::<i32> { v: 3 };
+    assert checked::<String, Store<i32>>(&store, 3) == "";
+    assert trusted::<bool, Store<i32>>(&store, 3) == false;
+    let list: List<char> = ['a', 'b'];
+    assert checked::<String, List<char>>(&list, 1) == "";
+    assert trusted::<i64, List<char>>(&list, 0) == 0;
+}
+
+#[expect_trap]
+test "its contract is checked" {
+    let _ = checked::<String, Store<i32>>(&Store { v: -1 }, builtin::black_box(-1));
+}

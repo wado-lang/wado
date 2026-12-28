@@ -211,7 +211,7 @@ fn carried(
     checked: &Checked,
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     if operation.op matches { Computed(Reshape(_) | Carry(_)) } {
         return regrouped(
             &shapes[operation.operands[0]],
@@ -364,7 +364,7 @@ fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
 
 /// The symbols `operation` keeps from being padded, and why, where it keeps any.
 fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, Why]> {
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     if let Computed(Part(run)) = &operation.op {
         let x = shapes[operation.operands[0]];
         return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);

@@ -224,7 +224,6 @@ pub(crate) fn compare(
         trait_method_call(
             item,
             CompilerItem::Eq,
-            "eq",
             left,
             right,
             TypeTable::BOOL,
@@ -239,7 +238,6 @@ pub(crate) fn compare(
         let cmp = trait_method_call(
             item,
             CompilerItem::Ord,
-            "cmp",
             left,
             right,
             ordering,
@@ -259,13 +257,12 @@ pub(crate) fn compare(
     })
 }
 
-/// `<item>^<trait_item>::<method>(&left, &right)`. Both operands go by
+/// The method of `trait_item` on `item`, at `(&left, &right)`. Both operands go by
 /// reference because that is how the prelude declares every `Eq` / `Ord`
 /// method.
 fn trait_method_call(
     item: CompilerItem,
     trait_item: CompilerItem,
-    method: &str,
     left: &TirExpr,
     right: &TirExpr,
     result_type: TypeId,
@@ -287,15 +284,14 @@ fn trait_method_call(
     };
     let receiver = by_ref(left);
     let arg = by_ref(right);
-    let (trait_name, struct_name, module_source) = {
+    let (method_info, module_source) = {
         let tt = type_table.borrow();
+        let items = tt.compiler_items();
         (
-            tt.compiler_trait_fq(trait_item),
-            tt.compiler_struct_fq_name(item),
-            tt.compiler_items().require_struct(item).0.clone(),
+            items.trait_method_on(trait_item, tt.compiler_struct_fq_name(item)),
+            items.require_struct(item).0.clone(),
         )
     };
-    let method_info = LocalMethodName::new(struct_name, Some(trait_name), method.to_string());
     TirExpr::new(
         TirExprKind::method_call(
             receiver,

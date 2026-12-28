@@ -204,18 +204,18 @@ internal fn assert_slot(text: String, slot: String, after: String) -> String {
 #[compiler_item("inspect_slot")]
 #[coverage(off)]
 internal fn inspect_slot<affine T: Inspect>(value: &T) -> String {
-    let mut out = "";
-    value.inspect(&mut Formatter::new(&mut out));
-    return out;
+    let mut f = Formatter::new();
+    value.inspect(&mut f);
+    return f.buf;
 }
 
 /// `inspect_slot` of a value whose `&` would be a copy in a box of its own.
 #[compiler_item("inspect_slot_value")]
 #[coverage(off)]
 internal fn inspect_slot_value<T: Inspect>(value: T) -> String {
-    let mut out = "";
-    value.inspect(&mut Formatter::new(&mut out));
-    return out;
+    let mut f = Formatter::new();
+    value.inspect(&mut f);
+    return f.buf;
 }
 
 /// `builtin::i64_add128` for `-f no-wide-arithmetic`, which V8 lacks: the
@@ -326,9 +326,8 @@ pub fn unreachable() -> ! {
 #[compiler_item("cm_lower_string")]
 internal fn cm_lower_string(s: String) -> i64 {
     let len = s.len();
-    let bytes = &s.internal_raw_bytes();
     let ptr = builtin::realloc(0, 0, 1, len);
-    gc_array_to_memory(bytes, 0, ptr, len);
+    gc_array_to_memory(&s.internal_raw_bytes(), 0, ptr, len);
     return pack_ptr_len(ptr, len);
 }
 

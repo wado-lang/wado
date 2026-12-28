@@ -42,9 +42,13 @@ the design.
   as the text.** Little of it is filled, but a caller's own loop over
   `find_from` allocates it for each call.
 - **Some patterns are matched by the Pike VM alone**: one with `\b` or `\B`, one
-  with `^` or `$` under `m`, and one of more than three lookarounds. A
+  with `^` or `$` under `m`, and one of more than six lookarounds. A
   lookaround whose body holds such an assertion is marked by a scan as slow as
   the Pike VM.
+- **The first search with several lookarounds builds wide tables, however short
+  its text.** For `(?!the)(?!and)(?!was)(?!for)(?!not)(?!you)[a-z]+` over
+  `the cat sat` that takes many times what the Pike VM would. Later searches find
+  them built.
 - **CI does not hold Re's fuel to a baseline.** `benchmark/fuel.json` records
   the benchmarks under the repository's `benchmark/` only.
 

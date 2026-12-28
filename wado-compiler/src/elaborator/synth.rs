@@ -79,11 +79,11 @@ pub(super) enum KeyedAccess {
 }
 
 impl KeyedAccess {
-    /// The indexing traits whose impls serve the access, each with its method.
-    pub(super) fn serving(self) -> &'static [(CompilerItem, &'static str)] {
+    /// The indexing traits whose impls serve the access.
+    pub(super) fn serving(self) -> &'static [CompilerItem] {
         match self {
-            Self::Read => &[(CompilerItem::Index, "index")],
-            Self::Write => &[(CompilerItem::IndexAssign, "index_assign")],
+            Self::Read => &[CompilerItem::Index],
+            Self::Write => &[CompilerItem::IndexAssign],
         }
     }
 }
@@ -814,21 +814,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     open
                 }
             }
-            ast::UnaryOp::Neg => self.synth_unary_op_output(operand, CompilerItem::Neg, "neg"),
-            ast::UnaryOp::BitNot => {
-                self.synth_unary_op_output(operand, CompilerItem::BitNot, "bitnot")
-            }
+            ast::UnaryOp::Neg => self.synth_unary_op_output(operand, CompilerItem::Neg),
+            ast::UnaryOp::BitNot => self.synth_unary_op_output(operand, CompilerItem::BitNot),
         }
     }
 
     /// A primitive operand keeps its own class; anything else takes the
     /// operator impl's `Output`.
-    fn synth_unary_op_output(
-        &mut self,
-        operand: ArgClass,
-        item: CompilerItem,
-        method_name: &str,
-    ) -> ArgClass {
+    fn synth_unary_op_output(&mut self, operand: ArgClass, item: CompilerItem) -> ArgClass {
         let open = ArgClass::Opaque(OpaqueReason::Inference);
         match operand {
             ArgClass::IntLit | ArgClass::FloatLit => operand,
@@ -839,10 +832,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if !self.tysys.has_struct_head(t) {
                     return open;
                 }
-                let Some(trait_) = self.tysys.compiler_trait_def(item) else {
-                    return open;
-                };
-                match self.find_arithmetic_trait_impl(t, trait_, method_name, None) {
+                match self.find_arithmetic_trait_impl(t, item, None) {
                     Some(info) => self.class_of_type(info.output_type),
                     None => open,
                 }
@@ -1233,7 +1223,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     fn report_ambiguous_key(&self, candidates: &[KeyCandidate], key: &ArgClass, span: Span) {
         let _ = self.emit(TypeError::AmbiguousTraitArguments {
-            method: candidates[0].method.to_string(),
+            method: self.tysys.trait_method_name(candidates[0].item),
             traits: candidates
                 .iter()
                 .map(|c| c.trait_name.to_display())
@@ -1294,8 +1284,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         container: TypeId,
         access: KeyedAccess,
     ) -> Vec<KeyCandidate> {
-        let traits: Vec<CompilerItem> = access.serving().iter().map(|&(item, _)| item).collect();
-        let base = self.tysys.index_subject(container, &traits);
+        let base = self.tysys.index_subject(container, access.serving());
         if !self.tysys.has_struct_head(base) {
             return Vec::new();
         }
@@ -1308,9 +1297,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .index_key_candidates(inherited_from, access)
                 .into_iter()
                 .filter(|c| {
-                    !candidates.iter().any(|own| {
-                        own.method == c.method && (own.key.is_none() || own.key == c.key)
-                    })
+                    !candidates
+                        .iter()
+                        .any(|own| own.item == c.item && (own.key.is_none() || own.key == c.key))
                 })
                 .collect();
             candidates.extend(inherited);

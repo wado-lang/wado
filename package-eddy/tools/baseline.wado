@@ -158,7 +158,7 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Clie
         }
         let fix = out.entries[i].fix;
         let r = fix_result(&census, fix);
-        let culprit = &r.blamed[0];
+        let culprit = r.blamed[0];
         let review_prompt = match source_diff(&culprit.sha, &changed_paths(&culprit.sha), "culprit", LIMIT) {
             Ok(diff) => Submission { heading: `PULL REQUEST #${culprit.pr}: ${merge_title(&culprit.sha)}`, diff },
             Err(e) => panic(`#${fix}: ${e}`),

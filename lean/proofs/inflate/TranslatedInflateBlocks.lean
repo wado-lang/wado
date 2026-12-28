@@ -471,10 +471,10 @@ theorem codes_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zli
       (Next data Pi mi Q z o base s mx w pre E R (f + 1)) := by
   have hB : Base (setTabs st la wr lb dO db) data Q :=
     ⟨hB0.hc, hB0.hm, hB0.he, ⟨la, rfl, hla⟩, ⟨wr, rfl, hwr⟩⟩
-  have cc : Codes (setTabs st la wr lb dO db) input data Pi Q lt dt
+  have cc : Codes (setTabs st la wr lb dO db) input data 0 Pi Q lt dt
       (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) :=
-    ⟨hlc, hdc, by simp [setTabs, withArrs, hB0.hc, codesAt], by simp [setTabs, withArrs, hlo], hlb, hdo, hdb,
-      fun _ h => h, L.hpi, hB0.he⟩
+    .whole hlc hdc (by simp [setTabs, withArrs, hB0.hc, codesAt]) (by simp [setTabs, withArrs, hlo]) hlb hdo hdb
+      (fun _ h => h) L.hpi hB0.he
   have hFc : Supported (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m)
       (blks Pi mi Q) := Supported.and (Supported.mono (holds_supported Pi mi data L.hdi) (by simp [blks]))
     (Supported.and (words_supported (by simp [blks]) fun k v hk => by
@@ -485,12 +485,15 @@ theorem codes_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zli
       Kept data Pi Q (setTabs st la wr lb dO db) m := fun m h => ⟨h.1, fun e => hfx e m h.2.1 h.2.2⟩
   have hcc := capOk_stage hR hn hp hc
   rw [hspec] at hcc
-  refine Reaches.bind (codes_runs cc L.oq ⟨hFc, L.hmem, L.hF⟩ pos' b' (data.size * 8 - pos' + 1) bytes out hf hb hs
-    (Nat.lt_succ_self _) hcc (by have := L.hFd; omega)) ?_
+  rw [← seekIn_zero]
+  refine Reaches.bind (codes_runs cc L.oq ⟨hFc, L.hmem, L.hF⟩ pos' b' (data.size * 8 - pos' + 1) bytes out hf
+    (Nat.zero_le _) hb hs (Nat.lt_succ_self _) hcc (by have := L.hFd; omega)) ?_
   rintro ⟨r, st', o'⟩ mem hq
   cases r with
   | Ok =>
-    obtain ⟨pos'', out'', hok, hs'', b'', bytes'', hf'', hb'', rfl, rfl, hO⟩ := hq
+    obtain ⟨pos'', out'', hok, hs'', b'', bytes'', hf'', -, hb'', hst, rfl, hO⟩ := hq
+    rw [seekIn_zero] at hst
+    subst hst
     exact ok_tail hR hn hp hfin (by rw [hspec]; exact hok) hB hf'' hb'' hs'' mem (OutG.imp hO (hK mem))
   | Err e =>
     obtain ⟨he, bytes'', out'', ⟨hc, hm, rfl⟩, hO⟩ := hq

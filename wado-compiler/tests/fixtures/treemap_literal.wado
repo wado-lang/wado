@@ -11,7 +11,7 @@ struct LNode {
 fn sum_values(m: TreeMap<String, i32>) -> i32 {
     let mut total = 0;
     for let entry of m.entries() {
-        total = total + *entry.1;
+        total = total + entry.1;
     }
     return total;
 }
@@ -93,7 +93,7 @@ test "a TreeMap-valued TreeMap iterates its entries" {
     outer["m"] = inner;
     let mut count = 0;
     for let [k, v] of outer.entries() {
-        assert *k == "m";
+        assert k == "m";
         assert v.len() == 2;
         count += 1;
     }
@@ -105,7 +105,7 @@ test "a TreeMap with a recursive-struct value iterates its entries" {
     m["a"] = LNode { val: 7, next: null };
     let mut count = 0;
     for let [k, v] of m.entries() {
-        assert *k == "a";
+        assert k == "a";
         assert v.val == 7;
         count += 1;
     }

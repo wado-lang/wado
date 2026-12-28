@@ -150,93 +150,53 @@ Serializes a value to pretty-printed UTF-8 JSON bytes.
 Returns a read-only `ByteSlice` over the serializer's UTF-8 buffer.
 `trailing_char`, when `Some`, is appended after the value.
 
-## Types
-
-### `pub type JsonSeqAccess = &mut JsonDeserializer`
-
-Reads the elements of a JSON array.
-
-#### `impl DeserializeSeq for JsonSeqAccess`
-
-##### `fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>`
-
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
-
-### `pub type JsonMapAccess = &mut JsonDeserializer`
-
-Reads the members of a JSON object as a map.
-
-#### `impl DeserializeMap for JsonMapAccess`
-
-##### `fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError>`
-
-##### `fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError>`
-
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
-
-### `pub type JsonStructAccess = &mut JsonDeserializer`
-
-Reads the members of a JSON object as a struct's fields.
-
-#### `impl DeserializeStruct for JsonStructAccess`
-
-##### `fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>`
-
-##### `fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
-
-##### `fn skip(&mut self) -> Result<(), DeserializeError>`
-
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
-
-##### `fn tag<S: AsStrSlice>(&mut self, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
-
 ## Structs
 
-### `pub affine struct JsonSeqSerializer`
+### `pub struct JsonSeqSerializer`
 
 _Fields are private._
 
-#### `impl SerializeSeq for JsonSeqSerializer`
+#### `impl SerializeSeq<JsonSerializer> for JsonSeqSerializer`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn element<T: Serialize>(&mut self, s: &mut JsonSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError>`
 
-### `pub affine struct JsonMapSerializer`
-
-_Fields are private._
-
-#### `impl SerializeMap for JsonMapSerializer`
-
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
-
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
-
-##### `fn end(&mut self) -> Result<(), SerializeError>`
-
-### `pub affine struct JsonStructSerializer`
+### `pub struct JsonMapSerializer`
 
 _Fields are private._
 
-#### `impl SerializeStruct for JsonStructSerializer`
+#### `impl SerializeMap<JsonSerializer> for JsonMapSerializer`
 
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, s: &mut JsonSerializer, key: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, s: &mut JsonSerializer, value: &T) -> Result<(), SerializeError>`
 
-### `pub affine struct JsonVariantSerializer`
+##### `fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError>`
 
-_Fields are private._
-
-#### `impl SerializeVariant for JsonVariantSerializer`
-
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
-
-##### `fn end(&mut self) -> Result<(), SerializeError>`
-
-### `pub affine struct JsonSerializer`
+### `pub struct JsonStructSerializer`
 
 _Fields are private._
+
+#### `impl SerializeStruct<JsonSerializer> for JsonStructSerializer`
+
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut JsonSerializer, name: N, value: &T) -> Result<(), SerializeError>`
+
+##### `fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError>`
+
+### `pub struct JsonVariantSerializer {}`
+
+#### `impl SerializeVariant<JsonSerializer> for JsonVariantSerializer`
+
+##### `fn payload<T: Serialize>(&mut self, s: &mut JsonSerializer, value: &T) -> Result<(), SerializeError>`
+
+##### `fn end(&mut self, s: &mut JsonSerializer) -> Result<(), SerializeError>`
+
+### `pub struct JsonSerializer`
+
+#### `buf: String`
+
+The text written so far.
 
 #### `impl Serializer for JsonSerializer`
 
@@ -276,55 +236,58 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(&mut self, type_name: S, variant_name: S1, disc: i32) -> Result<JsonVariantSerializer, SerializeError>`
 
-### `pub affine struct PrettyJsonSeqSerializer`
+### `pub struct PrettyJsonSeqSerializer`
 
 _Fields are private._
 
-#### `impl SerializeSeq for PrettyJsonSeqSerializer`
+#### `impl SerializeSeq<PrettyJsonSerializer> for PrettyJsonSeqSerializer`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn element<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError>`
 
-### `pub affine struct PrettyJsonMapSerializer`
-
-_Fields are private._
-
-#### `impl SerializeMap for PrettyJsonMapSerializer`
-
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
-
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
-
-##### `fn end(&mut self) -> Result<(), SerializeError>`
-
-### `pub affine struct PrettyJsonStructSerializer`
+### `pub struct PrettyJsonMapSerializer`
 
 _Fields are private._
 
-#### `impl SerializeStruct for PrettyJsonStructSerializer`
+#### `impl SerializeMap<PrettyJsonSerializer> for PrettyJsonMapSerializer`
 
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, key: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, value: &T) -> Result<(), SerializeError>`
 
-### `pub affine struct PrettyJsonVariantSerializer`
+##### `fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError>`
+
+### `pub struct PrettyJsonStructSerializer`
 
 _Fields are private._
 
-#### `impl SerializeVariant for PrettyJsonVariantSerializer`
+#### `impl SerializeStruct<PrettyJsonSerializer> for PrettyJsonStructSerializer`
 
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut PrettyJsonSerializer, name: N, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError>`
 
-### `pub affine struct PrettyJsonSerializer`
+### `pub struct PrettyJsonVariantSerializer {}`
 
-#### `buf: &mut String`
+#### `impl SerializeVariant<PrettyJsonSerializer> for PrettyJsonVariantSerializer`
 
-#### `indent: &String`
+##### `fn payload<T: Serialize>(&mut self, s: &mut PrettyJsonSerializer, value: &T) -> Result<(), SerializeError>`
+
+##### `fn end(&mut self, s: &mut PrettyJsonSerializer) -> Result<(), SerializeError>`
+
+### `pub struct PrettyJsonSerializer`
+
+#### `buf: String`
+
+The text written so far.
+
+#### `indent: String`
 
 #### `depth: i32`
+
+How many containers are open. A `begin_*` raises it and the `end` of
+what it began lowers it.
 
 #### `impl Serializer for PrettyJsonSerializer`
 
@@ -476,29 +439,69 @@ Skips the next JSON value without allocating.
 
 ##### `fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError>`
 
-### `pub affine struct JsonVariantAccess`
+### `pub struct JsonSeqAccess {}`
+
+Reads the elements of a JSON array.
+
+#### `impl DeserializeSeq<JsonDeserializer> for JsonSeqAccess`
+
+##### `fn next_element<affine T: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<Option<T>, DeserializeError>`
+
+##### `fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError>`
+
+### `pub struct JsonMapAccess {}`
+
+Reads the members of a JSON object as a map.
+
+#### `impl DeserializeMap<JsonDeserializer> for JsonMapAccess`
+
+##### `fn next_key<K: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<Option<K>, DeserializeError>`
+
+##### `fn next_value<V: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<V, DeserializeError>`
+
+##### `fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError>`
+
+### `pub struct JsonStructAccess {}`
+
+Reads the members of a JSON object as a struct's fields.
+
+#### `impl DeserializeStruct<JsonDeserializer> for JsonStructAccess`
+
+##### `fn next_field<S: FieldSchema>(&mut self, de: &mut JsonDeserializer) -> Result<Option<i32>, DeserializeError>`
+
+##### `fn value<T: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<T, DeserializeError>`
+
+##### `fn skip(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError>`
+
+##### `fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError>`
+
+##### `fn tag<S: AsStrSlice>(&mut self, de: &mut JsonDeserializer, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError>`
+
+### `pub struct JsonVariantAccess`
 
 _Fields are private._
 
-#### `impl DeserializeVariant for JsonVariantAccess`
+#### `impl DeserializeVariant<JsonDeserializer> for JsonVariantAccess`
 
-##### `fn variant_name(&mut self) -> Result<String, DeserializeError>`
+##### `fn variant_name(&mut self, de: &mut JsonDeserializer) -> Result<String, DeserializeError>`
 
-##### `fn disc(&mut self) -> Result<i32, DeserializeError>`
+##### `fn disc(&mut self, de: &mut JsonDeserializer) -> Result<i32, DeserializeError>`
 
-##### `fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn payload<T: Deserialize>(&mut self, de: &mut JsonDeserializer) -> Result<T, DeserializeError>`
 
-##### `fn is_unit(&mut self) -> Result<bool, DeserializeError>`
+##### `fn is_unit(&mut self, de: &mut JsonDeserializer) -> Result<bool, DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, de: &mut JsonDeserializer) -> Result<(), DeserializeError>`
 
-### `pub affine struct CanonicalJsonSerializer`
+### `pub struct CanonicalJsonSerializer`
 
 The JSON Canonicalization Scheme (RFC 8785) serializer behind
 `to_bytes_canonical`. Integers past the f64 safe range keep the string form
 the other serializers give them, as RFC 8785 §6 advises.
 
-_Fields are private._
+#### `buf: String`
+
+The text written so far.
 
 #### `impl Serializer for CanonicalJsonSerializer`
 
@@ -538,46 +541,44 @@ _Fields are private._
 
 ##### `fn begin_variant<S: AsStrSlice, S1: AsStrSlice>(&mut self, type_name: S, variant_name: S1, disc: i32) -> Result<CanonicalVariantSerializer, SerializeError>`
 
-### `pub affine struct CanonicalSeqSerializer`
+### `pub struct CanonicalSeqSerializer`
 
 _Fields are private._
 
-#### `impl SerializeSeq for CanonicalSeqSerializer`
+#### `impl SerializeSeq<CanonicalJsonSerializer> for CanonicalSeqSerializer`
 
-##### `fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn element<T: Serialize>(&mut self, s: &mut CanonicalJsonSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError>`
 
-### `pub affine struct CanonicalMapSerializer`
+### `pub struct CanonicalMapSerializer`
 
 Each entry is a key, unescaped, and its encoded value.
 
 _Fields are private._
 
-#### `impl SerializeMap for CanonicalMapSerializer`
+#### `impl SerializeMap<CanonicalJsonSerializer> for CanonicalMapSerializer`
 
-##### `fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError>`
+##### `fn key<T: Serialize>(&mut self, _s: &mut CanonicalJsonSerializer, key: &T) -> Result<(), SerializeError>`
 
-##### `fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn value<T: Serialize>(&mut self, _s: &mut CanonicalJsonSerializer, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError>`
 
-### `pub affine struct CanonicalStructSerializer`
-
-_Fields are private._
-
-#### `impl SerializeStruct for CanonicalStructSerializer`
-
-##### `fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError>`
-
-##### `fn end(&mut self) -> Result<(), SerializeError>`
-
-### `pub affine struct CanonicalVariantSerializer`
+### `pub struct CanonicalStructSerializer`
 
 _Fields are private._
 
-#### `impl SerializeVariant for CanonicalVariantSerializer`
+#### `impl SerializeStruct<CanonicalJsonSerializer> for CanonicalStructSerializer`
 
-##### `fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError>`
+##### `fn field<T: Serialize, N: AsStrSlice>(&mut self, _s: &mut CanonicalJsonSerializer, name: N, value: &T) -> Result<(), SerializeError>`
 
-##### `fn end(&mut self) -> Result<(), SerializeError>`
+##### `fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError>`
+
+### `pub struct CanonicalVariantSerializer {}`
+
+#### `impl SerializeVariant<CanonicalJsonSerializer> for CanonicalVariantSerializer`
+
+##### `fn payload<T: Serialize>(&mut self, s: &mut CanonicalJsonSerializer, value: &T) -> Result<(), SerializeError>`
+
+##### `fn end(&mut self, s: &mut CanonicalJsonSerializer) -> Result<(), SerializeError>`
