@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798497281628,
+  "lastUpdate": 1798500298899,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104997,6 +104997,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0b92216a880565e27bbdceacd4ef88cbcd03f94c"
         },
         "date": 1798497280477,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2391a1ee8f64364cf92ea68a2ba16b4a6fe7b708",
+          "message": "Merge pull request #3362 from wado-lang/loam-tiff\n\nfeat(loam): run a model that takes a WebP or a TIFF",
+          "timestamp": "2026-12-29T08:06:34+09:00",
+          "tree_id": "f570f3f6db6e178bc4f3430a1a8d4491278e749d",
+          "url": "https://github.com/wado-lang/wado/commit/2391a1ee8f64364cf92ea68a2ba16b4a6fe7b708"
+        },
+        "date": 1798500298255,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
