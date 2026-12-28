@@ -19,19 +19,9 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-<<<<<<< HEAD
     DeclaredHead, FqTypeName, LocalMethodName, cm_wrap_async_func_name, dispatch_field_name,
-    dispatch_global_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
-||||||| 198b5d792da5
-    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
-    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
-    minted_name,
-=======
-    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
->>>>>>> origin/main
-    effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
+    dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name, effect_default_impl_name,
+    effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::common::{
@@ -289,38 +279,10 @@ pub struct DispatchPlan {
     /// `TypeId` of `&$Dispatch_<E>` — handed to `Option::Some` when
     /// installing a fresh dispatch record.
     pub inner_ref_type_id: TypeId,
-<<<<<<< HEAD
-    /// Name of the synthesised `$effect_<E>` mutable global.
-    pub global_name: String,
-    /// What dispatches each of [`Self::operations`], by its declaration.
-    slots: IndexMap<DefId, DispatchSlot>,
-||||||| 198b5d792da5
-    /// Name of the synthesised `$effect_<E>` mutable global.
-    pub global_name: String,
-    /// Operation name → dispatch wrapper function name
-    /// (`$effect_dispatch__<E>__<op>`).
-    pub wrapper_names: IndexMap<String, String>,
-    /// Operation name → dispatch struct field name (`op_<op>`).
-    pub field_names: IndexMap<String, String>,
-    /// Operation name → field type (`fn(<op_params>) -> <op_ret>`).
-    pub field_types: IndexMap<String, TypeId>,
-    /// Operation name → 0-based field index in `$Dispatch_<E>`. The
-    /// `outer` field always sits at index 0; ops start at 1.
-    pub field_indices: IndexMap<String, u32>,
-=======
     /// The effect's slot: its index in [`HandlerSlots`].
     pub slot: u32,
-    /// Operation name → dispatch wrapper function name
-    /// (`$effect_dispatch__<E>__<op>`).
-    pub wrapper_names: IndexMap<String, String>,
-    /// Operation name → dispatch struct field name (`op_<op>`).
-    pub field_names: IndexMap<String, String>,
-    /// Operation name → field type (`fn(<op_params>) -> <op_ret>`).
-    pub field_types: IndexMap<String, TypeId>,
-    /// Operation name → 0-based field index in `$Dispatch_<E>`. The
-    /// `outer` field always sits at index 0; ops start at 1.
-    pub field_indices: IndexMap<String, u32>,
->>>>>>> origin/main
+    /// What dispatches each of [`Self::operations`], by its declaration.
+    dispatches: IndexMap<DefId, OpDispatch>,
     /// Cached operation declarations (cloned from `EffectMeta`) so the
     /// wrapper / closure synth doesn't have to walk back to the index.
     pub operations: Vec<TirEffectOp>,
@@ -336,14 +298,14 @@ pub struct DispatchPlan {
 
 impl DispatchPlan {
     /// What dispatches `op`, one of the plan's operations.
-    fn slot(&self, op: &TirEffectOp) -> &DispatchSlot {
-        &self.slots[&op.def]
+    fn dispatch_of(&self, op: &TirEffectOp) -> &OpDispatch {
+        &self.dispatches[&op.def]
     }
 }
 
 /// One operation's part of the dispatch infrastructure.
 #[derive(Debug, Clone)]
-struct DispatchSlot {
+struct OpDispatch {
     /// The dispatch wrapper function (`$effect_dispatch__<E>__<op>`).
     wrapper_name: String,
     /// The field of `$Dispatch_<E>` holding the handler (`op_<op>`).
@@ -487,48 +449,22 @@ fn synthesize_dispatch_struct(
     let mut fields: Vec<(String, TypeId)> = Vec::with_capacity(meta.operations.len() + 1);
     fields.push(("outer".to_string(), nullable_ref_type_id));
 
-    let mut slots: IndexMap<DefId, DispatchSlot> = IndexMap::default();
+    let mut dispatches: IndexMap<DefId, OpDispatch> = IndexMap::default();
 
     for (i, op) in meta.operations.iter().enumerate() {
         let field_name = dispatch_field_name(&op.name);
         let field_type = op_field_types[i];
         let field_index = (i + 1) as u32;
-<<<<<<< HEAD
-        fields.push(TirField::plain(
-            field_name.clone(),
-            Visibility::Private,
-            field_type,
-            field_index,
-            synth_span(),
-        ));
-        slots.insert(
+        fields.push((field_name.clone(), field_type));
+        dispatches.insert(
             op.def,
-            DispatchSlot {
+            OpDispatch {
                 wrapper_name: dispatch_wrapper_name(&label, &op.name),
                 field_name,
                 field_type,
                 field_index,
             },
         );
-||||||| 198b5d792da5
-        fields.push(TirField::plain(
-            field_name.clone(),
-            Visibility::Private,
-            field_type,
-            field_index,
-            synth_span(),
-        ));
-        wrapper_names.insert(op.name.clone(), dispatch_wrapper_name(&label, &op.name));
-        field_names.insert(op.name.clone(), field_name);
-        field_types.insert(op.name.clone(), field_type);
-        field_indices.insert(op.name.clone(), field_index);
-=======
-        fields.push((field_name.clone(), field_type));
-        wrapper_names.insert(op.name.clone(), dispatch_wrapper_name(&label, &op.name));
-        field_names.insert(op.name.clone(), field_name);
-        field_types.insert(op.name.clone(), field_type);
-        field_indices.insert(op.name.clone(), field_index);
->>>>>>> origin/main
     }
 
     entry_module.add_struct(synthetic_record(
@@ -542,22 +478,8 @@ fn synthesize_dispatch_struct(
         struct_type_id,
         nullable_ref_type_id,
         inner_ref_type_id,
-<<<<<<< HEAD
-        global_name,
-        slots,
-||||||| 198b5d792da5
-        global_name,
-        wrapper_names,
-        field_names,
-        field_types,
-        field_indices,
-=======
         slot,
-        wrapper_names,
-        field_names,
-        field_types,
-        field_indices,
->>>>>>> origin/main
+        dispatches,
         operations: meta.operations.clone(),
         decl_module: effect.module().clone(),
         // Filled by `synthesize_dispatch_wrappers`, which is where the
@@ -664,14 +586,8 @@ fn synthesize_dispatch_wrappers(
             .then(|| GuestCallback {
                 interface_fq: interface.clone(),
                 function_key: key,
-<<<<<<< HEAD
-                wrapper: plan.slot(op).wrapper_name.clone(),
-||||||| 198b5d792da5
-                wrapper: plan.wrapper_names[&op.name].clone(),
-=======
-                wrapper: plan.wrapper_names[&op.name].clone(),
+                wrapper: plan.dispatch_of(op).wrapper_name.clone(),
                 slot: plan.slot,
->>>>>>> origin/main
             })
         })
         .collect();
@@ -731,8 +647,8 @@ fn build_dispatch_wrapper_function(
     let base_name = effect.name();
     let span = synth_span();
     let op_name = &op.name;
-    let slot = plan.slot(op);
-    let wrapper_name = slot.wrapper_name.clone();
+    let dispatch = plan.dispatch_of(op);
+    let wrapper_name = dispatch.wrapper_name.clone();
     let return_type = op.return_type;
     let nullable_ref_type_id = plan.nullable_ref_type_id;
     let inner_ref_type_id = plan.inner_ref_type_id;
@@ -799,55 +715,11 @@ fn build_dispatch_wrapper_function(
         )
     };
     let outer_field_access = d_field(0, "outer".to_string(), nullable_ref_type_id);
-<<<<<<< HEAD
-    then_stmts.push(TirStmt::new(
-        TirStmtKind::Expr(TirExpr::new(
-            TirExprKind::GlobalVarSet {
-                module_source: entry_source.clone(),
-                name: global_name.clone(),
-                value: Box::new(outer_field_access),
-            },
-            TypeTable::UNIT,
-            span,
-        )),
-        span,
-    ));
-
-    // let $result = (d.op_<op>)(args);
-    let closure_field_access = d_field(slot.field_index, slot.field_name.clone(), slot.field_type);
-||||||| 198b5d792da5
-    then_stmts.push(TirStmt::new(
-        TirStmtKind::Expr(TirExpr::new(
-            TirExprKind::GlobalVarSet {
-                module_source: entry_source.clone(),
-                name: global_name.clone(),
-                value: Box::new(outer_field_access),
-            },
-            TypeTable::UNIT,
-            span,
-        )),
-        span,
-    ));
-
-    // let $result = (d.op_<op>)(args);
-    let op_field_index = *plan.field_indices.get(op_name).expect("op field index");
-    let op_field_name = plan
-        .field_names
-        .get(op_name)
-        .expect("op field name")
-        .clone();
-    let op_field_type = *plan.field_types.get(op_name).expect("op field type");
-    let closure_field_access = d_field(op_field_index, op_field_name, op_field_type);
-=======
-    let op_field_index = *plan.field_indices.get(op_name).expect("op field index");
-    let op_field_name = plan
-        .field_names
-        .get(op_name)
-        .expect("op field name")
-        .clone();
-    let op_field_type = *plan.field_types.get(op_name).expect("op field type");
-    let closure_field_access = d_field(op_field_index, op_field_name, op_field_type);
->>>>>>> origin/main
+    let closure_field_access = d_field(
+        dispatch.field_index,
+        dispatch.field_name.clone(),
+        dispatch.field_type,
+    );
     let indirect_call = TirExpr::new(
         TirExprKind::IndirectCall {
             callee: Box::new(closure_field_access),
@@ -1733,11 +1605,11 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             } else {
                 build_trap_closure(op, &env.type_table)
             };
-            let slot = plan.slot(op);
+            let dispatch = plan.dispatch_of(op);
             struct_fields.push(TirStructField {
-                name: slot.field_name.clone(),
+                name: dispatch.field_name.clone(),
                 value: closure_expr,
-                field_index: slot.field_index,
+                field_index: dispatch.field_index,
             });
         }
         let struct_lit = TirExpr::new(
@@ -2506,7 +2378,7 @@ fn build_forward_closure(
 ) -> TirExpr {
     let span = synth_span();
     let args = forwarded_args(op, span);
-    let wrapper_name = plan.slot(op).wrapper_name.clone();
+    let wrapper_name = plan.dispatch_of(op).wrapper_name.clone();
     let body = wrapper_call(wrapper_name, args, op.return_type, span, entry_source);
     op_stub_closure(op, body, type_table)
 }
@@ -2575,7 +2447,7 @@ fn build_wrapper_indexes(
     for (key, plan) in plans {
         let is_resource = effect_index[&key.effect].is_resource;
         for op in &plan.operations {
-            let wrapper_name = &plan.slot(op).wrapper_name;
+            let wrapper_name = &plan.dispatch_of(op).wrapper_name;
             if is_resource {
                 resource_op_wrappers
                     .entry(op.def)
@@ -3042,7 +2914,7 @@ fn synthesize_dispatch_infrastructure(
             label: instantiation_label(&key.effect, &key.type_args, &type_table_rc.borrow()),
             record: plan.nullable_ref_type_id,
         });
-        let wrappers = plan.wrapper_names.values().cloned();
+        let wrappers = plan.dispatches.values().map(|op| op.wrapper_name.clone());
         slots.dispatchers.extend(wrappers.map(|name| (name, slot)));
         plans.insert(key.clone(), plan);
     }

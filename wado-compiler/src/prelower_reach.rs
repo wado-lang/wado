@@ -58,16 +58,8 @@ pub(crate) fn minted_callee(func: &TirFunction) -> bool {
 /// The functions a phase calls with no TIR body naming them.
 pub(crate) struct Roots {
     wasm_modules: IndexSet<ModuleSource>,
-<<<<<<< HEAD
-||||||| 198b5d792da5
-    /// [`COMPARISONS`] as the set an impl's trait is tested against.
-    comparisons: IndexSet<DefId>,
-=======
     /// The operations' dispatchers.
     dispatchers: IndexSet<FunctionId>,
-    /// [`COMPARISONS`] as the set an impl's trait is tested against.
-    comparisons: IndexSet<DefId>,
->>>>>>> origin/main
     /// [`COMPARED`] as the set an impl's receiver is tested against.
     compared: IndexSet<TypeHead>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
@@ -90,23 +82,11 @@ impl Roots {
                 .map(|name| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
             wasm_modules: flat.wasm_module_sources.keys().cloned().collect(),
-<<<<<<< HEAD
-||||||| 198b5d792da5
-            comparisons: COMPARISONS
-                .iter()
-                .filter_map(|item| items.trait_def(*item))
-                .collect(),
-=======
             dispatchers: flat
                 .handler_slots
                 .dispatchers()
                 .map(|(name, _)| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
-            comparisons: COMPARISONS
-                .iter()
-                .filter_map(|item| items.trait_def(*item))
-                .collect(),
->>>>>>> origin/main
             compared: COMPARED
                 .iter()
                 .map(|item| type_table.compiler_struct_fq_name(*item).head().clone())
