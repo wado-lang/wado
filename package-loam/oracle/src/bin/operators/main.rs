@@ -27,6 +27,7 @@ mod algebra;
 mod attention;
 mod block_format;
 mod block_product;
+mod classical;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
@@ -331,6 +332,10 @@ impl Spec {
     }
     fn microsoft(mut self) -> Spec {
         self.domains = vec![("com.microsoft", 1)];
+        self
+    }
+    fn learned(mut self) -> Spec {
+        self.domains = vec![("ai.onnx.ml", 4)];
         self
     }
     fn exact(mut self, definition: Definition) -> Spec {
@@ -1565,6 +1570,7 @@ fn families() -> Vec<Family> {
             block_product::cases(&mut add);
             experts::cases(&mut add);
         }),
+        Family::new("classical", |mut add| classical::cases(&mut add)),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("gate", |mut add| {

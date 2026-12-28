@@ -73,12 +73,7 @@ internal fn split(
 /// tokens of every request packed, `[tokens, hidden]`, which this reads as one
 /// batch.
 internal fn rows_of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    let given = decomposed.node.inputs[index];
-    if decomposed.extents_of(index)?.len() == 3 {
-        return Result::Ok(given);
-    }
-    decomposed.ranked(index, 2)?;
-    return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([0])));
+    return decomposed.batched(body, index, 3);
 }
 
 /// Operand `index`, which owes a row of `count * width` for each token of

@@ -89,9 +89,21 @@ beside the roadmap and holds no item up.
      prime, in less memory than the square of that length.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
-5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
-   the operator tests hold each to onnxruntime at every opset version the
-   operator has.
+5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
+   onnxruntime at every opset version the operator has. Not lowered:
+   - The other models: `SVMClassifier`, `SVMRegressor`, `TreeEnsemble`,
+     `TreeEnsembleClassifier` and `TreeEnsembleRegressor`.
+   - Maps and strings: `CastMap`, `CategoryMapper`, `DictVectorizer` and
+     `ZipMap`.
+
+   These Loam lowers in part:
+   - `LabelEncoder`, `OneHotEncoder` and `LinearClassifier`, without strings,
+     which no tensor of Loam holds.
+   - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
+     list fails the run.
+   - `LinearClassifier`, only of a number of features the build knows, and
+     without `PROBIT` where two labels share one score, which the documentation
+     does not define.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
