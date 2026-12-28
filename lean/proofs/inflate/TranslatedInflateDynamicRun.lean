@@ -289,14 +289,14 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
     (hq : st.codes.block.ptr = Int32.ofNat Q) (hql : st.codes.len = Int32.ofNat 1450)
     (hp : input.block.ptr = Int32.ofNat P) (he : st.«end» = Int32.ofNat (data.size - a))
     (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8) (hFr : Framed Q 0 1450 Fr)
-    (hFi : ∀ mem, Fr mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem)
+    (hFi : ∀ mem, Fr mem → Piece data a P mem)
     (hF : data.size * 8 + 2 ^ 16 < F) :
     Reaches F («core:deflate/read_dynamic_tables» (seekIn st data a pos b) input) (Tbl Q 1450 (fun _ => none) Fr)
       (DynPost st data a out Q Fr (dynamicTables ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
   rw [rdt_eq, dyn_spec data w pos out hpos]
   have hH : ∀ mem, Tbl Q 1450 (fun _ => none) Fr mem →
-      Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem :=
+      Piece data a P mem :=
     fun mem hm => hFi mem hm.2.2.2.2
   refine Reaches.bind_returns (need_bits_checked_in_returns st data input P a pos b 14 F hp hf hlo he (by decide)
     (by omega)) hH ?_

@@ -254,12 +254,12 @@ toolchain that the libraries the task builds import, those included.
   bit `pos` of its input, least significant first, in `hold`, with `next` at
   the byte after them (`seek`). `need_bits_checked_returns`: `need_bits` pulls
   whole bytes until it holds `n` bits, or fails with `TruncatedDeflateData`
-  where the input ends first. `take_bits_returns` and
-  `drop_to_byte_boundary_returns`: taking bits returns the next `n` and moves
+  where the input ends first. `take_bits_in_returns` and
+  `drop_to_byte_boundary_in_returns`: taking bits returns the next `n` and moves
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
   `Zlib.bits` returns the same `n` bits. The translations leave memory as it
   was. A theorem on a piece decodes, as `InflateStream::update` does each
-  piece, from a buffer of the input from byte `a` to its end (`seekIn`,
+  piece, from a buffer of the input from byte `a` to its end (`Piece`, `seekIn`,
   `FitsIn`), with the bits held reaching byte `a` (`8 * a ≤ pos + b`), so the
   next byte pulled is the piece's. `need_bits_checked_in_returns` and the
   other `_in_` theorems are those on a piece.
@@ -336,11 +336,12 @@ toolchain that the libraries the task builds import, those included.
   the window fails in both. `literal_full` and `copy_match_full`: output past
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
 - `TranslatedInflateStored`: the two translated functions that read a stored
-  block, against what the spec's `stored` computes (`stored_spec`).
-  `length_returns`: from a bit buffer of under 40 bits (`b < 40`, the most
+  block, against what the spec's `stored` computes (`stored_spec`), on a piece
+  (`TranslatedInflateBits`, above).
+  `length_in_returns`: from a bit buffer of under 40 bits (`b < 40`, the most
   `assert state.bits == 0` allows), `stored_length` returns LEN and leaves the
   bit buffer empty past NLEN, or fails where the input ends first or NLEN is
-  not LEN's complement. `stored_reaches`: `inflate_stored` appends the next `L`
+  not LEN's complement. `stored_in_reaches`: `inflate_stored` appends the next `L`
   bytes of the input, where it has them, to the output within `max`, into the
   block `reserve` leaves (`OutG`, below). `stored_full`: where they pass `max`,
   it fails with `OutputExceedsMax` before writing.
@@ -402,7 +403,8 @@ toolchain that the libraries the task builds import, those included.
   the heap (`OutG`), beside the table block `InflateStream::whole` hands out
   and the input's bytes in a block of their own (`Loop`), the translated
   `InflateStream::decode_blocks` of a stream with no block in hand decodes the
-  blocks from bit `pos` as the spec's `blocks` does: to the byte boundary past
+  blocks from bit `pos`, on a piece (`TranslatedInflateBits`, above), as the
+  spec's `blocks` does: to the byte boundary past
   the final block, within `max`, or out on an error, and only where `ErrOk`
   allows (`Done`). The bit buffer holds under 8 bits between blocks, which is
   what makes the count whole bytes: `inflate_fast` hands back whole bytes, and

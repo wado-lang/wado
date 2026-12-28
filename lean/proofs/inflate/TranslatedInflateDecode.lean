@@ -272,7 +272,7 @@ abbrev decodeBody (input : Input) (ts Rb : Nat)
 bits held, by the entry of `L` bits the lookup finds: it takes the code, or
 pulls a byte, or finds the input ended. -/
 theorem decode_pass_in (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P a ts Rb pos m F : Nat)
-    (H : Mem → Prop) (hHi : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem)
+    (H : Mem → Prop) (hHi : ∀ mem, H mem → Piece data a P mem)
     (hp : input.block.ptr = Int32.ofNat P) (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + m)
     (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>»)
     (ent L : Nat) (hfm : FitsIn data a pos m) (hL1 : 1 ≤ L) (hL15 : L ≤ 15)
@@ -304,7 +304,7 @@ does on all the input given so far, or fails where that input ends first. -/
 theorem decode_in_returns {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16}
     (h : Complete ct R0 la lo n wa0) (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input)
     (P Q a ts pos b F w : Nat) (out : ByteArray) (H : Mem → Prop)
-    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+    (hH : ∀ mem, H mem → Piece data a P mem ∧
       Words Q (tabOf ct R0 ts la lo n wa0) mem)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
     (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + b) (hf : FitsIn data a pos b) (hF : 8 < F) :

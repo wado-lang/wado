@@ -147,12 +147,6 @@ theorem take_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat)
     pure_bind]
   exact Returns.bind (drop_bits_in_returns st data a pos b n F H hf hn (by omega)) (Returns.pure _ _ _)
 
-theorem take_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
-    Returns F («core:deflate/core:deflate/InflateState::take_bits» (seek st data pos b) (Int32.ofNat n))
-      (Int32.ofNat (lsb data pos n), seek st data (pos + n) (b - n)) H := by
-  simpa only [seekIn_zero] using take_bits_in_returns st data 0 pos b n F H hf hn hn31
-
 /-! ## Pulling bytes -/
 
 /-- A byte pulled into a buffer that ends on its boundary is the next eight bits. -/
@@ -182,6 +176,14 @@ theorem pull_hold_extract (data : ByteArray) (a e pos c : Nat) (hc : c ≤ 56) (
 
 abbrev Unit' := «core:prelude/option.wado/Result<(),core:deflate/DeflateError>»
 
+/-- The input buffer at `Pi` holds the piece of `data` from byte `a`. -/
+abbrev Piece (data : ByteArray) (a Pi : Nat) (mem : Mem) : Prop :=
+  Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size mem
+
+/-- The piece from byte 0 is all the input. -/
+theorem piece_zero {data : ByteArray} {Pi : Nat} {mem : Mem} : Piece data 0 Pi mem ↔ Holds Pi data 0 data.size mem := by
+  simp only [Piece, ByteArray.extract_zero_size]
+
 /-- `need_bits` on a piece of the input from byte `a` pulls a byte at a time
 until `n` bits are held, and fails where the input ends first: where `data` has
 fewer than `n` bits from `pos`. -/
@@ -192,7 +194,7 @@ theorem need_bits_in_returns (st : State) (data : ByteArray) (input : Input) (P 
         (Int32.ofNat n))
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .TruncatedDeflateData, seekIn st data a pos (data.size * 8 - pos)))
-      (Holds P (data.extract a data.size) 0 (data.extract a data.size).size) := by
+      (Piece data a P) := by
   obtain ⟨hs, ha, hw, hb⟩ := hf
   have hsz : (data.extract a data.size).size = data.size - a := by simp
   simp only [«core:deflate/core:deflate/InflateState::need_bits$unchecked»,
@@ -239,7 +241,7 @@ theorem need_bits_checked_in_returns (st : State) (data : ByteArray) (input : In
     Returns F («core:deflate/core:deflate/InflateState::need_bits» (seekIn st data a pos b) input (Int32.ofNat n))
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .TruncatedDeflateData, seekIn st data a pos (data.size * 8 - pos)))
-      (Holds P (data.extract a data.size) 0 (data.extract a data.size).size) := by
+      (Piece data a P) := by
   simp (disch := omega) only [«core:deflate/core:deflate/InflateState::need_bits», i32_lit, i32_le, hn,
     decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   refine Returns.bind (need_bits_in_returns st data input P a pos b n F hp hf hlo he hn hF) ?_
@@ -253,7 +255,8 @@ theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input
        else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
   have h := need_bits_checked_in_returns st data input P 0 pos b n F hp hf (by omega) (by rw [he, Nat.sub_zero]) hn hF
-  simp only [seekIn_zero, ByteArray.extract_zero_size] at h
+  rw [show Piece data 0 P = Holds P data 0 data.size from funext fun _ => propext piece_zero] at h
+  simp only [seekIn_zero] at h
   exact h
 
 /-- Dropping to a byte boundary moves the position as a stored block's start
@@ -269,12 +272,6 @@ theorem drop_to_byte_boundary_in_returns (st : State) (data : ByteArray) (a pos 
     (by omega)) ?_
   rw [show pos + b % 2 ^ 3 = (pos + 7) / 8 * 8 by omega, show b - b % 2 ^ 3 = b - b % 8 by rfl]
   exact Returns.pure _ _ _
-
-theorem drop_to_byte_boundary_returns (st : State) (data : ByteArray) (pos b F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) :
-    Returns F («core:deflate/core:deflate/InflateState::drop_to_byte_boundary» (seek st data pos b))
-      ((), seek st data ((pos + 7) / 8 * 8) (b - b % 8)) H := by
-  simpa only [seekIn_zero] using drop_to_byte_boundary_in_returns st data 0 pos b F H hf
 
 /-! ## The spec's bits -/
 
