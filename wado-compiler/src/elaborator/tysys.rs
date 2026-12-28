@@ -60,13 +60,12 @@ pub(crate) struct TypeSystem {
     /// and blanket impls. Built once by [`TraitEnv::build`] and shared
     /// across every per-module elaborator via `Arc`.
     pub(crate) trait_env: Arc<TraitEnv>,
-    /// Whether the solver's view of the program is built, which it is once
-    /// every declaration is resolved. Selection asks it in every profile, so
-    /// that a debug and a release build cannot choose different impls
-    /// (WEP 2026-09-01). The type table holds it, since a body's own
-    /// declarations reach it as annotate resolves them and every clone of
-    /// this system shares the table.
-    pub(crate) solver_built: bool,
+    /// Whether every declaration is resolved, which selection waits for before
+    /// it asks the solver. It asks in every profile, so that a debug and a
+    /// release build cannot choose different impls (WEP 2026-09-01). The type
+    /// table holds the solver, since a body's own declarations reach it as
+    /// annotate resolves them and every clone of this system shares the table.
+    pub(crate) decls_resolved: bool,
 
     /// Registries the elaborator queries. The Component-Model
     /// `WorldRegistry` is built by the same `CmInterfaceRegistry::build_from_stdlib`
@@ -623,13 +622,14 @@ impl TypeSystem {
     /// The solver, which the module passes ask once every declaration is
     /// resolved.
     pub(crate) fn solver(&self) -> Arc<SolverBridge> {
-        self.built_solver()
-            .expect("the solver is built before the module passes")
+        self.selection_solver()
+            .expect("the declarations resolve before the module passes")
     }
 
-    /// The solver, once every declaration is resolved and it is built.
-    pub(crate) fn built_solver(&self) -> Option<Arc<SolverBridge>> {
-        self.solver_built.then(|| self.type_table.borrow().solver())
+    /// The solver, once every declaration is resolved.
+    pub(crate) fn selection_solver(&self) -> Option<Arc<SolverBridge>> {
+        self.decls_resolved
+            .then(|| self.type_table.borrow().solver())
     }
 
     /// The first link at or below `type_id` — itself included — owning an impl

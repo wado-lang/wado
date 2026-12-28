@@ -3771,10 +3771,7 @@ impl TypeTable {
     }
 
     /// The flows whose value's or slot's row holds one of `vars`, each once.
-    pub fn row_flows_of<'v>(
-        &self,
-        vars: impl IntoIterator<Item = &'v RowVar>,
-    ) -> Vec<&RowFlow> {
+    pub fn row_flows_of<'v>(&self, vars: impl IntoIterator<Item = &'v RowVar>) -> Vec<&RowFlow> {
         let at: IndexSet<usize> = vars
             .into_iter()
             .filter_map(|var| self.row_flows_by_var.get(var))

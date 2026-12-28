@@ -2445,12 +2445,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Check the bounds the decl pass met before the solver was built, each
+    /// Check the bounds the decl pass met before every declaration resolved, each
     /// in the frame it was met in.
     pub(super) fn check_deferred_decl_arg_bounds(&mut self) {
         assert!(
-            self.tysys.solver_built,
-            "deferred bounds wait for the solver"
+            self.tysys.decls_resolved,
+            "deferred bounds wait for the declarations"
         );
         let pending = std::mem::take(&mut self.sem.decls.pending_bounds);
         self.release_bounds(pending);
@@ -2638,14 +2638,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Ask `bounds` where the frame can answer them: now, once the frame
-    /// holding them is complete, or once the solver is built.
+    /// holding them is complete, or once every declaration is resolved.
     fn owe_bounds(&mut self, bounds: OwedBounds) {
         // Any module's impl may answer a bound, so a decl pass leaves its
         // checks to `check_deferred_decl_arg_bounds`, with the frame placing
         // the parameters they name.
         let deferred = match &mut self.annotate_ctx.held_bounds {
             Some(held) => Some(held),
-            None if !self.tysys.solver_built => Some(&mut self.sem.decls.pending_bounds),
+            None if !self.tysys.decls_resolved => Some(&mut self.sem.decls.pending_bounds),
             None => None,
         };
         if let Some(deferred) = deferred {
@@ -2811,15 +2811,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_implements_trait(&self.annotate_ctx, type_arg, trait_);
         // Impls the order cannot tell apart answer no bound, and the tie is
         // what to report rather than an impl missing.
-        let tied = self.tysys.built_solver().map_or_else(Vec::new, |bridge| {
-            bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
-        });
+        let tied = self
+            .tysys
+            .selection_solver()
+            .map_or_else(Vec::new, |bridge| {
+                bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
+            });
         if implements || !tied.is_empty() {
             self.report_tied_impls(&tied, trait_, type_arg, span);
             return true;
         }
         let type_name = self.tysys.type_id_to_string(type_arg);
-        let trait_ = &self.tysys.built_solver().map_or_else(
+        let trait_ = &self.tysys.selection_solver().map_or_else(
             || trait_.clone(),
             |bridge| bridge.named_at_members(&self.tysys, &self.annotate_ctx, type_arg, trait_),
         );
@@ -3066,7 +3069,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return true;
         }
         drop(tt);
-        let solver = self.tysys.built_solver();
+        let solver = self.tysys.selection_solver();
         solver.and_then(|solver| solver.same_type(&self.tysys, &self.annotate_ctx, a, b))
             == Some(false)
     }

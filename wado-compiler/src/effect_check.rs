@@ -20,8 +20,8 @@ use crate::name::{
 };
 use crate::resolve::{Resolution, Resolutions};
 use crate::tir::{
-    EffectParam, EffectRef, EffectRows, FunctionRef, ResolvedType, RowVar, TemplateId,
-    TypeId, solve_row,
+    EffectParam, EffectRef, EffectRows, FunctionRef, ResolvedType, RowVar, TemplateId, TypeId,
+    solve_row,
 };
 use crate::token::Span;
 use crate::trait_solver::Generality;

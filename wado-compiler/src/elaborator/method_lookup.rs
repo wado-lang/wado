@@ -487,11 +487,11 @@ impl TypeSystem {
     }
 
     /// The solver, and the bounds in force in `ctx` as it reads them. No impl
-    /// is asked about before the solver is built.
+    /// is asked about before every declaration resolves.
     fn solver_in(&self, ctx: &Scope) -> (Arc<SolverBridge>, FrameEnv) {
         let solver = self
-            .built_solver()
-            .expect("no impl is asked about before the solver is built");
+            .selection_solver()
+            .expect("no impl is asked about before every declaration resolves");
         let frame = solver.frame_env(self, ctx);
         (solver, frame)
     }
@@ -3384,7 +3384,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         required_trait: Option<&RequiredTrait>,
     ) -> Option<(Ordered, Option<Commitment>)> {
-        let bridge = self.tysys.built_solver()?;
+        let bridge = self.tysys.selection_solver()?;
         let required = match required_trait.map(|r| r.decl) {
             Some(Resolution::Def(def)) => Some(def),
             // A qualified trait that resolved to nothing is already reported.
