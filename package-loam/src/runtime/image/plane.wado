@@ -58,7 +58,7 @@ impl Plane {
     /// A sample for each pixel of an image of `area`.
     internal fn over(&self, area: Area) -> ByteList {
         let is_whole = self.across.factor == self.across.most && self.down.factor == self.down.most;
-        if is_whole && self.start == 0 && self.stride == area.width() {
+        if is_whole && self.samples.len() == area.pixels() {
             return self.samples;
         }
         let columns: List<[i32, i32]> = (0..<area.width()).into_iter().map(|x| self.across.sources(x)).collect();
