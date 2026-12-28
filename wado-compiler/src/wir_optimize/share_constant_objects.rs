@@ -1,9 +1,11 @@
 //! Build each constant object of an immutable type once. A `struct.new` whose
 //! every field is immutable and every operand a constant builds the same object
-//! at each run, so each becomes a `global.get` of a global holding one. Two
+//! at each run, so each becomes a `global.get` of a global holding one. Three
 //! kinds reach it: a payload-less case of a boxed variant, which a derived
-//! deserializer returns for every absent field, and a closure capturing
-//! nothing, which an async import builds per call to lift its result. Building
+//! deserializer returns for every absent field; a closure capturing nothing,
+//! which an async import builds per call to lift its result; and a struct no
+//! field of which is written, such as the context a handler's method runs
+//! under, which a dispatcher builds per call. Building
 //! a closure also costs wasmtime a hash lookup to intern the function reference
 //! it stores. A `ref_eq` between two shared objects turns true, which the
 //! specification allows, and a closure's identity is unobservable.

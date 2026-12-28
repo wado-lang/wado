@@ -93,6 +93,11 @@ dependency's function being called:
   passes the context on as an argument. Outside of any such call it begins with
   an empty one.
 
+An exception that the browser throws out of a web import ends the call without
+putting its global back. A call further out does so when it returns. With none
+further out, as in a listener that the browser runs on its own, the global keeps
+the context, and a later callback may find a handler whose `with` has ended.
+
 These calls return before their caller can wait, so they nest, and the innermost
 is the one that called back. That holds even where its context has no handler
 for the operation: a handler's method runs with its own set aside, and so does a
@@ -238,7 +243,8 @@ lasts, so a handler stored there does not outlive its `with`.
 - A `with` allocates one context, and a dispatch record per effect.
 - A dispatch allocates a context for the handler's method, because the method
   sees the next handler out. A dispatcher skips this where no installed handler
-  of that operation needs a context.
+  of that operation needs a context. Where the context holds no handler, as
+  when the program nests none, the record is a constant and is built once.
 - A program with a handler has one more parameter in every function value.
 
 In return, a caller's context is visible to the optimizer. With the empty

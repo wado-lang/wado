@@ -1,0 +1,38 @@
+// A constant object of a struct type whose fields nothing writes is built once,
+// not per use. A type with a written field keeps an object per construction,
+// since a write to one must not reach the others.
+
+use { println, Stdout } from "core:cli";
+
+struct Fixed { low: i32, high: i32 }
+
+struct Counted { hits: i32, step: i32 }
+
+#[inline(never)]
+fn classify(n: i32, within: &fn(&Fixed, i32) -> bool, hit: &fn(&mut Counted) -> i32) -> i32 {
+    let mut counted = Counted { hits: 0, step: 1 };
+    if within(&Fixed { low: 0, high: 10 }, n) {
+        hit(&mut counted);
+    }
+    return hit(&mut counted);
+}
+
+export fn run() with Stdout {
+    let within = builtin::black_box(|bounds: &Fixed, n: i32| bounds.low <= n && n < bounds.high);
+    let hit = builtin::black_box(|counted: &mut Counted| {
+        counted.hits += counted.step;
+        return counted.hits;
+    });
+    for let n of [3, 30, 4] as List<i32> {
+        println(`${classify(n, &within, &hit)}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "2\n1\n2\n",
+    "wir_scope": "/classify\"",
+    "wir_pass": {"O2": ["wir/freeze_unwritten_fields"]},
+    "wir_expect:O2": ["Counted\" { hits: 0, step: 1 }"],
+    "wir_not_expect:O2": ["Fixed\" { low: 0, high: 10 }"]
+}

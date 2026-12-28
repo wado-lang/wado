@@ -546,10 +546,15 @@ Give a global whose initializer became constant a Wasm constant initializer.
 
 Normalize global initializers to the form function bodies take.
 
+### `freeze_unwritten_fields`
+
+Declare each struct field that nothing writes immutable.
+
 ### `share_constant_objects`
 
 Build each constant object of an immutable type once, as a global: a
-payload-less case of a boxed variant, or a closure capturing nothing.
+payload-less case of a boxed variant, a closure capturing nothing, or a struct
+no field of which is ever written.
 
 ### `dedupe_const_globals`
 
