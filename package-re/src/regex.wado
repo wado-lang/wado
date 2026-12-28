@@ -418,7 +418,8 @@ impl Regex {
         let view = text.as_str_slice();
         let mut cache = Cache::new();
         if !self.lookarounds.is_empty() {
-            cache.oracle = self.oracle_of(view);
+            cache.oracle = Oracle::unfilled(&self.lookarounds);
+            self.fill_all(view, &mut cache.oracle);
         }
         let slots = search(&self.program, &mut cache, view, start, Within::Span(view.len()), Goal::Longest)?;
         return Some(Match { text: view, start: slots[0], end: slots[1] });
