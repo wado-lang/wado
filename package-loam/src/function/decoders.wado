@@ -162,6 +162,12 @@ impl Decoders {
         return self.encoder matches { Some(_) };
     }
 
+    /// Whether the decoder reads the tokens its sequences start at, and so must
+    /// be given one: the encoder before it scores none.
+    internal fn starts_at_one(&self) -> bool {
+        return self.encoder matches { Some(encoder) && !encoder.starts };
+    }
+
     /// The scores `[row, token]` of the token after `tokens`, the last of the
     /// `scores` a graph gives for each of them.
     fn last_scores(&self, body: &mut FunctionBody, scores: String, tokens: &String) -> String {

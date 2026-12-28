@@ -3410,6 +3410,58 @@ test "a search refuses an encoder, a decoder behind it and operands it does not 
         "Y",
     );
     assert shown.contains("its decoder takes 6 tensors and gives 3, and must take the tokens, and the keys"), shown;
+
+    let apart = `encoder = read (int32[?, ?] ids, int32[?, ?] seen) => (float[?] c, float[?] d) {
+        c = Identity(ids)
+        d = Identity(ids)
+    }`;
+    let step = `decoder = step (
+        int32[b, 1] ids, int32[b, r] seen, float[b, 1, o, 1] k, float[b, 1, o, 1] v, float[?] p, float[?] q
+    ) => (float[?, ?, 6] logits, float[?] e, float[?] f) {
+        logits = Identity(ids)
+        e = Identity(k)
+        f = Identity(v)
+    }`;
+    let many = refused(
+        `g (int32[2, 3] X, int32[1] N, int32[2, 2] S) => (int32[?, ?, ?] Y) <int32[1] Two = {2}, int32[1] Nine = {9}> {
+            Y = com.microsoft.BeamSearch <eos_token_id = 5, pad_token_id = 0, model_type = 1, ${apart}, ${step}> (X, Nine, N, Two, Two, "", "", "", "", "", S)
+        }`,
+    );
+    assert many == "Y = com.microsoft.BeamSearch: axis 1 of S must be 1, and it is not", many;
+}
+
+test "a WhisperBeamSearch gives its scores in the type of its temperature" {
+    let axes = y_axes(
+        `<ir_version: 8, opset_import: ["" : 17, "com.microsoft" : 1]>
+        g (float[2, 1, 3] X, int32[2, 2] S, float16[1] T) => (int32[?, ?, ?] Y, float16[?, ?] Q) <int32[1] Two = {2}, int32[1] Nine = {9}> {
+            Y, Q = com.microsoft.WhisperBeamSearch <eos_token_id = 5, pad_token_id = 0, model_type = 2, encoder = read (float[b, 1, r] heard, int32[b, s] own) => (
+                float[b, s, 6] logits, float[b, r, 1] states, float[b, 1, s, 1] k, float[b, 1, s, 1] v, float[b, 1, r, 1] p, float[b, 1, r, 1] q
+            ) {
+                states = Transpose <perm = [0, 2, 1]> (heard)
+                sides = Constant <value = int64[2] {1, 3}> ()
+                last = Constant <value = int64[1] {2}> ()
+                held = Cast <to = 1> (own)
+                k = Unsqueeze(held, sides)
+                v = Identity(k)
+                p = Unsqueeze(states, last)
+                q = Identity(p)
+                one = Unsqueeze(held, last)
+                logits = Concat <axis = 2> (one, one, one, one, one, one)
+            }, decoder = step (
+                int32[b, 1] ids, float[b, 1, o, 1] k, float[b, 1, o, 1] v, float[b, 1, r, 1] p, float[b, 1, r, 1] q
+            ) => (float[b, 1, 6] logits, float[b, 1, n, 1] e, float[b, 1, n, 1] f) {
+                sides = Constant <value = int64[2] {1, 3}> ()
+                last = Constant <value = int64[1] {2}> ()
+                held = Cast <to = 1> (ids)
+                next = Unsqueeze(held, sides)
+                e = Concat <axis = 2> (k, next)
+                f = Concat <axis = 2> (v, next)
+                one = Unsqueeze(held, last)
+                logits = Concat <axis = 2> (one, one, one, one, one, one)
+            }> (X, Nine, "", Two, Two, "", "", "", "", "", S, "", "", "", T)
+        }`,
+    );
+    assert axes matches { Ok(_) }, `${axes.unwrap_err()}`;
 }
 
 /// Of a prompt of `N` tokens and a decoder over `element`, a `BeamSearch` of the

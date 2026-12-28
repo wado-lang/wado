@@ -12,7 +12,6 @@ use { log_softmaxed } from "./reduction.wado";
 
 /// What a search asks of every token it picks, whatever the way it picks one.
 struct Search {
-    decoders: Decoders,
     end: i64,
     pad: i64,
     /// How long a run of tokens may not come twice, 0 where any may.
@@ -36,16 +35,10 @@ struct Places {
 }
 
 impl Search {
-    /// The search `decomposed` states over `decoders`, its operands at `places`:
-    /// the mask of the vocabulary and the first token's follow the penalty. Its
-    /// sequences start with `started` tokens.
-    fn of(
-        decomposed: &mut Decomposed,
-        body: &mut FunctionBody,
-        places: Places,
-        decoders: Decoders,
-        started: Poly,
-    ) -> Result<Search, String> {
+    /// The search `decomposed` states, its operands at `places`: the mask of the
+    /// vocabulary and the first token's follow the penalty. Its sequences start
+    /// with `started` tokens.
+    fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, places: Places, started: Poly) -> Result<Search, String> {
         let node = decomposed.node;
         let site = node.site();
         // A search picks one token at least.
@@ -74,7 +67,6 @@ impl Search {
             return Option::Some(body.cast_to(node.inputs[index], ElementKind::Bool));
         };
         return Result::Ok(Search {
-            decoders,
             end: decomposed.int_attr("eos_token_id")?,
             pad: decomposed.int_attr("pad_token_id")?,
             unrepeated: decomposed.int_attr("no_repeat_ngram_size")?,
@@ -194,7 +186,7 @@ internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     }
     let decoders = Decoders::alone(decomposed)?;
     let started = decomposed.extent_of(0, 1)?.poly();
-    let search = Search::of(decomposed, body, Places { least: 2, repetition: 3 }, decoders, started)?;
+    let search = Search::of(decomposed, body, Places { least: 2, repetition: 3 }, started)?;
     let shown = *decomposed;
     let prompt = body.cast_to(node.inputs[0], ElementKind::I64);
     let mut mask: Option<String> = null;
@@ -461,6 +453,9 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
         decomposed.ranked(10, 2)?;
         decomposed.extent_is([10, 0], &decomposed.extent_of(0, 0)?.poly())?;
         decomposed.attr("decoder_start_token_id");
+        if decoders.starts_at_one() {
+            decomposed.extent_is([10, 1], &Poly::constant(1))?;
+        }
         [node.inputs[10], decomposed.extent_of(10, 1)?.poly()];
     } else {
         // "The id of the token that indicates decoding starts."
@@ -470,7 +465,7 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
             Poly::constant(1),
         ];
     };
-    let mut search = Search::of(decomposed, body, Places { least: 2, repetition: 6 }, decoders, started)?;
+    let mut search = Search::of(decomposed, body, Places { least: 2, repetition: 6 }, started)?;
     if let Some(allowed) = search.allowed_first {
         search.allowed_first = Option::Some(widened(body, &allowed, &count));
     }
@@ -550,12 +545,11 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
     let kept = body.first_sorted(&best.scores, &returned, 1, true);
     let row = body.positions_along(&kept, 0, 2);
     let scores_kept = body.gathered_at(&best.scores, [row, kept], []);
-    // "Constrain to float tensors", of one type `T`: the penalties and the
-    // scores.
-    let typed = if node.has_operand(5) {
-        body.binary(_::CastLike, &scores_kept, &node.inputs[5]);
-    } else if node.has_operand(6) {
-        body.binary(_::CastLike, &scores_kept, &node.inputs[6]);
+    // "Constrain to float tensors", of one type `T`: the penalties, the
+    // temperature and the scores.
+    let mut of_scores = ([5, 6, 14] as List<i32>).into_iter().filter(|i| node.has_operand(i));
+    let typed = if let Some(index) = of_scores.next() {
+        body.binary(_::CastLike, &scores_kept, &node.inputs[index]);
     } else {
         let logits = &decoders.decoder.outputs[0];
         let element = kind_of_dtype(&logits.dtype).ok_or(
