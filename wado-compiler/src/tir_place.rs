@@ -75,7 +75,9 @@ macro_rules! step_of {
             | TirExprKind::VariantTest { .. }
             | TirExprKind::ListViewOf { .. }
             | TirExprKind::Widen { .. }
-            | TirExprKind::WithHandler { .. } => None,
+            | TirExprKind::WithHandler { .. }
+            | TirExprKind::ContextSlot { .. }
+            | TirExprKind::WithContext { .. } => None,
         }
         .map(|(step, base)| (step, & $($mutability)? **base))
     };

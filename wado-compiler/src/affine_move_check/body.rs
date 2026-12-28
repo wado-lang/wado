@@ -1516,6 +1516,9 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 self.visit_block(body);
             }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("effect dispatch mints a context after the move check")
+            }
         }
     }
 
@@ -1859,6 +1862,9 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Block(block) => owners = self.block_owners(block),
             TirExprKind::LabeledBlock { block, .. } => owners = self.block_owners(block),
             TirExprKind::WithHandler { body, .. } => owners = self.block_owners(body),
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("effect dispatch mints a context after the move check")
+            }
             TirExprKind::If {
                 then_branch,
                 else_branch,
