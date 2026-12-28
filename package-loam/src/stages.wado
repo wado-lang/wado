@@ -111,12 +111,16 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     let mut left = HashMap::<String, List<Condition>>::new();
     // Where `kept` holds the first operation of an ONNX node so far.
     let mut next = HashMap::<String, i32>::new();
+    // The lengths counted from the operation at hand on, which it does not have.
+    let mut later = HashSet::<String>::new();
     for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
         let mut operation = graph.nodes[i];
         let node = operation.origin.name;
-        let counts: List<String> = counted(&operation).into_iter().map(|c| c.symbol).collect();
         let mut gives = operation.results;
-        gives.extend(&counts);
+        for let { symbol, .. } of counted(&operation) {
+            gives.push(symbol);
+            later.insert(symbol);
+        }
         if !gives.into_iter().any(&|g| needed.contains(g)) {
             if let Some(at) = next.get(node) {
                 kept[at].owed.extend(&operation.owed);
@@ -130,11 +134,11 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
             }
             continue;
         }
-        // An operation is held to its conditions before it runs, so not to one on
-        // a length it counts, which only what is dropped relies on.
+        // An operation is held to its conditions before it runs. One on a length
+        // counted later is of what is dropped alone.
         let owed = left.get(node).unwrap_or([]);
         operation.owed.extend(
-            &owed.into_iter().filter(|c| !c.slack.symbols().into_iter().any(&|s| counts.contains(&s))).collect(),
+            &owed.into_iter().filter(|c| !c.slack.symbols().into_iter().any(&|s| later.contains(s))).collect(),
         );
         left.remove(node);
         next[node] = kept.len();

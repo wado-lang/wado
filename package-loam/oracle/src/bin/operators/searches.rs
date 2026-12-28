@@ -324,14 +324,14 @@ fn beam_searches(add: &mut impl FnMut(&str, Spec)) {
     );
     add("BeamSearchEveryScoreShort", asked(4, [2, 2], 0.3, &[], 2));
     add("BeamSearchEveryScoreStopped", {
-        // One prompt is over before the other, and both after four steps.
-        // onnxruntime leaves the other steps unwritten.
+        // The first prompt is over after four steps, the second before it. Of
+        // what follows a prompt's end the documentation does not say.
         let mut stopped = asked(6, [2, 1], 0.3, &early, 2);
         stopped.nodes.pop();
         stopped
             .nodes
-            .push(node("Slice", &["E", "None", "Four"], &["Y"], &[]));
-        let bounds = [("None", int64(&[1], &[0])), ("Four", int64(&[1], &[4]))];
+            .push(node("Slice", &["E", "From", "To"], &["Y"], &[]));
+        let bounds = [("From", int64(&[2], &[0, 0])), ("To", int64(&[2], &[4, 1]))];
         stopped.inits.extend(named(&bounds));
         stopped
     });
