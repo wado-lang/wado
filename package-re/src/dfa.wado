@@ -22,8 +22,11 @@ use { Look } from "./look.wado";
 use { Direction, LookaroundPrograms, Program, relocate } from "./program.wado";
 use { Window } from "./window.wado";
 
-/// How many lookarounds a pattern may hold for the DFAs to run its programs.
-global MAX_DFA_LOOKAROUNDS: i32 = 3;
+/// How many lookarounds a pattern may hold for the DFAs to run its programs: as
+/// many as one byte has bits, since a transition reads theirs as one. Each
+/// doubles what a state costs to build, and even at eight a text of a few
+/// hundred bytes repays that against the Pike VM.
+global MAX_DFA_LOOKAROUNDS: i32 = 8;
 
 /// How many transitions a DFA may hold. Some patterns reach a number of states
 /// exponential in their size, and a search that would pass this gives up

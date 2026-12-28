@@ -10,7 +10,7 @@ Re is linear-time regular expressions in ECMA-262's syntax. The
 A pattern parses to a tree, `rex`'s syntax included, and compiles to Pike VM
 instructions over UTF-8 bytes. Three engines run a program: the Pike VM runs
 every one, a lazy DFA finds a match's bounds for the programs it can run, and a
-backtracker reads the groups of a short span the DFAs found. `Regex` picks the
+backtracker reads the groups of a span the DFAs found. `Regex` picks the
 engine for each search. A lookaround's body is a program of its own: an oracle
 runs it over the whole text once, by a DFA where one can, and a search reads
 the answer from a table. A DFA reads that table beside each byte, or answers

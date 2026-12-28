@@ -13,8 +13,9 @@ global MAX_WINDOW: i32 = 32;
 global SLOTS: i32 = 1024;
 
 /// How many bytes the window must move on average, over the slots, for it to
-/// beat a scan that reads each byte.
-global MIN_MEAN_SKIP: i32 = 6;
+/// beat a scan that reads each byte. Each move waits on the load before it, so a
+/// lower bound takes fewer instructions and more time.
+global MIN_MEAN_SKIP: i32 = 4;
 
 internal struct Window {
     /// How many bytes the window spans, or 0 for no window. No match is

@@ -42,7 +42,7 @@ the design.
   as the text.** Little of it is filled, but a caller's own loop over
   `find_from` allocates it for each call.
 - **Some patterns are matched by the Pike VM alone**: one with `\b` or `\B`, one
-  with `^` or `$` under `m`, and one of more than three lookarounds. A
+  with `^` or `$` under `m`, and one of more than eight lookarounds. A
   lookaround whose body holds such an assertion is marked by a scan as slow as
   the Pike VM.
 - **CI does not hold Re's fuel to a baseline.** `benchmark/fuel.json` records
