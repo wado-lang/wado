@@ -749,20 +749,24 @@ fn fp4_weights(add: &mut impl FnMut(&str, Spec)) {
 }
 
 /// `GatherBlockQuantized` of a table of the bytes `table`, codes of `bits` in
-/// blocks of `block` along the last axis, by the scales `steps` and the packed
-/// zero points `zeros`, at indices counting from the end and past it.
-fn gathered(table: &[i64], [bits, block]: [i64; 2], steps: &[i64], zeros: &[i64]) -> Spec {
+/// blocks of `block`, by the scales `steps` and the packed zero points `zeros`,
+/// an empty shape for none, at indices counting from the end and past it. The
+/// node takes the attributes `more` too.
+pub(super) fn gathered(
+    table: &[i64],
+    [bits, block]: [i64; 2],
+    steps: &[i64],
+    zeros: &[i64],
+    more: &[(&str, Attr)],
+) -> Spec {
     let mut inits = vec![("D", bytes(table, 3)), ("W", scales(steps))];
     let mut operands = vec!["D", "I", "W"];
     if !zeros.is_empty() {
         inits.push(("Z", bytes(zeros, 4)));
         operands.push("Z");
     }
-    let attrs = [
-        ("bits", i(bits)),
-        ("block_size", i(block)),
-        ("quantize_axis", i(-1)),
-    ];
+    let mut attrs = vec![("bits", i(bits)), ("block_size", i(block))];
+    attrs.extend(more.iter().cloned());
     Spec::new(
         &[("I", int64(&[2, 2], &[4, -1, 0, 7]))],
         one("com.microsoft.GatherBlockQuantized", &operands, &attrs),
@@ -772,10 +776,11 @@ fn gathered(table: &[i64], [bits, block]: [i64; 2], steps: &[i64], zeros: &[i64]
 }
 
 fn gathered_tables(add: &mut impl FnMut(&str, Spec)) {
-    let nibbles = gathered(&[5, 3, 20], [4, 32], &[5, 3, 2], &[5, 3, 1]);
+    let last = [("quantize_axis", i(-1))];
+    let nibbles = gathered(&[5, 3, 20], [4, 32], &[5, 3, 2], &[5, 3, 1], &last);
     add("GatherBlocksOfThreeAxes", nibbles);
-    let crumbs = gathered(&[5, 2, 2, 5], [2, 16], &[5, 2, 2, 2], &[]);
+    let crumbs = gathered(&[5, 2, 2, 5], [2, 16], &[5, 2, 2, 2], &[], &last);
     add("GatherBlocksOfFourAxes", crumbs);
-    let bytes = gathered(&[5, 2, 20], [8, 16], &[5, 2, 2], &[5, 2, 2]);
+    let bytes = gathered(&[5, 2, 20], [8, 16], &[5, 2, 2], &[5, 2, 2], &last);
     add("GatherBlocksOfHalfScales", over_halves(bytes, &["W"]));
 }

@@ -529,6 +529,11 @@ internal fn string_holder(name: String, value: String) -> Attr {
     };
 }
 
+/// `count` names within `prefix`, each `what` and its number.
+fn numbered_names(prefix: &String, what: String, count: i32) -> List<String> {
+    return (0..<count).into_iter().map(|i| `${*prefix}/${what}_${i}`).collect();
+}
+
 internal fn ints_holder(name: String, values: &List<i64>) -> Attr {
     return Attr { name, values: values.into_iter().map(|v| `${v}`).collect(), is_list: true };
 }
@@ -1441,9 +1446,7 @@ impl FunctionBody {
         step: &fn(&mut FunctionBody, List<String>, List<String>) -> List<String>,
     ) -> List<String> {
         let prefix = `${self.prefix}/Scan_${self.steps.len()}`;
-        let named = |what: String, count: i32| -> List<String> {
-            return (0..<count).into_iter().map(|i| `${prefix}/${what}_${i}`).collect();
-        };
+        let named = |what: String, count: i32| numbered_names(&prefix, what, count);
         let [states, slices] = [
             named("state", initial.len()),
             named("slice", sequences.len()),
@@ -1485,9 +1488,7 @@ impl FunctionBody {
         step: &fn(&mut FunctionBody, List<String>) -> List<String>,
     ) -> List<String> {
         let prefix = `${self.prefix}/Loop_${self.steps.len()}`;
-        let named = |what: String, count: i32| -> List<String> {
-            return (0..<count).into_iter().map(|i| `${prefix}/${what}_${i}`).collect();
-        };
+        let named = |what: String, count: i32| numbered_names(&prefix, what, count);
         let states = named("state", initial.len());
         let mut inner = self.within(prefix);
         let returned = step(&mut inner, states);
