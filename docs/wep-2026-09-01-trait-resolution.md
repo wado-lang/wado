@@ -664,12 +664,11 @@ resolves every type, trait and impl header into a copy of the table and builds
 the solver from it, which reads nothing else of the program. A header may
 itself name what another impl binds (`impl Takes<Self::Item> for Bar`). The
 first round has no solver to ask, so such a part stands as a projection, or is
-refused where the trait in hand declares no such name. Further rounds ask the
-solver of the round before, until a round asks for no such part or its solver
-states what the one before did. The rounds have a fixed limit, since two
-bindings naming each other may grow in each. One
-lowering builds every solver, from the type table. An impl's header cannot name
-what that impl itself binds.
+refused where the trait in hand declares no such name. Where it met one, further
+rounds ask the solver of the round before, until a round's solver states what
+the one before did. The rounds have a fixed limit, since two bindings naming
+each other may grow in each. One lowering builds every solver, from the type
+table. An impl's header cannot name what that impl itself binds.
 
 A newtype's identity includes its base, so its base is one type wherever it is
 read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
