@@ -7,15 +7,15 @@ struct ./spec_traits_iter_mut.wado//Point {  // TypeId(0)
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(1)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut sign_plus: bool,
-    mut alternate: bool,
-    mut zero_pad: bool,
-    mut width: i32,
-    mut precision: i32,
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    sign_plus: bool,
+    alternate: bool,
+    zero_pad: bool,
+    width: i32,
+    precision: i32,
     mut indent: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(2)
@@ -24,20 +24,20 @@ struct core:prelude/string.wado//String {  // TypeId(2)
 }
 
 struct core:prelude/string.wado//StrCharIter {  // TypeId(3)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
     mut byte_index: i32,
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(4)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 struct core:prelude/list.wado//List<i32> {  // TypeId(5)
-    mut repr: ref Array<i32>,
-    mut used: i32,
+    repr: ref Array<i32>,
+    used: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -232,23 +232,23 @@ fn "./spec_traits_iter_mut.wado/$test_0_in_place"() {
     let $v_6_seen: bool;
     let $v_7: bool;
     let $v_7_seen: bool;
-    let $sroa_points_repr_53: ref "Array<./spec_traits_iter_mut.wado/Point>";
+    let elements: ref "Array<./spec_traits_iter_mut.wado/Point>";
     let p: ref "./spec_traits_iter_mut.wado//Point";
-    $sroa_points_repr_53 = array.new_fixed<ref "./spec_traits_iter_mut.wado//Point">(struct.new "./spec_traits_iter_mut.wado//Point" { x: 1 }, struct.new "./spec_traits_iter_mut.wado//Point" { x: 2 });
+    elements = array.new_fixed<ref "./spec_traits_iter_mut.wado//Point">(struct.new "./spec_traits_iter_mut.wado//Point" { x: 1 }, struct.new "./spec_traits_iter_mut.wado//Point" { x: 2 });
     $index_2 = 0;
     b0: block {
         l1: loop {
             break_if b0 $index_2 >= 2;
-            local.tee p(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">($sroa_points_repr_53, $index_2)).x = p.x + 1;
+            local.tee p(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">(elements, $index_2)).x = p.x + 1;
             $index_2 = $index_2 + 1;
             continue l1;
         };
     };
-    $v_5 = local.tee $index_2(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">($sroa_points_repr_53, 0).x) == 2;
+    $v_5 = local.tee $index_2(builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">(elements, 0).x) == 2;
     $v_6_seen = 0;
     $v_7_seen = 0;
     if @unlikely((if $v_5 -> i32 {
-        $v_7 = $v_6 = builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">($sroa_points_repr_53, 1).x; $v_6_seen = 1; $v_6 == 3;
+        $v_7 = $v_6 = builtin::array_get_value<ref "./spec_traits_iter_mut.wado//Point">(elements, 1).x; $v_6_seen = 1; $v_6 == 3;
         $v_7_seen = 1;
         $v_7;
     } else {

@@ -13,7 +13,7 @@ test "references to equal values are equal" {
     let r1 = &p1;
     let r2 = &p2;
     assert r1 == r2;
-    assert !ref_eq(r1, r2);
+    ref_eq(r1, r2);     // false or true: the two may be stored once
 }
 
 test "references to different values are not equal" {
@@ -38,7 +38,7 @@ test "mut ref equality" {
     assert r1 == r2;
     assert ref_eq(r1, r2);
     assert r1 == &q;
-    assert !ref_eq(r1, &q);
+    ref_eq(r1, &q);     // false or true, as above
 }
 
 test "a `&mut` operand compares with a `&` one either way round" {

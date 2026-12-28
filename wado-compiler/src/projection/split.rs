@@ -7,6 +7,7 @@ use super::{Framed, LENT_FIELD, bind_local, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::name::minted_name;
 use crate::synthesis::common::{
     binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
@@ -110,7 +111,7 @@ pub(super) fn split(
 fn stores_back(lent: &TirExpr, table: &TypeTable) -> bool {
     let lent = past_reinterprets(lent);
     match &lent.kind {
-        TirExprKind::Call { func, .. } if func.is_builtin_named("array_get_ref_mut") => {
+        TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::ArrayGetRefMut) => {
             let element = (table.referent(lent.type_id)).expect("the builtin lends an element");
             table.is_boxed_reference_target(element) && !table.boxes_slot(element)
         }
@@ -214,7 +215,7 @@ impl Place {
         match self {
             Place::Of(place) => place.clone(),
             Place::Element { array, index } => builtin_call(
-                "array_get_value",
+                Intrinsic::ArrayGetValue,
                 vec![array.clone(), index.clone()],
                 type_id,
             ),
@@ -228,7 +229,8 @@ impl Place {
                 assign(place, value, span)
             }
             Place::Element { array, index } => {
-                builtin_call("array_set", vec![array, index, value], TypeTable::UNIT)
+                let args = vec![array, index, value];
+                builtin_call(Intrinsic::ArraySet, args, TypeTable::UNIT)
             }
         }
     }
