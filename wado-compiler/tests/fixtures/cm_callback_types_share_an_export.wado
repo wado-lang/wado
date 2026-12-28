@@ -1,0 +1,60 @@
+// Callbacks of two types cross through one export, as a handle is a handle to
+// the host. The export takes the handlers of the call the host is in for a
+// closure of either, whichever type the program registers first.
+
+#[cm("example:demo/event", linearity = "unrestricted", repr = "externref")]
+resource Event {}
+
+#[cm("example:demo/deadline", linearity = "unrestricted", repr = "externref")]
+resource Deadline {}
+
+#[cm("example:demo/target", linearity = "unrestricted", repr = "externref")]
+resource Target {
+    #[cm("example:demo/target#idle")]
+    #[cm_params("self", "callback")]
+    fn idle(&self, callback: fn(Deadline));
+
+    #[cm("example:demo/target#listen")]
+    #[cm_params("self", "listener")]
+    fn listen(&self, listener: fn(Event));
+}
+
+interface Mood {
+    fn name() -> String {
+        return "none";
+    }
+}
+
+struct Cheerful {}
+
+impl Mood for Cheerful {
+    fn name(&self) -> String {
+        resume "cheerful";
+    }
+}
+
+#[ambient(Mood)]
+#[allow(undeclared_effects)]
+fn mood() -> String {
+    return Mood::name();
+}
+
+export fn run() with Target {
+    let target = Target::backed_by("target");
+    let cheerful = Cheerful {};
+    if builtin::black_box(false) {
+        with Mood => &cheerful do {
+            target.idle(|_| {});
+            target.listen(|_| {
+                assert mood() == "cheerful";
+            });
+        }
+    }
+}
+
+__DATA__
+{
+    "skip_os": true,
+    "wir_expect:O0": ["$web_call"],
+    "wir_contrast": {"O0": [{"assert mood() == \"cheerful\"": "assert \"\" == \"\""}]}
+}

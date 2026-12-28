@@ -103,10 +103,11 @@ impl Search {
         decomposed.attr("decoder_start_token_id");
         // A search picks one token at least.
         if decomposed.known[1] matches { Some(_) } {
-            let most = decomposed.number_of(1)?;
+            let most = decomposed.polys_of(1)?[0];
+            let started = decomposed.extent_of(0, 1)?.poly();
             decomposed.at_most(
-                &decomposed.extent_of(0, 1)?.poly(),
-                &Poly::constant(most - 1),
+                &started.try_add(&Poly::constant(1)).ok_or(`${site}: ${started} + 1 leaves i64`)?,
+                &most,
                 `max_length is ${most}, and must be more than the prompt's length`,
             )?;
         }
@@ -526,13 +527,16 @@ internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     if node.has_output(2) {
         return Result::Err(`${site}: gives the scores of every token of every step, which is not lowered`);
     }
-    if decomposed.known[3] matches { Some(_) } && decomposed.known[4] matches { Some(_) } {
-        let [count, returned] = [
-            decomposed.number_of(3)?,
-            decomposed.number_of(4)?,
-        ];
-        if count < 1 || returned < 1 || returned > count {
-            return Result::Err(`${site}: returns ${returned} sequences of ${count} beams`);
+    if decomposed.known[4] matches { Some(_) } {
+        let returned = decomposed.polys_of(4)?[0];
+        decomposed.at_most(&Poly::constant(1), &returned, `returns ${returned} sequences, and must return one`)?;
+        if decomposed.known[3] matches { Some(_) } {
+            let count = decomposed.polys_of(3)?[0];
+            decomposed.at_most(
+                &returned,
+                &count,
+                `returns ${returned} sequences of ${count} beams, and must return no more than them`,
+            )?;
         }
     }
     let [count, returned] = [
@@ -619,7 +623,20 @@ internal fn beam_search(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let kept = body.first_sorted(&best.scores, &returned, 1, true);
     let row = body.positions_along(&kept, 0, 2);
     let scores_kept = body.gathered_at(&best.scores, [row, kept], []);
+    // "Constrain to float tensors", of one type `T`: the penalties and the
+    // scores.
+    let typed = if node.has_operand(5) {
+        body.binary(_::CastLike, &scores_kept, &node.inputs[5]);
+    } else if node.has_operand(6) {
+        body.binary(_::CastLike, &scores_kept, &node.inputs[6]);
+    } else {
+        let logits = &search.decoder.outputs[0];
+        let element = kind_of_dtype(&logits.dtype).ok_or(
+            `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
+        )?;
+        body.cast_to(scores_kept, element);
+    };
     body.output(body.cast_to(body.gathered_at(&best.tokens, [row, kept], []), ElementKind::I32), &node);
-    body.outputs_after(&node, [scores_kept]);
+    body.outputs_after(&node, [typed]);
     return Result::Ok(());
 }

@@ -1,7 +1,6 @@
-// A handler for an effect nothing performs leaves no code behind. With no
-// operation reachable, the dispatch global is read only to save it, link it into
-// the record installed over it, and restore it, so the install, the record and
-// the handler's methods all go.
+// A handler for an effect nothing performs leaves no code behind, optimized or
+// not: with no operation reachable the context has no slot for the effect, so
+// the install, the record and the handler's methods all go.
 
 use { println, Stdout } from "core:cli";
 
@@ -26,9 +25,8 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "ok\n",
-    "wir_pass": {"O2": ["wir/cleanup"]},
-    "wir_contrast": {"O2": [
+    "wir_contrast": {"O0": [
         {"        println(\"ok\");": "        println(`${Counter::next()}`);"}
     ]},
-    "wir_not_expect:O2": ["$Dispatch_", "$effect_", "$Closure_0"]
+    "wir_not_expect:O0": ["$Context", "$Dispatch_", "$effect_", "$Closure_0"]
 }

@@ -432,6 +432,7 @@ fn "./scoped_mut_ref_call_argument.wado/$test_1_an_element"() {
     let i: i32;
     let $sroa_xs_repr_152: ref Array<i32>;
     let $v_3: ref "core:prelude/option.wado//Option<i32>";
+    let $v_4: ref "core:prelude/option.wado//Option<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let elements_103: ref Array<fn()->i32>;
     let $sroa_os_repr_154: ref "Array<core:prelude/option.wado/Option<i32>>";
@@ -480,11 +481,14 @@ xs: "), used: 125 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i
     drop(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(local.tee $sroa_os_repr_154(array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0)), 0));
     builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($sroa_os_repr_154, 0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1);
     $v_3 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($sroa_os_repr_154, 0);
+    $v_4 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
     if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__15: block -> bool {
         if $v_3.discriminant == 0 {
             break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__15: 0;
         } else {
-            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__15: ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_3).payload_0 == 5;
+            i = ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_3).payload_0;
+            drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_4).payload_0);
+            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__15: i == 5;
         }
         unreachable;
     } == 0) {
@@ -492,7 +496,7 @@ xs: "), used: 125 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_an_element at ./scoped_mut_ref_call_argument.wado:81
 condition: os[0] == Some(5)
 os[0]: "), used: 116 }, "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"($v_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Some(5): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+Some(5): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"($v_4), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     drop(builtin::array_get_value<ref "canonical//CanonicalClosure_0">(local.tee elements_103(array.new_fixed<ref "canonical//CanonicalClosure_0">(global:core:builtin::$shared$canonical//CanonicalClosure_0$2)), 0));
@@ -778,15 +782,16 @@ fn "./scoped_mut_ref_call_argument.wado/$cm_export__$test_3_a_map_s_value"() {
 }
 
 fn "./scoped_mut_ref_call_argument.wado/$cm_export__$test_4_a_receiver"() {
-    let $v_2: bool;
+    let $eq_self_Some_2_60: i32;
     let $v_3_seen: bool;
     let $v_4_seen: bool;
     let $v_4: bool;
     let $v_10: bool;
-    let $v_3_text: ref "core:prelude/string.wado//String";
-    let $v_4_text: ref "core:prelude/string.wado//String";
     let $sroa_h_o_134: ref "core:prelude/option.wado//Option<i32>";
     let $sroa_$write_back_30_value_137: ref "core:prelude/option.wado//Option<i32>";
+    let $v_1_3: ref "core:prelude/option.wado//Option<i32>";
+    let $v_3_text: ref "core:prelude/string.wado//String";
+    let $v_4_text: ref "core:prelude/string.wado//String";
     let $v_3: ref null "core:prelude/option.wado//Option<i32>";
     let $v_9: ref null "core:prelude/option.wado//Option<i32>";
     let $sroa_os_repr_150: ref "Array<core:prelude/option.wado/Option<i32>>";
@@ -799,12 +804,15 @@ fn "./scoped_mut_ref_call_argument.wado/$cm_export__$test_4_a_receiver"() {
     if ref.eq(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, local.tee $sroa_$write_back_30_value_137(local.tee $sroa_h_o_134(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4))) == 0 {
         $sroa_h_o_134 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     }
-    $v_2 = $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: block -> bool {
-        break $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$write_back_30_value_137).payload_0 == 3;
+    $v_1_3 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4;
+    $eq_self_Some_2_60 = $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: block -> bool {
+        $eq_self_Some_2_60 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$write_back_30_value_137).payload_0;
+        drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_1_3).payload_0);
+        break $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: $eq_self_Some_2_60 == 3;
     };
     $v_3_seen = 0;
     $v_4_seen = 0;
-    if @unlikely((if $v_2 -> i32 {
+    if @unlikely((if $eq_self_Some_2_60 -> i32 {
         $v_4 = $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__2: block -> bool {
             $v_3 = $sroa_h_o_134;
             $v_3_seen = 1;
@@ -835,25 +843,28 @@ fn "./scoped_mut_ref_call_argument.wado/$cm_export__$test_4_a_receiver"() {
         "core:rt/panic"(local.tee $v_3_text("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_a_receiver at ./scoped_mut_ref_call_argument.wado:106
 condition: h.o.take() == Some(3) && h.o == null
 h.o.take(): "), used: 142 }, "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"($sroa_$write_back_30_value_137), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Some(3): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-h.o.take() == Some(3): "), used: 24 }), "core:rt/core:rt/inspect_slot_value<bool>"($v_2), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+Some(3): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"($v_1_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+h.o.take() == Some(3): "), used: 24 }), "core:rt/core:rt/inspect_slot_value<bool>"($eq_self_Some_2_60), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 h.o: "), used: 6 }), $v_3_text, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 h.o == null: "), used: 14 }), $v_4_text, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $v_3_text.used);
         unreachable;
     }
     $sroa_h_o_134 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(local.tee $sroa_os_repr_150(array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5)), 0);
     builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($sroa_os_repr_150, 0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0);
-    $v_2 = $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: block -> bool {
+    $sroa_$write_back_30_value_137 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5;
+    $eq_self_Some_2_60 = $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: block -> bool {
         if $sroa_h_o_134.discriminant == 0 {
             break $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: 0;
         } else {
-            break $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_h_o_134).payload_0 == 4;
+            $eq_self_Some_2_60 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_h_o_134).payload_0;
+            drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$write_back_30_value_137).payload_0);
+            break $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__8: $eq_self_Some_2_60 == 4;
         }
         unreachable;
     };
     $v_3_seen = 0;
     $v_4_seen = 0;
-    if @unlikely((if $v_2 -> i32 {
+    if @unlikely((if $eq_self_Some_2_60 -> i32 {
         $v_10 = $inline__test_4_a_receiver_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__9: block -> bool {
             $v_9 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">($sroa_os_repr_150, 0);
             $v_3_seen = 1;
@@ -884,16 +895,16 @@ h.o == null: "), used: 14 }), $v_4_text, struct.new "core:prelude/string.wado//S
         "core:rt/panic"(local.tee $v_3_text("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_a_receiver at ./scoped_mut_ref_call_argument.wado:108
 condition: os[0].take() == Some(4) && os[0] == null
 os[0].take(): "), used: 148 }, "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"($sroa_h_o_134), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Some(4): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-os[0].take() == Some(4): "), used: 26 }), "core:rt/core:rt/inspect_slot_value<bool>"($v_2), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+Some(4): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Option<i32>>"($sroa_$write_back_30_value_137), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+os[0].take() == Some(4): "), used: 26 }), "core:rt/core:rt/inspect_slot_value<bool>"($eq_self_Some_2_60), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 os[0]: "), used: 8 }), $v_3_text, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 os[0] == null: "), used: 16 }), $v_4_text, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $v_3_text.used);
         unreachable;
     }
     builtin::array_set<i32>(local.tee $sroa_budgets_repr_152(array.new_fixed<i32>(5)), 0, builtin::array_get_value<i32>($sroa_budgets_repr_152, 0) - 1);
-    if @unlikely(local.tee $v_2(builtin::array_get_value<i32>($sroa_budgets_repr_152, 0)) != 4) {
+    if @unlikely(local.tee $eq_self_Some_2_60(builtin::array_get_value<i32>($sroa_budgets_repr_152, 0)) != 4) {
         cold_path;
-        "./scoped_mut_ref_call_argument.wado/$test_4_a_receiver$cold0"($v_2, $v_2);
+        "./scoped_mut_ref_call_argument.wado/$test_4_a_receiver$cold0"($eq_self_Some_2_60, $eq_self_Some_2_60);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1940,7 +1951,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$used, index) {
     if @unlikely(index >=u $mv$self$used) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1982"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1983"), used: 29 });
         unreachable;
     }
     return builtin::array_get_value<u8>($mv$self$repr, index);
@@ -1954,7 +1965,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return if @unlikely(index >= local.tee $v_1(self.end - self.start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1774"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1775"), used: 29 });
         unreachable;
     }, "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, self.start, index);
 }

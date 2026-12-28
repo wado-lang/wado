@@ -13,19 +13,19 @@ use sha2::Digest;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::{IndexMap, IndexSet};
 
-use crate::ast::{AstId, Droppable, HandleClasses, RangeKind};
+use crate::ast::{AstId, HandleClasses, RangeKind};
 use crate::compiler_item::CompilerItems;
 use crate::cut_memo::CutMemo;
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
-    TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
-    display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
-    mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
-    pack_element_key, pack_element_name, ref_type_name, template_shape_name, type_pack_name,
-    written_param_name,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, LocalMethodName, NEVER_TYPE_NAME, Receiver, RefKind,
+    TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
+    assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
+    display_tuple_type, format_type_name, mangle_declared, mangle_generic_name,
+    mangle_local_item_name, mangle_tuple_type, minted_name, pack_element_key, pack_element_name,
+    ref_type_name, template_shape_name, type_pack_name, written_param_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -71,6 +71,14 @@ impl Clone for ReadVars {
     fn clone(&self) -> Self {
         Self(std::sync::Mutex::new(self.all()))
     }
+}
+
+/// The operation releasing a handle of a resource.
+#[derive(Debug, Clone)]
+pub struct ResourceRelease {
+    pub operation: DefId,
+    /// The canonical built-in it binds; `None` where no host answers it.
+    pub cm_name: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -156,6 +164,9 @@ pub struct TypeTable {
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
+    /// The handler context every function type takes last, once
+    /// [`Self::pass_context`] gives it one.
+    context: Option<TypeId>,
     /// The `&mut T` cell a slot holds a value in, for the types
     /// [`Self::boxes_slot`] names, keyed by the type.
     slot_boxes: IndexMap<TypeId, TypeId>,
@@ -214,11 +225,10 @@ pub struct TypeTable {
     /// classes their handles carry where they declare them.
     unrestricted_resources: IndexMap<DefId, Option<HandleClasses>>,
     /// Resources no host implements: the program's own, whose every handle a
-    /// guest value backs. Each says whether it declares its release operation.
-    hostless_resources: IndexMap<DefId, Droppable>,
-    /// The CM name each resource's release operation binds, where it declares
-    /// one a host answers.
-    resource_drops: IndexMap<DefId, String>,
+    /// guest value backs.
+    hostless_resources: IndexSet<DefId>,
+    /// Each resource's release operation, where it declares one.
+    resource_releases: IndexMap<DefId, ResourceRelease>,
     /// Structs and variants declared `affine`.
     affine_decls: IndexSet<DefId>,
     /// `resource Child extends Parent`, child → parent.
@@ -346,6 +356,7 @@ impl TypeTable {
             solver: None,
             member_answers: IndexMap::default(),
             cells_erased: false,
+            context: None,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
             type_by_symbol: IndexMap::default(),
@@ -361,8 +372,8 @@ impl TypeTable {
             decl_index: IndexMap::default(),
             cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
-            hostless_resources: IndexMap::default(),
-            resource_drops: IndexMap::default(),
+            hostless_resources: IndexSet::default(),
+            resource_releases: IndexMap::default(),
             affine_decls: IndexSet::default(),
             resource_parents: IndexMap::default(),
             defs: std::sync::Arc::default(),
@@ -462,11 +473,15 @@ impl TypeTable {
                 params,
                 return_type,
                 effects: _,
-            } => ResolvedType::Function {
-                params: self.erase_types(params),
-                return_type: self.erase_type(*return_type),
-                effects: Vec::new(),
-            },
+            } => {
+                let mut erased = self.erase_types(self.written_params(params, |&param| param));
+                erased.extend(self.context);
+                ResolvedType::Function {
+                    params: erased,
+                    return_type: self.erase_type(*return_type),
+                    effects: Vec::new(),
+                }
+            }
             // These name no other type.
             ResolvedType::Primitive(_)
             | ResolvedType::Unit
@@ -706,8 +721,8 @@ impl TypeTable {
         self.unrestricted_resources.contains_key(&def)
     }
 
-    pub fn mark_hostless_resource(&mut self, def: DefId, droppable: Droppable) {
-        self.hostless_resources.insert(def, droppable);
+    pub fn mark_hostless_resource(&mut self, def: DefId) {
+        self.hostless_resources.insert(def);
     }
 
     /// Whether `def` declares a resource no host implements
@@ -715,25 +730,31 @@ impl TypeTable {
     /// backs every handle.
     #[must_use]
     pub fn is_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.contains_key(&def)
+        self.hostless_resources.contains(&def)
     }
 
     /// Whether `def` declares a resource no host implements, with a release
     /// operation. Nothing releases a handle of one without.
     #[must_use]
     pub fn is_droppable_hostless_resource(&self, def: DefId) -> bool {
-        self.hostless_resources.get(&def) == Some(&Droppable::Yes)
+        self.is_hostless_resource(def) && self.resource_release(def).is_some()
     }
 
-    pub fn record_resource_drop(&mut self, def: DefId, cm_name: String) {
-        self.resource_drops.insert(def, cm_name);
+    pub fn record_resource_release(&mut self, def: DefId, release: ResourceRelease) {
+        self.resource_releases.insert(def, release);
+    }
+
+    /// The release operation the resource `def` declares.
+    #[must_use]
+    pub fn resource_release(&self, def: DefId) -> Option<&ResourceRelease> {
+        self.resource_releases.get(&def)
     }
 
     /// The CM name of the release operation the resource `def` declares: the
     /// canonical built-in that releases a handle of it.
     #[must_use]
     pub fn resource_drop_cm_name(&self, def: DefId) -> Option<&str> {
-        self.resource_drops.get(&def).map(String::as_str)
+        self.resource_release(def)?.cm_name.as_deref()
     }
 
     pub fn mark_affine_decl(&mut self, def: DefId) {
@@ -1636,6 +1657,24 @@ impl TypeTable {
     #[must_use]
     pub fn is_compiler_item(&self, def: DefId, item: CompilerItem) -> bool {
         self.compiler_item_def(item) == Some(def)
+    }
+
+    /// The trait's own declaration of `method`. `None` for an inherent method,
+    /// and for a helper an impl declares beside its trait's methods, which
+    /// names that trait as they do.
+    #[must_use]
+    pub fn implemented_method(&self, method: &LocalMethodName) -> Option<DefId> {
+        let trait_ = method.trait_name.as_ref()?.canonical()?;
+        self.defs
+            .declared_method(trait_, method.declared_method_name())
+    }
+
+    /// The compiler item whose trait declares [`Self::implemented_method`].
+    #[must_use]
+    pub fn implemented_item(&self, method: &LocalMethodName) -> Option<CompilerItem> {
+        let trait_ = self.defs.parent(self.implemented_method(method)?)?;
+        self.compiler_items
+            .trait_item_of_decl(self.defs.ast_id(trait_))
     }
 
     /// The resource `ty` itself is a handle to, generic or not.
@@ -5448,6 +5487,31 @@ impl TypeTable {
         self.erase_all();
     }
 
+    /// Give every function type a last parameter of type `context`, the handler
+    /// context. No name of a function type shows it.
+    pub fn pass_context(&mut self, context: TypeId) {
+        assert!(self.cells_erased, "cells are erased first");
+        self.context = Some(context);
+        self.erasures = TypeMap::default();
+        self.erase_all();
+    }
+
+    /// The handler context's type, once every function value takes one.
+    #[must_use]
+    pub fn context(&self) -> Option<TypeId> {
+        self.context
+    }
+
+    /// `params` of a function type or a closure as the source wrote them,
+    /// without the handler context.
+    #[must_use]
+    pub fn written_params<'a, P>(&self, params: &'a [P], ty: impl Fn(&P) -> TypeId) -> &'a [P] {
+        match params {
+            [written @ .., last] if Some(ty(last)) == self.context => written,
+            _ => params,
+        }
+    }
+
     fn erase_all(&mut self) {
         let ids: Vec<TypeId> = self.types.ids().collect();
         for id in ids {
@@ -6457,7 +6521,11 @@ impl TypeTable {
                 return_type,
                 effects,
             } => {
-                let param_names: Vec<String> = params.iter().map(|p| render(*p)).collect();
+                let param_names: Vec<String> = self
+                    .written_params(params, |&param| param)
+                    .iter()
+                    .map(|p| render(*p))
+                    .collect();
                 // A variable shows as what it is solved to so far. One not
                 // solved yet is nothing the source wrote, so nothing to show.
                 let effect_names: Vec<String> =
@@ -6672,7 +6740,10 @@ impl TypeTable {
             panic!("fq_fn_name expects a function type");
         };
         FqTypeName::function(
-            params.iter().map(|&p| name_of(p)).collect(),
+            self.written_params(params, |&param| param)
+                .iter()
+                .map(|&p| name_of(p))
+                .collect(),
             name_of(*return_type),
             effects.clone(),
         )
@@ -6827,7 +6898,7 @@ impl TypeTable {
                 return_type,
                 effects,
             } => FqTypeName::function(
-                args_of(params),
+                args_of(self.written_params(params, |&param| param)),
                 name_of(*return_type),
                 match spelling {
                     TypeSpelling::Full => effects.clone(),

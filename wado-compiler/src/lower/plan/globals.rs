@@ -17,8 +17,8 @@ use crate::name::{
 };
 use crate::synthesis::common::cold_path_stmt;
 use crate::tir::{
-    FunctionRef, GlobalInit, GlobalRole, LocalFrame, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirGlobal, TirStmt, TirStmtKind, is_constant_initializer,
+    FunctionRef, GlobalInit, LocalFrame, TirBlock, TirExpr, TirExprKind, TirFunction, TirGlobal,
+    TirStmt, TirStmtKind, is_constant_initializer,
 };
 use crate::tir_visitor::{TirRefVisitor, shift_locals};
 use crate::token::Span;
@@ -82,9 +82,9 @@ fn held_value(value: &TirExpr) -> Option<Held> {
     }
 }
 
-/// Reject a cycle among the initializers monomorphization kept, the entry
-/// module's whether read or not. Runs ahead of the prune of what no root
-/// reaches, so [`extract`] sorts the survivors knowing they have an order.
+/// Reject a cycle among the initializers `prelower_reach::before_check` kept,
+/// the entry module's whether read or not. [`extract`] sorts what the prune
+/// after this leaves of them, knowing they have an order.
 pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bail> {
     let sites: Vec<InitSite> = flat
         .functions
@@ -714,7 +714,6 @@ pub fn build_initialize_modules(flat: &mut FlatPackage) {
         visibility: Visibility::Private,
         module_source: entry_source.clone(),
         span,
-        role: GlobalRole::Persistent,
     });
 
     let mut init_stmts: Vec<TirStmt> = Vec::new();
