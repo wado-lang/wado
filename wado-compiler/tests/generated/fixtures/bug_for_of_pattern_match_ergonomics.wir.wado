@@ -238,14 +238,14 @@ fn "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_l
     let $index_2: i32;
     let a: ref "./bug_for_of_pattern_match_ergonomics.wado//P";
     let b: ref "./bug_for_of_pattern_match_ergonomics.wado//P";
-    let $sroa_ts_repr_50: ref "Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]>";
+    let elements: ref "Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]>";
     let $match_23: ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]";
-    $sroa_ts_repr_50 = array.new_fixed<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(struct.new "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]" { 0: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, 1: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 3, y: 4 } });
+    elements = array.new_fixed<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(struct.new "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]" { 0: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, 1: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 3, y: 4 } });
     $index_2 = 0;
     b0: block {
         l1: loop {
             break_if b0 $index_2 >= 1;
-            a = local.tee $match_23(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">($sroa_ts_repr_50, $index_2)).0;
+            a = local.tee $match_23(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(elements, $index_2)).0;
             b = $match_23.1;
             a.x = a.x + 10;
             b.y = b.y + 20;
@@ -253,12 +253,12 @@ fn "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_l
             continue l1;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">($sroa_ts_repr_50, 0).0.x) != 11) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(elements, 0).0.x) != 11) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_list_mutates_in_place$cold1"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">($sroa_ts_repr_50, 0).1.y) != 24) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(elements, 0).1.y) != 24) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_list_mutates_in_place$cold0"($index_2);
         unreachable;
@@ -267,23 +267,23 @@ fn "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_l
 
 fn "./bug_for_of_pattern_match_ergonomics.wado/$test_5_nested_pattern_over__mut_list_mutates_in_place"() {
     let $index_2: i32;
-    let $sroa_ls_repr_49: ref "Array<./bug_for_of_pattern_match_ergonomics.wado/Line>";
-    $sroa_ls_repr_49 = array.new_fixed<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(struct.new "./bug_for_of_pattern_match_ergonomics.wado//Line" { a: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, b: struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 } });
+    let elements: ref "Array<./bug_for_of_pattern_match_ergonomics.wado/Line>";
+    elements = array.new_fixed<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(struct.new "./bug_for_of_pattern_match_ergonomics.wado//Line" { a: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, b: struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 } });
     $index_2 = 0;
     b4: block {
         l5: loop {
             break_if b4 $index_2 >= 1;
-            builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">($sroa_ls_repr_49, $index_2).a.x = 7;
+            builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(elements, $index_2).a.x = 7;
             $index_2 = $index_2 + 1;
             continue l5;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">($sroa_ls_repr_49, 0).a.x) != 7) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(elements, 0).a.x) != 7) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_5_nested_pattern_over__mut_list_mutates_in_place$cold1"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">($sroa_ls_repr_49, 0).a.y) != 2) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(elements, 0).a.y) != 2) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_5_nested_pattern_over__mut_list_mutates_in_place$cold0"($index_2);
         unreachable;

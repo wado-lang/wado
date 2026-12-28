@@ -2,6 +2,7 @@
 //! it names (WEP 2026-08-12), a static method callee what dispatch picked.
 
 use crate::defs::{DefId, DefTable};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{DeclaredHead, FqTraitName};
 use crate::tir::{DeclarationLookup, TemplateId};
@@ -82,7 +83,7 @@ impl CalleeRef {
         }
     }
 
-    pub fn intrinsic(&self) -> Option<&str> {
+    pub fn intrinsic(&self) -> Option<Intrinsic> {
         DeclarationLookup {
             module_source: self.module(),
             name: self.name(),

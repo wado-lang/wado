@@ -55,6 +55,7 @@ use {
 use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
 use { Named, TEXT_DTYPE, index_checked, is_held, kind_of_dtype } from "./element.wado";
 use { declared_holder, given_by, reads_holders } from "./holder_ops.wado";
+use { looped } from "./loop.wado";
 use { given_of_maps } from "./map_ops.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
@@ -379,7 +380,13 @@ pub struct CheckedGraph {
 /// known, and those are checked in its place.
 pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
-    let core = checked_graph(holding_weights(graph), &mut scope)?;
+    let mut core = checked_graph(holding_weights(graph), &mut scope)?;
+    // The generated code returns outputs by name, so one given twice is one.
+    let mut returned = HashMap::<String, ValueInfo>::new();
+    for let vi of core.outputs {
+        returned.try_insert(vi.name, vi);
+    }
+    core.outputs = returned.values().map(|vi| *vi).collect();
     return Result::Ok(closed_check(core, scope));
 }
 
@@ -449,7 +456,7 @@ fn closed_check(graph: Graph<CoreNode<CoreOp>>, scope: Checked) -> CheckedGraph 
 
 /// `graph`, its regions' included, in the operations the run computes: each
 /// operation the check folded is held as the constant it folds to.
-fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<CoreNode<RunOp>> {
+internal fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<CoreNode<RunOp>> {
     let mut constants = graph.constants;
     let mut run: List<CoreNode<RunOp>> = [];
     for let operation of graph.nodes {
@@ -891,6 +898,10 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             core.push(operation);
             continue;
         }
+        if written.op == OnnxOp::Loop {
+            core.extend(&looped(&written, scope, graph)?);
+            continue;
+        }
         for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
@@ -1011,7 +1022,7 @@ internal fn fresh<L: Located>(
 }
 
 /// Check `operation`, whose operands `scope` holds.
-fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
+internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
     let site = operation.origin;
     fresh(&site, &operation.results, &operation.operands, scope)?;
     scope.owed.extend(&operation.owed);
@@ -1056,9 +1067,9 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                 Holders(on) => Option::Some(given_by(operation, on, scope)?),
                 Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
                 Kept(_) | Texts(_) => null,
-                Mapped(mapping) => {
-                    for let [i, h] of mapping.gives.into_iter().enumerate() {
-                        scope.holders[operation.results[i]] = h;
+                Mapped({ gives, .. }) | Looped({ gives, .. }) => {
+                    for let [i, h] of gives.into_iter().enumerate() {
+                        hold_value(&operation.results[i], &h, scope)?;
                     }
                     return Result::Ok(());
                 },
@@ -1076,7 +1087,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                     text_result(operation, text, scope)?,
                     Option::Some(text.gives().dtype()),
                 ],
-                Holders(_) | Maps(_) | Mapped(_) => {
+                Holders(_) | Maps(_) | Mapped(_) | Looped(_) => {
                     let Some(Tensor([extents, dtype])) = given else {
                         unreachable();
                     };
@@ -1090,7 +1101,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                     ];
                 },
             };
-            for let axis of op.counted_axes() {
+            for let [_, axis] of op.counted_axes() {
                 let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output, axis)), &mut scope.axes);
                 if axis == shape.rank() {
                     shape.axes.push(own);
@@ -1177,6 +1188,28 @@ fn materialize_read(
         }
     }
     return Result::Ok(read);
+}
+
+/// Hold `result`, which a run of a model gave, as the value `h`. A tensor is as
+/// long as the run counts along an axis `h` leaves open.
+fn hold_value(result: &String, h: &Holder, scope: &mut Checked) -> Result<(), InferError> {
+    if !h.form matches { _::Tensor } {
+        scope.holders[*result] = *h;
+        return Result::Ok(());
+    }
+    let mut axes: List<Axis> = [];
+    for let [i, e] of h.extents.unwrap().into_iter().enumerate() {
+        axes.push(
+            new_axis(result, i, e.unwrap_or(Extent::symbol(&counted_length(result, i))), &mut scope.axes),
+        );
+    }
+    scope.shapes[*result] = held(result, Shape { axes })?;
+    if let Some(element) = kind_of_dtype(&h.dtype) {
+        scope.elements[*result] = element;
+    } else {
+        scope.texts.insert(*result);
+    }
+    return Result::Ok(());
 }
 
 /// Hold the `shapes` of `operation`'s results, each of `element` where emit
@@ -1718,20 +1751,35 @@ fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<
 /// A `Scan` its function wrote over first axes, forward, as its core operation
 /// for `origin`, its body checked in a scope of its own.
 fn scanned(node: &Node, origin: &Origin, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
+    return scanned_where(node, origin, scope, &|_, _| true).map(&|scan| scan.unwrap());
+}
+
+/// `scanned`, or `None` where `suits` refuses the body and the scope it was
+/// checked in.
+internal fn scanned_where(
+    node: &Node,
+    origin: &Origin,
+    scope: &mut Checked,
+    suits: &fn(&Graph<CoreNode<CoreOp>>, &Checked) -> bool,
+) -> Result<Option<CoreNode<CoreOp>>, InferError> {
     let body = region_of(node, "body")?;
     let states = node.inputs.len() - attr_read(node, node.int_attr("num_scan_inputs"))? as i32;
     let before = scope.owed.len();
     let mut inner = scan_scope(origin, states, &node.inputs, &body, scope)?;
     let region = checked_nodes(body, &mut inner)?;
+    if !suits(&region, &inner) {
+        return Result::Ok(null);
+    }
     joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
-    return Result::Ok(CoreNode {
+    let scan = CoreNode {
         op: CoreOp::Scan(states),
         operands: node.inputs,
         results: node.outputs,
         origin: *origin,
         owed: scope.owed[before..<scope.owed.len()].to_list(),
         regions: [region],
-    });
+    };
+    return Result::Ok(Option::Some(scan));
 }
 
 /// `scanned` for a scan of `states` already in core operations.

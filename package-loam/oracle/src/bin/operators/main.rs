@@ -41,6 +41,7 @@ mod indexing;
 mod kept;
 mod layout;
 mod linear_attention;
+mod loops;
 mod low_rank;
 mod normalization;
 mod packed;
@@ -1614,6 +1615,7 @@ fn families() -> Vec<Family> {
             state_space::cases(&mut add);
         }),
         Family::new("logic", |mut add| logic(&mut add)),
+        Family::new("loops", |mut add| loops::cases(&mut add)),
         Family::new("normalization", |mut add| {
             layer_normalizations(&mut add);
             channel_normalizations(&mut add);
