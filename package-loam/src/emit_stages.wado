@@ -21,7 +21,7 @@ use {
     refuse_unmapped_dtype,
 } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
-use { Graph, ValueInfo } from "./graph.wado";
+use { Graph } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS, module_names } from "./idents.wado";
 use { Checked } from "./infer.wado";
 use { Condition } from "./poly.wado";
@@ -34,21 +34,44 @@ pub struct Generated {
     pub others: List<[String, String]> = [],
 }
 
-/// The modules the entry runs, by the name it imports each under, and what each
-/// names its tensors.
+/// A module the entry runs, by the name it imports it under.
+struct Part {
+    module: String,
+    /// What the module names its tensors.
+    names: Names,
+    /// How many tensors it returns.
+    returns: i32,
+    /// What its tensors were found to be.
+    checked: Checked,
+}
+
+impl Part {
+    /// The run of the module over the arguments `given`.
+    fn call(&self, given: &List<String>) -> String {
+        return `${self.module}::compute(${given.join(", ")}, &mut model.${self.module})`;
+    }
+
+    /// A reference to `value` of what the module returned as the local `passed`.
+    fn returned(&self, passed: &String, value: &String) -> String {
+        return if self.returns > 1 { `&${*passed}.${self.names.get(value)}` } else { `&${*passed}` };
+    }
+}
+
+/// The modules the entry runs.
 struct Parts {
     /// Each module's name, and the file it is.
     modules: List<[String, String]> = [],
-    names: HashMap<String, Names> = HashMap::new(),
+    by_name: HashMap<String, Part> = HashMap::new(),
     files: List<[String, String]> = [],
 }
 
 impl Parts {
-    /// Adds the module `name`, beside the entry `stem`.
-    fn add(&mut self, name: String, stem: &String, generated: &Generated, names: Names) {
+    /// Adds the module `part`, beside the entry `stem`.
+    fn add(&mut self, part: Part, stem: &String, generated: &Generated) {
+        let name = part.module;
         let file = `${file_stem(stem, &name)}.wado`;
         self.modules.push([name, file]);
-        self.names[name] = names;
+        self.by_name[name] = part;
         self.files.push([file, generated.entry]);
         self.files.extend(&generated.others);
     }
@@ -79,14 +102,17 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     for let [at, stage] of stages.into_iter().enumerate() {
         for let [i, operation] of stage.host.into_iter().enumerate() {
             if let Some(body) = model.bodies.get(operation.results[0]) {
-                let name = body_name(at, i);
-                let [generated, names] = emit_model(&body, runtime, &file_stem(stem, &name))?;
-                parts.add(name, stem, &generated, names);
+                let module = body_name(at, i);
+                let [generated, names] = emit_model(&body, runtime, &file_stem(stem, &module))?;
+                let part = Part { module, names, returns: body.graph.outputs.len(), checked: body.checked };
+                parts.add(part, stem, &generated);
             }
         }
         if let Some(program) = &stage.program {
-            let [entry, names] = emit_stage(&program.graph, &program.checked, runtime)?;
-            parts.add(stage_name(at), stem, &Generated { entry }, names);
+            let { graph, checked } = program;
+            let [entry, names] = emit_stage(graph, checked, runtime)?;
+            let part = Part { module: stage_name(at), names, returns: graph.outputs.len(), checked: *checked };
+            parts.add(part, stem, &Generated { entry });
         }
     }
 
@@ -152,7 +178,7 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     if returned.len() > 1 {
         emit_outputs(&mut w, &returned, false, checked, &names);
     }
-    emit_run(&mut w, graph, checked, stages, &names, &parts.names)?;
+    emit_run(&mut w, graph, checked, stages, &names, &parts.by_name)?;
     return Result::Ok([
         Generated { entry: w.to_string(), others: parts.files },
         names,
@@ -279,7 +305,7 @@ fn emit_run(
     checked: &Checked,
     stages: &List<Stage>,
     names: &Names,
-    inner: &HashMap<String, Names>,
+    parts: &HashMap<String, Part>,
 ) -> Result<(), EmitError> {
     let mut compute = FnSpec::new("compute", Vis::Pub);
     compute
@@ -322,16 +348,15 @@ fn emit_run(
     for let [at, stage] of stages.into_iter().enumerate() {
         for let [i, operation] of stage.host.into_iter().enumerate() {
             if let Host(Mapped(mapping)) = operation.op {
-                let module = body_name(at, i);
-                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, [module, inner[module]]));
+                let part = &parts[body_name(at, i)];
+                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, part));
                 for let result of operation.results {
                     held[result] = `&${names.get(&result)}`;
                 }
                 continue;
             }
             if let Host(Looped(looping)) = operation.op {
-                let module = body_name(at, i);
-                body.runs(&operation, &looping, checked, &held, names, [module, inner[module]])?;
+                body.runs(&operation, &looping, checked, &held, names, &parts[body_name(at, i)])?;
                 for let result of operation.results {
                     held[result] = `&${names.get(&result)}`;
                     body.holds(&result)?;
@@ -353,17 +378,14 @@ fn emit_run(
             let passed = if checked.texts.contains(vi.name) { "outline" } else { "renamed" };
             given.push(`&${passed}(${held[vi.name]})`);
         }
-        body.lines.push(`let ${passed_name(at)} = ${call_of(&stage_name(at), &given)};`);
+        let part = &parts[stage_name(at)];
+        body.lines.push(`let ${passed_name(at)} = ${part.call(&given)};`);
         for let vi of &program.graph.outputs {
-            held[vi.name] = returned_of(&passed_name(at), &program.graph.outputs, &vi.name, &inner[stage_name(at)]);
+            held[vi.name] = part.returned(&passed_name(at), &vi.name);
         }
     }
     body.settled()?;
-    let output = |value: &String| if checked.holders.contains_key(*value) {
-        `*${held[*value]}`;
-    } else {
-        `renamed(${held[*value]})`;
-    };
+    let output = |value: &String| copied(checked, value, &held[*value]);
     let returned = &graph.outputs;
     for let vi of returned {
         if let Some(h) = checked.holders.get(vi.name)
@@ -391,18 +413,18 @@ fn emit_run(
     return Result::Ok(());
 }
 
-/// The run of `module` over the arguments `given`.
-fn call_of(module: &String, given: &List<String>) -> String {
-    return `${*module}::compute(${given.join(", ")}, &mut model.${*module})`;
+/// A copy of the value `spelled` refers to, which `checked` holds as `name`. A
+/// tensor takes the axes of where it goes. So does a sequence the build knows no
+/// rank of, which is empty.
+fn copied(checked: &Checked, name: &String, spelled: &String) -> String {
+    return match checked.holders.get(*name) {
+        Some({ form: _::Sequence, extents: null, .. }) => "[]",
+        Some(_) => `*${*spelled}`,
+        null => `renamed(${*spelled})`,
+    };
 }
 
-/// A reference to `value` of the `outputs` a module returned as the local
-/// `passed`, whose fields `inner` names.
-fn returned_of(passed: &String, outputs: &List<ValueInfo>, value: &String, inner: &Names) -> String {
-    return if outputs.len() > 1 { `&${*passed}.${inner.get(value)}` } else { `&${*passed}` };
-}
-
-/// The lines that run `module.0`, the model of `mapping`, for each sample of the
+/// The lines that run `part`, the model of `mapping`, for each sample of the
 /// first operand of `operation`, and list what each run gives.
 fn mapped_lines(
     operation: &CoreNode,
@@ -410,9 +432,9 @@ fn mapped_lines(
     checked: &Checked,
     held: &HashMap<String, String>,
     names: &Names,
-    module: [String, Names],
+    part: &Part,
 ) -> List<String> {
-    let run = BodyRun { module: module.0 };
+    let run = BodyRun { module: part.module };
     let count = `(${held[operation.operands[0]]}).len()`;
     let mut lines: List<String> = [];
     let mut given: List<String> = ["backend"];
@@ -432,10 +454,9 @@ fn mapped_lines(
         lines.push(`let mut ${names.get(&result)}: ${host_type(checked, &result)} = [];`);
     }
     lines.push(`for let ${run.number()} of 0..<${count} {`);
-    lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
-    let outputs = &mapping.body.outputs;
+    lines.push(`    let ${run.returned()} = ${part.call(&given)};`);
     for let [i, result] of operation.results.into_iter().enumerate() {
-        let returned = returned_of(&run.returned(), outputs, &outputs[i].name, &module.1);
+        let returned = part.returned(&run.returned(), &mapping.body.outputs[i].name);
         lines.push(`    ${names.get(&result)}.push(renamed(${returned}));`);
     }
     lines.push("}");
@@ -508,7 +529,7 @@ impl Body {
         }
     }
 
-    /// Adds the lines that run `module.0`, the model of `looping`, until
+    /// Adds the lines that run `part`, the model of `looping`, until
     /// `operation` is to stop.
     fn runs(
         &mut self,
@@ -517,15 +538,9 @@ impl Body {
         checked: &Checked,
         held: &HashMap<String, String>,
         names: &Names,
-        module: [String, Names],
+        part: &Part,
     ) -> Result<(), EmitError> {
-        let run = BodyRun { module: module.0 };
-        let whole = |value: String, spelled: String| match checked.holders.get(value) {
-            // No rank is known of the tensors of an empty sequence alone.
-            Some({ extents: null, .. }) => "[]",
-            Some(_) => `*${spelled}`,
-            null => `renamed(${spelled})`,
-        };
+        let run = BodyRun { module: part.module };
         let first_kept = 2;
         let first_shared = first_kept + looping.carried;
         let mut given: List<String> = ["backend", `&scalar_of(${run.number()})`];
@@ -536,7 +551,7 @@ impl Body {
             let result = operation.results[i];
             let first = operation.operands[first_kept + i];
             self.lines.push(
-                `let mut ${names.get(&result)}: ${host_type(checked, &result)} = ${whole(first, held[first])};`,
+                `let mut ${names.get(&result)}: ${host_type(checked, &result)} = ${copied(checked, &first, &held[first])};`,
             );
             let own = `&${names.get(&result)}`;
             given.push(if checked.holders.contains_key(result) { own } else { `&renamed(${own})` });
@@ -564,19 +579,18 @@ impl Body {
         }
         self.lines.push(`let mut ${run.number()}: i64 = 0;`);
         self.lines.push(`while ${asked.join(" && ")} {`);
-        self.lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
-        let outputs = &looping.body.outputs;
-        let returned = |i: i32| returned_of(&run.returned(), outputs, &outputs[i].name, &module.1);
-        let ahead = if is_kept { 1 } else { 0 };
+        self.lines.push(`    let ${run.returned()} = ${part.call(&given)};`);
+        let mut returned: List<String> = looping.body.outputs.into_iter().map(|vi| vi.name).collect();
         if is_kept {
-            self.lines.push(`    ${run.going()} = (${returned(0)}).data[0];`);
+            let condition = returned.remove(0);
+            self.lines.push(`    ${run.going()} = (${part.returned(&run.returned(), &condition)}).data[0];`);
         }
-        for let [i, result] of operation.results.into_iter().enumerate() {
-            let value = returned(ahead + i);
+        for let [i, value] of returned.into_iter().enumerate() {
+            let copy = copied(&part.checked, &value, &part.returned(&run.returned(), &value));
             self.lines.push(if i < looping.carried {
-                `    ${names.get(&result)} = ${whole(result, value)};`;
+                `    ${names.get(&operation.results[i])} = ${copy};`;
             } else {
-                `    ${run.slices(i)}.push(renamed(${value}));`;
+                `    ${run.slices(i)}.push(${copy});`;
             });
         }
         self.lines.push(`    ${run.number()} += 1;`);
@@ -669,14 +683,13 @@ fn map_call(op: &MapOp, x: &String) -> String {
 /// The call that computes `op`, `operation`'s.
 fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &HashMap<String, String>) -> String {
     let operand = |index: i32| held[operation.operands[index]];
-    let is_holder = |index: i32| checked.holders.contains_key(operation.operands[index]);
     // A position the operation leaves out is `other`.
     let position = |index: i32, other: String| if operation.has_operand(index) {
         `position_of(${operand(index)})`;
     } else {
         other;
     };
-    let value = |index: i32| if is_holder(index) { `*${operand(index)}` } else { `renamed(${operand(index)})` };
+    let value = |index: i32| copied(checked, &operation.operands[index], &operand(index));
     return match op {
         _::Listed => {
             let listed: List<String> = (0..<operation.operands.len()).into_iter().map(|i| value(i)).collect();

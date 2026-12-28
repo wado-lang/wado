@@ -91,7 +91,8 @@ beside the roadmap and holds no item up.
      operators on sequences over a sequence of maps. A length a `SequenceMap`'s body gives is
      lost where it is no number the build knows, so two outputs that share it
      are not known to. So are the elements of a shape computed around the body,
-     where they are lengths only the run knows. A body that computes nothing
+     or around that of a `Loop` the host runs, where they are lengths only the
+     run knows. A body that computes nothing
      over strings refuses to be given one. A symbol that the declared type of a
      sequence names is not held to the length the rest of the graph gives it.
      Every operator on a sequence ends the program before it, though the build

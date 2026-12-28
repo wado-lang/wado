@@ -1,6 +1,7 @@
 # A body run as often as the run says, over what it carries: a tensor of a
-# length only the call knows, a sequence and strings. It reads a weight and a
-# tensor around it. A device runs the loop after it, of a known count, whole.
+# length only the call knows, a sequence, strings and a sequence it empties. It
+# reads a weight and a tensor around it, and gives one tensor twice. A device
+# runs the loop after it, of a known count, whole.
 <ir_version: 10, opset_import: [ "" : 20 ]>
 looped (
     float[N, 2] X,
@@ -13,23 +14,27 @@ looped (
     string[K] Same,
     float[T, N, 2] Steps,
     string[T, K] Said,
+    float[T, N, 2] Again,
+    seq(float[?, 2]) Emptied,
     float[N, 2] Raised
 )
 <float[2] Scale = {10.0, 100.0}>
 {
     Doubled = Add(X, X)
-    Last, Longer, Same, Steps, Said = Loop<body = each (
-        int64 number, bool on, float[N, 2] x, seq(float[?, 2]) pages, string[K] names
+    Last, Longer, Same, Emptied, Steps, Said, Again = Loop<body = each (
+        int64 number, bool on, float[N, 2] x, seq(float[?, 2]) pages, string[K] names, seq(float[?, 2]) left
     ) => (
-        bool go, float[N, 2] next, seq(float[?, 2]) longer, string[K] same, float[N, 2] step, string[K] said
+        bool go, float[N, 2] next, seq(float[?, 2]) longer, string[K] same, seq(float[?, 2]) none,
+        float[N, 2] step, string[K] said, float[N, 2] step
     ) {
+        none = SequenceEmpty()
         step = Mul(x, Scale)
         next = Add(x, Doubled)
         longer = SequenceInsert(pages, step)
         same = Identity(names)
         said = Identity(names)
         go = Identity(on)
-    }>(M, "", X, Pages, Names)
+    }>(M, "", X, Pages, Names, Pages)
     Twice = Constant<value_int = 2>()
     Raised = Loop<body = raise (int64 at, bool still, float[N, 2] y) => (bool again, float[N, 2] z) {
         shift = Cast<to = 1>(at)

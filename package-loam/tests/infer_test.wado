@@ -4195,6 +4195,35 @@ test "a Loop gives the lengths every run keeps" {
     assert lengths("Z") == ["\"counted(Z[0])\"", "N", "2"] as List<String>;
 }
 
+/// Whether `Y`, a `Loop` of three runs over `first`, whose body returns `next` of
+/// `s` and the condition `going`, is a scan.
+fn is_scanned(first: String, next: String, going: String) -> bool {
+    let graph = read(`<ir_version: 8, opset_import: ["" : 18]>
+        g (float[N, 2] X, float[1, 2] O) => (float[?, 2] Y) {
+            S = Shape(X)
+            T = Constant <value_int = 1> ()
+            M = Constant <value_int = 3> ()
+            P = Concat <axis = 0> (X, O)
+            Y = Loop <body = run (int64 n, bool c, float[?, 2] s) => (bool d, float[?, 2] t) {
+                d = ${going}
+                t = ${next}
+            }> (M, "", ${first})
+        }`).unwrap();
+    let nodes = infer(graph).unwrap().graph.nodes;
+    return nodes.into_iter().any(&|n| n.op matches { Scan(_) });
+}
+
+test "a Loop of a known count is a scan, whatever a run reads around it" {
+    assert is_scanned("X", "Neg(s)", "Identity(c)");
+    assert is_scanned("P", "Neg(s)", "Identity(c)");
+    assert is_scanned("X", "Reshape(s, S)", "Identity(c)");
+}
+
+test "a condition the body returns keeps a Loop from a scan only where a run reads it" {
+    assert is_scanned("X", "Neg(s)", "Less(n, T)");
+    assert !is_scanned("X", "Where(c, s, X)", "Less(n, T)");
+}
+
 test "a sequence of an element type no tensor is held in is refused" {
     let double = holder_refusal("T = SequenceEmpty <dtype = 11> () Y = ConcatFromSequence <axis = 0> (T)");
     assert double.contains("dtype is 11, an element type that is not supported"), double;

@@ -953,6 +953,8 @@ test "a loop hands each run what the last one left, and stacks a slice of each" 
     assert given.Steps.data == [10.0, 200.0, 30.0, 600.0] as List<f32>;
     assert given.Said.extents == [2, 1] as List<i32>;
     assert given.Said.data == ["a", "a"] as List<String>;
+    assert given.Again.data == given.Steps.data;
+    assert given.Emptied.is_empty();
     // (Last * X + 1) * X, as the loop of two runs computes it.
     assert given.Raised.data == [6.0, 42.0] as List<f32>;
 }
@@ -961,6 +963,7 @@ test "a loop of no run gives what it was given, and slices of the lengths the ca
     let given = over_runs(0);
     assert given.Last.data == [1.0, 2.0] as List<f32>;
     assert given.Longer.len() == 1;
+    assert given.Emptied.len() == 1;
     assert given.Steps.extents == [0, 1, 2] as List<i32>;
     assert given.Said.extents == [0, 1] as List<i32>;
 }

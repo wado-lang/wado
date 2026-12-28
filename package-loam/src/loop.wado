@@ -3,28 +3,31 @@
 //! stop.
 
 use { HashSet } from "core:collections";
-use { ComputedOp, CoreNode, CoreOp, Holder, HostOp, Looping } from "./core.wado";
+use { CoreNode, CoreOp, Holder, HostOp, Looping } from "./core.wado";
 use { extents_in } from "./decompose.wado";
 use { Named, dtype_number } from "./element.wado";
 use { Extent } from "./extent.wado";
 use { Attr, Dim, Elements, Form, Graph, Known, Located, Node, Rank, ValueInfo, dims_of, rank_of } from "./graph.wado";
 use { HostBody, body_of, declared_over, dim_of, whole } from "./host_body.wado";
-use { Checked, CheckedGraph, InferError, infer, refusal } from "./infer.wado";
+use {
+    Checked,
+    CheckedGraph,
+    InferError,
+    infer,
+    interpret,
+    refusal,
+    scanned_where,
+    with_folds_held,
+} from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { is_staged } from "./stages.wado";
 
-/// What a `Loop` becomes.
-internal variant Looped {
-    /// A core scan over what the operations before it compute.
-    Scanned([List<CoreNode<CoreOp>>, Node]),
-    Hosted(CoreNode<CoreOp>),
-}
-
-/// What `node`, a `Loop` of the graph `around`, becomes. Its body has "2+N
-/// inputs: (iteration_num, condition, loop carried dependencies...)" and "1+N+K
-/// outputs: (condition, loop carried dependencies..., scan_outputs...)".
-internal fn looped(node: &Node, scope: &Checked, around: &Graph<Node>) -> Result<Looped, InferError> {
+/// The operations `node`, a `Loop` of the graph `around`, becomes, each of whose
+/// results `scope` then holds. Its body has "2+N inputs: (iteration_num,
+/// condition, loop carried dependencies...)" and "1+N+K outputs: (condition,
+/// loop carried dependencies..., scan_outputs...)".
+internal fn looped(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let given = body_of(node)?;
     let carried = i32::max(node.inputs.len() - 2, 0);
     if given.inputs.len() != carried + 2
@@ -43,6 +46,26 @@ internal fn looped(node: &Node, scope: &Checked, around: &Graph<Node>) -> Result
         // "Note this value is ignored", of the condition the body returns.
         return Result::Err(refusal(node, "is given neither a trip count nor a condition, so it never ends"));
     }
+    let results: List<String> = node.outputs
+        .into_iter()
+        .enumerate()
+        .map(|e| if e.1 == "" { `${node.name()}/unread_${e.0}` } else { e.1 })
+        .collect();
+    // How many runs there are, where a condition ends none of them.
+    let mut runs: Option<i32> = null;
+    if let Some({ elements: Ints(m), .. }) = scope.known.get(count) && m[0] <= i32::MAX as i64 && (condition == ""
+        || is_true(scope, &condition)) {
+        runs = Option::Some(i64::max(m[0], 0) as i32);
+    }
+    if let Some(n) = runs {
+        let scan = Scan { node, given, results };
+        // The numbers of the runs are as many as `n`, so the body is checked
+        // ahead of them.
+        if scan.over(1, condition == "", scope) matches { Some(_) } && let Some([core, own]) = scan.over(n, condition == "", scope) {
+            *scope = own;
+            return Result::Ok(core);
+        }
+    }
     let around_it = HostBody::of(node, &given, &[], scope, around)?;
     let mut run = Run { node, given, around_it, carried: [], reads_condition: false };
     for let i of 0..<carried {
@@ -52,25 +75,12 @@ internal fn looped(node: &Node, scope: &Checked, around: &Graph<Node>) -> Result
     let model = run.settled(condition == "")?;
 
     let is_endless = is_true(&model.checked, &given.outputs[0].name);
-    let is_counted = scope.known.contains_key(count) && is_endless && (condition == "" || is_true(scope, &condition));
-    let results: List<String> = node.outputs
-        .into_iter()
-        .enumerate()
-        .map(|e| if e.1 == "" { `${node.name()}/unread_${e.0}` } else { e.1 })
-        .collect();
-    if is_counted && run.is_steady() && !is_staged(&model.graph) && model.checked.texts.is_empty() {
-        return Result::Ok(Looped::Scanned(run.scan(&count, results)));
-    }
-
     let mut gives: List<Holder> = [];
     for let [i, h] of run.carried.into_iter().enumerate() {
         // A loop that runs no body gives the first value.
         gives.push(joined(node, &node.outputs[i], &first[i], &h, &run.lengths_around())?);
     }
-    let mut runs: Option<Extent> = null;
-    if is_counted && let Ints(v) = scope.known[count].elements && 0 <= v[0] <= i32::MAX as i64 {
-        runs = Option::Some(Extent::Static(v[0] as i32));
-    }
+    let stacked = if is_endless || condition == "" { runs.map(&|n| Extent::Static(n)) } else { null };
     for let vi of given.outputs[carried + 1..<given.outputs.len()].to_list() {
         let slice = value_of(node, &vi.name, &model.checked)?;
         if !slice.form matches { _::Tensor } {
@@ -80,7 +90,7 @@ internal fn looped(node: &Node, scope: &Checked, around: &Graph<Node>) -> Result
             ));
         }
         let mut extents = kept_around(&slice.extents.unwrap(), &run.lengths_around());
-        extents.insert(0, runs);
+        extents.insert(0, stacked);
         gives.push(Holder { ..slice, extents: Option::Some(extents) });
     }
     let stops = condition != "" && !is_endless;
@@ -91,12 +101,95 @@ internal fn looped(node: &Node, scope: &Checked, around: &Graph<Node>) -> Result
     let mut operands: List<String> = [count, condition];
     operands.extend(&node.inputs[2..<carried + 2].to_list());
     operands.extend(&run.around_it.operands);
-    return Result::Ok(Looped::Hosted(CoreNode {
+    let operation = CoreNode {
         op: CoreOp::Host(HostOp::Looped(Looping { body, stops, reads_condition: run.reads_condition, carried, gives })),
         operands,
         results,
         origin: node.origin(),
-    }));
+    };
+    interpret(&operation, scope)?;
+    return Result::Ok([operation]);
+}
+
+/// A loop as a scan over the numbers of its runs.
+struct Scan {
+    node: &Node,
+    given: Graph<Node>,
+    results: List<String>,
+}
+
+impl Scan {
+    /// The scan of `runs` runs in `scope`, and the scope it leaves. `None` where
+    /// a device cannot run the loop whole, or a condition the body gives may end
+    /// it or reach the next run. `is_unasked` where the loop is given none.
+    fn over(&self, runs: i32, is_unasked: bool, scope: &Checked) -> Option<[List<CoreNode<CoreOp>>, Checked]> {
+        let { given, node, .. } = *self;
+        let numbers = `${node.name()}/numbers`;
+        let mut operands = node.inputs[2..<node.inputs.len()].to_list();
+        if operands.into_iter().any(&|x| !scope.shapes.contains_key(x)) {
+            return null;
+        }
+        operands.push(numbers);
+        let counted = CoreNode {
+            op: CoreOp::Constant(Known {
+                extents: [runs],
+                elements: Elements::Ints((0..<runs).into_iter().map(|i| i as i64).collect()),
+            }),
+            operands: [],
+            results: [numbers],
+            origin: node.origin(),
+        };
+        let mut inputs = given.inputs[2..<given.inputs.len()].to_list();
+        inputs.push(ValueInfo {
+            name: given.inputs[0].name,
+            dtype: ElementKind::I64.dtype(),
+            rank: rank_of([]),
+        });
+        let taken = given.inputs[1].name;
+        let returned = given.outputs[0].name;
+        let mut body = Graph {
+            ..given,
+            inputs,
+            outputs: given.outputs[1..<given.outputs.len()].to_list(),
+        };
+        let is_read = reads_condition(&given);
+        body.constants[taken] = Known { extents: [], elements: Elements::Bools([true]) };
+        let states = operands.len() - 1;
+        let suits = |region: &Graph<CoreNode<CoreOp>>, inner: &Checked| {
+            let keeps_lengths = (0..<states).into_iter().all(&|i| {
+                let [own, next] = [region.inputs[i].name, region.outputs[i].name];
+                return inner.shapes.get(next) matches { Some(shape) && shape.extents() == inner.shapes[own].extents() };
+            });
+            return keeps_lengths
+                && !is_staged(&with_folds_held(*region, inner))
+                && (is_true(inner, &returned) || is_unasked && !is_read);
+        };
+        let scan = Node {
+            op: OnnxOp::Scan,
+            inputs: operands,
+            outputs: self.results,
+            attrs: [
+                Attr { name: "body", values: [], is_list: false, graph: Option::Some(body) },
+                Attr { name: "num_scan_inputs", values: ["1"], is_list: false },
+            ],
+        };
+        let mut own = *scope;
+        // What the scan refuses, the loop the host runs may take.
+        if interpret(&counted, &mut own) matches { Err(_) } {
+            return null;
+        }
+        let Ok(Some(operation)) = scanned_where(&scan, &node.origin(), &mut own, &suits) else {
+            return null;
+        };
+        return Option::Some([[counted, operation], own]);
+    }
+}
+
+/// Whether the body `given` reads the condition it takes.
+fn reads_condition(given: &Graph<Node>) -> bool {
+    let mut around = *given;
+    let condition = around.inputs.remove(1);
+    return around.outer_reads().contains(&condition.name);
 }
 
 /// Operand `index` of `node`, a single `element`, or `""` without one.
@@ -180,7 +273,13 @@ fn joined(node: &Node, name: &String, a: &Holder, b: &Holder, lengths: &HashSet<
         ));
     }
     let Some(of_b) = b.extents else {
-        return Result::Ok(*a);
+        if b.form matches { _::Sequence } {
+            return Result::Ok(*a);
+        }
+        return Result::Err(refusal(
+            node,
+            `carries ${*name}, which its body returns as ${b.form.typed(b.dtype)} of no rank the build knows`,
+        ));
     };
     let of_b = kept_around(&of_b, lengths);
     let Some(of_a) = a.extents else {
@@ -227,7 +326,10 @@ impl Run {
             self.carried = returned;
             // The body takes the condition as true. Where the loop asks for it,
             // no run follows a false one.
-            let is_taken = !is_unasked || self.reads_condition || is_true(&model.checked, &self.given.outputs[0].name);
+            let is_taken = !is_unasked
+                || self.reads_condition
+                || !reads_condition(&self.given)
+                || is_true(&model.checked, &self.given.outputs[0].name);
             if is_settled && is_taken {
                 if has_lone {
                     return Result::Err(refusal(
@@ -239,13 +341,6 @@ impl Run {
             }
             self.reads_condition = self.reads_condition || !is_taken;
         }
-    }
-
-    /// Whether each carried value is a tensor of one shape in every run.
-    fn is_steady(&self) -> bool {
-        return self.carried
-            .into_iter()
-            .all(&|h| h.form matches { _::Tensor } && h.extents.unwrap().into_iter().all(&|e| e matches { Some(_) }));
     }
 
     /// The lengths every run shares with the graph around the loop.
@@ -320,63 +415,5 @@ impl Run {
         inputs.extend(&graph.inputs);
         graph.inputs = inputs;
         return graph;
-    }
-
-    /// The loop as a core scan over the numbers of its runs, `count` of them.
-    fn scan(&self, count: &String, results: List<String>) -> [List<CoreNode<CoreOp>>, Node] {
-        let origin = self.node.origin();
-        let name = |what: String| `${self.node.name()}/${what}`;
-        let of_one = |what: String, value: i64| CoreNode {
-            op: CoreOp::Constant(Known {
-                extents: [1],
-                elements: Elements::Ints([value]),
-            }),
-            operands: [],
-            results: [name(what)],
-            origin,
-        };
-        let before: List<CoreNode<CoreOp>> = [
-            of_one("start", 0),
-            of_one("step", 1),
-            CoreNode {
-                op: CoreOp::Computed(ComputedOp::Range),
-                operands: [
-                    name("start"),
-                    *count,
-                    name("step"),
-                ],
-                results: [name("numbers")],
-                origin,
-            },
-        ];
-        let own = self.graph();
-        let mut inputs = self.given.inputs[2..<self.given.inputs.len()].to_list();
-        inputs.push(own.inputs[0]);
-        let mut constants = self.given.constants;
-        constants[self.given.inputs[1].name] = own.constants[self.given.inputs[1].name];
-        let body = Graph {
-            ..self.given,
-            inputs,
-            outputs: self.given.outputs[1..<self.given.outputs.len()].to_list(),
-            constants,
-        };
-        let mut operands = self.node.inputs[2..<self.node.inputs.len()].to_list();
-        operands.push(name("numbers"));
-        return [
-            before,
-            Node {
-                op: OnnxOp::Scan,
-                inputs: operands,
-                outputs: results,
-                attrs: [
-                    Attr { name: "body", values: [], is_list: false, graph: Option::Some(body) },
-                    Attr {
-                        name: "num_scan_inputs",
-                        values: ["1"],
-                        is_list: false,
-                    },
-                ],
-            },
-        ];
     }
 }

@@ -380,7 +380,13 @@ pub struct CheckedGraph {
 /// known, and those are checked in its place.
 pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
-    let core = checked_graph(holding_weights(graph), &mut scope)?;
+    let mut core = checked_graph(holding_weights(graph), &mut scope)?;
+    // The generated code returns outputs by name, so one given twice is one.
+    let mut returned = HashMap::<String, ValueInfo>::new();
+    for let vi of core.outputs {
+        returned.try_insert(vi.name, vi);
+    }
+    core.outputs = returned.values().map(|vi| *vi).collect();
     return Result::Ok(closed_check(core, scope));
 }
 
@@ -450,7 +456,7 @@ fn closed_check(graph: Graph<CoreNode<CoreOp>>, scope: Checked) -> CheckedGraph 
 
 /// `graph`, its regions' included, in the operations the run computes: each
 /// operation the check folded is held as the constant it folds to.
-fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<CoreNode<RunOp>> {
+internal fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<CoreNode<RunOp>> {
     let mut constants = graph.constants;
     let mut run: List<CoreNode<RunOp>> = [];
     for let operation of graph.nodes {
@@ -893,19 +899,7 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             continue;
         }
         if written.op == OnnxOp::Loop {
-            match looped(&written, scope, graph)? {
-                Scanned([before, scan]) => {
-                    for let operation of before {
-                        interpret(&operation, scope)?;
-                        core.push(operation);
-                    }
-                    core.push(scanned(&scan, &node.origin(), scope)?);
-                },
-                Hosted(operation) => {
-                    interpret(&operation, scope)?;
-                    core.push(operation);
-                },
-            }
+            core.extend(&looped(&written, scope, graph)?);
             continue;
         }
         for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
@@ -1028,7 +1022,7 @@ internal fn fresh<L: Located>(
 }
 
 /// Check `operation`, whose operands `scope` holds.
-fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
+internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
     let site = operation.origin;
     fresh(&site, &operation.results, &operation.operands, scope)?;
     scope.owed.extend(&operation.owed);
@@ -1757,20 +1751,35 @@ fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<
 /// A `Scan` its function wrote over first axes, forward, as its core operation
 /// for `origin`, its body checked in a scope of its own.
 fn scanned(node: &Node, origin: &Origin, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
+    return scanned_where(node, origin, scope, &|_, _| true).map(&|scan| scan.unwrap());
+}
+
+/// `scanned`, or `None` where `suits` refuses the body and the scope it was
+/// checked in.
+internal fn scanned_where(
+    node: &Node,
+    origin: &Origin,
+    scope: &mut Checked,
+    suits: &fn(&Graph<CoreNode<CoreOp>>, &Checked) -> bool,
+) -> Result<Option<CoreNode<CoreOp>>, InferError> {
     let body = region_of(node, "body")?;
     let states = node.inputs.len() - attr_read(node, node.int_attr("num_scan_inputs"))? as i32;
     let before = scope.owed.len();
     let mut inner = scan_scope(origin, states, &node.inputs, &body, scope)?;
     let region = checked_nodes(body, &mut inner)?;
+    if !suits(&region, &inner) {
+        return Result::Ok(null);
+    }
     joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
-    return Result::Ok(CoreNode {
+    let scan = CoreNode {
         op: CoreOp::Scan(states),
         operands: node.inputs,
         results: node.outputs,
         origin: *origin,
         owed: scope.owed[before..<scope.owed.len()].to_list(),
         regions: [region],
-    });
+    };
+    return Result::Ok(Option::Some(scan));
 }
 
 /// `scanned` for a scan of `states` already in core operations.
