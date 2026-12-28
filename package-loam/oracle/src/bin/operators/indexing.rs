@@ -1,8 +1,8 @@
 //! The cases of the operators that read or write elements by index.
 
-use loam_oracle::model::{Attr, INT64};
+use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT64, UINT8, node};
 
-use super::{Elements, Named, Spec, T, Values, float, floats, i, int64, one, operand, s};
+use super::{Elements, Named, Spec, T, Values, float, floats, i, int64, one, operand, s, to};
 
 /// A scatter's `mean` over the vector `A`, which opset 29 adds and onnxruntime
 /// does not run: `output = (x + u_1 + ... + u_N) / (N + 1)`, where "Integer
@@ -44,9 +44,86 @@ fn scattered_mean_exact(_: &Spec, given: &Named) -> Values {
     }
 }
 
+/// `TopK` over `A` cast to `element`, by a K of `k` where the form takes it as an
+/// operand. `Y` is the values, then the indices, along `axis`.
+fn ranked(a: T, element: i32, k: Option<i64>, axis: i64, attrs: &[(&str, Attr)]) -> Spec {
+    let nodes = |element: i32| {
+        let mut given = vec![("axis", i(axis))];
+        given.extend_from_slice(attrs);
+        let operands: &[&str] = if k.is_some() { &["E", "K"] } else { &["E"] };
+        vec![
+            node("Cast", &["A"], &["E"], &[to(element)]),
+            node("TopK", operands, &["V", "I"], &given),
+            node("Cast", &["V"], &["FV"], &[to(FLOAT)]),
+            node("Cast", &["I"], &["FI"], &[to(FLOAT)]),
+            node("Concat", &["FV", "FI"], &["Y"], &[("axis", i(axis))]),
+        ]
+    };
+    let count: Vec<(&str, T)> = k.map(|k| ("K", int64(&[1], &[k]))).into_iter().collect();
+    let spec = Spec::new(&[("A", a)], nodes(element)).inits(&count);
+    // onnxruntime ranks no byte, whose order int64 keeps.
+    if [UINT8, INT8].contains(&element) {
+        return spec.by(&[], nodes(INT64));
+    }
+    spec
+}
+
+fn top_k(add: &mut impl FnMut(&str, Spec)) {
+    let least = || [("largest", i(0))];
+    // Lanes of equal elements, whose lower index comes first.
+    let tied = || {
+        floats(
+            &[2, 6],
+            &[
+                2.0, -1.0, 2.0, 0.5, -1.0, 2.0, -3.0, 4.0, 0.0, 4.0, -3.0, 0.0,
+            ],
+        )
+    };
+    add("TopK", ranked(tied(), FLOAT, Some(4), -1, &[]));
+    add("TopKLeast", ranked(tied(), FLOAT, Some(4), 1, &least()));
+    add(
+        "TopKFirst",
+        ranked(float(&[4, 2, 3]), FLOAT, Some(2), 0, &[]),
+    );
+    add(
+        "TopKMiddle",
+        ranked(float(&[2, 5, 3]), FLOAT, Some(5), 1, &least()),
+    );
+    add("TopKVector", ranked(float(&[7]), FLOAT, Some(3), 0, &[]));
+    add(
+        "TopKBefore11",
+        ranked(tied(), FLOAT, Some(3), 1, &[]).opset(10),
+    );
+    add(
+        "TopKBefore10",
+        ranked(tied(), FLOAT, None, 1, &[("k", i(2))]).opset(9),
+    );
+    add(
+        "TopKHalf",
+        ranked(float(&[3, 5]), FLOAT16, Some(2), 1, &[]).opset(24),
+    );
+    let bytes = || floats(&[1, 5], &[7.0, 100.0, 0.0, 100.0, 3.0]);
+    add("TopKUint8", ranked(bytes(), UINT8, Some(3), 1, &[]));
+    add(
+        "TopKInt8",
+        ranked(float(&[2, 5]), INT8, Some(3), 1, &least()),
+    );
+    // A float cannot tell the first two apart.
+    add(
+        "TopKInt64",
+        Spec::new(
+            &[("A", int64(&[4], &[1 << 60, (1 << 60) + 1, -5, 7]))],
+            vec![node("TopK", &["A", "K"], &["V", "Y"], &[])],
+        )
+        .inits(&[("K", int64(&[1], &[2]))])
+        .out(INT64),
+    );
+}
+
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     gathers(add);
     scatters(add);
+    top_k(add);
 
     // `A` written over by the operand `U`, at the operand `W` where there is one.
     let cached = |a: T, updates: T, starts: Option<&[i64]>, attrs: &[(&str, Attr)]| {

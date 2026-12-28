@@ -106,6 +106,28 @@ pub fn emit(
     decode: Option<Decode> = null,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
+    return emit_naming(graph, checked, runtime, placement, decode, cache).map(&|module| module.0);
+}
+
+/// The module of one stage of a pass, which pairs no output with an input as a
+/// cache, and the identifiers it gives the graph's tensors.
+internal fn emit_stage(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+) -> Result<[String, Names], EmitError> {
+    return emit_naming(graph, checked, runtime, _::Unplaced, null, Option::Some({} as HashMap<String, String>));
+}
+
+/// `emit`, and the identifiers the module gives the graph's tensors.
+fn emit_naming(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+    placement: Placement,
+    decode: Option<Decode>,
+    cache: Option<HashMap<String, String>>,
+) -> Result<[String, Names], EmitError> {
     for let vi of &graph.initializers {
         assert vi.data matches { Some(_) } || placement.places(&vi.name), "the placement must place every weight the graph leaves to `load`";
     }
@@ -114,7 +136,9 @@ pub fn emit(
         Ok(rows) => rows,
         Err(_) => null,
     };
-    return prepared.written(graph, checked, runtime, &placement, decode, &prepared.built(graph, checked, rows)?);
+    let built = prepared.built(graph, checked, rows)?;
+    let source = prepared.written(graph, checked, runtime, &placement, decode, &built)?;
+    return Result::Ok([source, prepared.names]);
 }
 
 /// Where each row of a batch holds lengths of its own in what `emit` writes,
@@ -248,11 +272,7 @@ impl Prepared {
         w.line("//! Each axis is a marker type, so two tensors that share an axis");
         w.line("//! share the type that names it.");
         w.blank();
-        w.begin("use");
-        for let name of RUNTIME_NAMES {
-            w.line(`${name},`);
-        }
-        w.end_with(wado` from "${*runtime}";`);
+        import_runtime(&mut w, runtime);
         w.blank();
         let fixed = boundary_extents(graph, &checked.shapes);
         for let axis of &self.axes {
@@ -303,6 +323,15 @@ impl Prepared {
     }
 }
 
+/// The `use` of every runtime name a generated module may spell.
+internal fn import_runtime(w: &mut CodeWriter, runtime: &String) {
+    w.begin("use");
+    for let name of RUNTIME_NAMES {
+        w.line(`${name},`);
+    }
+    w.end_with(wado` from "${*runtime}";`);
+}
+
 /// The length of each axis that every input, output and weight naming it fixes
 /// to one, which the caller then writes as the axis's `EXTENT` rather than a
 /// number. A weight's extents are its checkpoint header's, read at build time.
@@ -334,7 +363,7 @@ fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) ->
 /// with `present.<rest>`. A past no present pairs with stays an input, as a
 /// decoder's encoder keys or `past_sequence_length` do, and a present no past
 /// pairs with stays an output.
-fn cache_pairs(
+internal fn cache_pairs(
     graph: &Graph<CoreNode>,
     named: &Option<HashMap<String, String>>,
 ) -> Result<List<[String, String]>, EmitError> {
@@ -2623,9 +2652,14 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols) -> Result<List<String>,
         if symbols.reads_lengths(&c.slack) {
             continue;
         }
-        lines.push(wado`refuse(unmet(${symbols.spell(&c.slack)?}, "${c.reason}"));`);
+        lines.push(check_of(c, symbols)?);
     }
     return Result::Ok(lines);
+}
+
+/// The check that stops a run where the lengths it is given do not meet `c`.
+internal fn check_of(c: &Condition, symbols: &mut Symbols) -> Result<String, EmitError> {
+    return Result::Ok(wado`refuse(unmet(${symbols.spell(&c.slack)?}, "${c.reason}"));`);
 }
 
 /// Each input among `inputs` some `If` in `graph` branches on, in the order
@@ -2744,6 +2778,7 @@ fn scope_body(
             },
             Computed(op) => body.push(computed_call(operation, &op, checked, names, exprs, symbols)?),
             Attention(options) => body.extend(&attention_call(operation, &options, checked, names, exprs, symbols)?),
+            _::Cut => unreachable(),
         }
     }
     return Result::Ok(body);
@@ -3158,7 +3193,7 @@ fn indented(lines: List<String>) -> List<String> {
 }
 
 /// The struct `compute` returns a graph's several outputs in, one field each.
-fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
+internal fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
     let mut outputs = StructSpec::new(OUTPUTS, Vis::Pub);
     if has_cache {
         outputs.add_generic(HOLDS_BOUND);
@@ -3399,7 +3434,7 @@ fn input_checks(
 }
 
 /// A tensor's type, as the axis marker types name it.
-fn tensor_type(checked: &Checked, tensor: &String) -> String {
+internal fn tensor_type(checked: &Checked, tensor: &String) -> String {
     let shape = checked.shapes.get(*tensor).unwrap();
     return `Tensor<${checked.elements[*tensor]}, [${axis_list(&shape)}]>`;
 }
@@ -3426,7 +3461,7 @@ fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: 
 
 /// A merged axis is spelled with its parts' markers, so the parts are what the
 /// module declares.
-fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
+internal fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
     for let axis of *axes {
         if !axis.parts.is_empty() {
             push_markers(names, seen, &axis.parts);

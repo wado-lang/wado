@@ -26,8 +26,8 @@ use crate::module_source::ModuleSource;
 use crate::name::{global_init_function, worker_entry_global};
 use crate::package::Package;
 use crate::tir::{
-    CallArg, FunctionRef, GlobalInit, GlobalRole, LocalFrame, ResolvedType, TirBinaryOp, TirExpr,
-    TirExprKind, TirFunction, TirGlobal, TirModule, TypeId, initializer_body, placeholder_value,
+    CallArg, FunctionRef, GlobalInit, LocalFrame, ResolvedType, TirBinaryOp, TirExpr, TirExprKind,
+    TirFunction, TirGlobal, TirModule, TypeId, initializer_body, placeholder_value,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -341,7 +341,6 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
             visibility: Visibility::Private,
             module_source: worker.clone(),
             span,
-            role: GlobalRole::Persistent,
         });
     }
 

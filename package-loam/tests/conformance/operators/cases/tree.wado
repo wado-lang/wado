@@ -1,0 +1,1574 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use TreeEnsembleRegressorLEQGraph from "../TreeEnsembleRegressorLEQ.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorLEQCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorLEQCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorLEQ.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorLEQGraph::Model::new(TreeEnsembleRegressorLEQGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorLEQGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorLEQGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorLEQGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorLTGraph from "../TreeEnsembleRegressorLT.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorLTCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorLTCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorLT.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorLTGraph::Model::new(
+            TreeEnsembleRegressorLTGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorLTGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorLTGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorLTGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorGTEGraph from "../TreeEnsembleRegressorGTE.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorGTECase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorGTECase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorGTE.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorGTEGraph::Model::new(TreeEnsembleRegressorGTEGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorGTEGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorGTEGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorGTEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorGTGraph from "../TreeEnsembleRegressorGT.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorGTCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorGTCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorGT.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorGTGraph::Model::new(
+            TreeEnsembleRegressorGTGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorGTGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorGTGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorGTGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorEQGraph from "../TreeEnsembleRegressorEQ.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorEQCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorEQCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorEQ.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorEQGraph::Model::new(
+            TreeEnsembleRegressorEQGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorEQGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorEQGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorEQGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorNEQGraph from "../TreeEnsembleRegressorNEQ.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorNEQCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorNEQCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorNEQ.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorNEQGraph::Model::new(TreeEnsembleRegressorNEQGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorNEQGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorNEQGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorNEQGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorTracksGraph from "../TreeEnsembleRegressorTracks.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorTracksCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorTracksCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorTracks.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorTracksGraph::Model::new(TreeEnsembleRegressorTracksGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorTracksGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorTracksGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorTracksGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorGraph from "../TreeEnsembleRegressor.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressor.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorGraph::Model::new(TreeEnsembleRegressorGraph::Params::embedded(backend));
+        return Computed::floats(TreeEnsembleRegressorGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorAVERAGEGraph from "../TreeEnsembleRegressorAVERAGE.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorAVERAGECase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorAVERAGECase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorAVERAGE.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorAVERAGEGraph::Model::new(
+            TreeEnsembleRegressorAVERAGEGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorAVERAGEGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorAVERAGEGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorAVERAGEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorSUMGraph from "../TreeEnsembleRegressorSUM.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorSUMCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorSUMCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorSUM.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorSUMGraph::Model::new(TreeEnsembleRegressorSUMGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorSUMGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorSUMGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorSUMGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorMINGraph from "../TreeEnsembleRegressorMIN.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorMINCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorMINCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorMIN.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorMINGraph::Model::new(TreeEnsembleRegressorMINGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorMINGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorMINGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorMINGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorMAXGraph from "../TreeEnsembleRegressorMAX.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorMAXCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorMAXCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorMAX.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorMAXGraph::Model::new(TreeEnsembleRegressorMAXGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorMAXGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorMAXGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorBaseGraph from "../TreeEnsembleRegressorBase.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorBaseCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorBaseCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorBase.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorBaseGraph::Model::new(TreeEnsembleRegressorBaseGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleRegressorBaseGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorBaseGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorBaseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorLOGISTICGraph from "../TreeEnsembleRegressorLOGISTIC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorLOGISTICCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorLOGISTICCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorLOGISTIC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorLOGISTICGraph::Model::new(
+            TreeEnsembleRegressorLOGISTICGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorLOGISTICGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorLOGISTICGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorSOFTMAXGraph from "../TreeEnsembleRegressorSOFTMAX.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorSOFTMAXCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorSOFTMAXCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorSOFTMAX.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorSOFTMAXGraph::Model::new(
+            TreeEnsembleRegressorSOFTMAXGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorSOFTMAXGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorSOFTMAX_ZEROGraph from "../TreeEnsembleRegressorSOFTMAX_ZERO.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorSOFTMAX_ZEROCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorSOFTMAX_ZEROCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorSOFTMAX_ZERO.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorSOFTMAX_ZEROGraph::Model::new(
+            TreeEnsembleRegressorSOFTMAX_ZEROGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorSOFTMAX_ZEROGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorSOFTMAX_ZEROGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorSOFTMAX_ZEROGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleRegressorSingleLOGISTICGraph from "../TreeEnsembleRegressorSingleLOGISTIC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleRegressorSingleLOGISTICCase {
+}
+
+impl OperatorCase for TreeEnsembleRegressorSingleLOGISTICCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleRegressorSingleLOGISTIC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleRegressorSingleLOGISTICGraph::Model::new(
+            TreeEnsembleRegressorSingleLOGISTICGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleRegressorSingleLOGISTICGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleRegressorSingleLOGISTICGraph::Params::embedded(cpu);
+        let output = TreeEnsembleRegressorSingleLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierFirstLabelGraph from "../TreeEnsembleClassifierFirstLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierFirstLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierFirstLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierFirstLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierFirstLabelGraph::Model::new(
+            TreeEnsembleClassifierFirstLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierFirstLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierFirstLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierFirstLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierFirstScoresGraph from "../TreeEnsembleClassifierFirstScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierFirstScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierFirstScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierFirstScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierFirstScoresGraph::Model::new(
+            TreeEnsembleClassifierFirstScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierFirstScoresGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierFirstScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierFirstScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSecondLabelGraph from "../TreeEnsembleClassifierSecondLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSecondLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSecondLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSecondLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSecondLabelGraph::Model::new(
+            TreeEnsembleClassifierSecondLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierSecondLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSecondLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSecondLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSecondScoresGraph from "../TreeEnsembleClassifierSecondScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSecondScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSecondScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSecondScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSecondScoresGraph::Model::new(
+            TreeEnsembleClassifierSecondScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(
+            TreeEnsembleClassifierSecondScoresGraph::compute(backend, &inputs.floats(0), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSecondScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSecondScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSignedFirstLabelGraph from "../TreeEnsembleClassifierSignedFirstLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSignedFirstLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSignedFirstLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSignedFirstLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSignedFirstLabelGraph::Model::new(
+            TreeEnsembleClassifierSignedFirstLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierSignedFirstLabelGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSignedFirstLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSignedFirstLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSignedFirstScoresGraph from "../TreeEnsembleClassifierSignedFirstScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSignedFirstScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSignedFirstScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSignedFirstScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSignedFirstScoresGraph::Model::new(
+            TreeEnsembleClassifierSignedFirstScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierSignedFirstScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSignedFirstScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSignedFirstScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSignedSecondLabelGraph from "../TreeEnsembleClassifierSignedSecondLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSignedSecondLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSignedSecondLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSignedSecondLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSignedSecondLabelGraph::Model::new(
+            TreeEnsembleClassifierSignedSecondLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierSignedSecondLabelGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSignedSecondLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSignedSecondLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSignedSecondScoresGraph from "../TreeEnsembleClassifierSignedSecondScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSignedSecondScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSignedSecondScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSignedSecondScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSignedSecondScoresGraph::Model::new(
+            TreeEnsembleClassifierSignedSecondScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierSignedSecondScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSignedSecondScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSignedSecondScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierWithZeroLabelGraph from "../TreeEnsembleClassifierWithZeroLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierWithZeroLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierWithZeroLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierWithZeroLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierWithZeroLabelGraph::Model::new(
+            TreeEnsembleClassifierWithZeroLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierWithZeroLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierWithZeroLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierWithZeroLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierWithZeroScoresGraph from "../TreeEnsembleClassifierWithZeroScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierWithZeroScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierWithZeroScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierWithZeroScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierWithZeroScoresGraph::Model::new(
+            TreeEnsembleClassifierWithZeroScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierWithZeroScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierWithZeroScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierWithZeroScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierFirstLOGISTICGraph from "../TreeEnsembleClassifierFirstLOGISTIC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierFirstLOGISTICCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierFirstLOGISTICCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierFirstLOGISTIC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierFirstLOGISTICGraph::Model::new(
+            TreeEnsembleClassifierFirstLOGISTICGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierFirstLOGISTICGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierFirstLOGISTICGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierFirstLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierFirstSOFTMAXGraph from "../TreeEnsembleClassifierFirstSOFTMAX.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierFirstSOFTMAXCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierFirstSOFTMAXCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierFirstSOFTMAX.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierFirstSOFTMAXGraph::Model::new(
+            TreeEnsembleClassifierFirstSOFTMAXGraph::Params::embedded(backend),
+        );
+        return Computed::floats(
+            TreeEnsembleClassifierFirstSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierFirstSOFTMAXGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierFirstSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph from "../TreeEnsembleClassifierFirstSOFTMAX_ZERO.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierFirstSOFTMAX_ZEROCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierFirstSOFTMAX_ZEROCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierFirstSOFTMAX_ZERO.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::Model::new(
+            TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierSecondLOGISTICGraph from "../TreeEnsembleClassifierSecondLOGISTIC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierSecondLOGISTICCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierSecondLOGISTICCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierSecondLOGISTIC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierSecondLOGISTICGraph::Model::new(
+            TreeEnsembleClassifierSecondLOGISTICGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierSecondLOGISTICGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierSecondLOGISTICGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierSecondLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierBasedLabelGraph from "../TreeEnsembleClassifierBasedLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierBasedLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierBasedLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierBasedLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierBasedLabelGraph::Model::new(
+            TreeEnsembleClassifierBasedLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierBasedLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierBasedLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierBasedLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierBasedScoresGraph from "../TreeEnsembleClassifierBasedScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierBasedScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierBasedScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierBasedScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierBasedScoresGraph::Model::new(
+            TreeEnsembleClassifierBasedScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierBasedScoresGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierBasedScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierBasedScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierBothLabelGraph from "../TreeEnsembleClassifierBothLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierBothLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierBothLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierBothLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierBothLabelGraph::Model::new(
+            TreeEnsembleClassifierBothLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierBothLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierBothLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierBothLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierThreeLabelGraph from "../TreeEnsembleClassifierThreeLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierThreeLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierThreeLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierThreeLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierThreeLabelGraph::Model::new(
+            TreeEnsembleClassifierThreeLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierThreeLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierThreeLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierThreeLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierLoneLabelGraph from "../TreeEnsembleClassifierLoneLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierLoneLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierLoneLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierLoneLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierLoneLabelGraph::Model::new(
+            TreeEnsembleClassifierLoneLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierLoneLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierLoneLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierLoneLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierBothScoresGraph from "../TreeEnsembleClassifierBothScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierBothScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierBothScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierBothScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierBothScoresGraph::Model::new(
+            TreeEnsembleClassifierBothScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierBothScoresGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierBothScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierBothScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierThreeScoresGraph from "../TreeEnsembleClassifierThreeScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierThreeScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierThreeScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierThreeScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierThreeScoresGraph::Model::new(
+            TreeEnsembleClassifierThreeScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierThreeScoresGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierThreeScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierThreeScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierLoneScoresGraph from "../TreeEnsembleClassifierLoneScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierLoneScoresCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierLoneScoresCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierLoneScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierLoneScoresGraph::Model::new(
+            TreeEnsembleClassifierLoneScoresGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleClassifierLoneScoresGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierLoneScoresGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierLoneScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierThreeSOFTMAXGraph from "../TreeEnsembleClassifierThreeSOFTMAX.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierThreeSOFTMAXCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierThreeSOFTMAXCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierThreeSOFTMAX.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierThreeSOFTMAXGraph::Model::new(
+            TreeEnsembleClassifierThreeSOFTMAXGraph::Params::embedded(backend),
+        );
+        return Computed::floats(
+            TreeEnsembleClassifierThreeSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierThreeSOFTMAXGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierThreeSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierInt64Graph from "../TreeEnsembleClassifierInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierInt64Case {
+}
+
+impl OperatorCase for TreeEnsembleClassifierInt64Case {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierInt64Graph::Model::new(TreeEnsembleClassifierInt64Graph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleClassifierInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierInt64Graph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleClassifierUnvotedLabelGraph from "../TreeEnsembleClassifierUnvotedLabel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleClassifierUnvotedLabelCase {
+}
+
+impl OperatorCase for TreeEnsembleClassifierUnvotedLabelCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleClassifierUnvotedLabel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleClassifierUnvotedLabelGraph::Model::new(
+            TreeEnsembleClassifierUnvotedLabelGraph::Params::embedded(backend),
+        );
+        return Computed::ints(TreeEnsembleClassifierUnvotedLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleClassifierUnvotedLabelGraph::Params::embedded(cpu);
+        let output = TreeEnsembleClassifierUnvotedLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleMembersGraph from "../TreeEnsembleMembers.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleMembersCase {
+}
+
+impl OperatorCase for TreeEnsembleMembersCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleMembers.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleMembersGraph::Model::new(TreeEnsembleMembersGraph::Params::embedded(backend));
+        return Computed::floats(TreeEnsembleMembersGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleMembersGraph::Params::embedded(cpu);
+        let output = TreeEnsembleMembersGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleTracksGraph from "../TreeEnsembleTracks.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleTracksCase {
+}
+
+impl OperatorCase for TreeEnsembleTracksCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleTracks.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleTracksGraph::Model::new(TreeEnsembleTracksGraph::Params::embedded(backend));
+        return Computed::floats(TreeEnsembleTracksGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleTracksGraph::Params::embedded(cpu);
+        let output = TreeEnsembleTracksGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleAVERAGEGraph from "../TreeEnsembleAVERAGE.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleAVERAGECase {
+}
+
+impl OperatorCase for TreeEnsembleAVERAGECase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleAVERAGE.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleAVERAGEGraph::Model::new(TreeEnsembleAVERAGEGraph::Params::embedded(backend));
+        return Computed::floats(TreeEnsembleAVERAGEGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleAVERAGEGraph::Params::embedded(cpu);
+        let output = TreeEnsembleAVERAGEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleSOFTMAXGraph from "../TreeEnsembleSOFTMAX.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleSOFTMAXCase {
+}
+
+impl OperatorCase for TreeEnsembleSOFTMAXCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleSOFTMAX.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleSOFTMAXGraph::Model::new(TreeEnsembleSOFTMAXGraph::Params::embedded(backend));
+        return Computed::floats(TreeEnsembleSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleSOFTMAXGraph::Params::embedded(cpu);
+        let output = TreeEnsembleSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleMINLOGISTICGraph from "../TreeEnsembleMINLOGISTIC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleMINLOGISTICCase {
+}
+
+impl OperatorCase for TreeEnsembleMINLOGISTICCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleMINLOGISTIC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleMINLOGISTICGraph::Model::new(
+            TreeEnsembleMINLOGISTICGraph::Params::embedded(backend),
+        );
+        return Computed::floats(TreeEnsembleMINLOGISTICGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleMINLOGISTICGraph::Params::embedded(cpu);
+        let output = TreeEnsembleMINLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TreeEnsembleMAXSOFTMAX_ZEROGraph from "../TreeEnsembleMAXSOFTMAX_ZERO.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TreeEnsembleMAXSOFTMAX_ZEROCase {
+}
+
+impl OperatorCase for TreeEnsembleMAXSOFTMAX_ZEROCase {
+    fn oracle() -> String {
+        return #include_str("../TreeEnsembleMAXSOFTMAX_ZERO.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TreeEnsembleMAXSOFTMAX_ZEROGraph::Model::new(TreeEnsembleMAXSOFTMAX_ZEROGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(TreeEnsembleMAXSOFTMAX_ZEROGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TreeEnsembleMAXSOFTMAX_ZEROGraph::Params::embedded(cpu);
+        let output = TreeEnsembleMAXSOFTMAX_ZEROGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}

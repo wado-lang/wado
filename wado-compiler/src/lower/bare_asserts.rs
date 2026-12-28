@@ -17,12 +17,44 @@ const PANIC: &str = "panic";
 /// Lower every `assert_failed(..)` call in `flat`. With `bare_asserts`, each
 /// failure cold block becomes a bare trap; otherwise the call is rewritten to a
 /// direct `panic`, leaving the diagnostic intact and the codegen unchanged.
+<<<<<<< HEAD
 pub fn lower(flat: &FlatPackage, bare_asserts: bool) {
     let assert_failed =
         (flat.type_table.borrow().compiler_items()).require_template(CompilerItem::AssertFailed);
+||||||| 198b5d792da5
+pub fn lower(flat: &FlatPackage, bare_asserts: bool) {
+    let (module, name) = {
+        let type_table = flat.type_table.borrow();
+        let (module, name) = type_table
+            .compiler_items()
+            .require_function(CompilerItem::AssertFailed);
+        (module.clone(), name.to_string())
+    };
+=======
+///
+/// It runs ahead of the prune before `lower`, which then drops what only a
+/// dropped diagnostic reached, and ahead of `handler_context`, which gives each
+/// call the arguments its callee takes.
+pub fn lower(flat: &FlatPackage) {
+    let (module, name) = {
+        let type_table = flat.type_table.borrow();
+        let (module, name) = type_table
+            .compiler_items()
+            .require_function(CompilerItem::AssertFailed);
+        (module.clone(), name.to_string())
+    };
+>>>>>>> origin/main
     let mut visitor = AssertLowering {
+<<<<<<< HEAD
         bare_asserts,
         assert_failed,
+||||||| 198b5d792da5
+        bare_asserts,
+        assert_failed: AssertFailed { module, name },
+=======
+        bare_asserts: flat.codegen_flags.bare_asserts,
+        assert_failed: AssertFailed { module, name },
+>>>>>>> origin/main
     };
     flat.visit_bodies_mut(&mut visitor);
 }

@@ -222,7 +222,7 @@ toolchain that the libraries the task builds import, those included.
   checksum check calls it, and so does compression. The theorem takes a
   `ListView` of fewer than 2^31 bytes, each written in linear memory at the
   view's address, a view not yet dropped, and fuel of a sixteenth of the bytes
-  plus 2049. `checked_yields` states it for starting sums below 65521 and any
+  plus 2049. `checked_returns` states it for starting sums below 65521 and any
   offset and length the contract admits.
 
   The translation keeps three vectors, `sums`, `prefix_sums` and `weighted`,
@@ -233,29 +233,29 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedCrc32.crc32_eq`: the translated `crc32` returns `Zlib.crc32` of
   its bytes, and so by `crc32_eq_spec` the bit-at-a-time CRC-32, and leaves
   memory as it was. Its hypotheses are `adler32_eq`'s, with fuel past the
-  larger of the length and 256. `checked_yields` states it for any starting
+  larger of the length and 256. `checked_returns` states it for any starting
   CRC, offset and length the contract admits. The translation builds the table
-  from the global `CRC_TABLE`'s initializer on each call, and `table_yields`
+  from the global `CRC_TABLE`'s initializer on each call, and `table_returns`
   proves each row is the eight bit steps of its index.
 - `TranslatedAdler32Combine.adler32_combine_eq`: given `Zlib.adler32 x`,
   `Zlib.adler32 y` and the length of `y`, below 2^31, the translated
   `adler32_combine` returns `Zlib.adler32 (x ++ y)` and leaves memory as it
-  was. `combine_yields` states what the translation computes from the four
+  was. `combine_returns` states what the translation computes from the four
   sums, and `go_raw_shift` that starting `y`'s sums from `x`'s adds `x`'s first
   sum to `y`'s second once per byte.
 - `TranslatedCrc32Combine.crc32_combine_eq`: given `Zlib.crc32 x`,
   `Zlib.crc32 y` and the length of `y`, below 2^31, the translated
   `crc32_combine` returns `Zlib.crc32 (x ++ y)` and leaves memory as it was,
   with fuel past 32. `crc32_append` proves the CRC of `x ++ y` is `y`'s XOR
-  `x`'s taken through a bit step for each bit of `y`. `times_yields` and
-  `square_yields` prove the translation's 32-word matrices apply and compose
+  `x`'s taken through a bit step for each bit of `y`. `times_returns` and
+  `square_returns` prove the translation's 32-word matrices apply and compose
   those steps.
 - `TranslatedInflateBits`: the translated `InflateState` holds `b` bits from
   bit `pos` of its input, least significant first, in `hold`, with `next` at
-  the byte after them (`seek`). `need_bits_checked_yields`: `need_bits` pulls
+  the byte after them (`seek`). `need_bits_checked_returns`: `need_bits` pulls
   whole bytes until it holds `n` bits, or fails with `TruncatedDeflateData`
-  where the input ends first. `take_bits_yields` and
-  `drop_to_byte_boundary_yields`: taking bits returns the next `n` and moves
+  where the input ends first. `take_bits_returns` and
+  `drop_to_byte_boundary_returns`: taking bits returns the next `n` and moves
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
   `Zlib.bits` returns the same `n` bits. The translations leave memory as it
   was.
@@ -263,7 +263,7 @@ toolchain that the libraries the task builds import, those included.
   length fits the root, the model's table, after the main loop's last pass,
   holds, for any bits, the entry of the code they start with. A short code's
   entry is in the root table. A long code's root entry points to a sub-table,
-  which holds the code's entry. `TranslatedInflateDecode.decode_yields`, below,
+  which holds the code's entry. `TranslatedInflateDecode.decode_returns`, below,
   states how the decoder reads the entries. `Codes.enough_lens` and
   `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
   and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:deflate`.
@@ -306,7 +306,7 @@ toolchain that the libraries the task builds import, those included.
   builds a table for, under the bounds `inflate_table_runs` assumes. The check
   refuses lengths all zero, for which `inflate_table` builds the invalid-code
   table.
-- `TranslatedInflateDecode.decode_yields`: over the table of a complete code
+- `TranslatedInflateDecode.decode_returns`: over the table of a complete code
   (`Complete`, the assumptions of `inflate_table_runs`), the translated
   `InflateState::decode` does what `Huffman.decode` does. Where the spec reads
   a symbol, `decode` returns its entry (`decEnt`), with the bit position past
@@ -315,7 +315,7 @@ toolchain that the libraries the task builds import, those included.
   `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
-- `TranslatedInflateDecode.ddecode_yields`, in `TranslatedInflateDist.lean`: over the distance table of a code
+- `TranslatedInflateDecode.ddecode_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
   that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
   the spec's symbol where the spec reads one. Where the spec reads none, it
   fails or returns the invalid-code entry, which `inflate_codes` refuses.
@@ -333,7 +333,7 @@ toolchain that the libraries the task builds import, those included.
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
 - `TranslatedInflateStored`: the two translated functions that read a stored
   block, against what the spec's `stored` computes (`stored_spec`).
-  `length_yields`: from a bit buffer of under 40 bits (`b < 40`, the most
+  `length_returns`: from a bit buffer of under 40 bits (`b < 40`, the most
   `assert state.bits == 0` allows), `stored_length` returns LEN and leaves the
   bit buffer empty past NLEN, or fails where the input ends first or NLEN is
   not LEN's complement. `stored_reaches`: `inflate_stored` appends the next `L`
@@ -389,7 +389,7 @@ toolchain that the libraries the task builds import, those included.
   every global but the heap's offset, and the bytes outside the block.
 - `TranslatedInflateCopy.to_memory_runs`: `gc_array_to_memory` writes the
   bytes a GC array holds from `src` to linear memory at `P`, for
-  `src + n < 2^30` and `P + n < 2^32`. `to_list_yields`:
+  `src + n < 2^30` and `P + n < 2^32`. `to_list_returns`:
   `memory_to_byte_list` makes a `List<u8>` of the `n` bytes memory holds at
   `P`, for `n < 2^30`, and leaves memory as it was. Both need fuel past `n`.
 - `TranslatedInflateBlocks.decode_blocks_runs`: from an output in a block of
@@ -586,7 +586,7 @@ toolchain that the libraries the task builds import, those included.
   `fixed_ltree_ok` and `fixed_dtree_ok` state what the trees `FIXED_LIT_TREE`
   and `FIXED_DIST_TREE` hold. The encoder's distance code has 30 symbols where section 3.2.6 has
   32, and `dist_code_eq` shows the 30 have the same codes.
-- `TranslatedInit.init_yields`: `init`, with fuel of at least 650, returns and
+- `TranslatedInit.init_returns`: `init`, with fuel of at least 650, returns and
   leaves memory as it was.
 - `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
   `n < 2^27` bytes with fuel past `n / 65535 + 4`, returns the bytes of stored

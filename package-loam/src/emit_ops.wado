@@ -169,6 +169,15 @@ internal fn typed_call(
             // `arg_max` keeps the axis at extent 1 under the operand's axes.
             reshape_call(&ElementKind::I64, &x, &out, &`&backend.arg_max(${a}, ${r.axis})`, symbols);
         },
+        ArgSort(sorting) => {
+            let x = tensors.shape(&operation.operands[0]);
+            let sorted = tensors.element(&operation.operands[0]);
+            // Padding equal to a valid element follows it, as it does along the axis.
+            let last = if sorting.descending { f32::NEG_INFINITY } else { f32::INFINITY };
+            let a = masked_along(operand(0), &sorted, &x, sorting.axis, last, symbols)?;
+            let call = `&backend.arg_sort(${a}, &Sorting { axis: ${sorting.axis}, descending: ${sorting.descending} })`;
+            reshape_call(&ElementKind::I64, &x, &out, &call, symbols);
+        },
         Softmax(lane) => {
             let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
             let mut x = operand(0);

@@ -1,0 +1,114 @@
+//! The family's cases on `CpuBackend`, against onnxruntime or a definition
+//! written from ONNX's documentation. A case Loam does not match yet is a
+//! `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/tree.wado";
+
+test "TreeEnsembleRegressor by each comparison, a NaN where it fails" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorLEQCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorLTCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorGTECase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorGTCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorEQCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorNEQCase>();
+}
+
+test "TreeEnsembleRegressor sends a NaN where a node tracks it" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorTracksCase>();
+}
+
+test "TreeEnsembleRegressor adds a base value to the votes of trees of different depths" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorCase>();
+}
+
+test "TreeEnsembleRegressor by each aggregate, over targets that a tree may not vote for" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorAVERAGECase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorSUMCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorMINCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorMAXCase>();
+}
+
+test "TreeEnsembleRegressor adds a base value to a target without a vote" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorBaseCase>();
+}
+
+test "TreeEnsembleRegressor through each transform" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorLOGISTICCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorSOFTMAXCase>();
+    agrees_on_cpu::<cases::TreeEnsembleRegressorSOFTMAX_ZEROCase>();
+}
+
+test "TreeEnsembleRegressor transforms a single target" {
+    agrees_on_cpu::<cases::TreeEnsembleRegressorSingleLOGISTICCase>();
+}
+
+test "TreeEnsembleClassifier picks the second of two labels above a half" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierFirstLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSecondLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierWithZeroLabelCase>();
+}
+
+test "TreeEnsembleClassifier picks the second of two labels above 0 where a weight is negative" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSignedFirstLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSignedSecondLabelCase>();
+}
+
+test "TreeEnsembleClassifier shares one score between two labels" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierFirstScoresCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSignedFirstScoresCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierWithZeroScoresCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierFirstLOGISTICCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierFirstSOFTMAXCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierFirstSOFTMAX_ZEROCase>();
+}
+
+test "TreeEnsembleClassifier leaves the first label at 0 where the votes are for the second" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSecondScoresCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSignedSecondScoresCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierSecondLOGISTICCase>();
+}
+
+test "TreeEnsembleClassifier adds one base value to the score two labels share" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierBasedLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierBasedScoresCase>();
+}
+
+test "TreeEnsembleClassifier of two labels that each have votes" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierBothLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierBothScoresCase>();
+}
+
+test "TreeEnsembleClassifier of three labels" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierThreeLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierThreeScoresCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierThreeSOFTMAXCase>();
+}
+
+test "TreeEnsembleClassifier of int64" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierInt64Case>();
+}
+
+test "TreeEnsembleClassifier picks a label without a vote above a negative score" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierUnvotedLabelCase>();
+}
+
+test "TreeEnsembleClassifier of one label" {
+    agrees_on_cpu::<cases::TreeEnsembleClassifierLoneLabelCase>();
+    agrees_on_cpu::<cases::TreeEnsembleClassifierLoneScoresCase>();
+}
+
+test "TreeEnsemble tests membership of a set" {
+    agrees_on_cpu::<cases::TreeEnsembleMembersCase>();
+}
+
+test "TreeEnsemble sends a NaN where a node tracks it" {
+    agrees_on_cpu::<cases::TreeEnsembleTracksCase>();
+}
+
+test "TreeEnsemble by each aggregate and transform, a tree of one leaf among them" {
+    agrees_on_cpu::<cases::TreeEnsembleAVERAGECase>();
+    agrees_on_cpu::<cases::TreeEnsembleSOFTMAXCase>();
+    agrees_on_cpu::<cases::TreeEnsembleMINLOGISTICCase>();
+    agrees_on_cpu::<cases::TreeEnsembleMAXSOFTMAX_ZEROCase>();
+}
