@@ -211,6 +211,11 @@ toolchain that the libraries the task builds import, those included.
   the later blocks succeed, an output past `max` in one block stays past it. `Fuel.skip_enough` and
   `Fuel.members_enough`: the loops over a zero-terminated gzip field and over
   gzip members get more fuel than any input uses, so more fuel changes nothing.
+- `Extend.inflateRun_append`: a raw stream that ends within an input ends at
+  the same bit, with the same output, within that input followed by any more.
+  `Extends m m'` says that wherever `m` succeeds on an input, `m'` succeeds the
+  same on a longer one. `blocks_ext`, `codes_ext` and `readLengths_ext` state
+  it of each loop given at least as much fuel, which a longer input gives.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
