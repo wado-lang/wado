@@ -22,8 +22,11 @@ use { Look } from "./look.wado";
 use { Direction, LookaroundPrograms, Program, relocate } from "./program.wado";
 use { Window } from "./window.wado";
 
-/// How many lookarounds a pattern may hold for the DFAs to run its programs.
-global MAX_DFA_LOOKAROUNDS: i32 = 3;
+/// How many lookarounds a pattern may hold for the DFAs to run its programs. Each
+/// doubles what a state costs to build and halves how many `MAX_TRANSITIONS`
+/// allows. That is 64 states at six, and at seven `\p{L}+` needs more than it
+/// may have.
+global MAX_DFA_LOOKAROUNDS: i32 = 6;
 
 /// How many transitions a DFA may hold. Some patterns reach a number of states
 /// exponential in their size, and a search that would pass this gives up
@@ -59,6 +62,16 @@ internal global END: i32 = 256;
 /// How many bytes may leave the idle state for a scan to skip through the
 /// others. The skip pays where it runs long, so where few bytes end it.
 global MAX_IDLE_EXITS: i32 = 16;
+
+// How many bytes a window must move on average to beat the scan it stands in
+// for. Each of its moves waits on the load before it, so it takes more time than
+// its few instructions tell.
+
+/// Against a scan that looks each byte up.
+global MIN_SKIP: i32 = 4;
+
+/// Against one for the only byte that leaves the idle state, which is faster.
+global MIN_SKIP_PAST_ONE_EXIT: i32 = 6;
 
 /// The largest program a window or a landmark is looked for in: either walks
 /// the program many times over, before the first search.
@@ -647,7 +660,8 @@ impl Dfa {
             && self.bodies.is_empty()
             && self.program.insts.len() <= MAX_ANALYZED_INSTS;
         if analyzes {
-            self.window = Window::of(&self.program);
+            let min_skip = if self.exit >= 0 { MIN_SKIP_PAST_ONE_EXIT } else { MIN_SKIP };
+            self.window = Window::of(&self.program, min_skip);
         }
         let mut skips = exits <= MAX_IDLE_EXITS || self.window.len > 0;
         if analyzes && !skips {

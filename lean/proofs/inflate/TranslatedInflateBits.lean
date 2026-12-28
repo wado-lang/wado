@@ -123,6 +123,9 @@ theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st da
 @[simp] theorem seekIn_next (st : State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).next = Int32.ofNat ((pos + b) / 8 - a) := rfl
 
+@[simp] theorem seekIn_end (st : State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).«end» = st.«end» := rfl
+
 theorem drop_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
     (hf : FitsIn data a pos b) (hn : n ≤ b) (hn64 : n < 64) :
     Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seekIn st data a pos b) (Int32.ofNat n))
@@ -132,12 +135,6 @@ theorem drop_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat)
     u64_shr _ _ (lsb_lt_pow data pos b 64 hb) hn64, lsb_div data pos n b hn, i32_sub b n hn,
     show pos + n + (b - n) = pos + b by omega]
   exact Returns.pure _ _ _
-
-theorem drop_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) (hn : n ≤ b) (hn64 : n < 64) :
-    Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seek st data pos b) (Int32.ofNat n))
-      ((), seek st data (pos + n) (b - n)) H := by
-  simpa only [seekIn_zero] using drop_bits_in_returns st data 0 pos b n F H hf hn hn64
 
 theorem take_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
     (hf : FitsIn data a pos b) (hn : n ≤ b) (hn31 : n < 31) :
@@ -235,19 +232,6 @@ theorem need_bits_in_returns (st : State) (data : ByteArray) (input : Input) (P 
     · simp only [hin, ↓reduceIte, show ((1 : Nat) == 1) = true from rfl,
         show b + 8 * (data.size - (pos + b) / 8) = data.size * 8 - pos by omega]
       exact Returns.pure _ _ _
-
-/-- `need_bits` pulls a byte at a time until `n` bits are held, and fails
-where the input ends first: where `data` has fewer than `n` bits from `pos`. -/
-theorem need_bits_returns (st : State) (data : ByteArray) (input : Input) (P pos b n F : Nat)
-    (hp : input.block.ptr = Int32.ofNat P) (hf : Fits data pos b)
-    (he : st.«end» = Int32.ofNat data.size) (hn : n ≤ 57) (hF : 8 < F) :
-    Returns F («core:deflate/core:deflate/InflateState::need_bits$unchecked» (seek st data pos b) input (Int32.ofNat n))
-      (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
-       else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
-      (Holds P data 0 data.size) := by
-  have h := need_bits_in_returns st data input P 0 pos b n F hp hf (by omega) (by rw [he, Nat.sub_zero]) hn hF
-  simp only [seekIn_zero, ByteArray.extract_zero_size] at h
-  exact h
 
 theorem need_bits_checked_in_returns (st : State) (data : ByteArray) (input : Input) (P a pos b n F : Nat)
     (hp : input.block.ptr = Int32.ofNat P) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b)
