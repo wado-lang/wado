@@ -48,6 +48,7 @@ global CHECKERBOARD_PNG: String = #include_str("../images/checkerboard.png.hex")
 global CHECKERBOARD_PNM: String = #include_str("../images/checkerboard.pnm.hex");
 global CHECKERBOARD_JPEG: String = #include_str("../images/checkerboard.jpeg.hex");
 global CHECKERBOARD_WEBP: String = #include_str("../images/checkerboard.webp.hex");
+global CHECKERBOARD_TIFF: String = #include_str("../images/checkerboard.tiff.hex");
 
 test "the lossless files of ONNX's tests hold their image" {
     let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
@@ -55,6 +56,7 @@ test "the lossless files of ONNX's tests hold their image" {
     assert rows(&hex(&CHECKERBOARD_BMP)) == expected;
     assert rows(&hex(&CHECKERBOARD_PNG)) == expected;
     assert rows(&hex(&CHECKERBOARD_PNM)) == expected;
+    assert rows(&hex(&CHECKERBOARD_TIFF)) == expected;
 }
 
 test "a file cut short anywhere holds no image" {
@@ -96,7 +98,7 @@ test "bytes of no image format hold no image" {
 
 #[expect_trap]
 test "a format that is not decoded yet ends the run" {
-    decoded(&b"II*\x00");
+    decoded(&b"\xff\x4f\xff\x51");
 }
 
 test "a RIFF file of another kind holds no image" {
@@ -859,5 +861,162 @@ test "a WebP whose image breaks its format holds none" {
 test "an animated WebP is not decoded yet" {
     decoded(&webp([
         [b"VP8X", b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00"],
+    ]));
+}
+
+// TIFF
+
+test "a TIFF in each kind of color, compression and layout" {
+    let files: List<[String, String]> = [
+        [#include_str("../images/samples-bilevel.tiff.hex"), #include_str("../images/samples-bilevel.rgb.hex")],
+        [#include_str("../images/samples-deep.tiff.hex"), #include_str("../images/samples-deep.rgb.hex")],
+        [#include_str("../images/samples-planar.tiff.hex"), #include_str("../images/samples-planar.rgb.hex")],
+        [#include_str("../images/samples-palette.tiff.hex"), #include_str("../images/samples-palette.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) == 0, `${i}`;
+    }
+}
+
+/// A TIFF of one strip, `data`, of a gray image of `width` by `height` samples
+/// of 8 bits, where `fields` states nothing else: each is a tag and its value.
+fn tiff(width: i32, height: i32, data: &ByteList, fields: List<[i32, i32]> = []) -> ByteList {
+    let mut stated: List<[i32, i32]> = [
+        [256, width],
+        [257, height],
+        [258, 8],
+        [262, 1],
+        [273, 8],
+        [279, data.len()],
+    ];
+    for let field of fields {
+        stated = stated.into_iter().filter(|s| s.0 != field.0).collect();
+        stated.push(field);
+    }
+    let mut file: ByteList = b"II*\x00";
+    file.push_le(8 + data.len());
+    file.extend(data);
+    file.push_le(stated.len() as u16);
+    for let [tag, value] of stated {
+        file.push_le(tag as u16);
+        file.push_le(4 as u16);
+        file.push_le(1);
+        file.push_le(value);
+    }
+    file.push_le(0);
+    return file;
+}
+
+test "a TIFF takes what a field leaves out from its default" {
+    let file = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06");
+    assert rows(&file, PixelFormat::Grayscale) == ["010203", "040506"] as List<String>;
+    // Two rows to a strip, more than the image has.
+    let same = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [278, 1000],
+    ]);
+    assert rows(&same, PixelFormat::Grayscale) == ["010203", "040506"] as List<String>;
+}
+
+test "a TIFF whose fields do not fit one another holds no image" {
+    let data: ByteList = b"\x01\x02\x03\x04\x05\x06";
+    for let field of [
+        // No extents, more than the data has, and more than any image has.
+        [256, 0],
+        [257, 0],
+        [257, 3],
+        [256, -1],
+        // A strip past the end of the file, and fewer strips than rows.
+        [273, 1000],
+        [279, -1],
+        [278, 1],
+        // No samples, and fewer than the color has.
+        [277, 0],
+        [262, 2],
+        // A palette the file lacks.
+        [262, 3],
+        // Tiles without a length.
+        [322, 16],
+        // Data that is not in its compression.
+        [259, 5],
+        [259, 8],
+        [259, 32773],
+    ] as List<[i32, i32]> {
+        assert is_empty(&tiff(3, 2, &data, [field])), `${field:?}`;
+    }
+    // A directory past the end of the file.
+    assert is_empty(&b"II*\x00\xff\xff\xff\x7f");
+}
+
+/// `data` as LZW codes of a byte each, which still fill the table of strings
+/// until it is cleared.
+fn lzw(data: &ByteList) -> ByteList {
+    let mut packed: ByteList = [];
+    let mut held = 0;
+    let mut held_bits = 0;
+    let mut next = 4096;
+    let mut codes: List<i32> = [];
+    for let byte of data {
+        // A code after the last of 12 bits would take 13.
+        if next > 4094 {
+            codes.push(256);
+            next = 257;
+        }
+        codes.push(*byte as i32);
+        next += 1;
+    }
+    codes.push(257);
+    next = 257;
+    for let code of codes {
+        let width = if next < 511 {
+            9;
+        } else if next < 1023 {
+            10;
+        } else if next < 2047 {
+            11;
+        } else {
+            12;
+        };
+        held = held << width | code;
+        held_bits += width;
+        while held_bits >= 8 {
+            held_bits -= 8;
+            packed.push((held >> held_bits) as u8);
+            held &= (1 << held_bits) - 1;
+        }
+        next = if code == 256 { 257 } else { next + 1 };
+    }
+    packed.push((held << 8 - held_bits) as u8);
+    return packed;
+}
+
+test "the codes of LZW grow to 12 bits and start over" {
+    let mut data: ByteList = [];
+    for let i of 0..<10000 {
+        data.push((i * 7 + i / 256) as u8);
+    }
+    let file = tiff(100, 100, &lzw(&data), [
+        [259, 5],
+    ]);
+    assert decoded(&file, PixelFormat::Grayscale).data == data as List<u8>;
+}
+
+#[expect_trap]
+test "a TIFF of the colors CMYK is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [262, 5],
+    ]));
+}
+
+#[expect_trap]
+test "a TIFF in a compression of facsimiles is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [259, 4],
+    ]));
+}
+
+#[expect_trap]
+test "a TIFF of floats is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [339, 3],
     ]));
 }

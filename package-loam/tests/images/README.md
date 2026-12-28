@@ -43,3 +43,14 @@ writes:
   normal one with its level shifted by how a macroblock is predicted.
 - `random-lossless-<n>` draw the transforms and their order, the predictors,
   the color cache, the backward references and the groups of prefix codes.
+
+## TIFF
+
+`samples-<kind>` are files libtiff 4.7.0 wrote, and the images of 21 by 19 pixels
+they were drawn from:
+
+- `bilevel` has 1-bit samples of which 0 is white, in PackBits.
+- `deep` has 16-bit samples as differences, in tiles and LZW.
+- `planar` has each color and an opacity in a plane of its own, as differences in
+  LZW.
+- `palette` has 4-bit samples, in tiles and Deflate.
