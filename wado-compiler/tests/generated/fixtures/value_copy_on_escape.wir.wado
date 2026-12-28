@@ -173,12 +173,12 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 fn "./value_copy_on_escape.wado/$cm_export__$test_0_non_mut_by_value_param_does_not_alias_the_argument"() {
-    let $sroa_a_repr_29: ref Array<i32>;
+    let elements: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
     let $v_0: i32;
-    $sroa_a_repr_29 = array.new_fixed<i32>(7, 8);
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, $sroa_a_repr_29, 0, 2);
-    builtin::array_set<i32>($sroa_a_repr_29, 0, 999);
+    elements = array.new_fixed<i32>(7, 8);
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements, 0, 2);
+    builtin::array_set<i32>(elements, 0, 999);
     if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($array_clone_dst_2, 0)) != 7) {
         cold_path;
         "./value_copy_on_escape.wado/$test_0_non_mut_by_value_param_does_not_alias_the_argument$cold0"($v_0);

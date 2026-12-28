@@ -284,30 +284,30 @@ global global:core:prelude/traits.wado::$const_obj_16: ref Array<u8> = array.new
 fn "./shared_cell.wado/$test_4_value_is_a_place_like_any_other_field"() {
     let $sroa_hits_value_83: i32;
     let p_10: ref "./shared_cell.wado//Point";
-    let $sroa_$held_1_repr_89: ref "Array<./shared_cell.wado/Point>";
-    let $sroa_$held_1_repr_87: ref Array<i32>;
+    let elements_61: ref "Array<./shared_cell.wado/Point>";
+    let elements_40: ref Array<i32>;
     if @unlikely(local.tee $sroa_hits_value_83(1) != 1) {
         cold_path;
         "./shared_cell.wado/$test_4_value_is_a_place_like_any_other_field$cold3"($sroa_hits_value_83);
         unreachable;
     }
-    builtin::array_set<i32>(local.tee $sroa_$held_1_repr_87(array.new_fixed<i32>(1, 2, 3)), 0, 9);
-    if @unlikely(local.tee $sroa_hits_value_83(builtin::array_get_value<i32>($sroa_$held_1_repr_87, 0)) != 9) {
+    builtin::array_set<i32>(local.tee elements_40(array.new_fixed<i32>(1, 2, 3)), 0, 9);
+    if @unlikely(local.tee $sroa_hits_value_83(builtin::array_get_value<i32>(elements_40, 0)) != 9) {
         cold_path;
         "./shared_cell.wado/$test_4_value_is_a_place_like_any_other_field$cold2"($sroa_hits_value_83);
         unreachable;
     }
-    $sroa_$held_1_repr_89 = array.new_fixed<ref "./shared_cell.wado//Point">(struct.new "./shared_cell.wado//Point" { x: 1, y: 2 });
+    elements_61 = array.new_fixed<ref "./shared_cell.wado//Point">(struct.new "./shared_cell.wado//Point" { x: 1, y: 2 });
     $sroa_hits_value_83 = 0;
     b2: block {
         l3: loop {
             break_if b2 $sroa_hits_value_83 >= 1;
-            local.tee p_10(builtin::array_get_value<ref "./shared_cell.wado//Point">($sroa_$held_1_repr_89, $sroa_hits_value_83)).x = p_10.x + 10;
+            local.tee p_10(builtin::array_get_value<ref "./shared_cell.wado//Point">(elements_61, $sroa_hits_value_83)).x = p_10.x + 10;
             $sroa_hits_value_83 = $sroa_hits_value_83 + 1;
             continue l3;
         };
     };
-    if @unlikely(local.tee $sroa_hits_value_83(local.tee p_10(builtin::array_get_value<ref "./shared_cell.wado//Point">($sroa_$held_1_repr_89, 0)).x + p_10.y) != 13) {
+    if @unlikely(local.tee $sroa_hits_value_83(local.tee p_10(builtin::array_get_value<ref "./shared_cell.wado//Point">(elements_61, 0)).x + p_10.y) != 13) {
         cold_path;
         "./shared_cell.wado/$test_4_value_is_a_place_like_any_other_field$cold1"($sroa_hits_value_83);
         unreachable;

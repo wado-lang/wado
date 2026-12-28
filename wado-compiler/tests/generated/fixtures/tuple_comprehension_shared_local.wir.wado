@@ -156,77 +156,78 @@ global global:./tuple_comprehension_shared_local.wado::$const_obj_2: ref Array<u
 global global:./tuple_comprehension_shared_local.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(49);
 
 fn "./tuple_comprehension_shared_local.wado/$cm_export__$test_0_a_comprehension_body_does_not_move_a_shared_local"() {
-    let i: i32;
+    let start_59: i32;
     let start_41: i32;
-    let b_27: ref "core:prelude/string.wado//String";
-    let b_45: ref "core:prelude/string.wado//String";
+    let base_14: ref "core:prelude/string.wado//String";
+    let base_25: ref "core:prelude/string.wado//String";
     let $licm_repr_12: ref Array<u8>;
     let $sroa_out_repr_66: ref "Array<core:prelude/string.wado/String>";
     let $sroa_write_back_68: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    if @unlikely(2 > builtin::array_len(local.tee b_27(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }).repr)) {
+    base_14 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
+    if @unlikely(2 > builtin::array_len(local.tee base_25(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }).repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(b_27, 2);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(base_25, 2);
     }
-    start_41 = b_27.used;
-    b_27.used = 2;
-    builtin::array_copy<u8>(b_27.repr, start_41, global:./tuple_comprehension_shared_local.wado::$const_obj_3, 0, 1);
-    if @unlikely(2 > builtin::array_len(local.tee b_45(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }).repr)) {
+    start_41 = base_25.used;
+    base_25.used = 2;
+    builtin::array_copy<u8>(base_25.repr, start_41, global:./tuple_comprehension_shared_local.wado::$const_obj_3, 0, 1);
+    if @unlikely(local.tee start_41(1 + 1) > builtin::array_len(base_14.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(b_45, 2);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(base_14, start_41);
     }
-    start_41 = b_45.used;
-    b_45.used = 2;
-    builtin::array_copy<u8>(b_45.repr, start_41, global:./tuple_comprehension_shared_local.wado::$const_obj_2, 0, 1);
+    start_59 = base_14.used;
+    base_14.used = start_41;
+    builtin::array_copy<u8>(base_14.repr, start_59, global:./tuple_comprehension_shared_local.wado::$const_obj_2, 0, 1);
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_68(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 }));
-    builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $sroa_out_repr_66($sroa_write_back_68.repr), 0, b_27);
+    builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $sroa_out_repr_66($sroa_write_back_68.repr), 0, base_25);
     if @unlikely(1 >= builtin::array_len($sroa_out_repr_66)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_68(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_out_repr_66, used: 1 }));
         $sroa_out_repr_66 = $sroa_write_back_68.repr;
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">($sroa_out_repr_66, 1, b_45);
-    start_41 = local.tee b_27("core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::join$specialized0$sroa[self.repr,separator.repr]"($sroa_out_repr_66, global:./tuple_comprehension_shared_local.wado::$const_obj_1)).used;
+    builtin::array_set<ref "core:prelude/string.wado//String">($sroa_out_repr_66, 1, base_14);
+    start_41 = local.tee base_14("core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::join$specialized0$sroa[self.repr,separator.repr]"($sroa_out_repr_66, global:./tuple_comprehension_shared_local.wado::$const_obj_1)).used;
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: block -> bool {
         if start_41 != 5 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
         }
-        i = 0;
-        $licm_repr_12 = b_27.repr;
+        start_59 = 0;
+        $licm_repr_12 = base_14.repr;
         b5: block {
             l6: loop {
-                break_if b5 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(start_41);
-                if builtin::array_get_value<u8>($licm_repr_12, i) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, i) {
+                break_if b5 (builtin::i64_extend_i32_s(start_59) + 3_i64) >= builtin::i64_extend_i32_s(start_41);
+                if builtin::array_get_value<u8>($licm_repr_12, start_59) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, start_59) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_12, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_12, local.tee start_59(start_59 + 1)) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, start_59) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_12, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_12, local.tee start_59(start_59 + 1)) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, start_59) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_12, local.tee i(i + 1)) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>($licm_repr_12, local.tee start_59(start_59 + 1)) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, start_59) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                i = i + 1;
+                start_59 = start_59 + 1;
                 continue l6;
             };
         };
         b11: block {
             l12: loop {
-                break_if b11 i >= start_41;
-                if builtin::array_get_value<u8>($licm_repr_12, i) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, i) {
+                break_if b11 start_59 >= start_41;
+                if builtin::array_get_value<u8>($licm_repr_12, start_59) != builtin::array_get_value<u8>(global:./tuple_comprehension_shared_local.wado::$const_obj_0, start_59) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
-                i = i + 1;
+                start_59 = start_59 + 1;
                 continue l12;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee b_27("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_comprehension_body_does_not_move_a_shared_local at ./tuple_comprehension_shared_local.wado:26
+        "core:rt/panic"(local.tee base_14("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_comprehension_body_does_not_move_a_shared_local at ./tuple_comprehension_shared_local.wado:26
 condition: [1, 2].tagged(\"x\") == \"x1|x2\"
-[1, 2].tagged(\"x\"): "), used: 185 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(b_27), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, b_27.used);
+[1, 2].tagged(\"x\"): "), used: 185 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(base_14), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, base_14.used);
         unreachable;
     }
     "wasi/task-return"(0);

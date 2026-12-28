@@ -247,13 +247,16 @@ fn "./eq_struct_newtype_field.wado/$cm_export__$test_3_a_newtype_field_over_a_de
     let $eq_self_Tinted_4: "./eq_struct_newtype_field.wado//enum:Hue";
     let $eq_other_Tinted_5: "./eq_struct_newtype_field.wado//enum:Hue";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if @unlikely(ref.cast "./eq_struct_newtype_field.wado//Mark::Placed"(local.tee $v_14(struct.new "./eq_struct_newtype_field.wado//Mark::Placed" { discriminant: 1, payload_0: struct.new "./eq_struct_newtype_field.wado//Point" { x: 1 } })).payload_0.x == ref.cast "./eq_struct_newtype_field.wado//Mark::Placed"(local.tee $v_16(struct.new "./eq_struct_newtype_field.wado//Mark::Placed" { discriminant: 1, payload_0: struct.new "./eq_struct_newtype_field.wado//Point" { x: 2 } })).payload_0.x) {
+    let $v_15: ref "./eq_struct_newtype_field.wado//Point";
+    $v_14 = struct.new "./eq_struct_newtype_field.wado//Mark::Placed" { discriminant: 1, payload_0: struct.new "./eq_struct_newtype_field.wado//Point" { x: 1 } };
+    $v_16 = struct.new "./eq_struct_newtype_field.wado//Mark::Placed" { discriminant: 1, payload_0: local.tee $v_15(struct.new "./eq_struct_newtype_field.wado//Point" { x: 2 }) };
+    if @unlikely(ref.cast "./eq_struct_newtype_field.wado//Mark::Placed"($v_14).payload_0.x == ref.cast "./eq_struct_newtype_field.wado//Mark::Placed"($v_16).payload_0.x) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_newtype_field_over_a_derived_base_compares_as_its_base at ./eq_struct_newtype_field.wado:77
 condition: Mark::Placed(Point { x: 1 } as Spot) != Mark::Placed(Point { x: 2 } as Spot)
 Point { x: 1 } as Spot: "), used: 234 }, "core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]"(1), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Mark::Placed(Point { x: 1 } as Spot): "), used: 39 }), "core:rt/core:rt/inspect_slot_value<./eq_struct_newtype_field.wado/Mark>"($v_14), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Point { x: 2 } as Spot: "), used: 25 }), "core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]"(2), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+Point { x: 2 } as Spot: "), used: 25 }), "core:rt/core:rt/inspect_slot<./eq_struct_newtype_field.wado/Spot>$sroa[value.x]"($v_15.x), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Mark::Placed(Point { x: 2 } as Spot): "), used: 39 }), "core:rt/core:rt/inspect_slot_value<./eq_struct_newtype_field.wado/Mark>"($v_16), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
