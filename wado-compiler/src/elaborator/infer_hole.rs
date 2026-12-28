@@ -1778,7 +1778,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             })
             .collect();
-        let Some(bridge) = self.tysys.built_solver() else {
+        let Some(bridge) = self.tysys.selection_solver() else {
             assert!(commitments.is_empty(), "a commitment comes from the solver");
             return;
         };

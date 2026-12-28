@@ -909,6 +909,10 @@ fn reaches(links: &IndexMap<DefId, DefId>, from: DefId, target: DefId) -> bool {
     }
 }
 
+/// How many rounds [`Elaborator::header_solver`] runs at most: past the
+/// longest chain of headers, each naming what the next binds, anyone writes.
+const MAX_HEADER_ROUNDS: usize = 32;
+
 /// Analysis state produced by [`Elaborator::annotate_modules`] and consumed by
 /// [`Elaborator::build_tir_from_state`]. The [`TypeSystem`] internals are
 /// reference-counted so per-module elaborators clone them cheaply, and the
@@ -953,10 +957,10 @@ pub(crate) struct AnnotateState {
     /// body walks. One set, so a default body lowers alike in each module
     /// that walks it.
     pub(super) transpositions: Rc<IndexMap<AstId, transposition::Clean>>,
-    /// What the effect check reads of the declarations, built once every
-    /// module's declarations resolve, so a body walk can work out what a
-    /// closure literal performs. `None` until then.
-    pub(super) effect_decls: Option<Rc<OwnedEffectData>>,
+    /// What the effect and purity checks read of the declarations, built once
+    /// every module's resolve, so a body walk can work out what a closure
+    /// literal performs. `None` until then.
+    pub(crate) effect_decls: Option<Rc<OwnedEffectData>>,
     /// Source-level liveness computed between `annotate_bodies` and `reify`
     /// in [`Self::build_tir_from_state`]. Empty until that runs; consumed by
     /// the prune after reify and the unused-diagnostics emitter.
@@ -972,7 +976,7 @@ impl AnnotateState {
     /// A copy whose type table and caches are its own, asking `solver`, for a
     /// round of [`Elaborator::header_solver`]. No declaration is resolved yet.
     fn header_round(&self, solver: Option<Arc<SolverBridge>>) -> Self {
-        let mut types = self.tysys.type_table.borrow().clone();
+        let mut types = self.tysys.type_table.borrow().before_solver();
         if let Some(solver) = solver {
             types.set_solver(solver);
         }
@@ -1929,7 +1933,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             data,
             resolutions,
             trait_env,
-            solver_built: false,
+            decls_resolved: false,
             cm_interface_registry,
             builtin_registry: Rc::new(builtin_registry),
             included_files,
@@ -1969,7 +1973,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// each declaring module's decl pass resolved in the declaration's frame,
     /// so every module reads one type for one field. `TypeLookup::resolve_in`
     /// leaves a projection unknown, since only the frame's bounds answer one.
-    fn publish_data_decls(state: &mut AnnotateState, sorted_sources: &[ModuleSource]) {
+    /// The members of an expanding declaration publish refused; answers those
+    /// declarations.
+    fn publish_data_decls(
+        state: &mut AnnotateState,
+        sorted_sources: &[ModuleSource],
+    ) -> IndexSet<DefId> {
         let data = Rc::make_mut(&mut state.tysys.data);
         for module_source in sorted_sources {
             let Some(sem) = state.module_semantics.get(module_source) else {
@@ -1984,6 +1993,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .chain(local.generic_newtypes.keys());
             data.publish(local, defs);
         }
+        let expanding = state.tysys.expanding_decls(|_| true);
+        let data = Rc::make_mut(&mut state.tysys.data);
+        for &def in &expanding {
+            data.refuse_members(def);
+        }
+        expanding
     }
 
     /// Declare `newtypes`, each after those it names, ahead of every field,
@@ -2101,12 +2116,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// The solver the decl passes ask, over the headers alone. A header may
-    /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
-    /// each round resolves every header against the round before's solver, the
-    /// first against none, until a round finds no fault or settles none. A
-    /// round resolves into copies, which it drops with its reports: the decl
-    /// passes resolve each header again, and report there.
+    /// The solver, over all it reads of the declarations
+    /// ([`Elaborator::annotate_module_headers`]). A header may itself name what
+    /// an impl binds (`impl Takes<Self::Item> for Bar`), so each round resolves
+    /// every header against the round before's solver, the first against none,
+    /// until a round had no question for a solver or states what the round
+    /// before did. The decl passes, which ask the last solver, then resolve
+    /// each header to what it states. Two bindings naming each other may grow
+    /// every round, so [`MAX_HEADER_ROUNDS`] bounds the rounds. A round
+    /// resolves into copies, which it drops with its reports: the decl passes
+    /// report.
     fn header_solver(
         state: &AnnotateState,
         symbols: &'a SymbolTable,
@@ -2117,35 +2136,34 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         snapshot: Option<&Semantics>,
     ) -> Arc<SolverBridge> {
         let _span = logger.span("elaborate/header_solver");
-        let mut before = None;
-        let mut left: IndexSet<String> = IndexSet::default();
-        let mut settled: IndexSet<String> = IndexSet::default();
+        let mut before: Option<Arc<SolverBridge>> = None;
+        let mut round = 0;
         loop {
-            let (solver, faults) = logger.withholding(|| {
-                Self::header_round_solver(
-                    state.header_round(before.take()),
-                    symbols,
-                    modules,
-                    newtypes,
-                    entry_module_source,
-                    logger,
-                    snapshot,
-                )
-            });
-            // A fault may appear only once the one hiding it is settled, so
-            // what counts is a fault gone, never how many are left. Each place
-            // is settled once, which bounds the rounds.
-            let known = settled.len();
-            settled.extend(left.difference(&faults).cloned());
-            if faults.is_empty() || (!left.is_empty() && settled.len() == known) {
+            round += 1;
+            let quiet = logger.quiet();
+            let (solver, asked_none) = Self::header_round_solver(
+                state.header_round(before.clone()),
+                symbols,
+                modules,
+                newtypes,
+                entry_module_source,
+                logger,
+                snapshot,
+            );
+            drop(quiet);
+            let last = match &before {
+                None => asked_none,
+                Some(before) => solver.states_the_same(before),
+            };
+            if last || round == MAX_HEADER_ROUNDS {
                 return solver;
             }
-            left = faults;
             before = Some(solver);
         }
     }
 
-    /// The solver over the headers as `round` resolves them.
+    /// The solver over the headers as `round` resolves them, and whether it
+    /// had no question that a solver it lacked would answer.
     fn header_round_solver(
         mut round: AnnotateState,
         symbols: &'a SymbolTable,
@@ -2154,7 +2172,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         entry_module_source: &ModuleSource,
         logger: &'a Logger<'a, H>,
         snapshot: Option<&Semantics>,
-    ) -> Arc<SolverBridge> {
+    ) -> (Arc<SolverBridge>, bool) {
         let sources = round.sorted_sources.clone();
         // A pass owns its module's facts, and the state copied keeps its own.
         for module_source in &sources {
@@ -2192,7 +2210,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
         }
         Self::publish_data_decls(&mut round, &sources);
-        Arc::new(SolverBridge::build(&round.tysys, &sources))
+        let asked_none = !round.tysys.type_table.borrow().asked_before_solver();
+        (
+            Arc::new(SolverBridge::build(&round.tysys, &sources)),
+            asked_none,
+        )
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
@@ -2251,9 +2273,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         )
         .in_order();
         // A signature names an associated type of a concrete type
-        // (`Self::Item` in `impl W<K>`), which an impl answers, so a solver
-        // over the headers stands while the declarations resolve.
-        let headers = Self::header_solver(
+        // (`Self::Item` in `impl W<K>`), which an impl answers, so the solver
+        // stands before the declarations resolve. Selection asks it too, once
+        // they have, so it is built in every profile.
+        let solver = Self::header_solver(
             state,
             symbols,
             modules,
@@ -2262,7 +2285,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             logger,
             snapshot,
         );
-        state.tysys.type_table.borrow_mut().set_solver(headers);
+        state.tysys.type_table.borrow_mut().set_solver(solver);
         Self::declare_and_publish_newtypes(state, symbols, &newtypes, &entry_module_source, logger);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
@@ -2341,8 +2364,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
             Self::publish_impl_sigs(state, module_source);
         }
-        Self::publish_data_decls(state, &sorted_sources);
-        let expanding = state.tysys.expanding_decls(|_| true);
+        let expanding = Self::publish_data_decls(state, &sorted_sources);
         for module_source in &sorted_sources {
             let Some(module) = modules.get(module_source) else {
                 continue;
@@ -2352,7 +2374,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 continue;
             }
             for (def, _) in &refused {
-                Rc::make_mut(&mut state.tysys.data).refuse_members(*def);
                 Self::owned_semantics(state, module_source)
                     .decls
                     .local
@@ -2433,20 +2454,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         ) {
             let _ = logger.error_in(&module_source, violation);
         }
-        // Every declaration is resolved, so the solver reads them all at once.
-        // Selection asks it, so it is built in every profile.
-        // It replaces the one over the headers alone.
-        let solver = SolverBridge::build(&state.tysys, &state.sorted_sources);
-        for (module_source, violation) in impl_coherence_violations(&state.tysys.trait_env, &solver)
-        {
+        let incoherent = impl_coherence_violations(
+            &state.tysys.trait_env,
+            &state.tysys.type_table.borrow().solver(),
+        );
+        for (module_source, violation) in incoherent {
             let _ = logger.error_in(&module_source, violation);
         }
-        state
-            .tysys
-            .type_table
-            .borrow_mut()
-            .set_solver(Arc::new(solver));
-        state.tysys.solver_built = true;
+        state.tysys.decls_resolved = true;
         // Impl headers' bounds: after every decl pass, since any module's impl
         // may answer one. The solver answers them, and an impl of a trait never
         // answers its supertrait there, so the question is not its own answer.

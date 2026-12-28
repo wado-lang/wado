@@ -213,7 +213,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(error);
             }
         }
-        if self.tysys.solver_built {
+        if self.tysys.decls_resolved {
             // Taken out of the table, which every clone of the type system
             // shares, the solver extends in place rather than as a copy.
             let mut solver = self
