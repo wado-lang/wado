@@ -250,6 +250,9 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<Raster> {
                     x += pixels[at] as i32;
                     up += pixels[at + 1] as i32;
                     at += 2;
+                    if x > width || up > height {
+                        return null;
+                    }
                 },
             }
             continue;

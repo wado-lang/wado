@@ -306,6 +306,8 @@ test "what a bitmap file may not hold" {
     // A run past its row, one past the last row, none that ends, and rows from
     // the top, which no compressed bitmap has.
     assert is_empty(&bmp([2, 1], 8, 1, &table(256), &run));
+    // A move past the row, though nothing is drawn there.
+    assert is_empty(&bmp([2, 1], 8, 1, &table(256), &b"\x00\x02\x03\x00\x00\x01"));
     assert is_empty(&bmp([3, 1], 8, 1, &table(256), &b"\x00\x00\x03\x04\x00\x01"));
     assert is_empty(&bmp([3, 1], 8, 1, &table(256), &b"\x03\x04"));
     assert is_empty(&bmp([3, -1], 8, 1, &table(256), &run));
