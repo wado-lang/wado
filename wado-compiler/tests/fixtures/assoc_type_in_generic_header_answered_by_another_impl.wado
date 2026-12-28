@@ -1,0 +1,74 @@
+// A generic impl's header and a generic field may name what another impl binds at
+// the impl's own parameter, whichever order the impls are written in.
+
+trait Src with () {
+    type Item;
+}
+
+trait Feed<A>: Src with () {
+    fn feed(&self, a: A) -> A;
+}
+
+trait Tag<A> with () {
+    fn tag(&self, a: A) -> i32;
+}
+
+struct Cell<T> { v: T }
+
+type Items<S: Src> = List<S::Item>;
+
+impl<T> Feed<Self::Item> for Cell<T> {
+    fn feed(&self, a: T) -> T { return a; }
+}
+
+impl<T> Tag<Items<Cell<T>>> for Cell<T> {
+    fn tag(&self, a: Items<Cell<T>>) -> i32 { return a.len(); }
+}
+
+struct Holder<T> { items: Items<Cell<T>>, one: T }
+
+impl<T> Src for Cell<T> {
+    type Item = T;
+}
+
+fn fed<A, F: Feed<A>>(f: &F, a: A) -> A { return f.feed(a); }
+fn tagged<A, F: Tag<A>>(f: &F, a: A) -> i32 { return f.tag(a); }
+
+test "headers" {
+    let c = Cell { v: 1 };
+    assert c.feed(3) == 3;
+    assert fed(&c, 4) == 4;
+    assert c.tag([1, 2]) == 2;
+    let xs: Items<Cell<i32>> = [1, 2, 3];
+    assert tagged(&c, xs) == 3;
+}
+
+test "derived" {
+    let a = Holder::<i32> { items: [1], one: 1 };
+    let b = Holder::<i32> { items: [1], one: 1 };
+    assert a == b;
+}
+
+trait Takes: Src with () {
+    type Out;
+}
+
+trait Follows<A>: Takes with () {
+    fn follow(&self, a: A) -> A;
+}
+
+// Names what the impl below binds, which names what `Src` binds.
+impl<T> Follows<Self::Out> for Cell<T> {
+    fn follow(&self, a: List<T>) -> List<T> { return a; }
+}
+
+impl<T> Takes for Cell<T> {
+    type Out = List<Self::Item>;
+}
+
+fn followed<A, F: Follows<A>>(f: &F, a: A) -> A { return f.follow(a); }
+
+test "chain" {
+    let xs: List<i32> = [4, 5];
+    assert followed(&Cell { v: 1 }, xs).len() == 2;
+}

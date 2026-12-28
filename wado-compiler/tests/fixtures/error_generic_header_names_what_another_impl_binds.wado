@@ -1,0 +1,28 @@
+// `impl<T> Feed<Self::Item> for Cell<T>` is `Feed<T>`, and no other `Feed`.
+
+trait Src with () {
+    type Item;
+}
+
+trait Feed<A>: Src with () {
+    fn feed(&self, a: A) -> A;
+}
+
+struct Cell<T> { v: T }
+
+impl<T> Feed<Self::Item> for Cell<T> {
+    fn feed(&self, a: T) -> T { return a; }
+}
+
+impl<T> Src for Cell<T> {
+    type Item = T;
+}
+
+fn fed<A, F: Feed<A>>(f: &F, a: A) -> A { return f.feed(a); }
+
+test {
+    fed(&Cell { v: 1 }, "x");
+}
+
+__DATA__
+{"compile_error": "Feed<String>"}

@@ -1937,7 +1937,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.built_solver()?;
+        let bridge = self.tysys.selection_solver()?;
         let module = self.frame_module();
         nearest_link(
             [None, Some(false), Some(true)]
@@ -2168,7 +2168,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         trait_: Option<DefId>,
     ) -> Option<u32> {
-        self.tysys.built_solver()?.answering_link(
+        self.tysys.selection_solver()?.answering_link(
             &self.tysys,
             &self.annotate_ctx,
             self.frame_module(),
