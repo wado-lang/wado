@@ -462,23 +462,10 @@ impl Regex {
     {
         let view = text.as_str_slice();
         let mut cache = Cache::new();
-<<<<<<< HEAD
-        if !self.compiled.value.lookarounds.is_empty() {
-            cache.oracle = Oracle::unfilled(&self.compiled.value.lookarounds);
-            self.fill_all(view, &mut cache.oracle);
-        }
+        cache.oracle = Oracle::unfilled(&self.compiled.value.lookarounds);
+        self.fill_all(view, &mut cache.oracle);
         let within = Within::Span(view.len());
         let slots = search(&self.compiled.value.program, &mut cache, view, start, within, Goal::Longest)?;
-||||||| 635146898c8
-        if !self.lookarounds.is_empty() {
-            cache.oracle = self.oracle_of(view);
-        }
-        let slots = search(&self.program, &mut cache, view, start, Within::Span(view.len()), Goal::Longest)?;
-=======
-        cache.oracle = Oracle::unfilled(&self.lookarounds);
-        self.fill_all(view, &mut cache.oracle);
-        let slots = search(&self.program, &mut cache, view, start, Within::Span(view.len()), Goal::Longest)?;
->>>>>>> origin/main
         return Some(Match { text: view, start: slots[0], end: slots[1] });
     }
 

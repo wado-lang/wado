@@ -247,26 +247,18 @@ fn emit_run(
         }
     }
     body.settled()?;
-<<<<<<< HEAD
-    let output = |tensor: &String| `renamed(${held[*tensor]})`;
-    let returned = graph.outputs;
-||||||| 635146898c8
-    let output = |tensor: &String| `renamed(${held[*tensor]})`;
-    let returned = &graph.outputs;
-=======
     let output = |value: &String| if checked.holders.contains_key(*value) {
         `*${held[*value]}`;
     } else {
         `renamed(${held[*value]})`;
     };
-    let returned = &graph.outputs;
-    for let vi of returned {
+    let returned = graph.outputs;
+    for let vi of &returned {
         if let Some(h) = checked.holders.get(vi.name)
             && h.extents.unwrap_or([]).into_iter().any(&|e| e matches { Some(Static(_)) }) {
             body.lines.push(holder_check(&h, &vi.name, &held[vi.name]));
         }
     }
->>>>>>> origin/main
     if returned.len() > 1 {
         let fields: List<String> = returned
             .into_iter()

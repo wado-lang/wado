@@ -826,16 +826,10 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// written: its function's body where its operator is a function, and its own
 /// otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-<<<<<<< HEAD
     let opsets = graph.opsets;
-||||||| 635146898c8
-    let opsets = &graph.opsets;
-=======
-    let opsets = &graph.opsets;
     if !reads_holders(node) {
         no_holders(node, &node.inputs, scope)?;
     }
->>>>>>> origin/main
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
@@ -1038,90 +1032,16 @@ fn holding<L: Located>(site: &L, tensors: &List<String>, dtype: String, scope: &
     return Result::Ok(());
 }
 
-<<<<<<< HEAD
-/// `typed_results` for an operation the host computes, of one result, `None`
-/// where its elements are strings.
-fn host_result(
-    operation: &CoreNode<CoreOp>,
-    op: &HostOp,
-    scope: &mut Checked,
-) -> Result<[Shape, Option<ElementKind>], InferError> {
-    let site = operation.origin;
-    match op.reads() {
-        _::AnyNumber => no_texts(&site, &operation.operands, scope)?,
-        Of(element) => holding(&site, &operation.operands, element.dtype(), scope)?,
-        _::Text => holding(&site, &operation.operands, TEXT_DTYPE, scope)?,
-||||||| 635146898c8
-/// `typed_results` for an operation the host computes, of one result, `None`
-/// where its elements are strings.
-fn host_result(
-    operation: &CoreNode<CoreOp>,
-    op: &HostOp,
-    scope: &mut Checked,
-) -> Result<[Shape, Option<ElementKind>], InferError> {
-    let site = &operation.origin;
-    match op.reads() {
-        _::AnyNumber => no_texts(site, &operation.operands, scope)?,
-        Of(element) => holding(site, &operation.operands, element.dtype(), scope)?,
-        _::Text => holding(site, &operation.operands, TEXT_DTYPE, scope)?,
-=======
 /// The shape of what `op`, `operation`'s, gives, before the axis it counts.
 fn text_result(operation: &CoreNode<CoreOp>, op: &TextOp, scope: &mut Checked) -> Result<Shape, InferError> {
-    let site = &operation.origin;
-    holding(site, &operation.operands, op.reads().dtype(), scope)?;
+    let site = operation.origin;
+    holding(&site, &operation.operands, op.reads().dtype(), scope)?;
     let shape = scope.shapes[operation.operands[0]];
     if !op matches { _::Join } {
         return Result::Ok(shape);
->>>>>>> origin/main
     }
-<<<<<<< HEAD
-    let first = operation.operands[0];
-    let output = operation.results[0];
-    let mut shape = scope.shapes[first];
-    if op matches { _::Join } {
-        let other = scope.shapes[operation.operands[1]];
-        shape = at_node(&site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes))?;
-    }
-    if let Some(axis) = op.counted_axis() {
-        let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output)), &mut scope.axes);
-        if axis == shape.rank() {
-            shape.axes.push(own);
-        } else {
-            shape.axes[axis] = own;
-        }
-    }
-    let element = (match op.gives() {
-        _::AnyNumber => scope.elements.get(first),
-        Of(element) => Option::Some(element),
-        _::Text => null,
-    }) as Option<ElementKind>;
-    return Result::Ok([shape, element]);
-||||||| 635146898c8
-    let first = operation.operands[0];
-    let output = operation.results[0];
-    let mut shape = scope.shapes[first];
-    if op matches { _::Join } {
-        let other = scope.shapes[operation.operands[1]];
-        shape = at_node(site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes))?;
-    }
-    if let Some(axis) = op.counted_axis() {
-        let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output)), &mut scope.axes);
-        if axis == shape.rank() {
-            shape.axes.push(own);
-        } else {
-            shape.axes[axis] = own;
-        }
-    }
-    let element = (match op.gives() {
-        _::AnyNumber => scope.elements.get(first),
-        Of(element) => Option::Some(element),
-        _::Text => null,
-    }) as Option<ElementKind>;
-    return Result::Ok([shape, element]);
-=======
     let other = scope.shapes[operation.operands[1]];
-    return at_node(site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes));
->>>>>>> origin/main
+    return at_node(&site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes));
 }
 
 /// Hold `k` as the tensor `operation` produces.

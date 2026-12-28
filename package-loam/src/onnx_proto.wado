@@ -127,13 +127,6 @@ fn read_dim(d: &onnx::TensorShapeProtoDimension, tensor: &String) -> Result<Dim,
 }
 
 fn read_value_info(vi: &onnx::ValueInfoProto) -> Result<ValueInfo, String> {
-<<<<<<< HEAD
-    let name = vi.name.unwrap_or("");
-    let Some(ty) = vi.type else {
-||||||| 635146898c8
-    let name = vi.name.unwrap_or("");
-    let Some(ty) = &vi.type else {
-=======
     return read_type(&vi.type, vi.name.unwrap_or(""));
 }
 
@@ -146,19 +139,11 @@ fn read_holder(holder: String, held: &Option<onnx::TypeProto>, name: String) -> 
 
 /// The value `name` of type `ty`: a tensor, a sequence or an optional.
 fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
-    let Some(ty) = ty else {
->>>>>>> origin/main
+    let Some(ty) = *ty else {
         return Result::Err(`${name}: a value with no type`);
     };
-<<<<<<< HEAD
-    let Some(TensorType(tensor)) = ty.value else {
-        return Result::Err(`${name}: a value that is not a tensor`);
-||||||| 635146898c8
-    let Some(TensorType(tensor)) = &ty.value else {
-        return Result::Err(`${name}: a value that is not a tensor`);
-=======
     let tensor = match &ty.value {
-        Some(TensorType(tensor)) => tensor,
+        Some(TensorType(tensor)) => *tensor,
         Some(SequenceType(sequence)) => {
             return read_holder("seq", &sequence.elem_type, name);
         },
@@ -171,7 +156,6 @@ fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, St
         Some(SparseTensorType(_) | OpaqueType(_)) | null => {
             return Result::Err(`${name}: a value that is not a tensor, a sequence or an optional`);
         },
->>>>>>> origin/main
     };
     let elem_type = tensor.elem_type.unwrap_or(0);
     let Some(dtype) = dtype_name(elem_type) else {

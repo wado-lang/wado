@@ -690,13 +690,13 @@ test "a sampler of the conformance programs ends its row" {
 }
 
 test "strings go in and come out around a program over numbers" {
-    let cpu = &mut CpuBackend {};
-    let mut model = texts::Model::new(texts::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = texts::Model::new(texts::Params::embedded(&mut cpu));
     let lines = Tensor::<String, [texts::N]> {
         data: ["one two", "three", "a b c d e"],
         extents: [3],
     };
-    let given = texts::compute(cpu, &lines, &mut model);
+    let given = texts::compute(&mut cpu, &lines, &mut model);
     assert given.Words.extents == [3, 5] as List<i32>;
     assert given.Words.data.slice(0, 7).to_list() == ["one", "two", "", "", "", "three", ""] as List<String>;
     assert given.Share.data == [0.25, 0.125, 0.625] as List<f32>;
@@ -704,8 +704,8 @@ test "strings go in and come out around a program over numbers" {
 }
 
 test "sequences and optionals go in and come out around a program" {
-    let cpu = &mut CpuBackend {};
-    let mut model = sequences::Model::new(sequences::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = sequences::Model::new(sequences::Params::embedded(&mut cpu));
     let page = |values: List<f32>| Tensor::<f32, [Each, Each]> {
         data: values,
         extents: [values.len() / 2, 2],
@@ -733,7 +733,7 @@ test "sequences and optionals go in and come out around a program" {
         data: [7.0, 8.0],
         extents: [1, 2],
     };
-    let given = sequences::compute(cpu, &pages, &bias, &names, &at, &extra, &mut model);
+    let given = sequences::compute(&mut cpu, &pages, &bias, &names, &at, &extra, &mut model);
     // Ahead of the last, as a position counts from the back.
     let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
     assert longer == [
@@ -755,11 +755,11 @@ test "sequences and optionals go in and come out around a program" {
 /// What the graph of sequences computes over pages of `extents`, and none of
 /// what it needs none of.
 fn over_pages(extents: List<i32>, at: i64) {
-    let cpu = &mut CpuBackend {};
-    let mut model = sequences::Model::new(sequences::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = sequences::Model::new(sequences::Params::embedded(&mut cpu));
     let page = Tensor::<f32, [Each, Each]> { data: List::filled(element_count(&extents), 0.0), extents };
     sequences::compute(
-        cpu,
+        &mut cpu,
         &([page] as List<Tensor<f32, [Each, Each]>>),
         &Option::<Tensor<f32, [Each]>>::None,
         &Option::Some([] as List<Tensor<String, [Each]>>),
