@@ -613,11 +613,11 @@ fn half_turned(decomposed: &Decomposed, body: &mut FunctionBody, heads: &Heads, 
         return Result::Err(`${node.site()}: turns ${count} elements of a head of ${heads.width}`);
     }
     let mut by = |index: i32| {
-        let table = &node.inputs[index];
+        let table = node.inputs[index];
         let rows = if rank == 2 {
-            body.binary(_::Gather, table, &at.position);
+            body.binary(_::Gather, &table, &at.position);
         } else {
-            body.gathered_at(table, [at.entry, at.position], []);
+            body.gathered_at(&table, [at.entry, at.position], []);
         };
         return body.binary(_::Unsqueeze, &body.cast(rows), &body.ints([1]));
     };

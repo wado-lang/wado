@@ -227,17 +227,16 @@ impl<M: Message + Default> Iterator for Messages<M> {
 
 impl<M: Message + Default> Messages<M> {
     fn next_value(&mut self, number: i32, wire_type: WireType) -> Result<Option<M>, DecodeError> with Stream {
-        let input = &mut self.input;
-        while input.fill(1) {
-            let tag_end = varint_end(input, 0);
-            let mut tag = reader_of(input, tag_end);
+        while self.input.fill(1) {
+            let tag_end = varint_end(&mut self.input, 0);
+            let mut tag = reader_of(&self.input, tag_end);
             tag.next_field(0)?;
             if tag.number != number || tag.wire_type != wire_type {
-                drop_field(input, 0)?;
+                drop_field(&mut self.input, 0)?;
                 continue;
             }
-            hold_value(input, number, wire_type, tag_end, 0);
-            let mut r = reader_of(input, input.len());
+            hold_value(&mut self.input, number, wire_type, tag_end, 0);
+            let mut r = reader_of(&self.input, self.input.len());
             r.next_field(0)?;
             let mut m = M::default();
             if wire_type == WireType::Len {
@@ -245,27 +244,27 @@ impl<M: Message + Default> Messages<M> {
             } else {
                 r.merge_group(&mut m)?;
             }
-            input.consume(r.pos - input.start());
+            self.input.consume(r.pos - self.input.start());
             return Result::Ok(Option::Some(m));
         }
         return Result::Ok(null);
     }
 
     fn next_delimited(&mut self) -> Result<Option<M>, DecodeError> with Stream {
-        let input = &mut self.input;
-        if !input.fill(1) {
+        if !self.input.fill(1) {
             return Result::Ok(null);
         }
-        let mut prefix = reader_of(input, varint_end(input, 0));
-        let size = prefix.size_through_length_prefixed(input.start())?;
-        input.fill(size);
-        let mut r = reader_of(input, i32::min(size, input.len()));
+        let prefix_end = varint_end(&mut self.input, 0);
+        let mut prefix = reader_of(&self.input, prefix_end);
+        let size = prefix.size_through_length_prefixed(self.input.start())?;
+        self.input.fill(size);
+        let mut r = reader_of(&self.input, i32::min(size, self.input.len()));
         let mut m = M::default();
         // The frame is no message of its own, so what it holds nests as deep
         // as a decode's input does.
         r.narrow()?;
         merge_fields(&mut m, &mut r, 0)?;
-        input.consume(size);
+        self.input.consume(size);
         return Result::Ok(Option::Some(m));
     }
 }
@@ -606,7 +605,7 @@ impl Sizer {
     ) -> i64 {
         let mut n: i64 = 0;
         for let [k, v] of map.entries() {
-            n += delimited_len(number, entry_len::<KS, VS>(k, v));
+            n += delimited_len(number, entry_len::<KS, VS>(&k, &v));
         }
         return n;
     }
@@ -615,7 +614,7 @@ impl Sizer {
         let mut n: i64 = 0;
         for let [k, v] of map.entries() {
             let slot = self.reserve();
-            let entry = self.scalar::<KS>(1, k) + self.message(2, v);
+            let entry = self.scalar::<KS>(1, &k) + self.message(2, &v);
             self.sizes[slot] = entry as i32;
             n += delimited_len(number, entry);
         }
@@ -733,17 +732,17 @@ impl Writer {
 
     pub fn map<KS: Scalar<Value = K>, VS: Scalar<Value = V>, K: Hash, V>(&mut self, number: i32, map: &HashMap<K, V>) {
         for let [k, v] of map.entries() {
-            self.len_header(number, entry_len::<KS, VS>(k, v));
-            self.scalar::<KS>(1, k);
-            self.scalar::<VS>(2, v);
+            self.len_header(number, entry_len::<KS, VS>(&k, &v));
+            self.scalar::<KS>(1, &k);
+            self.scalar::<VS>(2, &v);
         }
     }
 
     pub fn message_map<KS: Scalar<Value = K>, K: Hash, M: Message>(&mut self, number: i32, map: &HashMap<K, M>) {
         for let [k, v] of map.entries() {
             self.len_header(number, self.take_size());
-            self.scalar::<KS>(1, k);
-            self.message(2, v);
+            self.scalar::<KS>(1, &k);
+            self.message(2, &v);
         }
     }
 
@@ -901,7 +900,7 @@ impl<B: Input> Reader<B> {
     fn fixed32(&mut self) -> Result<u32, DecodeError> {
         let at = self.advance(4)?;
         // `advance` kept the four bytes inside `end`.
-        let b = &self.input;
+        let b = self.input;
         return Result::Ok(
             vouched b.byte(at) as u32 | vouched b.byte(at + 1) as u32 << 8 | vouched b.byte(at + 2) as u32 << 16 | vouched b.byte(
                 at + 3,

@@ -5,16 +5,14 @@ export fn run() with Stdout {
     assert u.to_string() == "()";
     assert `${u}` == "()";
     assert `${u:#}` == "()";
-    let mut buf = String::with_capacity(8);
-    let mut f = Formatter::new(&mut buf);
+    let mut f = Formatter::new();
     u.fmt(&mut f);
-    assert buf == "()";
+    assert f.buf == "()";
     // `#` is a `Formatter` field, so the alternate form runs the same `Display`.
-    let mut buf2 = String::with_capacity(8);
-    let mut f2 = Formatter::new(&mut buf2);
+    let mut f2 = Formatter::new();
     f2.alternate = true;
     u.fmt(&mut f2);
-    assert buf2 == "()";
+    assert f2.buf == "()";
     println("ok");
 }
 

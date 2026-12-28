@@ -441,11 +441,11 @@ impl CodeWriter {
     ) -> String with E
         contract !self.pruned, "CodeWriter: nothing is interned after prune, which may drop what a key names"
     {
-        if let Some(hit) = self.interned_names.iter_ref().find(&|kn| key.eq_str(&kn.0)) {
+        if let Some(hit) = self.interned_names.into_iter().find(&|kn| key.eq_str(&kn.0)) {
             return hit.1;
         }
         let mut n = self.interned_names.len();
-        while self.interned_names.iter_ref().any(&|kn| kn.1 == `${prefix}${n}`) {
+        while self.interned_names.into_iter().any(&|kn| kn.1 == `${prefix}${n}`) {
             n += 1;
         }
         let name = `${prefix}${n}`;
@@ -527,7 +527,7 @@ impl CodeWriter {
         let items = self.items();
         let mut item_of = HashMap::<String, i32>::new();
         for let mut k = 0; k < items.len(); k += 1 {
-            let head = &self.segs[items[k].start];
+            let head = self.segs[items[k].start];
             item_of[self.slice(head.name_start, head.name_end).to_string()] = k;
         }
         for let mut round = 0; round < MAX_FORWARD_ROUNDS; round += 1 {
@@ -577,7 +577,7 @@ impl CodeWriter {
         let mut items: List<Item> = [];
         let mut opened_at: Option<i32> = null;
         for let mut i = 0; i < self.segs.len(); i += 1 {
-            let seg = &self.segs[i];
+            let seg = self.segs[i];
             if seg.depth != 0 {
                 continue;
             }
@@ -609,17 +609,17 @@ impl CodeWriter {
         }
         let mut changed = false;
         for let mut i = 0; i < self.segs.len(); i += 1 {
-            let site = &self.segs[i];
+            let site = self.segs[i];
             if !site.kind matches { _::Call } {
                 continue;
             }
-            let Some(k) = self.item_called(site, item_of) else {
+            let Some(k) = self.item_called(&site, item_of) else {
                 continue;
             };
-            let Some(fw) = &forwards[k] else {
+            let Some(fw) = forwards[k] else {
                 continue;
             };
-            if let Some(seg) = self.forward_site(i, items[k].start, fw, items, item_of) {
+            if let Some(seg) = self.forward_site(i, items[k].start, &fw, items, item_of) {
                 self.segs[i] = seg;
                 changed = true;
             }
@@ -632,7 +632,7 @@ impl CodeWriter {
         let mut names = [0, 0];
         let mut body: List<i32> = [];
         for let mut i = item.start + 1; i < item.end; i += 1 {
-            let seg = &self.segs[i];
+            let seg = self.segs[i];
             if seg.kind matches { _::Text } {
                 names = self.join_names(names, [seg.names_start, seg.names_end]);
                 if seg.text_start == seg.text_end {
@@ -647,7 +647,7 @@ impl CodeWriter {
         if body.is_empty() {
             return null;
         }
-        let first = &self.segs[body[0]];
+        let first = self.segs[body[0]];
         let call_forwards = if body.len() == 1 {
             first.kind matches { _::Call } && first.form matches { _::Return };
         } else {
@@ -658,7 +658,7 @@ impl CodeWriter {
         };
         if call_forwards {
             let [start, end] = self.join_names(names, [first.names_start, first.names_end]);
-            return Option::Some(Forward { call: Option::Some(*first), names_start: start, names_end: end });
+            return Option::Some(Forward { call: Option::Some(first), names_start: start, names_end: end });
         }
         if body.len() == 2 && first.kind matches { _::Text } && first.lines == 1 && first.movable && !first.opaque {
             return Option::Some(Forward {
@@ -683,12 +683,12 @@ impl CodeWriter {
         item_of: &HashMap<String, i32>,
     ) -> Option<Seg> {
         let site = self.segs[site_i];
-        let head = &self.segs[head_i];
+        let head = self.segs[head_i];
         let passes_params = self.same_text(site.args_start, site.args_end, head.params_start, head.params_end);
         let [names_start, names_end] = self.join_names([site.names_start, site.names_end], [
             fw.names_start, fw.names_end,
         ]);
-        let Some(inner) = &fw.call else {
+        let Some(inner) = fw.call else {
             if !passes_params || !site.form matches { _::Discard } {
                 return null;
             }
@@ -709,7 +709,7 @@ impl CodeWriter {
         // A body discarding the inner result forwards a value only where there is
         // none to discard.
         if inner.form matches { _::Discard } && !site.form matches { _::Discard } {
-            let Some(k) = self.item_called(inner, item_of) else {
+            let Some(k) = self.item_called(&inner, item_of) else {
                 return null;
             };
             if !self.segs[items[k].start].returns_unit {
@@ -732,7 +732,7 @@ impl CodeWriter {
         }
         if inner.pre_start != inner.pre_end
             || !self.same_text(inner.args_start, inner.args_end, head.params_start, head.params_end)
-            || !self.renamed_call_keeps_defaults(&site, head, inner, items, item_of) {
+            || !self.renamed_call_keeps_defaults(&site, &head, &inner, items, item_of) {
             return null;
         }
         return Option::Some(seg);
@@ -754,9 +754,9 @@ impl CodeWriter {
         let Some(k) = self.item_called(inner, item_of) else {
             return false;
         };
-        let target = &self.segs[items[k].start];
+        let target = self.segs[items[k].start];
         for let mut i = site.arg_count; i < head.param_count; i += 1 {
-            if i >= target.param_count || self.default_of(head, i) != self.default_of(target, i) {
+            if i >= target.param_count || self.default_of(head, i) != self.default_of(&target, i) {
                 return false;
             }
         }
@@ -836,7 +836,7 @@ impl CodeWriter {
         queue: &mut List<i32>,
     ) {
         for let mut i = from; i <= to; i += 1 {
-            let seg = &self.segs[i];
+            let seg = self.segs[i];
             if seg.kind matches { _::Call } {
                 reach(self.slice(seg.text_start, seg.text_end), item_of, kept, queue);
             }

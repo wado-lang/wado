@@ -99,7 +99,8 @@ use crate::synthesis::common::{
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeParamId, agree_branch_types, reinterpret,
+    TirParam, TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
+    impl_slot_end, reinterpret,
 };
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
@@ -343,7 +344,7 @@ fn literal_callee_ref(callee: &LiteralCallee) -> tir::FunctionRef {
             generic_name: LocalMethodName::format_local(
                 &callee.target_base_name,
                 None,
-                callee.method,
+                &callee.method,
             ),
             impl_type_args: callee.type_arg_ids.clone(),
             method_type_args: vec![],
@@ -1555,7 +1556,7 @@ impl<'a> Reify<'a> {
             trait_methods_with_defaults(&trait_decl.methods),
             |this, method| {
                 let sig = (this.tysys.trait_sig_of(&def))
-                    .and_then(|sig| sig.method(&method.name))
+                    .and_then(|sig| sig.method(this.tysys.def_at(method.id)))
                     .expect("a trait records each method it declares");
                 sig.sig.decl.param_types.clone()
             },
@@ -1797,13 +1798,8 @@ impl<'a> Reify<'a> {
         else {
             return Vec::new();
         };
-        let provided: hashmap::IndexSet<&str> =
-            impl_block.methods.iter().map(|m| m.name.as_str()).collect();
-        let default_methods: Vec<std::rc::Rc<ast::Function>> = trait_sig
-            .default_methods()
-            .filter(|(name, _)| !provided.contains(name))
-            .map(|(_, body)| std::rc::Rc::clone(body))
-            .collect();
+        let default_methods =
+            (self.tysys).inherited_default_bodies(self.tysys.def_at(impl_block.id));
         let trait_module = trait_sig.module.clone();
         let origin = self.impl_origin(impl_block);
 
@@ -2095,21 +2091,13 @@ impl<'a> Reify<'a> {
             return Vec::new();
         };
         let defs = self.tysys.resolutions.defs();
+        let header = &self.tysys.trait_env.impl_headers[&defs.def_at(impl_block.id)];
         decl.methods
             .iter()
             .filter_map(|holder| {
-                let held_id = holder.holds_contracts_of?;
-                let held = decl
-                    .methods
-                    .iter()
-                    .find(|m| m.id == held_id)
-                    .expect("a holder follows the method it holds the clauses of");
-                let answering = impl_block
-                    .methods
-                    .iter()
-                    .find(|m| m.name == held.name)
-                    .map_or(held_id, |m| m.id);
-                Some((defs.def_at(holder.id), defs.def_at(answering)))
+                let held = defs.def_at(holder.holds_contracts_of?);
+                let answering = header.answering_method(held).map_or(held, |m| m.def);
+                Some((defs.def_at(holder.id), answering))
             })
             .collect()
     }
@@ -7012,7 +7000,7 @@ impl<'a> Reify<'a> {
         let generic = LocalMethodName::new(
             facts.target_name,
             Some(facts.trait_name),
-            "from".to_string(),
+            self.tysys.trait_method_name(CompilerItem::From),
         );
         let arg_names: Vec<FqTypeName> = {
             let table = self.tysys.type_table.borrow();
@@ -11143,18 +11131,44 @@ fn call_with_params(
     type_table: &mut TypeTable,
 ) -> TirExpr {
     let span = callee.span;
-    let type_args: Vec<TypeId> = func
-        .type_params
+    let mut as_args = |params: &[TirTypeParam]| -> Vec<TypeId> {
+        params
+            .iter()
+            .map(|param| {
+                type_table.make_declared_param(
+                    param.id.owner,
+                    param.name.clone(),
+                    param.id.index,
+                    param.is_pack,
+                )
+            })
+            .collect()
+    };
+    let type_args = as_args(&func.type_params);
+    let own_slots: TypeArgMap = func
+        .impl_type_params
         .iter()
-        .map(|param| {
-            type_table.make_declared_param(
-                param.id.owner,
-                param.name.clone(),
-                param.id.index,
-                param.is_pack,
-            )
-        })
+        .map(|param| param.id)
+        .zip(as_args(&func.impl_type_params))
         .collect();
+    let mut target = FunctionRef::from_resolved(callee, callee.module_source.clone());
+    // The receiver shows no parameter only the trait reference names, so the
+    // call records every slot.
+    if let Some(block) = func.impl_origin
+        && type_table.impl_trait_sets_params(block)
+    {
+        let slots = impl_args_in_slot_order(
+            block,
+            impl_slot_end(&func.impl_type_params),
+            &own_slots,
+            type_table.impl_target_args(block),
+        );
+        target.monomorph_info = Some(MonomorphInfo {
+            generic_name: callee.name.clone(),
+            impl_type_args: slots.expect("a slot is a parameter's or the target writes it"),
+            method_type_args: type_args.clone(),
+        });
+    }
     assert_eq!(func.type_params.len(), callee.type_params.len());
     assert_eq!(func.params.len(), callee.params.len());
     let args = func
@@ -11174,10 +11188,7 @@ fn call_with_params(
         .collect();
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef::from_resolved(
-                callee,
-                callee.module_source.clone(),
-            )),
+            func: Box::new(target),
             type_args,
             args: CallArgs::free(args),
         },

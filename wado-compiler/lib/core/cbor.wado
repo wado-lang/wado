@@ -240,73 +240,72 @@ fn write_bytes(buf: &mut ByteList, v: ByteSlice) {
     push_byte_slice(buf, v);
 }
 
-pub affine struct CborSeqSerializer {
-    buf: &mut ByteList,
+// A container's count is written up front, so nothing is kept while it is
+// written and nothing closes it.
+
+pub struct CborSeqSerializer {
 }
 
-pub affine struct CborMapSerializer {
-    buf: &mut ByteList,
+pub struct CborMapSerializer {
 }
 
-pub affine struct CborStructSerializer {
-    buf: &mut ByteList,
+pub struct CborStructSerializer {
 }
 
-pub affine struct CborVariantSerializer {
-    buf: &mut ByteList,
+pub struct CborVariantSerializer {
 }
 
-pub affine struct CborSerializer {
-    buf: &mut ByteList,
+pub struct CborSerializer {
+    /// The bytes written so far.
+    pub buf: ByteList,
 }
 
-impl SerializeSeq for CborSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = CborSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+impl SerializeSeq<CborSerializer> for CborSeqSerializer {
+    fn element<T: Serialize>(&mut self, s: &mut CborSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        // Definite-length array: the count was written up front, nothing to close.
+    fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for CborMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
-        let mut ser = CborSerializer { buf: self.buf };
-        return key.serialize(&mut ser);
+impl SerializeMap<CborSerializer> for CborMapSerializer {
+    fn key<T: Serialize>(&mut self, s: &mut CborSerializer, key: &T) -> Result<(), SerializeError> {
+        return key.serialize(s);
     }
 
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = CborSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+    fn value<T: Serialize>(&mut self, s: &mut CborSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for CborStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
-        write_text(self.buf, name);
-        let mut ser = CborSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+impl SerializeStruct<CborSerializer> for CborStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        s: &mut CborSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
+        write_text(&mut s.buf, name);
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for CborVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = CborSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+impl SerializeVariant<CborSerializer> for CborVariantSerializer {
+    fn payload<T: Serialize>(&mut self, s: &mut CborSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, _s: &mut CborSerializer) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
@@ -318,32 +317,32 @@ impl Serializer for CborSerializer {
     type VariantSerializer = CborVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        write_int_i64(self.buf, v as i64);
+        write_int_i64(&mut self.buf, v as i64);
         return Result::Ok(());
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        write_int_i64(self.buf, v);
+        write_int_i64(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        write_head(self.buf, MAJOR_UINT, v as u64);
+        write_head(&mut self.buf, MAJOR_UINT, v as u64);
         return Result::Ok(());
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        write_head(self.buf, MAJOR_UINT, v);
+        write_head(&mut self.buf, MAJOR_UINT, v);
         return Result::Ok(());
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        write_int_i128(self.buf, v);
+        write_int_i128(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        write_int_u128(self.buf, v);
+        write_int_u128(&mut self.buf, v);
         return Result::Ok(());
     }
 
@@ -362,17 +361,17 @@ impl Serializer for CborSerializer {
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        write_bool(self.buf, v);
+        write_bool(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        write_text(self.buf, `${v}`);
+        write_text(&mut self.buf, `${v}`);
         return Result::Ok(());
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        write_text(self.buf, v);
+        write_text(&mut self.buf, v);
         return Result::Ok(());
     }
 
@@ -381,12 +380,12 @@ impl Serializer for CborSerializer {
     }
 
     fn serialize_tag(&mut self, tag: u64) -> Result<(), SerializeError> {
-        write_head(self.buf, MAJOR_TAG, tag);
+        write_head(&mut self.buf, MAJOR_TAG, tag);
         return Result::Ok(());
     }
 
     fn serialize_bytes(&mut self, v: ByteSlice) -> Result<(), SerializeError> {
-        write_bytes(self.buf, v);
+        write_bytes(&mut self.buf, v);
         return Result::Ok(());
     }
 
@@ -396,18 +395,18 @@ impl Serializer for CborSerializer {
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<CborSeqSerializer, SerializeError> {
-        write_head(self.buf, MAJOR_ARRAY, len as u64);
-        return Result::Ok(CborSeqSerializer { buf: self.buf });
+        write_head(&mut self.buf, MAJOR_ARRAY, len as u64);
+        return Result::Ok(CborSeqSerializer {});
     }
 
     fn begin_map(&mut self, len: i32) -> Result<CborMapSerializer, SerializeError> {
-        write_head(self.buf, MAJOR_MAP, len as u64);
-        return Result::Ok(CborMapSerializer { buf: self.buf });
+        write_head(&mut self.buf, MAJOR_MAP, len as u64);
+        return Result::Ok(CborMapSerializer {});
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, fields: i32) -> Result<CborStructSerializer, SerializeError> {
-        write_head(self.buf, MAJOR_MAP, fields as u64);
-        return Result::Ok(CborStructSerializer { buf: self.buf });
+        write_head(&mut self.buf, MAJOR_MAP, fields as u64);
+        return Result::Ok(CborStructSerializer {});
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -417,7 +416,7 @@ impl Serializer for CborSerializer {
         disc: i32,
     ) -> Result<(), SerializeError> {
         // External tagging: a unit variant is just its name as a text string.
-        write_text(self.buf, variant_name);
+        write_text(&mut self.buf, variant_name);
         return Result::Ok(());
     }
 
@@ -428,9 +427,9 @@ impl Serializer for CborSerializer {
         disc: i32,
     ) -> Result<CborVariantSerializer, SerializeError> {
         // External tagging: a single-pair map `{ name: payload }`.
-        write_head(self.buf, MAJOR_MAP, 1);
-        write_text(self.buf, variant_name);
-        return Result::Ok(CborVariantSerializer { buf: self.buf });
+        write_head(&mut self.buf, MAJOR_MAP, 1);
+        write_text(&mut self.buf, variant_name);
+        return Result::Ok(CborVariantSerializer {});
     }
 }
 
@@ -440,10 +439,9 @@ impl Serializer for CborSerializer {
 /// in different orders; use `to_bytes_canonical` when byte-exact reproducibility
 /// matters (e.g. COSE/CWT signing).
 pub fn to_bytes<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut buf = ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY);
-    let mut ser = CborSerializer { buf: &mut buf };
+    let mut ser = CborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
     value.serialize(&mut ser)?;
-    return Result::Ok(buf as ByteList);
+    return Result::Ok(ser.buf);
 }
 
 // Canonical (deterministic) CBOR serializer — RFC 8949 §4.2.1 Core
@@ -504,66 +502,66 @@ fn emit_sorted_map(buf: &mut ByteList, entries: &mut List<[ByteList, ByteList]>)
 }
 
 fn canonical_encode<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut buf = ByteList::with_capacity(16);
-    let mut ser = CanonicalCborSerializer { buf: &mut buf };
+    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(16) };
     value.serialize(&mut ser)?;
-    return Result::Ok(buf as ByteList);
+    return Result::Ok(ser.buf);
 }
 
-pub affine struct CanonicalCborSeqSerializer {
-    buf: &mut ByteList,
+pub struct CanonicalCborSeqSerializer {
 }
 
-pub affine struct CanonicalCborMapSerializer {
-    buf: &mut ByteList,
+pub struct CanonicalCborMapSerializer {
     entries: List<[ByteList, ByteList]>,
     pending_key: ByteList,
 }
 
-pub affine struct CanonicalCborStructSerializer {
-    buf: &mut ByteList,
+pub struct CanonicalCborStructSerializer {
     entries: List<[ByteList, ByteList]>,
 }
 
-pub affine struct CanonicalCborVariantSerializer {
-    buf: &mut ByteList,
+pub struct CanonicalCborVariantSerializer {
 }
 
-pub affine struct CanonicalCborSerializer {
-    buf: &mut ByteList,
+pub struct CanonicalCborSerializer {
+    /// The bytes written so far.
+    pub buf: ByteList,
 }
 
-impl SerializeSeq for CanonicalCborSeqSerializer {
-    fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = CanonicalCborSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+impl SerializeSeq<CanonicalCborSerializer> for CanonicalCborSeqSerializer {
+    fn element<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, _s: &mut CanonicalCborSerializer) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
 
-impl SerializeMap for CanonicalCborMapSerializer {
-    fn key<T: Serialize>(&mut self, key: &T) -> Result<(), SerializeError> {
+impl SerializeMap<CanonicalCborSerializer> for CanonicalCborMapSerializer {
+    fn key<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, key: &T) -> Result<(), SerializeError> {
         self.pending_key = canonical_encode(key)?;
         return Result::Ok(());
     }
 
-    fn value<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
+    fn value<T: Serialize>(&mut self, _s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
         let vbuf = canonical_encode(value)?;
         self.entries.push([self.pending_key, vbuf]);
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        emit_sorted_map(self.buf, &mut self.entries);
+    fn end(&mut self, s: &mut CanonicalCborSerializer) -> Result<(), SerializeError> {
+        emit_sorted_map(&mut s.buf, &mut self.entries);
         return Result::Ok(());
     }
 }
 
-impl SerializeStruct for CanonicalCborStructSerializer {
-    fn field<T: Serialize, S: AsStrSlice>(&mut self, name: S, value: &T) -> Result<(), SerializeError> {
+impl SerializeStruct<CanonicalCborSerializer> for CanonicalCborStructSerializer {
+    fn field<T: Serialize, N: AsStrSlice>(
+        &mut self,
+        _s: &mut CanonicalCborSerializer,
+        name: N,
+        value: &T,
+    ) -> Result<(), SerializeError> {
         let mut kbuf = ByteList::with_capacity(name.len() + 1);
         write_text(&mut kbuf, name);
         let vbuf = canonical_encode(value)?;
@@ -571,19 +569,18 @@ impl SerializeStruct for CanonicalCborStructSerializer {
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
-        emit_sorted_map(self.buf, &mut self.entries);
+    fn end(&mut self, s: &mut CanonicalCborSerializer) -> Result<(), SerializeError> {
+        emit_sorted_map(&mut s.buf, &mut self.entries);
         return Result::Ok(());
     }
 }
 
-impl SerializeVariant for CanonicalCborVariantSerializer {
-    fn payload<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
-        let mut ser = CanonicalCborSerializer { buf: self.buf };
-        return value.serialize(&mut ser);
+impl SerializeVariant<CanonicalCborSerializer> for CanonicalCborVariantSerializer {
+    fn payload<T: Serialize>(&mut self, s: &mut CanonicalCborSerializer, value: &T) -> Result<(), SerializeError> {
+        return value.serialize(s);
     }
 
-    fn end(&mut self) -> Result<(), SerializeError> {
+    fn end(&mut self, _s: &mut CanonicalCborSerializer) -> Result<(), SerializeError> {
         return Result::Ok(());
     }
 }
@@ -595,57 +592,57 @@ impl Serializer for CanonicalCborSerializer {
     type VariantSerializer = CanonicalCborVariantSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        write_int_i64(self.buf, v as i64);
+        write_int_i64(&mut self.buf, v as i64);
         return Result::Ok(());
     }
 
     fn serialize_i64(&mut self, v: i64) -> Result<(), SerializeError> {
-        write_int_i64(self.buf, v);
+        write_int_i64(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_u32(&mut self, v: u32) -> Result<(), SerializeError> {
-        write_head(self.buf, MAJOR_UINT, v as u64);
+        write_head(&mut self.buf, MAJOR_UINT, v as u64);
         return Result::Ok(());
     }
 
     fn serialize_u64(&mut self, v: u64) -> Result<(), SerializeError> {
-        write_head(self.buf, MAJOR_UINT, v);
+        write_head(&mut self.buf, MAJOR_UINT, v);
         return Result::Ok(());
     }
 
     fn serialize_i128(&mut self, v: i128) -> Result<(), SerializeError> {
-        write_int_i128(self.buf, v);
+        write_int_i128(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_u128(&mut self, v: u128) -> Result<(), SerializeError> {
-        write_int_u128(self.buf, v);
+        write_int_u128(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_f32(&mut self, v: f32) -> Result<(), SerializeError> {
-        write_canonical_f32(self.buf, v);
+        write_canonical_f32(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_f64(&mut self, v: f64) -> Result<(), SerializeError> {
-        write_canonical_f64(self.buf, v);
+        write_canonical_f64(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
-        write_bool(self.buf, v);
+        write_bool(&mut self.buf, v);
         return Result::Ok(());
     }
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
-        write_text(self.buf, `${v}`);
+        write_text(&mut self.buf, `${v}`);
         return Result::Ok(());
     }
 
     fn serialize_string<S: AsStrSlice>(&mut self, v: S) -> Result<(), SerializeError> {
-        write_text(self.buf, v);
+        write_text(&mut self.buf, v);
         return Result::Ok(());
     }
 
@@ -654,12 +651,12 @@ impl Serializer for CanonicalCborSerializer {
     }
 
     fn serialize_tag(&mut self, tag: u64) -> Result<(), SerializeError> {
-        write_head(self.buf, MAJOR_TAG, tag);
+        write_head(&mut self.buf, MAJOR_TAG, tag);
         return Result::Ok(());
     }
 
     fn serialize_bytes(&mut self, v: ByteSlice) -> Result<(), SerializeError> {
-        write_bytes(self.buf, v);
+        write_bytes(&mut self.buf, v);
         return Result::Ok(());
     }
 
@@ -669,16 +666,12 @@ impl Serializer for CanonicalCborSerializer {
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<CanonicalCborSeqSerializer, SerializeError> {
-        write_head(self.buf, MAJOR_ARRAY, len as u64);
-        return Result::Ok(CanonicalCborSeqSerializer { buf: self.buf });
+        write_head(&mut self.buf, MAJOR_ARRAY, len as u64);
+        return Result::Ok(CanonicalCborSeqSerializer {});
     }
 
     fn begin_map(&mut self, len: i32) -> Result<CanonicalCborMapSerializer, SerializeError> {
-        return Result::Ok(CanonicalCborMapSerializer {
-            buf: self.buf,
-            entries: [],
-            pending_key: [],
-        });
+        return Result::Ok(CanonicalCborMapSerializer { entries: [], pending_key: [] });
     }
 
     fn begin_struct<S: AsStrSlice>(
@@ -686,10 +679,7 @@ impl Serializer for CanonicalCborSerializer {
         name: S,
         fields: i32,
     ) -> Result<CanonicalCborStructSerializer, SerializeError> {
-        return Result::Ok(CanonicalCborStructSerializer {
-            buf: self.buf,
-            entries: [],
-        });
+        return Result::Ok(CanonicalCborStructSerializer { entries: [] });
     }
 
     fn serialize_unit_variant<S: AsStrSlice, S1: AsStrSlice>(
@@ -698,7 +688,7 @@ impl Serializer for CanonicalCborSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<(), SerializeError> {
-        write_text(self.buf, variant_name);
+        write_text(&mut self.buf, variant_name);
         return Result::Ok(());
     }
 
@@ -708,9 +698,9 @@ impl Serializer for CanonicalCborSerializer {
         variant_name: S1,
         disc: i32,
     ) -> Result<CanonicalCborVariantSerializer, SerializeError> {
-        write_head(self.buf, MAJOR_MAP, 1);
-        write_text(self.buf, variant_name);
-        return Result::Ok(CanonicalCborVariantSerializer { buf: self.buf });
+        write_head(&mut self.buf, MAJOR_MAP, 1);
+        write_text(&mut self.buf, variant_name);
+        return Result::Ok(CanonicalCborVariantSerializer {});
     }
 }
 
@@ -723,10 +713,9 @@ impl Serializer for CanonicalCborSerializer {
 /// Float caveat: the ladder stops at binary32, so output may differ from a
 /// reference deterministic encoder on float-bearing values.
 pub fn to_bytes_canonical<T: Serialize>(value: &T) -> Result<ByteList, SerializeError> {
-    let mut buf = ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY);
-    let mut ser = CanonicalCborSerializer { buf: &mut buf };
+    let mut ser = CanonicalCborSerializer { buf: ByteList::with_capacity(SERIALIZE_BUFFER_CAPACITY) };
     value.serialize(&mut ser)?;
-    return Result::Ok(buf as ByteList);
+    return Result::Ok(ser.buf);
 }
 
 /// Reconstruct `2^e` exactly as an `f64` by writing its IEEE-754 exponent
@@ -1384,8 +1373,7 @@ impl CborDeserializer {
     }
 }
 
-pub affine struct CborSeqAccess {
-    de: &mut CborDeserializer,
+pub struct CborSeqAccess {
     depth: i32,
     remaining: i64,
     indef: bool,
@@ -1395,22 +1383,19 @@ pub affine struct CborSeqAccess {
     done: bool,
 }
 
-pub affine struct CborMapAccess {
-    de: &mut CborDeserializer,
+pub struct CborMapAccess {
     depth: i32,
     remaining: i64,
     indef: bool,
 }
 
-pub affine struct CborStructAccess {
-    de: &mut CborDeserializer,
+pub struct CborStructAccess {
     depth: i32,
     remaining: i64,
     indef: bool,
 }
 
-pub affine struct CborVariantAccess {
-    de: &mut CborDeserializer,
+pub struct CborVariantAccess {
     depth: i32,
     variant: String,
     is_map: bool,
@@ -1418,8 +1403,8 @@ pub affine struct CborVariantAccess {
 }
 
 impl CborSeqAccess {
-    fn at_end(&mut self) -> Result<bool, DeserializeError> {
-        let ended = self.de.container_step(self.remaining, self.indef)?;
+    fn at_end(&mut self, de: &mut CborDeserializer) -> Result<bool, DeserializeError> {
+        let ended = de.container_step(self.remaining, self.indef)?;
         if ended {
             self.done = true;
         } else if !self.indef {
@@ -1429,17 +1414,17 @@ impl CborSeqAccess {
     }
 }
 
-impl DeserializeSeq for CborSeqAccess {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
-        if self.at_end()? {
+impl DeserializeSeq<CborDeserializer> for CborSeqAccess {
+    fn next_element<affine T: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<Option<T>, DeserializeError> {
+        if self.at_end(de)? {
             return Result::Ok(null);
         }
-        self.de.depth = self.depth;
-        let v = T::deserialize(self.de)?;
+        de.depth = self.depth;
+        let v = T::deserialize(de)?;
         return Result::Ok(Option::Some(move v));
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError> {
         // Drained consumers (List) reach the end inside `next_element`. A
         // fixed-arity consumer (tuple) stops early, so the array must close
         // here: unread elements would otherwise re-parse as following items.
@@ -1447,50 +1432,50 @@ impl DeserializeSeq for CborSeqAccess {
             return Result::Ok(());
         }
         if self.indef {
-            if self.de.peek_byte()? != BREAK {
+            if de.peek_byte()? != BREAK {
                 builtin::cold_path();
                 return Result::Err(DeserializeError::invalid_value(
                     "array has more elements than expected",
-                    self.de.pos as i64,
+                    de.pos as i64,
                 ));
             }
-            self.de.pos += 1;
+            de.pos += 1;
         } else if self.remaining > 0 {
             builtin::cold_path();
             return Result::Err(DeserializeError::invalid_value(
                 "array has more elements than expected",
-                self.de.pos as i64,
+                de.pos as i64,
             ));
         }
         return Result::Ok(());
     }
 }
 
-impl DeserializeMap for CborMapAccess {
-    fn next_key<K: Deserialize>(&mut self) -> Result<Option<K>, DeserializeError> {
-        if self.de.container_step(self.remaining, self.indef)? {
+impl DeserializeMap<CborDeserializer> for CborMapAccess {
+    fn next_key<K: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<Option<K>, DeserializeError> {
+        if de.container_step(self.remaining, self.indef)? {
             return Result::Ok(null);
         }
         if !self.indef {
             self.remaining -= 1;
         }
-        self.de.depth = self.depth;
-        return Result::Ok(Option::Some(K::deserialize(self.de)?));
+        de.depth = self.depth;
+        return Result::Ok(Option::Some(K::deserialize(de)?));
     }
 
-    fn next_value<V: Deserialize>(&mut self) -> Result<V, DeserializeError> {
-        self.de.depth = self.depth;
-        return V::deserialize(self.de);
+    fn next_value<V: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<V, DeserializeError> {
+        de.depth = self.depth;
+        return V::deserialize(de);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 }
 
-impl DeserializeStruct for CborStructAccess {
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
-        if self.de.container_step(self.remaining, self.indef)? {
+impl DeserializeStruct<CborDeserializer> for CborStructAccess {
+    fn next_field<S: FieldSchema>(&mut self, de: &mut CborDeserializer) -> Result<Option<i32>, DeserializeError> {
+        if de.container_step(self.remaining, self.indef)? {
             return Result::Ok(null);
         }
         if !self.indef {
@@ -1499,17 +1484,17 @@ impl DeserializeStruct for CborStructAccess {
         // `entry_key`'s read, kept inline: `next_field` has an instance per
         // struct, and the inliner declines a callee that size at that many
         // sites, which costs cbor-twitter's decode 5%.
-        let head = self.de.peek_byte()?;
+        let head = de.peek_byte()?;
         if head >> 5 == MAJOR_TEXT && head & 0x1f <= AI_8BYTE {
-            let key_range = (vouched self.de.read_text_key_range(head))?;
-            let idx = match S::lookup(self.de.input.slice(key_range.0, key_range.0 + key_range.1)) {
+            let key_range = (vouched de.read_text_key_range(head))?;
+            let idx = match S::lookup(de.input.slice(key_range.0, key_range.0 + key_range.1)) {
                 Some(i) => i,
                 null => -1,
             };
             return Result::Ok(Option::Some(idx));
         }
         builtin::cold_path();
-        let key = self.de.deserialize_string()?;
+        let key = de.deserialize_string()?;
         let idx = match S::lookup(key.as_bytes()) {
             Some(i) => i,
             null => -1,
@@ -1517,43 +1502,48 @@ impl DeserializeStruct for CborStructAccess {
         return Result::Ok(Option::Some(idx));
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        self.de.depth = self.depth;
-        return T::deserialize(self.de);
+    fn value<T: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<T, DeserializeError> {
+        de.depth = self.depth;
+        return T::deserialize(de);
     }
 
-    fn skip(&mut self) -> Result<(), DeserializeError> {
-        return self.de.skip_item(self.depth);
+    fn skip(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError> {
+        return de.skip_item(self.depth);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 
-    fn tag<S: AsStrSlice>(&mut self, key: S, on_duplicate: DuplicateFieldPolicy) -> Result<String, DeserializeError> {
+    fn tag<S: AsStrSlice>(
+        &mut self,
+        de: &mut CborDeserializer,
+        key: S,
+        on_duplicate: DuplicateFieldPolicy,
+    ) -> Result<String, DeserializeError> {
         let wanted = key.as_str_slice();
-        let start = self.de.pos;
+        let start = de.pos;
         let remaining = self.remaining;
         let mut found: Option<String> = null;
-        while !self.de.container_step(self.remaining, self.indef)? {
+        while !de.container_step(self.remaining, self.indef)? {
             if !self.indef {
                 self.remaining -= 1;
             }
-            let is_tag = self.entry_key()? == wanted.as_bytes();
-            self.de.depth = self.depth;
+            let is_tag = self.entry_key(de)? == wanted.as_bytes();
+            de.depth = self.depth;
             if !is_tag {
-                self.de.skip_item(self.depth)?;
+                de.skip_item(self.depth)?;
                 continue;
             }
             if found matches { Some(_) } {
                 report_duplicate_field(on_duplicate, &wanted.to_string())?;
             }
-            found = Option::Some(read_tag(self.de, wanted)?);
+            found = Option::Some(read_tag(de, wanted)?);
         }
         let Some(value) = found else {
             return Result::Err(DeserializeError::missing_field(key));
         };
-        self.de.pos = start;
+        de.pos = start;
         self.remaining = remaining;
         return Result::Ok(value);
     }
@@ -1561,31 +1551,31 @@ impl DeserializeStruct for CborStructAccess {
 
 impl CborStructAccess {
     /// Reads the next entry's key.
-    fn entry_key(&mut self) -> Result<ByteSlice, DeserializeError> {
+    fn entry_key(&mut self, de: &mut CborDeserializer) -> Result<ByteSlice, DeserializeError> {
         // Fast path: a definite-length text key is read from the input in place
         // (RFC 8949 §6.1: text-string keys). Only definite lengths
         // (ai <= AI_8BYTE) take it; indefinite (31) and reserved (28..=30) fall
         // to the slow path, where `read_head` reports the precise malformed-head
         // diagnostic.
-        let head = self.de.peek_byte()?;
+        let head = de.peek_byte()?;
         if head >> 5 == MAJOR_TEXT && head & 0x1f <= AI_8BYTE {
-            let key_range = (vouched self.de.read_text_key_range(head))?;
-            return Result::Ok(self.de.input.slice(key_range.0, key_range.0 + key_range.1));
+            let key_range = (vouched de.read_text_key_range(head))?;
+            return Result::Ok(de.input.slice(key_range.0, key_range.0 + key_range.1));
         }
         // Slow path: an indefinite-length or tag-wrapped key (rare, but
         // well-formed) is materialized via `deserialize_string`.
         builtin::cold_path();
-        let key = self.de.deserialize_string()?;
+        let key = de.deserialize_string()?;
         return Result::Ok(key.as_bytes());
     }
 }
 
-impl DeserializeVariant for CborVariantAccess {
-    fn variant_name(&mut self) -> Result<String, DeserializeError> {
+impl DeserializeVariant<CborDeserializer> for CborVariantAccess {
+    fn variant_name(&mut self, de: &mut CborDeserializer) -> Result<String, DeserializeError> {
         return Result::Ok(self.variant);
     }
 
-    fn disc(&mut self) -> Result<i32, DeserializeError> {
+    fn disc(&mut self, de: &mut CborDeserializer) -> Result<i32, DeserializeError> {
         builtin::cold_path();
         return Result::Err(DeserializeError {
             kind: DeserializeErrorKind::Custom,
@@ -1594,28 +1584,28 @@ impl DeserializeVariant for CborVariantAccess {
         });
     }
 
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        self.de.depth = self.depth;
-        return T::deserialize(self.de);
+    fn payload<T: Deserialize>(&mut self, de: &mut CborDeserializer) -> Result<T, DeserializeError> {
+        de.depth = self.depth;
+        return T::deserialize(de);
     }
 
-    fn is_unit(&mut self) -> Result<bool, DeserializeError> {
+    fn is_unit(&mut self, de: &mut CborDeserializer) -> Result<bool, DeserializeError> {
         return Result::Ok(!self.is_map);
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut CborDeserializer) -> Result<(), DeserializeError> {
         if self.is_map {
             if self.indef {
                 // The single pair must be followed by the break; anything else
                 // is a second pair (desync hazard) or a truncated map.
-                if self.de.peek_byte()? != BREAK {
+                if de.peek_byte()? != BREAK {
                     builtin::cold_path();
                     return Result::Err(DeserializeError::malformed(
                         "variant map must have exactly one pair",
-                        self.de.pos as i64,
+                        de.pos as i64,
                     ));
                 }
-                self.de.pos += 1;
+                de.pos += 1;
             }
         }
         return Result::Ok(());
@@ -1904,17 +1894,17 @@ impl Deserializer for CborDeserializer {
 
     fn begin_seq(&mut self) -> Result<CborSeqAccess, DeserializeError> {
         let [remaining, indef, depth] = self.begin_container(MAJOR_ARRAY, &MSG_EXPECTED_ARRAY)?;
-        return Result::Ok(CborSeqAccess { de: self, depth, remaining, indef, done: false });
+        return Result::Ok(CborSeqAccess { depth, remaining, indef, done: false });
     }
 
     fn begin_map(&mut self) -> Result<CborMapAccess, DeserializeError> {
         let [remaining, indef, depth] = self.begin_container(MAJOR_MAP, &MSG_EXPECTED_MAP)?;
-        return Result::Ok(CborMapAccess { de: self, depth, remaining, indef });
+        return Result::Ok(CborMapAccess { depth, remaining, indef });
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<CborStructAccess, DeserializeError> {
         let [remaining, indef, depth] = self.begin_container(MAJOR_MAP, &MSG_EXPECTED_MAP_FOR_STRUCT)?;
-        return Result::Ok(CborStructAccess { de: self, depth, remaining, indef });
+        return Result::Ok(CborStructAccess { depth, remaining, indef });
     }
 
     fn begin_variant<S: AsStrSlice>(
@@ -1931,7 +1921,7 @@ impl Deserializer for CborDeserializer {
                 == MAJOR_TEXT => {
                     let name = self.read_text_body(arg, indef)?;
                     let depth = self.depth;
-                    return Result::Ok(CborVariantAccess { de: self, depth, variant: name, is_map: false, indef: false });
+                    return Result::Ok(CborVariantAccess { depth, variant: name, is_map: false, indef: false });
                 },
                 == MAJOR_MAP => {
                     // External tagging encodes a payload-carrying variant as a map
@@ -1950,7 +1940,7 @@ impl Deserializer for CborDeserializer {
                     // The map may nest (recursive variants).
                     let depth = self.inner_depth()?;
                     let key = self.deserialize_string()?;
-                    return Result::Ok(CborVariantAccess { de: self, depth, variant: key, is_map: true, indef });
+                    return Result::Ok(CborVariantAccess { depth, variant: key, is_map: true, indef });
                 },
                 _ => {
                     builtin::cold_path();
@@ -1970,7 +1960,7 @@ impl Deserializer for CborDeserializer {
         let i64_min128: i128 = i64::MIN as i128;
         loop {
             // Peek the major type without consuming, so the container paths can
-            // delegate to `begin_seq` / `begin_map`, which retain `self`.
+            // delegate to `begin_seq` / `begin_map`.
             let major = self.peek_byte()? >> 5;
             match major {
                 == MAJOR_UINT => {
@@ -1996,12 +1986,12 @@ impl Deserializer for CborDeserializer {
                     return visitor.visit_string(s);
                 },
                 == MAJOR_ARRAY => {
-                    let mut seq = self.begin_seq()?;
-                    return visitor.visit_seq(&mut seq);
+                    let seq = self.begin_seq()?;
+                    return visitor.visit_seq(self, seq);
                 },
                 == MAJOR_MAP => {
-                    let mut map = self.begin_map()?;
-                    return visitor.visit_map(&mut map);
+                    let map = self.begin_map()?;
+                    return visitor.visit_map(self, map);
                 },
                 == MAJOR_TAG => {
                     let start = self.pos;

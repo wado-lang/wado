@@ -8,7 +8,6 @@ serves every format.
 ```wado
 pub affine trait Serialize with () {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError>;
-}
 ```
 
 <!-- {"source": "wado-compiler/lib/core/serde.wado"} -->

@@ -12,7 +12,7 @@ struct Arm {
 #[inline(never)]
 fn arms_with(key: i32) -> List<Arm> {
     let mut arms: List<Arm> = [Arm { keys: [1] }];
-    if let Some(i) = arms.iter_ref().position(&|a| a.keys.len() == 1) {
+    if let Some(i) = arms.position(&|a| a.keys.len() == 1) {
         arms[i].keys.push(key);
     }
     return arms;
@@ -30,7 +30,7 @@ __DATA__
     "wir_not_expect:O2": ["$array_clone"],
     "wir_contrast": {"O2": [
         {
-            "fn arms_with(key: i32)": "fn arms_with(key: i32, kept: Shared<List<&Arm>>)",
+            "fn arms_with(key: i32)": "fn arms_with(key: i32, kept: Shared<List<Arm>>)",
             "|a| a.keys.len() == 1": "|a| { kept.value.push(a); return a.keys.len() == 1; }",
             "arms_with(builtin::black_box(2))": "arms_with(builtin::black_box(2), Shared::new([]))"
         }

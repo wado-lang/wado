@@ -863,7 +863,8 @@ pub(crate) struct LiteralCallee {
     pub(crate) type_arg_ids: Vec<tir::TypeId>,
     /// Type-arg names parallel to `type_arg_ids`, kept structured.
     pub(crate) type_arg_names: Vec<FqTypeName>,
-    pub(crate) method: &'static str,
+    /// The name [`Self::method_def`] is declared under.
+    pub(crate) method: String,
 }
 
 impl LiteralCallee {
@@ -883,7 +884,7 @@ impl LiteralCallee {
         LocalMethodName::new(
             self.target_base_name.clone(),
             Some(self.trait_name.clone()),
-            self.method.to_string(),
+            self.method.clone(),
         )
         .with_struct_type_args(&self.type_arg_names)
     }
