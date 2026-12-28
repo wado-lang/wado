@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798433326299,
+  "lastUpdate": 1798440014660,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103853,6 +103853,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/635146898c8663f9d473fea3a7573000f9153f0f"
         },
         "date": 1798433325133,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "64dbd8c73e3558b9cfc7196882f5e42b67b1864a",
+          "message": "Merge pull request #3329 from wado-lang/gfx/intelligent-albattani-trldge\n\nperf(compiler): compile small Wado files in a third less time",
+          "timestamp": "2026-12-28T15:21:29+09:00",
+          "tree_id": "e77758c36c6dc45f05a4f2e00974e9ad9fdae89b",
+          "url": "https://github.com/wado-lang/wado/commit/64dbd8c73e3558b9cfc7196882f5e42b67b1864a"
+        },
+        "date": 1798440013711,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
