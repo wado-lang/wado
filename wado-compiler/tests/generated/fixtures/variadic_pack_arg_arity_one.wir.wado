@@ -10,7 +10,7 @@ struct core:prelude/format.wado//Formatter {  // TypeId(0)
     zero_pad: bool,
     width: i32,
     precision: i32,
-    indent: i32,
+    mut indent: i32,
     buf: ref "core:prelude/string.wado//String",
 }
 
@@ -20,31 +20,31 @@ struct core:prelude/string.wado//String {  // TypeId(1)
 }
 
 struct core:prelude/string.wado//StrCharIter {  // TypeId(2)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
     mut byte_index: i32,
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(3)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 struct core:serde//SerializeError {  // TypeId(4)
-    mut kind: "core:serde//enum:SerializeErrorKind",
-    mut message: ref "core:prelude/string.wado//String",
+    kind: "core:serde//enum:SerializeErrorKind",
+    message: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/option.wado//$tmpl$916608dc3c99bb2c {  // TypeId(5)
-    mut h0: ref "core:prelude/string.wado//String",
-    mut h1: ref "core:serde//SerializeError",
-    mut s0: ref "core:prelude/string.wado//String",
-    mut r0: ref "core:prelude/string.wado//String",
-    mut s1: ref "core:prelude/string.wado//String",
-    mut r1: ref "core:prelude/string.wado//String",
-    mut s2: ref "core:prelude/string.wado//String",
-    mut r2: ref "core:prelude/string.wado//String",
+    h0: ref "core:prelude/string.wado//String",
+    h1: ref "core:serde//SerializeError",
+    s0: ref "core:prelude/string.wado//String",
+    r0: ref "core:prelude/string.wado//String",
+    s1: ref "core:prelude/string.wado//String",
+    r1: ref "core:prelude/string.wado//String",
+    s2: ref "core:prelude/string.wado//String",
+    r2: ref "core:prelude/string.wado//String",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -56,7 +56,7 @@ enum core:serde//enum:SerializeErrorKind { UnsupportedValue = 0, Custom = 1 };  
 array Array<u8> (mut u8);  // TypeId(9)
 
 struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(10)
-    mut value: "core:serde//enum:SerializeErrorKind",
+    value: "core:serde//enum:SerializeErrorKind",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(11)

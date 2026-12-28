@@ -152,17 +152,9 @@ fn "./bug_generic_nested_reference_arg.wado/$cm_export__$test_0_a_nested_referen
     let $v_11: i32;
     let rx: ref "core:prelude//$Cell<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-<<<<<<< HEAD
     let rrx: ref "core:prelude//$Cell<$Cell<i32>>";
-    rrx = struct.new "core:prelude//$Cell<$Cell<i32>>" { value: local.tee rx(struct.new "core:prelude//$Cell<i32>" { value: 42 }) };
-    if @unlikely(local.tee $v_11(black_box(rx).value) != 42) {
-||||||| 62de0a61d00
-    rrx = struct.new "core:prelude//$Cell<$Cell<i32>>" { value: local.tee rx(struct.new "core:prelude//$Cell<i32>" { value: 42 }) };
-    if @unlikely(local.tee $v_11(local.tee rx(black_box(rx)).value) != 42) {
-=======
     rrx = struct.new "core:prelude//$Cell<$Cell<i32>>" { value: local.tee rx(global:core:builtin::$shared$core:prelude//$Cell<i32>$0) };
-    if @unlikely(local.tee $v_11(local.tee rx(black_box(rx)).value) != 42) {
->>>>>>> origin/main
+    if @unlikely(local.tee $v_11(black_box(rx).value) != 42) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_nested_reference_is_its_own_instantiation at ./bug_generic_nested_reference_arg.wado:13
 condition: *builtin::black_box(rx) == 42
