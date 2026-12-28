@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798494968099,
+  "lastUpdate": 1798496302481,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104909,6 +104909,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d91cc48fed435c3d3d29f0aedd5a5a6f4309828c"
         },
         "date": 1798494966892,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c91048c91c94c7a1901a334822f12214116b1f94",
+          "message": "Merge pull request #3356 from wado-lang/gfx/kiln-generator-cache\n\nperf(kiln): build a generator once per wado test run, 285 s → 121 s over four packages",
+          "timestamp": "2026-12-29T06:53:46+09:00",
+          "tree_id": "4badff9b618062a86afdb2256c13bd836fe34559",
+          "url": "https://github.com/wado-lang/wado/commit/c91048c91c94c7a1901a334822f12214116b1f94"
+        },
+        "date": 1798496301477,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
