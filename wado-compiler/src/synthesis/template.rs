@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use crate::compiler_item::{CompilerItem, FormatterField};
 use crate::defs::{DefId, DefKind};
-use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, ImplReceiver, TraitEnv};
+use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::format_spec;
 use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
@@ -545,18 +545,15 @@ fn method_call_info_for_type(
             if let Some(info) = blanket_method_call_info(&local_name, type_id, method_name, ctx) {
                 return info;
             }
-            let impl_module = trait_impl_module(&local_name, type_id, ctx);
-            let template = trait_call_template(
-                ctx.trait_env,
-                &local_name,
-                type_id,
-                &impl_module,
-                &tt.borrow(),
-            );
+            let tt = tt.borrow();
+            let template =
+                trait_call_template(ctx.trait_env, &local_name, type_id, &ctx.module_src, &tt);
             MethodCallInfo {
                 local_name,
                 monomorph_info: None,
-                impl_module,
+                impl_module: template
+                    .as_ref()
+                    .map_or_else(|| ctx.module_src.clone(), |t| t.home(tt.defs())),
                 template,
             }
         }
@@ -600,7 +597,6 @@ pub(crate) fn ref_blanket_instance(
         generic_name,
         impl_type_args: vec![pointee],
         method_type_args,
-        is_blanket: true,
     };
     (local_name, monomorph_info)
 }
@@ -628,20 +624,6 @@ pub(crate) fn answering_link(
     tt: &TypeTable,
 ) -> Option<TypeId> {
     answering_instance(trait_name, receiver, tt).map(|(link, _)| link)
-}
-
-/// The module of the block the order selects for `receiver: trait_name`,
-/// where it selects a block: the module its function is instantiated in.
-pub(crate) fn answering_block_module(
-    trait_env: &TraitEnv,
-    trait_name: &FqTraitName,
-    receiver: TypeId,
-    tt: &TypeTable,
-) -> Option<ModuleSource> {
-    match answering_instance(trait_name, receiver, tt)?.1 {
-        InstanceBody::Block(block) => Some(trait_env.impl_block_module(block).clone()),
-        InstanceBody::EqFromCmp(_) | InstanceBody::Supplied => None,
-    }
 }
 
 fn answering_instance(
@@ -705,39 +687,46 @@ fn chain_link(receiver: TypeId, depth: u32, tt: &TypeTable) -> TypeId {
     level
 }
 
-/// The template a call of `info` on `receiver` instantiates, else the derived
-/// body in `home`; `None` while the receiver's head awaits substitution.
+/// The template a call of the trait method `info` on `receiver` instantiates,
+/// else the derived body beside the type the call is named by. A type of no
+/// module, such as a `fn(..)`, is derived for in each module `using` it. `None`
+/// while the receiver's head awaits substitution.
 pub(crate) fn trait_call_template(
     trait_env: &TraitEnv,
     info: &LocalMethodName,
     receiver: TypeId,
-    home: &ModuleSource,
+    using: &ModuleSource,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     if tt.receiver_head_awaits_substitution(receiver) {
         return None;
     }
-    info.trait_name
-        .as_ref()
-        .and_then(|trait_name| {
-            trait_method_template(
-                trait_env,
-                trait_name,
-                info.declared_method_name(),
-                receiver,
-                tt,
-            )
-        })
-        .map(|template| template.called_by(info))
-        .or_else(|| Some(TemplateId::derived(home.clone(), info)))
+    let trait_name = info.trait_name.as_ref()?;
+    let answer = answering_instance(trait_name, receiver, tt);
+    let written = answer.and_then(|(_, body)| {
+        instance_template(
+            trait_env,
+            body,
+            trait_name.called_decl(),
+            info.declared_method_name(),
+        )
+    });
+    if let Some(template) = written {
+        return Some(template.called_by(info));
+    }
+    let link = answer.map_or(receiver, |(link, _)| link);
+    let home = tt.impl_home(link).unwrap_or_else(|| using.clone());
+    Some(TemplateId::derived(home, info))
 }
 
-/// The template a call of `info` on the concrete `receiver` instantiates, or
-/// `None` where a derived body answers. Only a reference impl keeps the `&`.
+/// The template a call of `info` on the concrete `receiver` instantiates, a
+/// derived body included; `None` for an inherent method no block writes. Only a
+/// reference impl keeps the `&`.
 pub(crate) fn method_template_at(
     trait_env: &TraitEnv,
     info: &LocalMethodName,
     receiver: TypeId,
+    using: &ModuleSource,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     let receiver = if info.ref_receiver().is_some() {
@@ -745,17 +734,11 @@ pub(crate) fn method_template_at(
     } else {
         tt.peel_spelled_refs(receiver)
     };
-    match &info.trait_name {
-        Some(trait_name) => trait_method_template(
-            trait_env,
-            trait_name,
-            info.declared_method_name(),
-            receiver,
-            tt,
-        ),
-        None => inherent_method_template(trait_env, info.declared_method_name(), receiver, tt),
+    if info.trait_name.is_some() {
+        return trait_call_template(trait_env, info, receiver, using, tt);
     }
-    .map(|template| template.called_by(info))
+    inherent_method_template(trait_env, info.declared_method_name(), receiver, tt)
+        .map(|template| template.called_by(info))
 }
 
 /// The inherent block answering `receiver.method()`, else the one a newtype
@@ -1021,7 +1004,6 @@ pub(crate) fn blanket_dispatch_for(
             generic_name,
             impl_type_args,
             method_type_args: vec![],
-            is_blanket: true,
         },
         blanket_module,
         template,
@@ -1111,11 +1093,10 @@ fn method_name_for_type(
     tt: &Rc<RefCell<TypeTable>>,
 ) -> LocalMethodName {
     let tt_ref = tt.borrow();
-    // Generic containers dispatch by (base name, struct type args) via
-    // `generic_dispatch_components`. The `_` fallback below would instead mangle
-    // the full `Array<i32>` / `List<i32>` spelling and trip
-    // `LocalMethodName::new`'s no-`<` invariant.
-    if let Some((_, type_args)) = tt_ref.generic_dispatch_components(type_id) {
+    // A generic container dispatches by its head with the type arguments beside
+    // it. The `_` fallback below would instead mangle the full `Array<i32>` /
+    // `List<i32>` spelling and trip `LocalMethodName::new`'s no-`<` invariant.
+    if let Some(type_args) = tt_ref.nominal_type_args(type_id) {
         let arg_names: Vec<FqTypeName> =
             type_args.iter().map(|t| tt_ref.fq_type_name(*t)).collect();
         return LocalMethodName::new(
@@ -1143,46 +1124,4 @@ fn method_name_for_type(
     // A format trait takes no arguments.
     tt_ref.mark_receiver(&mut info, type_id, &[]);
     info
-}
-
-fn trait_impl_module(
-    local_name: &LocalMethodName,
-    type_id: TypeId,
-    ctx: &TemplateCtx,
-) -> ModuleSource {
-    // The receiver's own module is the disambiguation hint: when two
-    // same-named structs from different modules each auto-derive an impl
-    // (e.g. `struct Widget` in module A and module B both get a
-    // `Widget^Inspect`), `TraitEnv::impl_module_for` would otherwise return
-    // whichever module landed first in iteration order. Passing the type's
-    // module lets the lookup pick the candidate that actually corresponds
-    // to this `type_id`.
-    let resolved = ctx.tt.borrow().get(type_id).clone();
-    let type_module = ctx.tt.borrow().nominal_head(type_id).map(|(_, m)| m);
-
-    // Preferred path: consult the elaborator's `TraitEnv`, which knows where
-    // every user-written `impl Trait for Type` block lives. This handles
-    // cross-module impls like `impl Display for String` (defined in
-    // `core:prelude/format`, not the module that declares `String`).
-    if let Some(trait_) = local_name.trait_decl()
-        && let Some(loc) = ctx.trait_env.impl_module_for(
-            ImplReceiver::Of(local_name.receiver()),
-            trait_,
-            type_module.as_ref(),
-        )
-    {
-        return loc.clone();
-    }
-    // Fallbacks for impls `TraitEnv` cannot index. An auto-derived impl lands
-    // in the receiver type's module; a function type has none, so its impl is
-    // derived per-module and lands under the current one after `link()`.
-    if let Some(m) = type_module {
-        return m;
-    }
-    match resolved {
-        ResolvedType::Primitive(prim) => ModuleSource::of_primitive(prim),
-        ResolvedType::Unit => ModuleSource::primitive(),
-        ResolvedType::Function { .. } => ctx.module_src.clone(),
-        _ => ModuleSource::primitive(),
-    }
 }

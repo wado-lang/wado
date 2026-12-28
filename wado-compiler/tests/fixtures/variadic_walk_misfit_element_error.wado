@@ -1,0 +1,21 @@
+//! A walk's body is typed once, at one element, so a tuple whose fixed element
+//! is not of the pack's shape has no one walk.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+fn count<..T: Display>(t: [..T]) -> i32 {
+    let texts = [for let v of t { Option::<String>::Some(`${v}`) }];
+    let mut n = 0;
+    for let v of [5, ..texts] {
+        if v matches { Some(_) } {
+            n += 1;
+        }
+    }
+    return n;
+}
+
+test "a number among options" {
+    assert count([1, "a"]) == 2;
+}
+
+__DATA__
+{"compile_error": "8:5: analysis error: invalid pattern: a walk over this tuple binds `Option<String>`, but the tuple also holds `i32`"}

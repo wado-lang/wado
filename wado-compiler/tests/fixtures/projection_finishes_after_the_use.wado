@@ -95,6 +95,31 @@ test "the inner finishes before the outer goes on" {
     assert joined(&log) == "start inner, end inner: 0 -> 4, outer end";
 }
 
+struct Named { name: String, n: i32, log: Shared<List<String>> }
+
+impl Named {
+    fn lent(&mut self) -> &mut i32 {
+        self.log.value.push(`start ${self.name}`);
+        yield &mut self.n;
+        self.log.value.push(`end ${self.name}`);
+    }
+}
+
+fn swap(a: &mut i32, b: &mut i32) {
+    let kept = *a;
+    *a = *b;
+    *b = kept;
+}
+
+test "the last one started finishes first" {
+    let log = Shared::new([] as List<String>);
+    let mut a = Named { name: "a", n: 1, log };
+    let mut b = Named { name: "b", n: 2, log };
+    swap(&mut a.lent(), &mut b.lent());
+    assert a.n == 2 && b.n == 1;
+    assert log.value.join(", ") == "start a, start b, end b, end a";
+}
+
 fn returned(log: &mut Log) -> i32 {
     match &mut log.lent("a") {
         p => {

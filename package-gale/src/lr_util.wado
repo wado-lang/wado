@@ -29,7 +29,7 @@ internal fn lr_alt_is_binary<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> 
 /// Whether any alternative is directly left-recursive. ANTLR4 rewrites only
 /// direct LR (`vendor/antlr4/doc/left-recursion.md`).
 internal fn rule_is_left_recursive(rule: &ParserRule) -> bool {
-    return rule.alternatives.iter_ref().any(&|alt| alt_is_left_recursive(alt, &rule.name));
+    return rule.alternatives.into_iter().any(&|alt| alt_is_left_recursive(&alt, &rule.name));
 }
 
 /// True iff the alternative matches ANTLR4's `prefix` shape from
@@ -92,19 +92,19 @@ internal fn unwrap_label(elem: &Element) -> &Element {
 /// so setting `min_prec = N + 1` rejects all of them while still admitting
 /// LR alts that come before this prefix.
 internal fn compute_prefix_self_ref_min_prec(rule: &ParserRule, alt_index: i32) -> i32 {
-    let alts = &rule.alternatives;
-    let rule_name = &rule.name;
+    let alts = rule.alternatives;
+    let rule_name = rule.name;
     if alt_index < 0 || alt_index >= alts.len() {
         return 0;
     }
-    let alt = &alts[alt_index];
-    if !is_prefix_alt(alt, rule_name) {
+    let alt = alts[alt_index];
+    if !is_prefix_alt(&alt, &rule_name) {
         return 0;
     }
     let mut lr_after = 0;
     let mut has_any_lr = false;
     for let mut i = 0; i < alts.len(); i += 1 {
-        if alt_is_left_recursive(&alts[i], rule_name) {
+        if alt_is_left_recursive(&alts[i], &rule_name) {
             has_any_lr = true;
             if i > alt_index {
                 lr_after += 1;

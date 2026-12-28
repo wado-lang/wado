@@ -19,7 +19,7 @@ use crate::elaborator::item::{
     register_trait_compiler_item, register_variant_compiler_items,
 };
 use crate::name::{
-    FqTypeName, MethodName, RefKind, TUPLE_TYPE_NAME, UNIT_TYPE_NAME, display_generic_name,
+    FqTypeName, LocalMethodName, RefKind, TUPLE_TYPE_NAME, UNIT_TYPE_NAME, display_generic_name,
     namespaced_name, ref_type_name,
 };
 
@@ -269,8 +269,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .unwrap_or(TypeTable::UNIT);
                     drop(method_scope);
 
-                    let mangled_name =
-                        MethodName::format_local(&struct_name, trait_name.as_ref(), &method.name);
+                    let mangled_name = LocalMethodName::format_local(
+                        &struct_name,
+                        trait_name.as_ref(),
+                        &method.name,
+                    );
                     scope
                         .sem
                         .decls

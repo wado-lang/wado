@@ -4,13 +4,13 @@ use { comment_end, scan_char_class, grammar_name_end } from "./scan.wado";
 use { CODE_POINT_MAX } from "./unicode.wado";
 
 internal struct G4Lexer {
-    src: &StrSlice,
+    src: StrSlice,
     pos: i32,
 }
 
 impl G4Lexer {
     pub fn new(src: &StrSlice) -> G4Lexer {
-        return G4Lexer { src, pos: 0 };
+        return G4Lexer { src: *src, pos: 0 };
     }
 
     /// A token whose text is a copy of the source span `[start, end)`.
@@ -42,7 +42,7 @@ impl G4Lexer {
             if self.at_end() {
                 break;
             }
-            let Some(end) = comment_end(self.src, self.pos, self.src.len()) else {
+            let Some(end) = comment_end(&self.src, self.pos, self.src.len()) else {
                 break;
             };
             self.pos = end;
@@ -85,7 +85,7 @@ impl G4Lexer {
     fn read_string_escape(&mut self, text: &mut String, bad: &mut Option<Span>) {
         let esc_start = self.pos - 1;
         let mut p = self.pos;
-        let cp = decode_string_escape(self.src, &mut p);
+        let cp = decode_string_escape(&self.src, &mut p);
         self.pos = p;
         if cp == INVALID_ESCAPE {
             if *bad matches { null } {
@@ -100,7 +100,7 @@ impl G4Lexer {
         // `scan_char_class` handles the ANTLR4 char-set lexicon; the text is
         // a verbatim copy of its source span, so emit an owned token.
         let start = self.pos;
-        match scan_char_class(self.src, start) {
+        match scan_char_class(&self.src, start) {
             Some(end) => {
                 self.pos = end;
                 return self.owned_token(G4Token::CharClass, start, end);
@@ -152,7 +152,7 @@ impl G4Lexer {
         if b == b'[' {
             return self.read_char_class();
         }
-        let name = grammar_name_end(self.src, start, self.src.len());
+        let name = grammar_name_end(&self.src, start, self.src.len());
         if name > start {
             return self.read_identifier(name);
         }

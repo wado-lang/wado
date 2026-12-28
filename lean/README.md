@@ -104,13 +104,17 @@ mise run lean-oracle-deflate [seed] [cases]
 
 The task builds the oracle and has `core:deflate` write a corpus of `cases` random
 inputs. Each input is compressed at a random format, level and strategy, then
-damaged four ways. The oracle checks three things:
+damaged four ways. The oracle checks four things:
 
 - `core:deflate`'s output decodes to its input.
 - What `core:deflate`'s `decompress` and `decode` make of each damaged stream
   matches the decoder's: the same output and, for `decode`, the same bytes
   left and, for gzip, a header whose fields agree with `gzipHeader`'s as the
   proofs state it (`HeaderAgrees`); or a refusal from both.
+- What an `InflateStream` makes of each damaged stream, handed to `update` in
+  pieces cut at random, matches the decoder's `decode` in the same way, but
+  for the header, which it does not keep. A stream still unfinished when the
+  input runs out counts as a refusal.
 - `core:deflate`'s checksums match the definitions.
 
 Each disagreement is printed, and its stream is kept beside the corpus. A

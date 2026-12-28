@@ -1957,6 +1957,7 @@ fn plan_clones<'s>(
     // A clone minted here is not in the store yet; it presents its source's
     // signature, which a key reached through a callee of another arity lacks.
     let mut minted_from: IndexMap<FuncId, FuncId> = IndexMap::default();
+    let mut too_large: IndexMap<FuncId, bool> = IndexMap::default();
     let hot_then_cold = [false, true].into_iter().flat_map(|cold| {
         per_caller.iter().flat_map(move |(caller, sites)| {
             sites
@@ -1981,7 +1982,9 @@ fn plan_clones<'s>(
         let ordinal = state.per_callee.get(&site.callee).copied().unwrap_or(0);
         if site.diverges
             || (site.cold && !site.binds_hot_field)
-            || body_exprs(project, site.callee) > MAX_CLONE_EXPRS
+            || *too_large
+                .entry(site.callee)
+                .or_insert_with(|| too_large_to_clone(project, site.callee))
             || site.recursive && state.exceeds_recursive_values(&key)
         {
             continue;
@@ -2266,13 +2269,18 @@ fn copy_function_strings(
     }
 }
 
-/// The expression-node count of a function's body; `0` for a bodyless record.
-fn body_exprs(project: &NirPackage, func: FuncId) -> usize {
+/// Whether a clone of `func` would pass [`MAX_CLONE_EXPRS`]. A bodyless record
+/// clones nothing.
+fn too_large_to_clone(project: &NirPackage, func: FuncId) -> bool {
     project.functions[func.index()]
         .borrow()
         .body
         .as_ref()
-        .map_or(0, |body| body.exprs.len())
+        .is_some_and(|body| {
+            // The arena holds the orphans too, so its length settles only a
+            // small body.
+            body.exprs.len() > MAX_CLONE_EXPRS && reachable_exprs(body).len() > MAX_CLONE_EXPRS
+        })
 }
 
 /// Whether `clone` still presents the same signature as `original`, so a call

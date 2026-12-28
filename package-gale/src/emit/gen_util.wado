@@ -68,7 +68,7 @@ internal fn open_chain_arm<S: AsStrSlice>(w: &mut CodeWriter, chained: bool, con
 
 /// An or-pattern matching any of the constants `names`, as `== A | == B`.
 internal fn constant_patterns(names: &List<String>) -> String {
-    return names.iter_ref().map(|name| `== ${name}`).collect().join(" | ");
+    return names.into_iter().map(|name| `== ${name}`).collect().join(" | ");
 }
 
 /// A continuation is one `i64`: frames of `FOLLOW_SLOT_BITS`, each naming a

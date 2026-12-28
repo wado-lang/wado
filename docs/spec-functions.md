@@ -548,6 +548,22 @@ test "after the call that borrows it, before the rest of the expression" {
 }
 ```
 
+Projections whose uses end together finish in the reverse of the order they
+started in, as values drop:
+
+<!-- {"fixture":"projection_finishes_after_the_use.wado"} -->
+
+```wado
+test "the last one started finishes first" {
+    let log = Shared::new([] as List<String>);
+    let mut a = Named { name: "a", n: 1, log };
+    let mut b = Named { name: "b", n: 2, log };
+    swap(&mut a.lent(), &mut b.lent());
+    assert a.n == 2 && b.n == 1;
+    assert log.value.join(", ") == "start a, start b, end b, end a";
+}
+```
+
 What is written through the place is in it by the time the projection resumes,
 whatever the type. A projection may lend a value it computed, and take it back:
 
@@ -1491,6 +1507,32 @@ test {
 }
 ```
 
+A spread whose operand starts with a static call on a pack is an expansion: the
+operand runs once per type in the pack. What follows the call runs with it, so
+`[..T::parse(s)?]` and `[..T::make().twice()]` are expansions too. A call
+passed as an argument starts none, so `[..wrap(T::make())]` is not one.
+
+An expansion covers the whole pack, even inside a
+[walk over it](./spec-control-flow.md#tuple-for-of-compile-time-expansion),
+where a bare `T` names one element. Outside every walk, a bare `T` names the
+whole list as one type, so `impl<..T> Holder<T>` is `impl<..T> Holder<[..T]>`.
+
+<!-- {"fixture":"spec_functions_type_packs.wado"} -->
+
+```wado
+fn beside_defaults<..T: Default + Inspect>(t: [..T]) -> String {
+    let mut out = "";
+    for let v of t {
+        out.push_str(`${v:?} ${T::default():?} ${[..T::default()]:?};`);
+    }
+    return out;
+}
+
+test {
+    assert beside_defaults([1, true]) == "1 0 [0, false];true false [0, false];";
+}
+```
+
 ### Multiple Type Packs
 
 A parameter list may declare more than one pack. Each is settled from the
@@ -1646,8 +1688,10 @@ It is reported as `expected '[i32, i32]', found '[i32, String]'`.
 Every length the program passes is its own instantiation, as with a declared
 pack.
 
-Every `[..X]` over one `X` in a signature has that one length. A return type
-spelling it returns as many elements as the parameter took:
+Every `[..X]` over one `X` in a signature has that one length. A declared pack
+has a length of its own, so the tuple a walk over `[..F]` builds is no `[..X]`,
+even where each of its elements is an `X`. A return type spelling `[..X]`
+returns as many elements as the parameter took:
 
 <!-- {"fixture":"variadic_homogeneous_pack_shared_length.wado"} -->
 

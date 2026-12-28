@@ -312,13 +312,13 @@ internal fn emit_java_stmts(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    let env = &with_nullable_locals(rule, rules, stmts, bindings, env);
+    let env = with_nullable_locals(rule, rules, stmts, bindings, env);
     let mut out = String::from("");
     for let mut i = 0; i < stmts.len(); i += 1 {
         if i > 0 {
             out.push_str(" ");
         }
-        out.push_str(&emit_stmt(rule, rules, &stmts[i], vals_in_scope, bindings, env)?);
+        out.push_str(&emit_stmt(rule, rules, &stmts[i], vals_in_scope, bindings, &env)?);
     }
     return Result::Ok(out);
 }
@@ -563,19 +563,19 @@ fn emit_local(
             return Result::Err(`java2wado: unsupported local type '${l.ty}'`);
         },
     };
-    let Some(e) = &l.init else {
+    let Some(e) = l.init else {
         return Result::Err(`java2wado: local '${l.name}' needs an initializer`);
     };
     let init = if env.string_locals.contains(&l.name) {
-        string_value(rule, rules, e, vals_in_scope, bindings, env)?;
+        string_value(rule, rules, &e, vals_in_scope, bindings, env)?;
     } else {
-        emit_expr(rule, rules, e, vals_in_scope, bindings, env)?;
+        emit_expr(rule, rules, &e, vals_in_scope, bindings, env)?;
     };
     let decl = `let mut ${escape_ident(&l.name)}: ${ty} = ${init};`;
     if !env.nullable_locals.contains(&l.name) {
         return Result::Ok(decl);
     }
-    let present = value_presence(rule, rules, e, bindings, env).unwrap_or("true");
+    let present = value_presence(rule, rules, &e, bindings, env).unwrap_or("true");
     return Result::Ok(`${decl} let mut ${present_local(&l.name)}: bool = ${present};`);
 }
 
@@ -630,7 +630,7 @@ fn attr_kind_type<S: AsStrSlice>(
 ) -> Result<Option<String>, String> {
     if !env.lexer {
         let resolved = resolve_attrs(text, rule, rules, bindings)?;
-        return Result::Ok(if resolved.iter_ref().any(&|r| is_token_type(r)) { Some("TokenKind") } else { null });
+        return Result::Ok(if resolved.into_iter().any(&|r| is_token_type(&r)) { Some("TokenKind") } else { null });
     }
     let refs = find_attr_refs(text);
     return Result::Ok(match refs[0].name {
@@ -906,13 +906,13 @@ fn token_presence_test(
     }
     let negated = b.op == "!=";
     let operand = if name_is(&without_parens(&b.rhs), "null") {
-        &b.lhs;
+        b.lhs;
     } else if name_is(&without_parens(&b.lhs), "null") {
-        &b.rhs;
+        b.rhs;
     } else {
         return null;
     };
-    let reference = match &without_parens(operand) {
+    let reference = match &without_parens(&operand) {
         Attr(text) => {
             if let Some(p) = text_presence(rule, rules, text, bindings) {
                 return Option::Some(if negated { p } else { `!(${p})` });
@@ -930,13 +930,13 @@ fn token_presence_test(
             if count > 1 {
                 return Option::Some(if negated { "true" } else { "false" });
             }
-            if !bindings.iter_ref().any(&|bound| bound.binds(true, &binding_name(&name))) {
+            if !bindings.into_iter().any(&|bound| bound.binds(true, &binding_name(&name))) {
                 return Option::Some(if negated { "false" } else { "true" });
             }
             `$${name}`;
         },
         Name(n) && env.string_locals.contains(n) => {
-            let present = value_presence(rule, rules, operand, bindings, env).unwrap_or("true");
+            let present = value_presence(rule, rules, &operand, bindings, env).unwrap_or("true");
             return Option::Some(if negated { present } else { `!(${present})` });
         },
         _ => {
@@ -1016,8 +1016,8 @@ fn ctx_token_count(rule: &RuleAttrs, accessor: &JExpr, name: &String) -> i32 {
     };
     let mut count = 0;
     for let alt of &rule.alt_tokens {
-        let in_context = match [&class, &alt.label] {
-            [Some(c), Some(label)] => *c == `${capitalized(label)}Context`,
+        let in_context = match [class, alt.label] {
+            [Some(c), Some(label)] => c == `${capitalized(&label)}Context`,
             _ => true,
         };
         if in_context {
@@ -1424,19 +1424,17 @@ fn is_string_api<S: AsStrSlice>(name: S) -> bool {
 /// A left-associative `+` chain: its leftmost operand, then each `+` from the
 /// innermost out, so `links[i].rhs` is operand `i + 1`.
 struct PlusChain {
-    first: &JExpr,
-    links: List<&JBinary>,
+    first: JExpr,
+    links: List<JBinary>,
 }
 
 fn plus_chain(e: &JExpr) -> PlusChain {
-    let mut links: List<&JBinary> = [];
-    let mut cur = e;
-    while let Binary(b) = cur && b.op == "+" {
-        links.push(b);
-        cur = &b.lhs;
+    if let Binary(b) = e && b.op == "+" {
+        let mut chain = plus_chain(&b.lhs);
+        chain.links.push(*b);
+        return chain;
     }
-    links.reverse();
-    return PlusChain { first: cur, links };
+    return PlusChain { first: *e, links: [] };
 }
 
 /// Where Java's left-to-right evaluation turns the chain into a concatenation:
@@ -1449,7 +1447,7 @@ fn concat_start(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Option<i32> {
-    if is_java_string(rule, rules, chain.first, bindings, env) {
+    if is_java_string(rule, rules, &chain.first, bindings, env) {
         return Option::Some(-1);
     }
     for let i of 0..<chain.links.len() {
@@ -1472,7 +1470,7 @@ fn emit_plus(
 ) -> Result<String, String> {
     let chain = plus_chain(e);
     let Some(start) = concat_start(rule, rules, &chain, bindings, env) else {
-        let mut out = emit_expr(rule, rules, chain.first, vals_in_scope, bindings, env)?;
+        let mut out = emit_expr(rule, rules, &chain.first, vals_in_scope, bindings, env)?;
         for let l of &chain.links {
             out.push_str(" + ");
             out.push_str(&emit_expr(rule, rules, &l.rhs, vals_in_scope, bindings, env)?);
@@ -1497,8 +1495,8 @@ fn append_concat(
     env: &JEnv,
     out: &mut String,
 ) -> Result<(), String> {
-    let head = if start < 0 { chain.first } else { &chain.links[start].lhs };
-    append_part(rule, rules, head, vals_in_scope, bindings, env, out)?;
+    let head = if start < 0 { chain.first } else { chain.links[start].lhs };
+    append_part(rule, rules, &head, vals_in_scope, bindings, env, out)?;
     for let i of i32::max(start, 0)..<chain.links.len() {
         append_part(rule, rules, &chain.links[i].rhs, vals_in_scope, bindings, env, out)?;
     }

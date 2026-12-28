@@ -74,15 +74,21 @@ test "load_at and store_at move a value little-endian at any offset" {
     assert bytes.load_at::<u32>(3) == 0x0403;
 }
 
-test "copy_from copies a range, overlapping its source or not" {
+test "copy_within copies a range onto one it overlaps, either way" {
     let source: ByteList = [1, 2, 3, 4, 5, 6];
     let mut bytes = LinearArray::<u8>::of_bytes(&source, 0, 6);
-    let whole = &bytes;
-    bytes.copy_from(2, whole, 0, 3);
+    bytes.copy_within(2, 0, 3);
     assert bytes.to_list() == [1, 2, 1, 2, 3, 6];
+    bytes.copy_within(0, 1, 4);
+    assert bytes.to_list() == [2, 1, 2, 3, 3, 6];
+}
+
+test "copy_from copies a range of another array" {
+    let source: ByteList = [1, 2, 3, 4, 5, 6];
+    let mut bytes = LinearArray::<u8>::of_bytes(&source, 0, 6);
     let other = LinearArray::<u8>::filled(2, 9);
     bytes.copy_from(4, &other, 0, 2);
-    assert bytes.to_list() == [1, 2, 1, 2, 9, 9];
+    assert bytes.to_list() == [1, 2, 3, 4, 9, 9];
 }
 
 #[expect_trap]

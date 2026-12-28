@@ -63,7 +63,7 @@ internal fn lr_table(sim: &AtnSim, decision: i32, kinds: i32, eof: i32) -> LrTab
             contested.push(t);
         } else if admitting.len() == 1 {
             let alt = admitting[0];
-            if let Some(i) = enters.iter_ref().position(&|e: &LrEnter| e.alt == alt) {
+            if let Some(i) = enters.into_iter().position(&|e: LrEnter| e.alt == alt) {
                 enters[i].tokens.push(t);
             } else {
                 enters.push(LrEnter {

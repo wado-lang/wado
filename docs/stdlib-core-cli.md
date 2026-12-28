@@ -33,6 +33,14 @@ Prints a line to stdout (adds newline).
 
 Prints a line to stderr (adds newline).
 
+### `pub fn log_stdout(message: String)`
+
+``#[unavailable("write `debug_println(message)` to debug, or log through `core:log`")]``
+
+### `pub fn log_stderr(message: String)`
+
+``#[unavailable("write `debug_eprintln(message)` to debug, or log through `core:log`")]``
+
 ### `pub fn print(message: String) with Stdout`
 
 Prints to stdout without a trailing newline.
@@ -78,17 +86,18 @@ Exits with an error.
 
 Exits with a specific status code.
 
-### `pub fn log_stdout(message: String)`
+### `pub fn debug_println(message: String)`
 
-`#[compiler_item("log_stdout")]` `#[ambient(Stdout)]`
+`#[compiler_item("debug_println")]` `#[ambient(Stdout)]`
 
-Logs a message with newline to stdout (ambient, no effect required).
-It reaches the host past every installed handler, so a handler may use it.
+Prints a line to stdout for debugging, from any function: it needs no
+effect, and no handler intercepts it. A program's output goes through
+`println` of `core:cli`, and its logs through `core:log`.
 
-### `pub fn log_stderr(message: String)`
+### `pub fn debug_eprintln(message: String)`
 
-`#[compiler_item("log_stderr")]` `#[ambient(Stderr)]`
+`#[compiler_item("debug_eprintln")]` `#[ambient(Stderr)]`
 
-Logs a message with newline to stderr (ambient, no effect required).
-It reaches the host past every installed handler, so a panic is reported
-whatever is mocked.
+Prints a line to stderr for debugging, from any function: it needs no
+effect, and no handler intercepts it. A program's messages go through
+`eprintln` of `core:cli`, and its logs through `core:log`.

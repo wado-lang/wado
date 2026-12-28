@@ -260,7 +260,7 @@ impl HostKnobs {
     pub fn apply(&mut self, opt: HostKnobOpt) {
         self.freed_memory = match opt {
             HostKnobOpt::RetainMemory => FreedMemory::Retain,
-            HostKnobOpt::NoRetainMemory => FreedMemory::Return,
+            HostKnobOpt::NoRetainMemory => FreedMemory::ReturnAtOnce,
         };
     }
 

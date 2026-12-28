@@ -87,7 +87,7 @@ test "stage_a_parse: ParserExec/PredicatedIfIfElse" {
     let input = "if x if x a else b";
     let result = t_PredicatedIfIfElse::parse_s(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -101,7 +101,7 @@ test "stage_a_parse: ParserExec/PredictionIssue334" {
     let input = "a";
     let result = t_PredictionIssue334::parse_file_(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -126,7 +126,7 @@ test "stage_a_parse: ParserExec/PredictionMode_LL" {
     let input = "X Y";
     let result = t_PredictionMode_LL::parse_r(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -164,7 +164,7 @@ test "stage_a_parse: ParserExec/ReferenceToATN_2" {
     let input = "a 34 c";
     let result = t_ReferenceToATN_1::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -202,7 +202,7 @@ test "stage_a_parse: ParserExec/ReservedWordsEscaping" {
     let input = "for for break break for if if for continue";
     let result = t_ReservedWordsEscaping::parse_root(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -240,7 +240,7 @@ test "stage_a_parse: ParserExec/TokenOffset" {
     let input = "12 34 56 66";
     let result = t_TokenOffset::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -278,7 +278,7 @@ test "stage_a_parse: ParserExec/Wildcard" {
     let input = "x=10; abc;;;; y=99;";
     let result = t_Wildcard::parse_a(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }
@@ -316,7 +316,7 @@ test "stage_a_parse: ParserExec/uStartingCharDoesNotCauseIllegalUnicodeEscape" {
     let input = "u";
     let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(&input);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
     }
 }

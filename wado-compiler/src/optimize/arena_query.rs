@@ -81,16 +81,17 @@ pub(super) fn rebound_locals(body: &Body) -> IndexSet<u32> {
 /// excluded — it may be the block's value, and a wrong answer there is unsound.
 pub(super) fn discarded_exprs(body: &Body) -> IndexSet<ExprId> {
     let mut out = IndexSet::default();
-    for block in body.blocks.values() {
-        let Some((_, dropped)) = block.stmts.split_last() else {
-            continue;
-        };
-        for s in dropped {
-            if let StmtKind::Expr(Operand::Expr(e)) = body.stmts[*s].kind {
-                out.insert(e);
+    body.for_each_reachable_node(|node| {
+        if let NodeRef::Block(b) = node
+            && let Some((_, dropped)) = body.blocks[b].stmts.split_last()
+        {
+            for s in dropped {
+                if let StmtKind::Expr(Operand::Expr(e)) = body.stmts[*s].kind {
+                    out.insert(e);
+                }
             }
         }
-    }
+    });
     out
 }
 
@@ -774,7 +775,7 @@ impl RareRuns {
         // Nearly every body holds no marker, which one pass over the arena
         // settles more cheaply than the walk.
         let named = || {
-            body.exprs.values().any(|n| {
+            body.exprs.iter_with_orphans().any(|(_, n)| {
                 matches!(&n.kind, ExprKind::Call { func_id, .. }
                     if markers.states(*func_id, rarity))
             })
@@ -2036,5 +2037,45 @@ pub(crate) fn copy_edge(body: &Body, node: NodeRef) -> Option<(u32, Operand)> {
             _ => None,
         },
         NodeRef::Block(_) | NodeRef::Pat(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::nir_arena::{BlockNode, StmtNode};
+    use crate::type_table::TypeTable;
+
+    /// A block no longer in the tree may still list a statement whose
+    /// expression a rewrite moved to where its value is read.
+    #[test]
+    fn an_orphaned_block_discards_nothing() {
+        let mut body = Body::empty();
+        let expr = body.exprs.push(ExprNode {
+            kind: ExprKind::Dead,
+            type_id: TypeTable::I32,
+            span: Span::default(),
+        });
+        let read = |kind| StmtNode {
+            kind,
+            span: Span::default(),
+        };
+        let value = Operand::Expr(expr);
+        let dropped = body.stmts.push(read(StmtKind::Expr(value)));
+        let tail = body.stmts.push(read(StmtKind::Expr(value)));
+        body.blocks.push(BlockNode {
+            stmts: vec![dropped, tail],
+            span: Span::default(),
+        });
+        let returned = body
+            .stmts
+            .push(read(StmtKind::Return { value: Some(value) }));
+        let root = body.blocks.push(BlockNode {
+            stmts: vec![returned],
+            span: Span::default(),
+        });
+        body.set_root(root);
+        assert!(discarded_exprs(&body).is_empty());
     }
 }

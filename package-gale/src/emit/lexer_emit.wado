@@ -296,9 +296,8 @@ fn gen_keyword_classifier_fn(w: &mut CodeWriter, keywords: &List<KeywordInfo>) {
         w.begin("match end - start");
         for let len of &lens {
             let same_len: List<KeywordInfo> = keywords
-                .iter_ref()
+                .into_iter()
                 .filter(|kw| kw.text.len() == *len)
-                .map(|kw| *kw)
                 .collect();
             gen_keyword_arm(w, `${*len}`, &same_len, 0);
         }
@@ -338,7 +337,7 @@ fn gen_keyword_arm<S: AsStrSlice>(w: &mut CodeWriter, pattern: S, group: &List<K
 fn keyword_shared_tests(group: &List<KeywordInfo>, pos: i32) -> List<String> {
     let mut shared: List<String> = [];
     for let mut at = pos; at < group[0].text.len(); at += 1 {
-        if !group.iter_ref().all(&|kw| kw.accepts(at) == group[0].accepts(at)) {
+        if !group.into_iter().all(&|kw| kw.accepts(at) == group[0].accepts(at)) {
             break;
         }
         shared.push(keyword_char_test(&group[0], at));
@@ -369,12 +368,11 @@ fn keyword_arms(group: &List<KeywordInfo>, pos: i32) -> List<KeywordArm> {
     let mut arms: List<KeywordArm> = [];
     for let c of &chars {
         let members: List<KeywordInfo> = group
-            .iter_ref()
+            .into_iter()
             .filter(|kw| kw.accepts(pos).contains(c))
-            .map(|kw| *kw)
             .collect();
         let pattern = byte_lit(*c as u32);
-        if let Some(i) = arms.iter_ref().position(&|a| a.keywords == members) {
+        if let Some(i) = arms.into_iter().position(&|a| a.keywords == members) {
             arms[i].pattern.push_str(` | ${pattern}`);
         } else {
             arms.push(KeywordArm { pattern, keywords: members });
@@ -404,7 +402,7 @@ fn gen_literal_match_fns(w: &mut CodeWriter, literals: &List<LexerLiteralFn>, ci
         if hm {
             f.add_param({ name: "lx", type: "&Lexer" });
         } else {
-            f.add_param({ name: "src", type: "&StrSlice" });
+            f.add_param({ name: "src", type: "StrSlice" });
         }
         f.add_param({ name: "start", type: "i32" });
         f.set_return_type("i32");
@@ -412,7 +410,7 @@ fn gen_literal_match_fns(w: &mut CodeWriter, literals: &List<LexerLiteralFn>, ci
         assert len > 0, "a literal token has text";
         f.emit(w, &mut |w| {
             if hm {
-                w.line("let src = &lx.src;");
+                w.line("let src = lx.src;");
             }
             if lit.folds {
                 w.line("let mut pos = start;");
@@ -441,7 +439,7 @@ fn gen_tokenize_fn<S: AsStrSlice>(
     surface: &LexerSurface,
 ) {
     let use_modes = plan.use_modes;
-    let commits = &plan.commits;
+    let commits = plan.commits;
     let mut f = FnSpec::new("tokenize", Vis::Pub);
     f.add_generic("S: AsStrSlice");
     f.add_param({ name: "input", type: "S" });
@@ -500,7 +498,7 @@ fn gen_tokenize_fn<S: AsStrSlice>(
                 w.line("let mut best_channel: i32 = 0;");
             }
 
-            let calls = CallEmit { has_members, use_modes, commits: *commits };
+            let calls = CallEmit { has_members, use_modes, commits };
             if use_modes {
                 for let mut mi = 0; mi < plan.modes.len(); mi += 1 {
                     open_chain_arm(w, mi > 0, `current_mode == ${mi}`);
@@ -532,18 +530,18 @@ fn gen_tokenize_fn<S: AsStrSlice>(
             w.line("lexer.pos = error_end;");
             w.else_begin("else");
             if !plan.keyword_carriers.is_empty() {
-                let kinds = &plan.keyword_carriers;
+                let kinds = plan.keyword_carriers;
                 let mut gate = if kinds.len() == 1 {
                     `best_kind == ${kinds[0]}`;
                 } else {
-                    `best_kind matches { ${constant_patterns(kinds)} }`;
+                    `best_kind matches { ${constant_patterns(&kinds)} }`;
                 };
                 if use_modes {
                     gate = `current_mode == 0 && ${gate}`;
                 }
                 // The keyword precedes its carrier, so it takes the match whole: none
                 // of the carrier's commands or actions apply.
-                let mut dropped = commands_text(&LexerCommands {}, use_modes, commits);
+                let mut dropped = commands_text(&LexerCommands {}, use_modes, &commits);
                 if commits.actions {
                     dropped.push_str(" best_act = -1;");
                 }
@@ -665,7 +663,7 @@ struct CallEmit {
 }
 
 fn gen_mode_dispatch(w: &mut CodeWriter, emit: &CallEmit, mode: &LexerModeDispatch) {
-    let arms = &mode.arms;
+    let arms = mode.arms;
     if arms.len() == 1 && arms[0].arm.chars.is_empty() {
         assert arms[0].second matches { null };
         gen_calls(w, emit, &mode.calls, &arms[0].arm.calls);
@@ -673,7 +671,7 @@ fn gen_mode_dispatch(w: &mut CodeWriter, emit: &CallEmit, mode: &LexerModeDispat
         // The arms are a partition, so an else-if chain's order buys nothing and
         // would put the letters and digits behind every punctuation branch.
         w.begin("match first_char");
-        for let a of arms {
+        for let a of &arms {
             let pattern = arm_pattern(&a.arm);
             if a.arm.calls.is_empty() {
                 w.line(`${pattern} => {},`);
@@ -714,15 +712,15 @@ fn arm_pattern(arm: &LexerCharArm) -> String {
     if arm.chars.is_empty() {
         return "_";
     }
-    return arm.chars.iter_ref().map(|s| char_pat(s.start, s.end)).collect().join(" | ");
+    return arm.chars.into_iter().map(|s| char_pat(s.start, s.end)).collect().join(" | ");
 }
 
 fn gen_calls(w: &mut CodeWriter, emit: &CallEmit, calls: &List<LexerTryCall>, indices: &List<i32>) {
-    let ctx = if emit.has_members { "&lexer" } else { "&lexer.src" };
+    let ctx = if emit.has_members { "&lexer" } else { "lexer.src" };
     // Uniform `try_*` call per candidate (keep the longest match). Single-char
     // literals are not hand-inlined — the wado compiler folds the tiny bodies.
     for let i of indices {
-        let call = &calls[*i];
+        let call = calls[*i];
         w.line(`end = ${call.fn_name}(${ctx}, start);`);
         let extra = commands_text(&call.commands, emit.use_modes, &emit.commits);
         // Under `actions` EVERY winner block reassigns `best_act` — the rule's
@@ -855,7 +853,7 @@ fn gen_lexer_emit_hook<S: AsStrSlice>(w: &mut CodeWriter, sc_name: S, has_skip: 
 internal fn gen_token_constants(w: &mut CodeWriter, table: &LexerTokenTable) {
     ImplSpec::new("TokenKind").emit(w, &mut |w| {
         for let mut id = 0; id < table.kinds.len(); id += 1 {
-            let kind = &table.kinds[id];
+            let kind = table.kinds[id];
             if kind.is_virtual {
                 w.line("/// Virtual: declared in `tokens { }`, matched by no lexer rule.");
             }
@@ -889,7 +887,7 @@ internal fn gen_token_kind_name_fn(w: &mut CodeWriter, table: &LexerTokenTable) 
 /// `TOKEN_NAMES`, ANTLR4's `Vocabulary.getDisplayName` by kind, which `<missing X>`
 /// reads.
 internal fn gen_token_names_global(w: &mut CodeWriter, table: &LexerTokenTable) {
-    let names: List<String> = table.kinds.iter_ref().map(|kind| wado`"${kind.display}"`).collect();
+    let names: List<String> = table.kinds.into_iter().map(|kind| wado`"${kind.display}"`).collect();
     GlobalSpec::new("TOKEN_NAMES", "List<String>", `[${names.join(", ")}]`).emit(w);
     w.blank();
 }

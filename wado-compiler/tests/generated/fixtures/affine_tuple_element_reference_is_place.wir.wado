@@ -56,9 +56,9 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(18)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(19)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(19)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(20)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(20)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(21)
 
@@ -133,7 +133,7 @@ fn "./affine_tuple_element_reference_is_place.wado/run"() with Stdout {
     if $replaced_3.discriminant == 0 {
     } else {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_tuple_element_reference_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_tuple_element_reference_is_place.wado/Tok>::Some"($replaced_3).payload_0.n);
-        "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_println"($mv_repr_1, $mv_used_2);
     }
     $mv_used_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7_35("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_57 = builtin::i32_wrap_i64($cm_pair_7_35 >> 32_i64);
@@ -160,7 +160,7 @@ fn "./affine_tuple_element_reference_is_place.wado/run"() with Stdout {
         })).discriminant == 0 {
         } else {
             multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_tuple_element_reference_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_tuple_element_reference_is_place.wado/Tok>::Some"($match_scrut_1).payload_0.n);
-            "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+            "core:rt/debug_println"($mv_repr_1, $mv_used_2);
         }
     }
     multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_tuple_element_reference_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(local.tee $temp_4($inline_core_prelude_option_wado_Option___affine_tuple_element_reference_is_place_wado_Tok___unwrap_5: block -> ref null "./affine_tuple_element_reference_is_place.wado//Tok" {
@@ -184,7 +184,7 @@ fn "./affine_tuple_element_reference_is_place.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_29_57);
     if ref.is_null($temp_4) == 0 {
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_tuple_element_reference_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($temp_4.n);
-        "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+        "core:rt/debug_println"($mv_repr_1, $mv_used_2);
     }
     $mv_used_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7_35("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_57 = builtin::i32_wrap_i64($cm_pair_7_35 >> 32_i64);
@@ -198,7 +198,7 @@ fn "./affine_tuple_element_reference_is_place.wado/run"() with Stdout {
         if $replaced_3.discriminant == 0 {
         } else {
             multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_tuple_element_reference_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_tuple_element_reference_is_place.wado/Tok>::Some"($replaced_3).payload_0.n);
-            "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
+            "core:rt/debug_println"($mv_repr_1, $mv_used_2);
         }
     }
 }
@@ -213,9 +213,8 @@ fn "./affine_tuple_element_reference_is_place.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee low(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
+    let a_4: i64;
+    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
@@ -263,7 +262,7 @@ fn "core:rt/line_bytes"($mv$message$repr, $mv$message$used) {
     return line;
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -278,7 +277,7 @@ fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_18);
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_13: i32;
     let tx: i32;
     let $cm_pair_7: i64;
@@ -292,7 +291,7 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
     cold_path;
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     cold_path;
     unreachable;
 }
