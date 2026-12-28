@@ -4,9 +4,9 @@
 //! `let mut l = List { repr: xs, .. }`, `l.repr` and `xs` hold one array, and a
 //! write through `&mut l` changes what `xs` reads.
 
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::NirUnaryOp;
-use crate::nir_arena::{Body, ExprKind, LocalSet, NodeRef, Operand, StmtKind};
+use crate::nir_arena::{Body, ExprKind, LocalSet, NodeRef, Operand, StmtId, StmtKind};
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
@@ -101,6 +101,57 @@ struct Sharing {
 pub(crate) struct ObjectSharers {
     objects: Objects,
     sharings: Vec<Sharing>,
+    /// The [`locals_read_once`]: storing the object of one leaves its new holder
+    /// the only one, so nothing of it can go stale.
+    read_once: LocalSet,
+}
+
+/// The locals one `let` binds and one expression mentions, once for each time
+/// the `let` runs: no loop holds the mention and not the `let`.
+fn locals_read_once(body: &Body) -> LocalSet {
+    /// The innermost loop around a node, `None` outside every one.
+    type Loop = Option<StmtId>;
+
+    #[derive(Default)]
+    struct Seen {
+        lets: Vec<Loop>,
+        mentions: Vec<Loop>,
+    }
+
+    fn walk(body: &Body, node: NodeRef, inside: Loop, seen: &mut IndexMap<u32, Seen>) {
+        let mut within = inside;
+        match node {
+            NodeRef::Stmt(s) => match &body.stmts[s].kind {
+                StmtKind::Let { local_index, .. } => {
+                    seen.entry(*local_index).or_default().lets.push(inside);
+                }
+                StmtKind::Loop { .. } => within = Some(s),
+                _ => {}
+            },
+            NodeRef::Expr(e) => {
+                if let ExprKind::Local { index, .. } = &body.exprs[e].kind {
+                    seen.entry(*index).or_default().mentions.push(inside);
+                }
+            }
+            NodeRef::Block(_) | NodeRef::Pat(_) => {}
+        }
+        body.for_each_child(node, |child| walk(body, child, within, seen));
+    }
+
+    let mut seen = IndexMap::default();
+    walk(body, NodeRef::Block(body.root()), None, &mut seen);
+    let mut promoted = IndexSet::default();
+    body.promoted_local_reads(&mut promoted);
+    let mut once = LocalSet::default();
+    for (local, seen) in seen {
+        if let ([bound], [read]) = (seen.lets.as_slice(), seen.mentions.as_slice())
+            && bound == read
+            && !promoted.contains(&local)
+        {
+            once.insert(local);
+        }
+    }
+    once
 }
 
 /// The objects a caller holds facts about.
@@ -156,6 +207,7 @@ impl ObjectSharers {
         let mut sharers = Self {
             objects,
             sharings: Vec::new(),
+            read_once: LocalSet::default(),
         };
         body.for_each_reachable_node(|node| match node {
             NodeRef::Stmt(s) => {
@@ -181,6 +233,9 @@ impl ObjectSharers {
             },
             NodeRef::Block(_) | NodeRef::Pat(_) => {}
         });
+        if !sharers.sharings.is_empty() {
+            sharers.read_once = locals_read_once(body);
+        }
         sharers
     }
 
@@ -289,8 +344,10 @@ impl ObjectSharers {
             }
             let involved = found.by_store.entry(*store).or_default();
             for place in std::iter::once(from).chain(to) {
-                found.locals.insert(place.root);
-                involved.push(place.root);
+                if !self.read_once.contains(place.root) {
+                    found.locals.insert(place.root);
+                    involved.push(place.root);
+                }
             }
         }
         found

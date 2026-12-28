@@ -114,3 +114,23 @@ test "a list written in a loop" {
     assert seen == 0;
     assert xs[0] == 5;
 }
+
+fn negate_first(xs: &mut List<i32>, n: i32) -> i32 {
+    if n > 0 {
+        xs[0] = -xs[0];
+        return negate_first(xs, n - 1);
+    }
+    return xs[0];
+}
+
+test "a list only a loop's cold call reads" {
+    let mut xs: List<i32> = [5, 3, 8];
+    let mut seen = 0;
+    for let mut i = 0; i < 3; i += 1 {
+        if xs.len() > i {
+            builtin::cold_path();
+            seen = seen * 10 + negate_first(&mut xs, 1);
+        }
+    }
+    assert seen == -5 * 100 + 5 * 10 - 5;
+}
