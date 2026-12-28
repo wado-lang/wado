@@ -13,6 +13,7 @@ use crate::component_model::{
     CmInterfaceRegistry, EXTERN_HANDLE_AT_EXPORT, cm_layout_with_registry,
 };
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner};
 use crate::primitive::PrimitiveType;
 use crate::tir::{
@@ -664,11 +665,11 @@ fn flat_to_int_bits(value: TirExpr, ty: cm_abi::CmValType) -> (TirExpr, cm_abi::
     match ty {
         cm_abi::CmValType::I32 | cm_abi::CmValType::I64 => (value, ty),
         cm_abi::CmValType::F32 => (
-            builtin_call("i32_reinterpret_f32", vec![value], TypeTable::I32),
+            builtin_call(Intrinsic::I32ReinterpretF32, vec![value], TypeTable::I32),
             cm_abi::CmValType::I32,
         ),
         cm_abi::CmValType::F64 => (
-            builtin_call("i64_reinterpret_f64", vec![value], TypeTable::I64),
+            builtin_call(Intrinsic::I64ReinterpretF64, vec![value], TypeTable::I64),
             cm_abi::CmValType::I64,
         ),
     }
@@ -679,8 +680,12 @@ fn flat_to_int_bits(value: TirExpr, ty: cm_abi::CmValType) -> (TirExpr, cm_abi::
 fn flat_from_int_bits(value: TirExpr, ty: cm_abi::CmValType) -> TirExpr {
     match ty {
         cm_abi::CmValType::I32 | cm_abi::CmValType::I64 => value,
-        cm_abi::CmValType::F32 => builtin_call("f32_reinterpret_i32", vec![value], TypeTable::F32),
-        cm_abi::CmValType::F64 => builtin_call("f64_reinterpret_i64", vec![value], TypeTable::F64),
+        cm_abi::CmValType::F32 => {
+            builtin_call(Intrinsic::F32ReinterpretI32, vec![value], TypeTable::F32)
+        }
+        cm_abi::CmValType::F64 => {
+            builtin_call(Intrinsic::F64ReinterpretI64, vec![value], TypeTable::F64)
+        }
     }
 }
 
@@ -744,21 +749,21 @@ pub use crate::cm_abi::{OPTION_OR_RESULT_CASES, cm_discriminant_byte_size, cm_fl
 
 /// Core-wasm load op for a CM discriminant of the given byte size.
 /// Discriminants are unsigned, so 1/2-byte widths zero-extend.
-pub(super) fn disc_load_op(byte_size: u32) -> &'static str {
+pub(super) fn disc_load_op(byte_size: u32) -> Intrinsic {
     match byte_size {
-        1 => "i32_load8_u",
-        2 => "i32_load16_u",
-        4 => "i32_load",
+        1 => Intrinsic::I32Load8U,
+        2 => Intrinsic::I32Load16U,
+        4 => Intrinsic::I32Load,
         other => panic!("invalid CM discriminant byte size: {other}"),
     }
 }
 
 /// Core-wasm store op for a CM discriminant of the given byte size.
-pub(super) fn disc_store_op(byte_size: u32) -> &'static str {
+pub(super) fn disc_store_op(byte_size: u32) -> Intrinsic {
     match byte_size {
-        1 => "i32_store8",
-        2 => "i32_store16",
-        4 => "i32_store",
+        1 => Intrinsic::I32Store8,
+        2 => Intrinsic::I32Store16,
+        4 => Intrinsic::I32Store,
         other => panic!("invalid CM discriminant byte size: {other}"),
     }
 }
@@ -768,19 +773,19 @@ pub(super) fn disc_store_op(byte_size: u32) -> &'static str {
 pub(super) fn cm_param_store_plan(
     ty: &Type,
     cm_interface_registry: &CmInterfaceRegistry,
-) -> Vec<(u32, &'static str)> {
+) -> Vec<(u32, Intrinsic)> {
     let item = cm_interface_registry.type_decls().item_of(ty);
     match ty {
         Type::Named(_) if item == Some(CompilerItem::String) => {
-            vec![(0, "i32_store"), (4, "i32_store")]
+            vec![(0, Intrinsic::I32Store), (4, Intrinsic::I32Store)]
         }
-        Type::Named(named) if named.name == "f32" => vec![(0, "f32_store")],
-        Type::Named(named) if named.name == "f64" => vec![(0, "f64_store")],
+        Type::Named(named) if named.name == "f32" => vec![(0, Intrinsic::F32Store)],
+        Type::Named(named) if named.name == "f64" => vec![(0, Intrinsic::F64Store)],
         Type::Named(_) => vec![(0, scalar_store_op(ty, cm_interface_registry))],
         Type::Generic(_) if item == Some(CompilerItem::List) => {
-            vec![(0, "i32_store"), (4, "i32_store")]
+            vec![(0, Intrinsic::I32Store), (4, Intrinsic::I32Store)]
         }
-        _ => vec![(0, "i32_store")],
+        _ => vec![(0, Intrinsic::I32Store)],
     }
 }
 
@@ -793,18 +798,15 @@ pub(super) fn cm_layout_i32(ty: &Type, registry: &CmInterfaceRegistry) -> (i32, 
 
 /// The integer store for one flat value of `ty`, at the width its CM layout
 /// gives it.
-pub(super) fn scalar_store_op(
-    ty: &Type,
-    cm_interface_registry: &CmInterfaceRegistry,
-) -> &'static str {
+pub(super) fn scalar_store_op(ty: &Type, cm_interface_registry: &CmInterfaceRegistry) -> Intrinsic {
     match flatten_param_type(ty, cm_interface_registry)[..] {
-        [TypeTable::F64] => "f64_store",
-        [TypeTable::F32] => "f32_store",
-        [TypeTable::I64] => "i64_store",
+        [TypeTable::F64] => Intrinsic::F64Store,
+        [TypeTable::F32] => Intrinsic::F32Store,
+        [TypeTable::I64] => Intrinsic::I64Store,
         [TypeTable::I32] => match cm_layout_with_registry(ty, cm_interface_registry).0 {
-            1 => "i32_store8",
-            2 => "i32_store16",
-            4 => "i32_store",
+            1 => Intrinsic::I32Store8,
+            2 => Intrinsic::I32Store16,
+            4 => Intrinsic::I32Store,
             other => panic!("a one-`i32` CM type cannot be {other} bytes wide: {ty:?}"),
         },
         ref flat => panic!("`{ty:?}` flattens to {flat:?}, not one scalar"),
@@ -816,7 +818,7 @@ pub(super) fn scalar_store_op(
 pub(super) fn handle_load_op(
     ty: &Type,
     cm_interface_registry: &CmInterfaceRegistry,
-) -> (&'static str, TypeId) {
+) -> (Intrinsic, TypeId) {
     let [flat] = cm_interface_registry.cm_flatten(ty)[..] else {
         panic!("a handle is one flat value: {ty:?}");
     };
@@ -824,22 +826,22 @@ pub(super) fn handle_load_op(
 }
 
 /// The builtin loading one flat value of type `vt`.
-pub(super) fn flat_load_op(vt: cm_abi::CmValType) -> &'static str {
+pub(super) fn flat_load_op(vt: cm_abi::CmValType) -> Intrinsic {
     match vt {
-        cm_abi::CmValType::I32 => "i32_load",
-        cm_abi::CmValType::I64 => "i64_load",
-        cm_abi::CmValType::F32 => "f32_load",
-        cm_abi::CmValType::F64 => "f64_load",
+        cm_abi::CmValType::I32 => Intrinsic::I32Load,
+        cm_abi::CmValType::I64 => Intrinsic::I64Load,
+        cm_abi::CmValType::F32 => Intrinsic::F32Load,
+        cm_abi::CmValType::F64 => Intrinsic::F64Load,
     }
 }
 
 /// The builtin storing one flat value of type `vt`.
-pub(super) fn flat_store_op(vt: cm_abi::CmValType) -> &'static str {
+pub(super) fn flat_store_op(vt: cm_abi::CmValType) -> Intrinsic {
     match vt {
-        cm_abi::CmValType::I32 => "i32_store",
-        cm_abi::CmValType::I64 => "i64_store",
-        cm_abi::CmValType::F32 => "f32_store",
-        cm_abi::CmValType::F64 => "f64_store",
+        cm_abi::CmValType::I32 => Intrinsic::I32Store,
+        cm_abi::CmValType::I64 => Intrinsic::I64Store,
+        cm_abi::CmValType::F32 => Intrinsic::F32Store,
+        cm_abi::CmValType::F64 => Intrinsic::F64Store,
     }
 }
 

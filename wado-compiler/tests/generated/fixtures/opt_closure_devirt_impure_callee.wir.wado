@@ -4,11 +4,11 @@
 
 struct core:prelude/string.wado//String {  // TypeId(0)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 struct ./opt_closure_devirt_impure_callee.wado//$Closure_0 {  // TypeId(1)
-    mut $capture_0: i32,
+    $capture_0: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(2)
@@ -81,6 +81,7 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global mut global:./opt_closure_devirt_impure_callee.wado::SIDE: i32 = 0;
 global global:./opt_closure_devirt_impure_callee.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./opt_closure_devirt_impure_callee.wado//$Closure_0" { $capture_0: 10 }, func: ref.as_non_null(ref.func "closure/./opt_closure_devirt_impure_callee.wado/$closure_wrapper_0") };
 
 fn "./opt_closure_devirt_impure_callee.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -96,7 +97,7 @@ fn "./opt_closure_devirt_impure_callee.wado/$cm_export__run"() {
     let x_90: i64;
     let $sroa_write_back_931: ref "core:prelude/string.wado//String";
     let c: ref "canonical//CanonicalClosure_0";
-    c = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./opt_closure_devirt_impure_callee.wado//$Closure_0" { $capture_0: 10 }, func: ref.func "closure/./opt_closure_devirt_impure_callee.wado/$closure_wrapper_0" };
+    c = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
     global:./opt_closure_devirt_impure_callee.wado::SIDE = global:./opt_closure_devirt_impure_callee.wado::SIDE + 1;
     y = call_ref "functype/$canonical_closure_fn_0"(c.func, c.env, 5);
     $sroa_t_h1_970 = global:./opt_closure_devirt_impure_callee.wado::SIDE;

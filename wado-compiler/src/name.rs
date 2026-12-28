@@ -12,6 +12,7 @@ pub use type_name::*;
 
 use crate::ast;
 use crate::ast::{AstId, TestMetadata};
+use crate::intrinsic::Intrinsic;
 use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
 use crate::nir_package::{FieldForm, ReturnShape};
@@ -162,29 +163,6 @@ const UNCHECKED_TWIN_SUFFIX: &str = "$unchecked";
 pub fn contract_report_name(function: &FunctionId, ordinal: u32) -> String {
     format!("{}$contract_report{ordinal}", function.name)
 }
-
-/// The `core:builtin` intrinsic heading each `contract` clause of a function,
-/// `if $contract_clause() { … }`, which `lower::contract_checks` copies to
-/// each call and then unwraps. No source spells it.
-pub const CONTRACT_CLAUSE_INTRINSIC: &str = "$contract_clause";
-
-/// The `core:builtin` intrinsic a failed `contract` clause reports its
-/// position with, `$contract_site("module:line")`: `lower::contract_checks`
-/// answers the call's position where it copies the clause to a call, and the
-/// clause's own where a call reaches the function through a value.
-pub const CONTRACT_SITE_INTRINSIC: &str = "$contract_site";
-
-/// The `core:builtin` intrinsic marking a path rare: its branch is unlikely,
-/// and it is cold code.
-pub const COLD_PATH_INTRINSIC: &str = "cold_path";
-
-/// The `core:builtin` intrinsic a profile writes where a branch is unlikely but
-/// its path is not cold code.
-pub const UNLIKELY_PATH_INTRINSIC: &str = "unlikely_path";
-
-/// The `core:builtin` intrinsic a profile writes where a path is cold code but
-/// its branch is not unlikely.
-pub const COLD_CODE_INTRINSIC: &str = "cold_code";
 
 /// The name of the hidden default method a trait declares to hold the
 /// `contract` clauses of its method `method`, which every impl of the method
@@ -554,17 +532,17 @@ impl MarkerBridge {
 
     /// The `builtin::` marker that `lower` rewrites into a call of this bridge.
     #[must_use]
-    pub const fn marker(self) -> &'static str {
+    pub const fn marker(self) -> Intrinsic {
         match self {
-            Self::CaseExtract => "variant_case_extract",
-            Self::CaseRef => "variant_case_ref",
-            Self::CaseConstruct => "variant_case_construct",
-            Self::FieldGet => "struct_field_get",
-            Self::FieldRef => "struct_field_ref",
-            Self::HoleGet => "hole_get",
-            Self::HoleRef => "hole_ref",
-            Self::TemplateSegment => "template_segment",
-            Self::HoleFmt => "hole_fmt",
+            Self::CaseExtract => Intrinsic::VariantCaseExtract,
+            Self::CaseRef => Intrinsic::VariantCaseRef,
+            Self::CaseConstruct => Intrinsic::VariantCaseConstruct,
+            Self::FieldGet => Intrinsic::StructFieldGet,
+            Self::FieldRef => Intrinsic::StructFieldRef,
+            Self::HoleGet => Intrinsic::HoleGet,
+            Self::HoleRef => Intrinsic::HoleRef,
+            Self::TemplateSegment => Intrinsic::TemplateSegment,
+            Self::HoleFmt => Intrinsic::HoleFmt,
         }
     }
 

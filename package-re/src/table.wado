@@ -1,0 +1,143 @@
+//! Which lookarounds' bodies match at each position of a text, as bits. It
+//! knows which positions are filled, and not what fills them.
+
+use { LookaroundPrograms } from "./program.wado";
+
+/// How far `next_marked` looks, in words of 32 positions, so that a search
+/// spends on it what it spends on the text it reads.
+global MARKED_AHEAD: i32 = 8;
+
+/// The table of one text. No lookaround passes off a character boundary: a
+/// DFA starts a thread at every byte, and one started inside a character
+/// must not match there.
+internal struct Table {
+    internal text: StrSlice,
+    /// `stride` bytes for each position, a bit for each lookaround, set where
+    /// its body matches: the DFAs read a position's lookarounds as one byte.
+    internal bits: List<u8>,
+    stride: i32,
+    /// The bits of the negated lookarounds, which pass where theirs is unset.
+    negated: List<u8>,
+    /// A bit for each position, set where any of its `bits` may be, so that
+    /// a scan finds the next such position 32 at a time.
+    marked: List<i32>,
+    /// The positions whose bits are filled: `low..=high`, or none where `high`
+    /// is below `low`.
+    internal low: i32,
+    high: i32,
+}
+
+impl Table {
+    /// The table of `lookarounds` in `text`, with no position filled.
+    internal fn new(text: StrSlice, lookarounds: &List<LookaroundPrograms>) -> Table {
+        let stride = (lookarounds.len() + 7) / 8;
+        let mut negated: List<u8> = List::filled(stride, 0);
+        for let index of 0..<lookarounds.len() {
+            negated[index >> 3] |= (lookarounds[index].negated as i32 << (index & 7)) as u8;
+        }
+        return Table { text, bits: [], stride, negated, marked: [], low: 0, high: -1 };
+    }
+
+    /// Whether the positions `from..=to` are filled.
+    internal fn is_filled(&self, from: i32, to: i32) -> bool {
+        return self.low <= from && to <= self.high;
+    }
+
+    /// Makes room for the bits of every position, all unset.
+    internal fn make_room(&mut self) {
+        if self.bits.is_empty() {
+            self.bits = List::filled((self.text.len() + 1) * self.stride, 0);
+            self.marked = List::filled((self.text.len() + 32) / 32, 0);
+        }
+    }
+
+    /// Records that the positions `from..=to` are filled. Those filled before
+    /// stay so only where they touch these.
+    internal fn set_filled(&mut self, from: i32, to: i32) {
+        if from <= self.high + 1 && to >= self.low - 1 {
+            self.low = i32::min(self.low, from);
+            self.high = i32::max(self.high, to);
+        } else {
+            self.low = from;
+            self.high = to;
+        }
+    }
+
+    /// Whether lookaround `index` passes at `pos`.
+    internal fn passes(&self, index: i32, pos: i32) -> bool
+        contract self.low <= pos <= self.high, "`fill` must have filled `pos`"
+    {
+        return self.settled(index, pos);
+    }
+
+    /// The lookarounds whose bodies match at `pos`, a bit for each, in a
+    /// pattern whose bits fit one byte.
+    internal fn matching(&self, pos: i32) -> i32
+        contract self.stride == 1
+        contract self.low <= pos <= self.high, "`fill` must have filled `pos`"
+    {
+        return vouched self.bits[pos] as i32;
+    }
+
+    /// `passes` while the table is being filled, once the bits of lookaround
+    /// `index` are.
+    internal fn settled(&self, index: i32, pos: i32) -> bool {
+        let byte = index >> 3;
+        return (self.bits[pos * self.stride + byte] ^ self.negated[byte]) as i32 >> (index & 7) & 1 != 0;
+    }
+
+    /// Records that the body of lookaround `index` matches at `pos`, unless
+    /// that is inside a character: a DFA starts a thread at every byte, and
+    /// one that started there may match without reading any.
+    internal fn set(&mut self, index: i32, pos: i32) {
+        if self.text.is_char_boundary(pos) {
+            self.bits[pos * self.stride + (index >> 3)] |= (1 << (index & 7)) as u8;
+            self.marked[pos >> 5] |= 1 << (pos & 31);
+        }
+    }
+
+    /// Records that the bodies of the lookarounds in `set` match at `pos`, in
+    /// a pattern whose bits fit one byte.
+    internal fn set_all(&mut self, pos: i32, set: i32)
+        contract self.stride == 1
+    {
+        if set != 0 {
+            self.bits[pos] |= set as u8;
+            self.marked[pos >> 5] |= 1 << (pos & 31);
+        }
+    }
+
+    /// Keeps every lookaround from passing at `pos`, inside a character, in a
+    /// pattern whose bits fit one byte.
+    internal fn bar(&mut self, pos: i32) {
+        self.set_all(pos, self.negated[0] as i32);
+    }
+
+    /// Takes back every `set` of lookaround `index`, in a pattern whose bits fit
+    /// one byte. `bar` stands: `set` leaves the inside of a character alone.
+    internal fn unset(&mut self, index: i32) {
+        assert self.stride == 1;
+        for let pos of 0..=self.text.len() {
+            if self.text.is_char_boundary(pos) {
+                self.bits[pos] &= ~(1 << index) as u8;
+            }
+        }
+    }
+
+    /// The first position at or after `from` where a body may match, as far
+    /// as `MARKED_AHEAD` words tell: where none of them is marked, the first
+    /// position past them, and `i32::MAX` where the text ends before that.
+    internal fn next_marked(&self, from: i32) -> i32 {
+        let first = from >> 5;
+        let last = i32::min(first + MARKED_AHEAD, self.marked.len());
+        let mut mask = -1 << (from & 31);
+        for let at of first..<last {
+            let word = self.marked[at] & mask;
+            if word != 0 {
+                return (at << 5) + i32::ctz(word);
+            }
+            mask = -1;
+        }
+        return if last == self.marked.len() { i32::MAX } else { last << 5 };
+    }
+}

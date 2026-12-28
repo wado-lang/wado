@@ -13,52 +13,52 @@ struct core:deflate//InflateState {  // TypeId(0)
     mut lenbits: i32,
     mut distbits: i32,
     mut fixed: bool,
-    mut lens: ref "core:prelude/list.wado//List<u16>",
-    mut work: ref "core:prelude/list.wado//List<u16>",
+    lens: ref "core:prelude/list.wado//List<u16>",
+    work: ref "core:prelude/list.wado//List<u16>",
 }
 
 struct core:deflate//Output {  // TypeId(1)
     mut bytes: ref null "core:linear//LinearArray<u8>",
-    mut start: i32,
+    start: i32,
     mut len: i32,
-    mut max: i32,
+    max: i32,
     mut window: i32,
 }
 
 struct core:deflate//BitWriter {  // TypeId(2)
-    mut output: ref "core:prelude/list.wado//List<u8>",
+    output: ref "core:prelude/list.wado//List<u8>",
     mut buf: u64,
     mut bits: i32,
 }
 
 struct core:deflate//Matcher {  // TypeId(3)
     mut bytes: ref null "core:linear//LinearArray<u8>",
-    mut len: i32,
-    mut window: i32,
-    mut low: i32,
+    len: i32,
+    window: i32,
+    low: i32,
     mut head: ref null "core:linear//LinearArray<i32>",
     mut prev: ref null "core:linear//LinearArray<i32>",
 }
 
 struct core:deflate//DynamicPlan {  // TypeId(4)
-    mut lit_tree: ref "core:prelude/list.wado//List<i32>",
-    mut dist_tree: ref "core:prelude/list.wado//List<i32>",
-    mut bl_tree: ref "core:prelude/list.wado//List<i32>",
-    mut bl_lengths: ref "core:prelude/list.wado//List<u8>",
-    mut rle: ref "core:prelude/list.wado//List<u8>",
-    mut rle_extra: ref "core:prelude/list.wado//List<i32>",
-    mut nlit: i32,
-    mut ndist: i32,
-    mut nbl: i32,
-    mut bits: i64,
+    lit_tree: ref "core:prelude/list.wado//List<i32>",
+    dist_tree: ref "core:prelude/list.wado//List<i32>",
+    bl_tree: ref "core:prelude/list.wado//List<i32>",
+    bl_lengths: ref "core:prelude/list.wado//List<u8>",
+    rle: ref "core:prelude/list.wado//List<u8>",
+    rle_extra: ref "core:prelude/list.wado//List<i32>",
+    nlit: i32,
+    ndist: i32,
+    nbl: i32,
+    bits: i64,
 }
 
 struct core:deflate//DeflateConfig {  // TypeId(5)
-    mut good_length: i32,
-    mut max_lazy: i32,
-    mut nice_length: i32,
-    mut max_chain: i32,
-    mut use_lazy: bool,
+    good_length: i32,
+    max_lazy: i32,
+    nice_length: i32,
+    max_chain: i32,
+    use_lazy: bool,
 }
 
 struct core:deflate//GzipHeader {  // TypeId(6)
@@ -72,8 +72,8 @@ struct core:deflate//GzipHeader {  // TypeId(6)
 }
 
 struct core:deflate//InflateStream {  // TypeId(7)
-    mut format: "core:deflate//enum:Format",
-    mut window: i32,
+    format: "core:deflate//enum:Format",
+    window: i32,
     mut state: ref null "core:deflate//InflateState",
     mut output: ref null "core:deflate//Output",
     mut part: ref "core:deflate//Part",
@@ -81,8 +81,8 @@ struct core:deflate//InflateStream {  // TypeId(7)
     mut block: ref "core:deflate//OpenBlock",
     mut checksum: u32,
     mut total: u32,
-    mut keeps_header: bool,
-    mut header: ref "core:deflate//GzipHeader",
+    keeps_header: bool,
+    header: ref "core:deflate//GzipHeader",
 }
 
 struct core:linear//Block {  // TypeId(8)
@@ -91,15 +91,15 @@ struct core:linear//Block {  // TypeId(8)
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(9)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut sign_plus: bool,
-    mut alternate: bool,
-    mut zero_pad: bool,
-    mut width: i32,
-    mut precision: i32,
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    sign_plus: bool,
+    alternate: bool,
+    zero_pad: bool,
+    width: i32,
+    precision: i32,
     mut indent: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//Utf8Error {}  // TypeId(10)
@@ -110,27 +110,27 @@ struct core:prelude/string.wado//String {  // TypeId(11)
 }
 
 struct core:prelude/string.wado//StrCharIter {  // TypeId(12)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
     mut byte_index: i32,
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(13)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 struct core:prelude/list.wado//List<u32> {  // TypeId(14)
-    mut repr: ref Array<u32>,
-    mut used: i32,
+    repr: ref Array<u32>,
+    used: i32,
 }
 
 struct core:linear//ListView<u8> {  // TypeId(15)
-    mut ptr: i32,
-    mut len: i32,
-    mut owned_bytes: i32,
-    mut released: ref "core:prelude//$Cell<bool>",
+    ptr: i32,
+    len: i32,
+    owned_bytes: i32,
+    released: ref "core:prelude//$Cell<bool>",
 }
 
 struct core:prelude/list.wado//List<i32> {  // TypeId(16)
@@ -139,9 +139,9 @@ struct core:prelude/list.wado//List<i32> {  // TypeId(16)
 }
 
 struct core:prelude/slice.wado//Slice<u8> {  // TypeId(17)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 struct core:prelude/list.wado//List<u8> {  // TypeId(18)
@@ -155,24 +155,24 @@ struct core:linear//LinearArray<u8> {  // TypeId(19)
 }
 
 struct core:prelude/list.wado//List<u16> {  // TypeId(20)
-    mut repr: ref Array<u16>,
-    mut used: i32,
+    repr: ref Array<u16>,
+    used: i32,
 }
 
 struct core:linear//LinearArray<i32> {  // TypeId(21)
     mut block: ref null "core:linear//Block",
-    mut len: i32,
+    len: i32,
 }
 
 struct core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de {  // TypeId(22)
-    mut h0: ref "core:prelude/string.wado//String",
-    mut h1: "core:deflate//enum:DeflateError",
-    mut s0: ref "core:prelude/string.wado//String",
-    mut r0: ref "core:prelude/string.wado//String",
-    mut s1: ref "core:prelude/string.wado//String",
-    mut r1: ref "core:prelude/string.wado//String",
-    mut s2: ref "core:prelude/string.wado//String",
-    mut r2: ref "core:prelude/string.wado//String",
+    h0: ref "core:prelude/string.wado//String",
+    h1: "core:deflate//enum:DeflateError",
+    s0: ref "core:prelude/string.wado//String",
+    r0: ref "core:prelude/string.wado//String",
+    s1: ref "core:prelude/string.wado//String",
+    r1: ref "core:prelude/string.wado//String",
+    s2: ref "core:prelude/string.wado//String",
+    r2: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/list.wado//List<[i32,i32,i32]> {  // TypeId(23)
@@ -182,7 +182,7 @@ struct core:prelude/list.wado//List<[i32,i32,i32]> {  // TypeId(23)
 
 struct core:prelude/list.wado//List<[i32,i32]> {  // TypeId(24)
     mut repr: ref Array<[i32,i32]>,
-    mut used: i32,
+    used: i32,
 }
 
 enum core:deflate//enum:DeflateError { DataTooShort = 0, InvalidHeader = 1, InvalidMagicNumber = 2, UnsupportedCompressionMethod = 3, PresetDictionaryNotSupported = 4, Adler32Mismatch = 5, Crc32Mismatch = 6, TruncatedExtraField = 7, HeaderExtendsPastEnd = 8, TruncatedTrailer = 9, IsizeMismatch = 10, OutputExceedsMax = 11, InvalidDeflateData = 12, TruncatedDeflateData = 13, TrailingData = 14 };  // TypeId(25)
@@ -208,24 +208,24 @@ array Array<i32> (mut i32);  // TypeId(32)
 array Array<u32> (mut u32);  // TypeId(33)
 
 struct tuple//[i32, i32] {  // TypeId(34)
-    mut 0: i32,
-    mut 1: i32,
+    0: i32,
+    1: i32,
 }
 
 struct tuple//[u8, i32, u8] {  // TypeId(35)
-    mut 0: u8,
-    mut 1: i32,
-    mut 2: u8,
+    0: u8,
+    1: i32,
+    2: u8,
 }
 
 struct tuple//[u8, u8] {  // TypeId(36)
-    mut 0: u8,
-    mut 1: u8,
+    0: u8,
+    1: u8,
 }
 
 struct tuple//[bool, core:prelude/option.wado/Option<i32>] {  // TypeId(37)
-    mut 0: bool,
-    mut 1: ref "core:prelude/option.wado//Option<i32>",
+    0: bool,
+    1: ref "core:prelude/option.wado//Option<i32>",
 }
 
 array Array<u16> (mut u16);  // TypeId(38)
@@ -235,15 +235,15 @@ array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(39)
 array Array<[i32,i32,i32]> (mut ref "tuple//[i32, i32, i32]");  // TypeId(40)
 
 struct tuple//[i32, i32, core:deflate/DeflateError] {  // TypeId(41)
-    mut 0: i32,
-    mut 1: i32,
-    mut 2: "core:deflate//enum:DeflateError",
+    0: i32,
+    1: i32,
+    2: "core:deflate//enum:DeflateError",
 }
 
 struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError] {  // TypeId(42)
-    mut 0: i32,
-    mut 1: ref null "core:prelude/list.wado//List<u8>",
-    mut 2: "core:deflate//enum:DeflateError",
+    0: i32,
+    1: ref null "core:prelude/list.wado//List<u8>",
+    2: "core:deflate//enum:DeflateError",
 }
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(43)
@@ -741,13 +741,17 @@ global global:core:deflate::$const_obj_4: ref "core:prelude/list.wado//List<u16>
 global global:core:deflate::$const_obj_5: ref "core:prelude/list.wado//List<u8>" = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 };
 global global:core:deflate::$const_obj_6: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
-global global:core:builtin::$shared$core:deflate//Part$1: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 0 };
-global global:core:builtin::$shared$core:deflate//OpenBlock$2: ref "core:deflate//OpenBlock" = struct.new "core:deflate//OpenBlock" { 0 };
-global global:core:builtin::$shared$core:deflate//Part$3: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 6 };
-global global:core:builtin::$shared$core:deflate//Part$4: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 5 };
-global global:core:builtin::$shared$core:deflate//Part$5: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 4 };
-global global:core:builtin::$shared$core:deflate//OpenBlock$6: ref "core:deflate//OpenBlock" = struct.new "core:deflate//OpenBlock" { 2 };
-global global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$7: ref "core:prelude/string.wado//Utf8Error" = struct.new "core:prelude/string.wado//Utf8Error" {};
+global global:core:builtin::$shared$core:deflate//DeflateConfig$1: ref "core:deflate//DeflateConfig" = struct.new "core:deflate//DeflateConfig" { good_length: 0, max_lazy: 0, nice_length: 258, max_chain: 128, use_lazy: 0 };
+global global:core:builtin::$shared$core:deflate//DeflateConfig$2: ref "core:deflate//DeflateConfig" = struct.new "core:deflate//DeflateConfig" { good_length: 8, max_lazy: 16, nice_length: 128, max_chain: 128, use_lazy: 1 };
+global global:core:builtin::$shared$core:deflate//Part$3: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 0 };
+global global:core:builtin::$shared$core:deflate//OpenBlock$4: ref "core:deflate//OpenBlock" = struct.new "core:deflate//OpenBlock" { 0 };
+global global:core:builtin::$shared$tuple//[i32, i32, core:deflate/DeflateError]$5: ref "tuple//[i32, i32, core:deflate/DeflateError]" = struct.new "tuple//[i32, i32, core:deflate/DeflateError]" { 0: 1, 1: 0, 2: 0 };
+global global:core:builtin::$shared$tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]$6: ref "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]" = struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]" { 0: 1, 1: ref.null none, 2: 14 };
+global global:core:builtin::$shared$core:deflate//Part$7: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 6 };
+global global:core:builtin::$shared$core:deflate//Part$8: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 5 };
+global global:core:builtin::$shared$core:deflate//Part$9: ref "core:deflate//Part" = struct.new "core:deflate//Part" { 4 };
+global global:core:builtin::$shared$core:deflate//OpenBlock$10: ref "core:deflate//OpenBlock" = struct.new "core:deflate//OpenBlock" { 2 };
+global global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$11: ref "core:prelude/string.wado//Utf8Error" = struct.new "core:prelude/string.wado//Utf8Error" {};
 
 fn "./linear_memory_no_leak.wado/run"() with Stdout {
     let $sroa_text_used_474: i32;
@@ -5622,9 +5626,9 @@ fn "core:deflate/deflate_lowered$unchecked$dae[level]"(input, lowered, strategy)
     let plan: ref "core:deflate//DynamicPlan";
     config = $inline_get_deflate_config_4: block -> ref "core:deflate//DeflateConfig" {
         if strategy == 3 {
-            break $inline_get_deflate_config_4: struct.new "core:deflate//DeflateConfig" { good_length: 0, max_lazy: 0, nice_length: 258, max_chain: 128, use_lazy: 0 };
+            break $inline_get_deflate_config_4: global:core:builtin::$shared$core:deflate//DeflateConfig$1;
         }
-        break $inline_get_deflate_config_4: struct.new "core:deflate//DeflateConfig" { good_length: 8, max_lazy: 16, nice_length: 128, max_chain: 128, use_lazy: 1 };
+        break $inline_get_deflate_config_4: global:core:builtin::$shared$core:deflate//DeflateConfig$2;
     };
     tokens_8 = "core:deflate/lz77_tokens"(lowered, local.tee $load_177(input.used), strategy, config.good_length, config.max_lazy, config.nice_length, config.max_chain, config.use_lazy);
     bw_9 = struct.new "core:deflate//BitWriter" { output: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 }, buf: 0_i64, bits: 0 };
@@ -6210,11 +6214,11 @@ fn "core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$sroa
             written_266 = written_266 + b_292;
             continue l963;
         };
-    }; array_264, lencode_off: 0, distcode_off: 0, lenbits: 0, distbits: 0, fixed: 0, lens: struct.new "core:prelude/list.wado//List<u16>" { repr: builtin::array_new<u16>(320), used: 320 }, work: struct.new "core:prelude/list.wado//List<u16>" { repr: builtin::array_new<u16>(288), used: 288 } }, output: output, part: global:core:builtin::$shared$core:deflate//Part$1, last_block: 0, block: global:core:builtin::$shared$core:deflate//OpenBlock$2, checksum: 1, total: 0, keeps_header: 0, header: struct.new "core:deflate//GzipHeader" { text: 0, time: 0, os: 255, extra: global:core:deflate::$const_obj_5, name: global:core:deflate::$const_obj_6, comment: global:core:deflate::$const_obj_6, hcrc: 0 } };
+    }; array_264, lencode_off: 0, distcode_off: 0, lenbits: 0, distbits: 0, fixed: 0, lens: struct.new "core:prelude/list.wado//List<u16>" { repr: builtin::array_new<u16>(320), used: 320 }, work: struct.new "core:prelude/list.wado//List<u16>" { repr: builtin::array_new<u16>(288), used: 288 } }, output: output, part: global:core:builtin::$shared$core:deflate//Part$3, last_block: 0, block: global:core:builtin::$shared$core:deflate//OpenBlock$4, checksum: 1, total: 0, keeps_header: 0, header: struct.new "core:deflate//GzipHeader" { text: 0, time: 0, os: 255, extra: global:core:deflate::$const_obj_5, name: global:core:deflate::$const_obj_6, comment: global:core:deflate::$const_obj_6, hcrc: 0 } };
     $v_13_38 = (if @likely(local.tee $v_13_38(local.tee $vr_56($inline_core_deflate_InflateStream__decode_whole_sroa_return__1: block -> ref "tuple//[i32, i32, core:deflate/DeflateError]" {
         if @unlikely($mv$input$used < 6) {
             cold_path;
-            break $inline_core_deflate_InflateStream__decode_whole_sroa_return__1: struct.new "tuple//[i32, i32, core:deflate/DeflateError]" { 0: 1, 1: 0, 2: 0 };
+            break $inline_core_deflate_InflateStream__decode_whole_sroa_return__1: global:core:builtin::$shared$tuple//[i32, i32, core:deflate/DeflateError]$5;
         }
         local.tee $load_11(stream.state).next = 0;
         $load_11.end = $mv$input$used;
@@ -6312,7 +6316,7 @@ fn "core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$sroa
         if ref.is_null($sroa_array_block_301) == 0 {
             "core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop"($sroa_array_block_301.ptr, $sroa_array_block_301.bytes);
         }
-        return struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]" { 0: 1, 1: ref.null none, 2: 14 };
+        return global:core:builtin::$shared$tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]$6;
     }
     $drop_spill_11 = struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]" { 0: 0, 1: $mv$input$used = local.tee output(stream.output).bytes.len; if @unlikely(local.tee $v_13_38(output.len) >u $mv$input$used) {
         cold_path;
@@ -8720,9 +8724,9 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
                 unreachable;
             }
             $hfs_part_121 = (if $licm_format_38 == 0 -> ref "core:deflate//Part" {
-                global:core:builtin::$shared$core:deflate//Part$3;
+                global:core:builtin::$shared$core:deflate//Part$7;
             } else {
-                global:core:builtin::$shared$core:deflate//Part$4;
+                global:core:builtin::$shared$core:deflate//Part$8;
             });
         } else if $hfs_part_121.discriminant == 5 {
             $fused_$inline_core_deflate_InflateStream__check_trailer_sroa_return__0: block {
@@ -8786,7 +8790,7 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
                 }
                 break $fused_$inline_core_deflate_InflateStream__check_trailer_sroa_return__0;
             };
-            $hfs_part_121 = global:core:builtin::$shared$core:deflate//Part$3;
+            $hfs_part_121 = global:core:builtin::$shared$core:deflate//Part$7;
         } else {
             self.part = $hfs_part_121;
             self.checksum = $hfs_checksum_122;
@@ -8832,7 +8836,7 @@ fn "core:deflate/core:deflate/InflateStream::read_header$sroa[return]"($mv$self$
             return 1, ref.null none, 4;
         }
         $mv$self$output.window = select i32($mv$self$format < $mv$self$window, local.tee $mv$self$format(1 << ($mv$self$keeps_header + 8)), $mv$self$window);
-        return 0, global:core:builtin::$shared$core:deflate//Part$5, 0;
+        return 0, global:core:builtin::$shared$core:deflate//Part$9, 0;
     }
     $mv$self$format = $mv$self$state.next;
     if @unlikely(($mv$self$state.end - $mv$self$format) < 4) {
@@ -8898,7 +8902,7 @@ fn "core:deflate/core:deflate/InflateStream::open_field$sroa[return]"(self, $mv$
     if (flags & 2) != 0 {
         return 0, struct.new "core:deflate//Part::Counted" { discriminant: 2, payload_0: struct.new "tuple//[u8, i32, u8]" { 0: 2, 1: 2, 2: flags & 253 } }, 0;
     }
-    return 0, global:core:builtin::$shared$core:deflate//Part$5, 0;
+    return 0, global:core:builtin::$shared$core:deflate//Part$9, 0;
 }
 
 fn "core:deflate/core:deflate/InflateStream::keep_field"($mv$self$keeps_header, $mv$self$header, input, field, at, len) {
@@ -9036,7 +9040,7 @@ fn "core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]"(self, i
             continue l1363: $hfs_block_81 = (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee stored($local_15.1)) -> ref "core:deflate//OpenBlock" {
                 struct.new "core:deflate//OpenBlock::Stored" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"(stored).payload_0 };
             } else {
-                global:core:builtin::$shared$core:deflate//OpenBlock$6;
+                global:core:builtin::$shared$core:deflate//OpenBlock$10;
             });
         } else if ref.test "core:deflate//OpenBlock::Stored"($hfs_block_81) {
             if @unlikely(local.tee $sroa_header_bits_28(select i32($sroa_header_next_26 < $sroa_header_bits_28, local.tee $sroa_header_next_26(ref.cast "core:deflate//OpenBlock::Stored"($hfs_block_81).payload_0), local.tee $sroa_header_bits_28($licm_end_35 - $licm_state_33.next))) > ($licm_max_79 - $hfs_len_83)) {
@@ -9097,12 +9101,12 @@ fn "core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]"(self, i
             }
             $hfs_len_83 = $licm_output_34.len;
         }
-        $hfs_block_81 = global:core:builtin::$shared$core:deflate//OpenBlock$2;
+        $hfs_block_81 = global:core:builtin::$shared$core:deflate//OpenBlock$4;
         if $hfs_last_block_82 {
             $licm_end_35 = $licm_state_33.bits & 7;
             $licm_state_33.hold = $licm_state_33.hold >>u builtin::i64_extend_i32_s($licm_end_35);
             $licm_state_33.bits = $licm_state_33.bits - $licm_end_35;
-            self.block = global:core:builtin::$shared$core:deflate//OpenBlock$2;
+            self.block = global:core:builtin::$shared$core:deflate//OpenBlock$4;
             self.last_block = $hfs_last_block_82;
             $licm_output_34.len = $hfs_len_83;
             return 0, 0;
@@ -9392,14 +9396,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked"($mv$bytes$repr, $mv$bytes$start, prefix) {
     if prefix >= 0 {
-        return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$7;
+        return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$11;
     }
     if @unlikely(((1 <= local.tee $mv$bytes$start("core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len"($mv$bytes$repr, $mv$bytes$start, -1 - prefix))) & ($mv$bytes$start <= 3)) == 0) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0"($mv$bytes$start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1080"), used: 29 });
         unreachable;
     }
-    return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$7;
+    return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$11;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len"($mv$bytes$repr, $mv$bytes$start, start) {
