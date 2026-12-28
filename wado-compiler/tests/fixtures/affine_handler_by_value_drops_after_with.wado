@@ -1,7 +1,7 @@
 // An affine handler installed by value moves into the `with`, which drops it as
 // the statement holding the `with` ends, on every path out of it.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -9,7 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 
@@ -26,15 +26,15 @@ impl Ask for Tok {
 fn falls_off() {
     let t = Tok { id: 1 };
     with Ask => move t do {
-        log_stdout(`ask ${Ask::ask()}`);
+        debug_println(`ask ${Ask::ask()}`);
     }
-    log_stdout("after");
+    debug_println("after");
 }
 
 fn returns_early() {
     let t = Tok { id: 2 };
     with Ask => move t do {
-        log_stdout(`ask ${Ask::ask()}`);
+        debug_println(`ask ${Ask::ask()}`);
         return;
     }
 }
@@ -43,7 +43,7 @@ fn yields_a_value() -> i32 {
     let v = with Ask => Tok { id: 3 } do {
         Ask::ask()
     };
-    log_stdout("after");
+    debug_println("after");
     return v;
 }
 

@@ -145,7 +145,7 @@ internal fn reads_only_scan_gate_fields<S: AsStrSlice>(code: S, fields: &List<St
     for let f of fields.sorted_by(&|a: &String, b: &String| b.len().cmp(&a.len())) {
         rest = rest.replace(`${SCAN_GATE_HANDLE}.${f}`, "");
     }
-    return ident_words(&rest).iter_ref().all(&|w| is_constant_word(w));
+    return ident_words(&rest).into_iter().all(&|w| is_constant_word(&w));
 }
 
 fn is_constant_word(word: &String) -> bool {

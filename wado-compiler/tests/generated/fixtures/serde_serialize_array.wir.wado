@@ -70,9 +70,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//./serde_serialize_array.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized0$sroa[self.repr]" = fn(ref "Array<core:prelude/string.wado/String>", ref "./serde_serialize_array.wado//JsonSerializer") -> ref null "./serde_serialize_array.wado//SerializeError";  // TypeId(24)
 
-type "functype//./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized0$sroa[self.repr]" = fn(ref Array<i32>, ref "./serde_serialize_array.wado//JsonSerializer") -> ref null "./serde_serialize_array.wado//SerializeError";  // TypeId(25)
+type "functype//./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized1$sroa[self.repr]" = fn(ref Array<i32>, ref "./serde_serialize_array.wado//JsonSerializer") -> ref null "./serde_serialize_array.wado//SerializeError";  // TypeId(25)
 
-type "functype//./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized1$sroa[self.repr]" = fn(ref Array<i32>, ref "./serde_serialize_array.wado//JsonSerializer") -> ref null "./serde_serialize_array.wado//SerializeError";  // TypeId(26)
+type "functype//./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized0$sroa[self.repr]" = fn(ref Array<i32>, ref "./serde_serialize_array.wado//JsonSerializer") -> ref null "./serde_serialize_array.wado//SerializeError";  // TypeId(26)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./serde_serialize_array.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(27)
 
@@ -224,9 +224,8 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee low(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
+    let a_4: i64;
+    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
@@ -387,7 +386,7 @@ fn "./serde_serialize_array.wado/core:prelude/list.wado/List<core:prelude/string
     }, start_20 = self_14.used, self_14.used = new_used_19, builtin::array_set<u8>(self_14.repr, start_20, 93), ref.null none;
 }
 
-fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized0$sroa[self.repr]"(self, s) {
+fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized1$sroa[self.repr]"(self, s) {
     let new_used_19: i32;
     let start_20: i32;
     let new_used_48: i32;
@@ -409,7 +408,7 @@ fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serial
     $licm_repr_111 = local.tee self_14($local_11.ser.buf).repr;
     b27: block {
         l28: loop {
-            break_if b27 new_used_19 >= 3;
+            break_if b27 new_used_19 >= 0;
             start_20 = builtin::array_get_value<i32>(self, new_used_19);
             if $local_11.count > 0 {
                 if @unlikely(local.tee new_used_48(self_14.used + 1) > builtin::array_len($licm_repr_111)) {
@@ -445,7 +444,7 @@ fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serial
     }, start_20 = self_14.used, self_14.used = new_used_19, builtin::array_set<u8>(self_14.repr, start_20, 93), ref.null none;
 }
 
-fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized1$sroa[self.repr]"(self, s) {
+fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serialize_array.wado/Serialize::serialize<./serde_serialize_array.wado/JsonSerializer>$specialized0$sroa[self.repr]"(self, s) {
     let new_used_19: i32;
     let start_20: i32;
     let new_used_48: i32;
@@ -467,7 +466,7 @@ fn "./serde_serialize_array.wado/core:prelude/list.wado/List<i32>^./serde_serial
     $licm_repr_111 = local.tee self_14($local_11.ser.buf).repr;
     b34: block {
         l35: loop {
-            break_if b34 new_used_19 >= 0;
+            break_if b34 new_used_19 >= 3;
             start_20 = builtin::array_get_value<i32>(self, new_used_19);
             if $local_11.count > 0 {
                 if @unlikely(local.tee new_used_48(self_14.used + 1) > builtin::array_len($licm_repr_111)) {

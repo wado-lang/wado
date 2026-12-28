@@ -1,0 +1,54 @@
+//! A position beside the pack meets the pack's bound as an argument does: by a
+//! derived impl, by a second pack's own bound, or by being affine where the pack
+//! may be.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+struct Point {
+    x: i32,
+}
+
+struct Slot {}
+
+affine struct Handle {
+    to: &mut Slot,
+}
+
+fn equal_steps<..F: Ord>(t: [..F]) -> i32 {
+    let mut n = 0;
+    for let v of [Point { x: 1 }, ..t] {
+        let w = v;
+        if v == w && v <= w {
+            n += 1;
+        }
+    }
+    return n;
+}
+
+fn shown<..F: Inspect, ..G: Inspect + Default>(a: [..F], b: [..G]) -> String {
+    let mut out = "";
+    for let v of [..a, 7, ..b] {
+        out.push_str(&`${v:?};`);
+    }
+    return out;
+}
+
+fn counted<affine ..F>(t: [..F], h: Handle) -> i32 {
+    let mut n = 0;
+    for let v of [move h, ..move t] {
+        n += 1;
+    }
+    return n;
+}
+
+test "a derived impl" {
+    assert equal_steps([1, "a"]) == 3;
+}
+
+test "a second pack" {
+    assert shown([1], ["a"]) == "1;7;\"a\";";
+}
+
+test "an affine position" {
+    let mut slot = Slot {};
+    assert counted([1, "a"], Handle { to: &mut slot }) == 3;
+}

@@ -47,7 +47,7 @@ type "functype//./spec_effects_default_impl.wado/$cm_export__$test_trap_1_an_ope
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(15)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(16)
 
 type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(17)
 
@@ -95,7 +95,7 @@ fn "./spec_effects_default_impl.wado/$cm_export__$test_0_a_default_answers_with_
             call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_2.op_emit).env, message_0);
             break $inline__effect_dispatch____spec_effects_default_impl_wado_Log__emit_2: global:./spec_effects_default_impl.wado::$effect_./spec_effects_default_impl.wado/Log = $local_1;
         } else {
-            break $inline__effect_dispatch____spec_effects_default_impl_wado_Log__emit_2: "core:rt/log_stderr"(message_0.repr, message_0.used);
+            break $inline__effect_dispatch____spec_effects_default_impl_wado_Log__emit_2: "core:rt/debug_eprintln"(message_0.repr, message_0.used);
         }
     };
     "wasi/task-return"(0);
@@ -160,7 +160,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_17: i32;
     let tx: i32;
     let line: ref Array<u8>;
@@ -177,7 +177,7 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
     cold_path;
-    "core:rt/log_stderr"($mv$message$repr, $mv$message$used);
+    "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     cold_path;
     unreachable;
 }

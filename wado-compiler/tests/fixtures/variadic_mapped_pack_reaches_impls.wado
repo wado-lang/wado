@@ -1,0 +1,62 @@
+// A mapped pack `[..Option<F>]` meets every impl a tuple does: the one for
+// `[..T]`, and the one for `&T` behind a reference.
+
+trait Tag with () { fn tag(&self) -> String; }
+impl Tag for i32 { fn tag(&self) -> String { return "i"; } }
+impl Tag for String { fn tag(&self) -> String { return "s"; } }
+impl<T: Tag> Tag for Option<T> {
+    fn tag(&self) -> String {
+        if let Some(x) = self { return `o${x.tag()}`; }
+        return "n";
+    }
+}
+impl<..T: Tag> Tag for [..T] {
+    fn tag(&self) -> String {
+        let mut s = "(";
+        for let v of *self { s.push_str(v.tag()); }
+        s.push_str(")");
+        return s;
+    }
+}
+
+fn called<..F: Tag>(t: [..F]) -> String {
+    let m = [for let v of t { Option::Some(v) }];
+    let r = &m;
+    return `${m.tag()}${r.tag()}${Tag::tag(&m)}`;
+}
+
+fn compared<..F: Ord>(t: [..F]) -> bool {
+    let m = [for let v of t { Option::Some(v) }];
+    let n = [for let v of t { Option::Some(v) }];
+    let r = &m;
+    return m <= n && r == &n && m.cmp(&n) == Ordering::Equal;
+}
+
+fn inspected<..F: Inspect>(t: [..F]) -> String {
+    let m = [for let v of t { Option::Some(v) }];
+    return `${m:?}`;
+}
+
+fn beside_others<..F: Tag, ..G: Tag>(a: [..F], b: [..G]) -> String {
+    let m = [..[for let v of a { Option::Some(v) }], 1, ..b];
+    return m.tag();
+}
+
+fn mapped_twice<..F: Tag>(t: [..F]) -> String {
+    return [for let v of t { [for let w of t { [v, w] }] }].tag();
+}
+
+struct Holder<T> { v: T }
+impl<T: Tag> Holder<T> { fn show(&self) -> String { return self.v.tag(); } }
+
+fn held<..F: Tag>(t: [..F]) -> String {
+    let h = Holder { v: [for let v of t { Option::Some(v) }] };
+    return h.show();
+}
+
+test "calls" { assert called([1, "a"]) == "(oios)(oios)(oios)"; }
+test "comparisons" { assert compared([1, "a"]); }
+test "inspect" { assert inspected([1, "a"]) == "[Option::Some(1), Option::Some(\"a\")]"; }
+test "a mapped pack among other elements" { assert beside_others([1, "a"], ["b"]) == "(oiosis)"; }
+test "a mapped pack of mapped packs" { assert mapped_twice([1, "a"]) == "(((ii)(is))((si)(ss)))"; }
+test "a mapped pack in a field" { assert held([1, "a"]) == "(oios)"; }

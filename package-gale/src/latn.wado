@@ -62,7 +62,7 @@ internal struct LatnResult {
 /// True when the grammar has at least one ATN-class lexer rule. Gates the
 /// whole lexer-ATN path: builder, blob, runtime fragment.
 internal fn grammar_needs_latn(grammar: &Grammar) -> bool {
-    return grammar.lexer_rules.iter_ref().any(&|rule| rule_needs_latn(grammar, rule));
+    return grammar.lexer_rules.into_iter().any(&|rule| rule_needs_latn(grammar, &rule));
 }
 
 fn rule_needs_latn(grammar: &Grammar, rule: &LexerRule) -> bool {
@@ -240,7 +240,7 @@ fn scan_undecidable_arms_elem(
                 return false;
             };
             visiting.push(name);
-            let found = scan_undecidable_arms(&r.body, all_rules, callee_casing(r, all_rules, casing), visiting);
+            let found = scan_undecidable_arms(&r.body, all_rules, callee_casing(&r, all_rules, casing), visiting);
             visiting.pop();
             return found;
         },
@@ -465,7 +465,7 @@ fn ci_ranges(ci: bool, lo: char, hi: char) -> List<[i32, i32]> {
     }
     let mut folded: List<CharRange> = [];
     fold_range_ci(lo, hi, &mut folded);
-    return folded.iter_ref().map(|f: &CharRange| [f.start as i32, f.end as i32]).collect();
+    return folded.into_iter().map(|f: CharRange| [f.start as i32, f.end as i32]).collect();
 }
 
 fn build_literal<S: AsStrSlice>(b: &mut LatnBuilder, text: S) -> [i32, i32] {

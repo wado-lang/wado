@@ -151,7 +151,6 @@ fn apply_instantiation(func: &mut FunctionRef, key: &InstantiationKey, mangled: 
     } else {
         func.name.clone()
     };
-    let is_blanket = func.monomorph_info.as_ref().is_some_and(|m| m.is_blanket);
     func.module_source.clone_from(&key.module_source);
     func.name = mangled;
     func.template = None;
@@ -159,7 +158,6 @@ fn apply_instantiation(func: &mut FunctionRef, key: &InstantiationKey, mangled: 
         generic_name,
         impl_type_args: key.impl_type_args.clone(),
         method_type_args: key.method_type_args.clone(),
-        is_blanket,
     });
 }
 

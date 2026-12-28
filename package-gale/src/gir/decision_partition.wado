@@ -70,7 +70,7 @@ internal fn classes_union(classes: &List<AltClass>) -> List<i32> {
 /// What a branch admits: everything if any of its alternatives is open-ended,
 /// otherwise the union of their first sets.
 internal fn group_branch_admits(group: &List<i32>, classes: &List<AltClass>) -> Admits {
-    if group.iter_ref().any(&|slot: &i32| alt_class_is_open_ended(&classes[*slot])) {
+    if group.into_iter().any(&|slot: i32| alt_class_is_open_ended(&classes[slot])) {
         return Admits::Everything(group_first_union(group, classes));
     }
     return admits_or_untestable(&group_first_union(group, classes));
@@ -101,8 +101,8 @@ internal fn decision_partition(classes: &List<AltClass>) -> List<AltBranch> {
         // alternative too, so no token split can leave it out.
         let whole = group.len() == 1
             || group
-                .iter_ref()
-                .any(&|slot: &i32| alt_class_is_open_ended(&classes[*slot]) || alt_class_is_nullable(&classes[*slot]));
+                .into_iter()
+                .any(&|slot: i32| alt_class_is_open_ended(&classes[slot]) || alt_class_is_nullable(&classes[slot]));
         if whole {
             out.push(AltBranch { alts: *group, admits: group_branch_admits(group, classes) });
             continue;
@@ -168,7 +168,7 @@ internal fn identity_slots(n: i32) -> List<i32> {
 /// `ID` not followed by `=` is why committing on the kind check is wrong.
 internal fn compute_overlap_groups_of(classes: &List<AltClass>) -> List<List<i32>> {
     let n = classes.len();
-    let groups: List<List<i32>> = if n >= 2 && classes.iter_ref().any(&|c: &AltClass| alt_class_is_open_ended(c)) {
+    let groups: List<List<i32>> = if n >= 2 && classes.into_iter().any(&|c: AltClass| alt_class_is_open_ended(&c)) {
         [identity_slots(n)];
     } else {
         let mut first_sets: List<List<i32>> = [];
@@ -181,9 +181,8 @@ internal fn compute_overlap_groups_of(classes: &List<AltClass>) -> List<List<i32
     let mut out: List<List<i32>> = [];
     for let g of &groups {
         let kept: List<i32> = g
-            .iter_ref()
-            .filter(|slot| !classes[*slot] matches { _::Subsumed })
-            .map(|slot| *slot)
+            .into_iter()
+            .filter(|slot| !classes[slot] matches { _::Subsumed })
             .collect();
         if !kept.is_empty() {
             out.push(kept);

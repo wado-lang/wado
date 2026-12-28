@@ -3,7 +3,7 @@
 // the statement uses the string. A place hole beside one is borrowed, as the
 // sugar and an explicit `String::format` both borrow it.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     n: i32,
@@ -11,7 +11,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.n}`);
+        debug_println(`drop ${self.n}`);
     }
 }
 

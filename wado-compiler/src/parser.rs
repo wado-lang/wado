@@ -6223,7 +6223,7 @@ impl Parser {
     }
 
     /// Refuse a list past [`MAX_GENERIC_PARAMS`]: unrolling keys a pack's
-    /// element by its parameter's index (`TypeTable::pack_walk_slot`).
+    /// element by its parameter's index (`TypeParamId::walk_slot`).
     fn bound_generic_params(&self, params: &[GenericParam], span: Span) -> ParseResult<()> {
         if params.len() > MAX_GENERIC_PARAMS {
             return Err(self.restriction_at_span(
@@ -11351,7 +11351,7 @@ line 2
         let decl = parse_interface(
             "interface Log {
                 fn enabled(level: i32) -> bool;
-                fn emit(message: String) { log_stderr(message); }
+                fn emit(message: String) { debug_eprintln(message); }
             }",
         );
         assert_eq!(decl.methods.len(), 2);

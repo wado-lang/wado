@@ -7,7 +7,7 @@ use super::program::{
     Declaration, Env, ImplDef, ImplId, ImplOrigin, ParamDef, Program, SolverType, TraitDeclId,
     TypeDeclId, WrittenArgs,
 };
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 
 /// Add to `program` the impls of `trait_` that `declarations` derive, in order:
 /// each but those another impl reaches at every instance.
@@ -35,9 +35,12 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
     loop {
         let mut unsatisfied: IndexSet<ImplId> = IndexSet::default();
         let mut narrowed: Vec<(ImplId, ImplDef)> = Vec::new();
+        // A member naming no parameter answers alike in every declaration,
+        // until the round's end changes the impls.
+        let mut closed: IndexMap<&SolverType, bool> = IndexMap::default();
         for &(decl, id) in &standing {
             let def = &program.impls()[&id];
-            match copyable_params(program, trait_, decl, &def.params) {
+            match copyable_params(program, trait_, decl, &def.params, &mut closed) {
                 None => {
                     unsatisfied.insert(id);
                 }
@@ -65,13 +68,27 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
 /// Which of `params`, the parameters of the impl of `trait_` derived for
 /// `decl`, must be copyable for every member to hold `trait_`: those already
 /// so, and each whose members fail without it. `None` where a member fails
-/// however copyable the parameters are.
-fn copyable_params(
+/// however copyable the parameters are. `closed` is what the members naming no
+/// parameter answered so far.
+fn copyable_params<'d>(
     program: &Program,
     trait_: TraitDeclId,
-    decl: &Declaration,
+    decl: &'d Declaration,
     params: &[ParamDef],
+    closed: &mut IndexMap<&'d SolverType, bool>,
 ) -> Option<Vec<bool>> {
+    let (open, settled): (Vec<_>, Vec<_>) =
+        (decl.members.iter()).partition(|member| member.contents().param);
+    let settled_hold = settled.into_iter().all(|member| {
+        *closed.entry(member).or_insert_with(|| {
+            holds(program, &Env::default(), member, trait_)
+                .settled()
+                .is_some()
+        })
+    });
+    if !settled_hold {
+        return None;
+    }
     let members_hold = |copyable: &[bool]| {
         let bounds = params.iter().zip(copyable).map(|(param, &copyable)| {
             let marker = program.copyable.filter(|_| copyable);
@@ -83,8 +100,7 @@ fn copyable_params(
             param_fn_bounds: Vec::new(),
         };
         // A projected member is asked at each instance instead.
-        decl.members
-            .iter()
+        open.iter()
             .filter(|member| !member.projects_param(&program.projecting))
             .all(|member| holds(program, &env, member, trait_).settled().is_some())
     };

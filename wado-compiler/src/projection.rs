@@ -68,7 +68,7 @@ pub fn expand_projections(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Res
             let name = checked_name(&projection.name);
             (name != projection.name).then(|| {
                 (
-                    FunctionId::free(&projection.module_source, name),
+                    FunctionId::from_module_source(&projection.module_source, name),
                     id.clone(),
                 )
             })
@@ -151,7 +151,7 @@ fn take_forward(function: &mut TirFunction, framed: &Framed) -> TirStmt {
 }
 
 fn function_id(function: &TirFunction) -> FunctionId {
-    FunctionId::free(&function.module_source, &function.name)
+    FunctionId::from_module_source(&function.module_source, &function.name)
 }
 
 /// The projections that have work left past a `yield`, each with the frame it

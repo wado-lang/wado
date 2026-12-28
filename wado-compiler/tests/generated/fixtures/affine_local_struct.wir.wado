@@ -25,7 +25,7 @@ type "functype//./affine_local_struct.wado/$cm_export__run" = fn();  // TypeId(8
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(9)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(10)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(10)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(11)
 
@@ -74,9 +74,9 @@ fn "./affine_local_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stre
 
 fn "./affine_local_struct.wado/$cm_export__run"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_local_struct.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_local_struct.wado::$const_obj_1).repr, $mv_arg_1.used);
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./affine_local_struct.wado::$const_obj_2).repr, $mv_arg_1.used);
-    "core:rt/log_stdout"(local.tee $mv_arg_1(global:./affine_local_struct.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_local_struct.wado::$const_obj_1).repr, $mv_arg_1.used);
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./affine_local_struct.wado::$const_obj_0).repr, $mv_arg_1.used);
     "wasi/task-return"(0);
 }
@@ -119,7 +119,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
+fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
     let $sroa_$pattern_temp_0_0_18: i32;
     let tx: i32;
     let line: ref Array<u8>;

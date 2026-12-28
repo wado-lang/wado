@@ -1,0 +1,16 @@
+//! `for let p of t.enumerate()` binds the pair, and a body leading with
+//! `let i = p.0` still reads the rest of it.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+fn labelled<..T: Display>(t: [..T]) -> String {
+    let mut s = "";
+    for let p of t.enumerate() {
+        let i = p.0;
+        s.push_str(`${i}=${p.1};`);
+    }
+    return s;
+}
+
+test "the pair stays readable after its index is read" {
+    assert labelled([1, "a"]) == "0=1;1=a;";
+}
