@@ -1,11 +1,29 @@
-# ONNX image decoder test data
+# Image decoder test data
 
-The files and images ONNX's backend tests give `ImageDecoder`, from
+Files `ImageDecoder` reads, and the images they hold, each byte written as two
+hexadecimal digits and each row of an image as a line.
+
+## `checkerboard`
+
+The files and images of ONNX's own backend tests, from
 [onnx/onnx](https://github.com/onnx/onnx), licensed under the Apache License
 2.0. They are the arrays of
 `onnx/backend/test/case/node/_image_decoder_data.py` at commit
-`df383744b47146cf16417bf9e55eb902d0a21c6d`, each byte written as two hexadecimal
-digits.
+`df383744b47146cf16417bf9e55eb902d0a21c6d`, 32 by 32 pixels.
 
-`checkerboard.rgb.hex` is the image itself, 32 rows of 32 pixels, a row to a
-line. `checkerboard.<format>.hex` is a file that holds it.
+- `checkerboard.<format>.hex` is a file.
+- `checkerboard.rgb.hex` is what the files of the lossless formats hold.
+- `checkerboard-jpeg.rgb.hex` is what the JPEG holds, and
+  `checkerboard-jpeg.gray.hex` is that in the pixel format `Grayscale`.
+
+## `gradient`
+
+JPEG files of one drawn image of 19 by 13 pixels, and that image as
+libjpeg-turbo 2.1.5 decodes each. libjpeg-turbo wrote `gradient-refined`, a
+progressive file whose scans add bits to the coefficients of earlier ones. The
+Rust crate `jpeg-encoder` 0.6.1 wrote the others:
+
+- `422`, `440`, `420` and `411` are named for the chroma they subsample.
+- `restart` has a marker after every two MCUs.
+- `progressive` is progressive, with a marker after every three MCUs.
+- `gray` has one component.
