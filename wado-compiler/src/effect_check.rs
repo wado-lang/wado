@@ -8,7 +8,6 @@
 use std::cell::RefCell;
 use std::iter;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::{Lints, demanded_imports};
@@ -21,7 +20,7 @@ use crate::name::{
 };
 use crate::resolve::{Resolution, Resolutions};
 use crate::tir::{
-    EffectParam, EffectRef, EffectRows, FunctionRef, ResolvedType, RowFlow, RowVar, TemplateId,
+    EffectParam, EffectRef, EffectRows, FunctionRef, ResolvedType, RowVar, TemplateId,
     TypeId, solve_row,
 };
 use crate::token::Span;
@@ -610,15 +609,14 @@ fn resource_effect(resolutions: &Resolutions, def: DefId) -> EffectRef {
 pub fn check_effects_semantic(sem: &Semantics) -> Vec<EffectError> {
     let mut diags = SemanticDiagnostics::default();
     if let Some(state) = sem.state.as_ref() {
-        let data = OwnedEffectData::of_semantics(sem, state);
-        run_effect_checks(sem, &data.index(&sem.types), Lints::Off, &mut diags);
+        run_effect_checks(sem, &checked_index(sem, state), Lints::Off, &mut diags);
     }
     diags.effects
 }
 
-/// Both Design-B semantic diagnostics, computed in one pass that builds the
-/// shared `OwnedEffectData` once. Used by the batch driver and the LSP so
-/// effect and purity stay in lockstep across both. `library_exports` are the
+/// Both Design-B semantic diagnostics, computed in one pass over one
+/// [`EffectIndex`]. Used by the batch driver and the LSP so effect and purity
+/// stay in lockstep across both. `library_exports` are the
 /// functions a library build exports, each with its module.
 #[must_use]
 pub fn check_semantics(
@@ -630,8 +628,7 @@ pub fn check_semantics(
     let Some(state) = sem.state.as_ref() else {
         return diags;
     };
-    let data = OwnedEffectData::of_semantics(sem, state);
-    let index = data.index(&sem.types);
+    let index = checked_index(sem, state);
     run_effect_checks(sem, &index, lints, &mut diags);
     run_purity_checks(sem, &index, &mut diags.purity);
     diags.exported_host_interfaces =
@@ -761,13 +758,10 @@ fn run_effect_checks(
                         );
                     }
                 }
-                // A default body holds what the trait declares for it.
                 Item::Trait(trait_decl) => {
-                    let def = index.resolutions.defs().def_at(trait_decl.id);
                     let enclosing = allows(&trait_decl.attrs);
                     for method in &trait_decl.methods {
-                        let declared = &index.trait_method_effects[&(def, method.name.clone())];
-                        let held = Held::Only(declared);
+                        let held = Held::Only(&[]);
                         check_function_effects_sem(
                             sem, src, method, index, held, enclosing, out, solved, log,
                         );
@@ -1227,12 +1221,9 @@ struct Brought {
     open: bool,
 }
 
-/// Owns the cross-module effect maps so multiple checks (effects, default
-/// purity) can borrow a single [`EffectIndex`] view over them. Assembled from
-/// the declarations once every module's resolve, and again from
-/// [`Semantics`] + [`AnnotateState`] once the bodies are walked.
+/// What the effect and purity checks read of the declarations, assembled once
+/// every module's resolve. An [`EffectIndex`] is a view over it.
 pub(crate) struct OwnedEffectData {
-    flows_by_var: IndexMap<RowVar, Vec<usize>>,
     fn_effects: IndexMap<AstId, Vec<EffectRef>>,
     fn_params: IndexMap<AstId, Vec<TypeId>>,
     /// Each function's declared return type, by declaration: where a call's
@@ -1240,7 +1231,6 @@ pub(crate) struct OwnedEffectData {
     fn_returns: IndexMap<AstId, TypeId>,
     mangled_index: IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     mangled_params: IndexMap<(ModuleSource, String), Vec<TypeId>>,
-    trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>>,
     trait_method_decls: IndexMap<TraitMethodKey, AstId>,
     /// The trait methods whose `#[ambient(_)]` every impl inherits.
     ambient_trait_methods: IndexSet<TraitMethodKey>,
@@ -1281,19 +1271,9 @@ pub(crate) struct OwnedEffectData {
     /// discharge a reconstructed host-leaf import.
     provided_import_fqs: IndexSet<String>,
     resolutions: Rc<Resolutions>,
-    cm_registry: Arc<CmInterfaceRegistry>,
 }
 
 impl OwnedEffectData {
-    fn of_semantics(sem: &Semantics, state: &AnnotateState) -> Self {
-        Self::build(
-            &sem.modules,
-            &sem.types,
-            state,
-            sem.provided_import_fqs.clone(),
-        )
-    }
-
     pub(crate) fn build(
         modules: &Modules,
         types: &TypeTable,
@@ -1356,10 +1336,6 @@ impl OwnedEffectData {
         let handler_held =
             build_propagation_closure_sem(modules, types, state, &members, Holder::Handler);
 
-        // An empty entry is meaningful: the method exists and grants nothing.
-        // A declaration has no body, so `fn_effects` holds nothing for it.
-        let mut trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>> =
-            IndexMap::default();
         let mut trait_method_decls: IndexMap<TraitMethodKey, AstId> = IndexMap::default();
         let mut open_traits: IndexSet<DefId> = IndexSet::default();
         let mut supertraits: IndexMap<DefId, Vec<DefId>> = IndexMap::default();
@@ -1368,7 +1344,7 @@ impl OwnedEffectData {
         // head resolves to; a method's own clause overrides the head.
         let mut head_methods: IndexSet<TraitMethodKey> = IndexSet::default();
         let mut ambient_trait_methods: IndexSet<TraitMethodKey> = IndexSet::default();
-        for (src, module) in modules {
+        for module in modules.values() {
             for item in &module.items {
                 let Item::Trait(trait_decl) = item else {
                     continue;
@@ -1385,12 +1361,6 @@ impl OwnedEffectData {
                     if ambient_admits_every(&method.attrs) {
                         ambient_trait_methods.insert((def, method.name.clone()));
                     }
-                    let effects = method
-                        .effects
-                        .iter()
-                        .map(|effect| resolutions.effect_named(effect, src))
-                        .collect();
-                    trait_method_effects.insert((def, method.name.clone()), effects);
                     trait_method_decls.insert((def, method.name.clone()), method.id);
                     if method.effects_source == ast::EffectsSource::Inherited {
                         head_methods.insert((def, method.name.clone()));
@@ -1545,26 +1515,12 @@ impl OwnedEffectData {
             }
         }
 
-        let mut flows_by_var: IndexMap<RowVar, Vec<usize>> = IndexMap::default();
-        for (at, flow) in types.row_flows().iter().enumerate() {
-            for var in flow
-                .from
-                .iter()
-                .chain(&flow.into)
-                .filter_map(EffectRef::as_var)
-            {
-                flows_by_var.entry(var).or_default().push(at);
-            }
-        }
-
         Self {
-            flows_by_var,
             fn_effects,
             fn_params,
             fn_returns,
             mangled_index,
             mangled_params,
-            trait_method_effects,
             trait_method_decls,
             ambient_trait_methods,
             open_traits,
@@ -1584,20 +1540,24 @@ impl OwnedEffectData {
             effect_by_cm_fq,
             provided_import_fqs,
             resolutions: Rc::clone(&state.tysys.resolutions),
-            cm_registry: Arc::clone(&state.tysys.cm_interface_registry),
         }
     }
 
-    fn index<'a>(&'a self, types: &'a TypeTable) -> EffectIndex<'a> {
+    /// A view over the declarations at `types` and `cm_registry`, which both
+    /// grow after the declarations resolve: the bodies intern types, and a
+    /// program's own CM bindings register once it lowers.
+    fn index<'a>(
+        &'a self,
+        types: &'a TypeTable,
+        cm_registry: &'a CmInterfaceRegistry,
+    ) -> EffectIndex<'a> {
         EffectIndex {
             types,
-            flows_by_var: &self.flows_by_var,
             fn_effects: &self.fn_effects,
             fn_params: &self.fn_params,
             fn_returns: &self.fn_returns,
             mangled_index: &self.mangled_index,
             mangled_params: &self.mangled_params,
-            trait_method_effects: &self.trait_method_effects,
             trait_method_decls: &self.trait_method_decls,
             ambient_trait_methods: &self.ambient_trait_methods,
             open_traits: &self.open_traits,
@@ -1617,18 +1577,25 @@ impl OwnedEffectData {
             effect_by_cm_fq: &self.effect_by_cm_fq,
             provided_import_fqs: &self.provided_import_fqs,
             resolutions: &self.resolutions,
-            cm_registry: &self.cm_registry,
+            cm_registry,
         }
     }
+}
+
+/// The view the checks of the walked program `sem`, whose state is `state`,
+/// read.
+fn checked_index<'a>(sem: &'a Semantics, state: &'a AnnotateState) -> EffectIndex<'a> {
+    state
+        .effect_decls
+        .as_ref()
+        .expect("a semantics with a state had its declarations resolved")
+        .index(&sem.types, &state.tysys.cm_interface_registry)
 }
 
 /// The cross-module effect data the body walk consults, assembled once.
 struct EffectIndex<'a> {
     /// The program's types, which a static call's impl type arguments name.
     types: &'a TypeTable,
-    /// Each effect variable → the [`TypeTable::row_flows`] whose value's row or
-    /// slot's row holds it.
-    flows_by_var: &'a IndexMap<RowVar, Vec<usize>>,
     /// Declaration key → resolved effects (free calls resolve via `references`).
     fn_effects: &'a IndexMap<AstId, Vec<EffectRef>>,
     /// Declaration key → parameter type ids (for effect-parameter resolution).
@@ -1638,9 +1605,6 @@ struct EffectIndex<'a> {
     mangled_index: &'a IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     /// `(module, mangled name)` → parameter type ids.
     mangled_params: &'a IndexMap<(ModuleSource, String), Vec<TypeId>>,
-    /// Trait method → the effects it declares. A call through a type
-    /// parameter's bound selects no impl, so this is what it can demand.
-    trait_method_effects: &'a IndexMap<TraitMethodKey, Vec<EffectRef>>,
     trait_method_decls: &'a IndexMap<TraitMethodKey, AstId>,
     ambient_trait_methods: &'a IndexSet<TraitMethodKey>,
     /// The traits that leave their effects to the impl.
@@ -2081,6 +2045,7 @@ struct BodyWalk<'a> {
 pub(crate) struct WalkInProgress<'a> {
     pub(crate) types: &'a TypeTable,
     pub(crate) sem: &'a ModuleSemantics,
+    pub(crate) cm_registry: &'a CmInterfaceRegistry,
 }
 
 impl BodyFacts for WalkInProgress<'_> {
@@ -2164,7 +2129,7 @@ fn walk_early<R>(
     solved: &EffectRows,
     walk: impl FnOnce(&mut SemEffectWalker<'_>) -> R,
 ) -> Option<R> {
-    let index = decls.index(facts.types);
+    let index = decls.index(facts.types, facts.cm_registry);
     let mut found = Vec::new();
     let mut walker = SemEffectWalker {
         sem: facts,
@@ -2754,22 +2719,6 @@ impl EffectIndex<'_> {
         }
     }
 
-    /// The flows whose value's or slot's row holds a variable `rows` has
-    /// solved.
-    fn flows_of(&self, rows: &Rows) -> Vec<&RowFlow> {
-        let at: IndexSet<usize> = rows
-            .solved
-            .keys()
-            .filter_map(|var| self.flows_by_var.get(var))
-            .flatten()
-            .copied()
-            .collect();
-        let flows = self.types.row_flows();
-        at.into_iter()
-            .map(|at| flows.get_index(at).expect("an index into the flows"))
-            .collect()
-    }
-
     /// Effects a method dispatch's callee declares.
     fn method_effects(&self, func_ref: &FunctionRef) -> Vec<EffectRef> {
         // A trait method's `with` clause bounds every impl, and a bound
@@ -3225,9 +3174,10 @@ impl EffectIndex<'_> {
     /// The effects one trait method declares. `None` for a name no trait
     /// declares, an `interface` operation, or a `resource` method.
     fn effects_declared_by(&self, trait_name: &FqTraitName, method: &str) -> Option<&[EffectRef]> {
-        self.trait_method_effects
-            .get(&(trait_name.canonical()?, method.to_string()))
-            .map(Vec::as_slice)
+        let declaration = self
+            .trait_method_decls
+            .get(&(trait_name.canonical()?, method.to_string()))?;
+        Some(&self.fn_effects[declaration])
     }
 
     /// Parameter type ids for a method / static dispatch target.
@@ -4023,7 +3973,7 @@ impl Rows {
         let closed = index.types.effect_row_closings();
         loop {
             let mut grew = false;
-            for flow in index.flows_of(self) {
+            for flow in index.types.row_flows_of(self.solved.keys()) {
                 if flow.into.iter().any(EffectRef::is_param) {
                     continue;
                 }
@@ -4054,7 +4004,7 @@ impl Rows {
     /// the empty one among them.
     fn bound_flows(&self, index: &EffectIndex<'_>, out: &mut Vec<EffectError>) {
         let closed = index.types.effect_row_closings();
-        for flow in index.flows_of(self) {
+        for flow in index.types.row_flows_of(self.solved.keys()) {
             let closing = flow.into.iter().find_map(|e| closed.get(&e.as_var()?));
             if closing.is_none() && flow.into.iter().any(EffectRef::is_var) {
                 continue;
@@ -4167,8 +4117,7 @@ pub fn check_purity_semantic(sem: &Semantics) -> Vec<PurityError> {
     let Some(state) = sem.state.as_ref() else {
         return out;
     };
-    let data = OwnedEffectData::of_semantics(sem, state);
-    run_purity_checks(sem, &data.index(&sem.types), &mut out);
+    run_purity_checks(sem, &checked_index(sem, state), &mut out);
     out
 }
 
@@ -4177,22 +4126,21 @@ pub fn check_purity_semantic(sem: &Semantics) -> Vec<PurityError> {
 pub(crate) struct EffectProbe<'a> {
     sem: &'a Semantics,
     state: &'a AnnotateState,
-    data: OwnedEffectData,
+    index: EffectIndex<'a>,
 }
 
 impl<'a> EffectProbe<'a> {
     /// `None` where the elaborator left no state to answer from.
     pub(crate) fn new(sem: &'a Semantics) -> Option<Self> {
         let state = sem.state.as_ref()?;
-        let data = OwnedEffectData::of_semantics(sem, state);
-        Some(Self { sem, state, data })
+        let index = checked_index(sem, state);
+        Some(Self { sem, state, index })
     }
 
     /// Whether evaluating `expr`, written in `module`, performs an effect.
     pub(crate) fn performs_effect(&self, module: &ModuleSource, expr: &Expr) -> bool {
-        let index = self.data.index(&self.sem.types);
         let mut out = Vec::new();
-        PurityWalker::new(self.sem, self.state, &index, module, &mut out).visit_expr(expr);
+        PurityWalker::new(self.sem, self.state, &self.index, module, &mut out).visit_expr(expr);
         !out.is_empty()
     }
 }

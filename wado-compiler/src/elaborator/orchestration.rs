@@ -953,10 +953,10 @@ pub(crate) struct AnnotateState {
     /// body walks. One set, so a default body lowers alike in each module
     /// that walks it.
     pub(super) transpositions: Rc<IndexMap<AstId, transposition::Clean>>,
-    /// What the effect check reads of the declarations, built once every
-    /// module's declarations resolve, so a body walk can work out what a
-    /// closure literal performs. `None` until then.
-    pub(super) effect_decls: Option<Rc<OwnedEffectData>>,
+    /// What the effect and purity checks read of the declarations, built once
+    /// every module's resolve, so a body walk can work out what a closure
+    /// literal performs. `None` until then.
+    pub(crate) effect_decls: Option<Rc<OwnedEffectData>>,
     /// Source-level liveness computed between `annotate_bodies` and `reify`
     /// in [`Self::build_tir_from_state`]. Empty until that runs; consumed by
     /// the prune after reify and the unused-diagnostics emitter.

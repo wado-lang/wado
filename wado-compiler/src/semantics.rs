@@ -145,9 +145,6 @@ pub struct Semantics {
     /// What the effect check found of the bodies of `snapshot_modules`. A
     /// snapshot holds its own modules' too, for the compiles it seeds.
     pub(crate) checked: Rc<CheckedBodies>,
-    /// The CM interfaces a provider component supplies, whose effects the
-    /// program needs no handler for.
-    pub(crate) provided_import_fqs: IndexSet<String>,
 }
 
 /// A definition location, assembled from a symbol.
@@ -420,7 +417,6 @@ impl Semantics {
             marks: None,
             snapshot_modules: IndexSet::default(),
             checked: Rc::default(),
-            provided_import_fqs: IndexSet::default(),
         }
     }
 
@@ -2084,7 +2080,6 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         marks,
         snapshot_modules,
         checked,
-        provided_import_fqs: provided_import_fqs.clone(),
     }
 }
 

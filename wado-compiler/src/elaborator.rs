@@ -1901,7 +1901,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.resolve_trait_decls(module);
         // What the effect index reads before any impl walks a body: every
         // method's signature, which a dispatch through a bound instantiates
-        // with no impl to read.
+        // with no impl to read. [`Self::resolve_trait_decl`] reported each
+        // effect naming none.
+        for item in &module.items {
+            let Item::Trait(trait_decl) = item else {
+                continue;
+            };
+            for method in &trait_decl.methods {
+                let effects = (method.effects.iter())
+                    .map(|effect| self.tysys.resolutions.effect_named(effect, &module_source))
+                    .collect();
+                self.sem.types.function_effects.insert(method.id, effects);
+            }
+        }
         for sig in self.sem.decls.trait_sigs.values() {
             for method in sig.methods.values() {
                 let declaration = self.tysys.resolutions.defs().ast_id(method.sig.def);
