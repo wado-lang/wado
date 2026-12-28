@@ -90,6 +90,15 @@ use {
     reduce_sum_integer,
 } from "./function/integer_product.wado";
 use {
+    compress,
+    contrib_unique,
+    dynamic_time_warping,
+    non_max_suppression,
+    non_zero,
+    remove_padding,
+    unique,
+} from "./function/kept.wado";
+use {
     center_crop_pad,
     contrib_pad,
     depth_to_space,
@@ -180,6 +189,8 @@ use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signa
 use { paged_attention, sparse_paged_attention } from "./function/paged_attention.wado";
 use { dynamic_sparse_attention, sparse_attention } from "./function/sparse_attention.wado";
 use { packed_sparse_attention_indexer, sparse_attention_indexer } from "./function/sparse_indexer.wado";
+use { svm_classifier, svm_regressor } from "./function/support_vector.wado";
+use { tree_ensemble, tree_ensemble_classifier, tree_ensemble_regressor } from "./function/tree.wado";
 use {
     average_pool,
     causal_conv_with_state,
@@ -608,6 +619,18 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::AiOnnxMlNormalizer, needed: 1, stretched: [], write: normalizer },
     Function { op: _::AiOnnxMlOneHotEncoder, needed: 1, stretched: [], write: one_hot_encoder },
     Function { op: _::AiOnnxMlScaler, needed: 1, stretched: [], write: scaler },
+    Function { op: _::AiOnnxMlSVMClassifier, needed: 1, stretched: [], write: svm_classifier },
+    Function { op: _::AiOnnxMlSVMRegressor, needed: 1, stretched: [], write: svm_regressor },
+    Function { op: _::AiOnnxMlTreeEnsemble, needed: 1, stretched: [], write: tree_ensemble },
+    Function { op: _::AiOnnxMlTreeEnsembleClassifier, needed: 1, stretched: [], write: tree_ensemble_classifier },
+    Function { op: _::AiOnnxMlTreeEnsembleRegressor, needed: 1, stretched: [], write: tree_ensemble_regressor },
+    Function { op: _::NonZero, needed: 1, stretched: [], write: non_zero },
+    Function { op: _::Compress, needed: 2, stretched: [], write: compress },
+    Function { op: _::Unique, needed: 1, stretched: [], write: unique },
+    Function { op: _::NonMaxSuppression, needed: 2, stretched: [], write: non_max_suppression },
+    Function { op: _::ComMicrosoftUnique, needed: 1, stretched: [], write: contrib_unique },
+    Function { op: _::ComMicrosoftRemovePadding, needed: 2, stretched: [], write: remove_padding },
+    Function { op: _::ComMicrosoftDynamicTimeWarping, needed: 1, stretched: [], write: dynamic_time_warping },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

@@ -3,38 +3,62 @@
 
 use loam_oracle::model::{Attr, FLOAT, INT64, node, tensor_attr};
 
-use super::definition::rounded;
+use super::definition::{rounded, text};
 use super::{Elements, Named, Spec, T, Values, f, float, floats, i, int64, ints, one, s, to};
 
 type Attrs<'a> = &'a [(&'static str, Attr)];
 
 fn learned(op: &str, given: &[(&str, T)], attrs: Attrs) -> Spec {
     let names: Vec<&str> = given.iter().map(|(name, _)| *name).collect();
-    Spec::new(given, one(&format!("ai.onnx.ml.{op}"), &names, attrs)).learned()
+    Spec::new(given, one(&format!("ai.onnx.ml.{op}"), &names, attrs)).learned(4)
 }
 
-fn reals(values: &[f64]) -> Attr {
+pub(super) fn reals(values: &[f64]) -> Attr {
     Attr::Floats(values.to_vec())
 }
 
 /// The floats attribute `name` of the case's node.
-fn listed(c: &Spec, name: &str) -> Vec<f64> {
+pub(super) fn listed(c: &Spec, name: &str) -> Vec<f64> {
     match c.nodes[0].attr(name) {
         Some(Attr::Floats(v)) => v.iter().map(|v| rounded(*v, false)).collect(),
         _ => Vec::new(),
     }
 }
 
-/// What `transform` makes of the scores of one row. `PROBIT` is the inverse of
-/// the normal distribution by Winitzki's approximation of the inverse of `erf`,
-/// which onnxruntime computes: the documentation gives the name alone.
-fn transformed(transform: &str, scores: &[f64]) -> Vec<f64> {
+/// The ints attribute `name` of the case's node.
+pub(super) fn whole(c: &Spec, name: &str) -> Vec<i64> {
+    match c.nodes[0].attr(name) {
+        Some(Attr::Ints(v)) => v.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// What `of` makes of each row of `x`.
+pub(super) fn each_row<R>(x: &T, of: impl Fn(&[f64]) -> R) -> Vec<R> {
+    let values = x.fed();
+    let rows = values.floats().chunks(x.dims[1] as usize);
+    rows.map(of).collect()
+}
+
+/// A float output of `rows`, each as long as the others.
+pub(super) fn table(rows: &[Vec<f64>]) -> Values {
+    Values {
+        dims: vec![rows.len() as i64, rows[0].len() as i64],
+        data: Elements::Float(rows.concat().iter().map(|v| rounded(*v, false)).collect()),
+    }
+}
+
+/// What the case's `post_transform` makes of the scores of one row. `PROBIT` is
+/// the inverse of the normal distribution by Winitzki's approximation of the
+/// inverse of `erf`, which onnxruntime computes: the documentation gives the name
+/// alone.
+pub(super) fn transformed(c: &Spec, scores: &[f64]) -> Vec<f64> {
     let share = |counts: &dyn Fn(f64) -> bool| {
         let sum: f64 = scores.iter().filter(|v| counts(**v)).map(|v| v.exp()).sum();
         let one = |v: &f64| if counts(*v) { v.exp() / sum } else { *v };
         scores.iter().map(one).collect()
     };
-    match transform {
+    match text(&c.nodes[0], "post_transform", "NONE") {
         "LOGISTIC" => scores.iter().map(|v| 1.0 / (1.0 + (-v).exp())).collect(),
         "SOFTMAX" => share(&|_| true),
         "SOFTMAX_ZERO" => share(&|v| v != 0.0),
@@ -56,8 +80,6 @@ fn probit(p: f64) -> f64 {
 /// `PROBIT` where the vector holds one target, and its `PROBIT` cancels near
 /// 0.5, so it sits up to 1.2e-5 from this.
 fn scored_exact(c: &Spec, given: &Named) -> Values {
-    let x = &given[0].1;
-    let values = x.fed();
     let coefficients = listed(c, "coefficients");
     let intercepts = listed(c, "intercepts");
     let node = &c.nodes[0];
@@ -67,23 +89,35 @@ fn scored_exact(c: &Spec, given: &Named) -> Values {
         _ => 1,
     };
     let width = coefficients.len() / targets;
-    let transform = match node.attr("post_transform") {
-        Some(Attr::Str(t)) => t.as_str(),
-        _ => "NONE",
-    };
     let score = |row: &[f64], t: usize| {
         let own = coefficients[t * width..].iter().zip(row);
         own.map(|(w, x)| w * x).sum::<f64>() + intercepts.get(t).copied().unwrap_or(0.0)
     };
-    let data = values.floats().chunks(width).flat_map(|row| {
+    table(&each_row(&given[0].1, |row| {
         let scores: Vec<f64> = (0..targets).map(|t| score(row, t)).collect();
-        transformed(transform, &scores)
-    });
-    let data: Vec<f64> = data.map(|v| rounded(v, false)).collect();
-    Values {
-        dims: vec![(data.len() / targets) as i64, targets as i64],
-        data: Elements::Float(data),
+        transformed(c, &scores)
+    }))
+}
+
+/// The output of a classifier that the case asks for, by the definition that
+/// gives the scores of each row and its top class: the labels, or the scores
+/// through the transform.
+pub(super) fn classified(c: &Spec, labels: &str, rows: &[(Vec<f64>, usize)]) -> Values {
+    if c.out == INT64 {
+        let labels = whole(c, labels);
+        return Values {
+            dims: vec![rows.len() as i64],
+            data: Elements::Int(rows.iter().map(|(_, best)| labels[*best]).collect()),
+        };
     }
+    let scores: Vec<_> = rows.iter().map(|(row, _)| transformed(c, row)).collect();
+    table(&scores)
+}
+
+/// The index of the first of the highest `scores`.
+pub(super) fn highest(scores: &[f64]) -> usize {
+    let above = |best: usize, at: usize| if scores[at] > scores[best] { at } else { best };
+    (0..scores.len()).fold(0, above)
 }
 
 /// `LabelEncoder` of int64 to float: "If a key is repeated, the last key takes
@@ -105,6 +139,27 @@ fn encoded_exact(c: &Spec, given: &Named) -> Values {
     Values {
         dims: x.dims.clone(),
         data: Elements::Float(elements.iter().map(one).collect()),
+    }
+}
+
+/// `LabelEncoder` of floats to int64 before version 4: "bit-wise comparison is
+/// used so even a float NaN can be mapped to a value". onnxruntime compares the
+/// numbers, so it maps no NaN, and -0 as 0.
+fn bits_exact(c: &Spec, given: &Named) -> Values {
+    let keys = listed(c, "keys_floats");
+    let values = whole(c, "values_int64s");
+    let Some(Attr::Int(default)) = c.nodes[0].attr("default_int64") else {
+        panic!("the case states its default")
+    };
+    let x = &given[0].1;
+    let one = |e: &f64| {
+        keys.iter()
+            .rposition(|k| k.to_bits() == e.to_bits())
+            .map_or(*default, |at| values[at])
+    };
+    Values {
+        dims: x.dims.clone(),
+        data: Elements::Int(x.fed().floats().iter().map(one).collect()),
     }
 }
 
@@ -235,6 +290,8 @@ fn encoders(add: &mut impl FnMut(&str, Spec), whole: &T) {
         "LabelEncoderFloat",
         learned("LabelEncoder", &a(&given), &named).out(INT64),
     );
+    let bits = learned("LabelEncoder", &a(&given), &named).learned(2);
+    add("LabelEncoderBits", bits.out(INT64).exact(bits_exact));
     let keys: Vec<u8> = [7_i64, 0, -2]
         .iter()
         .flat_map(|v| v.to_le_bytes())
@@ -357,15 +414,19 @@ fn models(add: &mut impl FnMut(&str, Spec), whole: &T) {
     add("LinearRegressorInt64", case);
 }
 
-/// A `LinearClassifier` whose output `shown`, as its documentation names them, is
-/// the case's `Y`: the labels `Y` or the scores `Z`.
 fn classifier(given: &[(&str, T)], attrs: Attrs, shown: &str) -> Spec {
+    showing(learned("LinearClassifier", given, attrs), shown)
+}
+
+/// The case `c` of a classifier, whose output `shown`, as the documentation names
+/// them, is the case's `Y`: the labels `Y` or the scores `Z`.
+pub(super) fn showing(c: Spec, shown: &str) -> Spec {
     let (outputs, ty) = if shown == "Y" {
         (["Y", "Z"], INT64)
     } else {
         (["Z", "Y"], FLOAT)
     };
-    let mut case = learned("LinearClassifier", given, attrs).out(ty);
+    let mut case = c.out(ty);
     case.nodes[0].outputs = outputs.map(String::from).to_vec();
     case
 }

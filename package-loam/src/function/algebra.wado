@@ -349,12 +349,7 @@ internal fn pair_distances(decomposed: &mut Decomposed, body: &mut FunctionBody)
     decomposed.ranked(1, 2)?;
     decomposed.fitted([0, 1], [1, 1], _::Equal)?;
     let metric = decomposed.string_attr("metric")?;
-    let apart = body.binary(
-        _::Sub,
-        &body.binary(_::Unsqueeze, &node.inputs[0], &body.ints([1])),
-        &body.binary(_::Unsqueeze, &node.inputs[1], &body.ints([0])),
-    );
-    let squares = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, &apart, &apart), [-1]);
+    let squares = body.squared_distances(&node.inputs[0], &node.inputs[1]);
     body.output(match metric {
         "sqeuclidean" => squares,
         "euclidean" => body.unary(_::Sqrt, &squares),
@@ -474,8 +469,15 @@ internal fn inverse(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     let node = decomposed.node;
     let given = node.inputs[0];
     body.computes_in(ElementKind::F32);
-    let mut x = Matrices::square(decomposed, body)?;
-    let size = x.rows;
+    let x = Matrices::square(decomposed, body)?;
+    body.output(body.binary(_::CastLike, &inverted(body, &x.tensor, x.rank, x.rows), &given), &node);
+    return Result::Ok(());
+}
+
+/// The inverses of the matrices `tensor` holds in the last two of its `rank`
+/// axes, each `size` by `size`.
+internal fn inverted(body: &mut FunctionBody, tensor: &String, rank: i32, size: i64) -> String {
+    let mut x = Matrices { tensor: *tensor, rank, rows: size, columns: size };
     let [rows, columns] = [
         int_holder("axis", x.rank as i64 - 2),
         int_holder("axis", x.rank as i64 - 1),
@@ -486,12 +488,11 @@ internal fn inverse(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
     for let mut candidates = size; candidates > 0; candidates -= 1 {
         let pivot = x.pivot(body, candidates);
         let rest = body.sliced(&pivot.row, x.rank - 1, 1, x.columns);
-        let mut tensor = body.binary(_::Div, &rest, &pivot.element);
+        let mut next = body.binary(_::Div, &rest, &pivot.element);
         if size > 1 {
-            tensor = body.node(_::Concat, [x.eliminated(body, &pivot, &pivot.element), tensor], [rows]);
+            next = body.node(_::Concat, [x.eliminated(body, &pivot, &pivot.element), next], [rows]);
         }
-        x = Matrices { ..x, tensor, columns: x.columns - 1 };
+        x = Matrices { ..x, tensor: next, columns: x.columns - 1 };
     }
-    body.output(body.binary(_::CastLike, &x.tensor, &given), &node);
-    return Result::Ok(());
+    return x.tensor;
 }

@@ -1,0 +1,61 @@
+//! The family's cases on `CpuBackend`, against onnxruntime or a definition
+//! written from ONNX's documentation. A case Loam does not match yet is a
+//! `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/support_vector.wado";
+
+test "SVMRegressor by each kernel" {
+    agrees_on_cpu::<cases::SVMRegressorLINEARCase>();
+    agrees_on_cpu::<cases::SVMRegressorPOLYCase>();
+    agrees_on_cpu::<cases::SVMRegressorRBFCase>();
+    agrees_on_cpu::<cases::SVMRegressorSIGMOIDCase>();
+}
+
+test "SVMRegressor of one class gives 1 or -1" {
+    agrees_on_cpu::<cases::SVMRegressorOneClassCase>();
+}
+
+test "SVMRegressor without support vectors is linear" {
+    agrees_on_cpu::<cases::SVMRegressorPlainCase>();
+    agrees_on_cpu::<cases::SVMRegressorLOGISTICCase>();
+}
+
+test "SVMClassifier of two labels" {
+    agrees_on_cpu::<cases::SVMClassifierTwoLabelCase>();
+    agrees_on_cpu::<cases::SVMClassifierTwoNONECase>();
+    agrees_on_cpu::<cases::SVMClassifierTwoLOGISTICCase>();
+    agrees_on_cpu::<cases::SVMClassifierTwoSOFTMAXCase>();
+}
+
+test "SVMClassifier scores each two of three labels" {
+    agrees_on_cpu::<cases::SVMClassifierThreeLabelCase>();
+    agrees_on_cpu::<cases::SVMClassifierThreeNONECase>();
+    agrees_on_cpu::<cases::SVMClassifierThreeLOGISTICCase>();
+    agrees_on_cpu::<cases::SVMClassifierThreeSOFTMAXCase>();
+}
+
+test "SVMClassifier has six raw scores for four labels" {
+    agrees_on_cpu::<cases::SVMClassifierFourNONECase>();
+}
+
+test "SVMClassifier of int64" {
+    agrees_on_cpu::<cases::SVMClassifierInt64Case>();
+}
+
+test "SVMClassifier picks the first of the labels with the most votes" {
+    agrees_on_cpu::<cases::SVMClassifierFourLabelCase>();
+}
+
+test "SVMClassifier gives the probabilities of its labels" {
+    agrees_on_cpu::<cases::SVMClassifierTwoProbabilitiesCase>();
+    agrees_on_cpu::<cases::SVMClassifierThreeProbabilitiesCase>();
+    agrees_on_cpu::<cases::SVMClassifierThreeProbabilitiesLabelCase>();
+    agrees_on_cpu::<cases::SVMClassifierFourProbabilitiesCase>();
+}
+
+test "SVMClassifier without support vectors is a linear model for each label" {
+    agrees_on_cpu::<cases::SVMClassifierLinearTwoLabelCase>();
+    agrees_on_cpu::<cases::SVMClassifierLinearLabelCase>();
+    agrees_on_cpu::<cases::SVMClassifierLinearSOFTMAXCase>();
+}

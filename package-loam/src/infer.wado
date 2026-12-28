@@ -46,6 +46,7 @@ use {
     PackedWeight,
     Quantization,
     expert_operands,
+    kept_length,
 } from "./core.wado";
 use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
 use { index_checked, kind_of_dtype } from "./element.wado";
@@ -422,6 +423,7 @@ fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<C
         let op = match operation.op {
             _::If => RunOp::If,
             Scan(states) => RunOp::Scan(states),
+            Kept(axis) => RunOp::Kept(axis),
             Attention(options) => RunOp::Attention(options),
             Computed(c) && !checked.known.contains_key(output) => RunOp::Computed(c),
             Computed(_) | Constant(_) | ShapeOf(_) => {
@@ -449,6 +451,7 @@ fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
                 Attention(options) => CoreOp::Attention(options),
                 _::If => CoreOp::If,
                 Scan(states) => CoreOp::Scan(states),
+                Kept(axis) => CoreOp::Kept(axis),
             },
             operation.regions.into_iter().map(|r| lifted(&r)).collect(),
         ))
@@ -634,7 +637,7 @@ fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNo
 fn checked_nodes(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode<CoreOp>>, InferError> {
     let mut core: List<CoreNode<CoreOp>> = [];
     for let node of graph.nodes {
-        core.extend(&checked_node(&node, scope, graph.opset)?);
+        core.extend(&checked_node(&node, scope, &graph)?);
     }
     let checked = graph.with_nodes(core);
     closed(&checked, scope)?;
@@ -744,18 +747,24 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
     }
 }
 
-/// `node`'s core operations, each checked as it is written: its function's
-/// body where its operator is a function, and its own otherwise.
-fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
+/// The core operations of `node`, one of `graph`'s, each checked as it is
+/// written: its function's body where its operator is a function, and its own
+/// otherwise.
+fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let opsets = &graph.opsets;
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
             extents[input] = extents_in(scope, &input);
         }
     }
-    let body = function_body(node, opset, &scope.elements, &scope.known, &extents).map_err(
-        &|e| InferError::Decomposition(e),
-    )?;
+    let body = if graph.is_core {
+        null;
+    } else {
+        function_body(node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
+            &|e| InferError::Decomposition(e),
+        )?;
+    };
     let stretched = match &body {
         Some(b) => stretched_operands(node, &b.nodes),
         null => [] as List<i32>,
@@ -776,15 +785,15 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             core.push(scanned(&written, &node.origin(), scope)?);
             continue;
         }
-        for let operation of decomposed(&written, &node.origin(), scope, opset)? {
+        for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
             core.push(CoreNode { ..operation, owed: scope.owed[before..<scope.owed.len()].to_list() });
         }
     }
     // Checked after the body, which reports an operand no tensor defines. What
-    // it owes goes with the body's last operation, which every later check
-    // owes again.
+    // it owes goes with the last of the body's operations a device runs, which
+    // every later check owes again.
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
@@ -795,7 +804,10 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
     }
     if !owed.is_empty() {
         scope.owed.extend(&owed);
-        let last = core.len() - 1;
+        let mut last = core.len() - 1;
+        while core[last].op matches { Kept(_) } {
+            last -= 1;
+        }
         core[last].owed.extend(&owed);
     }
     return Result::Ok(core);
@@ -859,6 +871,16 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             let read = materialize_read(operation, &ATTENTION_FACTS, scope)?;
             let shapes = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
             hold_results(operation, [shapes, shared_element(&site, &read, &scope.elements, Computes::Floats)?], scope)?;
+        },
+        Kept(axis) => {
+            let read = materialize_read(operation, &OpFacts {}, scope)?;
+            let mut shape = scope.shapes[read[0]];
+            let output = operation.results[0];
+            shape.axes[*axis] = new_axis(&output, *axis, Extent::symbol(&kept_length(&output)), &mut scope.axes);
+            hold_results(operation, [
+                [shape],
+                scope.elements.get(read[0]),
+            ], scope)?;
         },
     }
     return Result::Ok(());
@@ -1743,6 +1765,7 @@ fn extent_of(dim: &Dim, origin: &String) -> Extent {
         Bound([_, n]) => Extent::Static(*n),
         Symbol(s) => Extent::param(s),
         _::Unknown => Extent::symbol(origin),
+        Computed(p) => Extent::Symbolic(*p),
     };
 }
 

@@ -56,12 +56,11 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Indexing and layout: `NonZero`, `Compress`, `Unique`, `Pack` and
+   - Indexing and layout: `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
      whose length only the run knows, and `CenterCropPad` where a symbolic length
-     decides whether it crops or pads. Loam refuses the last three.
-   - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
-     `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
+     decides whether it crops or pads. Loam refuses all three.
+   - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last three.
@@ -79,31 +78,33 @@ beside the roadmap and holds no item up.
      which ONNX states no default. Loam refuses the last three.
    - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
-     `OptionalGetElement`, over the value types they need.
+     `OptionalGetElement`, over the value types they need. Those types live on
+     the CPU alone, as do strings and maps, and never reach a device.
    - Strings: `StringConcat`, `StringNormalizer`, `StringSplit`,
      `RegexFullMatch` and `TfIdfVectorizer`.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
-     `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
-     rather than by their values.
+     `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
      prime, in less memory than the square of that length.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. Not lowered:
-   - The other models: `SVMClassifier`, `SVMRegressor`, `TreeEnsemble`,
-     `TreeEnsembleClassifier` and `TreeEnsembleRegressor`.
-   - Maps and strings: `CastMap`, `CategoryMapper`, `DictVectorizer` and
-     `ZipMap`.
+   `CastMap`, `CategoryMapper`, `DictVectorizer` and `ZipMap`, which take maps or
+   strings.
 
    These Loam lowers in part:
-   - `LabelEncoder`, `OneHotEncoder` and `LinearClassifier`, without strings,
-     which no tensor of Loam holds.
+   - `LabelEncoder`, `OneHotEncoder` and the classifiers, without strings, which
+     no tensor of Loam holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
      list fails the run.
-   - `LinearClassifier`, only of a number of features the build knows, and
-     without `PROBIT` where two labels share one score, which the documentation
-     does not define.
+   - The models, without the double tensors an attribute may hold, and only of a
+     number of features the build knows.
+   - The classifiers, without `PROBIT` where two labels share one score, which
+     the documentation does not define.
+   - `SVMClassifier` without support vectors, of one `rho` for all its labels,
+     and without the probabilities of `prob_a` and `prob_b`.
+   - `SVMRegressor`, without a `post_transform` where `one_class` is set.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
@@ -243,18 +244,31 @@ beside the roadmap and holds no item up.
      the shapes alone.
 
    Finished when the operator tests hold every operator of onnxruntime's
-   `docs/ContribOperators.md` to onnxruntime in each form it documents.
+   `docs/ContribOperators.md` to onnxruntime in each form it documents, save
+   the operators of training and those that hand a graph to one vendor's runtime,
+   such as `EPContext` and `Snpe`, which are out of scope.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
    run computes stops the build as well. So does a `Range` whose delta has a
-   sign the build cannot tell, since that decides which way it counts, and an
-   operator whose output's extent is a value, as `NonZero`'s is. This is tier
-   3, dynamic dispatch: speculative decoding and early exit are data-dependent
-   too, and no bucketing covers them. Closing this needs the escalation
-   boundary drawn as a decidability question, as Gale's is, rather than as a
-   heuristic. Finished when such a
-   graph builds and runs, its shapes checked where the run computes them.
+   sign the build cannot tell, since that decides which way it counts. Closing
+   this needs the escalation boundary drawn as a decidability question, as
+   Gale's is, rather than as a heuristic.
+
+   An output as long as a value the pass computes, as `NonZero`'s is, builds
+   ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)), with
+   these gaps:
+   - A tensor one stage hands another goes through the host, though the device
+     that runs both holds it.
+   - Each stage compiles in the weights it reads, so one that two stages read
+     is held twice, and a weight left in a file stops the build.
+   - A `decode` option or a past paired with a present stops the build, and the
+     module has no `build` that writes its pass into a graph of the caller's.
+   - An operator that counts in the branch of an `If` or the body of a `Scan`
+     stops the build.
+
+   Finished when such a graph builds and runs, its shapes checked where the run
+   computes them.
 8. Every model file. Finished when each of these builds:
    - ONNX local functions. The textual format lets a model carry its own
      function definitions and call them as operators, and the grammar covers

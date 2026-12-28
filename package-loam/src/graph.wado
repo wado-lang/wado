@@ -6,17 +6,20 @@ use { Named } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
-use { onnx_op, operator_form } from "./schema.wado";
+use { Opsets, is_default_domain, onnx_op, operator_form } from "./schema.wado";
 use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
 /// the exporter left open and no symbol stands for. `Bound` is a `dim_param`
-/// the `dims` option fixed, which still says which axes are one.
+/// the `dims` option fixed, which still says which axes are one. `Computed` is
+/// one stage 0 worked out for a tensor that crosses from one stage of a pass to
+/// the next, which no model states.
 pub variant Dim {
     Static(i32),
     Symbol(String),
     Bound([String, i32]),
     Unknown,
+    Computed(Poly),
 }
 
 impl Dim {
@@ -404,12 +407,6 @@ fn float_of(text: &String) -> Result<f32, String> {
     return Result::Ok(v);
 }
 
-/// Whether `domain` names ONNX's default domain, which ONNX spells `""` or
-/// `"ai.onnx"`.
-pub fn is_default_domain(domain: &String) -> bool {
-    return *domain == "" || *domain == "ai.onnx";
-}
-
 /// The operator `op` of `domain` that a node writing `outputs` applies, named
 /// as `OnnxOp` names it: qualified by its domain, unless that is the default
 /// one. Two domains may each define an operator of one name, such as `Gelu`,
@@ -690,12 +687,13 @@ pub struct Graph<N> {
     pub initializers: List<ValueInfo>,
     pub constants: HashMap<String, Known>,
     pub nodes: List<N>,
-    /// The default domain's opset, which fixes what an operator means. `None`
-    /// where the graph names none, read as the current one.
-    pub opset: Option<i64>,
+    pub opsets: Opsets,
     /// The weights `Params::load` reads out of a file where the build found
     /// them, rather than under a checkpoint header naming each.
     pub in_place: Option<InPlace>,
+    /// Whether the nodes are a function body's, written in core operators. An
+    /// operator that is a function too, as `TopK` is, is then the core one.
+    pub is_core: bool = false,
 }
 
 /// Weights left in the files the model names, at the byte ranges the build
@@ -756,8 +754,9 @@ impl<N> Graph<N> {
             initializers: self.initializers,
             constants: self.constants,
             nodes,
-            opset: self.opset,
+            opsets: self.opsets,
             in_place: self.in_place,
+            is_core: self.is_core,
         };
     }
 
@@ -886,6 +885,7 @@ impl Display for Dim {
             Bound([_, n]) => f.write_str(`${n}`),
             Symbol(s) => f.write_str(s),
             _::Unknown => f.write_str("?"),
+            Computed(p) => p.fmt(f),
         }
     }
 }

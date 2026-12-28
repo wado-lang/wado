@@ -482,6 +482,36 @@ impl OperatorCase for LabelEncoderFloatCase {
     }
 }
 
+use LabelEncoderBitsGraph from "../LabelEncoderBits.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LabelEncoderBitsCase {
+}
+
+impl OperatorCase for LabelEncoderBitsCase {
+    fn oracle() -> String {
+        return #include_str("../LabelEncoderBits.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LabelEncoderBitsGraph::Model::new(LabelEncoderBitsGraph::Params::embedded(backend));
+        return Computed::ints(LabelEncoderBitsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LabelEncoderBitsGraph::Params::embedded(cpu);
+        let output = LabelEncoderBitsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use LabelEncoderTensorsGraph from "../LabelEncoderTensors.onnx"
     with {
         type: "onnx",

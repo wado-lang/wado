@@ -9,6 +9,7 @@ use { Attr, AttrError, Graph, Known, Node, Rank, ValueInfo, at_node, rank_apart 
 use { OnnxOp } from "../onnx_op.wado";
 use { Condition, Poly, owe, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
+use { Opsets } from "../schema.wado";
 
 /// How long an axis of the indices is beside the data's, where the body reads
 /// both at one position.
@@ -1037,6 +1038,16 @@ impl FunctionBody {
         return self.node(over, [*x, self.ints(axes)], [int_holder("keepdims", 0)]);
     }
 
+    /// The square of the distance between each row of `a` and each of `b`.
+    internal fn squared_distances(&mut self, a: &String, b: &String) -> String {
+        let apart = self.binary(
+            _::Sub,
+            &self.binary(_::Unsqueeze, a, &self.ints([1])),
+            &self.binary(_::Unsqueeze, b, &self.ints([0])),
+        );
+        return self.reduced_away(_::ReduceSum, &self.binary(_::Mul, &apart, &apart), [-1]);
+    }
+
     /// The polynomial of `x` whose coefficients are `terms`, the constant one
     /// first.
     internal fn polynomial(&mut self, x: &String, terms: List<f32>) -> String {
@@ -1174,8 +1185,9 @@ impl FunctionBody {
             initializers: [],
             constants: HashMap::new(),
             nodes: inner.nodes,
-            opset: null,
+            opsets: Opsets::new([]),
             in_place: null,
+            is_core: true,
         };
         let mut inputs = initial;
         inputs.extend(&sequences);

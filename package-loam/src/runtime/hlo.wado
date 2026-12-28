@@ -1401,6 +1401,22 @@ pub fn resized<E: Default, Axes>(t: &Tensor<E, Axes>, extents: List<i32>) -> Ten
     return Tensor { data, extents };
 }
 
+/// The first elements of `x` along `axis`, as many as `count` holds, under the
+/// axes `Out`: a tensor whose length the pass before counted.
+pub fn first_kept<E: Default, In, Out>(x: &Tensor<E, In>, axis: i32, count: &Tensor<i64, []>) -> Tensor<E, Out>
+    contract 0 <= count.data[0] <= x.extents[axis] as i64
+{
+    let mut extents = x.extents;
+    extents[axis] = count.data[0] as i32;
+    return renamed(&resized(x, extents));
+}
+
+/// `t`, held on the host, under the axes `Out`: how one stage of a pass takes
+/// what another names by axes of its own.
+pub fn renamed<E, In, Out>(t: &Tensor<E, In>) -> Tensor<E, Out> {
+    return Tensor { data: t.data, extents: t.extents };
+}
+
 /// An axis of extent 1 a built pass adds, as a matrix product does to an
 /// operand of rank 1.
 pub struct One {
