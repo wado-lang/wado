@@ -691,6 +691,25 @@ impl DefTable {
             .or_else(|| self.member_of_kind(owner, DefKind::ReservedMethod, name))
     }
 
+    /// Those of `methods`, the ones `owner` writes, that
+    /// [`Self::answering_method`] finds: neither a repeated method nor a name
+    /// reserved beside the method, which no lookup reaches. A clause holder
+    /// goes with the method it holds the clauses of.
+    #[must_use]
+    pub fn answering_methods<'m>(
+        &self,
+        owner: DefId,
+        methods: &'m [Function],
+    ) -> Vec<&'m Function> {
+        methods
+            .iter()
+            .filter(|m| {
+                let method = self.def_at(m.holds_contracts_of.unwrap_or(m.id));
+                self.answering_method(owner, self.name(method)) == Some(method)
+            })
+            .collect()
+    }
+
     fn member_of_kind(&self, owner: DefId, kind: DefKind, name: &str) -> Option<DefId> {
         self.members(owner)
             .iter()

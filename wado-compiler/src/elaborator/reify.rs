@@ -1525,8 +1525,9 @@ impl<'a> Reify<'a> {
     /// resolved it, whether or not an impl inherits it.
     fn reify_trait_defaults(&mut self, trait_decl: &ast::TraitDecl, tir_module: &mut TirModule) {
         let owner = FqTypeName::binder(&trait_decl.name);
-        for method in trait_decl.methods.iter().filter(|m| m.body.is_some()) {
-            if self.faulted(BodyKey::Own(method.id)) {
+        let def = self.tysys.def_at(trait_decl.id);
+        for method in self.tysys.answering_methods(def, &trait_decl.methods) {
+            if method.body.is_none() || self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
             let display_name = LocalMethodName::format_local(&owner, None, &method.name);
@@ -1552,7 +1553,7 @@ impl<'a> Reify<'a> {
     ) {
         let def = self.tysys.def_at(trait_decl.id);
         self.reify_declared_defaults_holders(
-            trait_methods_with_defaults(&trait_decl.methods),
+            trait_methods_with_defaults(&self.tysys, trait_decl),
             |this, method| {
                 let sig = (this.tysys.trait_sig_of(&def))
                     .and_then(|sig| sig.method(&method.name))
@@ -1701,7 +1702,7 @@ impl<'a> Reify<'a> {
         let origin = self.impl_origin(impl_block);
 
         let mut out = Vec::with_capacity(impl_block.methods.len());
-        for method in &impl_block.methods {
+        for method in (self.tysys).answering_methods(origin, &impl_block.methods) {
             if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
@@ -2104,12 +2105,10 @@ impl<'a> Reify<'a> {
                     .iter()
                     .find(|m| m.id == held_id)
                     .expect("a holder follows the method it holds the clauses of");
-                let answering = impl_block
-                    .methods
-                    .iter()
-                    .find(|m| m.name == held.name)
-                    .map_or(held_id, |m| m.id);
-                Some((defs.def_at(holder.id), defs.def_at(answering)))
+                let answering = defs
+                    .declared_method(self.impl_origin(impl_block), &held.name)
+                    .unwrap_or_else(|| defs.def_at(held_id));
+                Some((defs.def_at(holder.id), answering))
             })
             .collect()
     }

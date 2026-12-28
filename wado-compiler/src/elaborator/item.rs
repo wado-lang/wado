@@ -2287,11 +2287,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// impl walked after it reads that rather than walking the body again.
     pub(super) fn resolve_trait_bodies(&mut self, trait_decl: &ast::TraitDecl) {
         let def = self.tysys.def_at(trait_decl.id);
-        let bodies: Vec<&Function> = trait_decl
-            .methods
-            .iter()
-            .filter(|m| m.body.is_some())
-            .collect();
+        let mut bodies = self.tysys.answering_methods(def, &trait_decl.methods);
+        bodies.retain(|m| m.body.is_some());
         if bodies.is_empty() {
             return;
         }
@@ -2380,7 +2377,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`Self::resolve_operation_param_defaults`] for a `trait`'s methods, whose
     /// scope binds `Self` as a slot rather than a concrete type.
     pub(super) fn resolve_trait_param_defaults(&mut self, trait_decl: &ast::TraitDecl) {
-        let methods = trait_methods_with_defaults(&trait_decl.methods);
+        let methods = trait_methods_with_defaults(&self.tysys, trait_decl);
         if methods.is_empty() {
             return;
         }
@@ -2434,8 +2431,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Read here for what the clauses owe and report; every reader takes
         // them from `supertrait_clauses`.
         scope.resolve_bounds(&trait_decl.supertraits);
+        let trait_def = scope.tysys.def_at(trait_decl.id);
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
-        for method in &trait_decl.methods {
+        let written = (scope.tysys).answering_methods(trait_def, &trait_decl.methods);
+        for method in written {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
             let mut method_scope = scope.enter_inherited_type_param_scope();
             // The head's names were resolved above, once for every method.
@@ -2472,7 +2471,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let mut type_params = decl_slots.clone();
             type_params.extend(method_slots);
 
-            let method_def = method_scope.tysys.def_at(method.id);
             let lends = method.written_lend();
             let return_type =
                 call_type(return_type, lends, &method_scope.tysys.type_table.borrow());
@@ -2518,14 +2516,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .body
                         .as_ref()
                         .map(|_| std::rc::Rc::new(method.clone())),
-                    is_reserved: (method_scope.tysys.resolutions.defs())
-                        .is_reserved(method_scope.tysys.def_at(method.id)),
+                    is_reserved: method_scope
+                        .tysys
+                        .resolutions
+                        .defs()
+                        .is_reserved(method_def),
                 },
             );
         }
 
         let module = scope.current_module_source.clone();
-        let trait_def = scope.tysys.def_at(trait_decl.id);
         scope
             .sem
             .decls
@@ -3528,11 +3528,13 @@ pub(super) fn bodiless_with_defaults(methods: &[ast::Function]) -> Vec<&ast::Fun
 /// trait body is walked within [`Elaborator::restoring_decls`], which keeps
 /// nothing a default declares, so the declaration walks them all. A clause
 /// holder restates its method's parameters, defaults and all.
-pub(super) fn trait_methods_with_defaults(methods: &[ast::Function]) -> Vec<&ast::Function> {
+pub(super) fn trait_methods_with_defaults<'m>(
+    tysys: &TypeSystem,
+    trait_decl: &'m ast::TraitDecl,
+) -> Vec<&'m ast::Function> {
+    let mut methods = tysys.answering_methods(tysys.def_at(trait_decl.id), &trait_decl.methods);
+    methods.retain(|m| !m.is_contract_holder() && has_default(m));
     methods
-        .iter()
-        .filter(|m| !m.is_contract_holder() && has_default(m))
-        .collect()
 }
 
 fn has_default(method: &ast::Function) -> bool {

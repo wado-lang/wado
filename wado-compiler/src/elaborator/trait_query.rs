@@ -576,7 +576,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let projections = SlotProjections::from_iter([(self_slot, answers)]);
 
-        for method in &impl_block.methods {
+        let block = self.tysys.def_at(impl_block.id);
+        for method in (self.tysys).answering_methods(block, &impl_block.methods) {
             let Some(declared) = trait_sig.method(&method.name) else {
                 continue;
             };
@@ -752,7 +753,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         let signatures = Rc::clone(&self.tysys.signatures);
         let effect_name = self.tysys.resolutions.defs().name(handled).to_string();
-        for method in &impl_block.methods {
+        let block = self.tysys.def_at(impl_block.id);
+        for method in (self.tysys).answering_methods(block, &impl_block.methods) {
             let Some(op) = signatures.resource_method_sig(handled, &method.name) else {
                 continue;
             };

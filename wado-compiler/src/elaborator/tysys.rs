@@ -24,7 +24,7 @@ use super::sem::decls::ModuleDecls;
 use super::trait_env::{NamespaceImports, TraitEnv};
 use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
-use crate::ast::{AstId, GenericParam, SelfKind};
+use crate::ast::{AstId, Function, GenericParam, SelfKind};
 use crate::defs::DefId;
 use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
@@ -482,6 +482,15 @@ impl TypeSystem {
     /// The declaration of `owner` a call naming `name` reaches.
     pub(crate) fn answering_method(&self, owner: DefId, name: &str) -> Option<DefId> {
         self.resolutions.defs().answering_method(owner, name)
+    }
+
+    /// Those of `methods`, the ones `owner` writes, a call can reach.
+    pub(crate) fn answering_methods<'m>(
+        &self,
+        owner: DefId,
+        methods: &'m [Function],
+    ) -> Vec<&'m Function> {
+        self.resolutions.defs().answering_methods(owner, methods)
     }
 
     /// Whether an impl target's generic argument names a type parameter of that
