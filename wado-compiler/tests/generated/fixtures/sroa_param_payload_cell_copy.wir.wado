@@ -4,7 +4,7 @@
 
 struct core:prelude/string.wado//String {  // TypeId(0)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(1)
@@ -17,7 +17,7 @@ variant core:prelude/option.wado//Option<i32> {  // TypeId(3)
 }
 
 struct core:prelude//$Cell<i32> {  // TypeId(4)
-    mut value: i32,
+    value: i32,
 }
 
 struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(5)
@@ -77,6 +77,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
+
+global global:core:builtin::$shared$core:prelude//$Cell<i32>$0: ref "core:prelude//$Cell<i32>" = struct.new "core:prelude//$Cell<i32>" { value: 0 };
 
 fn "./sroa_param_payload_cell_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -206,7 +208,7 @@ fn "./sroa_param_payload_cell_copy.wado/payload$sroa[o.value]"(o) {
     return (if ref.test "core:prelude/option.wado//Option<i32>::Some"(o) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"(o).payload_0 };
     } else {
-        struct.new "core:prelude//$Cell<i32>" { value: 0 };
+        global:core:builtin::$shared$core:prelude//$Cell<i32>$0;
     }).value;
 }
 

@@ -4,12 +4,12 @@
 
 struct core:prelude/string.wado//String {  // TypeId(0)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 struct core:prelude/list.wado//List<i32> {  // TypeId(1)
     mut repr: ref Array<i32>,
-    mut used: i32,
+    used: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(2)
@@ -19,8 +19,8 @@ array Array<u8> (mut u8);  // TypeId(3)
 array Array<i32> (mut i32);  // TypeId(4)
 
 struct tuple//[i32, i32] {  // TypeId(5)
-    mut 0: i32,
-    mut 1: i32,
+    0: i32,
+    1: i32,
 }
 
 array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(6)
@@ -89,6 +89,8 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_container_sroa_query_reads_elements.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:core:builtin::$shared$tuple//[i32, i32]$0: ref "tuple//[i32, i32]" = struct.new "tuple//[i32, i32]" { 0: 1, 1: 2 };
+global global:core:builtin::$shared$tuple//[i32, i32]$1: ref "tuple//[i32, i32]" = struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 };
 
 fn "./opt_container_sroa_query_reads_elements.wado/run"() with Stdout {
     let value_10: i32;
@@ -168,8 +170,8 @@ fn "./opt_container_sroa_query_reads_elements.wado/run"() with Stdout {
         };
     }; value_10);
     "core:cli/println"($sroa_out_repr_943, value_10);
-    builtin::array_set<ref "tuple//[i32, i32]">(local.tee $sroa_v_repr_75(builtin::array_new<ref "tuple//[i32, i32]">(4)), 0, struct.new "tuple//[i32, i32]" { 0: 1, 1: 2 });
-    builtin::array_set<ref "tuple//[i32, i32]">($sroa_v_repr_75, 1, struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 });
+    builtin::array_set<ref "tuple//[i32, i32]">(local.tee $sroa_v_repr_75(builtin::array_new<ref "tuple//[i32, i32]">(4)), 0, global:core:builtin::$shared$tuple//[i32, i32]$0);
+    builtin::array_set<ref "tuple//[i32, i32]">($sroa_v_repr_75, 1, global:core:builtin::$shared$tuple//[i32, i32]$1);
     multivalue_bind [$sroa_out_repr_943, value_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_container_sroa_query_reads_elements.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(value_10 = 0; $sroa_out_used_944 = 0; b8: block {
         l9: loop {
             break_if b8 $sroa_out_used_944 >= 2;

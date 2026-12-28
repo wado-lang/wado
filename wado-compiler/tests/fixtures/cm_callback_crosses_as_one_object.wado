@@ -1,0 +1,45 @@
+// The host takes a listener off by the object it was added with, so a function
+// handing its parameter over twice hands over the one closure it was given.
+
+#[cm("example:demo/event", linearity = "unrestricted", repr = "externref")]
+resource Event {}
+
+#[cm("example:demo/target", linearity = "unrestricted", repr = "externref")]
+resource Target {
+    #[cm("example:demo/target#listen")]
+    #[cm_params("self", "listener")]
+    fn listen(&self, listener: fn(Event));
+
+    #[cm("example:demo/target#unlisten")]
+    #[cm_params("self", "listener")]
+    fn unlisten(&self, listener: fn(Event));
+}
+
+global mut HEARD: i32 = 0;
+
+#[inline(never)]
+fn hear_once(target: Target, listener: fn(Event)) with Target {
+    target.listen(listener);
+    target.unlisten(listener);
+}
+
+export fn run() with Target {
+    if builtin::black_box(false) {
+        let step = builtin::black_box(1);
+        hear_once(Target::backed_by("target"), |_| HEARD += step);
+    }
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_scope": "/hear_once",
+    "wir_expect:O0": ["extern.externalize(listener)"],
+    "wir_not_expect:O0": ["CanonicalClosure"],
+    "wir_expect:O2": ["extern.externalize(listener)"],
+    "wir_not_expect:O2": ["struct.new \"canonical//CanonicalClosure"],
+    "wir_contrast": {
+        "O0": [{"target.listen(listener);\n    target.unlisten(listener);": "target.listen(|e| listener(e));\n    target.unlisten(|e| listener(e));"}],
+        "O2": [{"target.listen(listener);\n    target.unlisten(listener);": "target.listen(|e| listener(e));\n    target.unlisten(|e| listener(e));"}]
+    }
+}

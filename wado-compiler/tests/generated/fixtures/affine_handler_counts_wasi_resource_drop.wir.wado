@@ -8,9 +8,9 @@ struct core:prelude//$Resource {  // TypeId(0)
 }
 
 struct ./affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields {  // TypeId(1)
-    mut outer: ref null "./affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields",
-    mut op_new: ref "canonical//CanonicalClosure_0",
-    mut op_drop: ref "canonical//CanonicalClosure_1",
+    outer: ref null "./affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields",
+    op_new: ref "canonical//CanonicalClosure_0",
+    op_drop: ref "canonical//CanonicalClosure_1",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(2)
@@ -19,7 +19,7 @@ struct core:prelude/string.wado//String {  // TypeId(2)
 }
 
 struct ./affine_handler_counts_wasi_resource_drop.wado//$Context {  // TypeId(3)
-    mut wasi:http/types.wado/Fields: ref null "./affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields",
+    wasi:http/types.wado/Fields: ref null "./affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(4)
@@ -107,6 +107,7 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./affine_handler_counts_wasi_resource_drop.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(117, 110, 104, 97, 110, 100, 108, 101, 100, 32, 100, 114, 111, 112, 32, 111, 107);
 global global:./affine_handler_counts_wasi_resource_drop.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(100, 114, 111, 112, 115, 61);
+global global:core:builtin::$shared$./affine_handler_counts_wasi_resource_drop.wado//$Context$0: ref "./affine_handler_counts_wasi_resource_drop.wado//$Context" = struct.new "./affine_handler_counts_wasi_resource_drop.wado//$Context" { wasi:http/types.wado/Fields: ref.null none };
 
 fn "./affine_handler_counts_wasi_resource_drop.wado/run"($context) with Stdout, Fields {
     let $sroa_counter_drops_679: i32;
@@ -331,7 +332,7 @@ fn "./affine_handler_counts_wasi_resource_drop.wado/$cm_binding__wasi:cli/stdout
 }
 
 fn "./affine_handler_counts_wasi_resource_drop.wado/$cm_export__run"() {
-    "./affine_handler_counts_wasi_resource_drop.wado/run"(struct.new "./affine_handler_counts_wasi_resource_drop.wado//$Context" { wasi:http/types.wado/Fields: ref.null none });
+    "./affine_handler_counts_wasi_resource_drop.wado/run"(global:core:builtin::$shared$./affine_handler_counts_wasi_resource_drop.wado//$Context$0);
     "wasi/task-return"(0);
 }
 

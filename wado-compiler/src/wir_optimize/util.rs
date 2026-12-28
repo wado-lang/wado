@@ -186,6 +186,35 @@ impl Footprint {
     }
 }
 
+/// The types whose objects the program or the host tells apart: a handle's
+/// backing struct, which `==` on two handles compares, and a closure handed to
+/// the host, which keeps one function per closure. Each construction of one
+/// makes an object of its own, so two never become one.
+pub(super) struct DistinctTypes(IndexSet<WirTypeId>);
+
+impl DistinctTypes {
+    pub(super) fn of(module: &WirPackage) -> Self {
+        let mut types = IndexSet::default();
+        for instr in module.functions.iter().flat_map(|func| &func.body) {
+            collect_externalized(instr, &mut types);
+        }
+        Self(types)
+    }
+
+    /// Whether running `instr` constructs an object of such a type.
+    pub(super) fn constructed_in(&self, instr: &WirInstr) -> bool {
+        matches!(instr, WirInstr::StructNew { type_id, .. } if self.0.contains(type_id))
+            || instr.any_child(|child| self.constructed_in(child))
+    }
+}
+
+fn collect_externalized(instr: &WirInstr, types: &mut IndexSet<WirTypeId>) {
+    if let WirInstr::ExternExternalize { type_id, .. } = instr {
+        types.insert(type_id.clone());
+    }
+    instr.for_each_child(&mut |child| collect_externalized(child, types));
+}
+
 /// True if no node in `instr`'s sub-tree is observable. Pure loads
 /// (`StructGet`, `ArrayGet*`, memory loads, `LocalGet`, `GlobalGet`) and
 /// arithmetic / ref ops are treated as side-effect-free.
