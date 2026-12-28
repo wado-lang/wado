@@ -110,8 +110,14 @@ fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
                 elements.push(`${stored.wrapped(b as i64)}`);
             }
         },
+        _::U16 | _::I16 => {
+            let stored = Stored::of(element);
+            for let v of List::<u16>::from_le_bytes(data) {
+                elements.push(`${stored.wrapped(v as i64)}`);
+            }
+        },
         // The build reads these, so the graph holds them as constants.
-        _::I64 | _::I32 | _::Bool => unreachable(),
+        _::U32 | _::I64 | _::I32 | _::Bool => unreachable(),
     }
     return Result::Ok(`${declared} = {${elements.join(", ")}}`);
 }

@@ -109,10 +109,10 @@ test "an attribute with no text form stops the print, naming it" {
     assert `${print(&broken).unwrap_err()}` == "Y = Identity: attribute body has no text form";
 }
 
-test "a byte tensor prints each element, signed where its type is" {
+test "a narrow integer tensor prints each element, signed where its type is" {
     let g = read(
         `g (float[3] X) => (int8[3] Y)
-        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}>
+        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}, int16[2] S = {-32768, 5}, uint16[2] T = {0, 65535}>
         {
             S = Constant <value = float {0.5}> ()
             Z = Constant <value = int8 {-3}> ()

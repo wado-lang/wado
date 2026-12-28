@@ -71,6 +71,9 @@ pub variant Data {
     BF16(List<bf16>),
     U8(List<u8>),
     I8(List<i8>),
+    U16(List<u16>),
+    I16(List<i16>),
+    U32(List<u32>),
     I64(List<i64>),
     I32(List<i32>),
     Bool(List<bool>),
@@ -356,6 +359,9 @@ internal fn data_of<E: Element>(v: &List<E>) -> Data {
         _::BF16 => Data::BF16(v.into_iter().map(|x| x.cast_to::<bf16>()).collect()),
         _::U8 => Data::U8(v.into_iter().map(|x| x.cast_to::<u8>()).collect()),
         _::I8 => Data::I8(v.into_iter().map(|x| x.cast_to::<i8>()).collect()),
+        _::U16 => Data::U16(v.into_iter().map(|x| x.cast_to::<u16>()).collect()),
+        _::I16 => Data::I16(v.into_iter().map(|x| x.cast_to::<i16>()).collect()),
+        _::U32 => Data::U32(v.into_iter().map(|x| x.cast_to::<u32>()).collect()),
         _::I64 => Data::I64(v.into_iter().map(|x| x.cast_to::<i64>()).collect()),
         _::I32 => Data::I32(v.into_iter().map(|x| x.cast_to::<i32>()).collect()),
         _::Bool => Data::Bool(v.into_iter().map(|x| x.cast_to::<bool>()).collect()),
@@ -800,6 +806,9 @@ fn node_of(a: &Any<Recorder>) -> i32 {
         BF16(v) => v.id,
         U8(v) => v.id,
         I8(v) => v.id,
+        U16(v) => v.id,
+        I16(v) => v.id,
+        U32(v) => v.id,
         I64(v) => v.id,
         I32(v) => v.id,
         Bool(v) => v.id,
@@ -814,6 +823,9 @@ fn any_at(kind: ElementKind, id: i32) -> Any<Recorder> {
         _::BF16 => Any::BF16(Value { id }),
         _::U8 => Any::U8(Value { id }),
         _::I8 => Any::I8(Value { id }),
+        _::U16 => Any::U16(Value { id }),
+        _::I16 => Any::I16(Value { id }),
+        _::U32 => Any::U32(Value { id }),
         _::I64 => Any::I64(Value { id }),
         _::I32 => Any::I32(Value { id }),
         _::Bool => Any::Bool(Value { id }),
@@ -833,6 +845,9 @@ pub variant Any<affine G: Holds> {
     BF16(G::Tensor<bf16, Untyped>),
     U8(G::Tensor<u8, Untyped>),
     I8(G::Tensor<i8, Untyped>),
+    U16(G::Tensor<u16, Untyped>),
+    I16(G::Tensor<i16, Untyped>),
+    U32(G::Tensor<u32, Untyped>),
     I64(G::Tensor<i64, Untyped>),
     I32(G::Tensor<i32, Untyped>),
     Bool(G::Tensor<bool, Untyped>),
@@ -846,6 +861,9 @@ pub fn kind_of<affine G: Holds>(a: &Any<G>) -> ElementKind {
         BF16(_) => ElementKind::BF16,
         U8(_) => ElementKind::U8,
         I8(_) => ElementKind::I8,
+        U16(_) => ElementKind::U16,
+        I16(_) => ElementKind::I16,
+        U32(_) => ElementKind::U32,
         I64(_) => ElementKind::I64,
         I32(_) => ElementKind::I32,
         Bool(_) => ElementKind::Bool,
@@ -922,6 +940,45 @@ impl Erasable for i8 {
     }
 }
 
+impl Erasable for u16 {
+    fn any<affine G: Holds>(t: G::Tensor<u16, Untyped>) -> Any<G> {
+        return Any::U16(t);
+    }
+
+    fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<u16, Untyped> {
+        let U16(t) = a else {
+            unreachable();
+        };
+        yield t;
+    }
+}
+
+impl Erasable for i16 {
+    fn any<affine G: Holds>(t: G::Tensor<i16, Untyped>) -> Any<G> {
+        return Any::I16(t);
+    }
+
+    fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<i16, Untyped> {
+        let I16(t) = a else {
+            unreachable();
+        };
+        yield t;
+    }
+}
+
+impl Erasable for u32 {
+    fn any<affine G: Holds>(t: G::Tensor<u32, Untyped>) -> Any<G> {
+        return Any::U32(t);
+    }
+
+    fn of_any<affine G: Holds>(a: &Any<G>) -> &G::Tensor<u32, Untyped> {
+        let U32(t) = a else {
+            unreachable();
+        };
+        yield t;
+    }
+}
+
 impl Erasable for i64 {
     fn any<affine G: Holds>(t: G::Tensor<i64, Untyped>) -> Any<G> {
         return Any::I64(t);
@@ -963,6 +1020,9 @@ pub fn host_of<E: Element, Axes>(t: &Tensor<E, Axes>) -> Any<CpuBackend> {
         BF16(data) => Any::BF16(CpuTensor::Value(Tensor { data, extents: t.extents })),
         U8(data) => Any::U8(CpuTensor::Value(Tensor { data, extents: t.extents })),
         I8(data) => Any::I8(CpuTensor::Value(Tensor { data, extents: t.extents })),
+        U16(data) => Any::U16(CpuTensor::Value(Tensor { data, extents: t.extents })),
+        I16(data) => Any::I16(CpuTensor::Value(Tensor { data, extents: t.extents })),
+        U32(data) => Any::U32(CpuTensor::Value(Tensor { data, extents: t.extents })),
         I64(data) => Any::I64(CpuTensor::Value(Tensor { data, extents: t.extents })),
         I32(data) => Any::I32(CpuTensor::Value(Tensor { data, extents: t.extents })),
         Bool(data) => Any::Bool(CpuTensor::Value(Tensor { data, extents: t.extents })),
@@ -977,6 +1037,9 @@ pub fn zeros_on_host(kind: ElementKind, extents: List<i32>) -> Any<CpuBackend> {
         _::BF16 => zeros_of::<bf16>(extents),
         _::U8 => zeros_of::<u8>(extents),
         _::I8 => zeros_of::<i8>(extents),
+        _::U16 => zeros_of::<u16>(extents),
+        _::I16 => zeros_of::<i16>(extents),
+        _::U32 => zeros_of::<u32>(extents),
         _::I64 => zeros_of::<i64>(extents),
         _::I32 => zeros_of::<i32>(extents),
         _::Bool => zeros_of::<bool>(extents),
@@ -998,6 +1061,9 @@ pub fn uploaded_any<affine H: Holds>(h: &mut H, value: &Any<CpuBackend>) -> Any<
         BF16(t) => Any::BF16(h.upload(&t.value())),
         U8(t) => Any::U8(h.upload(&t.value())),
         I8(t) => Any::I8(h.upload(&t.value())),
+        U16(t) => Any::U16(h.upload(&t.value())),
+        I16(t) => Any::I16(h.upload(&t.value())),
+        U32(t) => Any::U32(h.upload(&t.value())),
         I64(t) => Any::I64(h.upload(&t.value())),
         I32(t) => Any::I32(h.upload(&t.value())),
         Bool(t) => Any::Bool(h.upload(&t.value())),
@@ -1012,6 +1078,9 @@ pub fn kept_any<affine H: Holds>(h: &mut H, value: &Any<CpuBackend>) -> Any<H> w
         BF16(t) => Any::BF16(h.keep(&t.value())),
         U8(t) => Any::U8(h.keep(&t.value())),
         I8(t) => Any::I8(h.keep(&t.value())),
+        U16(t) => Any::U16(h.keep(&t.value())),
+        I16(t) => Any::I16(h.keep(&t.value())),
+        U32(t) => Any::U32(h.keep(&t.value())),
         I64(t) => Any::I64(h.keep(&t.value())),
         I32(t) => Any::I32(h.keep(&t.value())),
         Bool(t) => Any::Bool(h.keep(&t.value())),
@@ -1031,6 +1100,9 @@ internal fn extents_of_any<affine G: Graph>(g: &G, a: &Any<G>) -> List<i32> with
         BF16(t) => g.extents_of(t),
         U8(t) => g.extents_of(t),
         I8(t) => g.extents_of(t),
+        U16(t) => g.extents_of(t),
+        I16(t) => g.extents_of(t),
+        U32(t) => g.extents_of(t),
         I64(t) => g.extents_of(t),
         I32(t) => g.extents_of(t),
         Bool(t) => g.extents_of(t),
@@ -1921,23 +1993,29 @@ impl<affine G: Graph> Run<G> {
                 BF16(v) => Any::BF16(g.upload(&Tensor::<bf16, Untyped> { data: *v, extents: node.extents })),
                 U8(v) => Any::U8(g.upload(&Tensor::<u8, Untyped> { data: *v, extents: node.extents })),
                 I8(v) => Any::I8(g.upload(&Tensor::<i8, Untyped> { data: *v, extents: node.extents })),
+                U16(v) => Any::U16(g.upload(&Tensor::<u16, Untyped> { data: *v, extents: node.extents })),
+                I16(v) => Any::I16(g.upload(&Tensor::<i16, Untyped> { data: *v, extents: node.extents })),
+                U32(v) => Any::U32(g.upload(&Tensor::<u32, Untyped> { data: *v, extents: node.extents })),
                 I64(v) => Any::I64(g.upload(&Tensor::<i64, Untyped> { data: *v, extents: node.extents })),
                 I32(v) => Any::I32(g.upload(&Tensor::<i32, Untyped> { data: *v, extents: node.extents })),
                 Bool(v) => Any::Bool(g.upload(&Tensor::<bool, Untyped> { data: *v, extents: node.extents })),
             };
         }
         let over = match &node.op {
-            _::Convert | _::BitCast | Compare(_) | ArgMax(_) | ArgSort(_) => kind_of(&self.operand(node, 0)),
+            _::Convert | Compare(_) | ArgMax(_) | ArgSort(_) => kind_of(&self.operand(node, 0)),
             // The first projection's scales, in the element its pools hold.
             ExpertMixture(_) => kind_of(&self.operand(node, MIXTURE_PROJECTIONS + 1)),
             _ => node.kind,
         };
+        if node.op matches { _::BitCast } {
+            return bit_casted(g, &self.operand(node, 0), node.kind);
+        }
         if node.op matches { Unary(_) | DotGeneral(_) | Convolution(_) | ReduceWindow(_) | ArgMax(_) | Attention(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) | Routing(_) } {
             return match over {
                 _::F32 => self.computed_in::<f32>(g, id, node),
                 _::F16 => self.computed_in::<f16>(g, id, node),
                 _::BF16 => self.computed_in::<bf16>(g, id, node),
-                _::U8 | _::I8 | _::I64 | _::I32 | _::Bool => unreachable(),
+                _::U8 | _::I8 | _::U16 | _::I16 | _::U32 | _::I64 | _::I32 | _::Bool => unreachable(),
             };
         }
         return match over {
@@ -1946,6 +2024,9 @@ impl<affine G: Graph> Run<G> {
             _::BF16 => self.computed_of::<bf16>(g, node),
             _::U8 => self.computed_of::<u8>(g, node),
             _::I8 => self.computed_of::<i8>(g, node),
+            _::U16 => self.computed_of::<u16>(g, node),
+            _::I16 => self.computed_of::<i16>(g, node),
+            _::U32 => self.computed_of::<u32>(g, node),
             _::I64 => self.computed_of::<i64>(g, node),
             _::I32 => self.computed_of::<i32>(g, node),
             _::Bool => self.computed_of::<bool>(g, node),
@@ -1958,20 +2039,19 @@ impl<affine G: Graph> Run<G> {
             Iota(dimension) => E::any::<G>(g.iota::<E, Untyped>(node.extents, *dimension)),
             _::Convert => match node.kind {
                 _::F32 => Any::F32(g.convert::<E, f32, Untyped>(&self.of::<E>(node, 0))),
-                _::F16 => Any::F16(g.convert::<E, f16, Untyped>(&self.of::<E>(node, 0))),
-                _::BF16 => Any::BF16(g.convert::<E, bf16, Untyped>(&self.of::<E>(node, 0))),
-                _::U8 => Any::U8(g.convert::<E, u8, Untyped>(&self.of::<E>(node, 0))),
-                _::I8 => Any::I8(g.convert::<E, i8, Untyped>(&self.of::<E>(node, 0))),
                 _::I64 => Any::I64(g.convert::<E, i64, Untyped>(&self.of::<E>(node, 0))),
-                _::I32 => Any::I32(g.convert::<E, i32, Untyped>(&self.of::<E>(node, 0))),
-                _::Bool => Any::Bool(g.convert::<E, bool, Untyped>(&self.of::<E>(node, 0))),
-            },
-            _::BitCast => match node.kind {
-                _::F32 => Any::F32(g.bit_cast::<E, f32, Untyped>(&self.of::<E>(node, 0))),
-                _::F16 => Any::F16(g.bit_cast::<E, f16, Untyped>(&self.of::<E>(node, 0))),
-                _::BF16 => Any::BF16(g.bit_cast::<E, bf16, Untyped>(&self.of::<E>(node, 0))),
-                _::I32 => Any::I32(g.bit_cast::<E, i32, Untyped>(&self.of::<E>(node, 0))),
-                _::U8 | _::I8 | _::I64 | _::Bool => unreachable(),
+                _ => match E::kind() {
+                    _::F32 => converted_from::<G, f32>(g, &f32s(&self.operand(node, 0)), node.kind),
+                    _::I64 => converted_from::<G, i64>(g, &i64s(&self.operand(node, 0)), node.kind),
+                    _::F16 | _::BF16 | _::Bool => {
+                        let wide = g.convert::<E, f32, Untyped>(&self.of::<E>(node, 0));
+                        converted_from::<G, f32>(g, &wide, node.kind);
+                    },
+                    _::U8 | _::I8 | _::U16 | _::I16 | _::U32 | _::I32 => {
+                        let wide = g.convert::<E, i64, Untyped>(&self.of::<E>(node, 0));
+                        converted_from::<G, i64>(g, &wide, node.kind);
+                    },
+                },
             },
             Reduce([fold, dims]) => E::any::<G>(g.reduce::<E, Untyped, Untyped>(&self.of::<E>(node, 0), *fold, *dims)),
             Binary(op) => E::any::<G>(g.binary::<E, Untyped>(*op, &self.of::<E>(node, 0), &self.of::<E>(node, 1))),
@@ -2218,6 +2298,62 @@ internal fn bools<affine G: Holds>(a: &Any<G>) -> &G::Tensor<bool, Untyped> {
         unreachable();
     };
     yield t;
+}
+
+/// `wide` as `kind`. Every element converts to f32 or to i64 without loss, so a
+/// program compiles the conversions out of those two alone, not one for each
+/// pair of elements.
+fn converted_from<affine G: Graph, W: Element>(
+    g: &mut G,
+    wide: &G::Tensor<W, Untyped>,
+    kind: ElementKind,
+) -> Any<G> with _ {
+    return match kind {
+        _::F32 => Any::F32(g.convert::<W, f32, Untyped>(wide)),
+        _::F16 => Any::F16(g.convert::<W, f16, Untyped>(wide)),
+        _::BF16 => Any::BF16(g.convert::<W, bf16, Untyped>(wide)),
+        _::U8 => Any::U8(g.convert::<W, u8, Untyped>(wide)),
+        _::I8 => Any::I8(g.convert::<W, i8, Untyped>(wide)),
+        _::U16 => Any::U16(g.convert::<W, u16, Untyped>(wide)),
+        _::I16 => Any::I16(g.convert::<W, i16, Untyped>(wide)),
+        _::U32 => Any::U32(g.convert::<W, u32, Untyped>(wide)),
+        _::I64 => Any::I64(g.convert::<W, i64, Untyped>(wide)),
+        _::I32 => Any::I32(g.convert::<W, i32, Untyped>(wide)),
+        _::Bool => Any::Bool(g.convert::<W, bool, Untyped>(wide)),
+    };
+}
+
+/// The bits of `x` as `kind`, another element of its width.
+fn bit_casted<affine G: Graph>(g: &mut G, x: &Any<G>, kind: ElementKind) -> Any<G> with _ {
+    return match x {
+        F16(t) => as_two_bytes(g, t, kind),
+        BF16(t) => as_two_bytes(g, t, kind),
+        U16(t) => as_two_bytes(g, t, kind),
+        I16(t) => as_two_bytes(g, t, kind),
+        F32(t) => as_four_bytes(g, t, kind),
+        U32(t) => as_four_bytes(g, t, kind),
+        I32(t) => as_four_bytes(g, t, kind),
+        U8(_) | I8(_) | I64(_) | Bool(_) => unreachable(),
+    };
+}
+
+fn as_two_bytes<affine G: Graph, E: Element>(g: &mut G, x: &G::Tensor<E, Untyped>, kind: ElementKind) -> Any<G> with _ {
+    return match kind {
+        _::F16 => Any::F16(g.bit_cast::<E, f16, Untyped>(x)),
+        _::BF16 => Any::BF16(g.bit_cast::<E, bf16, Untyped>(x)),
+        _::U16 => Any::U16(g.bit_cast::<E, u16, Untyped>(x)),
+        _::I16 => Any::I16(g.bit_cast::<E, i16, Untyped>(x)),
+        _ => unreachable(),
+    };
+}
+
+fn as_four_bytes<affine G: Graph, E: Element>(g: &mut G, x: &G::Tensor<E, Untyped>, kind: ElementKind) -> Any<G> with _ {
+    return match kind {
+        _::F32 => Any::F32(g.bit_cast::<E, f32, Untyped>(x)),
+        _::U32 => Any::U32(g.bit_cast::<E, u32, Untyped>(x)),
+        _::I32 => Any::I32(g.bit_cast::<E, i32, Untyped>(x)),
+        _ => unreachable(),
+    };
 }
 
 /// A node that moves its one operand's elements, over `t`.

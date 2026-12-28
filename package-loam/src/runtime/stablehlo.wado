@@ -17,7 +17,7 @@ use {
     Convolution,
     reduced_extents,
 } from "./hlo.wado";
-use { ElementKind } from "./tensor.wado";
+use { Element, ElementKind } from "./tensor.wado";
 use { Data, Recorded, RecordedNode, Region, Repeat, carried_starts } from "./recorded.wado";
 
 /// `recorded` as a module whose `main` takes its parameters and returns its
@@ -33,48 +33,32 @@ pub fn module_of(recorded: &Recorded, halved: &HashSet<i32>) -> String {
 /// `data`'s elements, little-endian, a bool one byte: as `dense<"0x…">` reads
 /// them, and as PJRT's buffers hold them.
 pub fn le_bytes(data: &Data) -> ByteList {
+    return match data {
+        F32(values) => elements_bytes(values),
+        F16(values) => elements_bytes(values),
+        BF16(values) => elements_bytes(values),
+        U8(values) => elements_bytes(values),
+        I8(values) => elements_bytes(values),
+        U16(values) => elements_bytes(values),
+        I16(values) => elements_bytes(values),
+        U32(values) => elements_bytes(values),
+        I64(values) => elements_bytes(values),
+        I32(values) => elements_bytes(values),
+        Bool(values) => elements_bytes(values),
+    };
+}
+
+fn elements_bytes<E: Element>(values: &List<E>) -> ByteList {
     let mut bytes: ByteList = [];
-    match data {
-        F32(values) => {
-            for let v of values {
-                bytes.push_le(*v);
-            }
-        },
-        F16(values) => {
-            for let v of values {
-                bytes.push_le(*v);
-            }
-        },
-        BF16(values) => {
-            for let v of values {
-                bytes.push_le(*v);
-            }
-        },
-        U8(values) => {
-            for let v of values {
-                bytes.push(*v);
-            }
-        },
-        I8(values) => {
-            for let v of values {
-                bytes.push(*v as u8);
-            }
-        },
-        I64(values) => {
-            for let v of values {
-                bytes.push_le(*v);
-            }
-        },
-        I32(values) => {
-            for let v of values {
-                bytes.push_le(*v);
-            }
-        },
-        Bool(values) => {
-            for let v of values {
-                bytes.push(*v as u8);
-            }
-        },
+    let width = E::kind().width();
+    for let v of values {
+        match width {
+            1 => bytes.push(v.bits() as u8),
+            2 => bytes.push_le(v.bits() as u16),
+            4 => bytes.push_le(v.bits() as u32),
+            8 => bytes.push_le(v.bits()),
+            _ => unreachable(),
+        }
     }
     return bytes;
 }
@@ -138,6 +122,9 @@ fn element_name(kind: ElementKind) -> String {
         _::BF16 => "bf16",
         _::U8 => "ui8",
         _::I8 => "i8",
+        _::U16 => "ui16",
+        _::I16 => "i16",
+        _::U32 => "ui32",
         _::I64 => "i64",
         _::I32 => "i32",
         _::Bool => "i1",
@@ -148,7 +135,7 @@ fn element_name(kind: ElementKind) -> String {
 fn accumulator(kind: ElementKind) -> ElementKind {
     return match kind {
         _::F32 | _::F16 | _::BF16 => ElementKind::F32,
-        _::U8 | _::I8 | _::I64 | _::I32 => ElementKind::I64,
+        _::U8 | _::I8 | _::U16 | _::I16 | _::U32 | _::I64 | _::I32 => ElementKind::I64,
         _::Bool => unreachable(),
     };
 }
@@ -241,8 +228,8 @@ fn direction_name(direction: Comparison) -> String {
 fn comparison_type_name(kind: ElementKind) -> String {
     return match kind {
         _::F32 | _::F16 | _::BF16 => "FLOAT",
-        _::I8 | _::I64 | _::I32 => "SIGNED",
-        _::U8 | _::Bool => "UNSIGNED",
+        _::I8 | _::I16 | _::I64 | _::I32 => "SIGNED",
+        _::U8 | _::U16 | _::U32 | _::Bool => "UNSIGNED",
     };
 }
 

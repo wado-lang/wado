@@ -1022,7 +1022,7 @@ pub global ATTENTION_FACTS: OpFacts = OpFacts { known_operands: KnownOperands::T
 /// The elements an operation computes in.
 pub enum Computes {
     Floats,
-    /// A float, or a signed integer, whose arithmetic wraps.
+    /// A float, or an integer, whose arithmetic wraps.
     Numbers,
     /// An integer's bits, or a bool's truth.
     Bits,
@@ -1034,7 +1034,7 @@ impl Computes {
     pub fn admits(&self, element: ElementKind) -> bool {
         return match self {
             _::Floats => element.is_float(),
-            _::Numbers => element.is_float() || element.is_signed_integer(),
+            _::Numbers => element != ElementKind::Bool,
             _::Bits => !element.is_float(),
             _::Anything => true,
         };
@@ -1046,7 +1046,7 @@ impl Display for Computes {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(match self {
             _::Floats => "a float",
-            _::Numbers => "a float or a signed integer",
+            _::Numbers => "a float or an integer",
             _::Bits => "an integer or a bool",
             _::Anything => unreachable(),
         });

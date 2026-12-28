@@ -6,19 +6,17 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { BlockFormat } from "./block_format.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
-/// `Pack`: "Packs UINT8 codes into UINT8 ... words along `axis`".
+/// `Pack`: "Packs UINT8 codes into UINT8 (default) or UINT32 words along `axis`".
 internal fn pack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
     let coding = Coding::of(decomposed)?;
     let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
     let storage = decomposed.element_attr("output_type")?;
-    if storage != ElementKind::U8 {
-        return Result::Err(`${site}: output_type ${storage} does not store codes`);
-    }
+    let word = word_bits(storage).ok_or(`${site}: output_type ${storage} does not store codes`)?;
     let count = decomposed.known_extent(0, axis)?;
     let groups = count.div_ceil(coding.size);
-    let words = (groups * coding.width).div_ceil(8);
+    let words = (groups * coding.width).div_ceil(word);
 
     body.computes_in(ElementKind::I64);
     let rows = PackedRows::of(decomposed, body, axis)?;
@@ -26,29 +24,37 @@ internal fn pack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     let codes = rows.filled(body, &rows.tensor, groups * coding.size - count);
     let indices = body.undigitized(&rows.split(body, &codes, [groups, coding.size]), coding.radix, coding.size);
     let bits = rows.digits_of(body, &indices, 2, [groups, coding.width]);
-    let whole = rows.filled(body, &bits, words * 8 - groups * coding.width);
-    let bytes = body.undigitized(&rows.split(body, &whole, [words, 8]), 2, 8);
-    body.output(body.cast_to(rows.restored(body, &bytes), ElementKind::U8), &node);
+    let whole = rows.filled(body, &bits, words * word - groups * coding.width);
+    let stored = body.undigitized(&rows.split(body, &whole, [words, word]), 2, word);
+    body.output(body.cast_to(rows.restored(body, &stored), storage), &node);
     return Result::Ok(());
 }
 
-/// `Unpack`: "Unpacks UINT8 ... storage words into UINT8 unsigned integer codes
-/// independently along `axis`".
+/// The bits of a word of `storage`, where it stores codes.
+fn word_bits(storage: ElementKind) -> Option<i64> {
+    return if storage matches { _::U8 | _::U32 } { Option::Some(8 * storage.width() as i64) } else { null };
+}
+
+/// `Unpack`: "Unpacks UINT8 or UINT32 storage words into UINT8 unsigned integer
+/// codes independently along `axis`".
 internal fn unpack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
+    let site = node.site();
     let coding = Coding::of(decomposed)?;
+    let storage = decomposed.element_of(0)?;
+    let word = word_bits(storage).ok_or(`${site}: operand ${node.inputs[0]}, of ${storage}, does not store codes`)?;
     let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
     let count = decomposed.number_of(1)?;
     if count < 0 {
         return Result::Err(`${node.site()}: count ${count} is negative`);
     }
     let groups = count.div_ceil(coding.size);
-    let words = (groups * coding.width).div_ceil(8);
+    let words = (groups * coding.width).div_ceil(word);
     decomposed.extent_is([0, axis], &Poly::constant(words))?;
 
     body.computes_in(ElementKind::I64);
     let rows = PackedRows::of(decomposed, body, axis)?;
-    let bits = rows.digits_of(body, &rows.tensor, 2, [words, 8]);
+    let bits = rows.digits_of(body, &rows.tensor, 2, [words, word]);
     let held = body.sliced(&bits, rows.last, 0, groups * coding.width);
     let indices = body.undigitized(&rows.split(body, &held, [groups, coding.width]), 2, coding.width);
     let codes = rows.digits_of(body, &indices, coding.radix, [groups, coding.size]);

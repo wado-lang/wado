@@ -2,7 +2,7 @@
 //! Dimensions are extents without identity, since an ONNX shape is positional.
 
 use { HashMap, HashSet } from "core:collections";
-use { Named } from "./element.wado";
+use { Named, integer_range } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
@@ -149,17 +149,16 @@ pub struct ValueInfo {
     pub data: Option<ByteList> = null,
 }
 
-/// The bits of the `element` that the integer `v` stands for, as `int32_data`
-/// and the text form write a byte, by its value, and a half, by its bits.
+/// The bits of the `element` that the integer `v` stands for (`integer_range`),
+/// as `int32_data` and the text form write one.
 pub fn bit_pattern(tensor: &String, element: ElementKind, v: i32) -> Result<u32, String>
     contract element.width() < 4
 {
-    let count = 1 << 8 * element.width();
-    let least = if element matches { _::I8 } { -count / 2 } else { 0 };
-    if !(least <= v < least + count) {
+    let [least, greatest] = integer_range(element);
+    if !(least <= v as i64 <= greatest) {
         return Result::Err(`${tensor}: ${v} is not a ${element.dtype()} bit pattern`);
     }
-    return Result::Ok((v & count - 1) as u32);
+    return Result::Ok(v as u32 & (greatest - least) as u32);
 }
 
 /// Whether `text` is a float the text form spells as a word, as ONNX's parser
@@ -223,6 +222,9 @@ impl Known {
             [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
             [Ints(_) | Symbolic(_), _::Uint8] => ElementKind::U8,
             [Ints(_) | Symbolic(_), _::Int8] => ElementKind::I8,
+            [Ints(_) | Symbolic(_), _::Uint16] => ElementKind::U16,
+            [Ints(_) | Symbolic(_), _::Int16] => ElementKind::I16,
+            [Ints(_) | Symbolic(_), _::Uint32] => ElementKind::U32,
             [Ints(_) | Symbolic(_), _] => ElementKind::I64,
             [Floats(_), _::Float16] => ElementKind::F16,
             [Floats(_), _::BFloat16] => ElementKind::BF16,
@@ -242,6 +244,9 @@ pub enum Stored {
     Int32,
     Uint8,
     Int8,
+    Uint16,
+    Int16,
+    Uint32,
     Float16,
     BFloat16,
 }
@@ -253,6 +258,9 @@ impl Stored {
             _::I32 => Stored::Int32,
             _::U8 => Stored::Uint8,
             _::I8 => Stored::Int8,
+            _::U16 => Stored::Uint16,
+            _::I16 => Stored::Int16,
+            _::U32 => Stored::Uint32,
             _::F16 => Stored::Float16,
             _::BF16 => Stored::BFloat16,
         };
@@ -265,6 +273,9 @@ impl Stored {
             _::Int32 => v as i32 as i64,
             _::Uint8 => v as u8 as i64,
             _::Int8 => v as i8 as i64,
+            _::Uint16 => v as u16 as i64,
+            _::Int16 => v as i16 as i64,
+            _::Uint32 => v as u32 as i64,
             _::Float16 | _::BFloat16 => unreachable(),
         };
     }
@@ -685,9 +696,9 @@ internal fn default_holder(declared: &AttributeForm, values: List<String>) -> At
 }
 
 /// Whether an initializer of `dtype` is read at build time, as `Reshape` reads
-/// its target shape. No kernel computes in these, so none is ever a weight.
+/// its target shape. The module spells it as a constant, so it is never a weight.
 pub fn is_build_time(dtype: &String) -> bool {
-    return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
+    return *dtype == "int64" || *dtype == "int32" || *dtype == "uint32" || *dtype == "bool";
 }
 
 /// Which of a graph's initializers the build reads. Any other is a weight.
