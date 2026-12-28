@@ -562,10 +562,10 @@ condition: `${n as Money}` == \"5\"
     $inline_core_prelude_string_wado_String__format___cast_primitive_wado__tmpl_cdda57fe852d0abf____cast_primitive_wado_Money___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format___cast_primitive_wado__tmpl_cdda57fe852d0abf____cast_primitive_wado_Money___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    offset_664 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$sroa[&mut(self.buf)]$dae[alt_prefix]"(out_107, 0, 39);
-    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $licm_repr_99(out_107.repr), local.tee i_22(offset_664 + 39) - 38, 7014118346046923173_i64, 19);
-    "core:prelude/numeric.wado/write_decimal_digits"($licm_repr_99, i_22 - 19, 1687303715884105727_i64, 19);
-    "core:prelude/numeric.wado/write_decimal_digits"($licm_repr_99, offset_664, 1_i64, 1);
+    i_22 = local.tee offset_664("core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$sroa[&mut(self.buf)]$dae[alt_prefix]"(out_107, 0, 39)) + 39;
+    "core:prelude/numeric.wado/write_decimal_digits"(out_107.repr, i_22 - 38, 7014118346046923173_i64, 19);
+    "core:prelude/numeric.wado/write_decimal_digits"(out_107.repr, i_22 - 19, 1687303715884105727_i64, 19);
+    "core:prelude/numeric.wado/write_decimal_digits"(out_107.repr, offset_664, 1_i64, 1);
     $inline_core_prelude_string_wado_String__format___cast_primitive_wado__tmpl_cdda57fe852d0abf____cast_primitive_wado_Money___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_45: block {
         break $inline_core_prelude_string_wado_String__format___cast_primitive_wado__tmpl_cdda57fe852d0abf____cast_primitive_wado_Money___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_45;
     };
@@ -2506,7 +2506,6 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitud
     let digit_count: i32;
     let top_digits: i32;
     let q_8: ref "core:prelude/int128.wado//u128";
-    let arr: ref Array<u8>;
     let $pattern_temp_0: ref "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]";
     mid = 0_i64;
     bottom = 0_i64;
@@ -2558,16 +2557,14 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitud
             chunks = 3;
         }
     }
-    is_neg = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$sroa[&mut(self.buf)]$dae[alt_prefix]"(f, is_neg, local.tee digit_count(local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"($mv$self$low)) + ((chunks - 1) * 19)));
-    arr = f.repr;
-    digit_count = is_neg + digit_count;
+    digit_count = local.tee is_neg("core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$sroa[&mut(self.buf)]$dae[alt_prefix]"(f, is_neg, local.tee digit_count(local.tee top_digits("core:prelude/numeric.wado/count_digits_u64"($mv$self$low)) + ((chunks - 1) * 19)))) + digit_count;
     if chunks == 3 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count - 38, mid, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(f.repr, digit_count - 38, mid, 19);
     }
     if chunks > 1 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, digit_count - 19, bottom, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(f.repr, digit_count - 19, bottom, 19);
     }
-    "core:prelude/numeric.wado/write_decimal_digits"(arr, is_neg, $mv$self$low, top_digits);
+    "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_neg, $mv$self$low, top_digits);
 }
 
 export fn "./cast_primitive.wado/$cm_export__$test_0_u64_narrows_to_every_smaller_integer" as "$test_0_u64_narrows_to_every_smaller_integer"

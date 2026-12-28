@@ -255,27 +255,27 @@ fn "./generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32"(
 
 fn "./generic_param_infers_through_future_and_stream.wado/$cm_future_write_core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>"(handle, value) {
     let ptr_2: i32;
-    let self_13: i32;
-    let ptr_12: i32;
+    let self_12: i32;
+    let ptr_11: i32;
     let $local_5: ref "core:prelude/string.wado//String";
     let $local_6: i64;
     builtin::store_u8(local.tee ptr_2("mem/realloc"(0, 0, 4, 12)), ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err"(value));
     if ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(value) {
         builtin::store_i32(ptr_2 + 4, ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(value).payload_0);
     } else {
-        ptr_12 = "mem/realloc"(0, 0, 1, local.tee self_13(local.tee $local_5(ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err"(value).payload_0).used));
-        "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_5.repr, ptr_12, self_13);
-        builtin::store_i32(ptr_2 + 4, builtin::i32_wrap_i64(local.tee $local_6(builtin::i64_extend_i32_u(ptr_12) | (builtin::i64_extend_i32_s(self_13) << 32_i64))));
+        ptr_11 = "mem/realloc"(0, 0, 1, local.tee self_12(local.tee $local_5(ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err"(value).payload_0).used));
+        "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_5.repr, ptr_11, self_12);
+        builtin::store_i32(ptr_2 + 4, builtin::i32_wrap_i64(local.tee $local_6(builtin::i64_extend_i32_u(ptr_11) | (builtin::i64_extend_i32_s(self_12) << 32_i64))));
         builtin::store_i32((ptr_2 + 4) + 4, builtin::i32_wrap_i64($local_6 >> 32_i64));
     }
-    if local.tee self_13("wasi/future-write:val-result<s32,string>"(handle, ptr_2)) == -1 {
+    if local.tee self_12("wasi/future-write:val-result<s32,string>"(handle, ptr_2)) == -1 {
     } else {
         drop("mem/realloc"(ptr_2, 12, 4, 0));
         "wasi/future-drop-writable:val-result<s32,string>"(handle);
     }
     $inline_cm_future_write_result_4: block {
-        break_if $inline_cm_future_write_result_4 self_13 == -1;
-        drop((if local.tee handle((if local.tee handle(self_13 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+        break_if $inline_cm_future_write_result_4 self_12 == -1;
+        drop((if local.tee handle((if local.tee handle(self_12 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
         } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;

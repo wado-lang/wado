@@ -171,11 +171,14 @@ impl MessageDeflate {
                 DeflateStream::new(Format::Raw, DEFAULT_COMPRESSION, Strategy::Default, window),
             );
         }
-        let Some(stream) = &mut self.deflater else {
-            unreachable();
+        let mut payload = match &mut self.deflater {
+            Some(stream) => {
+                let mut payload = stream.update(message);
+                payload.extend(&stream.flush());
+                payload;
+            },
+            null => unreachable(),
         };
-        let mut payload = stream.update(message);
-        payload.extend(&stream.flush());
         payload.truncate(payload.len() - TAIL.len());
         if self.params.server_no_context_takeover {
             self.deflater = null;
@@ -199,10 +202,7 @@ impl MessageDeflate {
         self.inflate(fragment, max_output, &mut out)?;
         if fin {
             self.inflate(&TAIL, max_output, &mut out)?;
-            let Some(stream) = &self.inflater else {
-                unreachable();
-            };
-            if !stream.is_flushed() {
+            if !self.inflater matches { Some(stream) && stream.is_flushed() } {
                 return Err(DeflateError::TruncatedDeflateData);
             }
             if self.params.client_no_context_takeover {
@@ -219,20 +219,29 @@ impl MessageDeflate {
             let window = self.params.client_max_window_bits.unwrap_or(MAX_WINDOW_BITS);
             self.inflater = Option::Some(InflateStream::new(Format::Raw, window));
         }
-        let Some(stream) = &mut self.inflater else {
-            unreachable();
+        return match &mut self.inflater {
+            Some(stream) => inflate_through(stream, input, max_output, out),
+            null => unreachable(),
         };
-        // A message may hold any number of final blocks, each followed by more
-        // (§7.2.1).
-        let mut at = 0;
-        while at < input.len() {
-            let inflated = stream.update(input.slice(at, input.len()) as ByteSlice, max_output - out.len())?;
-            out.extend(&inflated.output);
-            at += inflated.consumed;
-            if stream.is_finished() {
-                stream.next_stream();
-            }
-        }
-        return Ok(());
     }
+}
+
+fn inflate_through(
+    stream: &mut InflateStream,
+    input: &ByteList,
+    max_output: i32,
+    out: &mut ByteList,
+) -> Result<(), DeflateError> {
+    // A message may hold any number of final blocks, each followed by more
+    // (§7.2.1).
+    let mut at = 0;
+    while at < input.len() {
+        let inflated = stream.update(input.slice(at, input.len()) as ByteSlice, max_output - out.len())?;
+        out.extend(&inflated.output);
+        at += inflated.consumed;
+        if stream.is_finished() {
+            stream.next_stream();
+        }
+    }
+    return Ok(());
 }

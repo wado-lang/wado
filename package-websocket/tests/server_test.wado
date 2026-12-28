@@ -82,10 +82,14 @@ fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
 
 impl Peer {
     fn send(&self, output: ByteList) with StreamWritable {
-        let Some(writer) = &self.writer else {
-            unreachable();
+        let _ = self.write(output);
+    }
+
+    fn write(&self, output: ByteList) -> CopyResult with StreamWritable {
+        return match &self.writer {
+            Some(writer) => writer.write_all(output as List<u8>),
+            null => unreachable(),
         };
-        let _ = writer.write_all(output as List<u8>);
     }
 
     /// Closes this side of the connection.
@@ -583,10 +587,7 @@ fn flood(port: u16) -> Result<(), String> with (TcpSocket, Stream, StreamWritabl
     for let _ of 0..<64 {
         burst.extend(&masked(Opcode::Binary, ByteList::filled(1 << 14, 0)));
     }
-    let Some(writer) = &peer.writer else {
-        unreachable();
-    };
-    while writer.write_all(burst as List<u8>) == CopyResult::Completed {
+    while peer.write(burst) == CopyResult::Completed {
     }
     return Ok(());
 }

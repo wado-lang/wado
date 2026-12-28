@@ -54,9 +54,55 @@ fn read_before() {
     assert bag.items == [3] && drained == [7];
 }
 
+struct Shelf { bag: Bag, spare: Bag }
+
+fn relabel(label: &mut String) {
+    label.push('!');
+}
+
+// A field some reference is taken to is written over in place, however deep.
+#[inline(never)]
+fn whole_holding_lent_fields() {
+    let mut shelf = Shelf {
+        bag: Bag { label: "old", items: [1] },
+        spare: Bag { label: "spare", items: [2] },
+    };
+    relabel(&mut shelf.bag.label);
+    shelf.spare = swap_out(&mut shelf.bag);
+    assert shelf.spare == Bag { label: "old!", items: [1] };
+    assert shelf.bag == Bag { label: "new", items: [0] };
+
+    let empty = Bag { label: "", items: [] };
+    let mut old = builtin::replace(&mut shelf, Shelf { bag: empty, spare: empty });
+    old.bag.items.push(3);
+    relabel(&mut old.spare.label);
+    assert old.bag == Bag { label: "new", items: [0, 3] };
+    assert old.spare == Bag { label: "old!!", items: [1] };
+    assert shelf.bag == empty && shelf.spare == empty;
+}
+
+struct Held { hits: Shared<i32>, total: u128, pair: [i32, String] }
+
+// A cell's object is every copy's, so the place takes another cell.
+#[inline(never)]
+fn whole_holding_a_cell() {
+    let hits = Shared::new(1);
+    let mut held = Held { hits, total: 5, pair: [1, "a"] };
+    let old = builtin::replace(&mut held, Held { hits: Shared::new(2), total: 7, pair: [2, "b"] });
+    assert hits.value == 1 && old.hits.value == 1 && held.hits.value == 2;
+    assert old.total == 5 && held.total == 7;
+    assert old.pair == [1, "a"] && held.pair == [2, "b"];
+
+    let second = held.hits;
+    let taken = builtin::replace(&mut held.hits, Shared::new(3));
+    assert second.value == 2 && taken.value == 2 && held.hits.value == 3;
+}
+
 export fn run() {
     assert exchanged();
     read_before();
+    whole_holding_lent_fields();
+    whole_holding_a_cell();
 }
 
 __DATA__

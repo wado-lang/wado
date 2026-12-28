@@ -565,30 +565,30 @@ fn "./affine_write_returns_rest.wado/$cm_export__run"() {
 }
 
 fn "./affine_write_returns_rest.wado/$cm_future_write_core:prelude/string.wado/String"(handle, value) {
-    let self_10: i32;
+    let self_9: i32;
     let ptr_2: i32;
-    let ptr_9: i32;
+    let ptr_8: i32;
     let $rest: ref null "core:prelude/string.wado//String";
     let $packed: i64;
     ptr_2 = "mem/realloc"(0, 0, 4, 8);
-    ptr_9 = "mem/realloc"(0, 0, 1, local.tee self_10(value.used));
-    "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(value.repr, ptr_9, self_10);
-    builtin::store_i32(ptr_2, builtin::i32_wrap_i64(local.tee $packed(builtin::i64_extend_i32_u(ptr_9) | (builtin::i64_extend_i32_s(self_10) << 32_i64))));
+    ptr_8 = "mem/realloc"(0, 0, 1, local.tee self_9(value.used));
+    "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(value.repr, ptr_8, self_9);
+    builtin::store_i32(ptr_2, builtin::i32_wrap_i64(local.tee $packed(builtin::i64_extend_i32_u(ptr_8) | (builtin::i64_extend_i32_s(self_9) << 32_i64))));
     builtin::store_i32(ptr_2 + 4, builtin::i32_wrap_i64($packed >> 32_i64));
-    if local.tee self_10("wasi/future-write:val-string"(handle, ptr_2)) == -1 {
+    if local.tee self_9("wasi/future-write:val-string"(handle, ptr_2)) == -1 {
     } else {
         drop("mem/realloc"(ptr_2, 8, 4, 0));
         "wasi/future-drop-writable:val-string"(handle);
     }
     $rest = ref.null none;
-    if (self_10 & 15) == 1 {
+    if (self_9 & 15) == 1 {
         $rest = value;
     }
     return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/string.wado/String>" { rest: $rest, result: $inline_cm_future_write_result_4: block -> "core:prelude/async.wado//enum:FutureWriteResult" {
-        if self_10 == -1 {
+        if self_9 == -1 {
             break $inline_cm_future_write_result_4: 2;
         }
-        if local.tee handle((if local.tee handle(self_10 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+        if local.tee handle((if local.tee handle(self_9 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
         } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;

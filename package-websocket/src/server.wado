@@ -87,6 +87,16 @@ impl Stage {
             Closing(closing) => Option::Some(closing.deadline),
         };
     }
+
+    fn opened(&mut self) -> &mut Open
+        contract self matches { Open(_) }
+    {
+        if let Open(open) = self {
+            yield open;
+        } else {
+            unreachable();
+        }
+    }
 }
 
 struct Head {
@@ -441,10 +451,9 @@ impl<affine W: Waitable> Server<W> {
         contract server_sends(code), "the close code must be one a server may send"
     {
         self.send(id, |connection| connection.close(code, reason))?;
-        let Open(open) = &mut self.clients[self.open(id)].stage else {
-            unreachable();
-        };
-        open.deadline = Option::Some(self.deadline(self.limits.close_timeout));
+        let at = self.open(id);
+        let deadline = self.deadline(self.limits.close_timeout);
+        self.clients[at].stage.opened().deadline = Option::Some(deadline);
         return Ok(());
     }
 
@@ -459,10 +468,7 @@ impl<affine W: Waitable> Server<W> {
         if at < 0 {
             return Err(SendError::Closed);
         }
-        let Open(open) = &mut self.clients[at].stage else {
-            unreachable();
-        };
-        queue(&mut open.connection)?;
+        queue(&mut self.clients[at].stage.opened().connection)?;
         if !self.flush(at, null) {
             return Err(SendError::CutOff);
         }
@@ -566,11 +572,9 @@ impl<affine W: Waitable> Server<W> {
     fn take_event(&mut self, at: i32) -> bool with (Stream, StreamWritable, MonotonicClock) {
         let id = self.clients[at].id;
         let ended = self.clients[at].inlet matches { _::Ended };
-        let Open(open) = &mut self.clients[at].stage else {
-            unreachable();
-        };
         let mut closure: Option<Closure> = null;
-        match open.connection.next() {
+        let event = self.clients[at].stage.opened().connection.next();
+        match event {
             Some(Message(message)) => self.events.push(ServerEvent::Message([id, message])),
             Some(Pong(data)) => self.events.push(ServerEvent::Pong([id, data])),
             Some(Closed(closed)) => closure = Option::Some(closed),
@@ -583,7 +587,7 @@ impl<affine W: Waitable> Server<W> {
                     self.resume_read(at);
                     return false;
                 }
-                closure = open.connection.receive_end();
+                closure = self.clients[at].stage.opened().connection.receive_end();
             },
         }
         let _ = self.flush(at, closure);
@@ -595,11 +599,8 @@ impl<affine W: Waitable> Server<W> {
     /// waits for the FIN to follow the echo, and shuts the TCP connection
     /// down. False where the client was cut off instead, as `write` says.
     fn flush(&mut self, at: i32, closure: Option<Closure>) -> bool with (Stream, StreamWritable, MonotonicClock) {
-        let Open(open) = &mut self.clients[at].stage else {
-            unreachable();
-        };
-        let outgoing = open.connection.take_outgoing();
-        let closed = open.connection.is_closed();
+        let outgoing = self.clients[at].stage.opened().connection.take_outgoing();
+        let closed = self.clients[at].stage.opened().connection.is_closed();
         if !self.write(at, outgoing) {
             // The connection may have closed already, though its Close goes
             // unsent: then that is how it ended (§7.1.5).

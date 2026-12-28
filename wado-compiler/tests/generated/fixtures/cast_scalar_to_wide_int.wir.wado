@@ -873,13 +873,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 
 fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude$specialized0$sroa[&mut(f.buf)]"($mv$self$low, $mv$self$high, f, is_neg) {
     let chunks: i32;
-    let start_333: i32;
+    let start_334: i32;
     let digit_count_13: i32;
     let top_digits: i32;
     let bottom: u64;
     let mid: u64;
     let q_8: ref "core:prelude/int128.wado//u128";
-    let arr: ref Array<u8>;
     let $pattern_temp_0: ref "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]";
     mid = 0_i64;
     bottom = 0_i64;
@@ -937,26 +936,25 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitud
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, is_neg);
         }
-        start_333 = f.used;
+        start_334 = f.used;
         f.used = is_neg;
-        builtin::array_set<u8>(f.repr, start_333, 45);
+        builtin::array_set<u8>(f.repr, start_334, 45);
     } else {
     }
     if @unlikely(local.tee is_neg(f.used + digit_count_13) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, is_neg);
     }
-    start_333 = f.used;
+    start_334 = f.used;
     f.used = is_neg;
-    arr = f.repr;
-    is_neg = start_333 + digit_count_13;
+    is_neg = start_334 + digit_count_13;
     if chunks == 3 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, is_neg - 38, mid, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_neg - 38, mid, 19);
     }
     if chunks > 1 {
-        "core:prelude/numeric.wado/write_decimal_digits"(arr, is_neg - 19, bottom, 19);
+        "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_neg - 19, bottom, 19);
     }
-    "core:prelude/numeric.wado/write_decimal_digits"(arr, start_333, $mv$self$low, top_digits);
+    "core:prelude/numeric.wado/write_decimal_digits"(f.repr, start_334, $mv$self$low, top_digits);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./cast_scalar_to_wide_int.wado/$tmpl$ee44e4a8936431f5,[core:prelude/int128.wado/i128,core:prelude/int128.wado/u128]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {

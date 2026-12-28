@@ -579,19 +579,19 @@ fn "./resource_assert_conditional_borrow.wado/$hole_fmt$./resource_assert_condit
 }
 
 fn "./resource_assert_conditional_borrow.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(self, name) with Fields {
-    let ptr_11: i32;
+    let ptr_10: i32;
     let $name_owned_1: i32;
     let $raw_result: bool;
     let $name_packed: i64;
-    ptr_11 = "mem/realloc"(0, 0, 1, 10);
-    "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_11);
-    ptr_11 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_11) | 42949672960_i64));
+    ptr_10 = "mem/realloc"(0, 0, 1, 10);
+    "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_10);
+    ptr_10 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_10) | 42949672960_i64));
     $name_owned_1 = builtin::i32_wrap_i64($name_packed >> 32_i64);
     $raw_result = "wasi/$wasi:http/types@0.3.0#[method]fields.has"(if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
-    }; self.value, ptr_11, $name_owned_1);
+    }; self.value, ptr_10, $name_owned_1);
     if $name_owned_1 > 0 {
-        drop("mem/realloc"(ptr_11, $name_owned_1, 1, 0));
+        drop("mem/realloc"(ptr_10, $name_owned_1, 1, 0));
     }
     return $raw_result;
 }

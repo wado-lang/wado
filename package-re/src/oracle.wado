@@ -218,11 +218,14 @@ impl Oracle {
         if marker.dfa matches { null } {
             marker.dfa = Some(Dfa::new(lookarounds[index].holds, DfaScan::Every, lookarounds));
         }
-        let Some(dfa) = &mut marker.dfa else {
-            unreachable();
+        let gave_up = match &mut marker.dfa {
+            Some(dfa) => {
+                dfa.mark(text, self, index);
+                dfa.gave_up;
+            },
+            null => unreachable(),
         };
-        dfa.mark(text, self, index);
-        if !dfa.gave_up {
+        if !gave_up {
             return true;
         }
         marker.off = true;

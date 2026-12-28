@@ -1504,45 +1504,45 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 }
 
 fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::place"(self, $mv$key$value, $mv$key$next) {
-    let b_19: i32;
+    let b_16: i32;
     let e_2: i32;
     let $v_1: i32;
     let $v_2: i32;
-    let h_23: ref "core:collections/hashmap.wado//SeededHasher";
-    let lo_40: i64;
-    let hi_41: i64;
-    let $load_88: ref Array<i32>;
-    let fps_64: ref Array<i32>;
-    let self_21: ref "core:collections/hashmap.wado//HashSeed";
-    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_88(self.table)) {
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_19(select i32(8 > b_19, 8, local.tee b_19(builtin::array_len($load_88) * 2))) - 1; if @unlikely((local.tee $v_2(b_19 & $v_1) == 0) == 0) {
+    let h_20: ref "core:collections/hashmap.wado//SeededHasher";
+    let lo_37: i64;
+    let hi_38: i64;
+    let $load_85: ref Array<i32>;
+    let fps: ref Array<i32>;
+    let self_18: ref "core:collections/hashmap.wado//HashSeed";
+    if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(local.tee $load_85(self.table)) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::rebuild_table$unchecked"(self, $v_1 = local.tee b_16(select i32(8 > b_16, 8, local.tee b_16(builtin::array_len($load_85) * 2))) - 1; if @unlikely((local.tee $v_2(b_16 & $v_1) == 0) == 0) {
             cold_path;
-            "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::rebuild_table$contract_report0"($v_2, b_19, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:248"), used: 33 });
+            "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::rebuild_table$contract_report0"($v_2, b_16, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:248"), used: 33 });
             unreachable;
-        }; b_19);
+        }; b_16);
     }
-    local.tee h_23(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_21(self.seed).k0, key: (self_21.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }).state = multivalue_bind [lo_40, hi_41] = i64.mul_wide_u(h_23.state ^ builtin::i64_extend_i32_s($mv$key$value), h_23.key); lo_40 ^ hi_41;
-    h_23.words = 1;
-    "core:prelude/traits.wado/./reflect_blanket_pack_bound_recursive.wado/Chain^core:prelude/traits.wado/Hash::hash<core:collections/hashmap.wado/SeededHasher>$sroa[self.value]"($mv$key$next, h_23);
-    if local.tee $mv$key$value("core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::find_slot"(self.log, self.fps, self.table, self.shift, $mv$key$value, $mv$key$next, local.tee b_19(builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_13: block -> u64 {
-        if h_23.words == 1 {
-            break $inline_core_collections_hashmap_wado_SeededHasher__finish_13: h_23.state;
+    local.tee h_20(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_18(self.seed).k0, key: (self_18.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }).state = multivalue_bind [lo_37, hi_38] = i64.mul_wide_u(h_20.state ^ builtin::i64_extend_i32_s($mv$key$value), h_20.key); lo_37 ^ hi_38;
+    h_20.words = 1;
+    "core:prelude/traits.wado/./reflect_blanket_pack_bound_recursive.wado/Chain^core:prelude/traits.wado/Hash::hash<core:collections/hashmap.wado/SeededHasher>$sroa[self.value]"($mv$key$next, h_20);
+    if local.tee $mv$key$value("core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::find_slot"(self.log, self.fps, self.table, self.shift, $mv$key$value, $mv$key$next, local.tee b_16(builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_13: block -> u64 {
+        if h_20.words == 1 {
+            break $inline_core_collections_hashmap_wado_SeededHasher__finish_13: h_20.state;
         }
-        multivalue_bind [lo_40, hi_41] = i64.mul_wide_u(h_23.state, -4658895280553007687_i64);
-        break $inline_core_collections_hashmap_wado_SeededHasher__finish_13: lo_40 ^ hi_41;
+        multivalue_bind [lo_37, hi_38] = i64.mul_wide_u(h_20.state, -4658895280553007687_i64);
+        break $inline_core_collections_hashmap_wado_SeededHasher__finish_13: lo_37 ^ hi_38;
     } >>u 32_i64)))) >= 0 {
-        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_1(builtin::array_get_value<i32>(local.tee $load_88(self.table), $mv$key$value))) {
+        if builtin::array_get_value<bool>(self.log.alive, local.tee $v_1(builtin::array_get_value<i32>(local.tee $load_85(self.table), $mv$key$value))) {
             return $v_1;
         }
-        builtin::array_set<i32>($load_88, $mv$key$value, e_2);
+        builtin::array_set<i32>($load_85, $mv$key$value, e_2);
     } else {
         builtin::array_set<i32>(self.table, -1 - $mv$key$value, e_2);
     }
-    if e_2 == builtin::array_len(local.tee $load_88(self.fps)) {
-        builtin::array_copy<i32>(local.tee fps_64(builtin::array_new<i32>(select i32(4 > $mv$key$value, 4, local.tee $mv$key$value(e_2 * 2)))), 0, $load_88, 0, self.log.count);
-        self.fps = fps_64;
+    if e_2 == builtin::array_len(local.tee $load_85(self.fps)) {
+        builtin::array_copy<i32>(local.tee fps(builtin::array_new<i32>(select i32(4 > $mv$key$value, 4, local.tee $mv$key$value(e_2 * 2)))), 0, $load_85, 0, self.log.count);
+        self.fps = fps;
     }
-    builtin::array_set<i32>(self.fps, e_2, b_19);
+    builtin::array_set<i32>(self.fps, e_2, b_16);
     return -1;
 }
 
@@ -1719,36 +1719,35 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<./reflect_blanket_pack_bound_recursive.wado/Node,()>::rebuild_table$unchecked"(self, slots) {
     let s: i32;
     let current: i32;
-    let $sroa_$iter_7_next_34: i32;
-    let $sroa_$iter_7_end_35: i32;
-    let $load_39: i32;
+    let $sroa_$iter_7_next_31: i32;
+    let $sroa_$iter_7_end_32: i32;
+    let $load_40: i32;
     let a: ref Array<i32>;
-    let table: ref Array<i32>;
-    let $load_36: ref "core:collections/entries.wado//EntryLog<./reflect_blanket_pack_bound_recursive.wado/Node,()>";
-    let $licm_alive_40: ref Array<bool>;
+    let $licm_table_37: ref Array<i32>;
+    let $licm_alive_38: ref Array<bool>;
+    let $load_41: ref "core:collections/entries.wado//EntryLog<./reflect_blanket_pack_bound_recursive.wado/Node,()>";
     self.table = builtin::array_fill<i32>(local.tee a(builtin::array_new<i32>(slots)), 0, -1, slots); a;
-    self.shift = local.tee $load_39(32 - builtin::i32_ctz(slots));
+    self.shift = local.tee $load_40(32 - builtin::i32_ctz(slots));
     slots = slots - 1;
-    $load_36 = self.log;
+    $sroa_$iter_7_next_31 = 0;
+    $sroa_$iter_7_end_32 = local.tee $load_41(self.log).count;
     a = self.fps;
-    table = self.table;
-    $sroa_$iter_7_next_34 = 0;
-    $sroa_$iter_7_end_35 = $load_36.count;
-    $licm_alive_40 = $load_36.alive;
+    $licm_table_37 = self.table;
+    $licm_alive_38 = $load_41.alive;
     b158: block {
         l159: loop {
-            break_if b158 $sroa_$iter_7_next_34 >= $sroa_$iter_7_end_35;
-            $sroa_$iter_7_next_34 = local.tee current($sroa_$iter_7_next_34) + 1;
-            if builtin::array_get_value<bool>($licm_alive_40, current) {
-                s = builtin::array_get_value<i32>(a, current) >>u $load_39;
+            break_if b158 $sroa_$iter_7_next_31 >= $sroa_$iter_7_end_32;
+            $sroa_$iter_7_next_31 = local.tee current($sroa_$iter_7_next_31) + 1;
+            if builtin::array_get_value<bool>($licm_alive_38, current) {
+                s = builtin::array_get_value<i32>(a, current) >>u $load_40;
                 b161: block {
                     l162: loop {
-                        break_if b161 builtin::array_get_value<i32>(table, s) == -1;
+                        break_if b161 builtin::array_get_value<i32>($licm_table_37, s) == -1;
                         s = (s + 1) & slots;
                         continue l162;
                     };
                 };
-                builtin::array_set<i32>(table, s, current);
+                builtin::array_set<i32>($licm_table_37, s, current);
             }
             continue l159;
         };

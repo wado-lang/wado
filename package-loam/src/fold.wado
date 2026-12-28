@@ -799,35 +799,31 @@ fn arithmetic<Op>(
         return Result::Ok(null);
     };
     let [x, y] = [operands[0], operands[1]];
-    let elements = match [&x, &y] {
-        [Floats(l), Floats(r)] => {
-            let mut out: List<f32> = [];
-            for let i of 0..<l.len() {
-                out.push(float_op(op, l[i], r[i]));
-            }
-            Elements::Floats(out);
-        },
-        [Bools(l), Bools(r)] => {
-            let mut out: List<bool> = [];
-            for let i of 0..<l.len() {
-                out.push(binary_i64(op, l[i] as i64, r[i] as i64) != 0);
-            }
-            Elements::Bools(out);
-        },
-        _ => {
-            let [Some(l), Some(r)] = [
-                integer_polys(&x),
-                integer_polys(&y),
-            ] else {
-                return Result::Err("the operands are not one element type the build computes in");
-            };
-            let site = operation.site();
-            let mut out: List<Poly> = [];
-            for let i of 0..<l.len() {
-                out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
-            }
-            Elements::integers(out);
-        },
+    let elements = if let Floats(l) = &x && let Floats(r) = &y {
+        let mut out: List<f32> = [];
+        for let i of 0..<l.len() {
+            out.push(float_op(op, l[i], r[i]));
+        }
+        Elements::Floats(out);
+    } else if let Bools(l) = &x && let Bools(r) = &y {
+        let mut out: List<bool> = [];
+        for let i of 0..<l.len() {
+            out.push(binary_i64(op, l[i] as i64, r[i] as i64) != 0);
+        }
+        Elements::Bools(out);
+    } else {
+        let [Some(l), Some(r)] = [
+            integer_polys(&x),
+            integer_polys(&y),
+        ] else {
+            return Result::Err("the operands are not one element type the build computes in");
+        };
+        let site = operation.site();
+        let mut out: List<Poly> = [];
+        for let i of 0..<l.len() {
+            out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
+        }
+        Elements::integers(out);
     };
     // ONNX computes in the operands' one element type.
     return Result::Ok(Option::Some(Known { extents, elements, stored: a.stored }));

@@ -462,8 +462,9 @@ pub fn let_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -
     )
 }
 
-/// Create a let statement taking its value's storage over without a copy, for
-/// the caller to write the place it was read from before anything reads it.
+/// Create a let statement taking its value's storage over without a copy. The
+/// caller repoints the place it was read from before anything reads that place:
+/// an assignment written into the object would change what was taken.
 pub fn let_taken_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -> TirStmt {
     TirStmt::new(
         TirStmtKind::Let {
