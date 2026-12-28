@@ -202,7 +202,7 @@ fn spell_literal<S: AsStrSlice>(prefix: String, text: S, spelling: LiteralSpelli
         if c.is_ascii_alphanumeric() {
             result.push(if field { c.to_ascii_lowercase() } else { c });
         } else if let Some(names) = symbol_char_names(c) {
-            result.push_str(if field { &names.0 } else { &names.1 });
+            result.push_str(if field { names.0 } else { names.1 });
         } else {
             result.push_str(if field { "u" } else { "U" });
             result.push_str(&char_hex_name(c));

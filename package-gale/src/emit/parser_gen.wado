@@ -3323,8 +3323,11 @@ fn gen_alt_body(
     if header.alts_labeled() {
         w.line(`p.b.set_alt(${alt_index});`);
     }
-    let after = if ctx.settings.emit_actions { after_action } else { &NO_AFTER };
-    gen_alt_elements(w, body, ctx, proven_first, after);
+    if ctx.settings.emit_actions {
+        gen_alt_elements(w, body, ctx, proven_first, after_action);
+    } else {
+        gen_alt_elements(w, body, ctx, proven_first, &NO_AFTER);
+    }
     emit_alt_exit(w, ctx);
 }
 
@@ -3854,10 +3857,12 @@ fn gen_ops_with_actions(
     proven: &List<i32>,
     group_follow: &Option<List<i32>> = &null,
 ) {
-    let first_proven = element_proven_first(actions, proven, first_index);
+    // What the first element is proven to start with. It says nothing of the rest.
+    let mut op_proven = element_proven_first(actions, proven, first_index);
     for let mut i = 0; i < ops.len(); i += 1 {
         gen_alt_actions_at(w, actions, first_index + i, ctx);
-        gen_op(w, &ops[i], ctx, nc, if i == 0 { &first_proven } else { &NO_KINDS }, group_follow);
+        gen_op(w, &ops[i], ctx, nc, &op_proven, group_follow);
+        op_proven = [];
     }
     gen_alt_actions_at(w, actions, first_index + ops.len(), ctx);
 }

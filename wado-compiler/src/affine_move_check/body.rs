@@ -1796,7 +1796,10 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Unary {
                 op: TirUnaryOp::Ref,
                 expr: operand,
-            } => owners = self.reference_owners(operand, false),
+            }
+            | TirExprKind::ListViewOf { value: operand, .. } => {
+                owners = self.reference_owners(operand, false);
+            }
             TirExprKind::Unary {
                 op: TirUnaryOp::MutRef,
                 expr: operand,
@@ -1808,7 +1811,6 @@ impl<'t, 's> Walker<'t, 's> {
             | TirExprKind::Convert { expr: operand, .. }
             | TirExprKind::Reinterpret { expr: operand }
             | TirExprKind::Widen { value: operand }
-            | TirExprKind::ListViewOf { value: operand, .. }
             | TirExprKind::TupleSpread { expr: operand }
             | TirExprKind::TupleZip { expr: operand }
             | TirExprKind::VariantPayload { expr: operand, .. }

@@ -21,7 +21,7 @@ use crate::synthesis::common::{
     convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, internal_call,
     is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
     option_none, option_some, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, unreachable_call,
+    synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -1170,41 +1170,21 @@ impl<'a> AdapterBuilder<'a> {
         tt.make_list_view(elem)
     }
 
-    /// `&ListView<T>`: the (ptr, len) of the block it views, after a check that
-    /// it has not dropped.
+    /// `&ListView<T>`: the (ptr, len) of the block it views.
     fn emit_list_view(&mut self, plan: &ParamPlan<'a>, elem: &Type) {
         let view_type = self.list_view_type(elem);
-        let field = |this: &Self, field: ListViewField, ty: TypeId| {
-            let view = deref_expr(this.param_ref(plan), view_type, synth_span());
-            let tt = this.lower_ctx.type_table.borrow();
-            field_access(
+        for field in [ListViewField::Ptr, ListViewField::Len] {
+            let view = deref_expr(self.param_ref(plan), view_type, synth_span());
+            let flat = field_access(
                 view,
                 field.index(),
                 field.field_name(),
-                ty,
+                TypeTable::I32,
                 synth_span(),
-                &tt,
-            )
-        };
-        let cell = self
-            .lower_ctx
-            .type_table
-            .borrow_mut()
-            .make_mut_ref(TypeTable::BOOL);
-        let released = deref_expr(
-            field(self, ListViewField::Released, cell),
-            TypeTable::BOOL,
-            synth_span(),
-        );
-        let trap = block(vec![expr_stmt(unreachable_call(
-            TypeTable::UNIT,
-            synth_span(),
-        ))]);
-        self.body_stmts.push(if_stmt(released, trap, None));
-        self.flat_args
-            .push(field(self, ListViewField::Ptr, TypeTable::I32));
-        self.flat_args
-            .push(field(self, ListViewField::Len, TypeTable::I32));
+                &self.lower_ctx.type_table.borrow(),
+            );
+            self.flat_args.push(flat);
+        }
     }
 
     /// Call the packing helper on `plan`'s param (→ packed i64) and split it

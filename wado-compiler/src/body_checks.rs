@@ -12,6 +12,7 @@ use crate::ast::Function;
 use crate::compiler_host::{CompilerHost, Diagnostic, Severity};
 use crate::effect_check::{ReachedEffects, check_semantics};
 use crate::hashmap::IndexSet;
+use crate::lend_positions::lend_position_diagnostics;
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
 use crate::scoped_places::scoped_place_diagnostics;
@@ -64,6 +65,7 @@ pub(crate) fn check_bodies<H: CompilerHost>(
     errors.extend(effects.purity.into_iter().map(Diagnostic::from));
     errors.extend(moves.into_iter().map(Diagnostic::from));
     let mut warnings = scoped_warnings;
+    warnings.extend(lend_position_diagnostics(sem));
     warnings.extend(effects.unhandled.into_iter().map(Diagnostic::from));
     Findings {
         errors,

@@ -126,7 +126,6 @@ impl FormatterField {
 pub enum ListViewField {
     Ptr = 0,
     Len = 1,
-    Released = 3,
 }
 
 impl ListViewField {
@@ -136,7 +135,6 @@ impl ListViewField {
         match self {
             Self::Ptr => "ptr",
             Self::Len => "len",
-            Self::Released => "released",
         }
     }
 

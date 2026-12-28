@@ -241,6 +241,8 @@ pub enum Code {
     /// A handler scope leaves out an operation its body reaches through the
     /// `extends` family of a resource it handles.
     UnhandledOperation,
+    /// A `&` or `&mut` stands where nothing bounds the lend.
+    MisplacedLend,
     /// A method takes `self` by value on a type every value of which is
     /// copyable, so each call copies the receiver.
     SelfByValue,
@@ -434,6 +436,7 @@ impl std::fmt::Display for Code {
             Code::UndecidedEffects => "UNDECIDED_EFFECTS",
             Code::UndeclaredEffects => "UNDECLARED_EFFECTS",
             Code::UnhandledOperation => "UNHANDLED_OPERATION",
+            Code::MisplacedLend => "MISPLACED_LEND",
             Code::SelfByValue => "SELF_BY_VALUE",
             Code::SelfComparison => "SELF_COMPARISON",
             Code::ArithmeticOverflow => "ARITHMETIC_OVERFLOW",

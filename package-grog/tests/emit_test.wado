@@ -260,7 +260,7 @@ impl grog::Message for Point {
         w.raw(&self.unknown_fields);
     }
 
-    fn merge_field<B: grog::Input>(&mut self, number: i32, r: &mut grog::Reader<B>) -> Result<bool, grog::DecodeError> {
+    fn merge_field<affine B: grog::Input>(&mut self, number: i32, r: &mut grog::Reader<B>) -> Result<bool, grog::DecodeError> {
         match number {
             1 => {
                 let Some(v) = r.scalar::<grog::Int32>()? else {

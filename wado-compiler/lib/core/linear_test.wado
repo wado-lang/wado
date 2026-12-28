@@ -426,19 +426,17 @@ test "a list lowers to a view of a copy, at each width" {
 
 test "an array lowers to a view of its own block" {
     let mut array = LinearArray::<u16>::filled(3, 7);
-    let view = (&array).lowered();
     array[1] = 9;
-    assert view.len() == 3;
-    assert view.at(1) == 9;
-    assert view[2] == 7;
+    assert array.lowered().len() == 3;
+    assert array.lowered().at(1) == 9;
+    assert array.lowered()[2] == 7;
 }
 
 test "an empty view holds nothing" {
     let empty: List<f32> = [];
-    let view = empty.lowered();
-    assert view.is_empty();
-    assert view.to_list() == empty;
-    assert !(&LinearArray::<u8>::filled(1, 0)).lowered().is_empty();
+    assert empty.lowered().is_empty();
+    assert empty.lowered().to_list() == empty;
+    assert !LinearArray::<u8>::filled(1, 0).lowered().is_empty();
 }
 
 #[expect_trap]

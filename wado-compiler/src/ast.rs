@@ -596,6 +596,18 @@ pub trait AstVisitor<'ast>: Sized {
     fn visit_type(&mut self, ty: &'ast Type) {
         walk_type(self, ty);
     }
+
+    /// An expression where a lend may be written: an argument, a scrutinee
+    /// with an arm, a loop's iterable, a handler, what a projection yields.
+    fn visit_lendable_expr(&mut self, expr: &'ast Expr) {
+        self.visit_expr(expr);
+    }
+
+    /// A type where a lend may be written: a parameter's, or what a function
+    /// returns.
+    fn visit_lendable_type(&mut self, ty: &'ast Type) {
+        self.visit_type(ty);
+    }
 }
 
 /// The head name a type spells, or `None` for a shape with no nameable head.
@@ -899,12 +911,12 @@ fn walk_methods<'ast, V: AstVisitor<'ast>>(v: &mut V, methods: &'ast [Function])
 /// world export.
 pub fn walk_param<'ast, V: AstVisitor<'ast>>(v: &mut V, param: &'ast Param) {
     v.visit_id(param.id, param.span);
-    v.visit_type(&param.ty);
+    v.visit_lendable_type(&param.ty);
     // A default argument is an expression written in the declaring module, so
     // its names are reference sites like any other and the walk answers for
     // them from that vantage (WEP 2026-08-12 §3).
     if let Some(default) = &param.default {
-        v.visit_expr(default);
+        v.visit_lendable_expr(default);
     }
 }
 
@@ -927,7 +939,7 @@ pub fn walk_function_signature<'ast, V: AstVisitor<'ast>>(v: &mut V, func: &'ast
         v.visit_attributed(&param.attrs, |v| v.visit_param(param));
     }
     if let Some(ret) = &func.return_type {
-        v.visit_type(ret);
+        v.visit_lendable_type(ret);
     }
     walk_effect_names(v, &func.effects);
 }
@@ -973,7 +985,10 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
         Stmt::Expr(s) => v.visit_expr(&s.expr),
         Stmt::Return(s) => {
             if let Some(val) = &s.value {
-                v.visit_expr(val);
+                match s.keyword {
+                    ReturnKeyword::Yield => v.visit_lendable_expr(val),
+                    ReturnKeyword::Return | ReturnKeyword::Resume => v.visit_expr(val),
+                }
             }
         }
         Stmt::TaskReturn(s) => v.visit_expr(&s.value),
@@ -1001,7 +1016,7 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
             v.visit_block(&s.body);
         }
         Stmt::ForOf(s) => {
-            v.visit_expr(&s.iterable);
+            v.visit_lendable_expr(&s.iterable);
             v.visit_pattern(&s.binding);
             v.visit_block(&s.body);
         }
@@ -1039,7 +1054,7 @@ pub fn walk_condition<'ast, V: AstVisitor<'ast>>(v: &mut V, cond: &'ast Conditio
                     // comes first: the names the pattern binds reach nothing
                     // written inside it.
                     ConditionElement::Let { pattern, expr, .. } => {
-                        v.visit_expr(expr);
+                        v.visit_lendable_expr(expr);
                         v.visit_pattern(pattern);
                     }
                     ConditionElement::Expr(e) => v.visit_expr(e),
@@ -1052,7 +1067,7 @@ pub fn walk_condition<'ast, V: AstVisitor<'ast>>(v: &mut V, cond: &'ast Conditio
 pub fn walk_match_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, m: &'ast MatchExpr) {
     // NOTE: `m.id` is emitted by the caller (`walk_expr` for `Expr::Match` or
     // `walk_stmt` for `Stmt::Match`), since both share the same `MatchExpr::id`.
-    v.visit_expr(&m.expr);
+    v.visit_lendable_expr(&m.expr);
     for arm in &m.arms {
         v.visit_id(arm.id, arm.span);
         v.visit_pattern(&arm.pattern);
@@ -1108,7 +1123,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_type(ty);
             }
             for a in &e.args {
-                v.visit_expr(a);
+                v.visit_lendable_expr(a);
             }
         }
         Expr::MethodCall(e) => {
@@ -1118,7 +1133,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_type(ty);
             }
             for a in &e.args {
-                v.visit_expr(a);
+                v.visit_lendable_expr(a);
             }
         }
         Expr::StaticMethodCall(e) => {
@@ -1131,7 +1146,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_type(ty);
             }
             for a in &e.args {
-                v.visit_expr(a);
+                v.visit_lendable_expr(a);
             }
         }
         Expr::FieldAccess(e) => {
@@ -1152,7 +1167,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
         }
         Expr::Match(m) => v.visit_match_expr(m),
         Expr::Matches(m) => {
-            v.visit_expr(&m.expr);
+            v.visit_lendable_expr(&m.expr);
             v.visit_pattern(&m.pattern);
             if let Some(guard) = &m.guard {
                 v.visit_expr(guard);
@@ -1163,7 +1178,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_attributed(&p.attrs, |v| {
                     v.visit_id(p.id, p.name_span);
                     if let Some(ty) = &p.ty {
-                        v.visit_type(ty);
+                        v.visit_lendable_type(ty);
                     }
                 });
             }
@@ -1208,7 +1223,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             }
         }
         Expr::TupleComprehension(c) => {
-            v.visit_expr(&c.iterable);
+            v.visit_lendable_expr(&c.iterable);
             v.visit_pattern(&c.binding);
             v.visit_expr(&c.body);
         }
@@ -1233,7 +1248,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                     }
                     None => v.visit_id(binding.id, binding.span),
                 }
-                v.visit_expr(&binding.handler);
+                v.visit_lendable_expr(&binding.handler);
             }
             v.visit_block(&w.body);
         }
@@ -1373,7 +1388,7 @@ pub fn walk_trait_bounds<'ast, V: AstVisitor<'ast>>(v: &mut V, bounds: &'ast [Tr
 /// as a [`Type::Function`] or as a trait bound's `fn_signature`.
 fn walk_function_type<'ast, V: AstVisitor<'ast>>(v: &mut V, ft: &'ast FunctionType) {
     for p in &ft.params {
-        v.visit_type(p);
+        v.visit_lendable_type(p);
     }
     v.visit_type(&ft.return_type);
     walk_effect_names(v, &ft.effects);

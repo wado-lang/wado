@@ -189,8 +189,11 @@ fn walk_element_decisions(
             extend_met(&mut met, cont);
             walk.out.record(rep.atn_decision, met);
             // Past an iteration, a loop re-enters its body or leaves.
-            let body_cont = if rep.kind matches { _::Optional } { cont } else { &met };
-            walk_element_decisions(&rep.element, site, body_cont, analysis, edges, walk);
+            if rep.kind matches { _::Optional } {
+                walk_element_decisions(&rep.element, site, cont, analysis, edges, walk);
+            } else {
+                walk_element_decisions(&rep.element, site, &met, analysis, edges, walk);
+            }
         },
         RuleRef(r) => {
             // The callee's decision sees none of this rule's values or labels.
@@ -198,7 +201,8 @@ fn walk_element_decisions(
             let callee = analysis.rule_index_of(&r.name);
             let known = walk.exits[callee].len();
             for let [a, at] of cont {
-                push_met(&mut walk.exits[callee], a, if at.rule_index == site.rule_index { &outside } else { at });
+                let seen_from = if at.rule_index == site.rule_index { outside } else { *at };
+                push_met(&mut walk.exits[callee], a, &seen_from);
             }
             walk.grew = walk.grew || walk.exits[callee].len() > known;
         },

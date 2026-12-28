@@ -1000,10 +1000,14 @@ fn has_call(e: &JExpr) -> bool {
 }
 
 fn without_parens(e: &JExpr) -> &JExpr {
-    yield match e {
-        Paren(p) => &without_parens(&p.inner),
-        _ => e,
-    };
+    match e {
+        Paren(p) => {
+            yield &without_parens(&p.inner);
+        },
+        _ => {
+            yield e;
+        },
+    }
 }
 
 /// How often token `name` can occur in one match of the context `ctx` is cast

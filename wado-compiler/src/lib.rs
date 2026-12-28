@@ -50,6 +50,7 @@ pub mod intern;
 pub mod intrinsic;
 pub mod kiln;
 pub mod lean;
+mod lend_positions;
 pub mod lexer;
 pub mod link;
 pub mod loader;

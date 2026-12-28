@@ -291,7 +291,7 @@ pub fn ask_json<T: Deserialize + JsonSchema>(
 
 /// A reply the API held to the JSON form of `T`, read as one.
 pub fn shaped<T: Deserialize>(text: &String) -> Result<T, String> {
-    return from_string::<T, &String>(text).map_err(&|e| `unparsed: ${e:?}: ${*text}`);
+    return from_string::<T, StrSlice>(text.as_str_slice()).map_err(&|e| `unparsed: ${e:?}: ${*text}`);
 }
 
 /// `model`'s next turn in `messages`, its text held to `format`. With

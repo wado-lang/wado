@@ -1601,21 +1601,31 @@ internal variant FieldKind {
 
 /// The choice among a rule's alternatives; a `Simple` rule has none to make.
 internal fn rule_decision(rule: &Rule) -> &RuleDecision {
-    yield match rule {
+    match rule {
         Simple(_) => panic("a single-alternative rule chooses no alternative"),
-        MultiAlt(m) => &m.decision,
-        LeftRecursive(l) => &l.atom.decision,
-    };
+        MultiAlt(m) => {
+            yield &m.decision;
+        },
+        LeftRecursive(l) => {
+            yield &l.atom.decision;
+        },
+    }
 }
 
 /// The rule header of either variant, by reference, so traversals don't repeat
 /// the match.
 internal fn rule_header(rule: &Rule) -> &RuleHeader {
-    yield match rule {
-        Simple(s) => &s.header,
-        MultiAlt(m) => &m.header,
-        LeftRecursive(l) => &l.header,
-    };
+    match rule {
+        Simple(s) => {
+            yield &s.header;
+        },
+        MultiAlt(m) => {
+            yield &m.header;
+        },
+        LeftRecursive(l) => {
+            yield &l.header;
+        },
+    }
 }
 
 /// The `AltBody` of the alternative numbered `alt_index` in the surface IR.
