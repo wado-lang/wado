@@ -255,7 +255,7 @@ fn defined_instance_key(interface: &str) -> String {
 }
 
 /// The registry's interface `fq`, which the program imports.
-fn registry_interface(project: &NirPackage, fq: &str) -> CmInterfaceInfo {
+fn registry_interface<'a>(project: &'a NirPackage, fq: &str) -> CmInterfaceInfo<'a> {
     project
         .cm_interface_registry
         .interfaces()
