@@ -1,0 +1,18 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+use { Host } from "lib:lib";
+
+test {
+    let host = Host::new();
+    assert host.field_pub == 1;
+    assert host.method_pub() == 1;
+    assert Host::static_pub() == 1;
+    assert Host::const_pub == 1;
+}
+
+__DATA__
+{
+  "test": {},
+  "dependencies": {"lib:lib": "sub/visibility_rule_lib.wado", "lib:bound_to_a": "sub/visibility_rule_bound_to_a.wado", "lib:bound_to_b": "sub/visibility_rule_bound_to_b.wado", "lib:bound_to_ab": "sub/visibility_rule_bound_to_ab.wado"}
+}

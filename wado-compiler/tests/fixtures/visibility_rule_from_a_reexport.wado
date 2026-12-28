@@ -1,0 +1,28 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+internal("./visibility_rule_from_a*.wado") use { fn_to_a as to_a_to_a } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado") use { fn_to_ab as to_a_to_ab } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_to_ab as to_b_to_ab } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_to_ab as to_ab_to_ab } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado") use { fn_internal as to_a_internal } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_internal as to_b_internal } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_internal as to_ab_internal } from "./sub/visibility_rule_lib.wado";
+internal use { fn_internal as internal_internal } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado") use { fn_pub as to_a_pub } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_pub as to_b_pub } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_pub as to_ab_pub } from "./sub/visibility_rule_lib.wado";
+internal use { fn_pub as internal_pub } from "./sub/visibility_rule_lib.wado";
+pub use { fn_pub as pub_pub } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado") use { fn_export as to_a_export } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_export as to_b_export } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_export as to_ab_export } from "./sub/visibility_rule_lib.wado";
+internal use { fn_export as internal_export } from "./sub/visibility_rule_lib.wado";
+pub use { fn_export as pub_export } from "./sub/visibility_rule_lib.wado";
+
+test { }
+
+__DATA__
+{
+  "test": {}
+}

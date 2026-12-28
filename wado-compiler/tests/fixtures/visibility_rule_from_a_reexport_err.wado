@@ -1,0 +1,29 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+internal("./visibility_rule_from_a*.wado") use { fn_private as to_a_private } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_private as to_b_private } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_private as to_ab_private } from "./sub/visibility_rule_lib.wado";
+internal use { fn_private as internal_private } from "./sub/visibility_rule_lib.wado";
+pub use { fn_private as pub_private } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_to_a as to_b_to_a } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_to_a as to_ab_to_a } from "./sub/visibility_rule_lib.wado";
+internal use { fn_to_a as internal_to_a } from "./sub/visibility_rule_lib.wado";
+pub use { fn_to_a as pub_to_a } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado") use { fn_to_b as to_a_to_b } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_b*.wado") use { fn_to_b as to_b_to_b } from "./sub/visibility_rule_lib.wado";
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") use { fn_to_b as to_ab_to_b } from "./sub/visibility_rule_lib.wado";
+internal use { fn_to_b as internal_to_b } from "./sub/visibility_rule_lib.wado";
+pub use { fn_to_b as pub_to_b } from "./sub/visibility_rule_lib.wado";
+internal use { fn_to_ab as internal_to_ab } from "./sub/visibility_rule_lib.wado";
+pub use { fn_to_ab as pub_to_ab } from "./sub/visibility_rule_lib.wado";
+pub use { fn_internal as pub_internal } from "./sub/visibility_rule_lib.wado";
+
+test { }
+
+__DATA__
+{
+  "test": {},
+  "compile_error": ":4:50: ",
+  "compile_errors_contains": [":4:50: ",":5:50: ",":6:84: ",":7:16: ",":8:11: ",":9:50: ",":10:84: ",":11:16: ",":12:11: ",":13:50: ",":14:50: ",":15:84: ",":16:16: ",":17:11: ",":18:16: ",":19:11: ",":20:11: "]
+}

@@ -1,0 +1,15 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+#![internal("./visibility_rule_from_a*.wado")]
+pub fn bounded_pub() -> i32 { return 1; }
+export fn bounded_export() -> i32 { return 1; }
+
+test { }
+
+__DATA__
+{
+  "test": {},
+  "compile_error": ":5:5: ",
+  "compile_errors_contains": [":5:5: ",":6:8: "]
+}

@@ -1,0 +1,92 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+fn fn_private() -> i32 { return 1; }
+internal("../visibility_rule_from_a*.wado") fn fn_to_a() -> i32 { return 1; }
+internal("../visibility_rule_from_b*.wado") fn fn_to_b() -> i32 { return 1; }
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") fn fn_to_ab() -> i32 { return 1; }
+internal fn fn_internal() -> i32 { return 1; }
+pub fn fn_pub() -> i32 { return 1; }
+export fn fn_export() -> i32 { return 1; }
+struct struct_private { pub n: i32 }
+internal("../visibility_rule_from_a*.wado") struct struct_to_a { pub n: i32 }
+internal("../visibility_rule_from_b*.wado") struct struct_to_b { pub n: i32 }
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") struct struct_to_ab { pub n: i32 }
+internal struct struct_internal { pub n: i32 }
+pub struct struct_pub { pub n: i32 }
+export struct struct_export { pub n: i32 }
+enum enum_private { One, Two }
+internal("../visibility_rule_from_a*.wado") enum enum_to_a { One, Two }
+internal("../visibility_rule_from_b*.wado") enum enum_to_b { One, Two }
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") enum enum_to_ab { One, Two }
+internal enum enum_internal { One, Two }
+pub enum enum_pub { One, Two }
+export enum enum_export { One, Two }
+variant variant_private { One(i32), Two }
+internal("../visibility_rule_from_a*.wado") variant variant_to_a { One(i32), Two }
+internal("../visibility_rule_from_b*.wado") variant variant_to_b { One(i32), Two }
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") variant variant_to_ab { One(i32), Two }
+internal variant variant_internal { One(i32), Two }
+pub variant variant_pub { One(i32), Two }
+export variant variant_export { One(i32), Two }
+flags flags_private { One, Two }
+internal("../visibility_rule_from_a*.wado") flags flags_to_a { One, Two }
+internal("../visibility_rule_from_b*.wado") flags flags_to_b { One, Two }
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") flags flags_to_ab { One, Two }
+internal flags flags_internal { One, Two }
+pub flags flags_pub { One, Two }
+export flags flags_export { One, Two }
+type type_private = i32;
+internal("../visibility_rule_from_a*.wado") type type_to_a = i32;
+internal("../visibility_rule_from_b*.wado") type type_to_b = i32;
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") type type_to_ab = i32;
+internal type type_internal = i32;
+pub type type_pub = i32;
+export type type_export = i32;
+global global_private: i32 = 1;
+internal("../visibility_rule_from_a*.wado") global global_to_a: i32 = 1;
+internal("../visibility_rule_from_b*.wado") global global_to_b: i32 = 1;
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") global global_to_ab: i32 = 1;
+internal global global_internal: i32 = 1;
+pub global global_pub: i32 = 1;
+trait trait_private with () { fn t(&self); }
+internal("../visibility_rule_from_a*.wado") trait trait_to_a with () { fn t(&self); }
+internal("../visibility_rule_from_b*.wado") trait trait_to_b with () { fn t(&self); }
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") trait trait_to_ab with () { fn t(&self); }
+internal trait trait_internal with () { fn t(&self); }
+pub trait trait_pub with () { fn t(&self); }
+use { origin as reexport_private } from "./visibility_rule_origin.wado";
+internal("../visibility_rule_from_a*.wado") use { origin as reexport_to_a } from "./visibility_rule_origin.wado";
+internal("../visibility_rule_from_b*.wado") use { origin as reexport_to_b } from "./visibility_rule_origin.wado";
+internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") use { origin as reexport_to_ab } from "./visibility_rule_origin.wado";
+internal use { origin as reexport_internal } from "./visibility_rule_origin.wado";
+pub use { origin as reexport_pub } from "./visibility_rule_origin.wado";
+pub struct Host {
+    field_private: i32 = 1,
+    internal("../visibility_rule_from_a*.wado") field_to_a: i32 = 1,
+    internal("../visibility_rule_from_b*.wado") field_to_b: i32 = 1,
+    internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") field_to_ab: i32 = 1,
+    internal field_internal: i32 = 1,
+    pub field_pub: i32 = 1,
+}
+impl Host {
+    pub fn new() -> Host { return Host {}; }
+    fn method_private(&self) -> i32 { return 1; }
+    fn static_private() -> i32 { return 1; }
+    const const_private: i32 = 1;
+    internal("../visibility_rule_from_a*.wado") fn method_to_a(&self) -> i32 { return 1; }
+    internal("../visibility_rule_from_a*.wado") fn static_to_a() -> i32 { return 1; }
+    internal("../visibility_rule_from_a*.wado") const const_to_a: i32 = 1;
+    internal("../visibility_rule_from_b*.wado") fn method_to_b(&self) -> i32 { return 1; }
+    internal("../visibility_rule_from_b*.wado") fn static_to_b() -> i32 { return 1; }
+    internal("../visibility_rule_from_b*.wado") const const_to_b: i32 = 1;
+    internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") fn method_to_ab(&self) -> i32 { return 1; }
+    internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") fn static_to_ab() -> i32 { return 1; }
+    internal("../visibility_rule_from_a*.wado", "../visibility_rule_from_b*.wado") const const_to_ab: i32 = 1;
+    internal fn method_internal(&self) -> i32 { return 1; }
+    internal fn static_internal() -> i32 { return 1; }
+    internal const const_internal: i32 = 1;
+    pub fn method_pub(&self) -> i32 { return 1; }
+    pub fn static_pub() -> i32 { return 1; }
+    pub const const_pub: i32 = 1;
+}
