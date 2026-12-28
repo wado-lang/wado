@@ -96,26 +96,24 @@ impl HostCalls {
         entries: &IndexSet<Entry>,
         waits: bool,
     ) -> Self {
-        let web = entries.contains(&Entry::Web);
-        let dependency = entries.iter().any(|entry| *entry != Entry::Web);
+        let entered = |crossing| entries.iter().any(|entry| entry.enters_during(crossing));
         let module = flat.entry_module_source.clone();
         let mut table = flat.type_table.borrow_mut();
-        let host_calls = Self {
+        let mut host_calls = Self {
             context: context.ty,
             held: table.make_option(context.ty),
             waits: None,
             module: module.clone(),
         };
         let mut globals = Vec::new();
-        if web {
+        let mut functions = Vec::new();
+        if entered(Crossing::Web) {
             globals.push((WEB_CALL_GLOBAL, host_calls.held));
         }
-        if dependency {
+        if entered(Crossing::Dependency) {
             globals.push((DEPENDENCY_CALL_GLOBAL, host_calls.held));
         }
-        let mut functions = Vec::new();
-        let mut host_calls = host_calls;
-        if dependency && waits {
+        if waits && entered(Crossing::Wait) {
             let def = StructDef::Anon(
                 table.intern_synthetic_struct(module.clone(), WAIT_STRUCT.to_string()),
             );
