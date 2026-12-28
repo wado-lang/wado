@@ -192,6 +192,15 @@ fn listed(decomposed: &mut Decomposed, stem: String) -> Result<[Numbers, Element
     return Result::Ok([numbers, numbers.element()]);
 }
 
+/// The strings that one of the attributes that start with `stem` lists, or
+/// `None` where neither does.
+fn texts_listed(decomposed: &mut Decomposed, stem: String) -> Result<Option<List<String>>, String> {
+    if let Some(a) = decomposed.attr(`${stem}_tensor`) && let Some(held) = a.text_tensor {
+        return Result::Ok(Option::Some(held.texts));
+    }
+    return strings_or_none(decomposed, `${stem}_strings`);
+}
+
 /// `LabelEncoder`: "The i-th value in the specified 'keys_*' attribute would be
 /// mapped to the i-th value in the specified 'values_*' attribute", and one that
 /// "can not be found" to the default. Before `ai.onnx.ml` 4, "For key look-up,
@@ -206,7 +215,7 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         return by_place(decomposed, body, &classes);
     }
     // Where a value is a string, its place among them, and -1 for the default.
-    let texts = strings_or_none(decomposed, "values_strings")?;
+    let texts = texts_listed(decomposed, "values")?;
     let [values, element, otherwise] = if let Some(t) = &texts {
         [
             Numbers::Ints(ordinals(t.len())),
@@ -234,7 +243,7 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     body.computes_in(ElementKind::F32);
     let default = otherwise.scalar(decomposed, body, "the default")?;
     let mut y = "";
-    if let Some(keys) = strings_or_none(decomposed, "keys_strings")? {
+    if let Some(keys) = texts_listed(decomposed, "keys")? {
         counted(keys.len())?;
         // The default stands past the values.
         let at = body.numbered(&node.inputs[0], &keys, &ordinals(keys.len()), keys.len() as i64);
@@ -254,7 +263,16 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         y = mapped(decomposed, body, &keys, &values, &x, &default)?;
     }
     body.output(if let Some(t) = &texts {
-        body.spelled(&y, t, decomposed.string_attr("default_string")?);
+        let other = if let Some(a) = decomposed.attr("default_tensor") {
+            let given = a.text_tensor.map(&|held| held.texts).unwrap_or([]);
+            if given.len() != 1 {
+                return Result::Err(`${node.site()}: default_tensor must hold one string, as the values are`);
+            }
+            given[0];
+        } else {
+            decomposed.string_attr("default_string")?;
+        };
+        body.spelled(&y, t, other);
     } else {
         body.cast_to(y, element);
     }, &node);

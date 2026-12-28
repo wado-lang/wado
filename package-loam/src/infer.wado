@@ -35,6 +35,7 @@ use {
     CoreOp,
     CoreNode,
     Holder,
+    HostOp,
     RunOp,
     TextOp,
     Cut,
@@ -873,9 +874,14 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
     let body = if node.is_core {
         null;
     } else {
-        function_body(&node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
-            &|e| InferError::Decomposition(e),
-        )?;
+        function_body(
+            &node,
+            opsets.of(node.op),
+            &scope.elements,
+            &scope.texts,
+            &scope.known,
+            &extents,
+        ).map_err(&|e| InferError::Decomposition(e))?;
     };
     let stretched = match &body {
         Some(b) => stretched_operands(&node, &b.steps),
@@ -892,6 +898,17 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
             },
             Held([name, k]) => {
                 core.push(held_constant(name, k, &node.origin(), scope)?);
+                continue;
+            },
+            Text({ op, operands, result }) => {
+                let operation = CoreNode {
+                    op: CoreOp::Host(HostOp::Texts(op)),
+                    operands,
+                    results: [result],
+                    origin: node.origin(),
+                };
+                interpret(&operation, scope)?;
+                core.push(operation);
                 continue;
             },
             One(written) => written,
@@ -1188,13 +1205,11 @@ fn no_texts<L: Located>(site: &L, tensors: &List<String>, scope: &Checked) -> Re
     return Result::Ok(());
 }
 
-/// Refused where one of `tensors` is not of the element `dtype` names.
-fn holding<L: Located>(site: &L, tensors: &List<String>, dtype: String, scope: &Checked) -> Result<(), InferError> {
-    for let tensor of *tensors {
-        let own = scope.dtype(&tensor).unwrap_or("of no element type the build knows");
-        if own != dtype {
-            return Result::Err(refusal(site, `operand ${tensor} is ${own}, and the operator reads ${dtype}`));
-        }
+/// Refused where `tensor` is not of the element `dtype` names.
+fn holding<L: Located>(site: &L, tensor: &String, dtype: String, scope: &Checked) -> Result<(), InferError> {
+    let own = scope.dtype(tensor).unwrap_or("of no element type the build knows");
+    if own != dtype {
+        return Result::Err(refusal(site, `operand ${*tensor} is ${own}, and the operator reads ${dtype}`));
     }
     return Result::Ok(());
 }
@@ -1202,9 +1217,14 @@ fn holding<L: Located>(site: &L, tensors: &List<String>, dtype: String, scope: &
 /// The shape of what `op`, `operation`'s, gives, before the axis it counts.
 fn text_result(operation: &CoreNode<CoreOp>, op: &TextOp, scope: &mut Checked) -> Result<Shape, InferError> {
     let site = operation.origin;
-    holding(&site, &operation.operands, op.reads().dtype(), scope)?;
+    for let [i, operand] of operation.operands.into_iter().enumerate() {
+        holding(&site, &operand, op.reads(i).dtype(), scope)?;
+    }
+    if let Held({ extents, .. }) = op {
+        return static_shape(&operation.results[0], extents, &mut scope.axes);
+    }
     let shape = scope.shapes[operation.operands[0]];
-    if !op matches { _::Join } {
+    if !op matches { _::Join | _::Equal } {
         return Result::Ok(shape);
     }
     let other = scope.shapes[operation.operands[1]];
@@ -2012,12 +2032,14 @@ fn materialize(
     let Some(k) = known.get(*tensor) else {
         return Result::Ok(());
     };
-    let mut dims: List<Dim> = [];
-    for let e of k.extents {
-        dims.push(Dim::Static(e));
-    }
-    shapes[*tensor] = declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes)?;
+    shapes[*tensor] = static_shape(tensor, &k.extents, axes)?;
     return Result::Ok(());
+}
+
+/// The shape of `tensor`, of `extents`, over axes of its own.
+fn static_shape(tensor: &String, extents: &List<i32>, axes: &mut Axes) -> Result<Shape, InferError> {
+    let dims = extents.into_iter().map(|e| Dim::Static(e)).collect();
+    return declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes);
 }
 
 /// The graph's output declaration merged into what the nodes produced, as ONNX's

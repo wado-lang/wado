@@ -786,3 +786,20 @@ test "the build reads a byte tensor from either field" {
         assert known.element() == ElementKind::I8;
     }
 }
+
+test "an initializer of strings is a Constant ahead of the nodes" {
+    let texts = onnx::TensorProto {
+        dims: [2],
+        data_type: typed(String),
+        name: Option::Some("W"),
+        string_data: [b"a b", b"\xe9\xb3\xa5"],
+    };
+    let g = read_initializer_of(texts).unwrap();
+    assert g.initializers.is_empty();
+    assert g.nodes == read_text(`g () => () <string[2] W = {"a b", "鳥"}> {}`).unwrap().nodes;
+    let short = read_initializer_of(onnx::TensorProto {
+        ..texts,
+        dims: [3],
+    }).unwrap_err().reason;
+    assert short.starts_with("W: "), short;
+}

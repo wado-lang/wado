@@ -3420,7 +3420,7 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
 
 test "a hash is of 32-bit words" {
     let half = refused("g (float16[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 <positive = 0> (X) }");
-    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32 and int64", half;
+    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32, int64 and strings", half;
 }
 
 test "a MatMulInteger16 multiplies 16-bit integers" {
@@ -4157,12 +4157,40 @@ fn text_refusal(call: String) -> String {
 }
 
 test "an operator refuses the strings it does not read, and numbers for the ones it does" {
-    let device = text_refusal("Concat <axis = 0> (S, S)");
-    assert device == "Y = Concat: S holds strings, and a device computes the operator", device;
+    let device = text_refusal("Relu(S)");
+    assert device == "Y = Relu: S holds strings, and a device computes the operator", device;
     let numbers = text_refusal("StringConcat(S, I)");
     assert numbers == "Y = StringConcat: operand I is int64, and the operator reads string", numbers;
     let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
     assert keys.contains("default_int64 is given, and A holds no string"), keys;
+}
+
+test "an operator that moves strings gives the shape it gives numbers" {
+    let of = |declared: String, node: String| y_axes(
+        `<ir_version: 8, opset_import: ["" : 20]>
+        g (string[N, 3] S, string[M, 3] T, int64[K] I, bool[N, 1] C) => (string[${declared}] Y) { Y = ${node} }`,
+    ).unwrap();
+    assert of("?, 3", "Concat <axis = 0> (S, T)") == "Y0=M + N,Y1=3";
+    assert of("K, 3", "Gather(S, I)") == "K=K,Y1=3";
+    assert of("3, N", "Transpose(S)") == "Y0=3,N=N";
+    assert of("N, 3", "Where(C, S, S)") == "N=N,Y1=3";
+}
+
+test "strings are not reduced, and are moved among strings alone" {
+    let added = text_refusal("ScatterElements <reduction = \"add\"> (S, I, S)");
+    assert added == "Y = ScatterElements: a reduction computes over numbers, and its data are strings", added;
+    let mixed = text_refusal("Concat <axis = 0> (S, I)");
+    assert mixed == "Y = Concat: I holds numbers, and the operator reads strings there", mixed;
+    let index = text_refusal("Gather(I, S)");
+    assert index == "Y = Gather: S holds strings, and the operator reads numbers there", index;
+}
+
+test "a tensor of strings holds as many as its shape says" {
+    let held = |tensor: String| read(`g () => (string[2] Y) { Y = Constant <value = ${tensor}> () }`).unwrap_err().reason;
+    let short = held("string[2] {\"a\"}");
+    assert short == "value: 1 elements for a shape of 2", short;
+    let number = held("string[2] {\"a\", 3}");
+    assert number == "value: 3 is no string, and the tensor holds strings", number;
 }
 
 /// Why the graph of the nodes `body`, which gives `Y`, is refused over the maps

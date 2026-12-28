@@ -104,13 +104,15 @@ beside the roadmap and holds no item up.
      Every operator on a sequence ends the program before it, though the build
      may know the tensor it picks. An `Optional` with a `type` has no text form,
      so only a binary model carries one.
-   - Strings: a tensor of strings the model holds, as a `Constant`, an
-     initializer or a tensor attribute, and the operators that move elements
-     without reading them, such as `Gather`, `Concat`, `Where` and `Reshape`,
-     over strings. Loam refuses both. It also refuses a
+   - Strings: a `NonZero`, a `Resize`, an `Upsample`, a `GridSample` or a
+     `Col2Im` over strings, and strings that the branch of an `If` or the body
+     of a `Scan` gives. Loam refuses them, and a
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.
+     An operator that moves strings, as a `Gather` does, moves their places on
+     the device and ends the program to read them, though the host could move
+     the strings themselves.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
@@ -120,8 +122,6 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
-   - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
-     `default_tensor` holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
      list fails the run.
    - The models, without the double tensors an attribute may hold, and only of a
@@ -210,8 +210,8 @@ beside the roadmap and holds no item up.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
-   - `MurmurHash3`, only of float, uint32, int32 and int64: not of uint64,
-     double or strings.
+   - `MurmurHash3`, only of float, uint32, int32, int64 and strings: not of
+     uint64 or double.
    - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
      states `capture_count` asks for, and the convolution without a kernel that
      changes by token or a state several convolutions share.

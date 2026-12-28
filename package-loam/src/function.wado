@@ -4,6 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
+use { TEXT_DTYPE, dtype_name } from "./element.wado";
 use { Extent } from "./extent.wado";
 use { BodyStep, Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
@@ -55,6 +56,16 @@ use {
 use { flex_attention } from "./function/flex_attention.wado";
 use { beam_search, greedy_search } from "./function/searches.wado";
 use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
+use {
+    cast_of_texts,
+    cast_to_texts,
+    count_of_texts,
+    equal_texts,
+    hash_of_texts,
+    held_texts,
+    moved_texts,
+    unique_texts,
+} from "./function/texts.wado";
 use { grouped_attention, is_past_kernel } from "./function/group_attention.wado";
 use {
     bias_add,
@@ -244,7 +255,14 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
     // Which operands a body reads depends on neither their elements, their
     // values nor their shapes. A body that needs one refuses without it, and
     // stays uncut.
-    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new(), &HashMap::new()) else {
+    let Ok(Some(body)) = function_body(
+        &cut,
+        opset,
+        &HashMap::new(),
+        &HashSet::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+    ) else {
         return null;
     };
     return Option::Some([cut, undefined_reads(&body.steps, &mut HashSet::new())]);
@@ -674,6 +692,49 @@ global PAST_CORE: List<Function> = [
     Function { op: _::ComMicrosoftMatMulNBits, needed: 3, stretched: [], write: mat_mul_n_bits },
 ];
 
+/// The operators over strings (`is_over_texts`), but for the ones whose own row
+/// or whose own operation of the host's reads them.
+global OVER_TEXTS: List<Function> = [
+    Function { op: _::Constant, needed: 0, stretched: [], write: held_texts },
+    Function { op: _::Size, needed: 1, stretched: [], write: count_of_texts },
+    Function { op: _::Equal, needed: 2, stretched: [], write: equal_texts },
+    Function { op: _::Unique, needed: 1, stretched: [], write: unique_texts },
+    Function { op: _::ComMicrosoftUnique, needed: 1, stretched: [], write: unique_texts },
+    Function { op: _::Cast, needed: 1, stretched: [], write: cast_of_texts },
+    Function { op: _::CastLike, needed: 2, stretched: [], write: cast_of_texts },
+    Function { op: _::ComMicrosoftMurmurHash3, needed: 1, stretched: [], write: hash_of_texts },
+    Function { op: _::Reshape, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Flatten, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Squeeze, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Unsqueeze, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Transpose, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Expand, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Tile, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Slice, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Split, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Concat, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Where, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::Gather, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::GatherElements, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::GatherND, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::ComMicrosoftGatherND, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Scatter, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::ScatterElements, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::ScatterND, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::TensorScatter, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Compress, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Pad, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::CenterCropPad, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Trilu, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::ReverseSequence, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::DepthToSpace, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::SpaceToDepth, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::OneHot, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::AiOnnxMlArrayFeatureExtractor, needed: 2, stretched: [], write: moved_texts },
+];
+
 /// The operands of `node`, whose body is `body`, that its specification
 /// broadcasts unidirectionally to its first and the body reads: an output left
 /// unnamed may leave one unread. None where `node` is not a function's.
@@ -733,16 +794,27 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
 /// - An operator of `PAST_CORE` is one only where `is_past_core` says so.
+/// - One of `OVER_TEXTS` is that function where `is_over_texts` says so, and
+///   `Cast` to strings another.
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
     elements: &HashMap<String, ElementKind>,
+    texts: &HashSet<String>,
     known: &HashMap<String, Known>,
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let past = is_past_core(node, elements, known, extents);
-    let function = if past { row_of(&PAST_CORE, node.op) } else { function_of(node.op) };
+    let function = if gives_texts(node, texts) {
+        Option::Some(Function { op: node.op, needed: 1, stretched: [], write: cast_to_texts });
+    } else if is_over_texts(node, texts) && let Some(f) = row_of(&OVER_TEXTS, node.op) {
+        Option::Some(f);
+    } else if past {
+        row_of(&PAST_CORE, node.op);
+    } else {
+        function_of(node.op);
+    };
     if !packed && function matches { null } {
         return Result::Ok(null);
     }
@@ -751,6 +823,7 @@ internal fn function_body(
         node: *node,
         since: operator_form(node.op, opset).unwrap().since,
         elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
+        texts: node.inputs.into_iter().map(|i| texts.contains(i)).collect(),
         known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
         extents: node.inputs.into_iter().map(|i| extents.get(i)).collect(),
     };
@@ -774,6 +847,24 @@ fn function_of(op: OnnxOp) -> Option<Function> {
 
 fn row_of(functions: &List<Function>, op: OnnxOp) -> Option<Function> {
     return (*functions).into_iter().find(&|f| f.op == op);
+}
+
+/// Whether `node` reads strings, or holds them.
+fn is_over_texts(node: &Node, texts: &HashSet<String>) -> bool {
+    return node.inputs.into_iter().any(&|x| texts.contains(x))
+        || node.op == OnnxOp::Constant
+            && node.attrs
+                .into_iter()
+                .any(&|a| a.text_tensor matches { Some(_) } || a.name == "value_string" || a.name == "value_strings");
+}
+
+/// Whether `node` casts to strings.
+fn gives_texts(node: &Node, texts: &HashSet<String>) -> bool {
+    return match node.op {
+        _::Cast => node.int_attr("to") matches { Ok(to) && dtype_name(to as i32) == Option::Some(TEXT_DTYPE) },
+        _::CastLike => node.has_operand(1) && texts.contains(node.inputs[1]),
+        _ => false,
+    };
 }
 
 /// Whether `node`, of a core operator, is over what its kernel does not take: an

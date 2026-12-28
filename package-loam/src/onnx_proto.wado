@@ -7,7 +7,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { dtype_name, kind_of_dtype, kind_of_number } from "./element.wado";
+use { TEXT_DTYPE, dtype_name, kind_of_dtype, kind_of_number } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use {
     Attr,
@@ -21,6 +21,7 @@ use {
     Rank,
     ReadAtBuild,
     ReadError,
+    TextTensor,
     ValueInfo,
     WeightRange,
     bit_pattern,
@@ -111,6 +112,16 @@ fn narrow_bytes(t: &onnx::TensorProto, name: &String, element: ElementKind) -> R
         push_element(&mut bytes, bit_pattern(name, element, v)? as u64, width);
     }
     return Result::Ok(bytes);
+}
+
+/// The strings of `t`, or `None` where it holds another element.
+fn text_tensor(t: &onnx::TensorProto) -> Result<Option<TextTensor>, String> {
+    if dtype_name(t.data_type.unwrap_or(0)) != Option::Some(TEXT_DTYPE) {
+        return Result::Ok(null);
+    }
+    let name = name_of(t);
+    let texts = t.string_data.into_iter().map(|bytes| String::from_utf8_lossy(bytes)).collect();
+    return Result::Ok(Option::Some(TextTensor::of(&name, extents_of(t, &name)?, texts)?));
 }
 
 fn name_of(t: &onnx::TensorProto) -> String {
@@ -357,8 +368,13 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
         },
         // A tensor has no text form, so it travels whole.
         Some(onnx::AttributeProtoAttributeType::Tensor) => {
-            if let Some(t) = &a.t && let Some(known) = known_tensor(t)? {
-                return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
+            if let Some(t) = &a.t {
+                if let Some(texts) = text_tensor(t)? {
+                    return Result::Ok(texts.attr(name));
+                }
+                if let Some(known) = known_tensor(t)? {
+                    return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
+                }
             }
         },
         Some(onnx::AttributeProtoAttributeType::Graph) => {
@@ -503,9 +519,14 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     let mut initializers: List<ValueInfo> = [];
     let mut in_place: Option<InPlace> = null;
     let mut constants = HashMap::<String, Known>::new();
+    let mut texts: List<Node> = [];
     for let t of graph.initializer {
         let name = name_of(&t);
         let elem_type = t.data_type.unwrap_or(0);
+        if let Some(held) = text_tensor(&t)? {
+            texts.push(held.node(name));
+            continue;
+        }
         let Some(dtype) = dtype_name(elem_type) else {
             return Result::Err(`${name}: element type ${elem_type}`);
         };
@@ -524,18 +545,19 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     for let vi of graph.input {
         declared.push(read_value_info(&vi)?);
     }
-    let inputs = parameters(declared, &initializers, &constants);
+    let inputs = parameters(declared, &initializers, &constants, &texts);
     let mut outputs: List<ValueInfo> = [];
     for let vi of graph.output {
         outputs.push(read_value_info(&vi)?);
     }
+    texts.extend(&nodes);
     return Result::Ok(Graph {
         name: graph.name.unwrap_or(""),
         inputs,
         outputs,
         initializers,
         constants,
-        nodes,
+        nodes: texts,
         opsets: Opsets::new([]),
         in_place,
     });
