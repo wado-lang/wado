@@ -2399,11 +2399,17 @@ test "a weight an operator's graph holds is one of the model's" {
     assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W"];
 }
 
-test "a weight named as another graph's is refused" {
+test "a weight named as another graph's is named apart from it" {
     let source = `g (bool[1] C, float[4] X) => (float[4] Y) {
         Y = If <then_branch = t () => (float[4] A) <float[4] W> { A = Mul(X, W) }, else_branch = e () => (float[4] B) <float[4] W> { B = Add(X, W) }> (C)
     }`;
-    assert refused(source) == "Y = If: else_branch holds weight W, a name another graph gives a tensor";
+    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W", "Y/else_branch/W"];
+    let read_by = |branch: i32| graph.nodes[0].regions[branch].nodes[0].operands[1];
+    assert [
+        read_by(0),
+        read_by(1),
+    ] == ["W", "Y/else_branch/W"];
 }
 
 test "opset 8's Scan is refused, since its rows have lengths of their own" {
@@ -3947,6 +3953,58 @@ test "an operator refuses the strings it does not read, and numbers for the ones
     assert keys.contains("default_int64 is given, and A holds no string"), keys;
 }
 
+/// Why the graph of the nodes `body`, which gives `Y`, is refused over the maps
+/// `M` from int64 to float, `T` from string to float and `I` from int64 to
+/// int64, the sequence `S`, and the tensors `X` of float (2, 3) and `D` of int64
+/// (2, 3).
+fn map_refusal(body: String) -> String {
+    let source = `<ir_version: 8, opset_import: ["" : 18, "ai.onnx.ml" : 1]>
+        g (map(int64, float) M, map(string, float) T, map(int64, int64) I, seq(float[2]) S, float[2, 3] X, int64[2, 3] D) => (float[] Y) { ${body} }`;
+    return y_axes(source).unwrap_err();
+}
+
+test "an operator on maps refuses what is no map it reads" {
+    let relu = map_refusal("Y = Relu(M)");
+    assert relu == "Y = Relu: M is map(int64, float), and the operator reads a tensor", relu;
+    let tensor = map_refusal("Y = ai.onnx.ml.CastMap(X)");
+    assert tensor == "Y = ai.onnx.ml.CastMap: X is no map", tensor;
+    let sequence = map_refusal("Y = ai.onnx.ml.DictVectorizer <int64_vocabulary = [1]> (S)");
+    assert sequence == "Y = ai.onnx.ml.DictVectorizer: S is no map", sequence;
+    let keyed = map_refusal("Y = ai.onnx.ml.CastMap(T)");
+    assert keyed.contains("reads a map from int64 to float or string, and T is one from string to float"), keyed;
+    let valued = map_refusal("Y = ai.onnx.ml.CastMap(I)");
+    assert valued.contains("I is one from int64 to int64"), valued;
+    let declared = y_axes("g (map(int64, float[2]) M) => (float[] Y) { Y = ai.onnx.ml.CastMap(M) }").unwrap_err();
+    assert declared == "M maps to tensors, and only a map to single elements is supported", declared;
+}
+
+test "the keys of a map come from one attribute of their type" {
+    let neither = map_refusal("Z = ai.onnx.ml.ZipMap(X) Y = Relu(X)");
+    assert neither.contains("is given neither classlabels_int64s nor classlabels_strings"), neither;
+    let both = map_refusal(#`Y = ai.onnx.ml.DictVectorizer <int64_vocabulary = [1], string_vocabulary = ["a"]> (M)`#);
+    assert both.contains("is given both int64_vocabulary and string_vocabulary"), both;
+    let other = map_refusal(#`Y = ai.onnx.ml.DictVectorizer <string_vocabulary = ["a"]> (M)`#);
+    assert other.contains("M has int64 keys, and the vocabulary is of string"), other;
+}
+
+test "ZipMap refuses rows that are not float or not as long as its keys" {
+    let of = |x: String| map_refusal(`Z = ai.onnx.ml.ZipMap <classlabels_int64s = [1, 2]> (${x}) Y = Relu(X)`);
+    let short = of("X");
+    assert short == "Z = ai.onnx.ml.ZipMap: X has 3 columns for 2 keys", short;
+    let kind = of("D");
+    assert kind == "Z = ai.onnx.ml.ZipMap: D is int64, and the operator reads float", kind;
+}
+
+test "CastMap refuses a form, an element type or a length it does not define" {
+    let of = |attrs: String| map_refusal(`Y = ai.onnx.ml.CastMap <${attrs}> (M)`);
+    let form = of(#`map_form = "PACKED"`#);
+    assert form.contains("is PACKED, and not DENSE or SPARSE"), form;
+    let to = of(#`cast_to = "TO_DOUBLE"`#);
+    assert to.contains("is TO_DOUBLE, and not TO_FLOAT, TO_STRING or TO_INT64"), to;
+    let length = of(#`map_form = "SPARSE", max_map = 0`#);
+    assert length.contains("is 0, which is no length"), length;
+}
+
 /// Why the graph of the nodes `body`, which gives `Y`, is refused over the
 /// sequence `S` of float (?, 2), the optional `O` of float (2), the tensors `A`
 /// of float (3, 2), `B` of float (2) and `I` of int64 (3, 2), and the positions
@@ -3994,6 +4052,66 @@ test "a ConcatFromSequence takes an axis of what it joins" {
     assert along.contains("axis"), along;
     let stacked = holder_refusal("Y = ConcatFromSequence <axis = 3, new_axis = 1> (S)");
     assert stacked.contains("axis"), stacked;
+}
+
+/// Why a `SequenceMap` of `operands` is refused, whose body is written `body`.
+fn mapped_refusal(body: String, operands: String) -> String {
+    return holder_refusal(`T = SequenceMap <body = each ${body}> (${operands}) Y = SequenceAt(T, P)`);
+}
+
+test "a SequenceMap refuses a body of another count of inputs or outputs" {
+    let inputs = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Neg(x) }", "S, B");
+    assert inputs == "T = SequenceMap: has 2 inputs, and its body 1", inputs;
+    let outputs = mapped_refusal("(float[?, 2] x) => (float[?, 2] y, float[?, 2] z) { y = Neg(x) z = Abs(x) }", "S");
+    assert outputs == "T = SequenceMap: has 1 outputs, and its body 2", outputs;
+}
+
+test "a SequenceMap refuses a body that declares another type or shape than it is given" {
+    let of = |x: String| mapped_refusal(`(${x} x) => (float[?, ?] y) { y = Neg(x) }`, "S");
+    let dtype = of("int64[?, 2]");
+    assert dtype == "T = SequenceMap: its body declares x int64, and is given float", dtype;
+    let rank = of("float[2]");
+    assert rank == "T = SequenceMap: its body declares x of rank 1, and is given rank 2", rank;
+    let extent = of("float[?, 3]");
+    assert extent == "T = SequenceMap: its body declares 3 along axis 1 of x, and is given 2", extent;
+}
+
+test "a SequenceMap reads sequences and tensors, the first a sequence, and gives tensors" {
+    let negated = "(float[?, 2] x) => (float[?, 2] y) { y = Neg(x) }";
+    let first = mapped_refusal(negated, "A");
+    assert first == "T = SequenceMap: A is no sequence", first;
+    let optional = mapped_refusal("(float[?, 2] x, float[2] o) => (float[?, 2] y) { y = Add(x, o) }", "S, O");
+    assert optional == "T = SequenceMap: O is optional(float), and the operator reads a tensor or a sequence", optional;
+    let nested = mapped_refusal("(float[?, 2] x) => (seq(float[?, 2]) y) { y = SequenceConstruct(x) }", "S");
+    assert nested == "T = SequenceMap: its body gives y, a seq(float), and must give tensors", nested;
+}
+
+test "a SequenceMap holds an operand the build knows to what its body declares" {
+    let known = holder_refusal(
+        "C = Constant <value = float {2.0}> ()" + " T = SequenceMap <body = each (float[?, 2] x, int64 k) => (float[?, 2] y) { y = Neg(x) }> (S, C)" + " Y = SequenceAt(T, P)",
+    );
+    assert known == "T = SequenceMap: its body declares k int64, and is given float", known;
+}
+
+test "the body of a SequenceMap takes no name of the graph around it, at any depth" {
+    let input = mapped_refusal("(float[?, 2] A) => (float[?, 2] y) { y = Neg(A) }", "S");
+    assert input == "T = SequenceMap: A is already defined in its graph", input;
+    let output = mapped_refusal("(float[?, 2] x) => (float[?, 2] B) { B = Neg(x) }", "S");
+    assert output == "T = SequenceMap: B is already defined in its graph", output;
+    let inner = "SequenceMap <body = inner (float[?, 2] A) => (float[?, 2] z) { z = Neg(A) }> (rows)";
+    let nested = mapped_refusal(
+        `(float[?, 2] x) => (float[?, 2] y) {
+            rows = SequenceConstruct(x) negated = ${inner} y = ConcatFromSequence <axis = 0> (negated)
+        }`,
+        "S",
+    );
+    assert nested == "T = SequenceMap: A is already defined in its graph", nested;
+}
+
+test "an error in the body of a SequenceMap names both" {
+    let axis = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Softmax <axis = 5> (x) }", "S");
+    assert axis.starts_with("T = SequenceMap: in its body, "), axis;
+    assert axis.contains("y = Softmax"), axis;
 }
 
 test "a sequence of an element type no tensor is held in is refused" {
@@ -4315,4 +4433,90 @@ test "the operators of ai.onnx.ml keep a scalar one" {
     assert of("LabelEncoder", "keys_floats = [nan, 0.5], values_floats = [1.0, 2.0]") == Result::Ok("");
     assert of("Imputer", "imputed_value_floats = [1.0]") == Result::Ok("");
     assert of("Scaler", "offset = [1.0], scale = [2.0]") == Result::Ok("");
+}
+
+/// A `FlexAttention` of two query heads over one key head, with the attributes
+/// `attrs`.
+fn flexing(attrs: String) -> String {
+    return `<opset_import: ["" : 23, "ai.onnx.preview" : 1]>
+    g (float[N, 2, L, 4] Q, float[N, 1, S, 4] K, float[N, 1, S, 6] V) => (float[?, ?, ?, ?] Y) {
+        Y = ai.onnx.preview.FlexAttention <${attrs}> (Q, K, V)
+    }`;
+}
+
+test "a graph FlexAttention runs may read around it, and name its tensors as the other does" {
+    let same = "m (float[?, ?, ?, ?] s) => (float[?, ?, ?, ?] t) { t = Neg(s) }";
+    assert y_axes(flexing(`score_mod = ${same}, prob_mod = ${same}`)).unwrap() == "N=N,Q1=2,L=L,V3=6";
+    let outer = "m (float[?, ?, ?, ?] s) => (float[?, ?, ?, ?] t) { u = ReduceSum<keepdims = 0>(Q) t = Add(s, u) }";
+    assert y_axes(flexing(`score_mod = ${outer}`)).unwrap() == "N=N,Q1=2,L=L,V3=6";
+}
+
+test "a graph FlexAttention runs that gives another tensor than it takes is refused" {
+    let taking = |takes: String, gives: String| refused(flexing(`score_mod = m (${takes}) => (${gives}`));
+    let of = |gives: String| taking("float[?, ?, ?, ?] s", gives);
+    let node = "Y = ai.onnx.preview.FlexAttention";
+    assert taking("float[?, ?, ?, ?] s, float[?] x", "float[?, ?, ?, ?] t) { t = Neg(s) }") == `${node}: score_mod takes 2 and gives 1, and must take and give one`;
+    assert of("float[?, ?, ?, ?] t, float[?, ?, ?, ?] u) { t = Neg(s) u = Abs(s) }") == `${node}: score_mod takes 1 and gives 2, and must take and give one`;
+    assert of("float[?] t) { a = Constant<value_ints = [-1]>() t = Reshape(s, a) }") == `${node}: Y/score_mod/t is f32 of rank 1, and must be f32 of rank 4`;
+    assert of("int64[?, ?, ?, ?] t) { t = Cast<to = 7>(s) }") == `${node}: Y/score_mod/t is i64 of rank 4, and must be f32 of rank 4`;
+    assert of("float[?, ?, ?, ?] t) { t = Transpose<perm = [0, 2, 1, 3]>(s) }") == `${node}: axis L is 2 on the left and L on the right`;
+    assert taking("float16[?, ?, ?, ?] s", "float16[?, ?, ?, ?] t) { t = Neg(s) }") == "Y/score_mod/s: declared float16 and computed in float";
+    assert taking("float[?, 3, ?, ?] s", "float[?, ?, ?, ?] t) { t = Neg(s) }") == "Y/score_mod/s: axis Q[1] is declared 3 and produced 2";
+}
+
+test "FlexAttention refuses heads that do not divide and a precision that is no float" {
+    let heads = `<opset_import: ["" : 23, "ai.onnx.preview" : 1]>
+    g (float[N, 3, L, 4] Q, float[N, 2, S, 4] K, float[N, 2, S, 4] V) => (float[?, ?, ?, ?] Y) {
+        Y = ai.onnx.preview.FlexAttention(Q, K, V)
+    }`;
+    assert refused(heads) == "Y = ai.onnx.preview.FlexAttention: 2 key heads do not divide the 3 query heads";
+    assert refused(flexing("softmax_precision = 7")) == "Y = ai.onnx.preview.FlexAttention: softmax_precision is i64, which is no float";
+}
+
+test "BifurcationDetector refuses n-grams of no tokens" {
+    let of = |attrs: String| refused(`g (int64[S] X, int64[C] T, int64[1] P) => (int64[?] Y, int64[] I) {
+        Y, I = com.microsoft.BifurcationDetector <${attrs}> (X, T, P)
+    }`);
+    let node = "Y = com.microsoft.BifurcationDetector";
+    assert of("min_ngram_size = 0") == `${node}: n-grams of 0 to 3 tokens are none`;
+    assert of("min_ngram_size = 4") == `${node}: n-grams of 4 to 3 tokens are none`;
+}
+
+test "MatMulBlockQuantizedFp4Weight refuses scales that do not fit its weight" {
+    let of = |rows: i32, blocks: i32| y_axes(
+        `g (float16[N, 10] A, uint8[3, 5] B, uint8[${rows}, ${blocks}] S, float[1] T) => (float16[?, ?] Y) {
+        Y = com.microsoft.MatMulBlockQuantizedFp4Weight <block_size = 4> (A, B, S, T)
+    }`,
+    );
+    let node = "Y = com.microsoft.MatMulBlockQuantizedFp4Weight";
+    assert of(3, 3) == Result::Ok("N=N,B0=3");
+    assert of(2, 3).unwrap_err() == `${node}: axis 0 of S must be axis 0 of B, and it is not`;
+    assert of(3, 2).unwrap_err() == `${node}: axis 1 of S must be 3, and it is not`;
+}
+
+/// A `Mamba2Verify` of `heads` heads of 2 elements in 2 groups, whose kernels
+/// have the shape `kernels`.
+fn verifying(heads: i32, kernels: String) -> String {
+    return `g (
+        bfloat16[N, 32] P, bfloat16[M, 20, 3] H, float[M, 4, 3, 2] S, bfloat16[${kernels}] K, bfloat16[20] B,
+        float[4] T, float[4] A, float[4] D, float[8] W, int32[1] R
+    ) => (bfloat16[?, ?] Y, bfloat16[?, ?, ?] C, float[?, ?, ?, ?] Z, bfloat16[?, ?] X, float[?, ?] O) {
+        Y, C, Z, X, O = com.microsoft.Mamba2Verify <heads = ${heads}, head_dim = 2, d_state = 3, n_groups = 2, epsilon = 0.001, time_step_min = 0.1> (P, H, S, K, B, T, A, D, W, R)
+    }`;
+}
+
+test "Mamba2Verify refuses groups that do not divide its heads and kernels of another shape" {
+    let node = "Y = com.microsoft.Mamba2Verify";
+    assert refused(verifying(3, "20, 4")) == `${node}: 2 n_groups do not divide 3 heads`;
+    assert refused(verifying(4, "20, 3")) == `${node}: axis 1 of K must be 4, and it is not`;
+    assert refused(verifying(4, "20, 2, 4")) == `${node}: axis 1 of K must be 1, and it is not`;
+    assert y_axes(verifying(4, "20, 4")) matches { Ok(_) };
+}
+
+test "a graph FlexAttention runs may declare a length its operands leave open" {
+    let fixed = "m (float[?, ?, 8, ?] s) => (float[?, ?, 8, ?] t) { t = Neg(s) }";
+    assert y_axes(flexing(`score_mod = ${fixed}`)) matches { Ok(_) };
+    // The last node folds, so the run computes nothing there to check it with.
+    let idle = "m (float[?, ?, ?, ?] s) => (float[?, ?, S, ?] t) { t = Neg(s) u = Constant<value_int = 1>() }";
+    assert y_axes(flexing(`score_mod = ${idle}`)) matches { Ok(_) };
 }

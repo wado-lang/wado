@@ -5431,7 +5431,7 @@ impl ResolvedTraitMethod {
             impl_type_id,
         } = found;
         Self {
-            method_def: tysys.declared_method(info.impl_def, method_name),
+            method_def: tysys.answering_method(info.impl_def, method_name),
             trait_name: info.trait_name,
             method_name: method_name.to_string(),
             impl_def: Some(info.impl_def),

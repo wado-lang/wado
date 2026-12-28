@@ -163,18 +163,18 @@ fn read_value_info(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32) -> Res
     return Result::Ok(ValueInfo { ..typed, data });
 }
 
-/// A value of the type at `type_node`: a tensor, or a sequence or an optional,
-/// which `ID (` starts.
+/// A value of the type at `type_node`: a tensor, or a sequence, an optional or a
+/// map, which `ID (` starts.
 fn read_type(s: &onnx::CstStore, toks: &onnx::TokenStream, type_node: i32, name: String) -> Result<ValueInfo, String> {
     if let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) {
         let [dtype, rank] = read_tensor_type(s, toks, tensor, &name)?;
         return Result::Ok(ValueInfo { name, dtype, rank });
     }
     let holder = first_token_text(s, toks, type_node);
-    // The last is what `map(K, V)` holds.
-    let held = children_of_kind(s, type_node, onnx::NodeKind::type);
-    let inner = read_type(s, toks, held[held.len() - 1], name)?;
-    let form = inner.form.held_in(&holder).map_err(&|reason| `${name}: ${reason}`)?;
+    // `map(K, V)` alone names a key.
+    let key = first_child_of_kind(s, type_node, onnx::NodeKind::keyType).map(&|k| first_token_text(s, toks, k));
+    let inner = read_type(s, toks, first_child_of_kind(s, type_node, onnx::NodeKind::type).unwrap(), name)?;
+    let form = inner.form.held_in(&holder, key.unwrap_or("")).map_err(&|reason| `${name}: ${reason}`)?;
     return Result::Ok(ValueInfo { ..inner, form });
 }
 

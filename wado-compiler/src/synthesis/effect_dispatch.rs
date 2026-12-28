@@ -19,9 +19,9 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FqTypeName, LocalMethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name,
-    effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
+    DeclaredHead, FqTypeName, LocalMethodName, cm_wrap_async_func_name, dispatch_field_name,
+    dispatch_lending_name, dispatch_struct_name, dispatch_wrapper_name, effect_default_impl_name,
+    effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::common::{
@@ -233,14 +233,10 @@ impl UncoveredEffectCallCollector<'_> {
                 .contains_key(effect)
                 .then(|| InstantiationKey::monomorphic(effect.clone()));
         }
-        let method_info = func.method_info.as_ref()?;
-        let resource = declaring_resource(method_info)?;
-        let (effect, _) = self.uncovered.iter().find(|(effect, meta)| {
-            effect.def() == resource
-                && meta
-                    .operations
-                    .iter()
-                    .any(|op| op.cm_name.is_none() && op.name == method_info.method_name)
+        let operation = func.template.as_ref()?.def()?;
+        let (effect, _) = self.uncovered.iter().find(|(_, meta)| {
+            meta.is_resource
+                && (meta.operations.iter()).any(|op| op.cm_name.is_none() && op.def == operation)
         })?;
         Some(InstantiationKey {
             effect: (*effect).clone(),
@@ -285,16 +281,8 @@ pub struct DispatchPlan {
     pub inner_ref_type_id: TypeId,
     /// The effect's slot: its index in [`HandlerSlots`].
     pub slot: u32,
-    /// Operation name → dispatch wrapper function name
-    /// (`$effect_dispatch__<E>__<op>`).
-    pub wrapper_names: IndexMap<String, String>,
-    /// Operation name → dispatch struct field name (`op_<op>`).
-    pub field_names: IndexMap<String, String>,
-    /// Operation name → field type (`fn(<op_params>) -> <op_ret>`).
-    pub field_types: IndexMap<String, TypeId>,
-    /// Operation name → 0-based field index in `$Dispatch_<E>`. The
-    /// `outer` field always sits at index 0; ops start at 1.
-    pub field_indices: IndexMap<String, u32>,
+    /// What dispatches each of [`Self::operations`], by its declaration.
+    dispatches: IndexMap<DefId, OpDispatch>,
     /// Cached operation declarations (cloned from `EffectMeta`) so the
     /// wrapper / closure synth doesn't have to walk back to the index.
     pub operations: Vec<TirEffectOp>,
@@ -306,6 +294,26 @@ pub struct DispatchPlan {
     /// rather than falling to a local default, which would shadow the real
     /// implementation on the other side.
     pub open_boundary_ops: IndexSet<DefId>,
+}
+
+impl DispatchPlan {
+    /// What dispatches `op`, one of the plan's operations.
+    fn dispatch_of(&self, op: &TirEffectOp) -> &OpDispatch {
+        &self.dispatches[&op.def]
+    }
+}
+
+/// One operation's part of the dispatch infrastructure.
+#[derive(Debug, Clone)]
+struct OpDispatch {
+    /// The dispatch wrapper function (`$effect_dispatch__<E>__<op>`).
+    wrapper_name: String,
+    /// The field of `$Dispatch_<E>` holding the handler (`op_<op>`).
+    field_name: String,
+    /// The field's type, `fn(<op_params>) -> <op_ret>`.
+    field_type: TypeId,
+    /// The field's index: `outer` sits at 0, and the operations start at 1.
+    field_index: u32,
 }
 
 /// The label dispatch infrastructure is named after: `Stream` declared in
@@ -441,20 +449,22 @@ fn synthesize_dispatch_struct(
     let mut fields: Vec<(String, TypeId)> = Vec::with_capacity(meta.operations.len() + 1);
     fields.push(("outer".to_string(), nullable_ref_type_id));
 
-    let mut wrapper_names: IndexMap<String, String> = IndexMap::default();
-    let mut field_names: IndexMap<String, String> = IndexMap::default();
-    let mut field_types: IndexMap<String, TypeId> = IndexMap::default();
-    let mut field_indices: IndexMap<String, u32> = IndexMap::default();
+    let mut dispatches: IndexMap<DefId, OpDispatch> = IndexMap::default();
 
     for (i, op) in meta.operations.iter().enumerate() {
         let field_name = dispatch_field_name(&op.name);
         let field_type = op_field_types[i];
         let field_index = (i + 1) as u32;
         fields.push((field_name.clone(), field_type));
-        wrapper_names.insert(op.name.clone(), dispatch_wrapper_name(&label, &op.name));
-        field_names.insert(op.name.clone(), field_name);
-        field_types.insert(op.name.clone(), field_type);
-        field_indices.insert(op.name.clone(), field_index);
+        dispatches.insert(
+            op.def,
+            OpDispatch {
+                wrapper_name: dispatch_wrapper_name(&label, &op.name),
+                field_name,
+                field_type,
+                field_index,
+            },
+        );
     }
 
     entry_module.add_struct(synthetic_record(
@@ -469,10 +479,7 @@ fn synthesize_dispatch_struct(
         nullable_ref_type_id,
         inner_ref_type_id,
         slot,
-        wrapper_names,
-        field_names,
-        field_types,
-        field_indices,
+        dispatches,
         operations: meta.operations.clone(),
         decl_module: effect.module().clone(),
         // Filled by `synthesize_dispatch_wrappers`, which is where the
@@ -579,7 +586,7 @@ fn synthesize_dispatch_wrappers(
             .then(|| GuestCallback {
                 interface_fq: interface.clone(),
                 function_key: key,
-                wrapper: plan.wrapper_names[&op.name].clone(),
+                wrapper: plan.dispatch_of(op).wrapper_name.clone(),
                 slot: plan.slot,
             })
         })
@@ -640,11 +647,8 @@ fn build_dispatch_wrapper_function(
     let base_name = effect.name();
     let span = synth_span();
     let op_name = &op.name;
-    let wrapper_name = plan
-        .wrapper_names
-        .get(op_name)
-        .expect("wrapper name registered")
-        .clone();
+    let dispatch = plan.dispatch_of(op);
+    let wrapper_name = dispatch.wrapper_name.clone();
     let return_type = op.return_type;
     let nullable_ref_type_id = plan.nullable_ref_type_id;
     let inner_ref_type_id = plan.inner_ref_type_id;
@@ -711,14 +715,11 @@ fn build_dispatch_wrapper_function(
         )
     };
     let outer_field_access = d_field(0, "outer".to_string(), nullable_ref_type_id);
-    let op_field_index = *plan.field_indices.get(op_name).expect("op field index");
-    let op_field_name = plan
-        .field_names
-        .get(op_name)
-        .expect("op field name")
-        .clone();
-    let op_field_type = *plan.field_types.get(op_name).expect("op field type");
-    let closure_field_access = d_field(op_field_index, op_field_name, op_field_type);
+    let closure_field_access = d_field(
+        dispatch.field_index,
+        dispatch.field_name.clone(),
+        dispatch.field_type,
+    );
     let indirect_call = TirExpr::new(
         TirExprKind::IndirectCall {
             callee: Box::new(closure_field_access),
@@ -797,10 +798,10 @@ fn build_dispatch_wrapper_function(
         && let Some(cm_name) = op.cm_name.as_deref().or_else(|| {
             // The release of a resource no host implements binds no import, but
             // `cm_binding` ends it with the guest value it holds.
-            (op_name == "drop"
-                && type_table
-                    .borrow()
-                    .is_droppable_hostless_resource(effect.def()))
+            let types = type_table.borrow();
+            (types.is_hostless_resource(effect.def())
+                && (types.resource_release(effect.def()))
+                    .is_some_and(|release| release.operation == op.def))
             .then_some(RESOURCE_DROP)
         })
     {
@@ -1604,12 +1605,11 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             } else {
                 build_trap_closure(op, &env.type_table)
             };
-            let field_index = *plan.field_indices.get(&op.name).unwrap();
-            let field_name = plan.field_names.get(&op.name).unwrap().clone();
+            let dispatch = plan.dispatch_of(op);
             struct_fields.push(TirStructField {
-                name: field_name,
+                name: dispatch.field_name.clone(),
                 value: closure_expr,
-                field_index,
+                field_index: dispatch.field_index,
             });
         }
         let struct_lit = TirExpr::new(
@@ -2378,11 +2378,7 @@ fn build_forward_closure(
 ) -> TirExpr {
     let span = synth_span();
     let args = forwarded_args(op, span);
-    let wrapper_name = plan
-        .wrapper_names
-        .get(&op.name)
-        .expect("wrapper name registered for every op in the plan")
-        .clone();
+    let wrapper_name = plan.dispatch_of(op).wrapper_name.clone();
     let body = wrapper_call(wrapper_name, args, op.return_type, span, entry_source);
     op_stub_closure(op, body, type_table)
 }
@@ -2432,17 +2428,15 @@ fn rewrite_calls_in_functions(
     }
 }
 
-/// `(resource, operation name) → [(type_args, wrapper_name)]`. Keyed by the
-/// operation's name rather than its `#[cm]` import, which a resource declared
-/// without `#[cm(...)]` lacks.
+/// `operation → [(type_args, wrapper_name)]` for a resource's operations.
 /// Outlives its pass: an instance minted later routes through the same wrappers.
-pub type ResourceWrapperIndex = IndexMap<(DefId, String), Vec<(Vec<TypeId>, String)>>;
+pub type ResourceWrapperIndex = IndexMap<DefId, Vec<(Vec<TypeId>, String)>>;
 
 /// `op → wrapper_name` for user-effect calls (e.g. `Counter::next()`).
 type EffectOpWrappers = IndexMap<DefId, String>;
 
-/// One lookup map per call shape: an effect op keys on its declaration, a
-/// resource method on `(resource, cm_name)` plus its type args.
+/// One lookup map per call shape, each keyed by the operation's declaration. A
+/// resource's operation has a wrapper per instantiation.
 fn build_wrapper_indexes(
     project: &Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
@@ -2451,16 +2445,12 @@ fn build_wrapper_indexes(
     let mut user_to_wrapper = EffectOpWrappers::default();
     let mut resource_op_wrappers: ResourceWrapperIndex = IndexMap::default();
     for (key, plan) in plans {
-        let effect = &key.effect;
-        let is_resource = effect_index[effect].is_resource;
+        let is_resource = effect_index[&key.effect].is_resource;
         for op in &plan.operations {
-            let wrapper_name = plan
-                .wrapper_names
-                .get(&op.name)
-                .expect("wrapper name registered for op");
+            let wrapper_name = &plan.dispatch_of(op).wrapper_name;
             if is_resource {
                 resource_op_wrappers
-                    .entry((effect.def(), op.name.clone()))
+                    .entry(op.def)
                     .or_default()
                     .push((key.type_args.clone(), wrapper_name.clone()));
             } else {
@@ -2540,40 +2530,20 @@ struct RewriteCtx<'a> {
     entry_source: &'a ModuleSource,
 }
 
-/// Pick the wrapper name for a resource method/call. Returns `None` if no
-/// instantiation matches (the call falls through to `cm_binding`'s normal
-/// rewriting).
+/// Pick the wrapper name for the call `func` of a resource's operation. Returns
+/// `None` if no instantiation matches (the call falls through to `cm_binding`'s
+/// normal rewriting).
 fn pick_resource_wrapper(
-    resource: DefId,
-    op_name: &str,
+    func: &FunctionRef,
     call_type_args: &[TypeId],
     ctx: &RewriteCtx<'_>,
 ) -> Option<String> {
-    // `Child::inherited(&c)` names the child, and the operation is keyed under
-    // the ancestor declaring it.
-    let candidates = ctx
-        .type_table
-        .borrow()
-        .resource_chain(resource)
-        .find_map(|declaring| {
-            ctx.resource_op_wrappers
-                .get(&(declaring, op_name.to_string()))
-        })?;
-    candidates
+    let operation = func.template.as_ref()?.def()?;
+    ctx.resource_op_wrappers
+        .get(&operation)?
         .iter()
         .find(|(args, _)| args == call_type_args)
         .map(|(_, name)| name.clone())
-}
-
-/// The resource declaring an operation, as `resource_op_wrappers` keys it.
-fn declaring_resource(method_info: &LocalMethodName) -> Option<DefId> {
-    if let Some(trait_name) = &method_info.trait_name {
-        return trait_name.canonical();
-    }
-    let Receiver::Type(resource) = method_info.receiver() else {
-        return None;
-    };
-    resource.head().def()
 }
 
 /// The type args of a resource type behind any `Ref`/`MutRef`, if the type is
@@ -2639,15 +2609,7 @@ fn rewrite_calls_in_expr(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
     let new_call: Option<TirExpr> = match &expr.kind {
         TirExprKind::Call { func, args, .. } if args.receiver().is_none() => {
             let return_type = expr.type_id;
-            let resource_wrapper = func.method_info.as_ref().and_then(|method_info| {
-                pick_resource_wrapper(
-                    declaring_resource(method_info)?,
-                    &method_info.method_name,
-                    &static_call_type_args(func),
-                    ctx,
-                )
-            });
-            resource_wrapper
+            pick_resource_wrapper(func, &static_call_type_args(func), ctx)
                 .or_else(|| {
                     let op = func.template.as_ref().and_then(TemplateId::operation)?;
                     ctx.user_to_wrapper.get(&op).cloned()
@@ -2666,29 +2628,18 @@ fn rewrite_calls_in_expr(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
             let receiver = &receiver.expr;
             // `extends` can declare the method above the receiver's resource,
             // never on a generic one, so the receiver's type args are its.
-            if let Some(method_info) = &func.method_info
-                && let Some(resource) = declaring_resource(method_info)
-                && let Some(type_args) = {
-                    // Scoped: the body re-borrows `type_table` mutably.
-                    let tt = ctx.type_table.borrow();
-                    resource_type_args(receiver.type_id, &tt)
-                }
-            {
-                let return_type = expr.type_id;
-                // The receiver keeps its shape: `&r` for a `&self` operation,
-                // and `r` itself for one taking `self`, whose wrapper takes the
-                // end by value (WEP: Affine Types).
-                let mut all_args: Vec<CallArg> = Vec::with_capacity(args.len() + 1);
-                all_args.push(CallArg::new(receiver.clone(), false));
-                all_args.extend(args.iter().cloned());
-                pick_resource_wrapper(resource, &method_info.method_name, &type_args, ctx).map(
-                    |wrapper| {
-                        wrapper_call(wrapper, all_args, return_type, expr.span, ctx.entry_source)
-                    },
-                )
-            } else {
-                None
-            }
+            let type_args = resource_type_args(receiver.type_id, &ctx.type_table.borrow());
+            type_args
+                .and_then(|type_args| pick_resource_wrapper(func, &type_args, ctx))
+                .map(|wrapper| {
+                    // The receiver keeps its shape: `&r` for a `&self` operation,
+                    // and `r` itself for one taking `self`, whose wrapper takes
+                    // the end by value (WEP: Affine Types).
+                    let mut all_args: Vec<CallArg> = Vec::with_capacity(args.len() + 1);
+                    all_args.push(CallArg::new(receiver.clone(), false));
+                    all_args.extend(args.iter().cloned());
+                    wrapper_call(wrapper, all_args, expr.type_id, expr.span, ctx.entry_source)
+                })
         }
         _ => None,
     };
@@ -2963,7 +2914,7 @@ fn synthesize_dispatch_infrastructure(
             label: instantiation_label(&key.effect, &key.type_args, &type_table_rc.borrow()),
             record: plan.nullable_ref_type_id,
         });
-        let wrappers = plan.wrapper_names.values().cloned();
+        let wrappers = plan.dispatches.values().map(|op| op.wrapper_name.clone());
         slots.dispatchers.extend(wrappers.map(|name| (name, slot)));
         plans.insert(key.clone(), plan);
     }

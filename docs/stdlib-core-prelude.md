@@ -4878,6 +4878,8 @@ Removes all contents, making the string empty.
 
 #### `pub fn capacity(&self) -> i32`
 
+`#[compiler_item("string_capacity")]`
+
 Returns the total capacity in bytes.
 
 #### `pub fn reserve(&mut self, additional: i32)`
@@ -5697,7 +5699,7 @@ Collect a homogeneous tuple `[T, T, ...]` into a `List<T>`.
 
 #### `pub fn capacity(&self) -> i32`
 
-`#[optimizer_callee]`
+`#[compiler_item("list_capacity")]` `#[optimizer_callee]`
 
 Returns the total number of elements the list can hold without reallocating.
 

@@ -77,14 +77,19 @@ beside the roadmap and holds no item up.
      along another axis than the first where its body declares no rank for it,
      and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
      which ONNX states no default. Loam refuses the last three.
-   - Sequences and optionals: `SequenceMap`, and a sequence or an optional read
-     or given by the branch of an `If` or the body of a `Scan`. Loam refuses a
-     sequence of tensors of different ranks, or one the graph declares of no
-     rank. A symbol that the declared type of a sequence names is not held to
-     the length the rest of the graph gives it. Every operator on a sequence
-     ends the program before it, though the build may know the tensor it picks.
-     An `Optional` with a `type` has no text form, so only a binary model
-     carries one.
+   - Sequences and optionals: a sequence or an optional read or given by the
+     branch of an `If` or the body of a `Scan`, and a `SequenceMap` whose body
+     gives one. Loam refuses a sequence of tensors of different ranks, or one
+     the graph declares of no rank, a map to tensors, and the operators on
+     sequences over a sequence of maps. A length a `SequenceMap`'s body gives is
+     lost where it is no number the build knows, so two outputs that share it
+     are not known to. So are the elements of a shape computed around the body,
+     where they are lengths only the run knows. A body that computes nothing
+     over strings refuses to be given one. A symbol that the declared type of a
+     sequence names is not held to the length the rest of the graph gives it.
+     Every operator on a sequence ends the program before it, though the build
+     may know the tensor it picks. An `Optional` with a `type` has no text form,
+     so only a binary model carries one.
    - Strings: a tensor of strings the model holds, as a `Constant`, an
      initializer or a tensor attribute, and the operators that move elements
      without reading them, such as `Gather`, `Concat`, `Where` and `Reshape`,
@@ -99,10 +104,8 @@ beside the roadmap and holds no item up.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
-   onnxruntime at every opset version the operator has. Not lowered:
-   `CastMap`, `DictVectorizer` and `ZipMap`, which take or give maps.
-
-   These Loam lowers in part:
+   onnxruntime at every opset version the operator has. These Loam lowers in
+   part:
    - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
      `default_tensor` holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
@@ -194,8 +197,7 @@ beside the roadmap and holds no item up.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
    - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
-     no tensor of Loam holds. `MatMulInteger16` reads int16, which none holds
-     either, and is not lowered.
+     no tensor of Loam holds.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
@@ -210,9 +212,18 @@ beside the roadmap and holds no item up.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the
-     documentation does not state. `QOrderedMatMul` is not lowered: its
-     documentation does not say which shape a `B` in `ORDER_COL` has, and
-     onnxruntime computes it on CUDA alone.
+     documentation does not state. `QOrderedMatMul`, `QOrderedAttention` and
+     `QOrderedLongformerAttention` are not lowered: the documentation does not
+     say which shape an operand in `ORDER_COL` has, and onnxruntime computes them
+     on CUDA alone.
+   - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
+     defaults the documentation does not state.
+   - The operators that generate text over a model of their own, `BeamSearch`,
+     `GreedySearch`, `Sampling` and `WhisperBeamSearch`, none of which Loam
+     lowers.
+   - The operators over a tensor no tensor of Loam holds, none of which it
+     lowers: `SparseToDenseMatMul` over a sparse one, `MatMulInteger16` over
+     int16 and `MatMulBlockQuantizedFp8Weight` over a float 8.
 
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.
@@ -227,12 +238,15 @@ beside the roadmap and holds no item up.
    global ones, by which weights, and what `DecoderAttention` keeps of its cache
    under each of its four flags. onnxruntime computes both on CUDA alone.
    `SpeculativePrefixCommit` writes its result through an address of the host's
-   memory, which a graph of Loam has not.
+   memory, which a graph of Loam has not. The bytes `MatMulFpQ4`, `QuantizeBFP`
+   and `DequantizeBFP` read or write are in a format it does not give, and the
+   onnxruntime the oracle runs computes none of the three.
 
    The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
    `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention`,
-   `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention` or
-   `PackedSparseAttentionIndexer`, so the cases judge them by a definition
+   `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention`,
+   `PackedSparseAttentionIndexer`, `Mamba2Verify` or
+   `MatMulBlockQuantizedFp4Weight`, so the cases judge them by a definition
    written from the documentation. It does not say what `qk_l2_norm` makes of a
    head of zeros, which Loam leaves zeros, nor which row of a buffer
    `DynamicSparseAttention` starts an entry shorter than the longest at. Loam
@@ -287,8 +301,8 @@ beside the roadmap and holds no item up.
      carry, so a model holding one does not parse. A local function is an
      operator set the model brings with it rather than one Loam knows, which
      the shape algebra has no account of.
-   - A branch that declares inputs of its own, a weight whose name two of the
-     model's graphs give a tensor each, and an attribute holding a list of
+   - A branch that declares inputs of its own, a weight of one graph
+     named as a tensor another computes, and an attribute holding a list of
      graphs.
    - An `If` output whose branches give it two lengths, read by a node after
      the `If`. Its length is one nothing binds, so the build stops.

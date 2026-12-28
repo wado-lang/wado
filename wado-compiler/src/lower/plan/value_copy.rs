@@ -158,6 +158,9 @@ pub struct ValueCopyPlan {
     /// The instances of `List`'s `index_assign`: a call to one is `xs[i] = v`,
     /// an assignment to an element (WEP 2026-10-13).
     pub list_element_assigns: FuncKeySet,
+    /// `String::capacity` and the instances of `List::capacity`, the reads that
+    /// tell a right-sized copy from a share.
+    pub capacity_reads: FuncKeySet,
     /// Per-parameter confinement: a still-live value into a confined parameter
     /// needs no defensive copy (caller-side replacement for `param_escapes`),
     /// and one the callee hands back is a projection of the argument.
@@ -272,6 +275,7 @@ pub fn plan(
     let mut mut_receiver_methods = FuncKeySet::default();
     let mut ref_receiver_methods = FuncKeySet::default();
     let mut list_element_assigns = FuncKeySet::default();
+    let mut capacity_reads = FuncKeySet::default();
     let mut_ref_params = mut_ref_params(flat);
     let type_table = flat.type_table.borrow();
     for f in &flat.functions {
@@ -285,6 +289,12 @@ pub fn plan(
         }
         if f.def_id.is_some() && f.def_id == list_index_assign {
             list_element_assigns.insert(f.module_source.clone(), f.name.clone());
+        }
+        if matches!(
+            f.compiler_item,
+            Some(CompilerItem::ListCapacity | CompilerItem::StringCapacity)
+        ) {
+            capacity_reads.insert(f.module_source.clone(), f.name.clone());
         }
     }
     drop(type_table);
@@ -341,6 +351,7 @@ pub fn plan(
         functor_rows: retained.rows,
         mut_receiver_methods,
         list_element_assigns,
+        capacity_reads,
         confined_params,
         mut_ref_params,
         ref_receiver_methods,
