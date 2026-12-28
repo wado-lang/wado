@@ -4204,6 +4204,7 @@ fn is_scanned(first: String, next: String, going: String) -> bool {
             T = Constant <value_int = 1> ()
             M = Constant <value_int = 3> ()
             P = Concat <axis = 0> (X, O)
+            K = Constant <value = float[1, 2] {1, 2}> ()
             Y = Loop <body = run (int64 n, bool c, float[?, 2] s) => (bool d, float[?, 2] t) {
                 d = ${going}
                 t = ${next}
@@ -4216,6 +4217,7 @@ fn is_scanned(first: String, next: String, going: String) -> bool {
 test "a Loop of a known count is a scan, whatever a run reads around it" {
     assert is_scanned("X", "Neg(s)", "Identity(c)");
     assert is_scanned("P", "Neg(s)", "Identity(c)");
+    assert is_scanned("K", "Neg(s)", "Identity(c)");
     assert is_scanned("X", "Reshape(s, S)", "Identity(c)");
 }
 
