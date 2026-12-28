@@ -16,6 +16,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::ast::{AstId, MAX_GENERIC_PARAMS, NamePolicy, RangeKind, RestClause, Visibility};
 use crate::defs::{DefId, DefTable};
 use crate::hashmap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     DeclaredHead, FunctionId, LocalMethodName, checked_name, indexed_local_name,
@@ -1333,6 +1334,28 @@ pub struct FunctionRef {
 }
 
 impl FunctionRef {
+    pub fn of_intrinsic(intrinsic: Intrinsic) -> Self {
+        Self {
+            module_source: ModuleSource::builtin(),
+            name: intrinsic.name().to_string(),
+            template: None,
+            monomorph_info: None,
+            method_info: None,
+        }
+    }
+
+    /// `intrinsic` at `type_args`.
+    pub fn of_intrinsic_at(intrinsic: Intrinsic, type_args: Vec<TypeId>) -> Self {
+        Self {
+            monomorph_info: Some(MonomorphInfo {
+                generic_name: intrinsic.name().to_string(),
+                impl_type_args: type_args,
+                method_type_args: Vec::new(),
+            }),
+            ..Self::of_intrinsic(intrinsic)
+        }
+    }
+
     /// Create a `FunctionRef` by extracting metadata from a resolved `TirFunction`.
     pub fn from_resolved(func: &TirFunction, module_source: ModuleSource) -> Self {
         Self {
@@ -1377,7 +1400,7 @@ impl FunctionRef {
         FunctionId::from_module_source(&self.module_source, &self.name)
     }
 
-    pub fn intrinsic(&self) -> Option<&str> {
+    pub fn intrinsic(&self) -> Option<Intrinsic> {
         DeclarationLookup::from(self).intrinsic()
     }
 
@@ -1386,9 +1409,8 @@ impl FunctionRef {
         self.template.as_ref() == Some(template)
     }
 
-    /// Whether this is the `core:builtin` intrinsic `builtin`.
-    pub fn is_builtin_named(&self, builtin: &str) -> bool {
-        self.intrinsic() == Some(builtin)
+    pub fn is_intrinsic(&self, intrinsic: Intrinsic) -> bool {
+        self.intrinsic() == Some(intrinsic)
     }
 
     /// Check if this function is monomorphized (instantiated from a generic)
@@ -3598,10 +3620,11 @@ pub struct DeclarationLookup<'a> {
 impl<'a> DeclarationLookup<'a> {
     /// The `core:builtin` intrinsic this is, plain or monomorphized. A function
     /// declared anywhere else may share the name, a wasm-asset export included.
-    pub fn intrinsic(self) -> Option<&'a str> {
+    pub fn intrinsic(self) -> Option<Intrinsic> {
         self.module_source
             .is_core_builtin()
-            .then(|| self.generic_name.unwrap_or(self.name))
+            .then(|| Intrinsic::declared_as(self.generic_name.unwrap_or(self.name)))
+            .flatten()
     }
 }
 

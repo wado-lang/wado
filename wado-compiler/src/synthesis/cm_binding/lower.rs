@@ -7,6 +7,7 @@
 use crate::ast::{NamedType, Type};
 use crate::cm_abi;
 use crate::component_model::EMPTY_TUPLE_AT_BOUNDARY;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{LocalMethodName, minted_name, minted_what};
 use crate::tir::{
@@ -74,7 +75,7 @@ pub fn synthesize_lower(
     if is_extern_handle(&ctx.type_table.borrow(), value.type_id) {
         let slot = handle_in_memory(value, &ctx.type_table.borrow());
         return vec![expr_stmt(builtin_call(
-            "i32_store",
+            Intrinsic::I32Store,
             vec![addr, slot],
             TypeTable::UNIT,
         ))];
@@ -97,12 +98,12 @@ pub fn synthesize_lower(
                 split_packed_ptr_len(local_ref(packed_local, "$packed", TypeTable::I64));
             // Store ptr (low 32 bits) at addr, len (high 32 bits) at addr + 4.
             stmts.push(expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![addr.clone(), ptr],
                 TypeTable::UNIT,
             )));
             stmts.push(expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![
                     binary(TirBinaryOp::Add, addr, i32_const(4), TypeTable::I32),
                     len,
@@ -115,39 +116,39 @@ pub fn synthesize_lower(
             // Unit occupies no memory, so there is nothing to store.
             UNIT_TYPE_NAME => vec![],
             "i32" | "u32" => vec![expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "i64" | "u64" => vec![expr_stmt(builtin_call(
-                "i64_store",
+                Intrinsic::I64Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "f32" => vec![expr_stmt(builtin_call(
-                "f32_store",
+                Intrinsic::F32Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "f64" => vec![expr_stmt(builtin_call(
-                "f64_store",
+                Intrinsic::F64Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "i8" | "u8" => vec![expr_stmt(builtin_call(
-                "i32_store8",
+                Intrinsic::I32Store8,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "i16" | "u16" => vec![expr_stmt(builtin_call(
-                "i32_store16",
+                Intrinsic::I32Store16,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "bool" => {
                 let as_i32 = cast(&ctx.type_table.borrow(), value, TypeTable::I32);
                 vec![expr_stmt(builtin_call(
-                    "i32_store8",
+                    Intrinsic::I32Store8,
                     vec![addr, as_i32],
                     TypeTable::UNIT,
                 ))]
@@ -155,7 +156,7 @@ pub fn synthesize_lower(
             "char" => {
                 let as_i32 = cast(&ctx.type_table.borrow(), value, TypeTable::I32);
                 vec![expr_stmt(builtin_call(
-                    "i32_store",
+                    Intrinsic::I32Store,
                     vec![addr, as_i32],
                     TypeTable::UNIT,
                 ))]
@@ -172,7 +173,7 @@ pub fn synthesize_lower(
         // A stream or a future is an i32 handle.
         Type::Generic(_) if let Some(CompilerItem::Stream | CompilerItem::Future) = item => {
             vec![expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![addr, affine_handle(value, &ctx.type_table.borrow())],
                 TypeTable::UNIT,
             ))]
@@ -780,7 +781,7 @@ pub(super) fn synthesize_lower_list_to_buffer(
 /// `list`, and the `map` that despecializes to one, ends with.
 fn store_ptr_len(addr: TirExpr, base_local: u32, len_local: u32, stmts: &mut Vec<TirStmt>) {
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![
             addr.clone(),
             local_ref(base_local, "$list_base", TypeTable::I32),
@@ -788,7 +789,7 @@ fn store_ptr_len(addr: TirExpr, base_local: u32, len_local: u32, stmts: &mut Vec
         TypeTable::UNIT,
     )));
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![
             binary_add(addr, i32_const(4)),
             local_ref(len_local, "$list_len", TypeTable::I32),

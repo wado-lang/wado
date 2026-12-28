@@ -19,6 +19,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_host::{SpanEmitter, in_span};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::place::{self, PlaceRef};
 use crate::lower::plan::value_copy::points_to::PointsTo;
 use crate::lower::plan::{LowerPlan, closure, value_copy};
@@ -992,7 +993,7 @@ impl FunctionTranslator<'_, '_> {
                 op: TirUnaryOp::Deref,
                 expr: inner,
             } => self.try_boxing_deref(inner, expr.type_id, expr.span),
-            TirExprKind::Call { func, args, .. } if func.is_builtin_named("array_get_ref") => {
+            TirExprKind::Call { func, args, .. } if func.is_intrinsic(Intrinsic::ArrayGetRef) => {
                 self.element_borrow(args, expr.type_id, expr.span)
             }
             _ => None,
@@ -1017,7 +1018,7 @@ impl FunctionTranslator<'_, '_> {
             (element, table.is_boxed_reference_target(element))
         };
         let args = args.iter().map(|arg| arg.expr.clone()).collect();
-        let mut value = builtin_call("array_get_value", args, element);
+        let mut value = builtin_call(Intrinsic::ArrayGetValue, args, element);
         value.span = span;
         let value: Operand = self.convert_expr(&value).into();
         Some(if boxed {
@@ -1165,7 +1166,11 @@ impl FunctionTranslator<'_, '_> {
             .borrow()
             .slot_box(slot)
             .expect("the boxing plan registers a cell for every slot that holds one");
-        self.convert_expr(&builtin_call("field_slot", vec![holder, field], slot_box))
+        self.convert_expr(&builtin_call(
+            Intrinsic::FieldSlot,
+            vec![holder, field],
+            slot_box,
+        ))
     }
 
     /// A new cell of type `cell` holding `value`.
@@ -1591,7 +1596,7 @@ impl FunctionTranslator<'_, '_> {
             (array, tt.make_mut_ref(array), tt.make_mut_ref(element))
         };
         let get = builtin_call(
-            "array_get_ref_mut",
+            Intrinsic::ArrayGetRefMut,
             vec![
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -2862,7 +2867,7 @@ impl FunctionTranslator<'_, '_> {
         type_args: &[tir::TypeId],
         args: &[CallArg],
     ) -> Option<ExprKind> {
-        if func.is_builtin_named("variant_tag") && args.len() == 1 {
+        if func.is_intrinsic(Intrinsic::VariantTag) && args.len() == 1 {
             // The `&V` receiver matches the marker's argument, so `discriminant`
             // is the single lowering for the tag read.
             let arg_ty = args[0].expr.type_id;
@@ -2883,7 +2888,7 @@ impl FunctionTranslator<'_, '_> {
                         items.method_name(CompilerItem::ReflectVariantDiscriminant),
                     ),
                 };
-                BridgeCallee::homed(&tt, variant_ty, name, "variant_tag")
+                BridgeCallee::homed(&tt, variant_ty, name, Intrinsic::VariantTag)
             };
             return Some(self.bridge_call(callee, args));
         }

@@ -3,6 +3,7 @@
 //! accepts.
 
 use crate::compiler_item::CompilerItem;
+use crate::intrinsic::Intrinsic;
 use crate::name::RefKind;
 use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
 use crate::type_table::TypeTable;
@@ -273,7 +274,7 @@ pub fn is_index_accessor(func: &FunctionRef, type_table: &TypeTable) -> bool {
     if let Some(intrinsic) = func.intrinsic() {
         return matches!(
             intrinsic,
-            "array_get_value" | "array_get_ref" | "array_get_ref_mut"
+            Intrinsic::ArrayGetValue | Intrinsic::ArrayGetRef | Intrinsic::ArrayGetRefMut
         );
     }
     let implemented =

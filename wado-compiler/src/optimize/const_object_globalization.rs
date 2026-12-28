@@ -10,6 +10,7 @@ use std::sync::RwLockReadGuard;
 
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::nir::{FuncRef, NirFunction, NirGlobal, NirUnaryOp};
 use crate::nir_arena::{
@@ -27,6 +28,7 @@ use super::arena_query::{
     promoted_reads_at, reachable_nodes, strip_refs,
 };
 use crate::ast::Visibility;
+use crate::compiler_trace;
 use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULE_INIT_FUNCTION, MODULES_INIT_FUNCTION};
 use crate::nir::aggregate_field_info;
 use crate::nir::{FuncId, StructDecls};
@@ -45,7 +47,6 @@ use crate::tir::{GlobalInit, GlobalRole};
 use crate::token::Span;
 use crate::wir_build::packed_array_is_eager;
 use crate::wir_optimize::array::{ARRAY_NEW_FIXED_LIMIT, ConstOperand, data_promotion_pays};
-use crate::{compiler_trace, nir};
 
 /// A hoisting candidate, identified by its owning function. Resolved in an
 /// immutable analysis phase, applied in a later mutation phase to avoid
@@ -140,13 +141,7 @@ pub fn globalize_const_objects(
     // object is built when its path runs, rarely, so it stays where it is.
     let markers = MarkerBuiltins::of(project);
     let cold_functions = cold_functions_of(project, entries, markers);
-    // One id serves every instantiation — the hoisted type rides the call node.
-    let is_uninitialized = project.intern_extern(&nir::FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "is_uninitialized".to_string(),
-        monomorph_info: None,
-        method_info: None,
-    });
+    let is_uninitialized = project.intern_intrinsic(Intrinsic::IsUninitialized);
 
     // Phase 1 — analysis (all immutable borrows).
     let fn_effects = compute_fn_effects(project, exec);

@@ -10,6 +10,7 @@
 use crate::ast::{NamedType, Type};
 use crate::cm_abi;
 use crate::component_model::{CmVariantCase, EMPTY_TUPLE_AT_BOUNDARY};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::optimize::pass_dump;
 use crate::tir::{TirBinaryOp, TirExpr, TirExprKind, TirLocal, TirStmt, TypeId};
@@ -108,7 +109,7 @@ pub(super) fn synthesize_lift_into(
 fn take_extern_slot(addr: TirExpr, handle: TypeId) -> TirExpr {
     internal_call(
         CompilerItem::ExternSlotTake.attr_name(),
-        vec![builtin_call("i32_load", vec![addr], TypeTable::I32)],
+        vec![builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32)],
         handle,
     )
 }
@@ -205,7 +206,7 @@ fn synthesize_lift_inner(
                     "$str_ptr",
                     ptr_local,
                     TypeTable::I32,
-                    builtin_call("i32_load", vec![addr.clone()], TypeTable::I32),
+                    builtin_call(Intrinsic::I32Load, vec![addr.clone()], TypeTable::I32),
                 ));
                 let len_local = alloc_local(next_local, locals, TypeTable::I32);
                 stmts.push(let_stmt(
@@ -213,7 +214,7 @@ fn synthesize_lift_inner(
                     len_local,
                     TypeTable::I32,
                     builtin_call(
-                        "i32_load",
+                        Intrinsic::I32Load,
                         vec![binary_add(addr, i32_const(4))],
                         TypeTable::I32,
                     ),
@@ -232,22 +233,22 @@ fn synthesize_lift_inner(
                 );
             }
             match named_name {
-                "i32" | "u32" => builtin_call("i32_load", vec![addr], TypeTable::I32),
-                "i64" | "u64" => builtin_call("i64_load", vec![addr], TypeTable::I64),
-                "f32" => builtin_call("f32_load", vec![addr], TypeTable::F32),
-                "f64" => builtin_call("f64_load", vec![addr], TypeTable::F64),
+                "i32" | "u32" => builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32),
+                "i64" | "u64" => builtin_call(Intrinsic::I64Load, vec![addr], TypeTable::I64),
+                "f32" => builtin_call(Intrinsic::F32Load, vec![addr], TypeTable::F32),
+                "f64" => builtin_call(Intrinsic::F64Load, vec![addr], TypeTable::F64),
                 // Signed 8/16-bit CM values (`s8`/`s16`) must sign-extend on
                 // load; using the unsigned load would turn a foreign `-1`
                 // into `255`. Keep the result type matching the signedness.
-                "i8" => builtin_call("i32_load8_s", vec![addr], TypeTable::I8),
-                "u8" => builtin_call("i32_load8_u", vec![addr], TypeTable::U8),
-                "i16" => builtin_call("i32_load16_s", vec![addr], TypeTable::I16),
-                "u16" => builtin_call("i32_load16_u", vec![addr], TypeTable::U16),
+                "i8" => builtin_call(Intrinsic::I32Load8S, vec![addr], TypeTable::I8),
+                "u8" => builtin_call(Intrinsic::I32Load8U, vec![addr], TypeTable::U8),
+                "i16" => builtin_call(Intrinsic::I32Load16S, vec![addr], TypeTable::I16),
+                "u16" => builtin_call(Intrinsic::I32Load16U, vec![addr], TypeTable::U16),
                 "bool" => {
-                    let raw = builtin_call("i32_load8_u", vec![addr], TypeTable::U8);
+                    let raw = builtin_call(Intrinsic::I32Load8U, vec![addr], TypeTable::U8);
                     binary(TirBinaryOp::NotEq, raw, i32_const(0), TypeTable::BOOL)
                 }
-                "char" => builtin_call("i32_load", vec![addr], TypeTable::CHAR),
+                "char" => builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::CHAR),
                 // Unit occupies no memory, so there is nothing to load.
                 UNIT_TYPE_NAME => TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, synth_span()),
                 _ => {
@@ -312,7 +313,7 @@ fn synthesize_lift_inner(
                     // The test world drops a library's exports before their
                     // types register, yet still synthesizes the bindings their
                     // bodies reach; those bindings are never called.
-                    builtin_call("i32_load", vec![addr], TypeTable::I32)
+                    builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32)
                 }
             }
         }
@@ -663,7 +664,7 @@ impl CmBuffer {
             "$base",
             base,
             TypeTable::I32,
-            builtin_call("i32_load", vec![addr.clone()], TypeTable::I32),
+            builtin_call(Intrinsic::I32Load, vec![addr.clone()], TypeTable::I32),
         ));
         let count = alloc_local(next_local, locals, TypeTable::I32);
         stmts.push(let_stmt(
@@ -671,7 +672,7 @@ impl CmBuffer {
             count,
             TypeTable::I32,
             builtin_call(
-                "i32_load",
+                Intrinsic::I32Load,
                 vec![binary_add(addr.clone(), i32_const(4))],
                 TypeTable::I32,
             ),

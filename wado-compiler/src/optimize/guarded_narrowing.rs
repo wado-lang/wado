@@ -12,8 +12,8 @@
 
 use crate::call_args::CallArgs;
 use crate::const_eval;
-use crate::module_source::ModuleSource;
-use crate::nir::{FuncId, FunctionRef};
+use crate::intrinsic::Intrinsic;
+use crate::nir::FuncId;
 use crate::nir_arena::{ArenaCallArg, ExprId, ExprKind, NodeRef, Operand, StmtId};
 use crate::nir_engine::{Engine, Rule, visit_every_body};
 use crate::nir_package::NirPackage;
@@ -86,12 +86,7 @@ impl Rule for GuardedNarrowingRule {
 /// of the NIR passes, since none of the others reads the call as a cast.
 pub(super) fn lower_exact_narrowings(project: &mut NirPackage, exec: &Executor) -> bool {
     let rule = ExactNarrowingRule {
-        narrow_exact: project.intern_extern(&FunctionRef {
-            module_source: ModuleSource::builtin(),
-            name: "narrow_exact".to_string(),
-            monomorph_info: None,
-            method_info: None,
-        }),
+        narrow_exact: project.intern_intrinsic(Intrinsic::NarrowExact),
         select: select_lowering::intern_select(project),
     };
     visit_every_body(project, exec, |engine| engine.run(&[&rule]))

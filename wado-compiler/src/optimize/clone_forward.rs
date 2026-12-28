@@ -6,6 +6,7 @@
 
 use super::alias::{FirstParamTypes, first_param_types, method_mutates_receiver};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::nir::{FuncId, FunctionRef, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, BlockId, Body, ExprId, ExprKind, NodeRef, StmtId, StmtKind};
 use crate::nir_engine::{Engine, Rule, visit_every_body};
@@ -22,7 +23,7 @@ use crate::type_table::TypeTable;
 fn is_array_clone(func_id: FuncId, descriptors: &[FunctionRef]) -> bool {
     matches!(
         callee_descriptor(descriptors, func_id).intrinsic(),
-        Some("array_clone" | "array_clone_shallow")
+        Some(Intrinsic::ArrayClone | Intrinsic::ArrayCloneShallow)
     )
 }
 
@@ -33,7 +34,7 @@ fn is_array_clone(func_id: FuncId, descriptors: &[FunctionRef]) -> bool {
 fn is_consuming_clone(func_id: FuncId, descriptors: &[FunctionRef]) -> bool {
     matches!(
         callee_descriptor(descriptors, func_id).intrinsic(),
-        Some("array_clone" | "array_clone_shallow" | "array_clone_prefix")
+        Some(Intrinsic::ArrayClone | Intrinsic::ArrayCloneShallow | Intrinsic::ArrayClonePrefix)
     )
 }
 

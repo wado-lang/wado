@@ -13,14 +13,15 @@ use crate::attribute::{
 use crate::call_args::CallArgs;
 use crate::const_eval::{format_float_repr, truncate_int};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
 use crate::lower::plan::value_copy::place::{is_place, is_source_place};
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
-    contract_owner_name, global_init_function, global_name, unchecked_twin_name,
+    FqTypeName, Receiver, RefKind, TypeHead, contract_owner_name, global_init_function,
+    global_name, unchecked_twin_name,
 };
 use crate::symbol::SymbolTable;
 use crate::tir::{
@@ -53,7 +54,7 @@ use crate::compiler_item::{CompilerItem, Resolved};
 use crate::coverage::{CoverageMap, ProbeSite};
 use crate::defs::DefId;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
-use crate::elaborator::call::{ARRAY_NEW_DATA, RECEIVER, omits_a_default};
+use crate::elaborator::call::{RECEIVER, omits_a_default};
 use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
@@ -3426,7 +3427,7 @@ impl<'a> Reify<'a> {
             return self.inspect_slot(value, string_type, span);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
-        let moved = builtin_call("is_moved", vec![value.clone()], TypeTable::BOOL);
+        let moved = builtin_call(Intrinsic::IsMoved, vec![value.clone()], TypeTable::BOOL);
         let inspected = self.inspect_slot(value, string_type, span);
         string(TirExprKind::If {
             condition: Box::new(moved),
@@ -3603,7 +3604,7 @@ impl<'a> Reify<'a> {
             let owner = contract_owner_name(&ctx.function_name);
             report.text(&format!("Contract of {owner} failed at "));
             report.slot(builtin_call(
-                CONTRACT_SITE_INTRINSIC,
+                Intrinsic::ContractSite,
                 vec![clause_site],
                 string_type,
             ));
@@ -6489,7 +6490,7 @@ impl<'a> Reify<'a> {
         ) {
             return store;
         }
-        let mut replaced = builtin_call("replaced_on_assign", vec![], TypeTable::BOOL);
+        let mut replaced = builtin_call(Intrinsic::ReplacedOnAssign, vec![], TypeTable::BOOL);
         let TirExprKind::Call { type_args, .. } = &mut replaced.kind else {
             unreachable!()
         };
@@ -7906,7 +7907,7 @@ impl<'a> Reify<'a> {
     /// `builtin::array_new_data`, or `List::from_le_bytes` over a prelude impl.
     fn reads_le_bytes(&self, func: &tir::FunctionRef, result: TypeId) -> bool {
         if let Some(intrinsic) = func.intrinsic() {
-            return intrinsic == ARRAY_NEW_DATA;
+            return intrinsic == Intrinsic::ArrayNewData;
         }
         if !self.reads_prelude_le_bytes(result) {
             return false;
@@ -10944,7 +10945,7 @@ fn unit_placeholder(span: Span) -> TirExpr {
 fn contract_check(check: TirStmt, span: Span) -> TirStmt {
     TirStmt::new(
         TirStmtKind::If {
-            condition: builtin_call(CONTRACT_CLAUSE_INTRINSIC, Vec::new(), TypeTable::BOOL),
+            condition: builtin_call(Intrinsic::ContractClause, Vec::new(), TypeTable::BOOL),
             then_block: TirBlock::new(vec![check], span),
             else_block: None,
         },

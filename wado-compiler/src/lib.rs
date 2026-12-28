@@ -47,6 +47,7 @@ pub(crate) mod graph;
 pub mod hashmap;
 pub mod hex_suffix_lookalike;
 pub mod intern;
+pub mod intrinsic;
 pub mod kiln;
 pub mod lean;
 pub mod lexer;

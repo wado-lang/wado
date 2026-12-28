@@ -15,6 +15,7 @@ use crate::component_model::{
     CmInterfaceRegistry, EMPTY_TUPLE_AT_BOUNDARY, EXTERN_HANDLE_AT_EXPORT,
 };
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{
     cm_export_func_name, cm_post_return_func_name, minted_name, positional_param_name,
@@ -1117,12 +1118,12 @@ fn spill_ptr_len_to_temp(
         linear_alloc(i32_const(4), i32_const(8)),
     ));
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![local_ref(tmp, "$lift_tmp", TypeTable::I32), ptr],
         TypeTable::UNIT,
     )));
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![
             binary_add(local_ref(tmp, "$lift_tmp", TypeTable::I32), i32_const(4)),
             len,

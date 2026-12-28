@@ -11,11 +11,12 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::SeqField;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::tir::{
-    CallArg, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType, TirBlock, TirExpr,
-    TirExprKind, TirField, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId, field_access,
+    CallArg, FunctionKind, FunctionRef, InlineHint, ResolvedType, TirBlock, TirExpr, TirExprKind,
+    TirField, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
+    TirStruct, TirStructField, TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
@@ -532,17 +533,7 @@ fn build_struct_copy(
 /// gets resolved to the `$value_copy$` helper by
 /// [`crate::lower::translate`] when the TIR is folded into NIR.
 fn wrap_copy_value(expr: TirExpr, type_id: TypeId, span: Span) -> TirExpr {
-    let func = FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "copy_value".to_string(),
-        template: None,
-        monomorph_info: Some(MonomorphInfo {
-            generic_name: "copy_value".to_string(),
-            impl_type_args: vec![type_id],
-            method_type_args: vec![],
-        }),
-        method_info: None,
-    };
+    let func = FunctionRef::of_intrinsic_at(Intrinsic::CopyValue, vec![type_id]);
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(func),
@@ -568,22 +559,12 @@ fn build_array_clone(
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> TirExpr {
-    let name = if len.is_some() {
-        "array_clone_prefix"
+    let clone = if len.is_some() {
+        Intrinsic::ArrayClonePrefix
     } else {
-        "array_clone"
+        Intrinsic::ArrayClone
     };
-    let func = FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: name.to_string(),
-        template: None,
-        monomorph_info: Some(MonomorphInfo {
-            generic_name: name.to_string(),
-            impl_type_args: vec![elem_type],
-            method_type_args: vec![],
-        }),
-        method_info: None,
-    };
+    let func = FunctionRef::of_intrinsic_at(clone, vec![elem_type]);
     let ref_type = type_table.borrow_mut().make_ref(array_ty);
     let arr_ref = TirExpr::new(
         TirExprKind::Unary {

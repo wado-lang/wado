@@ -6,7 +6,7 @@
 
 use crate::compiler_item::CompilerItem;
 use crate::flat_package::FlatPackage;
-use crate::synthesis::common::builtin_call;
+use crate::synthesis::common::unreachable_call;
 use crate::tir::{TemplateId, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
@@ -43,7 +43,7 @@ impl TirMutVisitor for AssertLowering {
             // `cold_path()` marker is needed.
             let span = block.span;
             block.stmts = vec![TirStmt::new(
-                TirStmtKind::Expr(builtin_call("unreachable", Vec::new(), TypeTable::NEVER)),
+                TirStmtKind::Expr(unreachable_call(TypeTable::NEVER, span)),
                 span,
             )];
             return;

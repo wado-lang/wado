@@ -9,6 +9,7 @@ use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name, minted_what};
 use crate::tir::{
@@ -1434,7 +1435,7 @@ impl Monomorphizer {
         if let TirExprKind::Call {
             func, type_args, ..
         } = &expr.kind
-            && func.is_builtin_named("replaced_on_assign")
+            && func.is_intrinsic(Intrinsic::ReplacedOnAssign)
         {
             let [held] = type_args[..] else {
                 unreachable!("`replaced_on_assign` takes one type argument")

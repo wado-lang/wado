@@ -11,6 +11,7 @@ use cranelift_entity::EntityRef;
 
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::nir::{FuncId, FuncParts, NirLocal, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
@@ -1132,7 +1133,7 @@ pub fn propagate_copies(
     gate: &mut FunctionGate,
     heap: &mut HeapEffectsCache,
 ) -> bool {
-    let copy_value_id = project.builtin_func_id("copy_value");
+    let copy_value_id = project.intrinsic_func_id(Intrinsic::CopyValue);
     let type_table = project.type_table.borrow();
     let param_mut = build_param_mut(project);
     let effects = heap.effects(project, &type_table, gate.exec());

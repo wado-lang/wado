@@ -6,6 +6,7 @@ use super::place::PlaceKind;
 use super::{CopyNeeds, needs_value_copy};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::last_use::RefTargets;
 use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
@@ -103,7 +104,7 @@ pub fn should_wrap(
 pub fn is_copy_value_call(expr: &TirExpr) -> bool {
     matches!(
         &expr.kind,
-        TirExprKind::Call { func, .. } if func.is_builtin_named("copy_value")
+        TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::CopyValue)
     )
 }
 

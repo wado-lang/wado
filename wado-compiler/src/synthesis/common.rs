@@ -12,6 +12,7 @@ use crate::component_model::CmFunctionInfo;
 use std::cell::RefCell;
 
 use crate::ast::{BinaryOp, HandleClasses, Visibility};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTypeName, LocalMethodName, indexed_local_name};
 use crate::rarity::Mark;
@@ -35,7 +36,7 @@ pub fn synth_span() -> Span {
 /// `realloc(0, 0, align, size)`: the address of a fresh block of linear memory.
 pub fn linear_alloc(align: TirExpr, size: TirExpr) -> TirExpr {
     builtin_call(
-        "realloc",
+        Intrinsic::Realloc,
         vec![i32_const(0), i32_const(0), align, size],
         TypeTable::I32,
     )
@@ -44,23 +45,17 @@ pub fn linear_alloc(align: TirExpr, size: TirExpr) -> TirExpr {
 /// `realloc(ptr, size, align, 0)`, freeing the block `linear_alloc` gave.
 pub fn linear_free(ptr: TirExpr, size: TirExpr, align: TirExpr) -> TirStmt {
     expr_stmt(builtin_call(
-        "realloc",
+        Intrinsic::Realloc,
         vec![ptr, size, align, i32_const(0)],
         TypeTable::I32,
     ))
 }
 
 /// Create a call to a builtin function (e.g., `builtin::i32_load`).
-pub fn builtin_call(name: &str, args: Vec<TirExpr>, return_type: TypeId) -> TirExpr {
+pub fn builtin_call(intrinsic: Intrinsic, args: Vec<TirExpr>, return_type: TypeId) -> TirExpr {
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: ModuleSource::builtin(),
-                name: name.to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
+            func: Box::new(FunctionRef::of_intrinsic(intrinsic)),
             type_args: vec![],
             args: CallArgs::free(args.into_iter().map(|e| CallArg::new(e, false)).collect()),
         },
@@ -75,7 +70,7 @@ pub fn cold_path_stmt(span: Span) -> TirStmt {
 
 pub fn marker_stmt(mark: Mark, span: Span) -> TirStmt {
     TirStmt::new(
-        TirStmtKind::Expr(builtin_call(mark.builtin(), Vec::new(), TypeTable::UNIT)),
+        TirStmtKind::Expr(builtin_call(mark.intrinsic(), Vec::new(), TypeTable::UNIT)),
         span,
     )
 }
@@ -91,7 +86,7 @@ pub fn marker_stmt_mark(stmt: &TirStmt) -> Option<Mark> {
 /// What `expr` states, where it is a call to a marker.
 pub fn marker_mark(expr: &TirExpr) -> Option<Mark> {
     match &expr.kind {
-        TirExprKind::Call { func, .. } => func.intrinsic().and_then(Mark::of_builtin),
+        TirExprKind::Call { func, .. } => func.intrinsic().and_then(Mark::of_intrinsic),
         _ => None,
     }
 }
@@ -607,13 +602,7 @@ pub fn panic_call(message: TirExpr, span: Span) -> TirExpr {
 pub fn unreachable_call(result_type: TypeId, span: Span) -> TirExpr {
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: ModuleSource::builtin(),
-                name: "unreachable".to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
+            func: Box::new(FunctionRef::of_intrinsic(Intrinsic::Unreachable)),
             type_args: vec![],
             args: CallArgs::free(vec![]),
         },

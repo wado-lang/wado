@@ -4,6 +4,7 @@
 //! one spelling and a [`MarkerBridge`] bridge is lowered only where a marker
 //! reaches it.
 
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::MarkerBridge;
 use crate::tir::{FunctionRef, MonomorphInfo, TypeId};
@@ -17,7 +18,7 @@ pub(crate) struct BridgeCallee {
 
 impl BridgeCallee {
     /// The helper `name`, homed where `head_ty` is declared.
-    pub(crate) fn homed(tt: &TypeTable, head_ty: TypeId, name: String, marker: &str) -> Self {
+    pub(crate) fn homed(tt: &TypeTable, head_ty: TypeId, name: String, marker: Intrinsic) -> Self {
         let (_, module_source) = tt
             .nominal_head(head_ty)
             .unwrap_or_else(|| panic!("{marker} marker on a type with no declaration"));
@@ -45,9 +46,8 @@ pub(crate) fn bridge_callee(
     func: &FunctionRef,
     type_args: &[TypeId],
 ) -> Option<BridgeCallee> {
-    let intrinsic = func.intrinsic()?;
-    let bridge = *MarkerBridge::ALL.iter().find(|b| b.marker() == intrinsic)?;
-    let marker = bridge.marker();
+    let marker = func.intrinsic()?;
+    let bridge = *MarkerBridge::ALL.iter().find(|b| b.marker() == marker)?;
     let mi = func.monomorph_info.as_ref();
     let (head, name) = if bridge.names_member() {
         let [head, member] = marker_type_args::<2>(type_args, mi, marker);
@@ -73,7 +73,7 @@ pub(crate) fn bridge_callee(
 fn marker_type_args<const N: usize>(
     type_args: &[TypeId],
     mi: Option<&MonomorphInfo>,
-    marker: &str,
+    marker: Intrinsic,
 ) -> [TypeId; N] {
     let ta = if type_args.is_empty() {
         let mi =

@@ -3209,9 +3209,9 @@ impl FunctionTranslator<'_, '_> {
                         .as_ref()
                         .map(|mi| mi.method_type_args.as_slice()),
                 );
-                if let Some(builtin_name) = func.intrinsic()
+                if let Some(intrinsic) = func.intrinsic()
                     && let Some(instr) =
-                        self.translate_builtin_call(builtin_name, args, type_args, expr.type_id)
+                        self.translate_builtin_call(intrinsic, args, type_args, expr.type_id)
                 {
                     return instr;
                 }

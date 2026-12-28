@@ -21,6 +21,7 @@ use crate::defs::DefId;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::hashmap;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::loader::{DEFAULT_PAGE_SIZE_LOG2, WasmAsset};
 use crate::lower::plan::value_copy::ValueCopyHelpers;
 use crate::module_source::ModuleSource;
@@ -79,17 +80,17 @@ impl AmbientStream {
     }
 
     /// `core:builtin`'s `call_indirect_std{out,err}_write_via_stream`.
-    pub fn write_builtin(self) -> &'static str {
+    pub fn write_intrinsic(self) -> Intrinsic {
         match self {
-            Self::Stdout => "call_indirect_stdout_write_via_stream",
-            Self::Stderr => "call_indirect_stderr_write_via_stream",
+            Self::Stdout => Intrinsic::CallIndirectStdoutWriteViaStream,
+            Self::Stderr => Intrinsic::CallIndirectStderrWriteViaStream,
         }
     }
 
-    pub fn of_write_builtin(name: &str) -> Option<Self> {
+    pub fn of_write_intrinsic(intrinsic: Intrinsic) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|stream| stream.write_builtin() == name)
+            .find(|stream| stream.write_intrinsic() == intrinsic)
     }
 }
 
@@ -626,18 +627,13 @@ impl NirPackage {
             .expect("the loader bounds an asset's memory below 2 GiB")
     }
 
-    /// The [`FuncId`] of a `builtin::<name>` callee, or `None` if no such call is
-    /// interned in this package. Resolved once (e.g. at a pass's top) so an
-    /// optimizer recognizer can identify a builtin call by integer id comparison
-    /// against the call node's `func_id` — no per-call name materialization, and
-    /// no `store[id]` deref (which a self-recursive callee would double-borrow).
-    pub fn builtin_func_id(&self, name: &str) -> Option<FuncId> {
-        self.func_id_of(&FunctionRef {
-            module_source: ModuleSource::builtin(),
-            name: name.to_string(),
-            monomorph_info: None,
-            method_info: None,
-        })
+    /// The [`FuncId`] of `intrinsic`, or `None` if no call of it is interned in
+    /// this package. Resolved once (e.g. at a pass's top) so an optimizer
+    /// recognizer can identify a builtin call by integer id comparison against
+    /// the call node's `func_id`, with no `store[id]` deref (which a
+    /// self-recursive callee would double-borrow).
+    pub fn intrinsic_func_id(&self, intrinsic: Intrinsic) -> Option<FuncId> {
+        self.func_id_of(&FunctionRef::of_intrinsic(intrinsic))
     }
 
     /// Resolve a callee `FunctionRef` to its [`FuncId`] via the reverse index.
@@ -732,6 +728,12 @@ impl NirPackage {
         self.functions.push(FuncCell::new(stub));
         self.func_index.insert(key, id);
         id
+    }
+
+    /// The [`FuncId`] of `intrinsic`, interned as [`Self::intern_extern`] does.
+    /// One id serves every instantiation: type arguments ride the call node.
+    pub fn intern_intrinsic(&mut self, intrinsic: Intrinsic) -> FuncId {
+        self.intern_extern(&FunctionRef::of_intrinsic(intrinsic))
     }
 
     /// The next free [`FuncId`] (one past the current maximum). Optimizer passes

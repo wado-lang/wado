@@ -5,6 +5,7 @@
 //! kept pays for the box.
 
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::name::FunctionId;
 use crate::synthesis::common::{builtin_call, deref_expr, ref_expr};
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp};
@@ -47,9 +48,9 @@ fn read(lent: &mut TirExpr, table: &TypeTable) {
             op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
             expr: place,
         } if place.type_id == referent => place.take(),
-        TirExprKind::Call { func, args, .. } if func.is_builtin_named("array_get_ref") => {
+        TirExprKind::Call { func, args, .. } if func.is_intrinsic(Intrinsic::ArrayGetRef) => {
             let args = args.iter_mut().map(|arg| arg.expr.take()).collect();
-            let mut element = builtin_call("array_get_value", args, referent);
+            let mut element = builtin_call(Intrinsic::ArrayGetValue, args, referent);
             element.span = span;
             element
         }

@@ -9,6 +9,7 @@ use crate::elaborator::stmt::{primitive_float_limit_owner, primitive_int_limit};
 use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::types::{FunctionContext, TypeError};
 use crate::escape::{unescape_byte, unescape_char};
+use crate::intrinsic::Intrinsic;
 use crate::lexer::defaults_to_float;
 use crate::lower::cast::widen_half;
 use crate::name::{range_local_name, widened_half_local_name};
@@ -405,45 +406,42 @@ fn float_range_narrow(
         float_type,
         span,
     );
-    let (value, operand, width, widen) =
-        match (type_table.primitive_head(float_type), locals.widened) {
-            (Some(half @ (PrimitiveType::F16 | PrimitiveType::Bf16)), Some(widened)) => {
-                let name = widened_half_local_name();
-                let widen = TirStmt::new(
-                    TirStmtKind::Let {
-                        name: name.clone(),
-                        local_index: widened,
-                        is_mut: false,
-                        type_id: TypeTable::F32,
-                        value: Some(widen_half(type_table, scrutinee, half, span)),
-                        storage: LetStorage::Planned,
-                    },
-                    span,
-                );
-                let value = TirExpr::new(
-                    TirExprKind::Local {
-                        index: widened,
-                        name,
-                    },
-                    TypeTable::F32,
-                    span,
-                );
-                (value, TypeTable::F32, "f32", Some(widen))
-            }
-            (Some(PrimitiveType::F32), None) => (
-                reinterpret(scrutinee, TypeTable::F32, span),
+    let (value, operand, widen) = match (type_table.primitive_head(float_type), locals.widened) {
+        (Some(half @ (PrimitiveType::F16 | PrimitiveType::Bf16)), Some(widened)) => {
+            let name = widened_half_local_name();
+            let widen = TirStmt::new(
+                TirStmtKind::Let {
+                    name: name.clone(),
+                    local_index: widened,
+                    is_mut: false,
+                    type_id: TypeTable::F32,
+                    value: Some(widen_half(type_table, scrutinee, half, span)),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            );
+            let value = TirExpr::new(
+                TirExprKind::Local {
+                    index: widened,
+                    name,
+                },
                 TypeTable::F32,
-                "f32",
-                None,
-            ),
-            (Some(PrimitiveType::F64), None) => (
-                reinterpret(scrutinee, TypeTable::F64, span),
-                TypeTable::F64,
-                "f64",
-                None,
-            ),
-            _ => unreachable!("a float pattern reads a float, and a half alone widens"),
-        };
+                span,
+            );
+            (value, TypeTable::F32, Some(widen))
+        }
+        (Some(PrimitiveType::F32), None) => (
+            reinterpret(scrutinee, TypeTable::F32, span),
+            TypeTable::F32,
+            None,
+        ),
+        (Some(PrimitiveType::F64), None) => (
+            reinterpret(scrutinee, TypeTable::F64, span),
+            TypeTable::F64,
+            None,
+        ),
+        _ => unreachable!("a float pattern reads a float, and a half alone widens"),
+    };
     let bound = |bits: u64| {
         let value = range.format.value(bits);
         TirExpr::new(
@@ -455,23 +453,43 @@ fn float_range_narrow(
             span,
         )
     };
-    let compare = |op: &str, left, right| {
-        builtin_call(
-            &format!("{width}_ieee754_{op}"),
-            vec![left, right],
-            TypeTable::BOOL,
-        )
+    let compare = |f32_op, f64_op, left, right| {
+        let op = if operand == TypeTable::F32 {
+            f32_op
+        } else {
+            f64_op
+        };
+        builtin_call(op, vec![left, right], TypeTable::BOOL)
     };
     let test = if range.is_nan() {
-        compare("ne", value.clone(), value)
+        compare(
+            Intrinsic::F32Ieee754Ne,
+            Intrinsic::F64Ieee754Ne,
+            value.clone(),
+            value,
+        )
     } else if range.is_point() {
-        compare("eq", value, bound(range.start))
+        compare(
+            Intrinsic::F32Ieee754Eq,
+            Intrinsic::F64Ieee754Eq,
+            value,
+            bound(range.start),
+        )
     } else {
-        let below_end = if range.inclusive { "le" } else { "lt" };
+        let (f32_below, f64_below) = if range.inclusive {
+            (Intrinsic::F32Ieee754Le, Intrinsic::F64Ieee754Le)
+        } else {
+            (Intrinsic::F32Ieee754Lt, Intrinsic::F64Ieee754Lt)
+        };
         bool_op(
             TirBinaryOp::And,
-            compare("ge", value.clone(), bound(range.start)),
-            compare(below_end, value, bound(range.end)),
+            compare(
+                Intrinsic::F32Ieee754Ge,
+                Intrinsic::F64Ieee754Ge,
+                value.clone(),
+                bound(range.start),
+            ),
+            compare(f32_below, f64_below, value, bound(range.end)),
             span,
         )
     };

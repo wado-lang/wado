@@ -5,17 +5,18 @@
 
 use crate::compiler_item::CompilerItem;
 use crate::flat_package::FlatPackage;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::tir::{TirExpr, TirExprKind};
 use crate::tir_visitor::TirMutVisitor;
 
 /// Each wide-arithmetic builtin, with the compiler item that computes it
 /// without the proposal.
-const SOFT_FORMS: [(&str, CompilerItem); 4] = [
-    ("i64_add128", CompilerItem::I64Add128Soft),
-    ("i64_sub128", CompilerItem::I64Sub128Soft),
-    ("i64_mul_wide_u", CompilerItem::I64MulWideUSoft),
-    ("i64_mul_wide_s", CompilerItem::I64MulWideSSoft),
+const SOFT_FORMS: [(Intrinsic, CompilerItem); 4] = [
+    (Intrinsic::I64Add128, CompilerItem::I64Add128Soft),
+    (Intrinsic::I64Sub128, CompilerItem::I64Sub128Soft),
+    (Intrinsic::I64MulWideU, CompilerItem::I64MulWideUSoft),
+    (Intrinsic::I64MulWideS, CompilerItem::I64MulWideSSoft),
 ];
 
 /// Rewrite every wide-arithmetic builtin call in `flat` to its software form,
@@ -35,17 +36,17 @@ pub fn lower(flat: &FlatPackage, wide_arithmetic: bool) {
 }
 
 struct WideArithLowering {
-    soft_forms: [(&'static str, ModuleSource, String); 4],
+    soft_forms: [(Intrinsic, ModuleSource, String); 4],
 }
 
 impl TirMutVisitor for WideArithLowering {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
         if let TirExprKind::Call { func, .. } = &mut expr.kind
-            && func.module_source == ModuleSource::builtin()
+            && let Some(intrinsic) = func.intrinsic()
             && let Some((_, module, name)) = self
                 .soft_forms
                 .iter()
-                .find(|(builtin, _, _)| func.name == *builtin)
+                .find(|(builtin, _, _)| *builtin == intrinsic)
         {
             func.module_source = module.clone();
             func.name.clone_from(name);

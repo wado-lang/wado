@@ -10,6 +10,7 @@ use crate::compiler_item::CompilerItem;
 use crate::compiler_trace;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
@@ -436,7 +437,7 @@ impl TirRefVisitor for Callees<'_> {
                 type_args,
                 args,
             } => {
-                if func.is_builtin_named("variant_tag") {
+                if func.is_intrinsic(Intrinsic::VariantTag) {
                     self.tags_read
                         .extend(type_head(self.type_table, args[0].expr.type_id));
                 }

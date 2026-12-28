@@ -12,6 +12,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::CmChannelHelper::{
     FutureBeginRead, FutureLift, FutureRead, FutureWrite, StreamLift, StreamLiftValue, StreamRead,
@@ -1762,7 +1763,7 @@ impl CmMethodRewriter<'_> {
             .expect("a drop takes its resource")
             .expr;
         if self.tt.is_hostless_resource_type(receiver.type_id) {
-            *expr = builtin_call("forget", vec![receiver], TypeTable::UNIT);
+            *expr = builtin_call(Intrinsic::Forget, vec![receiver], TypeTable::UNIT);
             return;
         }
         *expr = cm_canonical_call(

@@ -20,6 +20,7 @@
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
+use crate::intrinsic::Intrinsic;
 use crate::name::{LICM_HOIST, minted_what};
 use crate::nir::{FuncId, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
@@ -56,8 +57,8 @@ pub(super) fn hoist_entry_guarded_reads(
     heap: &mut HeapEffectsCache,
 ) -> bool {
     let reads = ElementReads {
-        value: project.builtin_func_id("array_get_value"),
-        ref_mut: project.builtin_func_id("array_get_ref_mut"),
+        value: project.intrinsic_func_id(Intrinsic::ArrayGetValue),
+        ref_mut: project.intrinsic_func_id(Intrinsic::ArrayGetRefMut),
     };
     if reads.value.is_none() && reads.ref_mut.is_none() {
         return false;

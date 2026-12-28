@@ -5,7 +5,7 @@
 
 use crate::hashmap::IndexSet;
 use crate::name::FqTypeName;
-use crate::synthesis::common::builtin_call;
+use crate::synthesis::common::unreachable_call;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirModule, TirStmt, TirStmtKind};
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
@@ -55,7 +55,7 @@ impl TirMutVisitor for NeverDispatch {
             .map(|arg| TirStmt::new(TirStmtKind::Expr(arg.expr), expr.span))
             .collect();
         stmts.push(TirStmt::new(
-            TirStmtKind::Expr(builtin_call("unreachable", Vec::new(), TypeTable::NEVER)),
+            TirStmtKind::Expr(unreachable_call(TypeTable::NEVER, expr.span)),
             expr.span,
         ));
         expr.kind = TirExprKind::Block(TirBlock::new(stmts, expr.span));

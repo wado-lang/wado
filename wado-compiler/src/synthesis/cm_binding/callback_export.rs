@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::name::{
     CALLBACK_HANDLE_WORD, ExternSlotAccess, callback_export_name, cm_callback_func_name,
 };
@@ -65,7 +66,7 @@ pub(super) fn synthesize_callback_exports(project: &mut Package, callbacks: &Cal
             args.push(local_ref(slot, &name, param));
         }
         let callee = builtin_call(
-            "extern_as_closure",
+            Intrinsic::ExternAsClosure,
             vec![local_ref(0, "closure", extern_object)],
             closure,
         );

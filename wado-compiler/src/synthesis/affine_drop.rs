@@ -19,6 +19,7 @@ use crate::defs::DefId;
 use crate::divergence;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
@@ -932,8 +933,8 @@ impl TirRefVisitor for AffineProbe<'_> {
             return;
         }
         let moves = matches!(&expr.kind, TirExprKind::Call { func, args, .. }
-        if func.intrinsic().is_some_and(|name| {
-            MovingBuiltin::named(name, args.first().map(|arg| &arg.expr), self.affine_types).is_some()
+        if func.intrinsic().is_some_and(|intrinsic| {
+            MovingBuiltin::of(intrinsic,args.first().map(|arg| &arg.expr), self.affine_types).is_some()
         }));
         if moves || self.affine_types.carried_by(expr.type_id) {
             self.found = true;
@@ -988,7 +989,7 @@ fn unless_moved(place: TirExpr, drops: Vec<TirStmt>) -> Vec<TirStmt> {
         return drops;
     }
     let span = synth_span();
-    let moved = builtin_call("is_moved", vec![place], TypeTable::BOOL);
+    let moved = builtin_call(Intrinsic::IsMoved, vec![place], TypeTable::BOOL);
     vec![if_stmt(
         not_expr(moved, span),
         TirBlock::new(drops, span),
@@ -1197,7 +1198,7 @@ fn drop_array_slots(array: TirExpr, elem: TypeId, cx: &mut Cx) -> Vec<TirStmt> {
     let span = synth_span();
     let array_ref_ty = cx.affine_types.tt.borrow_mut().make_ref(array.type_id);
     let array = common::ref_expr(array, array_ref_ty, span);
-    let len = builtin_call("array_len", vec![array.clone()], TypeTable::I32);
+    let len = builtin_call(Intrinsic::ArrayLen, vec![array.clone()], TypeTable::I32);
     drop_slots(&array, common::i32_const(0), len, elem, cx)
 }
 
@@ -1769,7 +1770,7 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::Call { func, args, .. } => {
             let (receiver, rest) = args.split_mut();
             // `is_moved` reads the place it tests; taking it would empty it.
-            let consumes_args = !func.is_builtin_named("is_moved");
+            let consumes_args = !func.is_intrinsic(Intrinsic::IsMoved);
             if let Some(receiver) = receiver {
                 // A `&self` method auto-references its receiver, and a
                 // by-value `self` takes it as written, transferring it.
@@ -1784,10 +1785,14 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
             for arg in rest {
                 elab_expr(&mut arg.expr, consumes_args, cx);
             }
-            moving = func.intrinsic().and_then(|name| {
-                MovingBuiltin::named(name, args.first().map(|arg| &arg.expr), cx.affine_types)
+            moving = func.intrinsic().and_then(|intrinsic| {
+                MovingBuiltin::of(
+                    intrinsic,
+                    args.first().map(|arg| &arg.expr),
+                    cx.affine_types,
+                )
             });
-            if func.is_builtin_named("drop") {
+            if func.is_intrinsic(Intrinsic::Drop) {
                 let (_, [arg]) = args.split_mut() else {
                     unreachable!("`builtin::drop` takes one value");
                 };
@@ -1936,16 +1941,19 @@ enum MovingBuiltin {
 }
 
 impl MovingBuiltin {
-    /// The moving builtin `name` names, given its first argument `first`; an
+    /// The moving builtin `intrinsic` is, given its first argument `first`; an
     /// array builtin over an element that is not affine moves nothing.
-    fn named(
-        name: &str,
+    fn of(
+        intrinsic: Intrinsic,
         first: Option<&TirExpr>,
         affine_types: AffineTypes,
     ) -> Option<MovingBuiltin> {
-        match name {
-            "replace" => return Some(MovingBuiltin::Replace),
-            "array_take" | "array_set" | "array_move" | "array_release" => {}
+        match intrinsic {
+            Intrinsic::Replace => return Some(MovingBuiltin::Replace),
+            Intrinsic::ArrayTake
+            | Intrinsic::ArraySet
+            | Intrinsic::ArrayMove
+            | Intrinsic::ArrayRelease => {}
             _ => return None,
         }
         let array = first.expect("an array builtin takes its array first");
@@ -1957,11 +1965,11 @@ impl MovingBuiltin {
             }
         };
         let affine = affine_types.carried_by(elem);
-        Some(match name {
-            "array_take" => MovingBuiltin::Take { elem, affine },
+        Some(match intrinsic {
+            Intrinsic::ArrayTake => MovingBuiltin::Take { elem, affine },
             _ if !affine => return None,
-            "array_set" => MovingBuiltin::Set(elem),
-            "array_move" => MovingBuiltin::Move,
+            Intrinsic::ArraySet => MovingBuiltin::Set(elem),
+            Intrinsic::ArrayMove => MovingBuiltin::Move,
             _ => MovingBuiltin::Release(elem),
         })
     }
@@ -1974,7 +1982,7 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
     let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
         unreachable!("a builtin is called");
     };
-    let name = func.intrinsic().expect("a builtin").to_string();
+    let intrinsic = func.intrinsic().expect("a builtin");
     if let MovingBuiltin::Replace = builtin {
         let detached = detached_projection(&args[0].expr, &cx.affine_types.tt.borrow()).cloned();
         if let Some(place) = detached
@@ -1995,7 +2003,7 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
             local_ref(local, &local_name, ty)
         })
         .collect();
-    let raw = |args: &[TirExpr]| builtin_call(&name, args.to_vec(), type_id);
+    let raw = |args: &[TirExpr]| builtin_call(intrinsic, args.to_vec(), type_id);
     let tail = match builtin {
         MovingBuiltin::Replace => Some(replace_through(&args[0], &args[1], &mut stmts, cx)),
         MovingBuiltin::Take { elem, affine } => {
@@ -2120,14 +2128,14 @@ fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut C
 
 /// `array_get_value(array, index)`: the slot's value, which stays in it.
 fn read_slot(array: &TirExpr, index: TirExpr, elem: TypeId) -> TirExpr {
-    builtin_call("array_get_value", vec![array.clone(), index], elem)
+    builtin_call(Intrinsic::ArrayGetValue, vec![array.clone(), index], elem)
 }
 
 /// `array_release(array, offset, len)`: the slots emptied, what they held
 /// owned elsewhere.
 fn release_slots(array: &TirExpr, offset: TirExpr, len: TirExpr) -> TirStmt {
     expr_stmt(builtin_call(
-        "array_release",
+        Intrinsic::ArrayRelease,
         vec![array.clone(), offset, len],
         TypeTable::UNIT,
     ))
@@ -2149,13 +2157,17 @@ fn vacate_moved(args: &[TirExpr], cx: &Cx) -> Vec<TirStmt> {
         };
         deref_expr(reference.clone(), array, synth_span())
     };
-    let same_array = builtin_call("ref_eq", vec![array(dst), array(src)], TypeTable::BOOL);
+    let same_array = builtin_call(
+        Intrinsic::RefEq,
+        vec![array(dst), array(src)],
+        TypeTable::BOOL,
+    );
     let int = |op, left: &TirExpr, right: &TirExpr| {
         binary(op, left.clone(), right.clone(), TypeTable::I32)
     };
     let lesser = |a: TirExpr, b: TirExpr, op| {
         let less = binary(op, a.clone(), b.clone(), TypeTable::BOOL);
-        builtin_call("select", vec![less, a, b], TypeTable::I32)
+        builtin_call(Intrinsic::Select, vec![less, a, b], TypeTable::I32)
     };
     let min = |a, b| lesser(a, b, TirBinaryOp::Lt);
     let max = |a, b| lesser(a, b, TirBinaryOp::Gt);
@@ -2224,7 +2236,7 @@ fn replace_through(
     match layout {
         Layout::Resource => {
             stmts.push(expr_stmt(builtin_call(
-                "swap_handles",
+                Intrinsic::SwapHandles,
                 vec![place, value.clone()],
                 TypeTable::UNIT,
             )));
@@ -2670,7 +2682,7 @@ fn store_into_object(place: TirExpr, stored: TirExpr, repoint: TirStmt, cx: &mut
     );
     write.push(expr_stmt(assign(into, stored.clone())));
     write.extend(zero_object(stored, cx));
-    let moved = builtin_call("is_moved", vec![place], TypeTable::BOOL);
+    let moved = builtin_call(Intrinsic::IsMoved, vec![place], TypeTable::BOOL);
     if_stmt(
         moved,
         TirBlock::new(vec![repoint], span),
@@ -2691,7 +2703,7 @@ fn refuse_self_store(place: TirExpr, stored: TirExpr, cx: &Cx) -> TirStmt {
         cx,
     );
     if_stmt(
-        builtin_call("ref_eq", vec![place, stored], TypeTable::BOOL),
+        builtin_call(Intrinsic::RefEq, vec![place, stored], TypeTable::BOOL),
         TirBlock::new(vec![expr_stmt(trap)], synth_span()),
         None,
     )
@@ -2702,7 +2714,7 @@ fn refuse_self_store(place: TirExpr, stored: TirExpr, cx: &Cx) -> TirStmt {
 fn zero_object(value: TirExpr, cx: &Cx) -> Vec<TirStmt> {
     match cx.affine_types.layout(value.type_id) {
         Layout::Resource => vec![expr_stmt(builtin_call(
-            "zero_handle",
+            Intrinsic::ZeroHandle,
             vec![value],
             TypeTable::UNIT,
         ))],

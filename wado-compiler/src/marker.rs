@@ -40,14 +40,12 @@ use crate::ast::{
 use crate::compiler_item::{CompilerItem, parse_compiler_item_attrs};
 use crate::defs::DefTable;
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::resolve::TraitHeads;
 use crate::symbol::SymbolTable;
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::token::Span;
-
-/// The builtin each written-out `From` marker calls.
-pub(crate) const WRAP_IN_CASE: &str = "wrap_in_case";
 
 /// The method each written-out `Waitable` marker defines.
 const WAIT_ON: &str = "wait_on";
@@ -244,7 +242,11 @@ fn from_method(module: &mut Module, source: &Type, span: Span) -> Function {
         source.refreshed(&mut fresh),
     ];
     let return_type = named_type(fresh(), "Self", span);
-    let callee = path(&mut fresh, [BUILTIN_NAMESPACE, WRAP_IN_CASE], span);
+    let callee = path(
+        &mut fresh,
+        [BUILTIN_NAMESPACE, Intrinsic::WrapInCase.name()],
+        span,
+    );
     let value_name = "$value".to_string();
     let call = Expr::Call(Box::new(CallExpr {
         id: fresh(),

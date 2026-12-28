@@ -7,6 +7,7 @@
 
 use std::array;
 
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     BACKED_HANDLE_CLASS_FIELD, CELL_FIELD, ExternHostQuery, MangledName, cm_import_alias,
@@ -198,16 +199,27 @@ macro_rules! replace_lane {
     }};
 }
 
+/// The instruction of an [`Intrinsic`] that `WirInstr` names alike, by the shape
+/// of its operands, or `None` for any other.
+macro_rules! named_alike {
+    ($self:expr, $intrinsic:expr, $args:expr; $($shape:ident { $($op:ident)* })*) => {
+        match $intrinsic {
+            $($(Intrinsic::$op => Some($shape!($self, $args, WirInstr::$op)),)*)*
+            _ => None,
+        }
+    };
+}
+
 /// The wide-integer builtins whose Wasm instruction pushes two i64s.
 /// A `let [lo, hi] = …` over one of these binds the pair straight into the
 /// binding locals (`pattern_match::try_bind_multivalue_builtin`); only a use in
 /// expression position falls back to the tuple struct
 /// [`FunctionTranslator::wrap_multivalue_i64`] builds.
-pub(super) const MULTIVALUE_I64_BUILTINS: [&str; 4] = [
-    "i64_add128",
-    "i64_sub128",
-    "i64_mul_wide_u",
-    "i64_mul_wide_s",
+pub(super) const MULTIVALUE_I64_BUILTINS: [Intrinsic; 4] = [
+    Intrinsic::I64Add128,
+    Intrinsic::I64Sub128,
+    Intrinsic::I64MulWideU,
+    Intrinsic::I64MulWideS,
 ];
 
 /// How many Wasm results each of [`MULTIVALUE_I64_BUILTINS`] pushes.
@@ -218,15 +230,19 @@ impl FunctionTranslator<'_, '_> {
     /// Wasm instruction, with no tuple struct around it.
     pub(super) fn translate_multivalue_i64_builtin(
         &mut self,
-        builtin_name: &str,
+        intrinsic: Intrinsic,
         args: &[ArenaCallArg],
     ) -> WirInstr {
         let mut operand = |i: usize| Box::new(self.translate_operand(args[i].expr));
-        match builtin_name {
-            "i64_add128" => WirInstr::I64Add128(operand(0), operand(1), operand(2), operand(3)),
-            "i64_sub128" => WirInstr::I64Sub128(operand(0), operand(1), operand(2), operand(3)),
-            "i64_mul_wide_u" => WirInstr::I64MulWideU(operand(0), operand(1)),
-            "i64_mul_wide_s" => WirInstr::I64MulWideS(operand(0), operand(1)),
+        match intrinsic {
+            Intrinsic::I64Add128 => {
+                WirInstr::I64Add128(operand(0), operand(1), operand(2), operand(3))
+            }
+            Intrinsic::I64Sub128 => {
+                WirInstr::I64Sub128(operand(0), operand(1), operand(2), operand(3))
+            }
+            Intrinsic::I64MulWideU => WirInstr::I64MulWideU(operand(0), operand(1)),
+            Intrinsic::I64MulWideS => WirInstr::I64MulWideS(operand(0), operand(1)),
             other => panic!("not a multi-value i64 builtin: {other}"),
         }
     }
@@ -560,24 +576,23 @@ impl FunctionTranslator<'_, '_> {
     /// `None` for import-builtins (handled as regular function calls).
     pub(super) fn translate_builtin_call(
         &mut self,
-        builtin_name: &str,
+        intrinsic: Intrinsic,
         args: &[ArenaCallArg],
         type_args: &[TypeId],
         result_type_id: TypeId,
     ) -> Option<WirInstr> {
-        // Mechanical numeric / SIMD intrinsics map a builtin name onto a
-        // fixed `WirInstr` shape with no surrounding context; they are
-        // tabulated in `translate_mechanical_builtin`. Everything left here
-        // needs type/context lookups, multi-value wrapping, or special
-        // lowering.
-        if let Some(instr) = self.translate_mechanical_builtin(builtin_name, args) {
+        // Mechanical numeric / SIMD intrinsics map onto a fixed `WirInstr`
+        // shape with no surrounding context; they are tabulated in
+        // `translate_mechanical_builtin`. Everything left here needs
+        // type/context lookups, multi-value wrapping, or special lowering.
+        if let Some(instr) = self.translate_mechanical_builtin(intrinsic, args) {
             return Some(instr);
         }
 
-        if let Some(mark) = Mark::of_builtin(builtin_name) {
+        if let Some(mark) = Mark::of_intrinsic(intrinsic) {
             return Some(WirInstr::Rare(mark));
         }
-        if builtin_name == "narrow_exact" {
+        if intrinsic == Intrinsic::NarrowExact {
             let value = args[0].expr;
             return Some(self.translate_cast(
                 value,
@@ -586,7 +601,7 @@ impl FunctionTranslator<'_, '_> {
                 Narrowing::Exact,
             ));
         }
-        if builtin_name == "size_of" {
+        if intrinsic == Intrinsic::SizeOf {
             let width = self
                 .any_bits_primitive(type_args)
                 .any_bits_width()
@@ -595,22 +610,28 @@ impl FunctionTranslator<'_, '_> {
                 i32::try_from(width).expect("a primitive is a few bytes wide"),
             ));
         }
-        // `memory64_` names an operation of the memory64 memory.
-        let (memory, operation) = match builtin_name.strip_prefix("memory64_") {
-            Some(operation) => (WirMemoryRef::Memory64, operation),
-            None => (WirMemoryRef::Main, builtin_name),
+        let memory = match intrinsic {
+            Intrinsic::Memory64Load
+            | Intrinsic::Memory64Store
+            | Intrinsic::Memory64Size
+            | Intrinsic::Memory64Grow
+            | Intrinsic::Memory64Fill => WirMemoryRef::Memory64,
+            _ => WirMemoryRef::Main,
         };
-        let access = match operation {
-            "i32_load" | "i32_store" => Some(PrimitiveType::I32),
-            "i32_load8_u" | "i32_store8" => Some(PrimitiveType::U8),
-            "i32_load8_s" => Some(PrimitiveType::I8),
-            "i32_load16_u" | "i32_store16" => Some(PrimitiveType::U16),
-            "i32_load16_s" => Some(PrimitiveType::I16),
-            "i64_load" | "i64_store" => Some(PrimitiveType::I64),
-            "f32_load" | "f32_store" => Some(PrimitiveType::F32),
-            "f64_load" | "f64_store" => Some(PrimitiveType::F64),
-            "v128_load" | "v128_store" => Some(PrimitiveType::V128),
-            "load" | "store" => Some(self.any_bits_primitive(type_args)),
+        let access = match intrinsic {
+            Intrinsic::I32Load | Intrinsic::I32Store => Some(PrimitiveType::I32),
+            Intrinsic::I32Load8U | Intrinsic::I32Store8 => Some(PrimitiveType::U8),
+            Intrinsic::I32Load8S => Some(PrimitiveType::I8),
+            Intrinsic::I32Load16U | Intrinsic::I32Store16 => Some(PrimitiveType::U16),
+            Intrinsic::I32Load16S => Some(PrimitiveType::I16),
+            Intrinsic::I64Load | Intrinsic::I64Store => Some(PrimitiveType::I64),
+            Intrinsic::F32Load | Intrinsic::F32Store => Some(PrimitiveType::F32),
+            Intrinsic::F64Load | Intrinsic::F64Store => Some(PrimitiveType::F64),
+            Intrinsic::V128Load | Intrinsic::V128Store => Some(PrimitiveType::V128),
+            Intrinsic::Load
+            | Intrinsic::Store
+            | Intrinsic::Memory64Load
+            | Intrinsic::Memory64Store => Some(self.any_bits_primitive(type_args)),
             _ => None,
         };
         if let Some(prim) = access {
@@ -624,11 +645,11 @@ impl FunctionTranslator<'_, '_> {
         }
         let copy = {
             use WirMemoryRef::{Main, Memory64};
-            match builtin_name {
-                "memory_copy" => Some([Main, Main]),
-                "memory64_copy" => Some([Memory64, Memory64]),
-                "copy_to_memory64" => Some([Memory64, Main]),
-                "copy_from_memory64" => Some([Main, Memory64]),
+            match intrinsic {
+                Intrinsic::MemoryCopy => Some([Main, Main]),
+                Intrinsic::Memory64Copy => Some([Memory64, Memory64]),
+                Intrinsic::CopyToMemory64 => Some([Memory64, Main]),
+                Intrinsic::CopyFromMemory64 => Some([Main, Memory64]),
                 _ => None,
             }
         };
@@ -645,8 +666,8 @@ impl FunctionTranslator<'_, '_> {
             });
         }
 
-        match builtin_name {
-            "array_new" => {
+        match intrinsic {
+            Intrinsic::ArrayNew => {
                 // array.new_default: creates a new array of the given element type
                 let len = self.translate_operand(args[0].expr);
                 Some(WirInstr::ArrayNewDefault {
@@ -654,7 +675,7 @@ impl FunctionTranslator<'_, '_> {
                     len: Box::new(len),
                 })
             }
-            "array_get_value" => {
+            Intrinsic::ArrayGetValue => {
                 let arr = self.translate_operand(args[0].expr);
                 let idx = self.translate_operand(args[1].expr);
                 let array_type_id = self.operand_type_id(args[0].expr);
@@ -670,7 +691,7 @@ impl FunctionTranslator<'_, '_> {
                     None => get,
                 })
             }
-            "field_slot" => {
+            Intrinsic::FieldSlot => {
                 let holder = self.translate_operand(args[0].expr);
                 let type_id = self.ref_type_id(self.operand_type_id(args[0].expr));
                 let field_index = self
@@ -681,7 +702,7 @@ impl FunctionTranslator<'_, '_> {
                     self.field_index(&type_id, &self.nir_field_name(&type_id, field_index as u32));
                 Some(self.ctx.struct_get(type_id, field, holder))
             }
-            "array_get_ref" | "array_get_ref_mut" => {
+            Intrinsic::ArrayGetRef | Intrinsic::ArrayGetRefMut => {
                 let arr = self.translate_operand(args[0].expr);
                 let idx = self.translate_operand(args[1].expr);
                 let type_id = self.ref_type_id(self.operand_type_id(args[0].expr));
@@ -703,7 +724,7 @@ impl FunctionTranslator<'_, '_> {
                     Some(get)
                 }
             }
-            "array_set" => {
+            Intrinsic::ArraySet => {
                 let array_type_id = self.operand_type_id(args[0].expr);
                 let type_id = self.ref_type_id(array_type_id);
                 let arr = self.translate_operand(args[0].expr);
@@ -719,11 +740,11 @@ impl FunctionTranslator<'_, '_> {
                     value: Box::new(val),
                 })
             }
-            "array_copy" | "array_move" => {
+            Intrinsic::ArrayCopy | Intrinsic::ArrayMove => {
                 let array_type_id = self.operand_type_id(args[0].expr);
                 let type_id = self.ref_type_id(array_type_id);
-                let element_copy = match builtin_name {
-                    "array_copy" => self.array_element_copy(array_type_id),
+                let element_copy = match intrinsic {
+                    Intrinsic::ArrayCopy => self.array_element_copy(array_type_id),
                     _ => None,
                 };
                 let Some(element_copy) = element_copy else {
@@ -769,13 +790,13 @@ impl FunctionTranslator<'_, '_> {
                 ));
                 Some(WirInstr::Seq(seq))
             }
-            "array_clone" | "array_clone_prefix" => {
+            Intrinsic::ArrayClone | Intrinsic::ArrayClonePrefix => {
                 let (type_id, src, src_type_id) = self.translate_array_ref_operand(args);
                 let len = args.get(1).map(|arg| self.translate_operand(arg.expr));
                 let element_copy = self.array_element_copy(src_type_id);
                 Some(self.build_array_clone(type_id, src, len, element_copy))
             }
-            "array_clone_shallow" => {
+            Intrinsic::ArrayCloneShallow => {
                 // The demote pass retargets `array_clone` / `array_clone_prefix`
                 // calls here by id, keeping the call-site args — so a second
                 // arg, when present, is the prefix length to preserve.
@@ -783,7 +804,7 @@ impl FunctionTranslator<'_, '_> {
                 let len = args.get(1).map(|arg| self.translate_operand(arg.expr));
                 Some(self.build_array_clone(type_id, src, len, None))
             }
-            "array_fill" => {
+            Intrinsic::ArrayFill => {
                 let array_type_id = self.operand_type_id(args[0].expr);
                 let type_id = self.ref_type_id(array_type_id);
                 let Some(element_copy) = self.array_element_copy(array_type_id) else {
@@ -814,19 +835,21 @@ impl FunctionTranslator<'_, '_> {
                 seq.extend(self.copy_elements_in_place(type_id, [arr, offset, len], element_copy));
                 Some(WirInstr::Seq(seq))
             }
-            "array_release" => Some(self.translate_array_release(args)),
+            Intrinsic::ArrayRelease => Some(self.translate_array_release(args)),
 
-            "v128_const" => Some(WirInstr::V128Const(
+            Intrinsic::V128Const => Some(WirInstr::V128Const(
                 self.operand_const_wide_int(args[0].expr)
                     .expect("a v128 bit pattern must be an i128 / u128 literal"),
             )),
-            "memory_size" | "memory64_size" => Some(WirInstr::MemorySize { memory }),
-            "memory_grow" | "memory64_grow" => Some(WirInstr::MemoryGrow {
+            Intrinsic::MemorySize | Intrinsic::Memory64Size => {
+                Some(WirInstr::MemorySize { memory })
+            }
+            Intrinsic::MemoryGrow | Intrinsic::Memory64Grow => Some(WirInstr::MemoryGrow {
                 memory,
                 delta: Box::new(self.translate_operand(args[0].expr)),
             }),
-            "heap_base" => Some(WirInstr::I32Const(self.ctx.package.heap_base())),
-            "memory_fill" | "memory64_fill" => {
+            Intrinsic::HeapBase => Some(WirInstr::I32Const(self.ctx.package.heap_base())),
+            Intrinsic::MemoryFill | Intrinsic::Memory64Fill => {
                 let dst = self.translate_operand(args[0].expr);
                 let value = self.translate_operand(args[1].expr);
                 let len = self.translate_operand(args[2].expr);
@@ -837,8 +860,8 @@ impl FunctionTranslator<'_, '_> {
                     len: Box::new(len),
                 })
             }
-            "unreachable" => Some(WirInstr::Unreachable),
-            "select" => {
+            Intrinsic::Unreachable => Some(WirInstr::Unreachable),
+            Intrinsic::Select => {
                 let cond = self.translate_operand(args[0].expr);
                 let a = self.translate_operand(args[1].expr);
                 let b = self.translate_operand(args[2].expr);
@@ -851,7 +874,7 @@ impl FunctionTranslator<'_, '_> {
             }
 
             // A reference lowered to the scalar it reads compares by value.
-            "ref_eq" => Some(
+            Intrinsic::RefEq => Some(
                 match self
                     .ctx
                     .type_id_to_wir_type(self.type_table, self.operand_type_id(args[0].expr))
@@ -862,14 +885,14 @@ impl FunctionTranslator<'_, '_> {
                 },
             ),
 
-            _ if MULTIVALUE_I64_BUILTINS.contains(&builtin_name) => {
-                let instr = self.translate_multivalue_i64_builtin(builtin_name, args);
+            _ if MULTIVALUE_I64_BUILTINS.contains(&intrinsic) => {
+                let instr = self.translate_multivalue_i64_builtin(intrinsic, args);
                 Some(self.wrap_multivalue_i64(instr, result_type_id))
             }
 
-            "i32_as_char" => Some(self.translate_operand(args[0].expr)),
+            Intrinsic::I32AsChar => Some(self.translate_operand(args[0].expr)),
 
-            "resource_handle" => {
+            Intrinsic::ResourceHandle => {
                 assert!(
                     self.is_handle_box(self.operand_type_id(args[0].expr)),
                     "`AffineResource` bounds `resource_handle` to an affine resource"
@@ -877,7 +900,7 @@ impl FunctionTranslator<'_, '_> {
                 let resource = self.translate_operand(args[0].expr);
                 Some(self.host_handle_of(resource))
             }
-            "resource_backed_by" => {
+            Intrinsic::ResourceBackedBy => {
                 let value = self.translate_operand(args[0].expr);
                 if !self.type_table.is_extern_handle(type_args[0]) {
                     return Some(self.backed_box_of(value));
@@ -891,11 +914,11 @@ impl FunctionTranslator<'_, '_> {
                     vec![WirInstr::I32Const(class), value],
                 ))))
             }
-            "extern_handle_is_backed" => {
+            Intrinsic::ExternHandleIsBacked => {
                 let handle = self.translate_operand(args[0].expr);
                 Some(self.is_backed_handle(handle))
             }
-            "resource_is_backed_by" => {
+            Intrinsic::ResourceIsBackedBy => {
                 let backing = self.backing_struct(type_args[1]);
                 if !self.type_table.is_extern_handle(type_args[0]) {
                     let object = self.translate_operand(args[0].expr);
@@ -919,7 +942,7 @@ impl FunctionTranslator<'_, '_> {
                 });
                 Some(WirInstr::Seq(seq))
             }
-            "resource_backing" => {
+            Intrinsic::ResourceBacking => {
                 let held = if self.type_table.is_extern_handle(type_args[0]) {
                     let handle = self.extern_handle_behind(args[0].expr);
                     self.backing_of(handle)
@@ -933,22 +956,22 @@ impl FunctionTranslator<'_, '_> {
                     expr: Box::new(held),
                 })
             }
-            "extern_handle_backed_class" => {
+            Intrinsic::ExternHandleBackedClass => {
                 let handle = self.translate_operand(args[0].expr);
                 Some(self.backed_handle_field(handle, BACKED_HANDLE_CLASS_FIELD, WirType::I32))
             }
-            "extern_handle_same_backing" => {
+            Intrinsic::ExternHandleSameBacking => {
                 let [a, b] = [0, 1].map(|i| {
                     let handle = self.translate_operand(args[i].expr);
                     Box::new(self.backing_of(handle))
                 });
                 Some(WirInstr::RefEq(a, b))
             }
-            "closure_as_extern" => {
+            Intrinsic::ClosureAsExtern => {
                 let closure = self.translate_operand(args[0].expr);
                 Some(WirInstr::ExternExternalize(Box::new(closure)))
             }
-            "extern_as_closure" => {
+            Intrinsic::ExternAsClosure => {
                 let handle = self.translate_operand(args[0].expr);
                 let (_, closure_struct) = self.canonical_closure_types_of(result_type_id);
                 Some(WirInstr::RefCast {
@@ -957,12 +980,16 @@ impl FunctionTranslator<'_, '_> {
                     expr: Box::new(WirInstr::ExternInternalize(Box::new(handle))),
                 })
             }
-            "extern_handle_host_class" => {
+            Intrinsic::ExternHandleHostClass => {
                 Some(self.ask_extern_host(ExternHostQuery::ClassOf, args))
             }
-            "extern_handle_host_same" => Some(self.ask_extern_host(ExternHostQuery::Same, args)),
-            "extern_promise_wait" => Some(self.ask_extern_host(ExternHostQuery::PromiseWait, args)),
-            "swap_handles" => {
+            Intrinsic::ExternHandleHostSame => {
+                Some(self.ask_extern_host(ExternHostQuery::Same, args))
+            }
+            Intrinsic::ExternPromiseWait => {
+                Some(self.ask_extern_host(ExternHostQuery::PromiseWait, args))
+            }
+            Intrinsic::SwapHandles => {
                 let box_ty = self.wir_type(self.operand_type_id(args[0].expr));
                 let (mut seq, [a, b]) = self.spill_operands(args, [box_ty.clone(), box_ty]);
                 for field in ResourceField::ALL {
@@ -978,12 +1005,12 @@ impl FunctionTranslator<'_, '_> {
                 }
                 Some(WirInstr::Seq(seq))
             }
-            "zero_handle" => {
+            Intrinsic::ZeroHandle => {
                 let resource = self.translate_operand(args[0].expr);
                 Some(self.zero_handle(resource))
             }
 
-            _ if let Some(stream) = AmbientStream::of_write_builtin(builtin_name) => {
+            _ if let Some(stream) = AmbientStream::of_write_intrinsic(intrinsic) => {
                 let write = stream.write_operation(&self.ctx.package.cm_interface_registry);
                 let key = MangledName::wasi_import(&cm_import_alias(&write));
                 let func_id = self.ctx.func_map.get(&key).cloned().expect(
@@ -1254,55 +1281,112 @@ impl FunctionTranslator<'_, '_> {
 
     /// Lower a mechanical numeric or SIMD intrinsic: evaluate the operands
     /// and wrap them in a fixed `WirInstr` variant. Returns `None` for any
-    /// name outside this set so `translate_builtin_call` can handle the
-    /// context-dependent builtins.
+    /// other so `translate_builtin_call` can handle the context-dependent
+    /// builtins.
     fn translate_mechanical_builtin(
         &mut self,
-        builtin_name: &str,
+        intrinsic: Intrinsic,
         args: &[ArenaCallArg],
     ) -> Option<WirInstr> {
-        Some(match builtin_name {
-            "array_len" => unary!(self, args, WirInstr::ArrayLen),
-            "f64_abs" => unary!(self, args, WirInstr::F64Abs),
-            "f64_ceil" => unary!(self, args, WirInstr::F64Ceil),
-            "f64_floor" => unary!(self, args, WirInstr::F64Floor),
-            "f64_trunc" => unary!(self, args, WirInstr::F64Trunc),
-            "f64_nearest" => unary!(self, args, WirInstr::F64Nearest),
-            "f64_sqrt" => unary!(self, args, WirInstr::F64Sqrt),
-            "f64_min" => binary!(self, args, WirInstr::F64Min),
-            "f64_max" => binary!(self, args, WirInstr::F64Max),
-            "f64_copysign" => binary!(self, args, WirInstr::F64Copysign),
-            "f32_abs" => unary!(self, args, WirInstr::F32Abs),
-            "f32_ceil" => unary!(self, args, WirInstr::F32Ceil),
-            "f32_floor" => unary!(self, args, WirInstr::F32Floor),
-            "f32_trunc" => unary!(self, args, WirInstr::F32Trunc),
-            "f32_nearest" => unary!(self, args, WirInstr::F32Nearest),
-            "f32_sqrt" => unary!(self, args, WirInstr::F32Sqrt),
-            "f32_min" => binary!(self, args, WirInstr::F32Min),
-            "f32_max" => binary!(self, args, WirInstr::F32Max),
-            "f32_copysign" => binary!(self, args, WirInstr::F32Copysign),
-            "f32_is_nan" => {
+        let alike = named_alike!(self, intrinsic, args;
+            unary {
+                ArrayLen BlackBox
+                F32Abs F32Ceil F32Floor F32Trunc F32Nearest F32Sqrt
+                F64Abs F64Ceil F64Floor F64Trunc F64Nearest F64Sqrt
+                I32Eqz I32Clz I32Ctz I32Popcnt I64Clz I64Ctz I64Popcnt
+                I64ReinterpretF64 F64ReinterpretI64 I32ReinterpretF32 F32ReinterpretI32
+                V128Not V128AnyTrue
+                I8x16Splat I8x16Neg I8x16Abs I8x16AllTrue I8x16Bitmask I8x16Popcnt
+                I16x8Splat I16x8Neg I16x8Abs I16x8AllTrue I16x8Bitmask
+                I16x8ExtendLowI8x16S I16x8ExtendHighI8x16S
+                I16x8ExtendLowI8x16U I16x8ExtendHighI8x16U
+                I32x4Splat I32x4Neg I32x4Abs I32x4AllTrue I32x4Bitmask
+                I32x4ExtendLowI16x8S I32x4ExtendHighI16x8S
+                I32x4ExtendLowI16x8U I32x4ExtendHighI16x8U
+                I32x4TruncSatF32x4S I32x4TruncSatF32x4U
+                I32x4TruncSatF64x2SZero I32x4TruncSatF64x2UZero
+                I32x4RelaxedTruncF32x4S I32x4RelaxedTruncF32x4U
+                I32x4RelaxedTruncF64x2SZero I32x4RelaxedTruncF64x2UZero
+                I64x2Splat I64x2Neg I64x2Abs I64x2AllTrue I64x2Bitmask
+                I64x2ExtendLowI32x4S I64x2ExtendHighI32x4S
+                I64x2ExtendLowI32x4U I64x2ExtendHighI32x4U
+                F32x4Splat F32x4Neg F32x4Sqrt F32x4Abs
+                F32x4Ceil F32x4Floor F32x4Trunc F32x4Nearest
+                F32x4ConvertI32x4S F32x4ConvertI32x4U F32x4DemoteF64x2Zero
+                F64x2Splat F64x2Neg F64x2Sqrt F64x2Abs
+                F64x2Ceil F64x2Floor F64x2Trunc F64x2Nearest
+                F64x2ConvertLowI32x4S F64x2ConvertLowI32x4U F64x2PromoteLowF32x4
+            }
+            binary {
+                F32Min F32Max F32Copysign F64Min F64Max F64Copysign
+                I32And V128And V128Or V128Xor
+                I8x16Add I8x16Sub I8x16Eq I8x16Ne
+                I8x16LtS I8x16GtS I8x16LeS I8x16GeS I8x16LtU I8x16GtU I8x16LeU I8x16GeU
+                I8x16Shl I8x16ShrS I8x16ShrU I8x16Swizzle I8x16RelaxedSwizzle
+                I8x16AddSatS I8x16AddSatU I8x16SubSatS I8x16SubSatU
+                I8x16MinS I8x16MinU I8x16MaxS I8x16MaxU I8x16AvgrU
+                I8x16NarrowI16x8S I8x16NarrowI16x8U
+                I16x8Add I16x8Sub I16x8Mul I16x8Eq I16x8Ne
+                I16x8LtS I16x8GtS I16x8LeS I16x8GeS I16x8LtU I16x8GtU I16x8LeU I16x8GeU
+                I16x8Shl I16x8ShrS I16x8ShrU
+                I16x8AddSatS I16x8AddSatU I16x8SubSatS I16x8SubSatU
+                I16x8MinS I16x8MinU I16x8MaxS I16x8MaxU I16x8AvgrU
+                I16x8NarrowI32x4S I16x8NarrowI32x4U
+                I16x8RelaxedQ15mulrS I16x8RelaxedDotI8x16I7x16S
+                I32x4Add I32x4Sub I32x4Mul I32x4Eq I32x4Ne
+                I32x4LtS I32x4GtS I32x4LeS I32x4GeS I32x4LtU I32x4GtU I32x4LeU I32x4GeU
+                I32x4Shl I32x4ShrS I32x4ShrU
+                I32x4MinS I32x4MinU I32x4MaxS I32x4MaxU I32x4DotI16x8S
+                I64x2Add I64x2Sub I64x2Mul I64x2Eq I64x2Ne
+                I64x2LtS I64x2GtS I64x2LeS I64x2GeS I64x2Shl I64x2ShrS I64x2ShrU
+                F32x4Add F32x4Sub F32x4Mul F32x4Div
+                F32x4Eq F32x4Ne F32x4Lt F32x4Gt F32x4Le F32x4Ge
+                F32x4Min F32x4Max F32x4RelaxedMin F32x4RelaxedMax
+                F64x2Add F64x2Sub F64x2Mul F64x2Div
+                F64x2Eq F64x2Ne F64x2Lt F64x2Gt F64x2Le F64x2Ge
+                F64x2Min F64x2Max F64x2RelaxedMin F64x2RelaxedMax
+            }
+            ternary {
+                V128Bitselect
+                I8x16RelaxedLaneselect I16x8RelaxedLaneselect
+                I32x4RelaxedLaneselect I64x2RelaxedLaneselect
+                F32x4RelaxedMadd F32x4RelaxedNmadd F64x2RelaxedMadd F64x2RelaxedNmadd
+                I32x4RelaxedDotI8x16I7x16AddS
+            }
+            extract_lane {
+                I8x16ExtractLaneS I8x16ExtractLaneU I16x8ExtractLaneS I16x8ExtractLaneU
+                I32x4ExtractLane I64x2ExtractLane F32x4ExtractLane F64x2ExtractLane
+            }
+            replace_lane {
+                I8x16ReplaceLane I16x8ReplaceLane I32x4ReplaceLane I64x2ReplaceLane
+                F32x4ReplaceLane F64x2ReplaceLane
+            }
+        );
+        if alike.is_some() {
+            return alike;
+        }
+        Some(match intrinsic {
+            Intrinsic::F32IsNan => {
                 let x = self.translate_operand(args[0].expr);
                 self.float_is_nan(FloatWidth::F32, x)
             }
-            "f64_is_nan" => {
+            Intrinsic::F64IsNan => {
                 let x = self.translate_operand(args[0].expr);
                 self.float_is_nan(FloatWidth::F64, x)
             }
-            "f32_ieee754_eq" => binary!(self, args, WirInstr::F32Eq),
-            "f32_ieee754_ne" => binary!(self, args, WirInstr::F32Ne),
-            "f32_ieee754_lt" => binary!(self, args, WirInstr::F32Lt),
-            "f32_ieee754_le" => binary!(self, args, WirInstr::F32Le),
-            "f32_ieee754_gt" => binary!(self, args, WirInstr::F32Gt),
-            "f32_ieee754_ge" => binary!(self, args, WirInstr::F32Ge),
-            "f64_ieee754_eq" => binary!(self, args, WirInstr::F64Eq),
-            "f64_ieee754_ne" => binary!(self, args, WirInstr::F64Ne),
-            "f64_ieee754_lt" => binary!(self, args, WirInstr::F64Lt),
-            "f64_ieee754_le" => binary!(self, args, WirInstr::F64Le),
-            "f64_ieee754_gt" => binary!(self, args, WirInstr::F64Gt),
-            "f64_ieee754_ge" => binary!(self, args, WirInstr::F64Ge),
-            "black_box" => unary!(self, args, WirInstr::BlackBox),
-            "is_uninitialized" => {
+            Intrinsic::F32Ieee754Eq => binary!(self, args, WirInstr::F32Eq),
+            Intrinsic::F32Ieee754Ne => binary!(self, args, WirInstr::F32Ne),
+            Intrinsic::F32Ieee754Lt => binary!(self, args, WirInstr::F32Lt),
+            Intrinsic::F32Ieee754Le => binary!(self, args, WirInstr::F32Le),
+            Intrinsic::F32Ieee754Gt => binary!(self, args, WirInstr::F32Gt),
+            Intrinsic::F32Ieee754Ge => binary!(self, args, WirInstr::F32Ge),
+            Intrinsic::F64Ieee754Eq => binary!(self, args, WirInstr::F64Eq),
+            Intrinsic::F64Ieee754Ne => binary!(self, args, WirInstr::F64Ne),
+            Intrinsic::F64Ieee754Lt => binary!(self, args, WirInstr::F64Lt),
+            Intrinsic::F64Ieee754Le => binary!(self, args, WirInstr::F64Le),
+            Intrinsic::F64Ieee754Gt => binary!(self, args, WirInstr::F64Gt),
+            Intrinsic::F64Ieee754Ge => binary!(self, args, WirInstr::F64Ge),
+            Intrinsic::IsUninitialized => {
                 let mut a = self.translate_operand(args[0].expr);
                 // The point of the read is to observe the `null` placeholder,
                 // so it is typed nullable — otherwise codegen narrows it with
@@ -1312,364 +1396,64 @@ impl FunctionTranslator<'_, '_> {
                 }
                 WirInstr::RefIsNull(Box::new(a))
             }
-            "is_moved" => unary!(self, args, WirInstr::RefIsNull),
+            Intrinsic::IsMoved => unary!(self, args, WirInstr::RefIsNull),
             // Synthesis expands a `drop` of what holds a resource, and a
             // `forget` never runs one: what reaches here is only evaluated.
-            "drop" | "forget" => unary!(self, args, WirInstr::Drop),
-            "i32_and" => binary!(self, args, WirInstr::I32And),
-            "i32_eqz" => unary!(self, args, WirInstr::I32Eqz),
-            "i32_clz" => unary!(self, args, WirInstr::I32Clz),
-            "i64_clz" => unary!(self, args, WirInstr::I64Clz),
-            "i32_ctz" => unary!(self, args, WirInstr::I32Ctz),
-            "i64_ctz" => unary!(self, args, WirInstr::I64Ctz),
-            "i32_popcnt" => unary!(self, args, WirInstr::I32Popcnt),
-            "i64_popcnt" => unary!(self, args, WirInstr::I64Popcnt),
-            "i64_reinterpret_f64" => unary!(self, args, WirInstr::I64ReinterpretF64),
-            "f64_reinterpret_i64" => unary!(self, args, WirInstr::F64ReinterpretI64),
-            "i32_reinterpret_f32" => unary!(self, args, WirInstr::I32ReinterpretF32),
-            "f32_reinterpret_i32" => unary!(self, args, WirInstr::F32ReinterpretI32),
+            Intrinsic::Drop | Intrinsic::Forget => unary!(self, args, WirInstr::Drop),
             // A half and its `u16` share a representation, so the cast is the
             // operand. Wasm has no half precision value type to convert to.
-            "u16_reinterpret_f16"
-            | "f16_reinterpret_u16"
-            | "u16_reinterpret_bf16"
-            | "bf16_reinterpret_u16" => self.translate_operand(args[0].expr),
-            "v128_not" => unary!(self, args, WirInstr::V128Not),
-            "v128_and" => binary!(self, args, WirInstr::V128And),
-            "v128_or" => binary!(self, args, WirInstr::V128Or),
-            "v128_xor" => binary!(self, args, WirInstr::V128Xor),
-            "v128_bitselect" => ternary!(self, args, WirInstr::V128Bitselect),
-            "i8x16_splat" => unary!(self, args, WirInstr::I8x16Splat),
-            "i8x16_shuffle" => {
+            Intrinsic::U16ReinterpretF16
+            | Intrinsic::F16ReinterpretU16
+            | Intrinsic::U16ReinterpretBf16
+            | Intrinsic::Bf16ReinterpretU16 => self.translate_operand(args[0].expr),
+            Intrinsic::I8x16Shuffle => {
                 let lanes = array::from_fn(|i| operand_lane_const(self.body, args[i].expr));
                 let a = self.translate_operand(args[16].expr);
                 let b = self.translate_operand(args[17].expr);
                 WirInstr::I8x16Shuffle(lanes, Box::new(a), Box::new(b))
             }
-            "i8x16_extract_lane_s" => {
-                extract_lane!(self, args, WirInstr::I8x16ExtractLaneS)
-            }
-            "i8x16_extract_lane_u" => {
-                extract_lane!(self, args, WirInstr::I8x16ExtractLaneU)
-            }
-            "i8x16_replace_lane" => replace_lane!(self, args, WirInstr::I8x16ReplaceLane),
-            "i8x16_add" => binary!(self, args, WirInstr::I8x16Add),
-            "i8x16_sub" => binary!(self, args, WirInstr::I8x16Sub),
-            "i8x16_neg" => unary!(self, args, WirInstr::I8x16Neg),
-            "i8x16_eq" => binary!(self, args, WirInstr::I8x16Eq),
-            "i8x16_ne" => binary!(self, args, WirInstr::I8x16Ne),
-            "i8x16_lt_s" => binary!(self, args, WirInstr::I8x16LtS),
-            "i8x16_gt_s" => binary!(self, args, WirInstr::I8x16GtS),
-            "i8x16_le_s" => binary!(self, args, WirInstr::I8x16LeS),
-            "i8x16_ge_s" => binary!(self, args, WirInstr::I8x16GeS),
-            "i8x16_lt_u" => binary!(self, args, WirInstr::I8x16LtU),
-            "i8x16_gt_u" => binary!(self, args, WirInstr::I8x16GtU),
-            "i8x16_le_u" => binary!(self, args, WirInstr::I8x16LeU),
-            "i8x16_ge_u" => binary!(self, args, WirInstr::I8x16GeU),
-            "i8x16_shl" => binary!(self, args, WirInstr::I8x16Shl),
-            "i8x16_shr_s" => binary!(self, args, WirInstr::I8x16ShrS),
-            "i8x16_shr_u" => binary!(self, args, WirInstr::I8x16ShrU),
-            "i8x16_swizzle" => binary!(self, args, WirInstr::I8x16Swizzle),
-            "i16x8_splat" => unary!(self, args, WirInstr::I16x8Splat),
-            "i16x8_extract_lane_s" => {
-                extract_lane!(self, args, WirInstr::I16x8ExtractLaneS)
-            }
-            "i16x8_extract_lane_u" => {
-                extract_lane!(self, args, WirInstr::I16x8ExtractLaneU)
-            }
-            "i16x8_replace_lane" => replace_lane!(self, args, WirInstr::I16x8ReplaceLane),
-            "i16x8_add" => binary!(self, args, WirInstr::I16x8Add),
-            "i16x8_sub" => binary!(self, args, WirInstr::I16x8Sub),
-            "i16x8_mul" => binary!(self, args, WirInstr::I16x8Mul),
-            "i16x8_neg" => unary!(self, args, WirInstr::I16x8Neg),
-            "i16x8_eq" => binary!(self, args, WirInstr::I16x8Eq),
-            "i16x8_ne" => binary!(self, args, WirInstr::I16x8Ne),
-            "i16x8_lt_s" => binary!(self, args, WirInstr::I16x8LtS),
-            "i16x8_gt_s" => binary!(self, args, WirInstr::I16x8GtS),
-            "i16x8_le_s" => binary!(self, args, WirInstr::I16x8LeS),
-            "i16x8_ge_s" => binary!(self, args, WirInstr::I16x8GeS),
-            "i16x8_lt_u" => binary!(self, args, WirInstr::I16x8LtU),
-            "i16x8_gt_u" => binary!(self, args, WirInstr::I16x8GtU),
-            "i16x8_le_u" => binary!(self, args, WirInstr::I16x8LeU),
-            "i16x8_ge_u" => binary!(self, args, WirInstr::I16x8GeU),
-            "i16x8_shl" => binary!(self, args, WirInstr::I16x8Shl),
-            "i16x8_shr_s" => binary!(self, args, WirInstr::I16x8ShrS),
-            "i16x8_shr_u" => binary!(self, args, WirInstr::I16x8ShrU),
-            "i32x4_splat" => unary!(self, args, WirInstr::I32x4Splat),
-            "i32x4_extract_lane" => extract_lane!(self, args, WirInstr::I32x4ExtractLane),
-            "i32x4_replace_lane" => replace_lane!(self, args, WirInstr::I32x4ReplaceLane),
-            "i32x4_add" => binary!(self, args, WirInstr::I32x4Add),
-            "i32x4_sub" => binary!(self, args, WirInstr::I32x4Sub),
-            "i32x4_mul" => binary!(self, args, WirInstr::I32x4Mul),
-            "i32x4_neg" => unary!(self, args, WirInstr::I32x4Neg),
-            "i32x4_eq" => binary!(self, args, WirInstr::I32x4Eq),
-            "i32x4_ne" => binary!(self, args, WirInstr::I32x4Ne),
-            "i32x4_lt_s" => binary!(self, args, WirInstr::I32x4LtS),
-            "i32x4_gt_s" => binary!(self, args, WirInstr::I32x4GtS),
-            "i32x4_le_s" => binary!(self, args, WirInstr::I32x4LeS),
-            "i32x4_ge_s" => binary!(self, args, WirInstr::I32x4GeS),
-            "i32x4_lt_u" => binary!(self, args, WirInstr::I32x4LtU),
-            "i32x4_gt_u" => binary!(self, args, WirInstr::I32x4GtU),
-            "i32x4_le_u" => binary!(self, args, WirInstr::I32x4LeU),
-            "i32x4_ge_u" => binary!(self, args, WirInstr::I32x4GeU),
-            "i32x4_shl" => binary!(self, args, WirInstr::I32x4Shl),
-            "i32x4_shr_s" => binary!(self, args, WirInstr::I32x4ShrS),
-            "i32x4_shr_u" => binary!(self, args, WirInstr::I32x4ShrU),
-            "i64x2_splat" => unary!(self, args, WirInstr::I64x2Splat),
-            "i64x2_extract_lane" => extract_lane!(self, args, WirInstr::I64x2ExtractLane),
-            "i64x2_replace_lane" => replace_lane!(self, args, WirInstr::I64x2ReplaceLane),
-            "i64x2_add" => binary!(self, args, WirInstr::I64x2Add),
-            "i64x2_sub" => binary!(self, args, WirInstr::I64x2Sub),
-            "i64x2_mul" => binary!(self, args, WirInstr::I64x2Mul),
-            "i64x2_neg" => unary!(self, args, WirInstr::I64x2Neg),
-            "i64x2_eq" => binary!(self, args, WirInstr::I64x2Eq),
-            "i64x2_ne" => binary!(self, args, WirInstr::I64x2Ne),
-            "i64x2_lt_s" => binary!(self, args, WirInstr::I64x2LtS),
-            "i64x2_gt_s" => binary!(self, args, WirInstr::I64x2GtS),
-            "i64x2_le_s" => binary!(self, args, WirInstr::I64x2LeS),
-            "i64x2_ge_s" => binary!(self, args, WirInstr::I64x2GeS),
-            "i64x2_shl" => binary!(self, args, WirInstr::I64x2Shl),
-            "i64x2_shr_s" => binary!(self, args, WirInstr::I64x2ShrS),
-            "i64x2_shr_u" => binary!(self, args, WirInstr::I64x2ShrU),
-            "f32x4_splat" => unary!(self, args, WirInstr::F32x4Splat),
-            "f32x4_extract_lane" => extract_lane!(self, args, WirInstr::F32x4ExtractLane),
-            "f32x4_replace_lane" => replace_lane!(self, args, WirInstr::F32x4ReplaceLane),
-            "f32x4_add" => binary!(self, args, WirInstr::F32x4Add),
-            "f32x4_sub" => binary!(self, args, WirInstr::F32x4Sub),
-            "f32x4_mul" => binary!(self, args, WirInstr::F32x4Mul),
-            "f32x4_div" => binary!(self, args, WirInstr::F32x4Div),
-            "f32x4_neg" => unary!(self, args, WirInstr::F32x4Neg),
-            "f32x4_sqrt" => unary!(self, args, WirInstr::F32x4Sqrt),
-            "f32x4_abs" => unary!(self, args, WirInstr::F32x4Abs),
-            "f32x4_eq" => binary!(self, args, WirInstr::F32x4Eq),
-            "f32x4_ne" => binary!(self, args, WirInstr::F32x4Ne),
-            "f32x4_lt" => binary!(self, args, WirInstr::F32x4Lt),
-            "f32x4_gt" => binary!(self, args, WirInstr::F32x4Gt),
-            "f32x4_le" => binary!(self, args, WirInstr::F32x4Le),
-            "f32x4_ge" => binary!(self, args, WirInstr::F32x4Ge),
-            "f32x4_min" => binary!(self, args, WirInstr::F32x4Min),
-            "f32x4_max" => binary!(self, args, WirInstr::F32x4Max),
-            "f64x2_splat" => unary!(self, args, WirInstr::F64x2Splat),
-            "f64x2_extract_lane" => extract_lane!(self, args, WirInstr::F64x2ExtractLane),
-            "f64x2_replace_lane" => replace_lane!(self, args, WirInstr::F64x2ReplaceLane),
-            "f64x2_add" => binary!(self, args, WirInstr::F64x2Add),
-            "f64x2_sub" => binary!(self, args, WirInstr::F64x2Sub),
-            "f64x2_mul" => binary!(self, args, WirInstr::F64x2Mul),
-            "f64x2_div" => binary!(self, args, WirInstr::F64x2Div),
-            "f64x2_neg" => unary!(self, args, WirInstr::F64x2Neg),
-            "f64x2_sqrt" => unary!(self, args, WirInstr::F64x2Sqrt),
-            "f64x2_abs" => unary!(self, args, WirInstr::F64x2Abs),
-            "f64x2_eq" => binary!(self, args, WirInstr::F64x2Eq),
-            "f64x2_ne" => binary!(self, args, WirInstr::F64x2Ne),
-            "f64x2_lt" => binary!(self, args, WirInstr::F64x2Lt),
-            "f64x2_gt" => binary!(self, args, WirInstr::F64x2Gt),
-            "f64x2_le" => binary!(self, args, WirInstr::F64x2Le),
-            "f64x2_ge" => binary!(self, args, WirInstr::F64x2Ge),
-            "f64x2_min" => binary!(self, args, WirInstr::F64x2Min),
-            "f64x2_max" => binary!(self, args, WirInstr::F64x2Max),
-            "i8x16_abs" => unary!(self, args, WirInstr::I8x16Abs),
-            "i8x16_add_sat_s" => binary!(self, args, WirInstr::I8x16AddSatS),
-            "i8x16_add_sat_u" => binary!(self, args, WirInstr::I8x16AddSatU),
-            "i8x16_sub_sat_s" => binary!(self, args, WirInstr::I8x16SubSatS),
-            "i8x16_sub_sat_u" => binary!(self, args, WirInstr::I8x16SubSatU),
-            "i8x16_min_s" => binary!(self, args, WirInstr::I8x16MinS),
-            "i8x16_min_u" => binary!(self, args, WirInstr::I8x16MinU),
-            "i8x16_max_s" => binary!(self, args, WirInstr::I8x16MaxS),
-            "i8x16_max_u" => binary!(self, args, WirInstr::I8x16MaxU),
-            "i8x16_avgr_u" => binary!(self, args, WirInstr::I8x16AvgrU),
-            "i8x16_all_true" => unary!(self, args, WirInstr::I8x16AllTrue),
-            "i8x16_bitmask" => unary!(self, args, WirInstr::I8x16Bitmask),
-            "i8x16_narrow_i16x8_s" => binary!(self, args, WirInstr::I8x16NarrowI16x8S),
-            "i8x16_narrow_i16x8_u" => binary!(self, args, WirInstr::I8x16NarrowI16x8U),
-            "i8x16_popcnt" => unary!(self, args, WirInstr::I8x16Popcnt),
-            "i16x8_abs" => unary!(self, args, WirInstr::I16x8Abs),
-            "i16x8_add_sat_s" => binary!(self, args, WirInstr::I16x8AddSatS),
-            "i16x8_add_sat_u" => binary!(self, args, WirInstr::I16x8AddSatU),
-            "i16x8_sub_sat_s" => binary!(self, args, WirInstr::I16x8SubSatS),
-            "i16x8_sub_sat_u" => binary!(self, args, WirInstr::I16x8SubSatU),
-            "i16x8_min_s" => binary!(self, args, WirInstr::I16x8MinS),
-            "i16x8_min_u" => binary!(self, args, WirInstr::I16x8MinU),
-            "i16x8_max_s" => binary!(self, args, WirInstr::I16x8MaxS),
-            "i16x8_max_u" => binary!(self, args, WirInstr::I16x8MaxU),
-            "i16x8_avgr_u" => binary!(self, args, WirInstr::I16x8AvgrU),
-            "i16x8_all_true" => unary!(self, args, WirInstr::I16x8AllTrue),
-            "i16x8_bitmask" => unary!(self, args, WirInstr::I16x8Bitmask),
-            "i16x8_narrow_i32x4_s" => binary!(self, args, WirInstr::I16x8NarrowI32x4S),
-            "i16x8_narrow_i32x4_u" => binary!(self, args, WirInstr::I16x8NarrowI32x4U),
-            "i16x8_extend_low_i8x16_s" => {
-                unary!(self, args, WirInstr::I16x8ExtendLowI8x16S)
-            }
-            "i16x8_extend_high_i8x16_s" => {
-                unary!(self, args, WirInstr::I16x8ExtendHighI8x16S)
-            }
-            "i16x8_extend_low_i8x16_u" => {
-                unary!(self, args, WirInstr::I16x8ExtendLowI8x16U)
-            }
-            "i16x8_extend_high_i8x16_u" => {
-                unary!(self, args, WirInstr::I16x8ExtendHighI8x16U)
-            }
-            "i16x8_extmul_low_i8x16_s" => {
-                binary!(self, args, WirInstr::I16x8ExtMulLowI8x16S)
-            }
-            "i16x8_extmul_high_i8x16_s" => {
+            Intrinsic::V128Andnot => binary!(self, args, WirInstr::V128AndNot),
+            Intrinsic::I16x8ExtmulLowI8x16S => binary!(self, args, WirInstr::I16x8ExtMulLowI8x16S),
+            Intrinsic::I16x8ExtmulHighI8x16S => {
                 binary!(self, args, WirInstr::I16x8ExtMulHighI8x16S)
             }
-            "i16x8_extmul_low_i8x16_u" => {
-                binary!(self, args, WirInstr::I16x8ExtMulLowI8x16U)
-            }
-            "i16x8_extmul_high_i8x16_u" => {
+            Intrinsic::I16x8ExtmulLowI8x16U => binary!(self, args, WirInstr::I16x8ExtMulLowI8x16U),
+            Intrinsic::I16x8ExtmulHighI8x16U => {
                 binary!(self, args, WirInstr::I16x8ExtMulHighI8x16U)
             }
-            "i16x8_extadd_pairwise_i8x16_s" => {
+            Intrinsic::I16x8ExtaddPairwiseI8x16S => {
                 unary!(self, args, WirInstr::I16x8ExtAddPairwiseI8x16S)
             }
-            "i16x8_extadd_pairwise_i8x16_u" => {
+            Intrinsic::I16x8ExtaddPairwiseI8x16U => {
                 unary!(self, args, WirInstr::I16x8ExtAddPairwiseI8x16U)
             }
-            "i16x8_q15mulr_sat_s" => binary!(self, args, WirInstr::I16x8Q15MulrSatS),
-            "i32x4_abs" => unary!(self, args, WirInstr::I32x4Abs),
-            "i32x4_all_true" => unary!(self, args, WirInstr::I32x4AllTrue),
-            "i32x4_bitmask" => unary!(self, args, WirInstr::I32x4Bitmask),
-            "i32x4_min_s" => binary!(self, args, WirInstr::I32x4MinS),
-            "i32x4_min_u" => binary!(self, args, WirInstr::I32x4MinU),
-            "i32x4_max_s" => binary!(self, args, WirInstr::I32x4MaxS),
-            "i32x4_max_u" => binary!(self, args, WirInstr::I32x4MaxU),
-            "i32x4_dot_i16x8_s" => binary!(self, args, WirInstr::I32x4DotI16x8S),
-            "i32x4_extend_low_i16x8_s" => {
-                unary!(self, args, WirInstr::I32x4ExtendLowI16x8S)
-            }
-            "i32x4_extend_high_i16x8_s" => {
-                unary!(self, args, WirInstr::I32x4ExtendHighI16x8S)
-            }
-            "i32x4_extend_low_i16x8_u" => {
-                unary!(self, args, WirInstr::I32x4ExtendLowI16x8U)
-            }
-            "i32x4_extend_high_i16x8_u" => {
-                unary!(self, args, WirInstr::I32x4ExtendHighI16x8U)
-            }
-            "i32x4_extmul_low_i16x8_s" => {
-                binary!(self, args, WirInstr::I32x4ExtMulLowI16x8S)
-            }
-            "i32x4_extmul_high_i16x8_s" => {
+            Intrinsic::I16x8Q15mulrSatS => binary!(self, args, WirInstr::I16x8Q15MulrSatS),
+            Intrinsic::I32x4ExtmulLowI16x8S => binary!(self, args, WirInstr::I32x4ExtMulLowI16x8S),
+            Intrinsic::I32x4ExtmulHighI16x8S => {
                 binary!(self, args, WirInstr::I32x4ExtMulHighI16x8S)
             }
-            "i32x4_extmul_low_i16x8_u" => {
-                binary!(self, args, WirInstr::I32x4ExtMulLowI16x8U)
-            }
-            "i32x4_extmul_high_i16x8_u" => {
+            Intrinsic::I32x4ExtmulLowI16x8U => binary!(self, args, WirInstr::I32x4ExtMulLowI16x8U),
+            Intrinsic::I32x4ExtmulHighI16x8U => {
                 binary!(self, args, WirInstr::I32x4ExtMulHighI16x8U)
             }
-            "i32x4_extadd_pairwise_i16x8_s" => {
+            Intrinsic::I32x4ExtaddPairwiseI16x8S => {
                 unary!(self, args, WirInstr::I32x4ExtAddPairwiseI16x8S)
             }
-            "i32x4_extadd_pairwise_i16x8_u" => {
+            Intrinsic::I32x4ExtaddPairwiseI16x8U => {
                 unary!(self, args, WirInstr::I32x4ExtAddPairwiseI16x8U)
             }
-            "i32x4_trunc_sat_f32x4_s" => unary!(self, args, WirInstr::I32x4TruncSatF32x4S),
-            "i32x4_trunc_sat_f32x4_u" => unary!(self, args, WirInstr::I32x4TruncSatF32x4U),
-            "i32x4_trunc_sat_f64x2_s_zero" => {
-                unary!(self, args, WirInstr::I32x4TruncSatF64x2SZero)
-            }
-            "i32x4_trunc_sat_f64x2_u_zero" => {
-                unary!(self, args, WirInstr::I32x4TruncSatF64x2UZero)
-            }
-            "i64x2_abs" => unary!(self, args, WirInstr::I64x2Abs),
-            "i64x2_all_true" => unary!(self, args, WirInstr::I64x2AllTrue),
-            "i64x2_bitmask" => unary!(self, args, WirInstr::I64x2Bitmask),
-            "i64x2_extend_low_i32x4_s" => {
-                unary!(self, args, WirInstr::I64x2ExtendLowI32x4S)
-            }
-            "i64x2_extend_high_i32x4_s" => {
-                unary!(self, args, WirInstr::I64x2ExtendHighI32x4S)
-            }
-            "i64x2_extend_low_i32x4_u" => {
-                unary!(self, args, WirInstr::I64x2ExtendLowI32x4U)
-            }
-            "i64x2_extend_high_i32x4_u" => {
-                unary!(self, args, WirInstr::I64x2ExtendHighI32x4U)
-            }
-            "i64x2_extmul_low_i32x4_s" => {
-                binary!(self, args, WirInstr::I64x2ExtMulLowI32x4S)
-            }
-            "i64x2_extmul_high_i32x4_s" => {
+            Intrinsic::I64x2ExtmulLowI32x4S => binary!(self, args, WirInstr::I64x2ExtMulLowI32x4S),
+            Intrinsic::I64x2ExtmulHighI32x4S => {
                 binary!(self, args, WirInstr::I64x2ExtMulHighI32x4S)
             }
-            "i64x2_extmul_low_i32x4_u" => {
-                binary!(self, args, WirInstr::I64x2ExtMulLowI32x4U)
-            }
-            "i64x2_extmul_high_i32x4_u" => {
+            Intrinsic::I64x2ExtmulLowI32x4U => binary!(self, args, WirInstr::I64x2ExtMulLowI32x4U),
+            Intrinsic::I64x2ExtmulHighI32x4U => {
                 binary!(self, args, WirInstr::I64x2ExtMulHighI32x4U)
             }
-            "f32x4_ceil" => unary!(self, args, WirInstr::F32x4Ceil),
-            "f32x4_floor" => unary!(self, args, WirInstr::F32x4Floor),
-            "f32x4_trunc" => unary!(self, args, WirInstr::F32x4Trunc),
-            "f32x4_nearest" => unary!(self, args, WirInstr::F32x4Nearest),
-            "f32x4_pmin" => binary!(self, args, WirInstr::F32x4PMin),
-            "f32x4_pmax" => binary!(self, args, WirInstr::F32x4PMax),
-            "f32x4_convert_i32x4_s" => unary!(self, args, WirInstr::F32x4ConvertI32x4S),
-            "f32x4_convert_i32x4_u" => unary!(self, args, WirInstr::F32x4ConvertI32x4U),
-            "f32x4_demote_f64x2_zero" => {
-                unary!(self, args, WirInstr::F32x4DemoteF64x2Zero)
-            }
-            "f64x2_ceil" => unary!(self, args, WirInstr::F64x2Ceil),
-            "f64x2_floor" => unary!(self, args, WirInstr::F64x2Floor),
-            "f64x2_trunc" => unary!(self, args, WirInstr::F64x2Trunc),
-            "f64x2_nearest" => unary!(self, args, WirInstr::F64x2Nearest),
-            "f64x2_pmin" => binary!(self, args, WirInstr::F64x2PMin),
-            "f64x2_pmax" => binary!(self, args, WirInstr::F64x2PMax),
-            "f64x2_convert_low_i32x4_s" => {
-                unary!(self, args, WirInstr::F64x2ConvertLowI32x4S)
-            }
-            "f64x2_convert_low_i32x4_u" => {
-                unary!(self, args, WirInstr::F64x2ConvertLowI32x4U)
-            }
-            "f64x2_promote_low_f32x4" => {
-                unary!(self, args, WirInstr::F64x2PromoteLowF32x4)
-            }
-            "v128_andnot" => binary!(self, args, WirInstr::V128AndNot),
-            "v128_any_true" => unary!(self, args, WirInstr::V128AnyTrue),
-            "i8x16_relaxed_swizzle" => binary!(self, args, WirInstr::I8x16RelaxedSwizzle),
-            "i8x16_relaxed_laneselect" => {
-                ternary!(self, args, WirInstr::I8x16RelaxedLaneselect)
-            }
-            "i16x8_relaxed_laneselect" => {
-                ternary!(self, args, WirInstr::I16x8RelaxedLaneselect)
-            }
-            "i32x4_relaxed_laneselect" => {
-                ternary!(self, args, WirInstr::I32x4RelaxedLaneselect)
-            }
-            "i64x2_relaxed_laneselect" => {
-                ternary!(self, args, WirInstr::I64x2RelaxedLaneselect)
-            }
-            "f32x4_relaxed_madd" => ternary!(self, args, WirInstr::F32x4RelaxedMadd),
-            "f32x4_relaxed_nmadd" => ternary!(self, args, WirInstr::F32x4RelaxedNmadd),
-            "f64x2_relaxed_madd" => ternary!(self, args, WirInstr::F64x2RelaxedMadd),
-            "f64x2_relaxed_nmadd" => ternary!(self, args, WirInstr::F64x2RelaxedNmadd),
-            "f32x4_relaxed_min" => binary!(self, args, WirInstr::F32x4RelaxedMin),
-            "f32x4_relaxed_max" => binary!(self, args, WirInstr::F32x4RelaxedMax),
-            "f64x2_relaxed_min" => binary!(self, args, WirInstr::F64x2RelaxedMin),
-            "f64x2_relaxed_max" => binary!(self, args, WirInstr::F64x2RelaxedMax),
-            "i32x4_relaxed_trunc_f32x4_s" => {
-                unary!(self, args, WirInstr::I32x4RelaxedTruncF32x4S)
-            }
-            "i32x4_relaxed_trunc_f32x4_u" => {
-                unary!(self, args, WirInstr::I32x4RelaxedTruncF32x4U)
-            }
-            "i32x4_relaxed_trunc_f64x2_s_zero" => {
-                unary!(self, args, WirInstr::I32x4RelaxedTruncF64x2SZero)
-            }
-            "i32x4_relaxed_trunc_f64x2_u_zero" => {
-                unary!(self, args, WirInstr::I32x4RelaxedTruncF64x2UZero)
-            }
-            "i16x8_relaxed_q15mulr_s" => {
-                binary!(self, args, WirInstr::I16x8RelaxedQ15mulrS)
-            }
-            "i16x8_relaxed_dot_i8x16_i7x16_s" => {
-                binary!(self, args, WirInstr::I16x8RelaxedDotI8x16I7x16S)
-            }
-            "i32x4_relaxed_dot_i8x16_i7x16_add_s" => {
-                ternary!(self, args, WirInstr::I32x4RelaxedDotI8x16I7x16AddS)
-            }
+            Intrinsic::F32x4Pmin => binary!(self, args, WirInstr::F32x4PMin),
+            Intrinsic::F32x4Pmax => binary!(self, args, WirInstr::F32x4PMax),
+            Intrinsic::F64x2Pmin => binary!(self, args, WirInstr::F64x2PMin),
+            Intrinsic::F64x2Pmax => binary!(self, args, WirInstr::F64x2PMax),
             _ => return None,
         })
     }

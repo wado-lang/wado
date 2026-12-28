@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::const_eval::Value;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::nir::{FuncCell, FuncId, NirBinaryOp, NirFunction, NirUnaryOp};
 use crate::nir_arena::{
@@ -335,48 +336,51 @@ pub(crate) fn build_ctfe_builtin_map(project: &NirPackage) -> CtfeBuiltinMap {
         let Some(id) = func.id else {
             continue;
         };
-        let builtin = match func.intrinsic() {
-            Some("array_get_value") => CtfeBuiltin::ArrayGet,
-            Some("array_len") => CtfeBuiltin::ArrayLen,
-            Some("array_new") => CtfeBuiltin::ArrayNew,
-            Some("array_set") => CtfeBuiltin::ArraySet,
-            Some("array_copy" | "array_move") => CtfeBuiltin::ArrayCopy,
-            Some("array_clone_prefix") => CtfeBuiltin::ArrayClonePrefix,
-            Some("array_release") => CtfeBuiltin::ArrayRelease,
-            Some(marker) if Mark::of_builtin(marker).is_some() => CtfeBuiltin::RarityMarker,
-            Some("select") => CtfeBuiltin::Select,
-            Some("i32_as_char") => CtfeBuiltin::I32AsChar,
-            Some("f32_is_nan" | "f64_is_nan") => CtfeBuiltin::FloatIsNan,
-            Some("heap_base") => CtfeBuiltin::HeapBase(project.heap_base()),
-            Some("size_of") => CtfeBuiltin::SizeOf(func.monomorph_info.as_ref().map(|mi| {
+        let Some(intrinsic) = func.intrinsic() else {
+            continue;
+        };
+        let builtin = match intrinsic {
+            Intrinsic::ArrayGetValue => CtfeBuiltin::ArrayGet,
+            Intrinsic::ArrayLen => CtfeBuiltin::ArrayLen,
+            Intrinsic::ArrayNew => CtfeBuiltin::ArrayNew,
+            Intrinsic::ArraySet => CtfeBuiltin::ArraySet,
+            Intrinsic::ArrayCopy | Intrinsic::ArrayMove => CtfeBuiltin::ArrayCopy,
+            Intrinsic::ArrayClonePrefix => CtfeBuiltin::ArrayClonePrefix,
+            Intrinsic::ArrayRelease => CtfeBuiltin::ArrayRelease,
+            _ if Mark::of_intrinsic(intrinsic).is_some() => CtfeBuiltin::RarityMarker,
+            Intrinsic::Select => CtfeBuiltin::Select,
+            Intrinsic::I32AsChar => CtfeBuiltin::I32AsChar,
+            Intrinsic::F32IsNan | Intrinsic::F64IsNan => CtfeBuiltin::FloatIsNan,
+            Intrinsic::HeapBase => CtfeBuiltin::HeapBase(project.heap_base()),
+            Intrinsic::SizeOf => CtfeBuiltin::SizeOf(func.monomorph_info.as_ref().map(|mi| {
                 let [ty] = mi.method_type_args[..] else {
                     unreachable!("`size_of` takes one type argument");
                 };
                 ty
             })),
-            Some("is_moved") => CtfeBuiltin::IsMoved,
-            Some("i32_clz" | "i64_clz") => CtfeBuiltin::BitCount(BitCount::LeadingZeros),
-            Some("i32_ctz" | "i64_ctz") => CtfeBuiltin::BitCount(BitCount::TrailingZeros),
-            Some("i32_popcnt" | "i64_popcnt") => CtfeBuiltin::BitCount(BitCount::Ones),
-            Some("f32_ieee754_eq" | "f64_ieee754_eq") => {
+            Intrinsic::IsMoved => CtfeBuiltin::IsMoved,
+            Intrinsic::I32Clz | Intrinsic::I64Clz => CtfeBuiltin::BitCount(BitCount::LeadingZeros),
+            Intrinsic::I32Ctz | Intrinsic::I64Ctz => CtfeBuiltin::BitCount(BitCount::TrailingZeros),
+            Intrinsic::I32Popcnt | Intrinsic::I64Popcnt => CtfeBuiltin::BitCount(BitCount::Ones),
+            Intrinsic::F32Ieee754Eq | Intrinsic::F64Ieee754Eq => {
                 CtfeBuiltin::Ieee754Comparison(NirBinaryOp::Eq)
             }
-            Some("f32_ieee754_ne" | "f64_ieee754_ne") => {
+            Intrinsic::F32Ieee754Ne | Intrinsic::F64Ieee754Ne => {
                 CtfeBuiltin::Ieee754Comparison(NirBinaryOp::NotEq)
             }
-            Some("f32_ieee754_lt" | "f64_ieee754_lt") => {
+            Intrinsic::F32Ieee754Lt | Intrinsic::F64Ieee754Lt => {
                 CtfeBuiltin::Ieee754Comparison(NirBinaryOp::Lt)
             }
-            Some("f32_ieee754_le" | "f64_ieee754_le") => {
+            Intrinsic::F32Ieee754Le | Intrinsic::F64Ieee754Le => {
                 CtfeBuiltin::Ieee754Comparison(NirBinaryOp::LtEq)
             }
-            Some("f32_ieee754_gt" | "f64_ieee754_gt") => {
+            Intrinsic::F32Ieee754Gt | Intrinsic::F64Ieee754Gt => {
                 CtfeBuiltin::Ieee754Comparison(NirBinaryOp::Gt)
             }
-            Some("f32_ieee754_ge" | "f64_ieee754_ge") => {
+            Intrinsic::F32Ieee754Ge | Intrinsic::F64Ieee754Ge => {
                 CtfeBuiltin::Ieee754Comparison(NirBinaryOp::GtEq)
             }
-            Some(_) | None => continue,
+            _ => continue,
         };
         map.insert(id, builtin);
     }

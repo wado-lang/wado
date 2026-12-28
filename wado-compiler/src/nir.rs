@@ -13,6 +13,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
 
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     self, FunctionId, LocalMethodName, closure_call_method_info, closure_call_name,
@@ -78,13 +79,21 @@ impl FunctionRef {
         }
     }
 
-    pub fn intrinsic(&self) -> Option<&str> {
+    pub fn of_intrinsic(intrinsic: Intrinsic) -> Self {
+        Self {
+            module_source: ModuleSource::builtin(),
+            name: intrinsic.name().to_string(),
+            monomorph_info: None,
+            method_info: None,
+        }
+    }
+
+    pub fn intrinsic(&self) -> Option<Intrinsic> {
         DeclarationLookup::from(self).intrinsic()
     }
 
-    /// Whether this is the `core:builtin` intrinsic `builtin`.
-    pub fn is_builtin_named(&self, builtin: &str) -> bool {
-        self.intrinsic() == Some(builtin)
+    pub fn is_intrinsic(&self, intrinsic: Intrinsic) -> bool {
+        self.intrinsic() == Some(intrinsic)
     }
 
     /// The `$call` of closure functor `functor_id`, under the mangled name
@@ -819,7 +828,7 @@ pub enum InlineHint {
 }
 
 impl NirFunction {
-    pub fn intrinsic(&self) -> Option<&str> {
+    pub fn intrinsic(&self) -> Option<Intrinsic> {
         DeclarationLookup::from(self).intrinsic()
     }
 

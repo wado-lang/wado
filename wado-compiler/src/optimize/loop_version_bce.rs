@@ -68,7 +68,7 @@ use super::field_facts::BindingsMemo;
 use super::heap_effect::{FrameParam, HeapEffectsCache, LazyHeapFrame};
 use super::writes::{EngineFacts, modifies_any_root};
 use super::{bounds, value_range};
-use crate::module_source::ModuleSource;
+use crate::intrinsic::Intrinsic;
 use crate::nir::FuncId;
 use crate::nir_arena;
 use crate::optimize::arena_query::{
@@ -224,12 +224,7 @@ pub(super) fn version_loops(
     heap: &mut HeapEffectsCache,
     bindings: &mut BindingsMemo,
 ) -> bool {
-    let fill_id = project.intern_extern(&FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "array_fill".to_string(),
-        monomorph_info: None,
-        method_info: None,
-    });
+    let fill_id = project.intern_intrinsic(Intrinsic::ArrayFill);
     let descriptors = cache.descriptors(project);
     let markers = MarkerBuiltins::of(project);
     // Only a body with a loop is versioned, so a program with none pays nothing.
@@ -1969,7 +1964,9 @@ fn try_fill_idiom(
     let ExprKind::Call { func_id, args, .. } = &engine.body.exprs[call_e].kind else {
         return false;
     };
-    if !callee_descriptor(descriptors, *func_id).is_builtin_named("array_set") || args.len() != 3 {
+    if !callee_descriptor(descriptors, *func_id).is_intrinsic(Intrinsic::ArraySet)
+        || args.len() != 3
+    {
         return false;
     }
     let (arr_op, arr_is_mut) = (args[0].expr, args[0].is_mut);

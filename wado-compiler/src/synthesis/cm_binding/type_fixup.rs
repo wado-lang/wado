@@ -9,6 +9,7 @@ use crate::call_args::CallArgs;
 use crate::component_model::{CmFunctionInfo, CmInterfaceRegistry, cm_payload_function_key};
 use crate::defs::{DefId, DefTable};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::DeclaredHead;
 use crate::tir::{
@@ -397,7 +398,7 @@ impl CallRewriteWalker<'_> {
                 self.callbacks.insert((arg.type_id, extern_object));
             }
             let closure = arg.take();
-            *arg = builtin_call("closure_as_extern", vec![closure], extern_object);
+            *arg = builtin_call(Intrinsic::ClosureAsExtern, vec![closure], extern_object);
         }
     }
 

@@ -14,6 +14,7 @@ use crate::canonical::CmCallTarget;
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
 use crate::monomorphize::Instantiated;
@@ -92,12 +93,12 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
             .expect("a raw call names a function the registry holds");
         func.interface().map(|interface| interface.path.clone())
     };
-    let streams: IndexMap<&str, String> = AmbientStream::ALL
+    let streams: IndexMap<Intrinsic, String> = AmbientStream::ALL
         .into_iter()
         .map(|stream| {
             let operation = stream.write_operation(registry);
             let interface = interface_of(&operation).expect("a stream write is an interface's");
-            (stream.write_builtin(), interface)
+            (stream.write_intrinsic(), interface)
         })
         .collect();
     // Two blocks' templates may share a name, so a template is keyed by the
@@ -131,7 +132,7 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         let mut imports = IndexSet::default();
         if let Some(stream) = DeclarationLookup::from(*func)
             .intrinsic()
-            .and_then(|name| streams.get(name))
+            .and_then(|intrinsic| streams.get(&intrinsic))
         {
             imports.insert(stream.clone());
         }

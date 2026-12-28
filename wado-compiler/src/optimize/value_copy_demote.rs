@@ -22,7 +22,7 @@ use super::arena_query::storage_root;
 use super::arena_query::{MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs};
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_trace;
-use crate::module_source::ModuleSource;
+use crate::intrinsic::Intrinsic;
 use crate::name::shallow_copy_helper_name;
 use crate::nir::FuncId;
 use crate::optimize::dce::{DescriptorCache, callee_descriptor};
@@ -47,14 +47,8 @@ pub fn demote_value_copies(
     heap: &mut HeapEffectsCache,
 ) -> bool {
     // Intern the `array_clone_shallow` builtin the synthesized twins call, so
-    // those calls are born resolved. One id serves all instantiations (the key
-    // ignores type args, which ride the node).
-    let array_clone_shallow_id = project.intern_extern(&FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "array_clone_shallow".to_string(),
-        monomorph_info: None,
-        method_info: None,
-    });
+    // those calls are born resolved.
+    let array_clone_shallow_id = project.intern_intrinsic(Intrinsic::ArrayCloneShallow);
     // Callee identity by `func_id` (descriptor table built once from the records,
     // borrow-safe, indexed by `func_id.index()` == store position). A call site's
     // identity (builtin name, wrapper membership, callee key) is read through its
@@ -332,7 +326,7 @@ fn array_clone_element_type(body: &Body, call: ExprId) -> Option<TypeId> {
 fn is_array_clone(func_id: FuncId, descriptors: &[FunctionRef]) -> bool {
     matches!(
         callee_descriptor(descriptors, func_id).intrinsic(),
-        Some("array_clone" | "array_clone_prefix")
+        Some(Intrinsic::ArrayClone | Intrinsic::ArrayClonePrefix)
     )
 }
 

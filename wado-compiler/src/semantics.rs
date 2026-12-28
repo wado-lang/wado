@@ -2551,11 +2551,9 @@ mod tests {
     impl TirRefVisitor for MarkerCalls {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Call { func, .. } = &expr.kind
-                && let Some(name) = func
-                    .intrinsic()
-                    .filter(|&name| Mark::of_builtin(name).is_some())
+                && let Some(mark) = func.intrinsic().and_then(Mark::of_intrinsic)
             {
-                self.0.push(name.to_string());
+                self.0.push(mark.intrinsic().to_string());
             }
             self.walk_expr(expr);
         }

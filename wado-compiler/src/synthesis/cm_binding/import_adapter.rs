@@ -1438,7 +1438,7 @@ impl<'a> AdapterBuilder<'a> {
                 | ParamLowering::ListView { .. }
                 | ParamLowering::Direct => {
                     let stores = cm_param_store_plan(plan.ty, registry);
-                    for (sub_offset, store_name) in &stores {
+                    for (sub_offset, store) in stores {
                         let addr = params_buf_addr(params_buf_local, base_offset + sub_offset);
                         let value = handle_in_memory(
                             self.flat_args[flat_idx].clone(),
@@ -1446,7 +1446,7 @@ impl<'a> AdapterBuilder<'a> {
                         );
                         flat_idx += 1;
                         self.body_stmts.push(expr_stmt(builtin_call(
-                            store_name,
+                            store,
                             vec![addr, value],
                             TypeTable::UNIT,
                         )));
