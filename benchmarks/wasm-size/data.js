@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798470540537,
+  "lastUpdate": 1798472303956,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104381,6 +104381,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f48b986aedaa8efcb1cf1825621ef32b7cce162e"
         },
         "date": 1798470539523,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f1604d9303e67fbe52dbf80041f0eb29c4dad26f",
+          "message": "Merge pull request #3349 from wado-lang/gfx/trait-methods-by-item\n\nrefactor(compiler): find the trait methods the compiler calls by declaration",
+          "timestamp": "2026-12-29T00:11:19+09:00",
+          "tree_id": "1559589b28a1a22d59f5cbe59624387d06c086fd",
+          "url": "https://github.com/wado-lang/wado/commit/f1604d9303e67fbe52dbf80041f0eb29c4dad26f"
+        },
+        "date": 1798472302963,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
