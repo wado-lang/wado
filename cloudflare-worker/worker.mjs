@@ -104,8 +104,8 @@ export default {
     // a status in NULL_BODY refuses a body at all — including an empty one.
     const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
     const bytes = body ? await collect(body) : null;
-    // A Worker cannot send trailers, but the guest writes them, so read them.
-    await trailers?.read?.().catch(() => {});
+    // A Worker cannot send trailers, but the guest writes them, so wait for them.
+    await trailers.catch(() => {});
 
     // The guest goes on writing past `task return` — its access log, say. The
     // response is built by now, so this stretches the billed lifetime only.

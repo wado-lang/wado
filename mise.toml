@@ -813,7 +813,7 @@ set -xe -o pipefail
 mise run build-wado-lsp-wasm-rust
 
 # Without this, a Reload Window picks up JS that no longer matches the wasm.
-( cd wado-vscode && [ -d node_modules ] || npm install )
+( cd wado-vscode && npm install )
 ( cd wado-vscode && npm run compile )
 """
 
@@ -823,7 +823,7 @@ run = """
 #!/usr/bin/env bash
 set -e -o pipefail
 
-( cd wado-vscode && [ -d node_modules ] || npm install )
+( cd wado-vscode && npm install )
 
 # A TS change still needs "Developer: Reload Window"; VS Code does not reload
 # extension code on its own.
@@ -1337,7 +1337,7 @@ run = """
 #!/usr/bin/env bash
 set -e -o pipefail
 cd cloudflare-worker
-[ -d node_modules ] || npm install
+npm install
 npx cf dev "$@"
 """
 
