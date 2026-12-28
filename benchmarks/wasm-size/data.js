@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798431164695,
+  "lastUpdate": 1798432178916,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103765,6 +103765,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fbacfa477258332405fdd8db82df052929263c1c"
         },
         "date": 1798431163857,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e73033aebdf87d508ffddb1385aa1aa964f6c50c",
+          "message": "Merge pull request #3330 from wado-lang/gfx/awesome-gates-1npygn\n\nfix(effects): stop a request from being answered by another request's handler",
+          "timestamp": "2026-12-28T12:56:51+09:00",
+          "tree_id": "db7cdca34bfb4741a69816eca6b78f0e43a828b5",
+          "url": "https://github.com/wado-lang/wado/commit/e73033aebdf87d508ffddb1385aa1aa964f6c50c"
+        },
+        "date": 1798432178344,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
