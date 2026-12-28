@@ -57,13 +57,16 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Lengths a value gives: a shape, a size or a count that only the run knows,
-     given to an operator other than `Range`, such as `Expand`, `Reshape`,
-     `ConstantOfShape`, `Tile` or `TopK`. Loam refuses each.
+   - Numbers a value gives, which only the run knows. Loam refuses the axes of
+     any operator, the steps of a `Slice`, the scales of a `Resize` or an
+     `Upsample`, the sizes a `Col2Im`, a `CropAndResize`, a `DFT` or a
+     `MelWeightMatrix` is given, and a list whose own length the run counts. The
+     run stops where a number is no length but has a meaning of its own: the
+     `-1` and the `0` of a `Reshape`, the negative count of a `Pad`, and the `1`
+     by which an `Expand` keeps a longer axis.
    - Indexing and layout: `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
-     whose length only the run knows, and `CenterCropPad` where a symbolic length
-     decides whether it crops or pads. Loam refuses all three.
+     whose length only the run knows. Loam refuses both.
    - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.

@@ -1,8 +1,9 @@
 //! The functions that read or write elements by index.
 
+use { axis_indices } from "../fold.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody } from "./body.wado";
+use { Decomposed, FunctionBody, ordinals } from "./body.wado";
 
 /// `GatherElements`, "out[i][j][k] = input[i][index[i][j][k]][k] if axis = 1":
 /// each element's position in the data flattened, gathered from it.
@@ -54,6 +55,57 @@ internal fn top_k(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resul
         }
         body.output(body.gathered_at(&x, coordinates, []), &node);
     }
+    return Result::Ok(());
+}
+
+/// `Slice` between starts and ends of which only the run knows some: along each
+/// axis, the elements at the positions between them. "All negative values in
+/// `starts[i]` and `ends[i]` have `dims[axes[i]]` added to them", and each is
+/// then clamped to the axis, an end to "`[-1, dims[axes[i]]-1]`" for negative
+/// stepping.
+internal fn slice_between(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    decomposed.ranked(1, 1)?;
+    decomposed.ranked(2, 1)?;
+    let count = decomposed.known_extent(1, 0)? as i32;
+    let listed = if node.has_operand(3) { decomposed.numbers_of(3)? } else { ordinals(count) };
+    let steps = if node.has_operand(4) { decomposed.numbers_of(4)? } else { List::<i64>::filled(count, 1) };
+    let ends = decomposed.known_extent(2, 0)?;
+    if ends != count as i64 || listed.len() != count || steps.len() != count {
+        return Result::Err(
+            `${site}: ${count} starts, ${ends} ends, ${listed.len()} axes and ${steps.len()} steps do not pair up`,
+        );
+    }
+    if steps.contains(&0) {
+        return Result::Err(`${site}: a step is 0`);
+    }
+    let axes = axis_indices(&listed, decomposed.extents_of(0)?.len()).map_err(&|reason| `${site}: ${reason}`)?;
+    let bounds: List<String> = [
+        body.cast_to(node.inputs[1], ElementKind::I64),
+        body.cast_to(node.inputs[2], ElementKind::I64),
+    ];
+    let mut y = node.inputs[0];
+    for let [i, axis] of axes.into_iter().enumerate() {
+        let extent = body.extent(&y, axis);
+        // Walking backwards, the first position is the axis's last, and the end
+        // may lie before the axis, at -1.
+        let [last, floors] = if steps[i] > 0 {
+            [extent, [0, 0] as List<i64>];
+        } else {
+            [body.binary(_::Sub, &extent, &body.whole(1)), [0, -1] as List<i64>];
+        };
+        let mut held: List<String> = [];
+        for let b of 0..<2 {
+            // A bound past the axis is held at its end first, so that none
+            // leaves an int64 as the extent is added.
+            let within = body.binary(_::Min, &body.element(&bounds[b], i), &extent);
+            let floored = body.binary(_::Max, &body.from_start(&within, &extent), &body.whole(floors[b]));
+            held.push(body.binary(_::Min, &floored, &last));
+        }
+        y = body.stepped(&y, axis, [held[0], held[1]], steps[i]);
+    }
+    body.output(y, &node);
     return Result::Ok(());
 }
 

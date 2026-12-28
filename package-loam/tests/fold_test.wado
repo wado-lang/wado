@@ -19,7 +19,7 @@ use { ElementKind } from "../src/runtime/tensor.wado";
 use { Binary } from "../src/runtime/hlo.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { Condition, Poly } from "../src/poly.wado";
-use { Axis, Shape } from "../src/shape.wado";
+use { Axes, Axis, Shape } from "../src/shape.wado";
 
 fn ints(extents: List<i32>, values: List<i64>) -> Known {
     return Known { extents, elements: Elements::Ints(values) };
@@ -85,7 +85,7 @@ fn extents_of(k: &HashMap<String, Known>, tensor: &String) -> List<Extent> {
 fn reshape(k: &HashMap<String, Known>) -> Result<CoreNode<ComputedOp>, String> {
     let mut owed: List<Condition> = [];
     let n = onnx_node(_::Reshape, ["D", "T"], []);
-    let targets = reshape_target(&n, k, &extents_of(k, &"D"), &mut owed)?;
+    let targets = reshape_target(&n, k, &extents_of(k, &"D"), &Axes {}, &mut owed)?;
     return Result::Ok(typed(ComputedOp::Reshape(targets), _::Reshape, ["D"]));
 }
 
@@ -484,7 +484,7 @@ test "a known tensor read through numbers only the run knows is left to the run"
     ]);
     let mut owed: List<Condition> = [];
     let n = onnx_node(_::Reshape, ["C", "R"], []);
-    let targets = reshape_target(&n, &k, &extents_of(&k, &"C"), &mut owed).unwrap();
+    let targets = reshape_target(&n, &k, &extents_of(&k, &"C"), &Axes {}, &mut owed).unwrap();
     for let operation of [
         typed(ComputedOp::Expand, _::Expand, ["C", "S"]),
         typed(ComputedOp::Reshape(targets), _::Reshape, ["C"]),

@@ -1618,6 +1618,40 @@ impl OperatorCase for MaxUnpoolOutputShapeCase {
     }
 }
 
+use MaxUnpoolFedGraph from "../MaxUnpoolFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxUnpoolFedCase {
+}
+
+impl OperatorCase for MaxUnpoolFedCase {
+    fn oracle() -> String {
+        return #include_str("../MaxUnpoolFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxUnpoolFedGraph::Model::new(MaxUnpoolFedGraph::Params::embedded(backend));
+        return Computed::floats(MaxUnpoolFedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return MaxUnpoolFedCase::computed(cpu, inputs);
+    }
+}
+
 use CausalConvWithStateGraph from "../CausalConvWithState.onnx"
     with {
         type: "onnx",

@@ -268,7 +268,10 @@ internal fn decomposed(
         _::Reshape => {
             let input = read_extents_in(scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
-            let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(&|reason| refusal(node, reason))?;
+            let targets = reshape_target(node, &scope.known, &input, &scope.axes, &mut owed).map_err(&|reason| refusal(
+                node,
+                reason,
+            ))?;
             return Result::Ok([
                 CoreNode { ..of_first(ComputedOp::Reshape(targets)), owed },
             ]);
