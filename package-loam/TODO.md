@@ -207,9 +207,8 @@ beside the roadmap and holds no item up.
    - `MultiHeadAttention` and `DecoderMaskedMultiHeadAttention`, without a bias
      beside a packed key or a query packed by heads.
    - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
-   - `CausalConvWithState`, only over one axis: without the attributes of its
-     extended path, or more than one state in its window over a sequence whose
-     length only the run knows.
+   - `CausalConvWithState`, only over one axis: the documentation does not say
+     how it pads the others.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
    - `RMSNormRotary`, without a base position for more than one batch that

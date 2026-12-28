@@ -217,7 +217,7 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
     let node = decomposed.node;
     let site = node.site();
     decomposed.ranked(0, 1)?;
-    let capacity = updates_held(decomposed, 9, [3])?;
+    let capacity = updates_held(decomposed, [3], Option::Some(9))?;
     if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
         return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
     }

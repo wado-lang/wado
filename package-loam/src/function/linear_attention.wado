@@ -372,8 +372,7 @@ impl Laid {
                     body.extents(&part, 0, Option::Some(2)),
                     body.ints([size]),
                 ]);
-                let leading = body.sliced(&body.resized(&flat, 0, [0, capacity], &zero), 0, 0, capacity);
-                body.permuted(&leading, [1, 0, 2]);
+                body.permuted(&body.leading(&flat, 0, capacity, &zero), [1, 0, 2]);
             };
             rows.push(body.shaped(&taken, [
                 body.extents(&taken, 0, Option::Some(1)),
@@ -488,7 +487,7 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let gate = decomposed.string_attr("gate_activation")?;
     let lower = decomposed.float_attr("gate_lower_bound")?;
     let beta = decomposed.string_attr("beta_activation")?;
-    let capacity = updates_held(decomposed, CAPTURE_COUNT, [2])?;
+    let capacity = updates_held(decomposed, [2], Option::Some(CAPTURE_COUNT))?;
     let packed = !node.has_operand(1);
     if packed == node.has_operand(2) {
         return Result::Err(`${site}: is given one of the key and the value without the other`);
@@ -732,18 +731,12 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     let epsilon = decomposed.float_attr("epsilon")?;
     let scale = decomposed.asked_scale()?;
     let turned = decomposed.int_attr("transpose_value_heads")? != 0;
-    let length = decomposed.int_attr("state_length")?;
-    let capacity = updates_held(decomposed, count, [3, 4])?;
+    let capacity = updates_held(decomposed, [3, 4], Option::Some(count))?;
     for let index of [decay, 4, conv_state, state, a_log, dt_bias, norm] {
         decomposed.required(index)?;
     }
     let mut causal = Causal::of(decomposed, 4, 1)?;
-    if length != 0 {
-        if length < causal.history {
-            return Result::Err(`${site}: state_length ${length} is under the ${causal.history} the convolution reads`);
-        }
-        causal.history = length;
-    }
+    causal.keeps_length(decomposed)?;
 
     // "Head counts and sizes come from the shapes".
     decomposed.ranked(a_log, 1)?;

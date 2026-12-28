@@ -221,6 +221,16 @@ test "onnxruntime's CausalConvWithState hands on a window of its states" {
     agrees_on_cpu::<cases::ContribCausalConvWindowShortCase>();
     agrees_on_cpu::<cases::ContribCausalConvWindowOneCase>();
     agrees_on_cpu::<cases::ContribCausalConvWindowLastCase>();
+    agrees_on_cpu::<cases::ContribCausalConvWindowGivenCase>();
+}
+
+test "onnxruntime's CausalConvWithState slices its channels and lays out its states" {
+    agrees_on_cpu::<cases::ContribCausalConvSlicedCase>();
+    agrees_on_cpu::<cases::ContribCausalConvSlicedStateCase>();
+    agrees_on_cpu::<cases::ContribCausalConvSlicedUpdateCase>();
+    agrees_on_cpu::<cases::ContribCausalConvSlicedUpdateShortCase>();
+    agrees_on_cpu::<cases::ContribCausalConvStateTurnedCase>();
+    agrees_on_cpu::<cases::ContribCausalConvStateTurnedStateCase>();
 }
 
 test "ConvStateReplay writes a history into a view of an allocation" {

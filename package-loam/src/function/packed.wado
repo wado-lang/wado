@@ -312,7 +312,7 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
         [9, "base_final_state"],
         [10, "base_state_update"],
     ])?;
-    let capacity = updates_held(decomposed, 5, [2])?;
+    let capacity = updates_held(decomposed, [2], Option::Some(5))?;
     let moves = moving_kernel(decomposed)?;
     decomposed.ranked(0, 2)?;
     // "Depthwise convolution kernel with shape (channels, 1, kernel_size)."
