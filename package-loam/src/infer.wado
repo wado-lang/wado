@@ -52,6 +52,7 @@ use { index_checked, kind_of_dtype } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
+use { Opsets } from "./schema.wado";
 use { Geometry } from "./window.wado";
 
 /// An operator's conditions failed, at the node its first output names.
@@ -634,7 +635,7 @@ fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNo
 fn checked_nodes(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode<CoreOp>>, InferError> {
     let mut core: List<CoreNode<CoreOp>> = [];
     for let node of graph.nodes {
-        core.extend(&checked_node(&node, scope, graph.opset)?);
+        core.extend(&checked_node(&node, scope, &graph.opsets)?);
     }
     let checked = graph.with_nodes(core);
     closed(&checked, scope)?;
@@ -746,14 +747,14 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 
 /// `node`'s core operations, each checked as it is written: its function's
 /// body where its operator is a function, and its own otherwise.
-fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
+fn checked_node(node: &Node, scope: &mut Checked, opsets: &Opsets) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
             extents[input] = extents_in(scope, &input);
         }
     }
-    let body = function_body(node, opset, &scope.elements, &scope.known, &extents).map_err(
+    let body = function_body(node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
         &|e| InferError::Decomposition(e),
     )?;
     let stretched = match &body {
@@ -776,7 +777,7 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             core.push(scanned(&written, &node.origin(), scope)?);
             continue;
         }
-        for let operation of decomposed(&written, &node.origin(), scope, opset)? {
+        for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
             core.push(CoreNode { ..operation, owed: scope.owed[before..<scope.owed.len()].to_list() });

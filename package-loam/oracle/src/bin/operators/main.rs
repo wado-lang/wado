@@ -53,7 +53,9 @@ mod region;
 mod signal;
 mod sparse_attention;
 mod sparse_indexer;
+mod support_vector;
 mod tokens;
+mod tree;
 mod window;
 
 use std::fmt::Write;
@@ -334,8 +336,9 @@ impl Spec {
         self.domains = vec![("com.microsoft", 1)];
         self
     }
-    fn learned(mut self) -> Spec {
-        self.domains = vec![("ai.onnx.ml", 4)];
+    /// Of `ai.onnx.ml`, at `version`.
+    fn learned(mut self, version: i64) -> Spec {
+        self.domains = vec![("ai.onnx.ml", version)];
         self
     }
     fn exact(mut self, definition: Definition) -> Spec {
@@ -1616,7 +1619,9 @@ fn families() -> Vec<Family> {
         Family::new("sparse_attention", |mut add| {
             sparse_attention::cases(&mut add);
         }),
+        Family::new("support_vector", |mut add| support_vector::cases(&mut add)),
         Family::new("tokens", |mut add| tokens::cases(&mut add)),
+        Family::new("tree", |mut add| tree::cases(&mut add)),
         Family::new("window", |mut add| window::cases(&mut add)),
     ]
 }

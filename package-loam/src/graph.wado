@@ -6,7 +6,7 @@ use { Named } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
-use { onnx_op, operator_form } from "./schema.wado";
+use { Opsets, is_default_domain, onnx_op, operator_form } from "./schema.wado";
 use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
@@ -404,12 +404,6 @@ fn float_of(text: &String) -> Result<f32, String> {
     return Result::Ok(v);
 }
 
-/// Whether `domain` names ONNX's default domain, which ONNX spells `""` or
-/// `"ai.onnx"`.
-pub fn is_default_domain(domain: &String) -> bool {
-    return *domain == "" || *domain == "ai.onnx";
-}
-
 /// The operator `op` of `domain` that a node writing `outputs` applies, named
 /// as `OnnxOp` names it: qualified by its domain, unless that is the default
 /// one. Two domains may each define an operator of one name, such as `Gelu`,
@@ -690,9 +684,7 @@ pub struct Graph<N> {
     pub initializers: List<ValueInfo>,
     pub constants: HashMap<String, Known>,
     pub nodes: List<N>,
-    /// The default domain's opset, which fixes what an operator means. `None`
-    /// where the graph names none, read as the current one.
-    pub opset: Option<i64>,
+    pub opsets: Opsets,
     /// The weights `Params::load` reads out of a file where the build found
     /// them, rather than under a checkpoint header naming each.
     pub in_place: Option<InPlace>,
@@ -756,7 +748,7 @@ impl<N> Graph<N> {
             initializers: self.initializers,
             constants: self.constants,
             nodes,
-            opset: self.opset,
+            opsets: self.opsets,
             in_place: self.in_place,
         };
     }

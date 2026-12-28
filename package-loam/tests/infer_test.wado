@@ -3927,14 +3927,14 @@ test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexS
 
 /// Why `op` of a matrix of 3 features refuses `attrs`.
 fn classical_refusal(op: String, attrs: String) -> String {
-    let outputs = if op == "LinearClassifier" { "Y, Z" } else { "Y" };
-    let refusal = y_axes(`g (float[2, 3] A) => (float[?, ?] Y) { ${outputs} = ai.onnx.ml.${op} <${attrs}> (A) }`);
-    return refusal.unwrap_err().trim_prefix(`Y = ai.onnx.ml.${op}: `).to_string();
+    return refusal_at(op, 4, attrs);
 }
 
 test "the operators of ai.onnx.ml refuse a list of strings" {
     let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
     assert keys == "keys_strings holds strings, which no tensor of Loam does", keys;
+    let classes = refusal_at("LabelEncoder", 1, "classes_strings = [\"a\"]");
+    assert classes == "classes_strings holds strings, which no tensor of Loam does", classes;
     let categories = classical_refusal("OneHotEncoder", "cats_strings = [\"a\"]");
     assert categories == "cats_strings holds strings, which no tensor of Loam does", categories;
     let labels = classical_refusal("LinearClassifier", "coefficients = [1.0, 1.0, 1.0], classlabels_strings = [\"a\"]");
@@ -3979,6 +3979,192 @@ test "the operators of ai.onnx.ml refuse a mode they do not compile" {
     assert norm == "norm L3 is not MAX, L1 or L2", norm;
     let zeros = classical_refusal("OneHotEncoder", "cats_int64s = [1], zeros = 0");
     assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
+}
+
+/// As `classical_refusal`, of `version` of `ai.onnx.ml` rather than 4.
+fn refusal_at(op: String, version: i32, attrs: String) -> String {
+    let outputs = if op.ends_with("Classifier") { "Y, Z" } else { "Y" };
+    let refusal = y_axes(
+        `<ir_version: 8, opset_import: ["" : 17, "ai.onnx.ml" : ${version}]> g (float[2, 3] A) => (float[?, ?] Y) {
+            ${outputs} = ai.onnx.ml.${op} <${attrs}> (A)
+        }`,
+    );
+    return refusal.unwrap_err().trim_prefix(`Y = ai.onnx.ml.${op}: `).to_string();
+}
+
+test "a tree listed a node at a time is refused where its nodes make no tree" {
+    let of = |mode: String, feature: i32, yes: i32, voter: i32, more: String| refusal_at(
+        "TreeEnsembleRegressor",
+        3,
+        `nodes_treeids = [0, 0, 0], nodes_nodeids = [0, 1, 2], nodes_featureids = [${feature}, 0, 0],
+        nodes_modes = ["${mode}", "LEAF", "LEAF"], nodes_values = [0.5, 0.0, 0.0],
+        nodes_truenodeids = [${yes}, 0, 0], nodes_falsenodeids = [2, 0, 0],
+        target_treeids = [0], target_nodeids = [${voter}], target_ids = [0], target_weights = [1.0], ${more}`,
+    );
+    let mode = of("BRANCH_MEMBER", 0, 1, 1, "n_targets = 1");
+    assert mode == "the mode BRANCH_MEMBER of a node is not one of the operator's", mode;
+    let feature = of("BRANCH_LEQ", 3, 1, 1, "n_targets = 1");
+    assert feature == "the feature 3 of a node must be below 3, and it is not", feature;
+    let missing = of("BRANCH_LEQ", 0, 7, 1, "n_targets = 1");
+    assert missing == "tree 0 has no node 7", missing;
+    let looped = refusal_at(
+        "TreeEnsembleRegressor",
+        3,
+        "nodes_treeids = [0], nodes_nodeids = [0], nodes_featureids = [0], nodes_modes = [\"BRANCH_LEQ\"],
+        nodes_values = [0.5], nodes_truenodeids = [0], nodes_falsenodeids = [0], n_targets = 1,
+        target_treeids = [], target_nodeids = [], target_ids = [], target_weights = []",
+    );
+    assert looped == "tree 0 has no root", looped;
+    let apart = of("BRANCH_LEQ", 0, 2, 1, "n_targets = 1");
+    assert apart == "tree 0 has two roots", apart;
+    let voter = of("BRANCH_LEQ", 0, 1, 0, "n_targets = 1");
+    assert voter == "node 0 of tree 0 votes, and is no leaf", voter;
+    let base = of("BRANCH_LEQ", 0, 1, 1, "n_targets = 1, base_values = [1.0, 2.0]");
+    assert base == "2 base_values for 1 targets", base;
+    let aggregate = of("BRANCH_LEQ", 0, 1, 1, "n_targets = 1, aggregate_function = \"MEDIAN\"");
+    assert aggregate == "aggregate_function MEDIAN is not AVERAGE, SUM, MIN or MAX", aggregate;
+}
+
+test "TreeEnsembleClassifier refuses labels that are strings, and a vote for none of its labels" {
+    let of = |labels: String| refusal_at(
+        "TreeEnsembleClassifier",
+        3,
+        `nodes_treeids = [0], nodes_nodeids = [0], nodes_featureids = [0], nodes_modes = ["LEAF"], nodes_values = [0.0],
+        nodes_truenodeids = [0], nodes_falsenodeids = [0], class_treeids = [0], class_nodeids = [0], class_ids = [2],
+        class_weights = [1.0], ${labels}`,
+    );
+    let strings = of("classlabels_strings = [\"a\", \"b\"]");
+    assert strings == "classlabels_strings holds strings, which no tensor of Loam does", strings;
+    let vote = of("classlabels_int64s = [4, 6]");
+    assert vote == "a leaf votes for target 2 of 2", vote;
+}
+
+test "TreeEnsemble refuses a number that names nothing" {
+    let of = |mode: i32, yes: i32, is_leaf: i32, more: String| refusal_at(
+        "TreeEnsemble",
+        5,
+        `n_targets = 1, tree_roots = [0], nodes_modes = uint8[1] {${mode}}, nodes_featureids = [0],
+        nodes_splits = float[1] {0.5}, nodes_truenodeids = [${yes}], nodes_trueleafs = [${is_leaf}],
+        nodes_falsenodeids = [0], nodes_falseleafs = [1], leaf_targetids = [0], leaf_weights = float[1] {1.0} ${more}`,
+    );
+    let mode = of(7, 0, 1, "");
+    assert mode == "the mode 7 of a node is not in [0, 6]", mode;
+    let sets = of(6, 0, 1, "");
+    assert sets == "membership_values lists fewer sets than nodes test", sets;
+    let leaf = of(0, 3, 1, "");
+    assert leaf == "a tree has no leaf 3", leaf;
+    let node = of(0, 3, 0, "");
+    assert node == "a tree has no node 3", node;
+    let looped = of(0, 0, 0, "");
+    assert looped == "a tree leads back to a node it has passed", looped;
+    let aggregate = of(0, 0, 1, ", aggregate_function = 4");
+    assert aggregate == "aggregate_function 4 is not in [0, 3]", aggregate;
+    let transform = of(0, 0, 1, ", post_transform = 5");
+    assert transform == "post_transform 5 is not in [0, 4]", transform;
+}
+
+test "SVMRegressor refuses what its attributes disagree on" {
+    let of = |more: String| classical_refusal("SVMRegressor", `coefficients = [1.0, 1.0, 1.0], ${more}`);
+    let rho = of("rho = [0.5, 0.5]");
+    assert rho == "rho holds 2 numbers rather than 1", rho;
+    let linear = of("rho = [0.5], kernel_type = \"RBF\"");
+    assert linear == "the kernel RBF is given no support vectors", linear;
+    let supports = of("rho = [0.5], n_supports = 2, support_vectors = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]");
+    assert supports == "3 coefficients for 2 support vectors", supports;
+    let vectors = of("rho = [0.5], n_supports = 3, support_vectors = [1.0, 1.0]");
+    assert vectors == "2 numbers are not 3 vectors", vectors;
+    let nine = "rho = [0.5], n_supports = 3, support_vectors = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]";
+    let params = of(`${nine}, kernel_type = "RBF", kernel_params = [1.0]`);
+    assert params == "kernel_params holds 1 numbers rather than 3", params;
+    let kernel = of(`${nine}, kernel_type = "COSINE", kernel_params = [1.0, 0.0, 2.0]`);
+    assert kernel == "kernel_type COSINE is not LINEAR, POLY, RBF or SIGMOID", kernel;
+    let anomaly = of("rho = [0.5], one_class = 1, post_transform = \"LOGISTIC\"");
+    assert anomaly == "a one-class machine is given a post_transform", anomaly;
+}
+
+test "SVMClassifier refuses what its attributes disagree on" {
+    let of = |more: String| classical_refusal("SVMClassifier", more);
+    let linear = "classlabels_ints = [4, 6], coefficients = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0], rho = [0.5]";
+    let odds = of(`${linear}, prob_a = [1.0], prob_b = [1.0]`);
+    assert odds == "prob_a is given to a machine without support vectors", odds;
+    let machines = "classlabels_ints = [4, 6], coefficients = [1.0, 1.0], rho = [0.5], support_vectors = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]";
+    let counts = of(`${machines}, vectors_per_class = [2]`);
+    assert counts == "vectors_per_class counts for 1 classes of 2", counts;
+    let negative = of(`${machines}, vectors_per_class = [3, -1]`);
+    assert negative == "a class has -1 support vectors", negative;
+    let weights = of(`${machines}, vectors_per_class = [2, 1]`);
+    assert weights == "2 coefficients for 3 support vectors of 2 classes", weights;
+    let pairs = of(`${machines}, vectors_per_class = [1, 1], prob_a = [1.0], prob_b = [1.0, 2.0]`);
+    assert pairs == "2 probability coefficients for 1 machines", pairs;
+    let probit = of(`${machines}, vectors_per_class = [1, 1], post_transform = "PROBIT"`);
+    assert probit == "PROBIT of one score for two labels is not documented", probit;
+}
+
+/// How many numbers `op` of `ai.onnx.ml` 5, of a matrix of one feature, writes
+/// into the graph under `attrs`, and how many operations.
+fn written_by(op: String, outputs: String, attrs: String) -> [i32, i32] {
+    let { graph, checked, .. } = infer(
+        read(
+            `<ir_version: 8, opset_import: ["" : 17, "ai.onnx.ml" : 5]> g (float[2, 1] A) => (float[?, ?] Y) {
+                ${outputs} = ai.onnx.ml.${op} <${attrs}> (A)
+            }`,
+        ).unwrap(),
+    ).unwrap();
+    let numbers = checked.known.values().map(|known| match &known.elements {
+        Floats(v) => v.len(),
+        Ints(v) => v.len(),
+        _ => 0,
+    }).fold(0, &|sum, len| sum + len);
+    return [numbers, graph.nodes.len()];
+}
+
+/// `count` numbers that `of` gives, as a list of ONNX's text.
+fn listing(count: i32, of: &fn(i32) -> i32) -> String {
+    let mut numbers: List<String> = [];
+    for let i of 0..<count {
+        numbers.push(`${of(i)}`);
+    }
+    return numbers.join(", ");
+}
+
+test "an ensemble writes as many numbers as it lists, not its leaves by its targets" {
+    // Trees of one node, each leaf of which votes for a target of its own.
+    let trees = 64;
+    let same = |value: i32| listing(trees, &|_i| value);
+    let [numbers, _] = written_by("TreeEnsemble", "Y", `
+        n_targets = ${2 * trees}, tree_roots = [${listing(trees, &|i| i)}], nodes_modes = uint8[${trees}] {${same(0)}},
+        nodes_featureids = [${same(0)}], nodes_splits = float[${trees}] {${same(1)}},
+        nodes_truenodeids = [${listing(trees, &|i| 2 * i)}], nodes_trueleafs = [${same(1)}],
+        nodes_falsenodeids = [${listing(trees, &|i| 2 * i + 1)}], nodes_falseleafs = [${same(1)}],
+        leaf_targetids = [${listing(2 * trees, &|i| i)}], leaf_weights = float[${2 * trees}] {${listing(
+        2 * trees,
+        &|i| i,
+    )}}`);
+    assert numbers < 40 * trees, `${numbers}`;
+}
+
+test "a node of a tree searches its members rather than tests one after another" {
+    let members = 100;
+    let [_, operations] = written_by(
+        "TreeEnsemble",
+        "Y",
+        `
+        n_targets = 1, tree_roots = [0], nodes_modes = uint8[1] {6}, nodes_featureids = [0], nodes_splits = float[1] {0.0},
+        nodes_truenodeids = [0], nodes_trueleafs = [1], nodes_falsenodeids = [1], nodes_falseleafs = [1],
+        leaf_targetids = [0, 0], leaf_weights = float[2] {1.0, 2.0},
+        membership_values = float[${members}] {${listing(members, &|i| 3 * i)}}`,
+    );
+    assert operations < 2 * members, `${operations}`;
+}
+
+test "a classifier writes no table of its classes by its machines" {
+    let classes = 12;
+    let pairs = classes * (classes - 1) / 2;
+    let [numbers, _] = written_by("SVMClassifier", "Z, Y", `
+        classlabels_ints = [${listing(classes, &|i| i)}], vectors_per_class = [${listing(classes, &|_i| 1)}],
+        support_vectors = [${listing(classes, &|i| i)}], coefficients = [${listing(2 * pairs, &|i| i)}],
+        rho = [${listing(pairs, &|i| i)}], prob_a = [${listing(pairs, &|i| i)}], prob_b = [${listing(pairs, &|i| i)}]`);
+    assert numbers < 30 * classes * classes, `${numbers}`;
 }
 
 test "the operators of ai.onnx.ml keep a scalar one" {

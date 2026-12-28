@@ -91,7 +91,7 @@ pub fn report(model: &Model) -> Report {
     let Model { graph, checked, sources, cache, .. } = model;
     return Report {
         graph: graph.name,
-        opset: graph.opset,
+        opset: graph.opsets.of_domain(""),
         scope: scope(graph, checked, sources),
         padding: padding(graph, checked),
         rows: match rows_judged(graph, checked, *cache) {

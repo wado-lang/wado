@@ -91,19 +91,21 @@ beside the roadmap and holds no item up.
      extent is over 64, which Loam refuses.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. Not lowered:
-   - The other models: `SVMClassifier`, `SVMRegressor`, `TreeEnsemble`,
-     `TreeEnsembleClassifier` and `TreeEnsembleRegressor`.
-   - Maps and strings: `CastMap`, `CategoryMapper`, `DictVectorizer` and
-     `ZipMap`.
+   `CastMap`, `CategoryMapper`, `DictVectorizer` and `ZipMap`, which take maps or
+   strings.
 
    These Loam lowers in part:
-   - `LabelEncoder`, `OneHotEncoder` and `LinearClassifier`, without strings,
-     which no tensor of Loam holds.
+   - `LabelEncoder`, `OneHotEncoder` and the classifiers, without strings, which
+     no tensor of Loam holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
      list fails the run.
-   - `LinearClassifier`, only of a number of features the build knows, and
-     without `PROBIT` where two labels share one score, which the documentation
-     does not define.
+   - The models, without the double tensors an attribute may hold, and only of a
+     number of features the build knows.
+   - The classifiers, without `PROBIT` where two labels share one score, which
+     the documentation does not define.
+   - `SVMClassifier` without support vectors, of one `rho` for all its labels,
+     and without the probabilities of `prob_a` and `prob_b`.
+   - `SVMRegressor`, without a `post_transform` where `one_class` is set.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:

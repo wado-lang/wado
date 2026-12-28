@@ -84,7 +84,7 @@ test "an int64 initializer is an integer the build reads, not a weight" {
     assert g.constants.get("Parameter193_reshape1_shape") == Option::Some(weight);
     assert g.initializers.len() == 6;
     assert g.inputs.len() == 1;
-    assert g.opset == Option::Some(12);
+    assert g.opsets.of_domain("") == Option::Some(12);
 }
 
 test "a tensor attribute travels whole rather than as text" {
@@ -257,7 +257,7 @@ test "a model read as written prints a graph its own opset reads back" {
     let written = read_as_written(grog::encode(&model), &HashMap::<String, ByteList>::new()).unwrap();
     assert written.nodes.len() == 1;
     let again = read_text(print(&written).unwrap()).unwrap();
-    assert again.opset == Option::Some(18);
+    assert again.opsets.of_domain("") == Option::Some(18);
     assert again.nodes.len() == 1;
 }
 
