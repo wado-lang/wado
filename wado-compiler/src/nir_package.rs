@@ -707,12 +707,11 @@ impl NirPackage {
     /// synthesizes a builtin call stamp the call "born resolved" at the synthesis
     /// site, keeping `func_id` total across the loop without a re-scan.
     pub fn intern_extern(&mut self, func_ref: &FunctionRef) -> FuncId {
-        use cranelift_entity::EntityRef;
         let key = func_ref.function_id();
         if let Some(&id) = self.func_index.get(&key) {
             return id;
         }
-        let id = FuncId::new(self.functions.len());
+        let id = self.next_func_id();
         let mut stub = NirFunction::extern_stub(func_ref);
         stub.id = Some(id);
         self.functions.push(FuncCell::new(stub));

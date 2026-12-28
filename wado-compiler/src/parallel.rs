@@ -191,18 +191,7 @@ impl Executor {
         items: &[T],
         f: impl Fn(&T) -> Option<R> + Sync + Send,
     ) -> Vec<R> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(pool) = self.pool_for(items.len()) {
-            let enter = carried_skips();
-            return pool.install(|| {
-                items
-                    .par_iter()
-                    .map_init(enter, |_scope, item| f(item))
-                    .flatten_iter()
-                    .collect()
-            });
-        }
-        items.iter().filter_map(f).collect()
+        self.map(items, f).into_iter().flatten().collect()
     }
 
     /// [`Self::map_indices`] keeping the `Some`s, in index order.
@@ -211,18 +200,7 @@ impl Executor {
         len: usize,
         f: impl Fn(usize) -> Option<R> + Sync + Send,
     ) -> Vec<R> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(pool) = self.pool_for(len) {
-            let enter = carried_skips();
-            return pool.install(|| {
-                (0..len)
-                    .into_par_iter()
-                    .map_init(enter, |_scope, i| f(i))
-                    .flatten_iter()
-                    .collect()
-            });
-        }
-        (0..len).filter_map(f).collect()
+        self.map_indices(len, f).into_iter().flatten().collect()
     }
 
     /// `f` on each item, for what it does to the state the items reach.
