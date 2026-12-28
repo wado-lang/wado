@@ -275,17 +275,28 @@ internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     let node = decomposed.node;
     let site = node.site();
     let seed = decomposed.int_attr("seed")?;
-    if decomposed.int_attr("positive")? != 0 {
-        return Result::Err(`${site}: positive asks for a uint32, which is not compiled`);
-    }
+    let to = if decomposed.int_attr("positive")? == 1 { ElementKind::U32 } else { ElementKind::I32 };
     let given = decomposed.element_of(0)?;
-    if !given matches { _::I32 | _::I64 } {
-        return Result::Err(`${site}: hashes ${given}, and Loam hashes int32 and int64`);
+    if !given matches { _::F32 | _::U32 | _::I32 | _::I64 } {
+        return Result::Err(`${site}: hashes ${given}, and Loam hashes float, uint32, int32 and int64`);
     }
     body.computes_in(ElementKind::I64);
+<<<<<<< HEAD
     let words = Words { low: body.whole(0xFFFF_FFFF) };
     let x = body.cast(node.inputs[0]);
     let mut blocks = [words.held(body, &x)] as List<String>;
+||||||| f1604d9303e
+    let mut words = Words { body, low: "" };
+    words.low = words.body.whole(0xFFFF_FFFF);
+    let x = words.body.cast(node.inputs[0]);
+    let mut blocks = [words.held(&x)] as List<String>;
+=======
+    let bits = if given matches { _::F32 } { body.bit_cast(&node.inputs[0], ElementKind::U32) } else { node.inputs[0] };
+    let mut words = Words { body, low: "" };
+    words.low = words.body.whole(0xFFFF_FFFF);
+    let x = words.body.cast(bits);
+    let mut blocks = [words.held(&x)] as List<String>;
+>>>>>>> origin/main
     if given matches { _::I64 } {
         blocks.push(words.held(body, &words.shifted(body, &x, 32)));
     }
@@ -303,8 +314,16 @@ internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     ] as List<[i64, i64]> {
         hash = words.times(body, &words.xor(body, &hash, &words.shifted(body, &hash, by)), factor);
     }
+<<<<<<< HEAD
     hash = words.xor(body, &hash, &words.shifted(body, &hash, 16));
     body.output(body.cast_to(hash, ElementKind::I32), &node);
+||||||| f1604d9303e
+    hash = words.xor(&hash, &words.shifted(&hash, 16));
+    body.output(body.cast_to(hash, ElementKind::I32), &node);
+=======
+    hash = words.xor(&hash, &words.shifted(&hash, 16));
+    body.output(body.cast_to(hash, to), &node);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 

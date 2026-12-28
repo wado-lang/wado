@@ -22,11 +22,7 @@ internal fn composite_reduction(decomposed: &mut Decomposed, body: &mut Function
     let y = match node.op {
         _::ReduceSumSquare => reduced(body, body.binary(_::Mul, &x, &x)),
         _::ReduceL1 => {
-            let magnitude = if body.computes_integers() {
-                body.below_zero(&x, &body.binary(_::Sub, &body.constant(0.0), &x));
-            } else {
-                body.unary(_::Abs, &x);
-            };
+            let magnitude = if body.computes_integers() { body.integer_magnitude(&x) } else { body.unary(_::Abs, &x) };
             reduced(body, magnitude);
         },
         _::ReduceL2 => {

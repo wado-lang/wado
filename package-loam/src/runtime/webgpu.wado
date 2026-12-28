@@ -1797,7 +1797,7 @@ impl WebGpuBackend {
         t: &Tensor<E, Axes>,
         kept: bool,
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuBuffer) {
-        if E::exact_in_f32() || E::kind() matches { _::U8 } {
+        if E::kind().has_f32_value() {
             return Placed::Device(self.placed(t, kept));
         }
         return Placed::Host(*t);

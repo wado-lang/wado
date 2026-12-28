@@ -92,3 +92,15 @@ test "MoEPacked mixes the experts a token picks" {
     agrees_on_cpu::<cases::MoEPackedSigmoidCase>();
     agrees_on_cpu::<cases::MoEPackedGivenCase>();
 }
+
+test "Pack and Unpack in words of uint32" {
+    agrees_on_cpu::<cases::PackUint32Case>();
+    agrees_on_cpu::<cases::PackUint32ShortCase>();
+    agrees_on_cpu::<cases::UnpackUint32Case>();
+}
+
+test "BitCast between a float and an unsigned integer" {
+    agrees_on_cpu::<cases::BitCastUint32ToFloatCase>();
+    agrees_on_cpu::<cases::BitCastFloatToUint32Case>();
+    agrees_on_cpu::<cases::BitCastHalfToUint16Case>();
+}

@@ -969,6 +969,23 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     };
     assert gpu.download(&gpu.binary(Binary::Add, &ranked, &gpu.upload(&far))).data == [16777217] as List<i64>;
 
+    // One element of the host's, which an f32 does not hold.
+    let table = Tensor::<i64, [cases::A]> {
+        data: [5, 16777217],
+        extents: [2],
+    };
+    let far_one: Placed<i64, [cases::A]> = gpu.gather(&gpu.upload(&table), &gpu.upload(&Tensor::<i64, [cases::A]> {
+        data: [1],
+        extents: [1],
+    }), &GatherDims {
+        offset_dims: [],
+        collapsed_slice_dims: [0],
+        start_index_map: [0],
+        index_vector_dim: 1,
+        slice_sizes: [1],
+    });
+    assert gpu.download(&far_one).data == [16777217] as List<i64>;
+
     // A decode's steps run in one pass, each over the buffers and parameters
     // the first step bound, so a step makes a bind group only for what it
     // reads from the step before and leaves for the next.

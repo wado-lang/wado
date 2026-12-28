@@ -61,10 +61,25 @@ pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
             let values = if typed { t.int32_data } else { List::<i32>::from_le_bytes(raw) };
             Elements::Ints(values.into_iter().map(|v| v as i64).collect());
         },
+        // `uint64_data` is "For uint64 and uint32 values".
+        _::U32 => {
+            let values = if typed {
+                t.uint64_data.into_iter().map(|v| v as i64).collect();
+            } else {
+                List::<u32>::from_le_bytes(raw).into_iter().map(|v| v as i64).collect();
+            };
+            Elements::Ints(values.into_iter().map(|v| stored.wrapped(v)).collect());
+        },
         _::I64 => Elements::Ints(if typed { t.int64_data } else { List::<i64>::from_le_bytes(raw) }),
         _::U8 | _::I8 => {
             let bytes = if typed { narrow_bytes(t, &name, element)? } else { raw };
             Elements::Ints(bytes.into_iter().map(|b| stored.wrapped(b as i64)).collect());
+        },
+        _::U16 | _::I16 => {
+            let bytes = if typed { narrow_bytes(t, &name, element)? } else { raw };
+            Elements::Ints(
+                List::<u16>::from_le_bytes(bytes).into_iter().map(|b| stored.wrapped(b as i64)).collect(),
+            );
         },
         _::Bool => {
             let values = if typed {

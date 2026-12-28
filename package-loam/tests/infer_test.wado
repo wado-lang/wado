@@ -974,10 +974,24 @@ test "a fused activation Loam does not compute, or a parameter none reads, names
     assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
 }
 
-test "a FusedGemm over integers is refused as a Gemm is, not rounded through f32" {
-    let source = |op: String, attrs: String| `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = ${op} ${attrs} (A, B) }`;
-    assert infer(read(&source("Gemm", "")).unwrap()).is_err();
-    assert infer(read(&source("com.microsoft.FusedGemm", `<activation = "Relu">`)).unwrap()).is_err();
+test "a FusedGemm over integers, which it does not take, is refused and not rounded through f32" {
+    let source = `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = com.microsoft.FusedGemm <activation = "Relu"> (A, B) }`;
+    assert infer(read(&source).unwrap()).is_err();
+}
+
+test "an operator over integers names what it does not compute" {
+    let source = |inputs: String, node: String| `agraph (${inputs}) => (int32[?, ?] Y) { Y = ${node} }`;
+    let matrices = "int32[2, 3] A, int32[3, 4] B, int32[1, 4] C, int32[2, 1, 4] D, float[1] E";
+    for let [node, reason] of [
+        ["Gemm <alpha = 0.5> (A, B)", "Gemm: alpha 0.5 of integers is not a whole number"],
+        ["Gemm (A, C)", "Gemm: axis 0 of C must be axis 1 of A, and it is not"],
+        ["Gemm (A, B, A)", "Gemm: axis 1 of A must be axis 1 of B, and it is not"],
+        ["Gemm (A, B, D)", "Gemm: D has rank 3, and the product 2"],
+        ["MatMul (A, C)", "MatMul: axis 0 of C must be axis 1 of A, and it is not"],
+        ["Pow (A, E)", "Pow: A is an integer, whose exponent E is a float"],
+    ] as List<[String, String]> {
+        assert refused(source(matrices, node)) == `Y = ${reason}`;
+    }
 }
 
 test "a decomposition reads an attribute that only an absent output would use" {
@@ -1478,9 +1492,9 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
     let float_only = `g (int64[4] M) => (int64[4] Y) {
-        Y = Pow(M, M)
+        Y = Exp(M)
     }`;
-    assert y_axes(float_only).unwrap_err() == "Y = Pow: operand M is i64, and Pow computes in a float";
+    assert y_axes(float_only).unwrap_err() == "Y = Exp: operand M is i64, and Exp computes in a float";
     let mixed = `g (int64[4] M, int32[4] N) => (int64[4] Y) {
         Y = Add(M, N)
     }`;
@@ -2802,8 +2816,8 @@ test "a QuantizeLinear refuses a scale that does not fit its operand" {
     assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
     assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
     assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
-    assert refused("5", "<output_dtype = 5>") == "Y = QuantizeLinear: output_dtype 5 is not an element type Loam holds";
-    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8 or i8";
+    assert refused("5", "<output_dtype = 21>") == "Y = QuantizeLinear: output_dtype 21 is not an element type Loam holds";
+    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8, i8, u16, i16";
 }
 
 test "a QuantizeLinear and a DequantizeLinear hold the default axis to no scale of the whole" {
@@ -3392,14 +3406,21 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
     assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
 }
 
-test "a hash of integers gives an int32 of integers" {
-    let hashed = |element: String, attrs: String| refused(
-        `g (${element}[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 ${attrs} (X) }`,
+test "a hash is of 32-bit words" {
+    let half = refused("g (float16[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 <positive = 0> (X) }");
+    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32 and int64", half;
+}
+
+test "a MatMulInteger16 multiplies 16-bit integers" {
+    let multiplied = |a: String, b: String, y: String| refused(
+        `g (${a}[2, 3] A, ${b}[3, 2] B) => (${y}[2, 2] Y) { Y = com.microsoft.MatMulInteger16 (A, B) }`,
     );
-    let unsigned = hashed("int32", "");
-    assert unsigned == "Y = com.microsoft.MurmurHash3: positive asks for a uint32, which is not compiled", unsigned;
-    let float = hashed("float", "<positive = 0>");
-    assert float == "Y = com.microsoft.MurmurHash3: hashes f32, and Loam hashes int32 and int64", float;
+    let bytes = multiplied("uint8", "uint16", "uint32");
+    assert bytes == "Y = com.microsoft.MatMulInteger16: operand A is u8, where Loam takes u16, i16", bytes;
+    let mixed = multiplied("uint16", "int16", "uint32");
+    assert mixed == "Y: declared uint32 and computed in int32", mixed;
+    let unsigned = multiplied("uint16", "uint16", "int32");
+    assert unsigned == "Y: declared int32 and computed in uint32", unsigned;
 }
 
 test "an operator over a layout of cublasLt keeps it" {
@@ -3442,15 +3463,11 @@ test "an operand read along its last axis is no scalar" {
     assert dropout == "Y = com.microsoft.BiasDropout: X has no axis to hold its elements", dropout;
 }
 
-test "a check for finite elements and a sum of bytes refuse what they do not compute" {
+test "a check for finite elements looks for one kind or both" {
     let both = refused(
         "g (float[2] X) => (bool Y) { Y = com.microsoft.IsAllFinite <isinf_only = 1, isnan_only = 1> (X) }",
     );
     assert both == "Y = com.microsoft.IsAllFinite: checks only for an infinity and only for a NaN", both;
-    let sum = refused(
-        "g (uint8[2] X) => (uint32[?] Y) { Y = com.microsoft.ReduceSumInteger <axes = [0], keepdims = 1> (X) }",
-    );
-    assert sum == "Y = com.microsoft.ReduceSumInteger: sums uint8 as uint32, which is not compiled", sum;
 }
 
 test "MatMulBnb4 refuses a packing it does not hold" {
@@ -3702,8 +3719,8 @@ test "a BitCast keeps the width of an element" {
     let cast = |from: String, to: i32| refused(`g (${from}[N] X) => (float[N] Y) { Y = BitCast <to = ${to}> (X) }`);
     let wider = cast("float", 7);
     assert wider == "Y = BitCast: reads the bits of f32 as i64, which is not as wide", wider;
-    let unheld = cast("float", 12);
-    assert unheld == "Y = BitCast: `to` is element type 12, which no kernel holds", unheld;
+    let unheld = cast("float", 21);
+    assert unheld == "Y = BitCast: `to` is element type 21, which no kernel holds", unheld;
 }
 
 test "Pack and Unpack take one spelling of a code, over an axis the build knows" {

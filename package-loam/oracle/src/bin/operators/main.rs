@@ -38,6 +38,7 @@ mod fused_activation;
 mod gate;
 mod image;
 mod indexing;
+mod integer;
 mod kept;
 mod layout;
 mod linear_attention;
@@ -70,8 +71,8 @@ use std::path::PathBuf;
 use half::f16;
 use loam_oracle::generated::Generated;
 use loam_oracle::model::{
-    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, INT64, Node, UINT8, f32_tensor,
-    model_proto, node, tensor_attr, tensor_proto, value_info,
+    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT16, INT32, INT64, Node, UINT8,
+    UINT16, UINT32, f32_tensor, model_proto, node, tensor_attr, tensor_proto, value_info,
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
@@ -1604,6 +1605,7 @@ fn families() -> Vec<Family> {
             image::cases(&mut add);
             region::cases(&mut add);
         }),
+        Family::new("integer", |mut add| integer::cases(&mut add)),
         Family::new("kept", |mut add| kept::cases(&mut add)),
         Family::new("language", |mut add| language(&mut add)),
         Family::new("layout", |mut add| {
@@ -3916,6 +3918,21 @@ fn raw(ty: i32, values: &Elements) -> Vec<u8> {
             .ints()
             .iter()
             .flat_map(|v| i8::try_from(*v).expect("an int8 element").to_le_bytes())
+            .collect(),
+        UINT16 => values
+            .ints()
+            .iter()
+            .flat_map(|v| u16::try_from(*v).expect("a uint16 element").to_le_bytes())
+            .collect(),
+        INT16 => values
+            .ints()
+            .iter()
+            .flat_map(|v| i16::try_from(*v).expect("an int16 element").to_le_bytes())
+            .collect(),
+        UINT32 => values
+            .ints()
+            .iter()
+            .flat_map(|v| u32::try_from(*v).expect("a uint32 element").to_le_bytes())
             .collect(),
         BOOL => values.ints().iter().map(|v| u8::from(*v != 0)).collect(),
         INT64 => values.ints().iter().flat_map(|v| v.to_le_bytes()).collect(),

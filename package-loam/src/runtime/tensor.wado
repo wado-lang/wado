@@ -765,6 +765,9 @@ pub enum ElementKind {
     /// What a packed int4 weight is stored in.
     U8,
     I8,
+    U16,
+    I16,
+    U32,
     I64,
     I32,
     Bool,
@@ -776,7 +779,14 @@ impl ElementKind {
     }
 
     pub fn is_signed_integer(&self) -> bool {
-        return self matches { _::I64 | _::I32 | _::I8 };
+        return self matches { _::I64 | _::I32 | _::I16 | _::I8 };
+    }
+
+    /// Whether a device kernel reads this, as the f32 that holds it or as a
+    /// byte. `WebGpuBackend` keeps any other on the host, unless a kernel
+    /// computed it as an index.
+    pub fn has_f32_value(&self) -> bool {
+        return self matches { _::F32 | _::F16 | _::BF16 | _::Bool | _::U8 };
     }
 
     /// `v` as this integer element holds it: truncated and saturated as `as`
@@ -785,6 +795,9 @@ impl ElementKind {
         return match self {
             _::U8 => v as u8 as i64,
             _::I8 => v as i8 as i64,
+            _::U16 => v as u16 as i64,
+            _::I16 => v as i16 as i64,
+            _::U32 => v as u32 as i64,
             _::I32 => v as i32 as i64,
             _::I64 => v as i64,
             _::Bool | _::F32 | _::F16 | _::BF16 => unreachable(),
@@ -794,8 +807,8 @@ impl ElementKind {
     /// The bytes one element takes as a checkpoint stores it.
     pub fn width(&self) -> i32 {
         return match self {
-            _::F32 | _::I32 => 4,
-            _::F16 | _::BF16 => 2,
+            _::F32 | _::U32 | _::I32 => 4,
+            _::F16 | _::BF16 | _::U16 | _::I16 => 2,
             _::U8 | _::I8 | _::Bool => 1,
             _::I64 => 8,
         };
@@ -811,6 +824,9 @@ impl Display for ElementKind {
             _::BF16 => "bf16",
             _::U8 => "u8",
             _::I8 => "i8",
+            _::U16 => "u16",
+            _::I16 => "i16",
+            _::U32 => "u32",
             _::I64 => "i64",
             _::I32 => "i32",
             _::Bool => "bool",
@@ -936,6 +952,85 @@ impl Element for i8 {
 
     fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<i8> {
         return bytes.to_list_of::<i8>(start, start + count);
+    }
+}
+
+impl Element for u16 {
+    fn kind() -> ElementKind {
+        return ElementKind::U16;
+    }
+
+    fn cast_to<T: Element>(&self) -> T {
+        return T::from_i64(*self as i64);
+    }
+
+    fn from_f32(v: f32) -> u16 {
+        return v as u16;
+    }
+
+    fn from_i64(v: i64) -> u16 {
+        return v as u16;
+    }
+
+    fn from_bool(v: bool) -> u16 {
+        return if v { 1 } else { 0 };
+    }
+
+    fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<u16> {
+        return bytes.to_list_of::<u16>(2 * start, 2 * (start + count));
+    }
+}
+
+impl Element for i16 {
+    fn kind() -> ElementKind {
+        return ElementKind::I16;
+    }
+
+    fn cast_to<T: Element>(&self) -> T {
+        return T::from_i64(*self as i64);
+    }
+
+    fn from_f32(v: f32) -> i16 {
+        return v as i16;
+    }
+
+    /// The low 16 bits, as ONNX's `Cast` from a wider integer keeps them.
+    fn from_i64(v: i64) -> i16 {
+        return v as i16;
+    }
+
+    fn from_bool(v: bool) -> i16 {
+        return if v { 1 } else { 0 };
+    }
+
+    fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<i16> {
+        return bytes.to_list_of::<i16>(2 * start, 2 * (start + count));
+    }
+}
+
+impl Element for u32 {
+    fn kind() -> ElementKind {
+        return ElementKind::U32;
+    }
+
+    fn cast_to<T: Element>(&self) -> T {
+        return T::from_i64(*self as i64);
+    }
+
+    fn from_f32(v: f32) -> u32 {
+        return v as u32;
+    }
+
+    fn from_i64(v: i64) -> u32 {
+        return v as u32;
+    }
+
+    fn from_bool(v: bool) -> u32 {
+        return if v { 1 } else { 0 };
+    }
+
+    fn loaded(bytes: &LinearArray<u8>, start: i32, count: i32) -> List<u32> {
+        return bytes.to_list_of::<u32>(4 * start, 4 * (start + count));
     }
 }
 
