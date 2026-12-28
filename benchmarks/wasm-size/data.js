@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798489266065,
+  "lastUpdate": 1798491092981,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104777,6 +104777,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/460d997c833382fc89d6f56722723e58a96e7eab"
         },
         "date": 1798489264863,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5ad42bd9f9afa3f6e0a98b0a93439cf5008c7036",
+          "message": "Merge pull request #3358 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): InflateStream decodes a member's blocks from each piece of its input as the spec does",
+          "timestamp": "2026-12-29T05:35:06+09:00",
+          "tree_id": "0c9a1e2676613bd8c3d9a993bd85f98e7771c1a4",
+          "url": "https://github.com/wado-lang/wado/commit/5ad42bd9f9afa3f6e0a98b0a93439cf5008c7036"
+        },
+        "date": 1798491091986,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
