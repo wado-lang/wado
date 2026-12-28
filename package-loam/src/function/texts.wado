@@ -1,0 +1,159 @@
+//! The operators over tensors of strings, of which a device computes the numbers
+//! alone.
+
+use { TextOp } from "../core.wado";
+use { Node } from "../graph.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
+
+/// `Constant` of strings: the text at each place of the tensor.
+internal fn held_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let { extents, texts } = decomposed.held_texts()?;
+    let at = body.shaped(
+        &body.ints(ordinals(texts.len())),
+        [body.ints(extents.into_iter().map(|e| e as i64).collect())],
+    );
+    body.output(body.spelled(&at, &texts, ""), &node);
+    return Result::Ok(());
+}
+
+/// An operator that moves its operands' elements without reading them, over
+/// strings: it moves their places instead, and the host reads what lies there.
+/// An operator that fills fills with place 0, an "empty string".
+internal fn moved_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    if node.attr("reduction") matches { Some(_) } && decomposed.string_attr("reduction")? != "none" {
+        return Result::Err(`${node.site()}: a reduction computes over numbers, and its data are strings`);
+    }
+    let mut inputs = node.inputs;
+    let mut held: List<String> = [];
+    let mut start = body.ints([1]);
+    let moving = moved_operands(&node);
+    for let [i, x] of node.inputs.into_iter().enumerate() {
+        if decomposed.is_text(i) && !moving.contains(&i) {
+            return Result::Err(`${node.site()}: ${x} holds strings, and the operator reads numbers there`);
+        }
+    }
+    for let [i, x] of node.inputs.into_iter().enumerate() {
+        if !node.has_operand(i) || !moving.contains(&i) {
+            continue;
+        }
+        if !decomposed.is_text(i) {
+            return Result::Err(`${node.site()}: ${x} holds numbers, and the operator reads strings there`);
+        }
+        let rank = decomposed.extents_of(i)?.len();
+        inputs[i] = places(body, &x, rank, &start);
+        start = body.binary(_::Add, &start, &body.count(&x, rank));
+        held.push(x);
+    }
+    for let [i, moved] of body.applied(&node, inputs).into_iter().enumerate() {
+        if moved != "" {
+            let mut operands = [moved] as List<String>;
+            operands.extend(&held);
+            body.text_to(_::At, operands, node.outputs[i]);
+        }
+    }
+    return Result::Ok(());
+}
+
+/// The operands of `node` whose elements it moves.
+fn moved_operands(node: &Node) -> List<i32> {
+    return match node.op {
+        _::Concat => (0..<node.inputs.len()).into_iter().collect(),
+        _::Where => [1, 2],
+        _::OneHot => [2],
+        _::TensorScatter => [0, 1],
+        _::Pad | _::Scatter | _::ScatterElements | _::ScatterND => [0, 2],
+        _ => [0],
+    };
+}
+
+/// Where each element of `x`, of `rank` axes, lies in it, the first at `start`,
+/// a list of one, in the shape of `x`.
+fn places(body: &mut FunctionBody, x: &String, rank: i32, start: &String) -> String {
+    let along = body.counted_to(0, &body.count(x, rank));
+    return body.shaped(&body.binary(_::Add, &along, start), [body.extents(x, 0, null)]);
+}
+
+/// `Size` of strings.
+internal fn count_of_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let count = body.count(&node.inputs[0], decomposed.extents_of(0)?.len());
+    body.output(body.binary(_::Reshape, &count, &body.ints([])), &node);
+    return Result::Ok(());
+}
+
+/// `Equal` over strings.
+internal fn equal_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.text_to(_::Equal, node.inputs, node.outputs[0]);
+    return Result::Ok(());
+}
+
+/// `Unique` over strings, by their ranks: "sorted in ascending order" is by the
+/// order of their bytes, as onnxruntime has it.
+internal fn unique_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let x = node.inputs[0];
+    let ranks = body.text(_::Rank, [x]);
+    let mut outputs = node.outputs;
+    outputs[0] = "";
+    if outputs.len() == 1 {
+        outputs.push("");
+    }
+    outputs[1] = "places";
+    let found = body.applied(&Node { ..node, outputs }, [ranks]);
+    if node.has_output(0) {
+        let one = body.ints([1]);
+        let rank = decomposed.extents_of(0)?.len();
+        let taken = if node.attr("axis") matches { Some(_) } {
+            let axis = decomposed.axis_attr("axis", rank)? as i64;
+            body.node(_::Gather, [places(body, &x, rank, &one), found[1]], [int_holder("axis", axis)]);
+        } else {
+            body.binary(_::Add, &found[1], &one);
+        };
+        body.text_to(_::At, [taken, x], node.outputs[0]);
+    }
+    body.outputs_after(&node, found[1..<found.len()].to_list());
+    return Result::Ok(());
+}
+
+/// `Cast` and `CastLike` to strings: "plain floating-point representation (such
+/// as "314.15926") would be used".
+internal fn cast_to_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let x = node.inputs[0];
+    if decomposed.is_text(0) {
+        body.output_to(_::Identity, [x], node.outputs[0]);
+        return Result::Ok(());
+    }
+    let through = widest(decomposed.element_of(0)?);
+    body.text_to(TextOp::Write(through), [body.cast_to(x, through)], node.outputs[0]);
+    return Result::Ok(());
+}
+
+/// `Cast` and `CastLike` of strings to numbers.
+internal fn cast_of_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    decomposed.attr("saturate");
+    decomposed.attr("round_mode");
+    let to = if node.has_operand(1) { decomposed.element_of(1)? } else { decomposed.element_attr("to")? };
+    let read = body.text(TextOp::Read(widest(to)), [node.inputs[0]]);
+    body.output(body.cast_to(read, to), &node);
+    return Result::Ok(());
+}
+
+/// The element the host reads and writes a number of `element` in.
+fn widest(element: ElementKind) -> ElementKind {
+    return if element.is_float() { ElementKind::F32 } else { ElementKind::I64 };
+}
+
+/// `com.microsoft.MurmurHash3` of strings.
+internal fn hash_of_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let seed = decomposed.int_attr("seed")? as u32;
+    let to = if decomposed.int_attr("positive")? == 1 { ElementKind::U32 } else { ElementKind::I32 };
+    body.output(body.cast_to(body.text(TextOp::Hash(seed), [node.inputs[0]]), to), &node);
+    return Result::Ok(());
+}

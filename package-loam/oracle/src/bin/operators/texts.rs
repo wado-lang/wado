@@ -3,7 +3,7 @@
 //! it numbers each text the operator writes, where `UNSEEN` stands for a text
 //! the case does not expect.
 
-use loam_oracle::model::{Attr, FLOAT, INT64, Node, node};
+use loam_oracle::model::{Attr, FLOAT, INT64, Node, node, text_tensor};
 
 use super::classical::reals;
 use super::{Elements, Spec, T, Values, floats, i, int64, ints, s, to};
@@ -13,7 +13,7 @@ const UNSEEN: i64 = -99;
 const MAPPER: &str = "ai.onnx.ml.CategoryMapper";
 const TOKENIZER: &str = "com.microsoft.Tokenizer";
 
-type Attrs<'a> = &'a [(&'static str, Attr)];
+pub(super) type Attrs<'a> = &'a [(&'static str, Attr)];
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     mappers(add);
@@ -27,7 +27,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     vectors(add);
 }
 
-fn strs(texts: &[&str]) -> Attr {
+pub(super) fn strs(texts: &[&str]) -> Attr {
     Attr::Strs(texts.iter().map(|t| (*t).to_string()).collect())
 }
 
@@ -52,7 +52,7 @@ fn spell(x: &str, texts: &[&str], y: &str) -> Node {
 }
 
 /// `x`, texts, as the places they take in `seen`.
-fn number(x: &str, seen: &[&str], y: &str) -> Node {
+pub(super) fn number(x: &str, seen: &[&str], y: &str) -> Node {
     let [texts, numbers] = table(seen);
     node(
         MAPPER,
@@ -64,7 +64,7 @@ fn number(x: &str, seen: &[&str], y: &str) -> Node {
 
 /// The texts `fed`, each tensor of its extents, under the names `S0` and `S1`,
 /// and `nodes` over them, which compute `Y`.
-fn over(fed: &[(&[i64], &[&str])], nodes: Vec<Node>) -> Spec {
+pub(super) fn over(fed: &[(&[i64], &[&str])], nodes: Vec<Node>) -> Spec {
     let mut inputs = Vec::new();
     let mut all = Vec::new();
     for ((dims, texts), [x, spelled]) in fed.iter().zip([["A", "S0"], ["B", "S1"]]) {
@@ -92,7 +92,7 @@ fn over(fed: &[(&[i64], &[&str])], nodes: Vec<Node>) -> Spec {
 }
 
 /// `spec`, whose nodes may be of any domain and compute strings between them.
-fn beside_texts(spec: Spec) -> Spec {
+pub(super) fn beside_texts(spec: Spec) -> Spec {
     let mut spec = spec.opset(20).counted();
     spec.domains = vec![("ai.onnx.ml", 1), ("com.microsoft", 1)];
     spec
@@ -226,6 +226,20 @@ fn labels(add: &mut impl FnMut(&str, Spec)) {
     ];
     add(
         "LabelEncoderRespelled",
+        learned_at(over(&[(&[5], &words)], nodes), 4),
+    );
+    // Each list as a tensor, which `ai.onnx.ml` 4 adds.
+    let listed = [
+        ("keys_tensor", text_tensor("K", &[3], &["cat", "鳥", "dog"])),
+        ("values_tensor", text_tensor("V", &[3], &["a", "b", "c"])),
+        ("default_tensor", text_tensor("D", &[1], &["?"])),
+    ];
+    let nodes = vec![
+        node(ENCODER, &["S0"], &["T"], &listed),
+        number("T", &seen, "Y"),
+    ];
+    add(
+        "LabelEncoderTextTensors",
         learned_at(over(&[(&[5], &words)], nodes), 4),
     );
 

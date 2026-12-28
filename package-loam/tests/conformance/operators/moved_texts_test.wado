@@ -1,0 +1,84 @@
+//! The family's cases on `CpuBackend`, against onnxruntime or a definition
+//! written from the documentation. A case Loam does not match yet is a `#[TODO]`
+//! test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/moved_texts.wado";
+
+test "strings take another shape" {
+    agrees_on_cpu::<cases::TextReshapeCase>();
+    agrees_on_cpu::<cases::TextFlattenCase>();
+    agrees_on_cpu::<cases::TextUnsqueezeCase>();
+    agrees_on_cpu::<cases::TextTransposeCase>();
+}
+
+test "strings repeat" {
+    agrees_on_cpu::<cases::TextExpandCase>();
+    agrees_on_cpu::<cases::TextTileCase>();
+}
+
+test "strings are taken from their tensor" {
+    agrees_on_cpu::<cases::TextSliceCase>();
+    agrees_on_cpu::<cases::TextSplitCase>();
+    agrees_on_cpu::<cases::TextGatherCase>();
+    agrees_on_cpu::<cases::TextGatherElementsCase>();
+    agrees_on_cpu::<cases::TextGatherNDCase>();
+    agrees_on_cpu::<cases::TextCompressCase>();
+    agrees_on_cpu::<cases::TextArrayFeatureExtractorCase>();
+    agrees_on_cpu::<cases::TextReverseSequenceCase>();
+}
+
+test "Pad fills with an empty string or the one it is given" {
+    agrees_on_cpu::<cases::TextPadCase>();
+    agrees_on_cpu::<cases::TextPadWithCase>();
+    agrees_on_cpu::<cases::TextPadReflectCase>();
+}
+
+test "strings of two tensors meet" {
+    agrees_on_cpu::<cases::TextConcatCase>();
+    agrees_on_cpu::<cases::TextWhereCase>();
+    agrees_on_cpu::<cases::TextScatterElementsCase>();
+    agrees_on_cpu::<cases::TextScatterNDCase>();
+    agrees_on_cpu::<cases::TextTensorScatterCase>();
+    agrees_on_cpu::<cases::TextOneHotCase>();
+}
+
+test "Equal compares strings" {
+    agrees_on_cpu::<cases::TextEqualCase>();
+    agrees_on_cpu::<cases::TextEqualScalarCase>();
+}
+
+test "Unique sorts strings by their bytes" {
+    agrees_on_cpu::<cases::TextUniqueCase>();
+    agrees_on_cpu::<cases::TextUniqueUnsortedCase>();
+    agrees_on_cpu::<cases::TextUniqueAlongCase>();
+    agrees_on_cpu::<cases::TextUniquePlacesCase>();
+    agrees_on_cpu::<cases::TextUniqueInverseCase>();
+    agrees_on_cpu::<cases::TextUniqueCountsCase>();
+}
+
+test "a model holds strings" {
+    agrees_on_cpu::<cases::TextConstantCase>();
+    agrees_on_cpu::<cases::TextConstantListCase>();
+    agrees_on_cpu::<cases::TextConstantOneCase>();
+}
+
+test "Cast writes a number as a string" {
+    agrees_on_cpu::<cases::CastIntegerToTextCase>();
+    agrees_on_cpu::<cases::CastBoolToTextCase>();
+    agrees_on_cpu::<cases::CastFloatToTextCase>();
+    agrees_on_cpu::<cases::CastEdgeToTextCase>();
+    agrees_on_cpu::<cases::CastHalfToTextCase>();
+}
+
+test "Cast reads a number from a string" {
+    agrees_on_cpu::<cases::CastTextToFloatCase>();
+    agrees_on_cpu::<cases::CastTextToHalfCase>();
+    agrees_on_cpu::<cases::CastTextToIntegerCase>();
+    agrees_on_cpu::<cases::CastTextToInt32Case>();
+}
+
+test "MurmurHash3 hashes the bytes of a string" {
+    agrees_on_cpu::<cases::MurmurHash3TextCase>();
+    agrees_on_cpu::<cases::MurmurHash3TextSignedCase>();
+}

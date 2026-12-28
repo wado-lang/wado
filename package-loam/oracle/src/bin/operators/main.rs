@@ -45,6 +45,7 @@ mod layout;
 mod linear_attention;
 mod loops;
 mod low_rank;
+mod moved_texts;
 mod normalization;
 mod packed;
 mod packed_indexer;
@@ -1639,6 +1640,7 @@ fn families() -> Vec<Family> {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
         }),
+        Family::new("moved_texts", |mut add| moved_texts::cases(&mut add)),
         Family::new("recurrence", |mut add| recurrence::cases(&mut add)),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
