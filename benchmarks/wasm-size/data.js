@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798481157879,
+  "lastUpdate": 1798482449615,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104621,6 +104621,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8faaab30fc4f7298520cd1c040fc792fd07788ec",
+          "message": "Merge pull request #3344 from wado-lang/gfx/kind-ride-243e4a\n\nrefactor!: hold no reference in the standard library or any package; CBOR serializes up to 17% cheaper",
+          "timestamp": "2026-12-29T02:47:13+09:00",
+          "tree_id": "50325a3ff22eb9fdd42bec9e8439f8a0008bc4ee",
+          "url": "https://github.com/wado-lang/wado/commit/8faaab30fc4f7298520cd1c040fc792fd07788ec"
+        },
+        "date": 1798482448569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
             "unit": "bytes"
           }
         ]
