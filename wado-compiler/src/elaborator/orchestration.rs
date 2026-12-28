@@ -2267,7 +2267,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             logger,
             snapshot,
         );
-        (state.tysys.type_table.borrow_mut()).set_solver(Arc::clone(&solver));
+        state.tysys.type_table.borrow_mut().set_solver(solver);
         Self::declare_and_publish_newtypes(state, symbols, &newtypes, &entry_module_source, logger);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
@@ -2436,13 +2436,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         ) {
             let _ = logger.error_in(&module_source, violation);
         }
-        for (module_source, violation) in impl_coherence_violations(&state.tysys.trait_env, &solver)
-        {
+        let incoherent = impl_coherence_violations(
+            &state.tysys.trait_env,
+            &state.tysys.type_table.borrow().solver(),
+        );
+        for (module_source, violation) in incoherent {
             let _ = logger.error_in(&module_source, violation);
         }
-        // A body's own declarations extend the table's solver in place, so
-        // nothing else may hold it.
-        drop(solver);
         state.tysys.decls_resolved = true;
         // Impl headers' bounds: after every decl pass, since any module's impl
         // may answer one. The solver answers them, and an impl of a trait never

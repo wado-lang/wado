@@ -113,9 +113,8 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     names.0
 }
 
-/// Each member a declaration of `module` declares again, as its first
-/// declaration's duplicate. An interface's and a resource's operations are
-/// symbols, which [`Analyzer::define_unique`] tells apart.
+/// Each member a declaration of `module` declares again. An interface's and a
+/// resource's operations are symbols, which [`Analyzer::define_unique`] checks.
 fn members_declared_twice(module: &Module) -> Vec<AnalyzeError> {
     struct Twice(Vec<AnalyzeError>);
     impl Twice {
