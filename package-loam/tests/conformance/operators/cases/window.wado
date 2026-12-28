@@ -907,6 +907,284 @@ impl OperatorCase for LpPoolThreeCase {
     }
 }
 
+use MaxPoolIndicesGraph from "../MaxPoolIndices.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesCase {
+}
+
+impl OperatorCase for MaxPoolIndicesCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndices.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesGraph::Model::new(MaxPoolIndicesGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesDilatedGraph from "../MaxPoolIndicesDilated.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesDilatedCase {
+}
+
+impl OperatorCase for MaxPoolIndicesDilatedCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesDilated.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesDilatedGraph::Model::new(MaxPoolIndicesDilatedGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesDilatedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesDilatedGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesDilatedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesByColumnsGraph from "../MaxPoolIndicesByColumns.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesByColumnsCase {
+}
+
+impl OperatorCase for MaxPoolIndicesByColumnsCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesByColumns.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesByColumnsGraph::Model::new(
+            MaxPoolIndicesByColumnsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesByColumnsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesByColumnsGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesByColumnsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesSameUpperGraph from "../MaxPoolIndicesSameUpper.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesSameUpperCase {
+}
+
+impl OperatorCase for MaxPoolIndicesSameUpperCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesSameUpper.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesSameUpperGraph::Model::new(
+            MaxPoolIndicesSameUpperGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesSameUpperGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesSameUpperGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesSameUpperGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesSameLowerGraph from "../MaxPoolIndicesSameLower.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesSameLowerCase {
+}
+
+impl OperatorCase for MaxPoolIndicesSameLowerCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesSameLower.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesSameLowerGraph::Model::new(
+            MaxPoolIndicesSameLowerGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesSameLowerGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesSameLowerGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesSameLowerGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesCeilGraph from "../MaxPoolIndicesCeil.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesCeilCase {
+}
+
+impl OperatorCase for MaxPoolIndicesCeilCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesCeil.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesCeilGraph::Model::new(MaxPoolIndicesCeilGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesCeilGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesCeilGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesCeilGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesOfRowGraph from "../MaxPoolIndicesOfRow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesOfRowCase {
+}
+
+impl OperatorCase for MaxPoolIndicesOfRowCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesOfRow.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesOfRowGraph::Model::new(MaxPoolIndicesOfRowGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesOfRowGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesOfRowGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesOfRowGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesOfVolumeGraph from "../MaxPoolIndicesOfVolume.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesOfVolumeCase {
+}
+
+impl OperatorCase for MaxPoolIndicesOfVolumeCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesOfVolume.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesOfVolumeGraph::Model::new(MaxPoolIndicesOfVolumeGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesOfVolumeGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesOfVolumeGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesOfVolumeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesOfVolumeByColumnsGraph from "../MaxPoolIndicesOfVolumeByColumns.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesOfVolumeByColumnsCase {
+}
+
+impl OperatorCase for MaxPoolIndicesOfVolumeByColumnsCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesOfVolumeByColumns.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesOfVolumeByColumnsGraph::Model::new(
+            MaxPoolIndicesOfVolumeByColumnsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesOfVolumeByColumnsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesOfVolumeByColumnsGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesOfVolumeByColumnsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use ConvTransposeGraph from "../ConvTranspose.onnx"
     with {
         type: "onnx",

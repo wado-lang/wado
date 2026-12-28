@@ -81,14 +81,7 @@ use {
     top_k,
     torch_embedding,
 } from "./function/indexing.wado";
-use {
-    integer_gemm,
-    integer_mat_mul,
-    integer_max_pool,
-    integer_mean,
-    integer_power,
-    integer_unary,
-} from "./function/integer.wado";
+use { integer_mat_mul, integer_mean, integer_power, integer_unary, stacked_gemm } from "./function/integer.wado";
 use {
     conv_integer,
     dynamic_quantize_mat_mul,
@@ -217,6 +210,7 @@ use {
     deform_conv,
     lp_pool,
     masked_max_pool,
+    max_pool,
     max_unpool,
     nhwc_max_pool,
     word_conv_embedding,
@@ -656,17 +650,18 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftBeamSearch, needed: 2, stretched: [], write: beam_search },
 ];
 
-/// The core operators whose kernels take a float alone, as functions of the
-/// others: what one is where an operand its body reads is an integer.
-global OVER_INTEGERS: List<Function> = [
+/// The core operators, as functions of each other, over what their kernels do not
+/// take (`is_past_core`).
+global PAST_CORE: List<Function> = [
     Function { op: _::Abs, needed: 1, stretched: [], write: integer_unary },
     Function { op: _::Neg, needed: 1, stretched: [], write: integer_unary },
     Function { op: _::Relu, needed: 1, stretched: [], write: integer_unary },
     Function { op: _::Pow, needed: 2, stretched: [], write: integer_power },
     Function { op: _::ReduceMean, needed: 1, stretched: [], write: integer_mean },
     Function { op: _::MatMul, needed: 2, stretched: [], write: integer_mat_mul },
-    Function { op: _::Gemm, needed: 2, stretched: [], write: integer_gemm },
-    Function { op: _::MaxPool, needed: 1, stretched: [], write: integer_max_pool },
+    Function { op: _::Gemm, needed: 2, stretched: [], write: stacked_gemm },
+    Function { op: _::MaxPool, needed: 1, stretched: [], write: max_pool },
+    Function { op: _::Slice, needed: 3, stretched: [], write: slice_between },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -683,10 +678,9 @@ internal fn stretched_operands(node: &Node, body: &List<BodyStep>) -> List<i32> 
 /// Every operator Loam lowers: the core ones and the functions of them. Each
 /// reads every attribute its forms declare, or refuses a value it does not
 /// compute, except those that change nothing it computes: `consumed_inputs`, a
-/// hint before opset 6; `Cast`'s `saturate` and `round_mode`,
-/// `QuantizeLinear`'s `saturate` and `MaxPool`'s `storage_order`, which only an
-/// f8 type or a second output reads, each refused; `accuracy_level`, which only
-/// permits a coarser product; `GroupQueryAttention`'s norm epsilons and cache
+/// hint before opset 6; `Cast`'s `saturate` and `round_mode` and
+/// `QuantizeLinear`'s `saturate`, which only an f8 type reads, refused;
+/// `accuracy_level`, which only permits a coarser product; `GroupQueryAttention`'s norm epsilons and cache
 /// width, which only operands it refuses read; and a search's
 /// `decoder_start_token_id`, which only a `model_type` it refuses reads.
 pub global LOWERED: List<OnnxOp> = lowered_operators();
@@ -727,9 +721,7 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 ///   optional operand, or before opset 11 an optional attribute.
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
-/// - `Slice` between bounds the build has no numbers for gathers the positions
-///   between them.
-/// - An operator of `OVER_INTEGERS` is one only where it reads an integer.
+/// - An operator of `PAST_CORE` is one only where `is_past_core` says so.
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
@@ -738,12 +730,9 @@ internal fn function_body(
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
-    let unbounded = node.op == OnnxOp::Slice && (is_computed(node, 1, known) || is_computed(node, 2, known));
-    let function = match function_of(node.op) {
-        Some(f) => Option::Some(f),
-        null => over_integers(node, elements),
-    };
-    if !packed && !unbounded && function matches { null } {
+    let past = is_past_core(node, elements, known, extents);
+    let function = if past { row_of(&PAST_CORE, node.op) } else { function_of(node.op) };
+    if !packed && function matches { null } {
         return Result::Ok(null);
     }
     // `upgraded`, which every reader calls, refused a node without a form.
@@ -756,7 +745,6 @@ internal fn function_body(
     };
     let steps = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
-        null && unbounded => body_written(&mut decomposed, 3, slice_between)?,
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
@@ -770,13 +758,33 @@ internal struct WrittenBody {
 }
 
 fn function_of(op: OnnxOp) -> Option<Function> {
-    return FUNCTIONS.into_iter().find(&|f| f.op == op);
+    return row_of(&FUNCTIONS, op);
 }
 
-/// The function `node` is where one of the operands its body reads is an integer.
-fn over_integers(node: &Node, elements: &HashMap<String, ElementKind>) -> Option<Function> {
+fn row_of(functions: &List<Function>, op: OnnxOp) -> Option<Function> {
+    return (*functions).into_iter().find(&|f| f.op == op);
+}
+
+/// Whether `node`, of a core operator, is over what its kernel does not take: an
+/// integer where the kernel takes a float alone, `Slice`'s bounds that the build
+/// has no numbers for, `MaxPool`'s indices as an output, or a `Gemm`'s `A` of
+/// other than two axes.
+fn is_past_core(
+    node: &Node,
+    elements: &HashMap<String, ElementKind>,
+    known: &HashMap<String, Known>,
+    extents: &HashMap<String, List<Extent>>,
+) -> bool {
     let is_integer = |i: i32| node.has_operand(i) && elements.get(node.inputs[i]) matches { Some(e) && !e.is_float() };
-    return OVER_INTEGERS.into_iter().find(&|f| f.op == node.op && (0..<f.needed).into_iter().any(&is_integer));
+    return match node.op {
+        _::Slice => is_computed(node, 1, known) || is_computed(node, 2, known),
+        _::Abs | _::Neg | _::Relu | _::ReduceMean | _::MatMul => is_integer(0),
+        _::Pow => is_integer(0) || is_integer(1),
+        _::MaxPool => is_integer(0) || node.has_output(1),
+        _::Gemm => is_integer(0)
+            || node.has_operand(0) && extents.get(node.inputs[0]) matches { Some(e) && e.len() != 2 },
+        _ => false,
+    };
 }
 
 /// Whether `node` has an operand `index` that only the run computes.

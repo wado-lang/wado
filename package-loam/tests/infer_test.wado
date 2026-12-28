@@ -295,13 +295,16 @@ test "a folded tensor of one element keeps its rank" {
     assert y_axes(source).unwrap() == "Y0=1,X0=3";
 }
 
-test "a node naming several outputs stops the build rather than trapping" {
-    let source = `agraph (float[1, 1, 2, 2] X) => (float[1, 1, 1, 1] Y) {
-        Y, I = MaxPool <kernel_shape = [2, 2]> (X)
-    }`;
-    assert refused(source) == "Y = MaxPool: produces one output and names 2";
+test "a node of more or fewer outputs than its operator gives stops the build rather than trapping" {
     let past_form = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y, Z = Relu(X) }`).unwrap_err().reason;
     assert past_form == "Y = Relu: Relu-14 takes at most 1 output and was given 2";
+    let given = |outputs: List<String>| {
+        let mut graph = read(`agraph (float[2] X) => (float[2] Y) { Y = Relu(X) }`).unwrap();
+        graph.nodes[0].outputs = outputs;
+        return infer(graph).unwrap_err() matches { OutputCount(_) };
+    };
+    assert given(["Y", "Z"]);
+    assert given([]);
 }
 
 test "a weight's axis contracts with a regrouped activation's merged axis" {
@@ -786,8 +789,8 @@ test "an operand broadcast to an extent of 1 owes being 1 where the run derives 
     assert y_axes(source).is_ok();
 }
 
-test "a Gemm operand that is not a matrix stops the build" {
-    let source = `agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
+test "a Gemm operand that is not a matrix stops the build before opset 29" {
+    let source = `<ir_version: 9, opset_import: ["" : 13]> agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)
     }`;
     assert refused(source) == "Y = Gemm: operand 0 has rank 1 and the operator reads rank 2";
@@ -2071,7 +2074,7 @@ test "a RoiAlign refuses regions the build cannot lay out" {
     let refused = |rois: String, attrs: String| refused(
         `g (float[2, 3, H, W] X, float[${rois}] R, int64[5] B) =>(float[?, ?, ?, ?] Y) { Y = RoiAlign <${attrs}> (X, R, B) }`,
     );
-    assert refused("5, 4", "output_height = 7") == "Y = RoiAlign: sampling_ratio 0 takes as many samples as each region is long, which only the run knows";
+    assert refused("5, 4", "sampling_ratio = -1") == "Y = RoiAlign: sampling_ratio -1 is negative";
     assert refused("5, 5", "sampling_ratio = 2") == "Y = RoiAlign: axis 1 of R must be 4, and it is not";
     assert refused("3, 4", "sampling_ratio = 2") == "Y = RoiAlign: axis 0 of B must be axis 0 of R, and it is not";
     assert refused("5, 4", `sampling_ratio = 2, mode = "min"`) == "Y = RoiAlign: mode min is neither avg nor max";

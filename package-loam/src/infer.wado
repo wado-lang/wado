@@ -414,7 +414,7 @@ fn holding_weights(graph: Graph<Node>) -> Graph<Node> {
 /// `named`. One whose name is taken is named after its node and attribute.
 fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut HashSet<String>) {
     for let n of nodes {
-        let under = n.outputs[0];
+        let under = n.name();
         for let a of &mut n.attrs {
             let Some(graph) = &mut a.graph else {
                 continue;

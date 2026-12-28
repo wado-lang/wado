@@ -14,11 +14,11 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
     let regions = [
         0.5, 1.0, 5.0, 6.5, -3.0, -2.0, 4.0, 3.0, 4.0, 5.0, 12.0, 11.0, 2.0, 3.0, 2.0, 3.0,
     ];
-    let aligned = |opset: i64, attrs: &[(&str, Attr)]| {
+    let sampled = |ratio: i64, opset: i64, attrs: &[(&str, Attr)]| {
         let mut given = vec![
             ("output_height", i(2)),
             ("output_width", i(3)),
-            ("sampling_ratio", i(2)),
+            ("sampling_ratio", i(ratio)),
         ];
         given.extend_from_slice(attrs);
         Spec::new(
@@ -31,6 +31,7 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
         )
         .opset(opset)
     };
+    let aligned = |opset: i64, attrs: &[(&str, Attr)]| sampled(2, opset, attrs);
     add("RoiAlign", aligned(16, &[]));
     add(
         "RoiAlignUnshifted",
@@ -42,6 +43,21 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
     add("RoiAlignScaled", aligned(16, &[("spatial_scale", f(0.5))]));
     add("RoiAlignMax", aligned(16, &[("mode", s("max"))]));
     add("RoiAlignBefore16", aligned(10, &[]));
+    // As many samples as each region is long, of which these differ.
+    let adaptive = |opset: i64, attrs: &[(&str, Attr)]| sampled(0, opset, attrs);
+    add("RoiAlignAdaptive", adaptive(16, &[]).counted());
+    add(
+        "RoiAlignAdaptiveUnshifted",
+        adaptive(
+            16,
+            &[("coordinate_transformation_mode", s("output_half_pixel"))],
+        )
+        .counted(),
+    );
+    add(
+        "RoiAlignAdaptiveMax",
+        adaptive(16, &[("mode", s("max"))]).counted(),
+    );
 }
 
 fn max_roi_pool(add: &mut impl FnMut(&str, Spec)) {
