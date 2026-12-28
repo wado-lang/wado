@@ -147,12 +147,6 @@ theorem take_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat)
     pure_bind]
   exact Returns.bind (drop_bits_in_returns st data a pos b n F H hf hn (by omega)) (Returns.pure _ _ _)
 
-theorem take_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
-    Returns F («core:deflate/core:deflate/InflateState::take_bits» (seek st data pos b) (Int32.ofNat n))
-      (Int32.ofNat (lsb data pos n), seek st data (pos + n) (b - n)) H := by
-  simpa only [seekIn_zero] using take_bits_in_returns st data 0 pos b n F H hf hn hn31
-
 /-! ## Pulling bytes -/
 
 /-- A byte pulled into a buffer that ends on its boundary is the next eight bits. -/
@@ -269,12 +263,6 @@ theorem drop_to_byte_boundary_in_returns (st : State) (data : ByteArray) (a pos 
     (by omega)) ?_
   rw [show pos + b % 2 ^ 3 = (pos + 7) / 8 * 8 by omega, show b - b % 2 ^ 3 = b - b % 8 by rfl]
   exact Returns.pure _ _ _
-
-theorem drop_to_byte_boundary_returns (st : State) (data : ByteArray) (pos b F : Nat) (H : Mem → Prop)
-    (hf : Fits data pos b) :
-    Returns F («core:deflate/core:deflate/InflateState::drop_to_byte_boundary» (seek st data pos b))
-      ((), seek st data ((pos + 7) / 8 * 8) (b - b % 8)) H := by
-  simpa only [seekIn_zero] using drop_to_byte_boundary_in_returns st data 0 pos b F H hf
 
 /-! ## The spec's bits -/
 

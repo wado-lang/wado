@@ -135,20 +135,6 @@ theorem length_in_returns {st : TranslatedInflateBits.State} {input : Input} {da
   · simp only [h2, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact Returns.pure _ _ _
 
-theorem length_returns {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi : Nat}
-    (hpi : input.block.ptr = Int32.ofNat Pi) (he : st.«end» = Int32.ofNat data.size) (pos b F : Nat)
-    (hf : Fits data pos b) (hb : b < 40) (hF : 8 < F) :
-    Returns F («core:deflate/stored_length» (seek st data pos b) input)
-      (if data.size * 8 < (pos + 7) / 8 * 8 + 32 then
-        (.Err .TruncatedDeflateData, seek st data ((pos + 7) / 8 * 8) (data.size * 8 - (pos + 7) / 8 * 8))
-      else if lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 65535 then
-        (.Err .InvalidDeflateData, seek st data ((pos + 7) / 8 * 8 + 32) 0)
-      else (.Ok (Int32.ofNat (lsb data ((pos + 7) / 8 * 8) 16)), seek st data ((pos + 7) / 8 * 8 + 32) 0))
-      (Holds Pi data 0 data.size) := by
-  have h := length_in_returns (a := 0) hpi (by rw [he, Nat.sub_zero]) pos b F (by omega) hf hb hF
-  simp only [seekIn_zero, ByteArray.extract_zero_size] at h
-  exact h
-
 /-- `inflate_stored` on a piece of the input from byte `a`, the input `c`
 frames, appends the `L` input bytes from a byte boundary `p`, where the input
 has them and they fit in `max`. -/
@@ -199,19 +185,6 @@ theorem stored_in_reaches {st : TranslatedInflateBits.State} {input : Input} {o 
     Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega)
       (by rw [hsz]; exact hx)⟩
   simp only [seekIn, seek, lsb, Nat.add_assoc, Nat.add_zero, show (p + L * 8) / 8 - a = p / 8 - a + L by omega]
-
-theorem stored_reaches {st : TranslatedInflateBits.State} {input : Input} {o : «core:deflate/Output»}
-    {data : ByteArray} {Pi base s mx M F : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop}
-    (c : Ctx st input o data Pi mx Fr) (rm : Room base M F S Fr) (hpre : pre.size ≤ s) (p L : Nat) (bytes : Arr)
-    (out : ByteArray) (hs31 : data.size < 2 ^ 31) (hp : p % 8 = 0) (hL : p / 8 + L ≤ data.size)
-    (hmx : s + out.size + L ≤ mx) (hM : s + out.size + L ≤ M) :
-    Reaches F («core:deflate/inflate_stored» (seek st data p 0) input (outWith o bytes (s + out.size)) (Int32.ofNat L))
-      (OutG base s pre S E Fr bytes out)
-      (fun r mem => ∃ bytes', r = (.Ok, seek st data (p + L * 8) 0,
-          outWith o bytes' (s + (out ++ data.extract (p / 8) (p / 8 + L)).size)) ∧
-        OutG base s pre S E Fr bytes' (out ++ data.extract (p / 8) (p / 8 + L)) mem) := by
-  have c' : Ctx st input o (data.extract 0 data.size) Pi mx Fr := by rw [ByteArray.extract_zero_size]; exact c
-  simpa only [seekIn_zero] using stored_in_reaches c' rm hpre p L bytes out hs31 hp (by omega) hL hmx hM
 
 /-- `inflate_stored` writes nothing where its bytes would pass `max`. -/
 theorem stored_full (st : TranslatedInflateBits.State) (input : Input) (o : «core:deflate/Output») (n mx L F : Nat)

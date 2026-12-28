@@ -1320,18 +1320,18 @@ variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s
 
 /-- `decode_whole` decodes the gzip member at `t` as `gzipAt` does, and keeps
 its header where the stream keeps one. -/
-theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pre) {t : Nat}
+theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F pre) {t : Nat}
     (hc : ∀ h i, gzipHeader data t = .ok (h, i) → CapOk (inflateRun data i) s Lc) {z : IS} {bytes : Arr} {st : St}
     (fr : Fresh data Q .Gzip z o bytes s st) (hpart : z.part = .Header)
     (hw0 : z.keeps_header = true → z.header.extra.used = 0 ∧ z.header.name.used = 0 ∧ z.header.comment.used = 0)
     (ht : t + 10 ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hs : s ≤ mx) (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat t))
-      (OutG base s pre (blks Pi mi Q) E (Kept data Pi Q st) bytes .empty)
+      (OutG base s pre (blks Pi mi Q) E (Kept data 0 Pi Q st) bytes .empty)
       (WDone .Gzip data t Pi mi Q z o base s mx pre E
         (fun w => ∀ h i, gzipHeader data t = .ok (h, i) → HdrW z.keeps_header z.header w h)) := by
   refine decode_whole_of L.hil (by rw [fr.hfmt]; simpa [least] using ht) (by omega) (decode_parts_of ?_)
   intro mem hmem
-  have hm : Holds Pi data 0 data.size mem := (OutG.fr hmem).1
+  have hm : Holds Pi data 0 data.size mem := piece_zero.mp (OutG.fr hmem).1
   have hww : withWin o o.window = o := rfl
   refine stage_header (z0 := startAt z t data.size) L.hpi L.hil fr.hfmt hpart rfl rfl hm hw0 ht hds (by omega)
     (G := F) (by omega) ?_ ?_ mem rfl
@@ -1339,18 +1339,19 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
     have hspec := gzipAt_run data t hH hi
     have hHd : ∀ h' i', gzipHeader data t = .ok (h', i') → HdrW z.keeps_header z.header w h' := by
       intro h' i' hh'; rw [hH] at hh'; cases hh'; exact hW
-    have hst1 : (hz (startAt z t data.size) i .Body w).state = seek st data (i * 8) 0 := by
-      simp only [hz, startAt, fr.hst]
+    have hst1 : (hz (startAt z t data.size) i .Body w).state = seekIn st data 0 (i * 8) 0 := by
+      simp only [hz, startAt, fr.hst, seekIn_zero]
       exact seek_start st data i fr.hhold fr.hbits fr.hB.he
     refine (loopN_step' (P := fun m => m = mem) (show 1 ≤ G' by omega) (S' := fun s' mem => ∃ z' : IS, s' = ({ z' with
         part := if z'.format == «core:deflate/Format».Raw then «core:deflate/Part».End else .Trailer },
         (default : RU)) ∧
-      BodyDone data Pi mi Q (hz (startAt z t data.size) i .Body w) o base s mx pre E (inflateRun data i) (.Ok, z') mem)
+      BodyDone data 0 Pi mi Q (hz (startAt z t data.size) i .Body w) o base s mx pre E (inflateRun data i) (.Ok, z')
+        mem)
       ?_ ?_)
     · rw [parts_body input _ default rfl]
       refine Reaches.bind (Reaches.mono (decode_body_runs L (inflateRun data i) (hc h i hH) _ hst1
         (by simp only [hz, startAt, fr.hout]) fr.hblk fr.hB ⟨by omega, by omega, by omega, by omega⟩
-        (by decide) hs rfl (by simp [hz, startAt, fr.hck, fr.hfmt]) fr.htot hFo) (fun m e => e ▸ hmem) fun _ _ h => h) ?_
+        (Nat.zero_le _) (by decide) hs rfl (by simp [hz, startAt, fr.hck, fr.hfmt]) fr.htot hFo) (fun m e => e ▸ hmem) fun _ _ h => h) ?_
       rintro ⟨r, z'⟩ mem' hD
       rcases r with _ | e
       · exact ⟨_, mem', rfl, z', rfl, hD⟩
@@ -1359,7 +1360,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
         refine ⟨rfl, ?_⟩
         dsimp only
         refine ⟨fun _ => ⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun e' he' =>
-          ⟨?_, st', bytes', out', o.window, blk, lb, .Body, ck, tot, w, rfl, hc', hm', hO⟩⟩
+          ⟨?_, st', bytes', out', o.window, blk, lb, .Body, ck, tot, w, rfl, hc', hm', OutG.imp hO piece_zero.mp⟩⟩
         intro r hr
         simp only [specFmt, decodeAt, hspec] at hr
         revert he hr
@@ -1369,12 +1370,12 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
           exact ⟨h1, he' fun h => nomatch h⟩
         · intro _ hr; cases hr
     · rintro ⟨Z2, r2⟩ mem' ⟨z', hz2, hD⟩
-      obtain ⟨st0, pos, b, out, bytes', hR, hs', hB', hf', hb', hz', hO⟩ := hD
+      obtain ⟨st0, pos, b, out, bytes', hR, hs', hB', hf', -, hb', hz', hO⟩ := hD
       simp only [Prod.mk.injEq] at hz2
       obtain ⟨hZ, rfl⟩ := hz2
       have hq8 : (pos + 7) / 8 * 8 / 8 = (pos + 7) / 8 := Nat.mul_div_cancel _ (by decide)
       have hqd : (pos + 7) / 8 ≤ data.size := by obtain ⟨-, h1, h2, -⟩ := hf'; omega
-      have hst2 : Z2.state = seek st0 data ((pos + 7) / 8 * 8) 0 := by rw [hZ, hz']; rfl
+      have hst2 : Z2.state = seek st0 data ((pos + 7) / 8 * 8) 0 := by rw [hZ, hz', seekIn_zero]; rfl
       have hf2 : Z2.format = .Gzip := by rw [hZ, hz']; exact fr.hfmt
       have hn2 : Z2.state.next = Int32.ofNat ((pos + 7) / 8) := by
         rw [hst2]; simp only [seek_next, Nat.add_zero, hq8]
@@ -1391,7 +1392,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
       obtain ⟨r3, hy3, hok3, hsh3⟩ := check_trailer_gzip (F := F) L.hpi L.hil Z2 hf2 hn2 he2 hqd (by omega)
       rw [hR] at hspec
       dsimp only at hspec
-      have hP2 : ∀ m, m = mem' → Holds Pi data 0 data.size m := fun _ h => h ▸ (OutG.fr hO).1
+      have hP2 : ∀ m, m = mem' → Holds Pi data 0 data.size m := fun _ h => h ▸ piece_zero.mp (OutG.fr hO).1
       have hstop : ∀ Z : IS, Z.format = z.format → Z.window = z.window → Z.«$moved» = z.«$moved» →
           Z.unread = z.unread → Z.failed = z.failed → Z.keeps_header = z.keeps_header →
           Z =
@@ -1415,7 +1416,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
         fun e hno Z a1 a2 a3 a4 a5 a6 ho hcz hmz hpz => ⟨rfl, hpz, fun _ _ => ⟨fun r hr => absurd hr (hno r),
           Z.state, bytes', out, o.window, Z.block, Z.last_block, Z.part, Z.checksum, Z.total, Z.header,
           by rw [hww, ← ho]; exact hstop Z a1 a2 a3 a4 a5 a6, hcz, hmz,
-          OutG.imp hO fun h => h.1⟩⟩
+          OutG.imp hO fun h => piece_zero.mp h.1⟩⟩
       have hsk : (skip Z2 8).state.codes = codesAt Q ∧ (skip Z2 8).state.«$moved» = false := by
         simp only [skip, hst2]; exact ⟨hB'.hc, hB'.hm⟩
       have htail : ∀ r, gzipAt data t = .ok r → u32le data ((pos + 7) / 8) = .ok (crc32 out) ∧
@@ -1469,7 +1470,8 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
               have hE := ended_of (z := z) (z' := { skip Z2 8 with part := .End }) hs1 hs2 hs4 hs5 hs6 hs7 rfl
                 (by rw [hZ, hz']; rfl) (O := outWith (withWin o o.window) bytes' (s + out.size)) hout2
               refine ⟨out, (pos + 7) / 8 + 8, _, bytes', o.window, _, _, _, _, ?_, ?_, hs', hE.trans (by rw [hst3]),
-                base_pos _ _ _ hB', rfl, rfl, ?_, OutG.imp hO fun h => kept_pos _ st0.«end» _ _ h, fun _ => rfl, h8⟩
+                base_pos (st := st0) _ _ _ hB', rfl, rfl, ?_, OutG.imp hO fun h => kept_pos (st := st0) _ st0.«end» _ _ h,
+                fun _ => rfl, h8⟩
               · simp only [specFmt, decodeAt, hspec, u32le_ok data _ (show (pos + 7) / 8 + 4 ≤ data.size by omega),
                   u32le_ok data _ h8, bind, Except.bind, hc3', hs3'', Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
               · have hn3 : (skip Z2 8).state.next = Int32.ofNat ((pos + 7) / 8 + 8) := by rw [hst3]
@@ -1494,7 +1496,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
     dsimp only
     refine ⟨hpe, fun e' _ => ⟨fun r hr => absurd hr (gzipAt_past data t hfail r),
       (hz (startAt z t data.size) q pt w').state, bytes, .empty, o.window,
-      z.block, z.last_block, pt, z.checksum, z.total, w', ?_, ?_, ?_, OutG.imp hmem fun h => h.1⟩⟩
+      z.block, z.last_block, pt, z.checksum, z.total, w', ?_, ?_, ?_, OutG.imp hmem fun h => piece_zero.mp h.1⟩⟩
     · simp only [hz, startAt, Nat.add_zero, ByteArray.size_empty]
       rw [hww, ← fr.hout]
     · simp only [hz, startAt, fr.hst]; exact fr.hB.hc

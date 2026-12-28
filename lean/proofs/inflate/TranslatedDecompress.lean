@@ -365,20 +365,20 @@ def firstPart (fmt : Fmt) : Part := if fmt == .Raw then .Body else .Header
 or fails where the spec does or passes `max`. -/
 theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat}
     {pre : ByteArray} {E : List (Nat × Nat)} {fmt : Fmt}
-    (L : Loop input data Pi mi Q o base s mx Lc 32768 F pre) {t : Nat} (hLc : s + runPeak fmt data t ≤ Lc)
+    (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F pre) {t : Nat} (hLc : s + runPeak fmt data t ≤ Lc)
     {z : IS} {bytes : Arr} {st : St} (fr : Fresh data Q fmt z o bytes s st) (hpart : z.part = firstPart fmt)
     (hw0 : z.keeps_header = true → z.header.extra.used = 0 ∧ z.header.name.used = 0 ∧ z.header.comment.used = 0)
     (ht : t ≤ data.size) (h31 : data.size < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hs : s ≤ mx) (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat t))
-      (OutG base s pre (blks Pi mi Q) E (Kept data Pi Q st) bytes .empty)
+      (OutG base s pre (blks Pi mi Q) E (Kept data 0 Pi Q st) bytes .empty)
       (WDone fmt data t Pi mi Q z o base s mx pre E (HdOf fmt data t z.keeps_header z.header)) := by
   by_cases hsh : data.size < t + least fmt
   · intro mem hO
     refine ⟨_, mem, decode_whole_short z input mem F L.hil ht h31 (by rw [fr.hfmt]; exact hsh), ?_⟩
     refine ⟨fun r hr => absurd hr (decodeAt_short ht hsh r), z.state, bytes, .empty, o.window, z.block,
       z.last_block, z.part, z.checksum, z.total, z.header, ?_, fr.hst ▸ fr.hB.hc, fr.hst ▸ fr.hB.hm,
-      OutG.imp hO And.left⟩
+      OutG.imp hO fun h => piece_zero.mp h.1⟩
     have ho : z.output = outWith (withWin o o.window) bytes (s + ByteArray.empty.size) := by
       rw [fr.hout, ByteArray.size_empty, Nat.add_zero]; rfl
     rw [← ho]
@@ -607,7 +607,7 @@ theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {me
     (hH3 : Heap bs3 bins3 fr3 mem3) (hbl3 : mem3.blocks = (Q, 5800) :: mem2.blocks)
     (hsz : mem2.bytes.size ≤ mem3.bytes.size) (hdis : ∀ q m, (q, m) ∈ mem2.blocks → q + m ≤ Q ∨ Q + 5800 ≤ q)
     (hko : KeepsOthers mem2 mem3 Q) :
-    p ≠ Q ∧ OutG fr3 0 .empty (blks p data.size Q) E (Kept data p Q st) (newOut c).bytes .empty mem3 := by
+    p ≠ Q ∧ OutG fr3 0 .empty (blks p data.size Q) E (Kept data 0 p Q st) (newOut c).bytes .empty mem3 := by
   have hQ3 : (Q, 5800) ∈ mem3.blocks := by rw [hbl3]; exact List.mem_cons_self
   have hp3 : (p, data.size) ∈ mem3.blocks := by rw [hbl3]; exact List.mem_cons_of_mem _ hin
   have hbQ := hH3.block hQ3
@@ -617,7 +617,7 @@ theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {me
     Holds.kept hhold (Nat.le_trans hhold.1 hsz) (Nat.le_refl _) (Nat.le_refl _) (Or.inl hin)
       fun _ j h1 h2 => hko p data.size hin hpQ j h1 h2
   refine ⟨hpQ, 0, 0, 0, rfl, rfl, Nat.le_refl _, Nat.le_refl _, by decide, Nat.zero_le _, rfl,
-    ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, ⟨hh3, fun h => by rw [hfx] at h; cases h⟩,
+    ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, ⟨piece_zero.mpr hh3, fun h => by rw [hfx] at h; cases h⟩,
       ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩, Or.inr ⟨rfl, rfl⟩, fun x hx => ?_, fun x hx => ?_,
       bs3, bins3, fr3, 0, hH3, by omega, Or.inl ⟨rfl, rfl⟩⟩,
     ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩⟩
@@ -729,10 +729,10 @@ def Mid (fmt : Fmt) (data : ByteArray) (p Q mx base : Nat) (E : List (Nat × Nat
     LoopSt → Mem → Prop
   | (lin, z, k, _), mem => lin = linAt p data.size ∧ k = Int32.ofNat t ∧ t ≤ data.size ∧ acc.size ≤ mx ∧
     z.format = fmt ∧ z.part = .End ∧ z.window = 32768 ∧ z.block = .None ∧ z.keeps_header = (fmt == .Gzip) ∧
-    z.«$moved» = false ∧ ∃ st bytes o, z.state = st ∧ Base st data Q ∧ st.hold = 0 ∧ st.bits = 0 ∧
+    z.«$moved» = false ∧ ∃ st bytes o, z.state = st ∧ Base st data 0 Q ∧ st.hold = 0 ∧ st.bits = 0 ∧
       z.output = outWith o bytes acc.size ∧ o.max = Int32.ofNat mx ∧ o.«$moved» = false ∧
       (fmt ≠ .Zlib → o.window = 32768) ∧
-      OutG base acc.size acc (blks p data.size Q) E (Kept data p Q st) bytes .empty mem
+      OutG base acc.size acc (blks p data.size Q) E (Kept data 0 p Q st) bytes .empty mem
 
 /-- Where the loop stands, for the spec's result `W` of the members from the
 first's end. -/
@@ -787,7 +787,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF3 : 2 * (data.size * 8 + 1) + 1 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF4 : 2 ^ 31 < F := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hF
-  have L : Loop (linAt p data.size) data p data.size Q { o with start := Int32.ofNat acc.size } base acc.size mx Lc
+  have L : Loop (linAt p data.size) data 0 p data.size Q { o with start := Int32.ofNat acc.size } base acc.size mx Lc
       32768 F acc :=
     { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi, hPQ,
       oq := ⟨rfl, Nat.le_refl _, hom, hw, by decide, hmx⟩, hmem, hF := hF1, hFd := hF2, hFl := hF3 }
@@ -931,7 +931,7 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF3 : 2 * (data.size * 8 + 1) + 1 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 16 by omega) hF16
   have hF4 : 2 ^ 31 < F := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hF
-  have L : Loop (linAt p data.size) data p data.size Q (newOut (clampMax mx)) fr3 0 (clampMax mx) Lc 32768 F
+  have L : Loop (linAt p data.size) data 0 p data.size Q (newOut (clampMax mx)) fr3 0 (clampMax mx) Lc 32768 F
       .empty :=
     { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi := hp32, hPQ := hpQ,
       oq := ⟨rfl, Nat.le_refl _, rfl, rfl, by decide, hcm.2⟩, hmem := hbase, hF := hF1, hFd := hF2,
