@@ -71,6 +71,14 @@ impl Cache {
         };
     }
 
+    /// Fills the oracle where `program`, reading from `start` to `end` or
+    /// back, may read it.
+    internal fn fill_oracle(&mut self, program: &Program, start: i32, end: i32) {
+        if program.looks {
+            self.oracle.fill(i32::min(start, end), i32::max(start, end));
+        }
+    }
+
     /// The slots of `program`, every one unset.
     internal fn unset_slots(&mut self, program: &Program) -> List<i32> {
         if self.fresh.len() != program.slots {
@@ -120,9 +128,7 @@ internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Wit
     };
     assert forward || anchored;
     assert anchored || goal != Goal::Longest;
-    if program.looks {
-        cache.oracle.fill(i32::min(start, limit), i32::max(start, limit));
-    }
+    cache.fill_oracle(program, start, limit);
     let oracle = &cache.oracle;
     let mut matched: Option<List<i32>> = null;
     let mut pos = start;

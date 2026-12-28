@@ -361,14 +361,18 @@ impl Regex {
     pub fn captures_from<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Captures>
         contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
     {
-        return self.captures_with(&mut Cache::new(self.oracle_of(text.as_str_slice())), start, Starts::From);
+        return self.one_captures(text.as_str_slice(), start, Starts::From);
     }
 
     /// The groups of the match `find_at` finds.
     pub fn captures_at<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Captures>
         contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
     {
-        return self.captures_with(&mut Cache::new(self.oracle_of(text.as_str_slice())), start, Starts::At);
+        return self.one_captures(text.as_str_slice(), start, Starts::At);
+    }
+
+    fn one_captures(&self, text: StrSlice, start: i32, starts: Starts) -> Option<Captures> {
+        return self.captures_with(&mut Cache::new(self.oracle_of(text)), start, starts);
     }
 
     fn captures_with(&self, cache: &mut Cache, start: i32, starts: Starts) -> Option<Captures> {
@@ -838,7 +842,6 @@ test "a lookaround whose DFA gives up is read by the oracle's own scan" {
     assert !r.lazy.value.off;
 }
 
-#[timeout(seconds = 30)]
 test "an oracle fills no more than it is asked to where its lookarounds trail" {
     let r = Regex::new("(?<=a)b").unwrap();
     let mut oracle = r.oracle_of("xxabxxxx".as_str_slice());
@@ -856,6 +859,7 @@ test "an oracle answers no position it has not filled" {
     oracle.passes(0, 5);
 }
 
+#[timeout(seconds = 30)]
 test "a one-byte body whose DFA gives up is read by the oracle's own scan" {
     // The branch that never matches holds a thread for each `a?`.
     let r = Regex::new(#"(?<=(?:a?){499990}[]|z)"#).unwrap();

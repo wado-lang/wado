@@ -23,9 +23,7 @@ internal fn fits(program: &Program, start: i32, end: i32) -> bool {
 internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32) -> List<i32>
     contract fits(program, start, end)
 {
-    if program.looks {
-        cache.oracle.fill(i32::min(start, end), i32::max(start, end));
-    }
+    cache.fill_oracle(program, start, end);
     let text = cache.oracle.text;
     let step = if program.direction == Direction::Forward { 1 } else { -1 };
     let positions = i32::abs(end - start) + 1;
