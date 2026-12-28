@@ -50,11 +50,12 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use wado_compiler::kiln::inline::DEFAULT_INLINE_OUTPUT_DIR_PREFIX;
 use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
 use wado_compiler::remote::{Integrity, is_remote};
-use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
+use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir, PackageDir};
 use wado_lsp::host::discovery::{
-    Disk, Graph, absolute, nearest_manifest_dir, normalize_path, relative_path,
+    Disk, Graph, absolute, nearest_manifest_dir, normalize_path, relative_path, slash_separated,
 };
 use wado_manifest::{DevDependencies, LOCK_FILENAME, LockedPackage, LockedSource};
 
@@ -226,9 +227,18 @@ impl CliGeneratorProvider {
     /// the only place that closure is enumerated, and a freshly compiled
     /// generator has just written it.
     fn observe_closure(&self, module_path: &str, host: &FilesystemCompilerHost) {
-        if self.run.is_some() {
-            let _ = self.indexed_identity(module_path, host);
+        if self.run.is_some()
+            && let Some(recorded) = self.recorded(module_path)
+        {
+            let _ = self.validated(recorded, host);
         }
+    }
+
+    /// What this project's index records of the generator at `module_path`.
+    fn recorded(&self, module_path: &str) -> Option<IndexedGenerator> {
+        GeneratorIndex::load(&self.index_path())?
+            .generators
+            .swap_remove(module_path)
     }
 
     fn index_path(&self) -> PathBuf {
@@ -242,25 +252,24 @@ impl CliGeneratorProvider {
             .join(format!("{source_hash}.wasm"))
     }
 
-    /// The indexed identity of the generator at `module_path`, compiled through
-    /// `host`, while the sources it records still hash the same and its
+    /// `recorded`, the identity of a generator compiled through `host`, while
+    /// the sources it records still hash the same in this build and its
     /// imports bind as they did. `None` otherwise — the caller rebuilds and
     /// rewrites.
     ///
     /// The hash is recomputed from the validated entries rather than read back,
     /// so a hand-edited index cannot pin an identity its own source list
     /// contradicts.
-    fn indexed_identity(
+    fn validated(
         &self,
-        module_path: &str,
+        recorded: IndexedGenerator,
         host: &FilesystemCompilerHost,
     ) -> Option<IndexedGenerator> {
-        let index = GeneratorIndex::load(&self.index_path())?;
-        let recorded = index.generators.get(module_path)?;
         if recorded.compiler != compiler_id() || !recorded.inputs.iter().all(Input::unchanged) {
             return None;
         }
         let base = host.base_path();
+        let generated = GeneratedTree::of(&self.manifest_root, host);
         if bindings_of(host, recorded.bindings.packages.clone()) != recorded.bindings {
             return None;
         }
@@ -269,7 +278,7 @@ impl CliGeneratorProvider {
             let actual = if is_remote(&entry.path) {
                 locked_digest(host, &entry.path)?
             } else {
-                let abs = base.join(&entry.path);
+                let abs = generated.located(base.join(&entry.path));
                 let bytes = std::fs::read(&abs).ok()?;
                 self.observe(&abs, &bytes);
                 sha256_of(&bytes)
@@ -287,7 +296,7 @@ impl CliGeneratorProvider {
         if let Some(run) = &self.run {
             run.replay(Some(&recorded.inputs));
         }
-        Some(recorded.clone())
+        Some(recorded)
     }
 
     /// Record `identity` for `module_path`, merging with the project's other
@@ -451,6 +460,8 @@ impl CliGeneratorProvider {
         let inner = host
             .rebased(base_path.clone())
             .with_shared_run_cache(Arc::clone(&reads));
+        let generated = GeneratedTree::of(&self.manifest_root, host);
+        let build_tree = generated.build.clone();
 
         // `compile_with_options` captures a `Logger<H>` whose internal
         // `Cell<usize>` makes the returned future `!Send`. Run the whole
@@ -462,6 +473,7 @@ impl CliGeneratorProvider {
             tokio::task::spawn_blocking(move || {
                 let host = SilentHost {
                     inner,
+                    generated,
                     loaded: loaded_for_task,
                     packages: Arc::default(),
                 };
@@ -533,8 +545,11 @@ impl CliGeneratorProvider {
             return Ok(generator);
         };
         // Each remote source is held to its own entry of the lock, so another
-        // entry moving leaves the generator be.
-        inputs.retain(|input| !input.is_file_named(LOCK_FILENAME));
+        // entry moving leaves the generator be. Each generated module is held
+        // as a source, which says where another build has it.
+        inputs.retain(|input| {
+            !input.is_file_named(LOCK_FILENAME) && !input.is_file_under(&build_tree)
+        });
         // Best-effort: the caller holds the fresh bytes, so a refusal costs
         // the next run a rebuild.
         let _ = write_atomic(
@@ -625,6 +640,60 @@ fn locked_digest(host: &FilesystemCompilerHost, url: &str) -> Option<[u8; 32]> {
     hex32_to_array(&pin.hex())
 }
 
+/// Where the modules a generator's own clauses make lie, and where the
+/// generator says they do. They are written into the tree of the build that
+/// compiles the generator, but recorded and compiled under the names they would
+/// have in the generator's own, so every build's compile of it is one.
+struct GeneratedTree {
+    build: PathBuf,
+    /// The generator's package, or its directory where no package holds it.
+    package: PathBuf,
+}
+
+impl GeneratedTree {
+    /// The tree of the generator compiled through `host` by the build at
+    /// `manifest_root`.
+    fn of(manifest_root: &Path, host: &FilesystemCompilerHost) -> Self {
+        let base = absolute(host.base_path());
+        Self {
+            build: absolute(&manifest_root.join(DEFAULT_INLINE_OUTPUT_DIR_PREFIX)),
+            package: nearest_manifest_dir(&base, &*host.run_cache()).unwrap_or(base),
+        }
+    }
+
+    /// What the module read from `path` is named as, where Kiln made it.
+    fn named(&self, path: &str) -> Option<PathBuf> {
+        let inside = Path::new(path).strip_prefix(&self.build).ok()?;
+        Some(self.own().join(inside))
+    }
+
+    /// Where the file named `path` is read.
+    fn located(&self, path: PathBuf) -> PathBuf {
+        match normalize_path(&path).strip_prefix(self.own()) {
+            Ok(inside) => self.build.join(inside),
+            Err(_) => path,
+        }
+    }
+
+    fn own(&self) -> PathBuf {
+        self.package.join(DEFAULT_INLINE_OUTPUT_DIR_PREFIX)
+    }
+
+    /// Where the module [`Self::named`] `file` lies, for `host` to answer: in
+    /// the package `host` compiles.
+    fn module_dir(&self, file: &Path, host: &FilesystemCompilerHost) -> ModuleDir {
+        let dir = file.parent().expect("a module is a file");
+        let inside = dir.strip_prefix(&self.package).expect("named from there");
+        ModuleDir {
+            package: host.module_dir("./").package.map(|package| PackageDir {
+                dir: slash_separated(inside),
+                ..package
+            }),
+            path: relative_path(&absolute(host.base_path()), dir),
+        }
+    }
+}
+
 /// Generator-component ABI generation. A compiled component embeds the
 /// `core:kiln` world types and links against its imports, so a cached one
 /// outlives a world change that would make it fail at link time. Bump this
@@ -644,8 +713,12 @@ const KILN_GENERATOR_ABI_TAG: &[u8] = b"kiln-generator-v4\n";
 ///    module the lock pins is recorded too, by its URL. The
 ///    recording is best-effort: duplicate paths from the compiler are
 ///    collapsed by the dedup step in `compile_local`.
+///
+/// It also names the modules Kiln made for the generator as
+/// [`GeneratedTree`] says.
 struct SilentHost {
     inner: FilesystemCompilerHost,
+    generated: GeneratedTree,
     loaded: Arc<Mutex<Vec<(String, [u8; 32])>>>,
     /// The root of each package the compile asked the index of.
     packages: Arc<Mutex<Vec<String>>>,
@@ -656,13 +729,16 @@ impl CompilerHost for SilentHost {
         &self,
         path: &str,
     ) -> impl std::future::Future<Output = Result<Vec<u8>, wado_compiler::SourceError>> + Send {
-        let path_owned = path.to_string();
+        let recorded = self
+            .generated
+            .named(path)
+            .map_or_else(|| path.to_string(), |named| named.display().to_string());
         let loaded = self.loaded.clone();
         let inner_fut = self.inner.load_source(path);
         async move {
             let bytes = inner_fut.await?;
             let hash = sha256_of(&bytes);
-            lock(&loaded).push((path_owned, hash));
+            lock(&loaded).push((recorded, hash));
             Ok(bytes)
         }
     }
@@ -692,7 +768,10 @@ impl CompilerHost for SilentHost {
     }
 
     fn module_dir(&self, path: &str) -> ModuleDir {
-        self.inner.module_dir(path)
+        match self.generated.named(path) {
+            Some(named) => self.generated.module_dir(&named, &self.inner),
+            None => self.inner.module_dir(path),
+        }
     }
 
     fn package_index(&self, root: &str) -> wado_compiler::DependencyIndex {
@@ -1062,15 +1141,10 @@ impl CliGeneratorProvider {
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
-        // A generated module is written into this build's own tree, so only a
-        // generator importing none is the same one in another build.
-        let shared = invocations.is_empty();
         if !self.no_cache
             && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
         {
-            if shared {
-                self.record_build(&abs, path.as_str());
-            }
+            self.record_build(&abs, path.as_str());
             return Ok(resolved);
         }
         // Single-flight: a parallel `wado test` resolves this generator once
@@ -1083,11 +1157,9 @@ impl CliGeneratorProvider {
             None => None,
         };
         if !self.no_cache {
-            let cached = self.try_read_cache(path.as_str(), &host).or_else(|| {
-                shared
-                    .then(|| self.try_read_other_build(&abs, path.as_str(), &host))
-                    .flatten()
-            });
+            let cached = self
+                .try_read_cache(path.as_str(), &host)
+                .or_else(|| self.try_read_other_build(&abs, path.as_str(), &host));
             if let Some(resolved) = cached {
                 return Ok(resolved);
             }
@@ -1102,9 +1174,7 @@ impl CliGeneratorProvider {
             )
             .await?;
         self.observe_closure(path.as_str(), &host);
-        if shared {
-            self.record_build(&abs, path.as_str());
-        }
+        self.record_build(&abs, path.as_str());
         Ok(generator)
     }
 }
@@ -1177,14 +1247,14 @@ impl CliGeneratorProvider {
 
 impl CliGeneratorProvider {
     /// `None` on a miss or staleness — the caller recompiles. The component is
-    /// content-addressed, so once [`Self::indexed_identity`] vouches for the
+    /// content-addressed, so once [`Self::validated`] vouches for the
     /// hash there is nothing further to validate.
     fn try_read_cache(
         &self,
         module_path: &str,
         host: &FilesystemCompilerHost,
     ) -> Option<ResolvedGenerator> {
-        self.component_of(&self.indexed_identity(module_path, host)?)
+        self.component_of(&self.validated(self.recorded(module_path)?, host)?)
     }
 
     /// The component this project's cache holds for `identity`.
@@ -1210,8 +1280,8 @@ impl CliGeneratorProvider {
     }
 
     /// The generator at `entry` as another project of this run built it, where
-    /// its imports bind here as they did there, taken into this project's own
-    /// cache.
+    /// its sources and what its imports bind to are the same here as there,
+    /// taken into this project's own cache.
     fn try_read_other_build(
         &self,
         entry: &Path,
@@ -1228,7 +1298,7 @@ impl CliGeneratorProvider {
                     manifest_root,
                     ..self.clone()
                 };
-                let identity = other.indexed_identity(&built_as, host)?;
+                let identity = self.validated(other.recorded(&built_as)?, host)?;
                 let generator = other.component_of(&identity)?;
                 // Best-effort, as after a compile.
                 let _ = write_atomic(&self.component_path(&identity.source_hash), &generator.wasm);

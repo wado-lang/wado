@@ -8,6 +8,7 @@
 //!
 //! See WEP 2026-04-12 §"A generator may use a generator".
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::common::{project_root, wado_in};
@@ -208,6 +209,87 @@ test {{
     }
 
     wado_in(tmp.path()).args(["test"]).assert().success();
+}
+
+/// A generator's clause names its files from the generator's own package, and
+/// the module it makes is named as if made there, so the generator is one
+/// whichever package's build compiles it.
+#[test]
+fn a_packaged_nested_generator_is_one_for_every_consumer() {
+    let project = fixture("kiln_nested_own_package");
+    let nested = project.path().join("deeper/consumer");
+    std::fs::create_dir_all(nested.join("src")).unwrap();
+    std::fs::write(
+        nested.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"deeper\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(nested.join("src/model.spec"), "a model\n").unwrap();
+    std::fs::write(
+        nested.join("src/main.wado"),
+        std::fs::read_to_string(project.path().join("src/main.wado"))
+            .unwrap()
+            .replace("../outer/", "../../../outer/"),
+    )
+    .unwrap();
+
+    let builds = [project.path(), nested.as_path()].map(|root| {
+        let out = run_project(root);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let mut files = BTreeMap::new();
+        read_files(&root.join("build/kiln"), &mut files);
+        files
+    });
+    let value = |files: &BTreeMap<String, Vec<u8>>| {
+        let (path, content) = files
+            .iter()
+            .find(|(path, _)| path.ends_with("value.wado"))
+            .expect("the inner generator's output");
+        (path.clone(), String::from_utf8(content.clone()).unwrap())
+    };
+    let [first, second] = builds.each_ref().map(value);
+    assert!(
+        first.1.contains(r#"sources = ["./src/value.txt"]"#),
+        "an input is named from the clause's package: {}",
+        first.1
+    );
+    assert_eq!(first, second);
+
+    let components = |files: &BTreeMap<String, Vec<u8>>| {
+        files
+            .iter()
+            .filter(|(path, _)| path.starts_with("generators/"))
+            .map(|(path, component)| (path.clone(), component.clone()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let [first, second] = builds.each_ref().map(components);
+    assert_eq!(first.len(), 2, "the inner generator and the outer");
+    assert!(
+        first == second,
+        "{:?} and {:?} hold the same components",
+        first.keys(),
+        second.keys()
+    );
+}
+
+/// Every file under `dir`, by its path from there.
+fn read_files(dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+    fn read_under(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                read_under(root, &path, out);
+            } else {
+                let name = path.strip_prefix(root).unwrap().to_string_lossy();
+                out.insert(name.into_owned(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    read_under(dir, dir, out);
 }
 
 /// Gives the `kiln_nested` fixture's generator clause an `output_dir` of `./gen`.

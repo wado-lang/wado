@@ -26,7 +26,7 @@ use super::options_check::{CanonicalOptions, clause_error};
 
 /// Default output-directory prefix for inline invocations: each clause lands
 /// under `build/kiln/<synthetic_id>` unless it declares its own `output_dir`.
-const DEFAULT_INLINE_OUTPUT_DIR_PREFIX: &str = "build/kiln";
+pub const DEFAULT_INLINE_OUTPUT_DIR_PREFIX: &str = "build/kiln";
 
 /// Where the clause named `synthetic_id` writes when it declares no
 /// `output_dir`.

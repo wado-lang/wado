@@ -10,7 +10,7 @@ use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::codegen_flags::Pgo;
-use wado_compiler::kiln::{DeclaringModule, PackageUse, PackageUseSite};
+use wado_compiler::kiln::{DeclaringModule, PackageRoot, PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
@@ -1075,11 +1075,12 @@ pub(crate) type Settled = wado_compiler::hashmap::IndexSet<String>;
 /// those the walk reached, and into the outputs `redirects` names, acquiring
 /// what each package and inline source it reaches depends on. Acquiring may
 /// reach modules the walk could not, so it walks again until it reaches
-/// nothing new.
+/// nothing new. `own` is the entry's package.
 pub(crate) async fn walk_acquiring(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
+    own: &PackageRoot,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
@@ -1090,6 +1091,7 @@ pub(crate) async fn walk_acquiring(
             entry_file,
             entry_identity,
             manifest_root,
+            own,
             host,
             settled,
             redirects,
@@ -1151,6 +1153,14 @@ async fn prepare_kiln(
     // generator's own clause makes lands in that build's tree.
     let manifest_root = output_root.unwrap_or_else(|| package_root.clone());
     let foreign = absolute(&manifest_root) != absolute(&package_root);
+    // A generator in no package names its files from the build's root.
+    let own = match &project {
+        Some(project) if foreign => PackageRoot::new(
+            relative_path(&absolute(&manifest_root), &absolute(&project.root)),
+            project.manifest.package.as_ref().map(|p| p.coordinate()),
+        ),
+        Some(_) | None => PackageRoot::default(),
+    };
     let Harvested {
         invocations,
         identities,
@@ -1161,6 +1171,7 @@ async fn prepare_kiln(
         entry_file,
         entry_identity,
         &manifest_root,
+        &own,
         host,
         settled,
         redirects,
@@ -1698,6 +1709,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
+    own: &PackageRoot,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
@@ -1721,6 +1733,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
         &entry_identity,
         &entry_key,
         manifest_root,
+        own,
         settled,
         redirects,
         &host.dependency_index(),
@@ -2175,6 +2188,7 @@ mod kiln_dir_module_tests {
                 entry,
                 None,
                 root,
+                &PackageRoot::default(),
                 &host,
                 &mut Settled::default(),
                 &wado_compiler::kiln::InvocationIndex::default(),
