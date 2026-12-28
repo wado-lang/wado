@@ -74,6 +74,67 @@ internal fn mat_mul_bnb4(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     return Result::Ok(());
 }
 
+/// `MatMulNBits` past its kernel, by a weight of no element or with a zero point
+/// for each block in "Unpacked (same type as A) format".
+internal fn mat_mul_n_bits(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let site = node.site();
+    let given = node.inputs[0];
+    let columns = decomposed.count_attr("K")?;
+    let rows = decomposed.count_attr("N")?;
+    let last = decomposed.last_axis(0)?;
+    let mut operands = node.inputs;
+    body.computes_in(ElementKind::F32);
+    if is_empty(decomposed, 1)? {
+        if decomposed.int_attr("weight_prepacked")? != 0 {
+            return Result::Err(`${site}: only a weight that is not prepacked may be omitted`);
+        }
+        decomposed.extent_is([0, last], &Poly::constant(columns))?;
+        // "Y is filled with zeros (or the broadcast bias, if provided)."
+        let fill = if node.has_operand(5) {
+            decomposed.lists(5, rows)?;
+            node.inputs[5];
+        } else {
+            body.binary(_::CastLike, &body.constant(0.0), &given);
+        };
+        let shape = body.joined([
+            body.extents(&given, 0, Option::Some(last as i64)),
+            body.ints([rows]),
+        ]);
+        body.output(body.binary(_::Expand, &fill, &shape), &node);
+        return Result::Ok(());
+    }
+    // The weight is `(q - zero_point) * scale`: the kernel takes the middle code
+    // for its zero, and what that leaves of a block's is one factor of the sum of
+    // the elements the block multiplies.
+    decomposed.ranked(3, 2)?;
+    decomposed.shaped_as(3, 2)?;
+    let block = decomposed.int_attr("block_size")?;
+    if !is_block(block) {
+        return Result::Err(`${site}: block_size ${block} is not a power of 2 from 16`);
+    }
+    let middle = 1 as i64 << decomposed.int_attr("bits")? - 1;
+    operands[3] = "";
+    for let at of [0, 2, 5] {
+        if node.has_operand(at) {
+            operands[at] = body.cast(node.inputs[at]);
+        }
+    }
+    let base = body.node(_::ComMicrosoftMatMulNBits, operands, node.attrs);
+    let blocks = columns.div_ceil(block);
+    let filled = body.resized(&operands[0], last, [0, blocks * block - columns], &body.constant(0.0));
+    let runs = body.shaped(&filled, [
+        body.extents(&given, 0, Option::Some(last as i64)),
+        body.ints([blocks, block]),
+    ]);
+    let sums = body.reduced_away(_::ReduceSum, &runs, [-1]);
+    let shift = body.binary(_::Sub, &body.constant(middle as f32), &body.cast(node.inputs[3]));
+    let factors = body.permuted(&body.binary(_::Mul, &shift, &operands[2]), [1, 0]);
+    let y = body.binary(_::Add, &base, &body.binary(_::MatMul, &sums, &factors));
+    body.output(body.binary(_::CastLike, &y, &given), &node);
+    return Result::Ok(());
+}
+
 /// How a weight is packed: values of `bits`, each run of `block` sharing a scale.
 struct Packing {
     bits: i64,

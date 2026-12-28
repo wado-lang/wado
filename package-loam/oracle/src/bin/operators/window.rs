@@ -1,7 +1,7 @@
 //! The cases of the operators that slide a window over the spatial axes, or undo
 //! one that slid over them.
 
-use loam_oracle::model::{Attr, node};
+use loam_oracle::model::{Attr, INT64, node};
 
 use super::{
     Elements, Named, Oracle, Spec, Values, count, defined, float, floats, i, int64, ints, named,
@@ -71,6 +71,7 @@ fn shaped_exact(_: &Spec, given: &Named) -> Values {
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     pools(add);
+    pooled_indices(add);
     transposed(add);
     deformed(add);
     images(add);
@@ -206,6 +207,63 @@ fn contrib_causal(add: &mut impl FnMut(&str, Spec)) {
         "ContribCausalConvWindowLast",
         windowed(rows, &[2, 2, 2, 2, 2], &state, &[last]),
     );
+}
+
+/// `MaxPool`'s second output. The input repeats each element, so windows hold
+/// ties.
+fn pooled_indices(add: &mut impl FnMut(&str, Spec)) {
+    let run = |dims: &[i64], attrs: &[(&str, Attr)]| {
+        let count: i64 = dims.iter().product();
+        let values: Vec<f64> = (0..count)
+            .map(|k| ((k * 7 + k / 5) % 11) as f64 - 5.0)
+            .collect();
+        let nodes = vec![node("MaxPool", &["A"], &["R", "Y"], attrs)];
+        Spec::new(&[("A", floats(dims, &values))], nodes)
+            .out(INT64)
+            .opset(12)
+    };
+    let [two, three] = [2, 3].map(|k| ("kernel_shape", ints(&[k, k])));
+    let by_two = ("strides", ints(&[2, 2]));
+    let images = [2, 3, 5, 4];
+    add(
+        "MaxPoolIndices",
+        run(&images, &[two.clone(), by_two.clone()]),
+    );
+    let around = ("pads", ints(&[1, 0, 1, 1]));
+    let apart = ("dilations", ints(&[2, 1]));
+    add(
+        "MaxPoolIndicesDilated",
+        run(&images, &[two.clone(), around.clone(), apart]),
+    );
+    add(
+        "MaxPoolIndicesByColumns",
+        run(&images, &[three.clone(), around, ("storage_order", i(1))]),
+    );
+    for (name, mode) in [("Upper", "SAME_UPPER"), ("Lower", "SAME_LOWER")] {
+        add(
+            &format!("MaxPoolIndicesSame{name}"),
+            run(
+                &images,
+                &[two.clone(), by_two.clone(), ("auto_pad", s(mode))],
+            ),
+        );
+    }
+    let ceil = ("ceil_mode", i(1));
+    add("MaxPoolIndicesCeil", run(&images, &[three, by_two, ceil]));
+    add(
+        "MaxPoolIndicesOfRow",
+        run(&[2, 2, 9], &[("kernel_shape", ints(&[3]))]),
+    );
+    for (name, order) in [("", 0), ("ByColumns", 1)] {
+        let attrs = [
+            ("kernel_shape", ints(&[2, 1, 2])),
+            ("storage_order", i(order)),
+        ];
+        add(
+            &format!("MaxPoolIndicesOfVolume{name}"),
+            run(&[1, 2, 3, 2, 4], &attrs),
+        );
+    }
 }
 
 /// `op` over an input of `dims`.

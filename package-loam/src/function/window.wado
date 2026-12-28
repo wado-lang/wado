@@ -6,6 +6,7 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { ints, pool_kernel } from "../window.wado";
 use { Decomposed, FunctionBody, int_holder, ints_holder } from "./body.wado";
+use { byte_of } from "./quantization.wado";
 use { Kernel, Place, sampled, taps } from "./sampling.wado";
 
 /// The attributes that place a pool's window.
@@ -64,6 +65,139 @@ internal fn window_means(
         y = body.binary(_::Div, &y, &share);
     }
     return Result::Ok(y);
+}
+
+/// `MaxPool` of bytes, which f32 holds exactly, or with its `Indices`, "the
+/// indices of the selected values during pooling".
+internal fn max_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let bytes = decomposed.is_integer_operand(0);
+    let mut x = given;
+    if bytes {
+        byte_of(decomposed, 0)?;
+        body.computes_in(ElementKind::F32);
+        x = body.cast(given);
+    }
+    let y = body.node(_::MaxPool, [x], window_attrs(decomposed));
+    // Opset 8 adds it, for the second output alone.
+    let by_columns = decomposed.since >= 8 && decomposed.int_attr("storage_order")? != 0;
+    if node.has_output(1) {
+        let slid = Slid::of(decomposed, body, &x, &y)?;
+        body.outputs_after(&node, [slid.greatest(body, &x, &y, by_columns)]);
+    }
+    body.output(if bytes { body.binary(_::CastLike, &y, &given) } else { y }, &node);
+    return Result::Ok(());
+}
+
+/// The windows a pool slides over an image's spatial axes.
+struct Slid {
+    kernel: List<i64>,
+    dilations: List<i64>,
+    /// The place of each window's first element along each axis, a list, below 0
+    /// in the padding.
+    first: List<String>,
+    /// The length of each axis, a scalar.
+    lengths: List<String>,
+}
+
+impl Slid {
+    /// Those of the node that pools `x`, its channels second, to `y`.
+    fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, x: &String, y: &String) -> Result<Slid, String> {
+        let spatial = spatial_axes(decomposed)?;
+        let kernel: List<i64> = decomposed.noted("kernel_shape", pool_kernel(&decomposed.node, spatial))?
+            .into_iter()
+            .map(|k| k as i64)
+            .collect();
+        let [strides, dilations, pads] = slides(decomposed, spatial)?;
+        let mode = decomposed.string_attr("auto_pad")?;
+        let mut first: List<String> = [];
+        let mut lengths: List<String> = [];
+        for let i of 0..<spatial {
+            let axis = i + 2;
+            let length = body.extent(x, axis);
+            let stride = body.whole(strides[i]);
+            let before = match mode {
+                "VALID" => body.whole(0),
+                "NOTSET" => body.whole(pads[i]),
+                // "pad_shape[i] = (output_spatial_shape[i] - 1) *
+                // strides_spatial_shape[i] + ((kernel_spatial_shape[i] - 1) *
+                // dilations[i] + 1) - input_spatial_shape[i]".
+                _ => {
+                    let last = body.binary(_::Mul, &body.binary(_::Sub, &body.extent(y, axis), &body.whole(1)), &stride);
+                    let end = body.binary(_::Add, &last, &body.whole((kernel[i] - 1) * dilations[i] + 1));
+                    let total = body.binary(_::Max, &body.binary(_::Sub, &end, &length), &body.whole(0));
+                    // "the extra padding is added at the end for SAME_UPPER and
+                    // at the beginning for SAME_LOWER".
+                    let spare = body.binary(_::Add, &total, &body.whole(if mode == "SAME_LOWER" { 1 } else { 0 }));
+                    body.binary(_::Div, &spare, &body.whole(2));
+                },
+            };
+            let windows = body.counted_to(0, &body.extents(y, axis as i64, Option::Some(axis as i64 + 1)));
+            first.push(body.binary(_::Sub, &body.binary(_::Mul, &windows, &stride), &before));
+            lengths.push(length);
+        }
+        return Result::Ok(Slid { kernel, dilations, first, lengths });
+    }
+
+    /// Where in `x` laid flat the greatest element of each window lies, the first
+    /// of equal ones, in the shape of `y`: the last axis varies fastest, or
+    /// `by_columns` the first spatial one.
+    fn greatest(&self, body: &mut FunctionBody, x: &String, y: &String, by_columns: bool) -> String {
+        let spatial = self.kernel.len();
+        let rank = spatial + 2;
+        // Each spatial axis becomes the windows and the elements each holds.
+        let mut held = *x;
+        for let mut i = spatial - 1; i >= 0; i -= 1 {
+            let steps: List<i64> = (0..<self.kernel[i]).into_iter().map(|k| k * self.dilations[i]).collect();
+            let at = body.binary(
+                _::Add,
+                &body.binary(_::Unsqueeze, &self.first[i], &body.ints([-1])),
+                &body.ints(steps),
+            );
+            let within = body.held_within(&at, &self.lengths[i]);
+            held = body.node(_::Gather, [held, within], [int_holder("axis", i as i64 + 2)]);
+            let mut inside = body.binary(_::Equal, &at, &within);
+            if i < spatial - 1 {
+                let after = (2 as i64..<2 * (spatial - i) as i64).into_iter().collect();
+                inside = body.binary(_::Unsqueeze, &inside, &body.ints(after));
+            }
+            held = body.node(_::Where, [inside, held, body.constant(f32::NEG_INFINITY)], []);
+        }
+        let mut order: List<i64> = [0, 1];
+        order.extend(&(0..<spatial).into_iter().map(|i| (2 * i + 2) as i64).collect());
+        order.extend(&(0..<spatial).into_iter().map(|i| (2 * i + 3) as i64).collect());
+        let count = self.kernel.into_iter().product().unwrap();
+        let windows = body.shaped(&body.permuted(&held, order), [
+            body.extents(y, 0, null),
+            body.ints([count]),
+        ]);
+        let mut rest = body.node(_::ArgMax, [windows], [
+            int_holder("axis", -1),
+            int_holder("keepdims", 0),
+        ]);
+
+        let mut places: List<String> = [];
+        for let mut i = spatial - 1; i >= 0; i -= 1 {
+            let extent = body.whole(self.kernel[i]);
+            let step = body.binary(_::Mul, &body.binary(_::Mod, &rest, &extent), &body.whole(self.dilations[i]));
+            rest = body.binary(_::Div, &rest, &extent);
+            let first = body.followed(&self.first[i], &body.ints([(spatial - i) as i64]));
+            places.insert(0, body.binary(_::Add, &first, &step));
+        }
+        let channels = body.extent(x, 1);
+        let batch = body.positions_along(y, 0, rank);
+        let image = body.binary(_::Add, &body.binary(_::Mul, &batch, &channels), &body.positions_along(y, 1, rank));
+        let mut slowest_first: List<i32> = (0..<spatial).into_iter().collect();
+        if by_columns {
+            slowest_first.reverse();
+        }
+        let mut flat = image;
+        for let i of slowest_first {
+            flat = body.binary(_::Add, &body.binary(_::Mul, &flat, &self.lengths[i]), &places[i]);
+        }
+        return flat;
+    }
 }
 
 /// `NhwcMaxPool`: a `MaxPool` of bytes, which f32 holds exactly, whose channels
@@ -631,9 +765,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let group = grouping(decomposed, "group", weight[0], "output")?;
     let channels = group * weight[1];
     let moved = grouping(decomposed, "offset_group", channels, "input")?;
-    let strides = listed(decomposed, "strides", spatial, 1)?;
-    let dilations = listed(decomposed, "dilations", spatial, 1)?;
-    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let [strides, dilations, pads] = slides(decomposed, spatial)?;
     let kernel = weight[2..<weight.len()].to_list();
     let count = kernel.into_iter().fold(1 as i64, &|count, k| count * k);
     decomposed.ranked(2, spatial + 2)?;
@@ -732,9 +864,7 @@ internal fn col2im(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     if block.len() != spatial {
         return Result::Err(`${site}: the block has ${block.len()} axes and the image ${spatial}`);
     }
-    let strides = listed(decomposed, "strides", spatial, 1)?;
-    let dilations = listed(decomposed, "dilations", spatial, 1)?;
-    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let [strides, dilations, pads] = slides(decomposed, spatial)?;
 
     let mut padded: List<i64> = [];
     let mut counts: List<i64> = [];
@@ -878,6 +1008,15 @@ fn window_attrs(decomposed: &mut Decomposed) -> List<Attr> {
         }
     }
     return given;
+}
+
+/// The `strides`, `dilations` and `pads` of a window over `spatial` axes.
+fn slides(decomposed: &mut Decomposed, spatial: i32) -> Result<[List<i64>, List<i64>, List<i64>], String> {
+    return Result::Ok([
+        listed(decomposed, "strides", spatial, 1)?,
+        listed(decomposed, "dilations", spatial, 1)?,
+        listed(decomposed, "pads", 2 * spatial, 0)?,
+    ]);
 }
 
 /// The `count` integers attribute `name` lists, none below `least`, each `least`

@@ -100,3 +100,13 @@ test "MatMulBlockQuantizedFp4Weight reads its weight in blocks" {
     agrees_on_cpu::<cases::Fp4WeightBiasCase>();
     agrees_on_cpu::<cases::Fp4WeightDefaultBlockCase>();
 }
+
+test "MatMulNBits takes a zero point for each block in the input's element" {
+    agrees_on_cpu::<cases::NBitsFloatZerosCase>();
+    agrees_on_cpu::<cases::NBits2FloatZerosBiasCase>();
+}
+
+test "MatMulNBits by a weight of no element gives its bias" {
+    agrees_on_cpu::<cases::NBitsOmittedCase>();
+    agrees_on_cpu::<cases::NBitsOmittedBiasCase>();
+}

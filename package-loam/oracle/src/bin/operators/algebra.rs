@@ -1,8 +1,10 @@
 //! The cases of the operators of linear algebra, and of the losses.
 
-use loam_oracle::model::{Attr, FLOAT16, INT32, INT64, node};
+use loam_oracle::model::{Attr, FLOAT16, INT32, INT64, Node, node};
 
-use super::{Oracle, Spec, T, float, floated, floats, i, int64, integers, ints, named, one, s, to};
+use super::{
+    Oracle, Spec, T, f, float, floated, floats, i, int64, integers, ints, named, one, s, to,
+};
 
 /// A 4 by 4 matrix, the greatest element of each column off the diagonal.
 pub(super) const PIVOTED: [f64; 16] = [
@@ -18,6 +20,58 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     determinants(add);
     losses(add);
     grouped_products(add);
+    stacked_gemms(add);
+}
+
+/// The `Gemm` of opset 29, by an `A` of other than two axes. onnxruntime has no
+/// kernel of it, so it computes the definition.
+fn stacked_gemms(add: &mut impl FnMut(&str, Spec)) {
+    let run = |dims: [&[i64]; 3], attrs: &[(&str, Attr)], nodes: Vec<Node>| {
+        let inputs = [
+            ("A", float(dims[0])),
+            ("B", float(dims[1])),
+            ("C", float(dims[2])),
+        ];
+        let mut spec = Spec::new(&inputs, one("Gemm", &["A", "B", "C"], attrs)).opset(29);
+        spec.oracle = Some(Oracle {
+            inits: Some(named(&[
+                ("ALPHA", floats(&[], &[0.5])),
+                ("BETA", floats(&[], &[2.0])),
+            ])),
+            nodes: Some(nodes),
+            opset: Some(13),
+            ..Oracle::default()
+        });
+        spec
+    };
+    let sum = [
+        node("MatMul", &["A", "B"], &["P"], &[]),
+        node("Add", &["P", "C"], &["Y"], &[]),
+    ];
+    let transposed = vec![
+        node("Transpose", &["A"], &["AT"], &[("perm", ints(&[0, 2, 1]))]),
+        node("Transpose", &["B"], &["BT"], &[]),
+        node("MatMul", &["AT", "BT"], &["P"], &[]),
+        node("Mul", &["P", "ALPHA"], &["Q"], &[]),
+        node("Mul", &["C", "BETA"], &["D"], &[]),
+        node("Add", &["Q", "D"], &["Y"], &[]),
+    ];
+    add(
+        "GemmStacked",
+        run([&[2, 3, 4], &[4, 5], &[3, 1]], &[], sum.to_vec()),
+    );
+    let scaled = [
+        ("alpha", f(0.5)),
+        ("beta", f(2.0)),
+        ("transA", i(1)),
+        ("transB", i(1)),
+    ];
+    add(
+        "GemmStackedTransposed",
+        run([&[2, 4, 3], &[5, 4], &[2, 1, 5]], &scaled, transposed),
+    );
+    let row = run([&[4], &[4, 5], &[5]], &[("transA", i(1))], sum.to_vec());
+    add("GemmOfVector", row);
 }
 
 fn einsum(equation: &str, operands: &[(&str, T)]) -> Spec {

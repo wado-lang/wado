@@ -2025,6 +2025,110 @@ impl OperatorCase for RoiAlignBefore16Case {
     }
 }
 
+use RoiAlignAdaptiveGraph from "../RoiAlignAdaptive.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignAdaptiveCase {
+}
+
+impl OperatorCase for RoiAlignAdaptiveCase {
+    fn oracle() -> String {
+        return #include_str("../RoiAlignAdaptive.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignAdaptiveGraph::Model::new(RoiAlignAdaptiveGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignAdaptiveGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RoiAlignAdaptiveCase::computed(cpu, inputs);
+    }
+}
+
+use RoiAlignAdaptiveUnshiftedGraph from "../RoiAlignAdaptiveUnshifted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignAdaptiveUnshiftedCase {
+}
+
+impl OperatorCase for RoiAlignAdaptiveUnshiftedCase {
+    fn oracle() -> String {
+        return #include_str("../RoiAlignAdaptiveUnshifted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignAdaptiveUnshiftedGraph::Model::new(RoiAlignAdaptiveUnshiftedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(RoiAlignAdaptiveUnshiftedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RoiAlignAdaptiveUnshiftedCase::computed(cpu, inputs);
+    }
+}
+
+use RoiAlignAdaptiveMaxGraph from "../RoiAlignAdaptiveMax.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignAdaptiveMaxCase {
+}
+
+impl OperatorCase for RoiAlignAdaptiveMaxCase {
+    fn oracle() -> String {
+        return #include_str("../RoiAlignAdaptiveMax.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignAdaptiveMaxGraph::Model::new(RoiAlignAdaptiveMaxGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignAdaptiveMaxGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RoiAlignAdaptiveMaxCase::computed(cpu, inputs);
+    }
+}
+
 use MaxRoiPoolGraph from "../MaxRoiPool.onnx"
     with {
         type: "onnx",

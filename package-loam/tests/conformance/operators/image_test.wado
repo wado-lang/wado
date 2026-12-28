@@ -140,3 +140,9 @@ test "MaxRoiPool takes the greatest element of each bin" {
 test "GridSample before opset 20 calls its mode bilinear" {
     agrees_on_cpu::<cases::GridSampleBefore20Case>();
 }
+
+test "RoiAlign takes as many samples as each region is long" {
+    agrees_on_cpu::<cases::RoiAlignAdaptiveCase>();
+    agrees_on_cpu::<cases::RoiAlignAdaptiveUnshiftedCase>();
+    agrees_on_cpu::<cases::RoiAlignAdaptiveMaxCase>();
+}

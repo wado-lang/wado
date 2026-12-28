@@ -36,6 +36,7 @@ mod dynamic_sparse_attention;
 mod experts;
 mod fused_activation;
 mod gate;
+mod group_attention;
 mod image;
 mod indexing;
 mod integer;
@@ -1607,7 +1608,10 @@ fn families() -> Vec<Family> {
         }),
         Family::new("integer", |mut add| integer::cases(&mut add)),
         Family::new("kept", |mut add| kept::cases(&mut add)),
-        Family::new("language", |mut add| language(&mut add)),
+        Family::new("language", |mut add| {
+            language(&mut add);
+            group_attention::cases(&mut add);
+        }),
         Family::new("layout", |mut add| {
             layouts(&mut add);
             layout::cases(&mut add);
@@ -2619,6 +2623,18 @@ fn language(add: &mut impl FnMut(&str, Spec)) {
         "GqaMaskedPadding",
         masked(gqa(g(4, 0, 2, 1)), &[1, 1, 1, 0]),
     );
+    // A token after such a prompt, whose cache ends in padding, and by an option
+    // no kernel computes, whose lengths are `[batch, 1]` too.
+    let after_padding = [1, 1, 1, 0, 1];
+    add(
+        "GqaMaskedPast",
+        masked(gqa(rotary(g(1, 4, 2, 1))), &after_padding),
+    );
+    let smooth = Gqa {
+        attrs: vec![("smooth_softmax", i(1)), ("qk_norm_epsilon", f(1e-6))],
+        ..g(1, 4, 2, 1)
+    };
+    add("GqaMaskedPastSmooth", masked(gqa(smooth), &after_padding));
     add("GqaPast", gqa(g(1, 3, 4, 2)));
     add("GqaPastPrompt", gqa(g(2, 3, 2, 2)));
     add("GqaRotary", gqa(rotary(g(3, 2, 2, 1))));

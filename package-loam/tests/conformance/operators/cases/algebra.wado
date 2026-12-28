@@ -1691,3 +1691,121 @@ impl OperatorCase for GroupedMatMulTransposedCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use GemmStackedGraph from "../GemmStacked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmStackedCase {
+}
+
+impl OperatorCase for GemmStackedCase {
+    fn oracle() -> String {
+        return #include_str("../GemmStacked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmStackedGraph::Model::new(GemmStackedGraph::Params::embedded(backend));
+        return Computed::floats(GemmStackedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmStackedGraph::Params::embedded(cpu);
+        let output = GemmStackedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GemmStackedTransposedGraph from "../GemmStackedTransposed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmStackedTransposedCase {
+}
+
+impl OperatorCase for GemmStackedTransposedCase {
+    fn oracle() -> String {
+        return #include_str("../GemmStackedTransposed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmStackedTransposedGraph::Model::new(GemmStackedTransposedGraph::Params::embedded(backend));
+        return Computed::floats(GemmStackedTransposedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmStackedTransposedGraph::Params::embedded(cpu);
+        let output = GemmStackedTransposedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GemmOfVectorGraph from "../GemmOfVector.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmOfVectorCase {
+}
+
+impl OperatorCase for GemmOfVectorCase {
+    fn oracle() -> String {
+        return #include_str("../GemmOfVector.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmOfVectorGraph::Model::new(GemmOfVectorGraph::Params::embedded(backend));
+        return Computed::floats(GemmOfVectorGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmOfVectorGraph::Params::embedded(cpu);
+        let output = GemmOfVectorGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}

@@ -414,7 +414,7 @@ fn holding_weights(graph: Graph<Node>) -> Graph<Node> {
 /// `named`. One whose name is taken is named after its node and attribute.
 fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut HashSet<String>) {
     for let n of nodes {
-        let under = n.outputs[0];
+        let under = n.name();
         for let a of &mut n.attrs {
             let Some(graph) = &mut a.graph else {
                 continue;
@@ -2595,12 +2595,7 @@ fn attention(
     agree_all(node, &k, &v, owed, classes)?;
     agree_at(node, &q.axes[0], &k.axes[0], owed, classes)?;
     agree_at(node, &q.axes[1], &k.axes[1], owed, classes)?;
-    let Some(present) = named_present(node) else {
-        return Result::Err(refusal(
-            node,
-            "neither present output is named, and the kernel's call spells their positions",
-        ));
-    };
+    let present = named_present(node).expect("an attention names a present");
     let sequence = q.axes[1].extent.poly();
     let [total, cache] = if let Some([key_past, value_past]) = &operands.past {
         let [past_k, past_v] = [
