@@ -32,7 +32,7 @@ impl Spend {
     pub fn total(&self) -> f64 {
         let mut sum = 0.0;
         for let [_, dollars] of self.parts.entries() {
-            sum += *dollars;
+            sum += dollars;
         }
         return sum;
     }
@@ -133,7 +133,7 @@ pub fn spend_report(steps: &List<Spend>) -> String {
     for let s of steps {
         let mut parts: List<[String, f64]> = [];
         for let [part, dollars] of s.parts.entries() {
-            parts.push([*part, *dollars]);
+            parts.push([part, dollars]);
         }
         parts.sort_by(&|a, b| b[1].cmp(&a[1]));
         let shown: List<String> = parts.into_iter().map(|p| `${p[0]} $${p[1]:.4}`).collect();

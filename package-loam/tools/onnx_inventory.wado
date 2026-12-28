@@ -225,7 +225,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     count_nodes(&graph, &mut ops);
     let mut names: List<String> = [];
     for let [name, _] of ops.entries() {
-        names.push(*name);
+        names.push(name);
     }
     names.sort();
     println("\noperators");
@@ -233,7 +233,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
         let op = ops[name];
         println(`  ${name} x${op.nodes} inputs=${joined(&op.inputs, ",")} outputs=${joined(&op.outputs, ",")}`);
         for let [attr, values] of op.attrs.entries() {
-            println(`    ${attr}: ${joined(values, " | ")}`);
+            println(`    ${attr}: ${joined(&values, " | ")}`);
         }
     }
 

@@ -17,7 +17,7 @@ fn in_place(ranges: HashMap<String, [i32, i32]>) -> Model {
     let model = check(&path, Spelling::Text, GRAPH.bytes().collect(), &{}).unwrap();
     let mut held = HashMap::<String, WeightRange>::new();
     for let [name, [start, end]] of ranges.entries() {
-        held[*name] = WeightRange { file: "w.bin", start: *start, end: *end };
+        held[name] = WeightRange { file: "w.bin", start: start, end: end };
     }
     return Model {
         ..model,

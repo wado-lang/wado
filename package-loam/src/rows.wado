@@ -356,9 +356,9 @@ impl Judge {
     fn literals(&self, checked: &Checked, enclosing: &HashSet<String>) -> HashSet<String> {
         let mut found = *enclosing;
         for let [name, known] of checked.known.entries() {
-            if checked.shapes.contains_key(*name)
+            if checked.shapes.contains_key(name)
                 && known.elements matches { Symbolic(v) && v.into_iter().any(&|p| self.reads(&p)) } {
-                found.insert(*name);
+                found.insert(name);
             }
         }
         return found;

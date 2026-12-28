@@ -441,18 +441,18 @@ fn tokens_of(vocab: &HashMap<String, i32>) -> Result<List<String>, TokenizerErro
     let mut tokens = List::<String>::filled(vocab.len(), "");
     let mut seen = List::<bool>::filled(vocab.len(), false);
     for let [token, id] of vocab.entries() {
-        if *id < 0 || *id >= vocab.len() {
-            return refused(`model: ${*token} has no id below ${vocab.len()}`);
+        if id < 0 || id >= vocab.len() {
+            return refused(`model: ${token} has no id below ${vocab.len()}`);
         }
-        if seen[*id] {
-            return refused(`model: id ${*id} names two tokens`);
+        if seen[id] {
+            return refused(`model: id ${id} names two tokens`);
         }
         // The generated tokenizer separates its tokens by NUL.
         if token.contains("\0") {
-            return refused(`model: token ${*id} holds a NUL`);
+            return refused(`model: token ${id} holds a NUL`);
         }
-        seen[*id] = true;
-        tokens[*id] = *token;
+        seen[id] = true;
+        tokens[id] = token;
     }
     return Result::Ok(tokens);
 }

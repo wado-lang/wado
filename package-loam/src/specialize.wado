@@ -36,7 +36,7 @@ fn conflict<T>(option: String, reason: String) -> Result<T, OptionConflict> {
 /// the graph never declares fixes nothing, so it is a mistake in the option.
 pub fn bind_dims(graph: &mut Graph<Node>, dims: &HashMap<String, i32>) -> Result<(), OptionConflict> {
     for let [name, extent] of dims.entries() {
-        if *extent < 0 {
+        if extent < 0 {
             return conflict("dims", `${name} is ${extent}, and an extent is not negative`);
         }
     }
@@ -48,7 +48,7 @@ pub fn bind_dims(graph: &mut Graph<Node>, dims: &HashMap<String, i32>) -> Result
         bind(vi, dims, &mut bound)?;
     }
     for let [name, _] of dims.entries() {
-        if !bound.contains(*name) {
+        if !bound.contains(name) {
             return conflict("dims", `the graph declares no dimension ${name}`);
         }
     }
@@ -341,13 +341,13 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     }
     // A slice a node computes ahead of every cut node, as an earlier cut along
     // the axis leaves one, is read where it is; any other is minted fresh.
-    let first_cut = cut.keys().map(|i| *i).min().unwrap_or(0);
+    let first_cut = cut.keys().min().unwrap_or(0);
     let mut wanted = HashSet::<String>::new();
     let mut sliced_of = HashMap::<String, String>::new();
     let mut minted = HashSet::<String>::new();
     let mut edits = Splice::new();
     for let [i, positional] of cut.entries() {
-        let mut operation = graph.nodes[*i];
+        let mut operation = graph.nodes[i];
         for let j of 0..<operation.operands.len() {
             let input = operation.operands[j];
             let from_cut = uses.maker(&input) matches { Some(p) && cut.contains_key(p) };
@@ -370,7 +370,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
             }
             operation.operands[j] = sliced_of[input];
         }
-        edits.replace(*i, operation);
+        edits.replace(i, operation);
     }
     for let v of graph.given() {
         if wanted.remove(v) {

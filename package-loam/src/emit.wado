@@ -342,17 +342,17 @@ fn cache_pairs(
     if let Some(pairs) = named {
         let mut paired = HashSet::<String>::new();
         for let [past, present] of pairs.entries() {
-            if !graph.inputs.into_iter().any(&|vi| vi.name == *past) {
-                return Result::Err(EmitError::Unpaired(`${*past} is no input`));
+            if !graph.inputs.into_iter().any(&|vi| vi.name == past) {
+                return Result::Err(EmitError::Unpaired(`${past} is no input`));
             }
-            if !outputs.contains(present) {
-                return Result::Err(EmitError::Unpaired(`${*present} is no output`));
+            if !outputs.contains(&present) {
+                return Result::Err(EmitError::Unpaired(`${present} is no output`));
             }
-            if !paired.insert(*present) {
-                return Result::Err(EmitError::Unpaired(`${*present} pairs with two pasts`));
+            if !paired.insert(present) {
+                return Result::Err(EmitError::Unpaired(`${present} pairs with two pasts`));
             }
         }
-        return Result::Ok(pairs.entries().map(|pair| [*pair.0, *pair.1]).collect());
+        return Result::Ok(pairs.entries().collect());
     }
     let mut pairs: List<[String, String]> = [];
     for let vi of &graph.inputs {
@@ -655,8 +655,8 @@ fn emit_constructor(
             Shards(placed) => {
                 let mut shards: List<String> = [];
                 for let [_, shard] of placed.entries() {
-                    if !shards.contains(shard) {
-                        shards.push(*shard);
+                    if !shards.contains(&shard) {
+                        shards.push(shard);
                     }
                 }
                 shards.sort();
@@ -669,7 +669,7 @@ fn emit_constructor(
             InPlace(in_place) => {
                 let mut checks: List<String> = [];
                 for let [file, len] of in_place.lens.entries() {
-                    checks.push(wado`expect_len(source, "${*file}", ${*len})?;`);
+                    checks.push(wado`expect_len(source, "${file}", ${len})?;`);
                 }
                 // A file the build did not read, as external data, must hold
                 // at least what the graph places in it.
@@ -680,7 +680,7 @@ fn emit_constructor(
                     }
                 }
                 for let [file, end] of ends.entries() {
-                    checks.push(wado`expect_holds(source, "${*file}", ${*end})?;`);
+                    checks.push(wado`expect_holds(source, "${file}", ${end})?;`);
                 }
                 [`${in_place.files().join(", ")} where the build found them`, checks];
             },
@@ -2332,7 +2332,7 @@ fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
     let mut all: List<List<Condition>> = [checked.owed];
     for let scopes of checked.regions.values() {
         for let within of scopes {
-            all.extend(&scopes_owed(within));
+            all.extend(&scopes_owed(&within));
         }
     }
     return all;
@@ -2722,8 +2722,8 @@ fn scope_body(
         exprs.values[tensor] = ident;
     }
     for let [alias, spelled] of literals.aliases.entries() {
-        if !exprs.values.contains_key(*alias) {
-            exprs.values[*alias] = exprs.value(spelled);
+        if !exprs.values.contains_key(alias) {
+            exprs.values[alias] = exprs.value(&spelled);
         }
     }
     for let operation of &graph.nodes {
@@ -3077,14 +3077,14 @@ fn region_operands(within: &Checked, rows: RowScope, around: &Checked, exprs: &O
     // A region checks against a copy of the shapes around it.
     for let [tensor, _] of exprs.values.entries() {
         let [Some(from), Some(to)] = [
-            around.shapes.get(*tensor),
-            within.shapes.get(*tensor),
+            around.shapes.get(tensor),
+            within.shapes.get(tensor),
         ] else {
             continue;
         };
         if axis_list(&from) != axis_list(&to) {
-            inner.values[*tensor] = lifted_to(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
-            inner.borrowed.remove(*tensor);
+            inner.values[tensor] = lifted_to(&around.elements[tensor], &from, &to, &exprs.reference(&tensor));
+            inner.borrowed.remove(tensor);
         }
     }
     return inner;
@@ -3226,16 +3226,16 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
 fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool, returned: fn(&String) -> bool) -> Literals {
     let mut literals = Literals { spelled: [], aliases: HashMap::<String, String>::new() };
     for let [name, known] of checked.known.entries() {
-        if !checked.shapes.contains_key(*name) || !wanted(name) {
+        if !checked.shapes.contains_key(name) || !wanted(&name) {
             continue;
         }
-        let axes = axis_list(&checked.shapes[*name]);
-        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
-        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(&|s| alike(&s)) {
-            literals.aliases[*name] = spelled;
+        let axes = axis_list(&checked.shapes[name]);
+        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == known;
+        if !returned(&name) && let Some(spelled) = literals.spelled.into_iter().find(&|s| alike(&s)) {
+            literals.aliases[name] = spelled;
             continue;
         }
-        literals.spelled.push(*name);
+        literals.spelled.push(name);
     }
     return literals;
 }

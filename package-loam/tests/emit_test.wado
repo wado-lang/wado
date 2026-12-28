@@ -143,10 +143,10 @@ test "the rows share their lengths where a node combines them while another axis
 
 /// How `build` writes each node `scope` and its regions plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
-    let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
+    let mut lowered: List<RowLowering> = scope.lowered.values().collect();
     for let plans of scope.regions.values() {
         for let plan of plans {
-            lowered.extend(&every_lowering(plan));
+            lowered.extend(&every_lowering(&plan));
         }
     }
     return lowered;

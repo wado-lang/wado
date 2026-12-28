@@ -148,7 +148,7 @@ fn scope(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> S
         named_axes: sources.named.into_iter().map(|n| [n.name, n.source]).collect(),
         inputs: boundary(&graph.inputs, checked),
         weights: boundary(&graph.initializers, checked),
-        constants: graph.constants.keys().map(|name| tensor(checked, name)).collect(),
+        constants: graph.constants.keys().map(|name| tensor(checked, &name)).collect(),
         nodes,
         outputs: boundary(&graph.outputs, checked),
         owed,

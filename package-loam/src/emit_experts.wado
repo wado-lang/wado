@@ -105,8 +105,8 @@ impl ExpertPlan {
     internal fn placements(&self) -> HashMap<String, PlacedExperts> {
         let mut placements = HashMap::<String, PlacedExperts>::new();
         for let [output, [at, layer]] of self.placed.entries() {
-            let group = self.groups[*at];
-            placements[*output] = PlacedExperts { step: group.steps[*layer], slots: group.slots };
+            let group = self.groups[at];
+            placements[output] = PlacedExperts { step: group.steps[layer], slots: group.slots };
         }
         return placements;
     }

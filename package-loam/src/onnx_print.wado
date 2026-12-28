@@ -44,7 +44,7 @@ fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError>
         declared.push(initializer(vi)?);
     }
     for let [tensor, known] of graph.constants.entries() {
-        declared.push(`${known_type(known)} ${name(tensor)?} = ${known_values(tensor, known)?}`);
+        declared.push(`${known_type(&known)} ${name(&tensor)?} = ${known_values(&tensor, &known)?}`);
     }
     out.push_str(`${indent}<${declared.join(", ")}>\n${indent}{\n`);
     for let node of &graph.nodes {
