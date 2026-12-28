@@ -75,7 +75,7 @@ pub fn check_shards<N>(
 ) -> Result<(), ShardRefusal> {
     let mut named = HashSet::<String>::new();
     for let [_, shard] of index.entries() {
-        named.insert(*shard);
+        named.insert(shard);
     }
     let mut paths = HashMap::<String, String>::new();
     let mut headers = HashMap::<String, Checkpoint>::new();
@@ -96,7 +96,7 @@ pub fn check_shards<N>(
             continue;
         }
         let shard = placed[vi.name];
-        let Some(header) = headers.get_ref_str(&shard) else {
+        let Some(header) = headers.get_str(&shard) else {
             return Result::Err(
                 ShardRefusal {
                     path: *index_path,

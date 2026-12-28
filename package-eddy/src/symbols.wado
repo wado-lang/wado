@@ -191,7 +191,7 @@ impl SymbolIndex {
     }
 
     fn owner_name(&self, id: i32) -> String {
-        let s = &self.syms[id];
+        let s = self.syms[id];
         return match self.ids.get(s.enclosing) {
             Some(owner) => self.syms[owner].name,
             null => owner_in_symbol(&s.symbol, &s.name),
@@ -209,7 +209,7 @@ impl SymbolIndex {
     pub fn find_symbol(&self, query: &String, path: &String) -> List<String> {
         let mut out: List<String> = [];
         for let id of self.lookup(query, path) {
-            let s = &self.syms[id];
+            let s = self.syms[id];
             for let d of &s.definitions {
                 out.push(`${self.files[d.file]}:${d.line + 1}-${d.end + 1}: ${s.kind} ${self.qualified(id)}`);
                 for let line of s.signature.lines() {
@@ -227,11 +227,11 @@ impl SymbolIndex {
         let mut out: List<String> = [];
         let mut sources = HashMap::<i32, List<String>>::new();
         for let id of self.lookup(query, &"") {
-            let s = &self.syms[id];
+            let s = self.syms[id];
             let defined_at = if s.definitions.is_empty() {
                 "";
             } else {
-                let d = &s.definitions[0];
+                let d = s.definitions[0];
                 ` (${self.files[d.file]}:${d.line + 1})`;
             };
             let kept = s.references.into_iter().filter(|r| is_under(&self.files[r.file], path)).collect();
@@ -246,9 +246,9 @@ impl SymbolIndex {
                     continue;
                 }
                 last = Some(key);
-                let file = &self.files[r.file];
+                let file = self.files[r.file];
                 if !sources.contains_key(r.file) {
-                    sources.try_insert(r.file, source_lines(root, file));
+                    sources.try_insert(r.file, source_lines(root, &file));
                 }
                 let lines = sources.get(r.file).unwrap();
                 let text = if r.line < lines.len() { lines[r.line].trim().to_string() } else { "" };
@@ -256,7 +256,7 @@ impl SymbolIndex {
                     Some(holder) => ` in ${self.qualified(holder)}`,
                     null => "",
                 };
-                out.push(`${*file}:${r.line + 1}${inside}: ${text}`);
+                out.push(`${file}:${r.line + 1}${inside}: ${text}`);
             }
         }
         return out;

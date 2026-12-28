@@ -196,7 +196,7 @@ impl Origin {
     pub fn header(&self) -> String {
         let mut out = `#![generated(by = ${quoted(&self.by)}`;
         if !self.sources.is_empty() {
-            let sources: List<String> = self.sources.iter_ref().map(|s| quoted(s)).collect();
+            let sources: List<String> = self.sources.into_iter().map(|s| quoted(&s)).collect();
             out.push_str(`, sources = [${sources.join(", ")}]`);
         }
         out.push_str(")]\n");
@@ -206,9 +206,8 @@ impl Origin {
 
 /// `text` as a string literal: its `Inspect`, uncapped.
 fn quoted(text: &String) -> String {
-    let mut out = String::new();
-    let mut f = Formatter::new(&mut out);
+    let mut f = Formatter::new();
     f.precision = Formatter::PRECISION_INFINITE;
     text.inspect(&mut f);
-    return out;
+    return f.buf;
 }

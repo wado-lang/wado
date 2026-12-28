@@ -131,7 +131,7 @@ pub struct Formatter {
     pub width: i32,
     pub precision: i32,
     pub indent: i32,
-    pub buf: &mut core:prelude/string.wado/String,
+    pub buf: core:prelude/string.wado/String,
 }
 
 pub struct UnpackResult {
@@ -872,9 +872,12 @@ fn "core:prelude/async.wado/WaitableSet::wait_copy"(self: &core:prelude/async.wa
     return packed;
 }
 
-// retains: buf
-pub fn "core:prelude/format.wado/Formatter::new"(buf: &mut core:prelude/string.wado/String) -> core:prelude/format.wado/Formatter {
+pub fn "core:prelude/format.wado/Formatter::new"(buf: core:prelude/string.wado/String) -> core:prelude/format.wado/Formatter {
     return Formatter { fill: ' ', align: core:prelude/format.wado/Alignment::Right, sign_plus: false, alternate: false, zero_pad: false, width: -1, precision: -2, indent: 0, buf: buf };
+}
+
+pub fn "$default$new$99_30"($site_file: core:prelude/string.wado/String, $site_line: i32, $site_function: core:prelude/string.wado/String) -> core:prelude/string.wado/String {
+    return "core:prelude/string.wado::core:prelude/string.wado/String::new"();
 }
 
 fn "core:prelude/format.wado/Formatter::internal_write_literal"(self: &mut core:prelude/format.wado/Formatter, s: core:prelude/string.wado/String) {
@@ -1170,6 +1173,10 @@ fn encode_char(repr: &mut Array<u8>, pos: i32, code: u32) -> i32 {
     repr."Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"((pos + 2), (128 | ((code >> 6) & 63)) as u8);
     repr."Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"((pos + 3), (128 | (code & 63)) as u8);
     return 4;
+}
+
+pub fn "core:prelude/string.wado/String::new"() -> core:prelude/string.wado/String {
+    return "core:prelude/string.wado::core:prelude/string.wado/String::with_capacity"(0);
 }
 
 pub fn "core:prelude/string.wado/String::with_capacity"(capacity: i32) -> core:prelude/string.wado/String {
@@ -1565,7 +1572,7 @@ fn "core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/asy
         };
         if !$cond {
             "core:builtin::cold_path"();
-            "core:rt::panic"("core:rt::assert_slot"("core:rt::assert_slot"(String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:413\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, "core:rt::core:rt/inspect_slot_value<i32>"(index), String { repr: packed"\nself.used: ", used: 12 }), "core:rt::core:rt/inspect_slot_value<i32>"($v_1), String { repr: packed"\n", used: 1 }));
+            "core:rt::panic"("core:rt::assert_slot"("core:rt::assert_slot"(String { repr: packed"Assertion failed in List::index_assign at core:prelude/list.wado:399\ncondition: 0 <= index < self.used\nindex: ", used: 110 }, "core:rt::core:rt/inspect_slot_value<i32>"(index), String { repr: packed"\nself.used: ", used: 12 }), "core:rt::core:rt/inspect_slot_value<i32>"($v_1), String { repr: packed"\n", used: 1 }));
         }
     }
     self.repr."Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(index, value);
@@ -1599,9 +1606,9 @@ pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/Strin
 }
 
 fn "core:rt/inspect_slot_value<i32>"(value: i32) -> core:prelude/string.wado/String {
-    let mut out: core:prelude/string.wado/String = String { repr: packed"", used: 0 };
-    &$Cell { value: value }."i32^core:prelude/traits.wado/Inspect::inspect"(&mut "core:prelude/format.wado::core:prelude/format.wado/Formatter::new"(&mut out));
-    return out;
+    let mut f: core:prelude/format.wado/Formatter = "core:prelude/format.wado::core:prelude/format.wado/Formatter::new"("core:prelude/format.wado::$default$new$99_30"(String { repr: packed"core:rt", used: 7 }, 216, String { repr: packed"inspect_slot_value", used: 18 }));
+    &$Cell { value: value }."i32^core:prelude/traits.wado/Inspect::inspect"(&mut f);
+    return f.buf;
 }
 
 fn "&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/String, out: &mut core:prelude/string.wado/String) {
@@ -1804,6 +1811,10 @@ fn "$value_copy$core:prelude/int128.wado/i128"(v: core:prelude/int128.wado/i128)
 
 fn "$value_copy$core:prelude/int128.wado/u128"(v: core:prelude/int128.wado/u128) -> core:prelude/int128.wado/u128 {
     return u128 { low: v.low, high: v.high };
+}
+
+fn "$value_copy$core:prelude/format.wado/Formatter"(v: core:prelude/format.wado/Formatter) -> core:prelude/format.wado/Formatter {
+    return Formatter { fill: v.fill, align: v.align, sign_plus: v.sign_plus, alternate: v.alternate, zero_pad: v.zero_pad, width: v.width, precision: v.precision, indent: v.indent, buf: "./ops.mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.buf) };
 }
 
 fn "$value_copy$core:prelude/string.wado/String"(v: core:prelude/string.wado/String) -> core:prelude/string.wado/String {

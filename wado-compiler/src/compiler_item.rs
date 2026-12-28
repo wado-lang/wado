@@ -732,8 +732,6 @@ pub enum CompilerItem {
     // ── Named by synthesis ───────────────────────────────────────────
     // Reached by a call the compiler mints, which no source-level
     // analysis can see, so each is a root of the liveness graph.
-    /// `Formatter::new` — template expansion builds the formatter through it.
-    FormatterNew,
     /// `Formatter::internal_write_literal` — the only call a synthesized
     /// closure-functor `Inspect` body makes.
     FormatterWriteLiteral,
@@ -1096,7 +1094,6 @@ impl CompilerItem {
         Self::DeserializeVariantDisc,
         Self::DeserializeVariantPayload,
         Self::DeserializeVariantEnd,
-        Self::FormatterNew,
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
         Self::AssertFailed,
@@ -1366,7 +1363,6 @@ impl CompilerItem {
             Self::ReflectTemplateTail => "reflect_template_tail",
             Self::ReflectTemplateRawTail => "reflect_template_raw_tail",
             Self::ReflectTemplateHashes => "reflect_template_hashes",
-            Self::FormatterNew => "formatter_new",
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
@@ -1657,7 +1653,6 @@ impl CompilerItem {
             | Self::ReflectTemplateTail
             | Self::ReflectTemplateRawTail
             | Self::ReflectTemplateHashes
-            | Self::FormatterNew
             | Self::FormatterWriteLiteral
             | Self::FormatterWriteStr
             | Self::ReflectVariantDiscriminant
@@ -1871,9 +1866,7 @@ impl CompilerItem {
     /// `#[compiler_item("option")]` on a trait.
     pub fn expected_kind(self) -> CompilerItemKind {
         match self {
-            Self::FormatterNew | Self::FormatterWriteLiteral | Self::FormatterWriteStr => {
-                CompilerItemKind::Method
-            }
+            Self::FormatterWriteLiteral | Self::FormatterWriteStr => CompilerItemKind::Method,
             Self::AssertFailed
             | Self::AssertSlot
             | Self::InspectSlot

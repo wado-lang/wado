@@ -113,18 +113,18 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, stages, bodies, .. } = model;
+    let Model { graph, checked, sources, cache, stages, bodies, .. } = *model;
     let mut r = Report {
         graph: graph.name,
         opset: graph.opsets.of_domain(""),
-        scope: scope(graph, checked, sources),
+        scope: scope(&graph, &checked, &sources),
         padding: [],
     };
     if stages.is_empty() {
-        r.padding = padding(graph, checked);
-        r.rows = rows_text(graph, checked, *cache);
+        r.padding = padding(&graph, &checked);
+        r.rows = rows_text(&graph, &checked, cache);
     }
-    for let stage of stages {
+    for let stage of &stages {
         r.stages.push(
             StageReport {
                 host: stage.host
@@ -226,7 +226,7 @@ fn scope(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> S
         named_axes: sources.named.into_iter().map(|n| [n.name, n.source]).collect(),
         inputs: boundary(&graph.inputs, checked),
         weights: boundary(&graph.initializers, checked),
-        constants: graph.constants.keys().map(|name| tensor(checked, name)).collect(),
+        constants: graph.constants.keys().map(|name| tensor(checked, &name)).collect(),
         nodes,
         outputs: boundary(&graph.outputs, checked),
         owed,
@@ -411,7 +411,7 @@ fn tensor_text(t: &TensorReport) -> String {
             `[${spelled.join(", ")}]`;
         },
     };
-    let Some(values) = &t.values else {
+    let Some(values) = t.values else {
         return `${t.element} ${shape}`;
     };
     let more = if t.more > 0 { `, … ${t.more} more` } else { "" };

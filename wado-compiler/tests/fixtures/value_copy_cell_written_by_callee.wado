@@ -1,0 +1,59 @@
+// A callee holds the value it was handed, whatever it then writes through a
+// cell that value was read out of.
+
+struct Name { n: i32 }
+
+struct Log {
+    seen: Shared<Name>,
+    count: i32 = 0,
+}
+
+impl Log {
+    fn direct(&mut self, name: Name) -> i32 {
+        self.count += 1;
+        self.seen.value.n += 1;
+        return name.n;
+    }
+
+    fn through_local(&mut self, name: Name) -> i32 {
+        self.count += 1;
+        let c = self.seen;
+        c.value.n += 1;
+        return name.n;
+    }
+
+    fn replaced(&mut self, name: Name) -> i32 {
+        self.count += 1;
+        let c = self.seen;
+        c.value = Name { n: name.n + 1 };
+        return name.n;
+    }
+}
+
+fn by_value(log: Log, name: Name) -> i32 {
+    log.seen.value.n += 1;
+    return name.n;
+}
+
+fn by_ref(log: &Log, name: Name) -> i32 {
+    let c = log.seen;
+    c.value.n += 1;
+    return name.n;
+}
+
+fn cell(c: Shared<Name>, name: Name) -> i32 {
+    c.value.n += 1;
+    return name.n;
+}
+
+test "a value read out of a cell outlives a write to the cell" {
+    let seen = Shared::new(Name { n: 1 });
+    let mut log = Log { seen };
+    assert log.direct(seen.value) == 1;
+    assert log.through_local(seen.value) == 2;
+    assert log.replaced(seen.value) == 3;
+    assert by_value(log, seen.value) == 4;
+    assert by_ref(&log, seen.value) == 5;
+    assert cell(seen, seen.value) == 6;
+    assert seen.value.n == 7;
+}

@@ -40,74 +40,37 @@ assert seen.iter_value().collect() == ["b", "a"];
 
 ## Structs
 
-### `pub struct MapKeysRefIter<K, V>`
+### `pub struct MapKeysIter<K>`
 
-A map's keys, or a set's elements, by reference.
-
-_Fields are private._
-
-#### `pub fn iter_value(&self) -> MapKeysValueIter<K, V>`
-
-#### `impl Iterator for MapKeysRefIter<K, V>`
-
-##### `fn next(&mut self) -> Option<&K>`
-
-### `pub struct MapKeysValueIter<K, V>`
-
-A map's keys, or a set's elements, by value.
+A map's keys, or a set's elements.
 
 _Fields are private._
 
-#### `impl Iterator for MapKeysValueIter<K, V>`
+#### `impl Iterator for MapKeysIter<K>`
 
 ##### `fn next(&mut self) -> Option<K>`
 
-### `pub struct MapValuesRefIter<K, V>`
+### `pub struct MapValuesIter<V>`
 
-A map's values, by reference.
-
-_Fields are private._
-
-#### `pub fn iter_value(&self) -> MapValuesValueIter<K, V>`
-
-#### `impl Iterator for MapValuesRefIter<K, V>`
-
-##### `fn next(&mut self) -> Option<&V>`
-
-### `pub struct MapValuesValueIter<K, V>`
-
-A map's values, by value. The doubled word is the axis meeting a
-projection already named `values`.
+A map's values.
 
 _Fields are private._
 
-#### `impl Iterator for MapValuesValueIter<K, V>`
+#### `impl Iterator for MapValuesIter<V>`
 
 ##### `fn next(&mut self) -> Option<V>`
 
-### `pub struct MapEntriesRefIter<K, V>`
+### `pub struct MapEntriesIter<K, V>`
 
-A map's key-value pairs, by reference.
-
-_Fields are private._
-
-#### `pub fn iter_value(&self) -> MapEntriesValueIter<K, V>`
-
-#### `impl Iterator for MapEntriesRefIter<K, V>`
-
-##### `fn next(&mut self) -> Option<[&K, &V]>`
-
-`#[compiler_item("map_entries_iter_next")]`
-
-### `pub struct MapEntriesValueIter<K, V>`
-
-A map's key-value pairs, by value.
+A map's key-value pairs.
 
 _Fields are private._
 
-#### `impl Iterator for MapEntriesValueIter<K, V>`
+#### `impl Iterator for MapEntriesIter<K, V>`
 
 ##### `fn next(&mut self) -> Option<[K, V]>`
+
+`#[compiler_item("map_entries_iter_next")]`
 
 ### `pub struct TreeMap<K, V>`
 
@@ -178,17 +141,15 @@ Returns the value corresponding to the key, or null if not found.
 Removes a key from the map and returns true if the key was present.
 Preserves insertion order of remaining elements.
 
-#### `pub fn keys(&self) -> MapKeysRefIter<K, V>`
+#### `pub fn keys(&self) -> MapKeysIter<K>`
 
-The keys, in insertion order. A map traversal yields references and
-carries no axis suffix: `keys` already says what it yields, and a
-caller wanting owned keys takes `iter_value()` off the result.
+The keys, in insertion order.
 
-#### `pub fn values(&self) -> MapValuesRefIter<K, V>`
+#### `pub fn values(&self) -> MapValuesIter<V>`
 
 The values, in insertion order.
 
-#### `pub fn entries(&self) -> MapEntriesRefIter<K, V>`
+#### `pub fn entries(&self) -> MapEntriesIter<K, V>`
 
 The key-value pairs, in insertion order.
 
@@ -207,10 +168,6 @@ Returns the value stored under text equal to `key`, or null.
 #### `pub fn contains_key_str<S: AsStrSlice>(&self, key: S) -> bool`
 
 Returns true if some key spells the same text as `key`.
-
-#### `pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V>`
-
-Returns a reference to the value stored under text equal to `key`.
 
 #### `impl Eq for TreeMap<K, V>`
 
@@ -326,11 +283,7 @@ Removes all elements from the set, keeping the capacity.
 
 Shrinks the capacity to match the current length.
 
-#### `pub fn iter_ref(&self) -> MapKeysRefIter<T, ()>`
-
-The elements, in insertion order.
-
-#### `pub fn iter_value(&self) -> MapKeysValueIter<T, ()>`
+#### `pub fn iter_value(&self) -> MapKeysIter<T>`
 
 The elements, in insertion order.
 
@@ -340,7 +293,7 @@ Returns true if some element spells the same text as `value`.
 
 #### `impl IntoIterator for TreeSet<T>`
 
-##### `fn into_iter(&self) -> MapKeysValueIter<T, ()>`
+##### `fn into_iter(&self) -> MapKeysIter<T>`
 
 #### `impl From<Array<T>> for TreeSet<T>`
 
@@ -448,15 +401,15 @@ Returns the value corresponding to the key, or null if not found.
 Removes a key from the map and returns true if the key was present.
 Preserves insertion order of remaining elements.
 
-#### `pub fn keys(&self) -> MapKeysRefIter<K, V>`
+#### `pub fn keys(&self) -> MapKeysIter<K>`
 
 The keys, in insertion order.
 
-#### `pub fn values(&self) -> MapValuesRefIter<K, V>`
+#### `pub fn values(&self) -> MapValuesIter<V>`
 
 The values, in insertion order.
 
-#### `pub fn entries(&self) -> MapEntriesRefIter<K, V>`
+#### `pub fn entries(&self) -> MapEntriesIter<K, V>`
 
 `#[compiler_item("hash_map_entries")]`
 
@@ -478,10 +431,6 @@ Returns the value stored under text equal to `key`, or null.
 #### `pub fn contains_key_str<S: AsStrSlice>(&self, key: S) -> bool`
 
 Returns true if some key spells the same text as `key`.
-
-#### `pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V>`
-
-Returns a reference to the value stored under text equal to `key`.
 
 #### `impl Eq for HashMap<K, V>`
 
@@ -592,11 +541,7 @@ Removes all elements from the set, keeping the capacity.
 
 Shrinks the capacity to match the current length.
 
-#### `pub fn iter_ref(&self) -> MapKeysRefIter<T, ()>`
-
-The elements, in insertion order.
-
-#### `pub fn iter_value(&self) -> MapKeysValueIter<T, ()>`
+#### `pub fn iter_value(&self) -> MapKeysIter<T>`
 
 The elements, in insertion order.
 
@@ -610,7 +555,7 @@ Returns true if some element spells the same text as `value`.
 
 #### `impl IntoIterator for HashSet<T>`
 
-##### `fn into_iter(&self) -> MapKeysValueIter<T, ()>`
+##### `fn into_iter(&self) -> MapKeysIter<T>`
 
 #### `impl From<Array<T>> for HashSet<T>`
 

@@ -37,6 +37,15 @@ internal struct Marker {
     internal off: bool,
 }
 
+impl Marker {
+    /// Leaves the bits to `mark_by_threads`, and the DFA's tables to the
+    /// collector.
+    fn retire(&mut self) {
+        self.off = true;
+        self.dfa = null;
+    }
+}
+
 /// The lookarounds of one pattern, and what fills their tables, kept across
 /// its searches.
 internal struct Lookarounds {
@@ -66,8 +75,8 @@ impl Lookarounds {
 /// about one byte, which it reads one byte early.
 fn trails(programs: &List<LookaroundPrograms>, bytes: &ByteMarks, main: &Program) -> bool {
     for let index of 0..<programs.len() {
-        let l = &programs[index];
-        let body = &l.holds;
+        let l = programs[index];
+        let body = l.holds;
         let answers = if l.is_ahead() {
             bytes.covers[index];
         } else {
@@ -125,30 +134,31 @@ impl Oracle {
         if self.table.is_filled(from, to) {
             return;
         }
-        let known = &mut self.lookarounds.value;
+        let known = self.lookarounds;
         let len = self.text().len();
         let whole = from == 0 && to == len;
         if !whole {
-            if !known.trails {
+            if !known.value.trails {
                 self.fill(0, len);
                 return;
             }
             self.debt += FILL_COST + to - from;
         }
         self.table.make_room();
-        known.bytes.mark(&mut self.table, i32::max(0, from - 1), i32::min(len, to + 1));
+        known.value.bytes.mark(&mut self.table, i32::max(0, from - 1), i32::min(len, to + 1));
         // One inside another has the higher index, and is asked while the
         // outer one's body is read.
-        for let back of 0..<known.programs.len() {
-            let index = known.programs.len() - 1 - back;
-            if known.bytes.covers[index] {
+        let count = known.value.programs.len();
+        for let back of 0..<count {
+            let index = count - 1 - back;
+            if known.value.bytes.covers[index] {
                 continue;
             }
-            let l = &known.programs[index];
-            let [first, last] = if l.is_ahead() {
-                [from, to + i32::min(l.holds.longest, len - to)];
+            let longest = known.value.programs[index].holds.longest;
+            let [first, last] = if known.value.programs[index].is_ahead() {
+                [from, to + i32::min(longest, len - to)];
             } else {
-                [from - i32::min(l.holds.longest, from), to];
+                [from - i32::min(longest, from), to];
             };
             // An empty text is both of its ends at once, which a DFA's
             // states do not tell apart.
@@ -157,7 +167,7 @@ impl Oracle {
                     self.fill(0, len);
                     return;
                 }
-                mark_by_threads(&mut self.table, index, l);
+                mark_by_threads(&mut self.table, index, &known.value.programs[index]);
             }
         }
         self.table.set_filled(from, to);
@@ -167,24 +177,24 @@ impl Oracle {
     /// body within `from..=to`, or answers false and leaves them unset where it
     /// has none.
     fn mark(&mut self, index: i32, from: i32, to: i32) -> bool {
-        let known = &mut self.lookarounds.value;
-        let marker = &mut known.markers[index];
-        if marker.off {
+        let known = self.lookarounds;
+        if known.value.markers[index].off {
             return false;
         }
-        if marker.dfa matches { null } {
-            marker.dfa = Some(Dfa::new(known.programs[index].holds, DfaScan::Every, &known.programs));
+        if known.value.markers[index].dfa matches { null } {
+            let dfa = Dfa::new(known.value.programs[index].holds, DfaScan::Every, &known.value.programs);
+            known.value.markers[index].dfa = Some(dfa);
         }
-        let Some(dfa) = &mut marker.dfa else {
-            unreachable();
+        let marked = match &mut known.value.markers[index].dfa {
+            // Only lookarounds that trail are filled for less than the whole
+            // text, and those assert nothing.
+            Some(dfa) => vouched dfa.mark(&mut self.table, index, from, to),
+            null => unreachable(),
         };
-        // Only lookarounds that trail are filled for less than the whole text,
-        // and those assert nothing.
-        if vouched dfa.mark(&mut self.table, index, from, to) {
+        if marked {
             return true;
         }
-        marker.off = true;
-        marker.dfa = null;
+        known.value.markers[index].retire();
         self.table.unset(index);
         return false;
     }
