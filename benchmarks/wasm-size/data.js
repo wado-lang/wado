@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798419344295,
+  "lastUpdate": 1798422720934,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103633,6 +103633,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4f97b50319bef4d46e4d706ff61b7ef444a7d988"
         },
         "date": 1798419343524,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6919895c48eefdc5ec762a0e95c8a9aff56035dd",
+          "message": "Merge pull request #3324 from wado-lang/loam-trees\n\nfeat(loam): build the tree ensembles and support vector machines scikit-learn exports, on every backend",
+          "timestamp": "2026-12-28T10:28:36+09:00",
+          "tree_id": "07e9646371ad7648d86ef19cc217c7486af3afa4",
+          "url": "https://github.com/wado-lang/wado/commit/6919895c48eefdc5ec762a0e95c8a9aff56035dd"
+        },
+        "date": 1798422719922,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
