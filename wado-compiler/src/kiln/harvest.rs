@@ -134,11 +134,12 @@ impl Harvest {
     /// The inline invocations of every module reached, collected package by
     /// package: each package's clauses name their files from its root, and a
     /// clause resolves its generator through its own package's manifest.
-    /// `manifest_root` is as [`collect_inline_invocations`] takes it,
-    /// `manifest_dir` is where the manifest root lies, absolute, and `host`
-    /// names a package by its coordinate.
+    /// `manifest_root` and `manifest_dir` are as
+    /// [`collect_inline_invocations`] takes them, and `host` names a package
+    /// by its coordinate. `own` is the walk's own package, which is not the
+    /// build's where the walk is of another package's generator.
     ///
-    /// The walk's own package and the modules in no package share the build's
+    /// The build's own package and the modules in no package share the build's
     /// root, so two of their clauses naming one `from` must agree, though each
     /// resolves its generator apart.
     pub fn collect_invocations(
@@ -146,6 +147,7 @@ impl Harvest {
         host: &impl PackageHost,
         manifest_root: &str,
         manifest_dir: &str,
+        own: &ClausePackage,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
         let exported = |module: &str, package: &str, file: &str| {
             self.exported_file(host, module, package, file)
@@ -155,25 +157,29 @@ impl Harvest {
         let mut by_package = IndexMap::<_, Vec<_>>::default();
         for (key, module) in &self.modules {
             let manifest = self.packages.get(key);
-            let (root, name) = match manifest {
+            let package = match manifest {
                 Some(Some(_)) => self.package_of(host, key, manifest_root),
-                Some(None) | None => (String::new(), String::new()),
+                // A generated module lies in the build's tree.
+                None if !matches!(self.sources[key], ModuleSource::Redirected { .. }) => {
+                    own.clone()
+                }
+                Some(None) | None => ClausePackage::default(),
             };
             by_package
-                .entry((manifest, root, name))
+                .entry((manifest, package))
                 .or_default()
                 .push((key.as_str(), module));
         }
         let mut invocations = Vec::new();
         let mut diagnostics = Vec::new();
-        for ((_, root, name), modules) in by_package {
-            let package = ClausePackage {
-                root: &root,
+        for ((_, package), modules) in by_package {
+            let (collected, mut reported) = collect_inline_invocations(
+                modules,
+                &exported,
+                manifest_root,
                 manifest_dir,
-                name: &name,
-            };
-            let (collected, mut reported) =
-                collect_inline_invocations(modules, &exported, manifest_root, package);
+                &package,
+            );
             diagnostics.append(&mut reported);
             for invocation in collected {
                 if let Some(other) = disagreeing(&invocations, &invocation) {
@@ -186,22 +192,16 @@ impl Harvest {
         (invocations, diagnostics)
     }
 
-    /// The [`ClausePackage`] root and name of the module keyed `key`, which
-    /// resolves through another package's manifest. The root is spelled from
-    /// `manifest_root`: `key` with the module's path inside the package taken
-    /// off its end, since the manifest the walk recorded is spelled as the host
-    /// names files, not as keys are. A module the host places in no package, a
-    /// remote one or one whose manifest is gone since, names its files from
-    /// the build's root.
-    fn package_of(
-        &self,
-        host: &impl PackageHost,
-        key: &str,
-        manifest_root: &str,
-    ) -> (String, String) {
+    /// The package of the module keyed `key`, which resolves through another
+    /// package's manifest. The root is spelled from `manifest_root`: `key` with
+    /// the module's path inside the package taken off its end, since the
+    /// manifest the walk recorded is spelled as the host names files, not as
+    /// keys are. A module the host places in no package, a remote one or one
+    /// whose manifest is gone since, names its files from the build's root.
+    fn package_of(&self, host: &impl PackageHost, key: &str, manifest_root: &str) -> ClausePackage {
         let identity = decl_file_of(&self.sources[key]);
         let Some(package) = host.module_dir(identity).package else {
-            return (String::new(), String::new());
+            return ClausePackage::default();
         };
         let file = identity.rsplit('/').next().expect("split yields one part");
         let inside = if package.dir.is_empty() {
@@ -213,9 +213,7 @@ impl Harvest {
             .strip_suffix(&inside)
             .expect("a module's key ends in its path inside its package")
             .trim_end_matches('/');
-        let root = relative_from(manifest_root, root);
-        let name = package.coordinate.unwrap_or_else(|| root.clone());
-        (root, name)
+        ClausePackage::new(relative_from(manifest_root, root), package.coordinate)
     }
 
     /// The file `file` of the package `package` that the module keyed `module`
