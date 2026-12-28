@@ -21,7 +21,7 @@ use crate::elaborator::sem::types::{
 use crate::elaborator::typecheck::{TypeCheckResult, check_assignable};
 use crate::elaborator::types::FromArrayInfo;
 use crate::escape::unescape_byte;
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
 use crate::lexer::{defaults_to_float, has_decimal_point};
 use crate::module_source::ModuleSource;
 use crate::name::FqTraitName;
@@ -1630,16 +1630,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 spread,
             },
         );
-
-        let mut seen_fields: IndexSet<&str> = IndexSet::default();
-        for field in &struct_lit.fields {
-            if !seen_fields.insert(field.name.as_str()) {
-                let _ = self.emit(TypeError::DuplicateField {
-                    name: field.name.clone(),
-                    span: field.span,
-                });
-            }
-        }
 
         // Members in source order, so each subexpression is walked exactly
         // where it is written — and, for a spread, in the same order reify's
