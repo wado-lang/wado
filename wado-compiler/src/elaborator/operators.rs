@@ -3,6 +3,7 @@
 use crate::ast::{self, AstId, BinaryOp, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
+use crate::defs::DefId;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
 use crate::hashmap::IndexMap;
 use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name};
@@ -36,7 +37,7 @@ use crate::elaborator::sem::types::{
 use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
 use crate::elaborator::types::{IndexingTraitInfo, KeyCandidate, RequiredTrait};
-use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
+use crate::elaborator::tysys::operator_compiler_item;
 use crate::name::FqTraitName;
 use crate::source_place::{self, Write, landing_subscripts, reachable_subscripts};
 
@@ -512,6 +513,36 @@ impl TypeSystem {
             .to_string()
     }
 
+    /// The name the method `item` is declared under.
+    pub(super) fn item_method_name(&self, item: CompilerItem) -> String {
+        self.type_table
+            .borrow()
+            .compiler_items()
+            .method_name(item)
+            .to_string()
+    }
+
+    /// The operator trait `item` and its one method; `None` under
+    /// `#![no_prelude]`, which declares no operator trait.
+    pub(super) fn operator_trait(&self, item: CompilerItem) -> Option<(DefId, DefId)> {
+        let table = self.type_table.borrow();
+        let items = table.compiler_items();
+        Some((items.trait_def(item)?, items.trait_method_def(item)))
+    }
+
+    /// Whether a call writing `name` names the one method of the trait `item`.
+    pub(super) fn names_method_of(&self, name: &str, item: CompilerItem) -> bool {
+        self.operator_trait(item)
+            .is_some_and(|(_, method)| self.resolutions.defs().name(method) == name)
+    }
+
+    /// What `block`, an impl of the single-method trait `item`, writes for its
+    /// method. `None` where it writes none, which is reported on the block.
+    pub(super) fn written_item_method(&self, block: DefId, item: CompilerItem) -> Option<DefId> {
+        let (_, method) = self.operator_trait(item)?;
+        Some((self.trait_env.impl_headers[&block].answering_method(method)?).def)
+    }
+
     /// The operator trait a dispatch means, as a requirement the bound search must match.
     pub(super) fn required_compiler_trait(&self, item: CompilerItem) -> Option<RequiredTrait> {
         Some(self.required_trait(self.compiler_trait_def(item)?))
@@ -718,12 +749,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
                 // Handle Eq trait (== and !=)
                 if matches!(op, BinaryOp::Eq | BinaryOp::NotEq) {
-                    let eq_method = self.tysys.operator_method_name(CompilerItem::Eq);
-                    let Some(resolved) = self.resolve_comparison_method(
-                        CompilerItem::Eq,
-                        &eq_method,
+                    let Some(resolved) = self.resolve_trait_method_for_op(
                         &struct_name,
                         lookup_type_id,
+                        CompilerItem::Eq,
                         Some(&ArgClass::Exact(right)),
                     ) else {
                         return self.operator_not_implemented(op, left, right, span);
@@ -743,12 +772,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     op,
                     BinaryOp::Lt | BinaryOp::Gt | BinaryOp::LtEq | BinaryOp::GtEq
                 ) {
-                    let cmp = self.tysys.operator_method_name(CompilerItem::Ord);
-                    let Some(resolved) = self.resolve_comparison_method(
-                        CompilerItem::Ord,
-                        &cmp,
+                    let Some(resolved) = self.resolve_trait_method_for_op(
                         &struct_name,
                         lookup_type_id,
+                        CompilerItem::Ord,
                         None,
                     ) else {
                         return self.operator_not_implemented(op, left, right, span);
@@ -777,9 +804,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 } else {
                     CompilerItem::Ord
                 };
-                let method = self.tysys.operator_method_name(item);
                 let Some((bound_trait_name, info)) =
-                    self.find_operator_in_bounds(left, item, &method, Some(right), span)
+                    self.find_operator_in_bounds(left, item, Some(right), span)
                 else {
                     self.report_operator_bound_missing(&operand.spelled, item, span);
                     return TypeTable::ERROR;
@@ -787,7 +813,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let resolved = ResolvedTraitMethod::through_bound(
                     operand.receiver,
                     bound_trait_name,
-                    &method,
+                    item,
                     info,
                 );
                 let call = self.dispatch_trait_op_method(
@@ -822,8 +848,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
 
         if is_arithmetic_or_bitwise {
-            let Some((item, method_name)) = operator_trait_method(&op) else {
-                unreachable!("an arithmetic or bitwise operator names its trait method")
+            let Some(item) = operator_compiler_item(&op) else {
+                unreachable!("an arithmetic or bitwise operator names its trait")
             };
             if let Some(struct_name) = self.tysys.operator_receiver_name(left) {
                 let Some(trait_) = self.tysys.operator_trait_decl(&op) else {
@@ -833,8 +859,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // The right operand is resolved by now, so its type selects
                 // among the receiver's `Add<Rhs>` impls (WEP 2026-07-31).
                 let rhs_class = ArgClass::Exact(right);
-                let mut admitted =
-                    self.find_arithmetic_trait_impls(left, trait_, method_name, Some(&rhs_class));
+                let mut admitted = self.find_arithmetic_trait_impls(left, item, Some(&rhs_class));
                 let mut impl_name = struct_name.clone();
                 let mut impl_type_id = left;
                 if admitted.is_empty() {
@@ -852,8 +877,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     {
                         admitted = self.find_arithmetic_trait_impls(
                             lookup_type_id,
-                            trait_,
-                            method_name,
+                            item,
                             Some(&rhs_class),
                         );
                         if !admitted.is_empty() {
@@ -881,7 +905,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         left,
                         (right, right_span),
                         found,
-                        method_name,
+                        item,
                         origin,
                         span,
                     );
@@ -891,7 +915,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if let Some(call) = self.dispatch_operator_through_bounds(
                 left,
                 item,
-                method_name,
                 Some((right, right_span)),
                 span,
                 origin,
@@ -1196,9 +1219,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         id: ast::AstId,
     ) -> Option<TypeId> {
-        let (method_name, item, op_symbol) = match op {
-            UnaryOp::Neg => ("neg", CompilerItem::Neg, "-"),
-            UnaryOp::BitNot => ("bitnot", CompilerItem::BitNot, "~"),
+        let (item, op_symbol) = match op {
+            UnaryOp::Neg => (CompilerItem::Neg, "-"),
+            UnaryOp::BitNot => (CompilerItem::BitNot, "~"),
             UnaryOp::Not
             | UnaryOp::Ref
             | UnaryOp::MutRef
@@ -1227,14 +1250,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .compiler_trait_name(item)
             .to_string();
-        if let Some(call) = self.dispatch_operator_through_bounds(
-            expr_type,
-            item,
-            method_name,
-            None,
-            span,
-            Some(id),
-        ) {
+        if let Some(call) =
+            self.dispatch_operator_through_bounds(expr_type, item, None, span, Some(id))
+        {
             return Some(call);
         }
         if let Some((resolved, receiver)) = self.resolve_ref_operator(expr_type, item, None) {
@@ -1251,7 +1269,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return Some(TypeTable::ERROR);
             };
             let resolved = self
-                .resolve_trait_method_for_op(&struct_name, expr_type, trait_, method_name, None)
+                .resolve_trait_method_for_op(&struct_name, expr_type, item, None)
                 .or_else(|| {
                     self.tysys
                         .trait_impl_base_lookups(&struct_name, expr_type, trait_)
@@ -1260,8 +1278,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             self.resolve_trait_method_for_op(
                                 &lookup_name,
                                 lookup_type_id,
-                                trait_,
-                                method_name,
+                                item,
                                 None,
                             )
                         })
@@ -1492,7 +1509,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let ctx = &mut ctx.enter_scope();
         let name = minted_name("da", ctx.fresh_serial());
         let _local_index = ctx.add_local(name, key, false, None);
-        let function_ref = self.indexing_function_ref(&info, "index_swap", assign.span);
+        let function_ref = self.indexing_function_ref(&info, assign.span);
         self.sem.types.index_swap_dispatch.insert(
             assign.id,
             OperatorDispatch {
@@ -1799,7 +1816,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         trait_info: &IndexingTraitInfo,
     ) {
-        let func = self.indexing_function_ref(trait_info, "index_assign", span);
+        let func = self.indexing_function_ref(trait_info, span);
         self.record_index_assign_dispatch(
             id,
             OperatorDispatch {
@@ -2105,20 +2122,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// A comparison operator's trait method on `struct_name`, named through
-    /// the compiler item that anchors the trait.
-    fn resolve_comparison_method(
-        &mut self,
-        item: CompilerItem,
-        method: &str,
-        struct_name: &str,
-        lookup_type_id: TypeId,
-        rhs: Option<&ArgClass>,
-    ) -> Option<ResolvedTraitMethod> {
-        let trait_ = self.tysys.compiler_trait_def(item)?;
-        self.resolve_trait_method_for_op(struct_name, lookup_type_id, trait_, method, rhs)
-    }
-
     /// An operator on a reference, answered by an impl written for the
     /// reference itself and chosen by the right operand, as a generic body
     /// instantiated at `&T` dispatches. A pair of references reaches the
@@ -2133,8 +2136,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         right: Option<TypeId>,
     ) -> Option<(ResolvedTraitMethod, TypeId)> {
         let kind = RefKind::from_resolved(self.tysys.type_table.borrow().get(left))?;
-        let trait_ = self.tysys.compiler_trait_def(item)?;
-        let method = self.tysys.operator_method_name(item);
         // `&mut X` coerces to `&X`, so a block for `&X` answers where none
         // for `&mut X` does. A `&` right operand never coerces to `&mut`, so
         // there the `&X` block goes first: `&mut a == &b` compares as `&a == &b`.
@@ -2158,8 +2159,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let info = self.find_operator_impl_on(
                 &ImplTargetKey::Ref(kind),
                 receiver,
-                trait_,
-                &method,
+                item,
                 rhs.as_ref(),
             )?;
             Some((kind, receiver, info))
@@ -2169,7 +2169,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             impl_name: kind.prefix().to_string(),
             impl_type_id: receiver,
         };
-        let mut resolved = ResolvedTraitMethod::of_operator_impl(&self.tysys, found, &method);
+        let mut resolved = ResolvedTraitMethod::of_operator_impl(found, item);
         if matches!(item, CompilerItem::Eq | CompilerItem::Ord) {
             resolved.return_type = self.tysys.auto_derive_return_type(item);
         }
@@ -2182,25 +2182,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         receiver: TypeId,
         item: CompilerItem,
-        method_name: &str,
         rhs: Option<(TypeId, Span)>,
         span: Span,
         origin: Option<AstId>,
     ) -> Option<TypeId> {
         let operand = self.bounded_operand(receiver)?;
-        let Some((found_trait, info)) = self.find_operator_in_bounds(
-            receiver,
-            item,
-            method_name,
-            rhs.map(|(rhs, _)| rhs),
-            span,
-        ) else {
+        let Some((found_trait, info)) =
+            self.find_operator_in_bounds(receiver, item, rhs.map(|(rhs, _)| rhs), span)
+        else {
             self.report_operator_bound_missing(&operand.spelled, item, span);
             return Some(TypeTable::ERROR);
         };
         let return_type = self.operator_output_type(receiver, &found_trait, info.return_type);
         let mut resolved =
-            ResolvedTraitMethod::through_bound(operand.receiver, found_trait, method_name, info);
+            ResolvedTraitMethod::through_bound(operand.receiver, found_trait, item, info);
         resolved.return_type = return_type;
         let args = rhs.into_iter().collect();
         Some(self.dispatch_trait_op_method(receiver, args, &resolved, origin, span))
@@ -2222,13 +2217,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let candidates = KeyedAccess::Read
                 .serving()
                 .iter()
-                .filter_map(|&(item, method)| {
+                .filter_map(|&item| {
                     let resolved =
                         self.bound_index_method(&operand, index, container, item, ctx)?;
                     Some(KeyCandidate {
                         key: resolved.param_types.first().copied(),
                         trait_name: resolved.trait_name,
-                        method,
+                        item,
                     })
                 })
                 .collect();
@@ -2412,12 +2407,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             key,
         )?;
         let return_type = self.operator_output_type(container, &found_trait, info.return_type);
-        let mut resolved = ResolvedTraitMethod::through_bound(
-            operand.receiver.clone(),
-            found_trait,
-            &method_name,
-            info,
-        );
+        let mut resolved =
+            ResolvedTraitMethod::through_bound(operand.receiver.clone(), found_trait, item, info);
         resolved.return_type = return_type;
         Some(resolved)
     }
@@ -2443,10 +2434,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         receiver: TypeId,
         item: CompilerItem,
-        method_name: &str,
         rhs: Option<TypeId>,
         span: Span,
     ) -> Option<(FqTraitName, MethodInfo)> {
+        let method_name = self.tysys.operator_method_name(item);
         let required = self.tysys.required_compiler_trait(item);
         let args = match rhs {
             Some(rhs) => ArgSource::Classes {
@@ -2460,7 +2451,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.find_method_in_trait_bounds(
             None,
             false,
-            method_name,
+            &method_name,
             receiver,
             span,
             required.as_ref(),
@@ -2474,11 +2465,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         left: TypeId,
         right: (TypeId, Span),
         found: OperatorImpl,
-        method_name: &str,
+        item: CompilerItem,
         origin: Option<ast::AstId>,
         span: Span,
     ) -> TypeId {
-        let resolved = ResolvedTraitMethod::of_operator_impl(&self.tysys, found, method_name);
+        let resolved = ResolvedTraitMethod::of_operator_impl(found, item);
         self.dispatch_trait_op_method(left, vec![right], &resolved, origin, span)
     }
 
@@ -2637,7 +2628,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let template = LocalMethodName::of(
             Receiver::of_ref_impl(kind, &header.target_id),
             Some(resolved.trait_name.clone()),
-            resolved.method_name.clone(),
+            self.tysys.operator_method_name(resolved.item),
         );
         let template_id = resolved
             .method_def
@@ -2694,17 +2685,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
     ) -> FunctionRef {
         let receiver_fq = resolved.receiver.clone();
-        let mangled_method_name = LocalMethodName::format_local(
-            &receiver_fq,
-            Some(&resolved.trait_name),
-            &resolved.method_name,
-        );
+        let method_name = self.tysys.operator_method_name(resolved.item);
+        let mangled_method_name =
+            LocalMethodName::format_local(&receiver_fq, Some(&resolved.trait_name), &method_name);
 
-        let mut method_info = LocalMethodName::new(
-            receiver_fq,
-            Some(resolved.trait_name.clone()),
-            resolved.method_name.clone(),
-        );
+        let mut method_info =
+            LocalMethodName::new(receiver_fq, Some(resolved.trait_name.clone()), method_name);
         let trait_args = self.apply_infer_holes_each(&resolved.bound_trait_args);
         if resolved.is_type_param_receiver {
             let table = self.tysys.type_table.borrow();
