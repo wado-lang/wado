@@ -1037,14 +1037,9 @@ test {
 }
 ```
 
-<<<<<<< HEAD
-A struct declares each field name once.
-||||||| a49916088a5
-=======
 A struct declares each field once, and a literal gives each field once.
 Repeating a name in either is a compile error. So is repeating a case, a flag, a
 method, an associated type or an associated constant in one declaration.
->>>>>>> origin/main
 
 In a struct's field types, `Self` names the struct being declared, so
 `next: Option<Self>` says what `next: Option<Node>` says. This holds for a
@@ -1676,8 +1671,7 @@ test "a `_` inside a type argument" {
 Wado splits what Rust's `enum` covers into three kinds, as the Component Model
 does. An `enum` has cases with no payload, a `variant` has cases that may carry
 one, and a `flags` type is a set of bits. Each crosses a component boundary as
-the Component Model type of the same name. Each declares a case or a bit's name
-once.
+the Component Model type of the same name.
 
 Each case of an `enum` or a `variant` has a discriminant: its position in
 declaration order, counting from 0. No syntax assigns one, so reordering the

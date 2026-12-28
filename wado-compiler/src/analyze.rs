@@ -5,13 +5,11 @@
 //! 2. Import validation
 //! 3. Name resolution (binding identifiers to their definitions)
 
-use std::hash::Hash;
-
 use crate::ast::{
     AstId, AstVisitor, CmImport, Function, FunctionSite, GenericParam, Ident, ImportAttributes,
-    InterfaceDecl, Item, Module, SelfKind, UseDecl, UseItem, UseNameSpelling, Visibility,
-    WorldExport, bound_name, cm_import_of, cm_interface_name_of, for_each_function,
-    walk_generic_params, walk_item,
+    InterfaceDecl, Item, Module, UseDecl, UseItem, UseNameSpelling, Visibility, WorldExport,
+    bound_name, cm_import_of, cm_interface_name_of, for_each_function, walk_generic_params,
+    walk_item,
 };
 use crate::attribute::{AttributeFault, check, for_each_attribute};
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
@@ -111,96 +109,6 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
         names.visit_item(item);
     }
     names.0
-}
-
-/// Each member a declaration of `module` declares again. An interface's and a
-/// resource's operations are symbols, which [`Analyzer::define_unique`] checks.
-fn members_declared_twice(module: &Module) -> Vec<AnalyzeError> {
-    /// The names `methods` take. An `#[unavailable]` one reserves an instance
-    /// name or a static one, two names on one type, and answers only where no
-    /// method does.
-    fn method_names(methods: &[Function]) -> impl Iterator<Item = (&str, Option<bool>, Span)> {
-        methods.iter().map(|m| {
-            let reserved = (m.unavailable_attr())
-                .map(|_| (m.params.first()).is_some_and(|p| p.self_kind != SelfKind::None));
-            (&*m.name, reserved, m.name_span)
-        })
-    }
-
-    struct Twice(Vec<AnalyzeError>);
-    impl Twice {
-        /// `members` are the names of one kind, each with what else tells two
-        /// apart.
-        fn check<'m, K: Eq + Hash>(
-            &mut self,
-            owner: &str,
-            members: impl IntoIterator<Item = (&'m str, K, Span)>,
-        ) {
-            let mut firsts: hashmap::IndexMap<(&str, K), Span> = hashmap::IndexMap::default();
-            for (name, kind, span) in members {
-                let first = *firsts.entry((name, kind)).or_insert(span);
-                if first != span {
-                    self.0.push(AnalyzeError::DuplicateDefinition {
-                        name: mangle_local_method(owner, name),
-                        span,
-                        first,
-                    });
-                }
-            }
-        }
-    }
-    impl AstVisitor<'_> for Twice {
-        fn visit_item(&mut self, item: &Item) {
-            match item {
-                Item::Struct(d) => {
-                    self.check(
-                        &d.name,
-                        d.fields.iter().map(|f| (&*f.name, (), f.name_span)),
-                    );
-                }
-                Item::Enum(d) => {
-                    self.check(&d.name, d.cases.iter().map(|c| (&*c.name, (), c.name_span)));
-                }
-                Item::Variant(d) => {
-                    self.check(&d.name, d.cases.iter().map(|c| (&*c.name, (), c.name_span)));
-                }
-                Item::Flags(d) => {
-                    self.check(&d.name, d.flags.iter().map(|f| (&*f.name, (), f.name_span)));
-                }
-                Item::Trait(d) => {
-                    self.check(&d.name, method_names(&d.methods));
-                    let types = d.associated_types.iter();
-                    self.check(&d.name, types.map(|t| (&*t.name, (), t.name_span)));
-                }
-                Item::Impl(d) => {
-                    let mut owner = String::new();
-                    unparse_type_into(&d.ty, &mut owner);
-                    self.check(&owner, method_names(&d.methods));
-                    let types = d.associated_types.iter();
-                    self.check(&owner, types.map(|t| (&*t.name, (), t.name_span)));
-                    let constants = d.constants.iter();
-                    self.check(&owner, constants.map(|c| (&*c.name, (), c.name_span)));
-                }
-                Item::Function(_)
-                | Item::Interface(_)
-                | Item::Resource(_)
-                | Item::Newtype(_)
-                | Item::World(_)
-                | Item::Global(_)
-                | Item::BuiltinTypeDecl(_)
-                | Item::TupleTypeDecl(_)
-                | Item::Use(_)
-                | Item::Test(_)
-                | Item::Error(_) => {}
-            }
-            walk_item(self, item);
-        }
-    }
-    let mut twice = Twice(Vec::new());
-    for item in &module.items {
-        twice.visit_item(item);
-    }
-    twice.0
 }
 
 /// Whether a module's functions may omit a body without naming what backs it.
@@ -1152,9 +1060,6 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
 
         for (source, module) in modules {
             self.check_function_declarations(module, source);
-            for error in members_declared_twice(module) {
-                let _ = self.logger.error_in(source, error);
-            }
             if !takes_names_from_elsewhere(source) {
                 for (name, span) in undeclarable_named_declarations(module) {
                     let _ = self
