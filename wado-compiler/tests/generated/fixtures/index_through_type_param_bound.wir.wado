@@ -194,7 +194,7 @@ fn "./index_through_type_param_bound.wado/$test_1"() {
     let current: i32;
     let $sroa_xs_repr_215: ref Array<u8>;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    let $sroa_names_repr_212: ref "Array<core:prelude/string.wado/String>";
+    let elements_102: ref "Array<core:prelude/string.wado/String>";
     if @unlikely(local.tee $v_1_1(builtin::array_get_value<u8>(local.tee $sroa_xs_repr_215(array.new_fixed<u8>(7, 8, 9)), 0)) != 7) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1 at ./index_through_type_param_bound.wado:88
@@ -270,7 +270,7 @@ condition: xs == [5, 9, 9]
 xs: "), used: 103 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<u8>>$specialized0"(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_xs_repr_215, used: 3 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
-    $v_1_1 = local.tee $mv_arg_1(builtin::array_get_value<ref "core:prelude/string.wado//String">(local.tee $sroa_names_repr_212(array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 })), 0)).used;
+    $v_1_1 = local.tee $mv_arg_1(builtin::array_get_value<ref "core:prelude/string.wado//String">(local.tee elements_102(array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 })), 0)).used;
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_24: block -> bool {
         if $v_1_1 != 1 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_24: 0;
@@ -311,18 +311,18 @@ xs: "), used: 103 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<u
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1 at ./index_through_type_param_bound.wado:96
 condition: peek(&names) == \"a\"
-names: "), used: 110 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<core:prelude/string.wado/String>>"($sroa_names_repr_212, 1), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+names: "), used: 110 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<core:prelude/string.wado/String>>"(elements_102, 1), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 peek(&names): "), used: 15 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"($mv_arg_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
-    if @unlikely(local.tee $v_1_1(local.tee $mv_arg_1(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_names_repr_212, 0)).used + 2) > builtin::array_len($mv_arg_1.repr)) {
+    if @unlikely(local.tee $v_1_1(local.tee $mv_arg_1(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements_102, 0)).used + 2) > builtin::array_len($mv_arg_1.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_1, $v_1_1);
     }
     $sroa_$iter_0_next_25 = $mv_arg_1.used;
     $mv_arg_1.used = $v_1_1;
     builtin::array_copy<u8>($mv_arg_1.repr, $sroa_$iter_0_next_25, global:./index_through_type_param_bound.wado::$const_obj_1, 0, 2);
-    $v_1_1 = local.tee $mv_arg_1(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_names_repr_212, 0)).used;
+    $v_1_1 = local.tee $mv_arg_1(builtin::array_get_value<ref "core:prelude/string.wado//String">(elements_102, 0)).used;
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_36: block -> bool {
         if $v_1_1 != 3 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_36: 0;
@@ -1028,7 +1028,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$used, index) {
     if @unlikely(index >=u $mv$self$used) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1982"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1983"), used: 29 });
         unreachable;
     }
     return builtin::array_get_value<u8>($mv$self$repr, index);

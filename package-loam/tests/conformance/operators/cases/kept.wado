@@ -2031,3 +2031,605 @@ impl OperatorCase for RemovePaddingLongestCase {
         return Computed::ints(cpu.download(&output));
     }
 }
+
+use BifurcationGraph from "../Bifurcation.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationCase {
+}
+
+impl OperatorCase for BifurcationCase {
+    fn oracle() -> String {
+        return #include_str("../Bifurcation.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationGraph::Model::new(BifurcationGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationWholeGraph from "../BifurcationWhole.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationWholeCase {
+}
+
+impl OperatorCase for BifurcationWholeCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationWhole.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationWholeGraph::Model::new(BifurcationWholeGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationWholeGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationWholeCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationFromGraph from "../BifurcationFrom.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationFromCase {
+}
+
+impl OperatorCase for BifurcationFromCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationFrom.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationFromGraph::Model::new(BifurcationFromGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationFromGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationFromCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationAtOnceGraph from "../BifurcationAtOnce.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationAtOnceCase {
+}
+
+impl OperatorCase for BifurcationAtOnceCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationAtOnce.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationAtOnceGraph::Model::new(BifurcationAtOnceGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationAtOnceGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationAtOnceCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationEndGraph from "../BifurcationEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationEndCase {
+}
+
+impl OperatorCase for BifurcationEndCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationEnd.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationEndGraph::Model::new(BifurcationEndGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationEndGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationEndCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationNoSourceGraph from "../BifurcationNoSource.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationNoSourceCase {
+}
+
+impl OperatorCase for BifurcationNoSourceCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationNoSource.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationNoSourceGraph::Model::new(BifurcationNoSourceGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationNoSourceGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationNoSourceCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationUnpredictedGraph from "../BifurcationUnpredicted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationUnpredictedCase {
+}
+
+impl OperatorCase for BifurcationUnpredictedCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationUnpredicted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationUnpredictedGraph::Model::new(BifurcationUnpredictedGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationUnpredictedGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationUnpredictedGraph::Params::embedded(cpu);
+        let output = BifurcationUnpredictedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationMatchGraph from "../BifurcationMatch.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationMatchCase {
+}
+
+impl OperatorCase for BifurcationMatchCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationMatch.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationMatchGraph::Model::new(BifurcationMatchGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationMatchGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BifurcationMatchCase::computed(cpu, inputs);
+    }
+}
+
+use BifurcationLongerGraph from "../BifurcationLonger.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationLongerCase {
+}
+
+impl OperatorCase for BifurcationLongerCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationLonger.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationLongerGraph::Model::new(BifurcationLongerGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationLongerGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationLongerGraph::Params::embedded(cpu);
+        let output = BifurcationLongerGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationShorterGraph from "../BifurcationShorter.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationShorterCase {
+}
+
+impl OperatorCase for BifurcationShorterCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationShorter.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationShorterGraph::Model::new(BifurcationShorterGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationShorterGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationShorterGraph::Params::embedded(cpu);
+        let output = BifurcationShorterGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationLeastGraph from "../BifurcationLeast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationLeastCase {
+}
+
+impl OperatorCase for BifurcationLeastCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationLeast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationLeastGraph::Model::new(BifurcationLeastGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationLeastGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationLeastGraph::Params::embedded(cpu);
+        let output = BifurcationLeastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationMissingGraph from "../BifurcationMissing.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationMissingCase {
+}
+
+impl OperatorCase for BifurcationMissingCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationMissing.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationMissingGraph::Model::new(BifurcationMissingGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationMissingGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationMissingGraph::Params::embedded(cpu);
+        let output = BifurcationMissingGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationMostGraph from "../BifurcationMost.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationMostCase {
+}
+
+impl OperatorCase for BifurcationMostCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationMost.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationMostGraph::Model::new(BifurcationMostGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationMostGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationMostGraph::Params::embedded(cpu);
+        let output = BifurcationMostGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationDefaultMostGraph from "../BifurcationDefaultMost.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationDefaultMostCase {
+}
+
+impl OperatorCase for BifurcationDefaultMostCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationDefaultMost.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationDefaultMostGraph::Model::new(BifurcationDefaultMostGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationDefaultMostGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationDefaultMostGraph::Params::embedded(cpu);
+        let output = BifurcationDefaultMostGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationDefaultsGraph from "../BifurcationDefaults.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationDefaultsCase {
+}
+
+impl OperatorCase for BifurcationDefaultsCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationDefaults.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationDefaultsGraph::Model::new(BifurcationDefaultsGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationDefaultsGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationDefaultsGraph::Params::embedded(cpu);
+        let output = BifurcationDefaultsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BifurcationNoTokensGraph from "../BifurcationNoTokens.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BifurcationNoTokensCase {
+}
+
+impl OperatorCase for BifurcationNoTokensCase {
+    fn oracle() -> String {
+        return #include_str("../BifurcationNoTokens.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BifurcationNoTokensGraph::Model::new(BifurcationNoTokensGraph::Params::embedded(backend));
+        return Computed::ints(BifurcationNoTokensGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BifurcationNoTokensGraph::Params::embedded(cpu);
+        let output = BifurcationNoTokensGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}

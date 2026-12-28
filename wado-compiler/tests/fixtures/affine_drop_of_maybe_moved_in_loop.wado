@@ -1,0 +1,66 @@
+// A loop that may leave early drops a list the program may have moved already.
+// Whether it holds one is asked at the drop, so nothing reads the list before.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+#[inline(never)]
+fn take(toks: List<Tok>) -> i32 {
+    return toks.len();
+}
+
+#[inline(never)]
+fn run(give: bool, stop: i32) -> i32 {
+    let mut toks: List<Tok> = [];
+    toks.push(Tok { id: 1 });
+    toks.push(Tok { id: 2 });
+    let mut taken = 0;
+    if give {
+        taken = take(move toks);
+    }
+    for let mut i = 0; i < 4; i += 1 {
+        if i == stop {
+            return taken * 10 + i;
+        }
+    }
+    return -1;
+}
+
+test "a moved list is not read by the drop on an early return" {
+    assert run(builtin::black_box(true), 2) == 22;
+    assert run(builtin::black_box(true), 9) == -1;
+    assert run(builtin::black_box(false), 2) == 2;
+}
+
+#[inline(never)]
+fn run_twice(give: bool, stop: i32) -> i32 {
+    let mut toks: List<Tok> = [];
+    toks.push(Tok { id: 1 });
+    let mut taken = 0;
+    if give {
+        taken = take(move toks);
+    }
+    for let mut i = 0; i < 4; i += 1 {
+        if i == stop {
+            return taken * 10 + i;
+        }
+        if i == stop + 1 {
+            return 7;
+        }
+        if i * i == 9 {
+            return 8;
+        }
+    }
+    return -1;
+}
+
+test "a moved list is not read by the drops on several returns" {
+    assert run_twice(builtin::black_box(true), 2) == 12;
+    assert run_twice(builtin::black_box(true), 9) == 8;
+    assert run_twice(builtin::black_box(false), 1) == 1;
+}

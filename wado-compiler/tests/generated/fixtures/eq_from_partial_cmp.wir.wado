@@ -324,8 +324,8 @@ global global:core:builtin::$shared$./eq_from_partial_cmp.wado//Ranked<i32>$0: r
 global global:core:builtin::$shared$./eq_from_partial_cmp.wado//Ranked<i32>$1: ref "./eq_from_partial_cmp.wado//Ranked<i32>" = struct.new "./eq_from_partial_cmp.wado//Ranked<i32>" { rank: 1, tag: 20 };
 
 fn "./eq_from_partial_cmp.wado/$cm_export__$test_0____agrees_with_a_cmp_written_for_the_instance"() {
-    let $v_6: bool;
     let $v_7: bool;
+    let $v_6: bool;
     let $v_9_seen: bool;
     let $v_10_seen: bool;
     let $v_11: bool;
@@ -420,24 +420,25 @@ a.eq(&b): "), used: 11 }), $v_14_text, struct.new "core:prelude/string.wado//Str
         unreachable;
     }
     elements = array.new_fixed<ref "./eq_from_partial_cmp.wado//Ranked<i32>">(b_1);
+    $v_6 = a_0.rank;
     if @unlikely($inline_core_prelude_list_wado_List___eq_from_partial_cmp_wado_Ranked_i32____contains_sroa_value_rank__19: block -> bool {
-        $v_6 = 0;
+        $v_7 = 0;
         b9: block {
             l10: loop {
-                break_if b9 $v_6 >= 1;
-                $v_7 = builtin::array_get_value<ref "./eq_from_partial_cmp.wado//Ranked<i32>">(elements, $v_6).rank;
+                break_if b9 $v_7 >= 1;
+                $v_9_seen = builtin::array_get_value<ref "./eq_from_partial_cmp.wado//Ranked<i32>">(elements, $v_7).rank;
                 if $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: block -> "core:prelude/traits.wado//enum:Ordering" {
-                    if $v_7 < 1 {
+                    if $v_9_seen < $v_6 {
                         break $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: 0;
                     }
-                    if $v_7 > 1 {
+                    if $v_9_seen > $v_6 {
                         break $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: 2;
                     }
                     break $inline___eq_from_partial_cmp_wado_Ranked_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_rank_other_rank__24: 1;
                 } == 1 {
                     break $inline_core_prelude_list_wado_List___eq_from_partial_cmp_wado_Ranked_i32____contains_sroa_value_rank__19: 1;
                 }
-                $v_6 = $v_6 + 1;
+                $v_7 = $v_7 + 1;
                 continue l10;
             };
         };
@@ -2282,7 +2283,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$used, index) {
     if @unlikely(index >=u $mv$self$used) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1982"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1983"), used: 29 });
         unreachable;
     }
     return builtin::array_get_value<u8>($mv$self$repr, index);
@@ -2296,7 +2297,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return if @unlikely(index >= local.tee $v_1(self.end - self.start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1774"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1775"), used: 29 });
         unreachable;
     }, "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, self.start, index);
 }

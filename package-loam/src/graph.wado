@@ -71,9 +71,78 @@ pub fn static_extents(rank: &Rank) -> Option<List<i32>> {
     return Option::Some(extents);
 }
 
-/// A named tensor the graph declares: an input, an output, or an initializer.
+/// What a value of a graph is: a tensor, or what holds tensors.
+pub variant Form {
+    Tensor,
+    Sequence,
+    Optional,
+    OptionalSequence,
+    /// A map from keys to single elements.
+    Map(MapKey),
+    /// A sequence of maps.
+    Maps(MapKey),
+}
+
+/// What the keys of a map are.
+pub enum MapKey {
+    Int64,
+    Text,
+}
+
+impl MapKey {
+    /// ONNX's name for the keys' type.
+    pub fn dtype(&self) -> String {
+        return if self matches { _::Int64 } { "int64" } else { "string" };
+    }
+}
+
+impl Form {
+    /// The form of what ONNX's type `holder` makes of a value of this one, or
+    /// why Loam reads none. A map has keys of the type `key`.
+    pub fn held_in(&self, holder: &String, key: String = "") -> Result<Form, String> {
+        let of = self.typed("tensor");
+        return match [*holder, *self] {
+            ["seq", _::Tensor] => Result::Ok(Form::Sequence),
+            ["seq", Map(k)] => Result::Ok(Form::Maps(k)),
+            ["optional", _::Tensor] => Result::Ok(Form::Optional),
+            ["optional", _::Sequence] => Result::Ok(Form::OptionalSequence),
+            ["map", _::Tensor] => match key {
+                "int64" => Result::Ok(Form::Map(MapKey::Int64)),
+                "string" => Result::Ok(Form::Map(MapKey::Text)),
+                _ => Result::Err(`a map of ${key} keys is not read, only of int64 or string`),
+            },
+            ["seq" | "optional" | "map", _] => Result::Err(`${*holder} of ${of} is not read`),
+            _ => Result::Err(`type ${*holder} is not read, only a tensor, a sequence, an optional or a map`),
+        };
+    }
+
+    pub fn is_optional(&self) -> bool {
+        return self matches { _::Optional | _::OptionalSequence };
+    }
+
+    /// Whether what it holds is maps, whose values are single elements.
+    pub fn holds_maps(&self) -> bool {
+        return self matches { Map(_) | Maps(_) };
+    }
+
+    /// The type of this form that holds `held`, as ONNX writes it.
+    pub fn typed(&self, held: String) -> String {
+        return match self {
+            _::Tensor => held,
+            _::Sequence => `seq(${held})`,
+            _::Optional => `optional(${held})`,
+            _::OptionalSequence => `optional(seq(${held}))`,
+            Map(key) => `map(${key.dtype()}, ${held})`,
+            Maps(key) => `seq(map(${key.dtype()}, ${held}))`,
+        };
+    }
+}
+
+/// A named value the graph declares: an input, an output, or an initializer.
 pub struct ValueInfo {
     pub name: String,
+    pub form: Form = Form::Tensor,
+    /// The element of the tensor, or of those it holds, as the rank is.
     pub dtype: String,
     pub rank: Rank,
     /// The elements as little-endian bytes, where the graph carries them.
@@ -291,6 +360,8 @@ pub struct Attr {
     pub tensor: Option<Known> = null,
     /// A subgraph, as `If` carries its branches.
     pub graph: Option<Graph<Node>> = null,
+    /// The type of a value, under the attribute's name.
+    pub type: Option<ValueInfo> = null,
 }
 
 /// An attribute its operator cannot read as written, and why.
@@ -745,6 +816,11 @@ impl Applied for Node {
 }
 
 impl<N> Graph<N> {
+    /// The inputs that are tensors, which have extents to read.
+    pub fn tensor_inputs(&self) -> List<ValueInfo> {
+        return self.inputs.into_iter().filter(|vi| vi.form matches { _::Tensor }).collect();
+    }
+
     /// The graph with `nodes` in place of its own.
     pub fn with_nodes<M>(&self, nodes: List<M>) -> Graph<M> {
         return Graph {
@@ -791,6 +867,78 @@ impl<N: Applied> Graph<N> {
             }
         }
         return read;
+    }
+}
+
+impl Graph<Node> {
+    /// The tensors the graph defines, and those the subgraphs of its nodes do.
+    pub fn names_defined(&self) -> List<String> {
+        let mut names = self.given();
+        for let node of &self.nodes {
+            names.extend(&node.outputs);
+            for let a of &node.attrs {
+                if let Some(g) = &a.graph {
+                    names.extend(&g.names_defined());
+                }
+            }
+        }
+        return names;
+    }
+
+    /// The graph with every tensor it defines named under `prefix`, so that it
+    /// may be written out within another. One it reads from around it keeps its
+    /// name.
+    internal fn named_under(&self, prefix: &String) -> Graph<Node> {
+        let mut names: HashMap<String, String> = HashMap::new();
+        for let name of self.names_defined() {
+            if name != "" {
+                names[name] = `${*prefix}/${name}`;
+            }
+        }
+        return self.renamed(&names);
+    }
+
+    /// The graph with each tensor `names` holds named as it says.
+    internal fn renamed(&self, names: &HashMap<String, String>) -> Graph<Node> {
+        let named = |all: &List<String>| -> List<String> {
+            return all.into_iter().map(|name| names.get(name).unwrap_or(name)).collect();
+        };
+        let declared = |all: &List<ValueInfo>| -> List<ValueInfo> {
+            return all.into_iter().map(|vi| ValueInfo { ..vi, name: names.get(vi.name).unwrap_or(vi.name) }).collect();
+        };
+        let mut constants: HashMap<String, Known> = HashMap::new();
+        for let [name, k] of self.constants.entries() {
+            constants[names.get(*name).unwrap_or(*name)] = *k;
+        }
+        let nodes = self.nodes
+            .into_iter()
+            .map(
+                |node| Node {
+                    ..node,
+                    inputs: named(&node.inputs),
+                    outputs: named(&node.outputs),
+                    attrs: node.attrs
+                        .into_iter()
+                        .map(|a| Attr { ..a, graph: a.graph.map(&|g| g.renamed(names)) })
+                        .collect(),
+                },
+            )
+            .collect();
+        return Graph {
+            ..*self,
+            inputs: declared(&self.inputs),
+            outputs: declared(&self.outputs),
+            initializers: declared(&self.initializers),
+            constants,
+            nodes,
+            in_place: self.in_place.map(&|held| {
+                let mut ranges: HashMap<String, WeightRange> = HashMap::new();
+                for let [name, range] of held.ranges.entries() {
+                    ranges[names.get(*name).unwrap_or(*name)] = *range;
+                }
+                return InPlace { ..held, ranges };
+            }),
+        };
     }
 }
 

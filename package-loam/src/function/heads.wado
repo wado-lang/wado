@@ -131,6 +131,19 @@ internal fn packed(body: &mut FunctionBody, heads: &Heads) -> String {
     ]);
 }
 
+/// Refused where the query heads `q` do not share the key heads `k` in groups of
+/// one size, or a key head has no value head of `v`. `site` is the node.
+internal fn grouped(site: &String, heads: [&Heads, &Heads, &Heads]) -> Result<(), String> {
+    let [q, k, v] = heads;
+    if q.count % k.count != 0 {
+        return Result::Err(`${*site}: ${k.count} key heads do not divide the ${q.count} query heads`);
+    }
+    if v.count != k.count {
+        return Result::Err(`${*site}: ${k.count} key heads read ${v.count} value heads`);
+    }
+    return Result::Ok(());
+}
+
 /// Each head of `rows` times the matrix of `groups` its group shares: "adjacent"
 /// heads are the rows of one product.
 internal fn by_group(body: &mut FunctionBody, rows: &Heads, groups: i64, matrices: &String) -> String {

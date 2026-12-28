@@ -316,11 +316,7 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
         decomposed.shaped_as(8, 0)?;
     }
     let dilation = decomposed.count_attr("dilation")?;
-    let scale = if decomposed.attr("output_scale") matches { Some(_) } {
-        Option::Some(decomposed.float_attr("output_scale")?);
-    } else {
-        null;
-    };
+    let scale = decomposed.float_given("output_scale")?;
     let skips = decomposed.int_attr("skip_connection")? != 0;
     let activation = decomposed.string_attr("activation")?;
     let state = decomposed.required(4)?;

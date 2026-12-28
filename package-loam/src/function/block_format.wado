@@ -505,16 +505,28 @@ fn half_e8m0() -> List<f32> {
 /// "The half scale" of `NVFP4` for each byte `e`: "zero when `e` is 0 or 127;
 /// otherwise it is `m*2^-10` when `E = 0`, and `(1+m/8)*2^(E-8)` when `E > 0`".
 fn half_ue4m3() -> List<f32> {
-    let mut scales: List<f32> = [];
-    for let e of 0..<256 {
-        let [exponent, m] = [e >> 3 & 15, (e & 7) as f32];
-        scales.push(if e == 127 {
-            0.0;
-        } else if exponent == 0 {
-            m * f32::pow(2.0, -10.0);
-        } else {
-            (1.0 + m / 8.0) * f32::pow(2.0, (exponent - 8) as f32);
-        });
+    return (0..<256).into_iter().map(|e| if e == 127 { 0.0 } else { e4m3_size(e) / 2.0 }).collect();
+}
+
+/// How large the E4M3 float of the low 7 bits of `code` is.
+fn e4m3_size(code: i32) -> f32 {
+    let [exponent, m] = [code >> 3 & 15, (code & 7) as f32];
+    if exponent == 0 {
+        return m * f32::pow(2.0, -9.0);
     }
-    return scales;
+    return (1.0 + m / 8.0) * f32::pow(2.0, (exponent - 7) as f32);
+}
+
+/// The float of each byte in E4M3, whose highest bit is the sign, and whose
+/// other bits all set are a NaN.
+internal fn e4m3() -> List<f32> {
+    return (0..<256).into_iter().map(|code| {
+        let size = if code & 127 == 127 { f32::NAN } else { e4m3_size(code) };
+        return if code < 128 { size } else { -size };
+    }).collect();
+}
+
+/// The float of each 4-bit code in E2M1.
+internal fn e2m1() -> List<f32> {
+    return DOUBLED_E2M1.into_iter().map(|v| v / 2.0).collect();
 }

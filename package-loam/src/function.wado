@@ -5,10 +5,10 @@
 use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { Extent } from "./extent.wado";
-use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
+use { BodyStep, Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention } from "./function/attention.wado";
-use { mat_mul_bnb4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
+use { mat_mul_bnb4, mat_mul_fp4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
 use {
     array_feature_extractor,
     binarizer,
@@ -45,6 +45,7 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
+use { flex_attention } from "./function/flex_attention.wado";
 use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
 use {
     bias_add,
@@ -90,6 +91,7 @@ use {
     reduce_sum_integer,
 } from "./function/integer_product.wado";
 use {
+    bifurcation_detector,
     compress,
     contrib_unique,
     dynamic_time_warping,
@@ -189,6 +191,7 @@ use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signa
 use { paged_attention, sparse_paged_attention } from "./function/paged_attention.wado";
 use { dynamic_sparse_attention, sparse_attention } from "./function/sparse_attention.wado";
 use { packed_sparse_attention_indexer, sparse_attention_indexer } from "./function/sparse_indexer.wado";
+use { mamba2_verify } from "./function/state_space.wado";
 use { svm_classifier, svm_regressor } from "./function/support_vector.wado";
 use { tf_idf_vectorizer } from "./function/tf_idf.wado";
 use { tree_ensemble, tree_ensemble_classifier, tree_ensemble_regressor } from "./function/tree.wado";
@@ -231,7 +234,7 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
     let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new(), &HashMap::new()) else {
         return null;
     };
-    return Option::Some([cut, undefined_reads(&body.nodes, &mut HashSet::new())]);
+    return Option::Some([cut, undefined_reads(&body.steps, &mut HashSet::new())]);
 }
 
 /// An operator defined as a function of the core ones: how many leading
@@ -633,12 +636,16 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftUnique, needed: 1, stretched: [], write: contrib_unique },
     Function { op: _::ComMicrosoftRemovePadding, needed: 2, stretched: [], write: remove_padding },
     Function { op: _::ComMicrosoftDynamicTimeWarping, needed: 1, stretched: [], write: dynamic_time_warping },
+    Function { op: _::ComMicrosoftBifurcationDetector, needed: 3, stretched: [], write: bifurcation_detector },
+    Function { op: _::AiOnnxPreviewFlexAttention, needed: 3, stretched: [], write: flex_attention },
+    Function { op: _::ComMicrosoftMatMulBlockQuantizedFp4Weight, needed: 4, stretched: [], write: mat_mul_fp4 },
+    Function { op: _::ComMicrosoftMamba2Verify, needed: 10, stretched: [], write: mamba2_verify },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
 /// broadcasts unidirectionally to its first and the body reads: an output left
 /// unnamed may leave one unread. None where `node` is not a function's.
-pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
+internal fn stretched_operands(node: &Node, body: &List<BodyStep>) -> List<i32> {
     let Some(function) = function_of(node.op) else {
         return [];
     };
@@ -712,17 +719,17 @@ internal fn function_body(
         known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
         extents: node.inputs.into_iter().map(|i| extents.get(i)).collect(),
     };
-    let nodes = match function {
+    let steps = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
-    return Result::Ok(Option::Some(WrittenBody { nodes, owed: decomposed.owed }));
+    return Result::Ok(Option::Some(WrittenBody { steps, owed: decomposed.owed }));
 }
 
 /// A function's body, and what it relies on its operands for.
 internal struct WrittenBody {
-    internal nodes: List<Node>,
+    internal steps: List<BodyStep>,
     internal owed: List<Condition> = [],
 }
 
@@ -734,7 +741,7 @@ fn body_written(
     decomposed: &mut Decomposed,
     needed: i32,
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
-) -> Result<List<Node>, String> {
+) -> Result<List<BodyStep>, String> {
     let node = decomposed.node;
     let given = node.leading_operands();
     if given < needed {
@@ -742,14 +749,14 @@ fn body_written(
     }
     let mut body = FunctionBody::of(&node);
     write(decomposed, &mut body)?;
-    return Result::Ok(body.nodes);
+    return Result::Ok(body.steps);
 }
 
 /// The nodes of a `GroupQueryAttention` whose query packs the query, key and
 /// value as `[batch, sequence, (heads + 2 kv_heads) × head]`, each head's run in
 /// turn, the query's heads first: its heads split apart, and the attention
 /// given each part as an operand of its own.
-fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String> {
+fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<BodyStep>, String> {
     let node = decomposed.handed_on();
     if node.has_operand(2) {
         return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
@@ -762,7 +769,7 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
         .into_iter()
         .map(|p| `${body.prefix}/${p}_heads`)
         .collect();
-    body.nodes.push(Node {
+    body.push(Node {
         op: _::Split,
         inputs: [by_head, body.ints([heads, kv_heads, kv_heads])],
         outputs: parts,
@@ -772,6 +779,6 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
     for let [i, part] of parts.into_iter().enumerate() {
         inputs[i] = body.node(_::Reshape, [part, body.ints([0, 0, -1])], []);
     }
-    body.nodes.push(Node { ..node, inputs });
-    return Result::Ok(body.nodes);
+    body.push(Node { ..node, inputs });
+    return Result::Ok(body.steps);
 }

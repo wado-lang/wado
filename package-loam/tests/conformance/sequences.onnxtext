@@ -1,0 +1,33 @@
+# Sequences and optionals in and out, whose tensors differ in length, and a
+# program over what each gives.
+<ir_version: 10, opset_import: [ "" : 20 ]>
+sequences (
+    seq(float[?, 2]) Pages,
+    optional(float[2]) Bias,
+    optional(seq(string[?])) Names,
+    int64 At,
+    float[N, 2] Extra
+) => (
+    seq(float[?, 2]) Longer,
+    float[M, 2] Page,
+    bool Biased,
+    optional(float[2]) Row,
+    seq(string[?]) Named,
+    float[R, 2] Whole,
+    int64 Count
+)
+{
+    Longer = SequenceInsert(Pages, Extra, At)
+    Picked = SequenceAt(Longer, At)
+    Page = Add(Picked, Picked)
+    Biased = OptionalHasElement(Bias)
+    First = Constant<value = int64 {0}>()
+    Rest = SequenceErase(Longer, First)
+    Whole = ConcatFromSequence<axis = 0>(Rest)
+    Length = SequenceLength(Longer)
+    Count = Add(Length, First)
+    Axes = Constant<value_ints = [0]>()
+    Summed = ReduceSum<keepdims = 0>(Whole, Axes)
+    Row = Optional(Summed)
+    Named = OptionalGetElement(Names)
+}

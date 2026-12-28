@@ -444,6 +444,11 @@ impl ClosureLowerer {
                 )
             })
             .collect();
+        let functor_of_struct: IndexMap<TypeId, u32> = self
+            .functor_infos
+            .iter()
+            .map(|f| (f.struct_type_id, f.id))
+            .collect();
 
         for func_rc in &lowered_funcs {
             let mut func = func_rc.borrow_mut();
@@ -462,7 +467,7 @@ impl ClosureLowerer {
                 self.local_to_closure.clear();
                 self.functor_param_locals.clear();
                 let mut tt = flat.type_table.borrow_mut();
-                self.seed_local_to_closure_from_params(&param_locals, &tt);
+                self.seed_local_to_closure_from_params(&param_locals, &functor_of_struct, &tt);
                 ClosureCallSiteLowerer {
                     local_to_closure: &mut self.local_to_closure,
                     specializable: &self.specializable,
@@ -536,17 +541,14 @@ impl ClosureLowerer {
     fn seed_local_to_closure_from_params(
         &mut self,
         param_locals: &[(u32, TypeId)],
+        functor_of_struct: &IndexMap<TypeId, u32>,
         type_table: &TypeTable,
     ) {
         for (local_index, type_id) in param_locals {
             let bare = type_table.peel_spelled_refs(*type_id);
-            for (idx, functor) in self.functor_infos.iter().enumerate() {
-                if functor.struct_type_id == bare {
-                    let closure_id = u32::try_from(idx).expect("functor id fits in u32");
-                    self.local_to_closure.insert(*local_index, closure_id);
-                    self.functor_param_locals.insert(*local_index);
-                    break;
-                }
+            if let Some(closure_id) = functor_of_struct.get(&bare) {
+                self.local_to_closure.insert(*local_index, *closure_id);
+                self.functor_param_locals.insert(*local_index);
             }
         }
     }
@@ -1865,9 +1867,9 @@ fn fn_inspect_method<'f>(
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    let inspect = type_table.compiler_items().trait_def(CompilerItem::Inspect);
-    (info.receiver().is_function() && info.trait_decl().is_some_and(|t| Some(t) == inspect))
-        .then_some(info)
+    (info.receiver().is_function()
+        && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
+    .then_some(info)
 }
 
 /// Walk through `Ref` / `MutRef` wrappers to find an inner `Local` and

@@ -147,12 +147,12 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 fn "./value_copy_select_alias.wado/$cm_export__$test_0_select_lowered_if_binds_an_independent_copy_of_the_true_arm"() {
-    let $sroa_a_repr_31: ref Array<i32>;
+    let elements_10: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
     let $v_0: i32;
-    $sroa_a_repr_31 = array.new_fixed<i32>(1, 2, 3);
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(3)), 0, $sroa_a_repr_31, 0, 3);
-    builtin::array_set<i32>($sroa_a_repr_31, 0, 999);
+    elements_10 = array.new_fixed<i32>(1, 2, 3);
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(3)), 0, elements_10, 0, 3);
+    builtin::array_set<i32>(elements_10, 0, 999);
     if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($array_clone_dst_2, 0)) != 1) {
         cold_path;
         "./value_copy_select_alias.wado/$test_0_select_lowered_if_binds_an_independent_copy_of_the_true_arm$cold0"($v_0);
@@ -162,12 +162,12 @@ fn "./value_copy_select_alias.wado/$cm_export__$test_0_select_lowered_if_binds_a
 }
 
 fn "./value_copy_select_alias.wado/$cm_export__$test_1_select_lowered_if_binds_an_independent_copy_of_the_false_arm"() {
-    let $sroa_b_repr_31: ref Array<i32>;
+    let elements_12: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
     let $v_0: i32;
-    $sroa_b_repr_31 = array.new_fixed<i32>(4, 5, 6);
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(3)), 0, $sroa_b_repr_31, 0, 3);
-    builtin::array_set<i32>($sroa_b_repr_31, 1, 999);
+    elements_12 = array.new_fixed<i32>(4, 5, 6);
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(3)), 0, elements_12, 0, 3);
+    builtin::array_set<i32>(elements_12, 1, 999);
     if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($array_clone_dst_2, 1)) != 5) {
         cold_path;
         "./value_copy_select_alias.wado/$test_1_select_lowered_if_binds_an_independent_copy_of_the_false_arm$cold0"($v_0);
@@ -177,12 +177,12 @@ fn "./value_copy_select_alias.wado/$cm_export__$test_1_select_lowered_if_binds_a
 }
 
 fn "./value_copy_select_alias.wado/$cm_export__$test_2_select_through_a_helper_still_copies_each_arm"() {
-    let $sroa_a_repr_34: ref Array<i32>;
+    let elements_10: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
     let $v_0: i32;
-    $sroa_a_repr_34 = array.new_fixed<i32>(1, 2, 3);
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(3)), 0, $sroa_a_repr_34, 0, 3);
-    builtin::array_set<i32>($sroa_a_repr_34, 2, 999);
+    elements_10 = array.new_fixed<i32>(1, 2, 3);
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(3)), 0, elements_10, 0, 3);
+    builtin::array_set<i32>(elements_10, 2, 999);
     if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($array_clone_dst_2, 2)) != 3) {
         cold_path;
         "./value_copy_select_alias.wado/$test_2_select_through_a_helper_still_copies_each_arm$cold0"($v_0);
