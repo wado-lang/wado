@@ -1702,7 +1702,7 @@ impl<'a> Reify<'a> {
         let origin = self.impl_origin(impl_block);
 
         let mut out = Vec::with_capacity(impl_block.methods.len());
-        for method in &impl_block.methods {
+        for method in (self.tysys).answering_methods(origin, &impl_block.methods) {
             if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }

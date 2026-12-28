@@ -373,11 +373,9 @@ pub(crate) struct TypeAnnotations {
     /// ref-impl flags. See [`ImplFacts`]. Recorded in the `Item::Impl` arm,
     /// read by `reify_impl`.
     pub(crate) impl_facts: IndexMap<AstId, ImplFacts>,
-    /// Resolved `with` clause per function / method declaration. The body walk
-    /// resolves it while the effect parameters are still in scope and stashes
-    /// the result here, so reify drops the `Vec<EffectRef>` straight into
-    /// [`crate::tir::TirFunction::effects`] — it has no
-    /// `current_effect_param_decls` scope to redo the lookup faithfully.
+    /// Resolved `with` clause per function / method declaration, a trait's
+    /// included. The decl pass records it, except for an operation's default
+    /// body, which declares none and is recorded where it is walked.
     pub(crate) function_effects: IndexMap<AstId, Vec<EffectRef>>,
     /// The result `task return` delivers, per `async` function / method, keyed
     /// by [`AstId`]. Reify sets `TirFunction::task_return_type` from it, so
