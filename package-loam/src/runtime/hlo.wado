@@ -697,27 +697,12 @@ pub fn ragged_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, Pos, 
     let before = g.binary(Binary::Subtract, &inputs.reach.unwrap(), &new);
     let first = g.binary(Binary::Maximum, &before, &none);
     let room = if inputs.past_length matches { null } { past + s } else { past };
-<<<<<<< HEAD
-||||||| 8faaab30fc4
-    let past_k = fitted::<G, E, [B, H, P, D]>(g, inputs.past_k, 2, room);
-    let past_v = fitted::<G, E, [B, H, P, D]>(g, inputs.past_v, 2, room);
-=======
     let past_k = fitted::<G, E, [B, H, P, D]>(g, &inputs.past_k, 2, room);
     let past_v = fitted::<G, E, [B, H, P, D]>(g, &inputs.past_v, 2, room);
->>>>>>> origin/main
     let own = AttentionInputs {
         ..*inputs,
-<<<<<<< HEAD
-        past_k: fitted::<G, E, [B, H, P, D]>(g, &inputs.past_k, 2, room),
-        past_v: fitted::<G, E, [B, H, P, D]>(g, &inputs.past_v, 2, room),
-||||||| 8faaab30fc4
-        past_k: &past_k,
-        past_v: &past_v,
-        past_length: Option::Some(&first),
-=======
         past_k,
         past_v,
->>>>>>> origin/main
         past_length: Option::Some(first),
     };
     return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(&own, options);
