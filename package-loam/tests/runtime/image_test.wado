@@ -46,6 +46,7 @@ global CHECKERBOARD: String = #include_str("../images/checkerboard.rgb.hex");
 global CHECKERBOARD_BMP: String = #include_str("../images/checkerboard.bmp.hex");
 global CHECKERBOARD_PNG: String = #include_str("../images/checkerboard.png.hex");
 global CHECKERBOARD_PNM: String = #include_str("../images/checkerboard.pnm.hex");
+global CHECKERBOARD_JPEG: String = #include_str("../images/checkerboard.jpeg.hex");
 
 test "the lossless files of ONNX's tests hold their image" {
     let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
@@ -60,6 +61,7 @@ test "a file cut short anywhere holds no image" {
         hex(&CHECKERBOARD_BMP),
         hex(&CHECKERBOARD_PNG),
         hex(&CHECKERBOARD_PNM),
+        hex(&CHECKERBOARD_JPEG),
     ] {
         for let mut length = 0; length < whole.len(); length += 1 + length / 40 {
             let cut = whole.slice(0, length).to_list() as ByteList;
@@ -92,7 +94,7 @@ test "bytes of no image format hold no image" {
 
 #[expect_trap]
 test "a format that is not decoded yet ends the run" {
-    decoded(&b"\xff\xd8\xff\xe0");
+    decoded(&b"II*\x00");
 }
 
 #[expect_trap]
@@ -552,4 +554,205 @@ test "what a PNG file may not hold" {
         size: [1, 2],
     }, &b"\x00\x07"));
     assert is_empty(&png(form, &b"\x00\x07\x00\x07"));
+}
+
+// JPEG
+
+/// The most any sample of the image `file` holds is off from `expected`, both in
+/// hexadecimal digits.
+fn farthest(file: &String, expected: &String, format: PixelFormat = PixelFormat::Rgb) -> i32 {
+    let image = decoded(&hex(file), format);
+    let samples = hex(expected);
+    let height = expected.trim_suffix("\n").split("\n").count();
+    assert image.extents[0] == height && image.data.len() == samples.len();
+    let mut most = 0;
+    for let [i, sample] of image.data.into_iter().enumerate() {
+        most = i32::max(most, i32::abs(sample as i32 - samples[i] as i32));
+    }
+    return most;
+}
+
+/// How far two decoders of a JPEG may part. "These equations contain terms
+/// which cannot be represented with perfect accuracy by any real
+/// implementation", so a sample of a component rounds either way, and a color
+/// takes up to 1.772 of a chroma's.
+global JPEG_TOLERANCE: i32 = 3;
+
+test "the JPEG of ONNX's tests holds its image" {
+    assert farthest(&CHECKERBOARD_JPEG, &#include_str("../images/checkerboard-jpeg.rgb.hex")) <= JPEG_TOLERANCE;
+    let gray = #include_str("../images/checkerboard-jpeg.gray.hex");
+    assert farthest(&CHECKERBOARD_JPEG, &gray, PixelFormat::Grayscale) <= JPEG_TOLERANCE;
+}
+
+test "a JPEG of each kind of subsampling, scan and restart interval" {
+    let files: List<[String, String]> = [
+        [#include_str("../images/gradient-422.jpeg.hex"), #include_str("../images/gradient-422.rgb.hex")],
+        [#include_str("../images/gradient-440.jpeg.hex"), #include_str("../images/gradient-440.rgb.hex")],
+        [#include_str("../images/gradient-420.jpeg.hex"), #include_str("../images/gradient-420.rgb.hex")],
+        [#include_str("../images/gradient-411.jpeg.hex"), #include_str("../images/gradient-411.rgb.hex")],
+        [#include_str("../images/gradient-restart.jpeg.hex"), #include_str("../images/gradient-restart.rgb.hex")],
+        [
+            #include_str("../images/gradient-progressive.jpeg.hex"),
+            #include_str("../images/gradient-progressive.rgb.hex"),
+        ],
+        [#include_str("../images/gradient-refined.jpeg.hex"), #include_str("../images/gradient-refined.rgb.hex")],
+        [#include_str("../images/gradient-gray.jpeg.hex"), #include_str("../images/gradient-gray.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= JPEG_TOLERANCE, `${i}`;
+    }
+}
+
+/// A marker segment.
+fn segment(marker: u8, data: &ByteList) -> ByteList {
+    let mut all: ByteList = [0xFF, marker];
+    all.push_be((data.len() + 2) as u16);
+    all.extend(data);
+    return all;
+}
+
+struct JpegForm {
+    width: u16 = 8,
+    height: u16 = 8,
+    precision: u8 = 8,
+    start: u8 = 0xC0,
+    components: ByteList,
+    /// Segments ahead of the frame.
+    before: ByteList = [],
+}
+
+/// A JPEG of one MCU, each block of which has the DC difference 64 in steps of
+/// 8 and no other coefficient: 64 above the middle gray.
+fn jpeg(form: JpegForm) -> ByteList {
+    let mut file: ByteList = b"\xff\xd8";
+    let mut steps: ByteList = [0];
+    steps.extend(&ByteList::filled(64, 8));
+    file.extend(&segment(0xDB, &steps));
+    // One code each: `0` for a difference of 7 bits, and `0` to end the block.
+    for let [kind, value] of [
+        [0x00, 7],
+        [0x10, 0],
+    ] as List<[u8, u8]> {
+        let mut codes: ByteList = [kind, 1];
+        codes.extend(&ByteList::filled(15, 0));
+        codes.push(value);
+        file.extend(&segment(0xC4, &codes));
+    }
+    file.extend(&form.before);
+    let count = form.components.len() as u8;
+    let mut frame: ByteList = [form.precision];
+    frame.push_be(form.height);
+    frame.push_be(form.width);
+    frame.push(count);
+    let mut scan: ByteList = [count];
+    for let name of form.components {
+        frame.extend(&([name, 0x11, 0] as ByteList));
+        scan.extend(&([name, 0] as ByteList));
+    }
+    file.extend(&segment(form.start, &frame));
+    scan.extend(&b"\x00\x3f\x00");
+    file.extend(&segment(0xDA, &scan));
+    // `0 1000000 0`, a block, once for each component, then ones.
+    let bits = "010000000".repeat(count as i32);
+    for let mut i = 0; i < bits.len(); i += 8 {
+        let mut byte = 0;
+        for let j of 0..<8 {
+            byte = byte * 2 + if i + j < bits.len() && bits.as_bytes()[i + j] == b'0' { 0 } else { 1 };
+        }
+        file.push(byte as u8);
+        if byte == 0xFF {
+            file.push(0);
+        }
+    }
+    file.extend(&b"\xff\xd9");
+    return file;
+}
+
+/// The first pixel of the image, in hexadecimal digits.
+fn first_pixel(file: &ByteList) -> String {
+    return rows(file)[0].substr_bytes(0, 6);
+}
+
+test "the components of a JPEG are YCbCr, or RGB where an APP14 segment says so" {
+    assert first_pixel(&jpeg({
+        components: [1],
+    })) == "c0c0c0";
+    // Y, Cb and Cr of 192: 192 + 89.7, 192 - 67.8 and 192 + 113.4.
+    assert first_pixel(&jpeg({
+        components: [1, 2, 3],
+    })) == "ff7cff";
+    let adobe = |transform: u8| segment(
+        0xEE,
+        &([0x41, 0x64, 0x6F, 0x62, 0x65, 0, 100, 0, 0, 0, 0, transform] as ByteList),
+    );
+    assert first_pixel(&jpeg({
+        components: [1, 2, 3],
+        before: adobe(0),
+    })) == "c0c0c0";
+    assert first_pixel(&jpeg({
+        components: [1, 2, 3],
+        before: adobe(1),
+    })) == "ff7cff";
+}
+
+test "what a JPEG file may not hold" {
+    assert is_empty(&jpeg({
+        components: [1, 2],
+    }));
+    assert is_empty(&jpeg({
+        components: [1],
+        width: 0,
+    }));
+    // More MCUs than the scan has, and more blocks than the file has bits.
+    assert is_empty(&jpeg({
+        components: [1],
+        width: 72,
+    }));
+    assert is_empty(&jpeg({
+        components: [1],
+        width: 16000,
+        height: 16000,
+    }));
+    assert is_empty(&jpeg({
+        components: [1],
+        precision: 7,
+    }));
+    // Three codes of one bit.
+    let mut codes: ByteList = [0x01, 3];
+    codes.extend(&ByteList::filled(18, 0));
+    assert is_empty(&jpeg({
+        components: [1],
+        before: segment(0xC4, &codes),
+    }));
+}
+
+#[expect_trap]
+test "a JPEG in arithmetic codes is not decoded yet" {
+    decoded(&jpeg({
+        components: [1],
+        start: 0xC9,
+    }));
+}
+
+#[expect_trap]
+test "a JPEG that conditions its arithmetic codes before its frame is not decoded yet" {
+    decoded(&jpeg({
+        components: [1],
+        before: segment(0xCC, &b"\x00\x10"),
+    }));
+}
+
+#[expect_trap]
+test "a hierarchical JPEG is not decoded yet" {
+    decoded(&jpeg({
+        components: [1],
+        before: segment(0xDE, &b"\x08\x00\x08\x00\x08\x01\x01\x11\x00"),
+    }));
+}
+
+#[expect_trap]
+test "a JPEG of the colors CMYK is not decoded yet" {
+    decoded(&jpeg({
+        components: [1, 2, 3, 4],
+    }));
 }

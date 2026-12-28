@@ -1,9 +1,10 @@
 //! What the host computes for `ImageDecoder`: the image a file holds.
 
 use { decode_bmp } from "./image/bmp.wado";
+use { decode_jpeg } from "./image/jpeg.wado";
 use { decode_netpbm } from "./image/netpbm.wado";
 use { PNG_SIGNATURE, decode_png } from "./image/png.wado";
-use { Raster } from "./image/raster.wado";
+use { Raster, undecoded } from "./image/raster.wado";
 use { Tensor } from "./tensor.wado";
 
 /// What the samples of a pixel are, in order.
@@ -47,37 +48,31 @@ struct Unwritten {
 
 global UNWRITTEN: List<Unwritten> = [
     Unwritten {
-        format: "JPEG",
-        marks: [
-            [0, b"\xff\xd8\xff"],
-        ],
-    },
-    Unwritten {
-        format: "JPEG 2000",
+        format: "a JPEG 2000",
         marks: [
             [0, b"\x00\x00\x00\x0cjP  \r\n\x87\n"],
         ],
     },
     Unwritten {
-        format: "JPEG 2000",
+        format: "a JPEG 2000",
         marks: [
             [0, b"\xff\x4f\xff\x51"],
         ],
     },
     Unwritten {
-        format: "TIFF",
+        format: "a TIFF",
         marks: [
             [0, b"II*\x00"],
         ],
     },
     Unwritten {
-        format: "TIFF",
+        format: "a TIFF",
         marks: [
             [0, b"MM\x00*"],
         ],
     },
     Unwritten {
-        format: "WebP",
+        format: "a WebP",
         marks: [
             [0, b"RIFF"],
             [8, b"WEBP"],
@@ -89,6 +84,9 @@ fn decode_image(file: &ByteSlice) -> Option<Raster> {
     if is_marked(file, 0, &PNG_SIGNATURE) {
         return decode_png(file);
     }
+    if is_marked(file, 0, &b"\xff\xd8\xff") {
+        return decode_jpeg(file);
+    }
     if is_marked(file, 0, &b"BM") {
         return decode_bmp(file);
     }
@@ -97,7 +95,7 @@ fn decode_image(file: &ByteSlice) -> Option<Raster> {
     }
     for let u of &UNWRITTEN {
         if u.marks.into_iter().all(&|m| is_marked(file, m.0, &m.1)) {
-            panic(`the image is ${u.format}, which Loam does not decode yet`);
+            undecoded(u.format);
         }
     }
     return null;
