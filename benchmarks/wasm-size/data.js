@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798440014660,
+  "lastUpdate": 1798442610644,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103897,6 +103897,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/64dbd8c73e3558b9cfc7196882f5e42b67b1864a"
         },
         "date": 1798440013711,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d5af8c39004f314e720074ccb6d17de034468a6",
+          "message": "Merge pull request #3331 from wado-lang/loam-sequences\n\nfeat(loam): build a graph that holds sequences of tensors or optionals",
+          "timestamp": "2026-12-28T15:50:38+09:00",
+          "tree_id": "397dcf818219256adb16a356745685c69669d8cb",
+          "url": "https://github.com/wado-lang/wado/commit/5d5af8c39004f314e720074ccb6d17de034468a6"
+        },
+        "date": 1798442610165,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
