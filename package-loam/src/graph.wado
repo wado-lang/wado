@@ -497,6 +497,9 @@ pub struct Node {
     pub outputs: List<String>,
     pub inputs: List<String>,
     pub attrs: List<Attr>,
+    /// Whether a function's body wrote it, in core operators. One that is a
+    /// function too, as `TopK` is, is then the core one.
+    pub is_core: bool = false,
 }
 
 /// The ONNX node a message names: its name and operator, and nothing a rule
@@ -762,9 +765,6 @@ pub struct Graph<N> {
     /// The weights `Params::load` reads out of a file where the build found
     /// them, rather than under a checkpoint header naming each.
     pub in_place: Option<InPlace>,
-    /// Whether the nodes are a function body's, written in core operators. An
-    /// operator that is a function too, as `TopK` is, is then the core one.
-    pub is_core: bool = false,
 }
 
 /// Weights left in the files the model names, at the byte ranges the build
@@ -832,7 +832,6 @@ impl<N> Graph<N> {
             nodes,
             opsets: self.opsets,
             in_place: self.in_place,
-            is_core: self.is_core,
         };
     }
 

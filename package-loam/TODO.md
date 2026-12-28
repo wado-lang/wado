@@ -226,9 +226,14 @@ beside the roadmap and holds no item up.
      on CUDA alone.
    - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
      defaults the documentation does not state.
-   - The operators that generate text over a model of their own, `BeamSearch`,
-     `GreedySearch`, `Sampling` and `WhisperBeamSearch`, none of which Loam
-     lowers.
+   - `BeamSearch` and `GreedySearch`, only over a decoder alone, `model_type`
+     0, and `BeamSearch` only of beams the build knows the number of and without
+     its output `scores`, the scores of every step. The host runs the loop over
+     the tokens, so the cache of each layer crosses to the device and back for
+     each token, and the host orders it by the beams kept.
+   - `Sampling`, which draws random numbers, and `WhisperBeamSearch`, whose
+     decoder reads an encoder's output, as those of a `BeamSearch` of another
+     `model_type` do. Loam lowers neither.
    - The operators over a tensor no tensor of Loam holds, none of which it
      lowers: `SparseToDenseMatMul` over a sparse one, `MatMulInteger16` over
      int16 and `MatMulBlockQuantizedFp8Weight` over a float 8.

@@ -1716,6 +1716,17 @@ test "Slice bounds past either end of a symbolic axis keep it whole and owe noth
     assert checked.shapes["Y"].axes[0].name == checked.shapes["X"].axes[0].name;
 }
 
+test "a Slice bound past the end of an axis the graph sums keeps it whole and owes nothing" {
+    let source = `g (float[N] X, float[2] Z) => (float[?] Y) <int64[1] B = {-4000000000}, int64[1] E = {4000000000}> {
+        J = Concat <axis = 0> (Z, X)
+        Y = Slice(J, B, E)
+    }`;
+    let graph = read(&source).unwrap();
+    let checked = infer(graph).unwrap().checked;
+    assert checked.owed.is_empty();
+    assert checked.shapes["Y"].axes[0].name == checked.shapes["J"].axes[0].name;
+}
+
 test "a symbolic Slice bound past the end for every input clamps there and owes nothing" {
     let source = `g (float[N] X) => (float[N] Y) <int64[1] Z = {0}, int64[1] Three = {3}> {
         S = Shape(X)
@@ -3161,6 +3172,43 @@ test "an RMSNormRotary refuses a slice, a rotation and positions that do not fit
     assert batch == "Y = com.microsoft.RMSNormRotary: axis 0 of P must be axis 0 of X, and it is not", batch;
     let based = turned("1", "rotary_embedding_dim = 4, input_width = 4, flatten_batch = 1");
     assert based == "Y = com.microsoft.RMSNormRotary: axis 0 of X must be 1, and it is not", based;
+}
+
+test "a search refuses a decoder, a model and operands it does not lower" {
+    let searched = |op: String, attrs: String, operands: String, outputs: String| refused(
+        `g (int32[1, 3] X, int32[1] M, int32[1] L, int32[1] N, int32[1] One, float[1] P) => (int32[?, ?] Y) {
+            ${outputs} = com.microsoft.${op} <eos_token_id = 5, pad_token_id = 0, ${attrs}> (X, M${operands})
+        }`,
+    );
+    let decoder = |inputs: String| `decoder = step (${inputs}) => (float[?, ?, 6] logits, float[?] present) {
+        logits = Identity(ids)
+        present = Identity(past)
+    }`;
+    let whole = decoder("int32[?, ?] ids, int32[?, ?] at, int32[?, ?] seen, float[?] past");
+    let model = searched("GreedySearch", `model_type = 1, ${whole}`, "", "Y");
+    assert model == "Y = com.microsoft.GreedySearch: model_type is 1, and only 0, a decoder alone, is lowered", model;
+    let encoder = searched(
+        "GreedySearch",
+        `${whole}, encoder = read () => (float[1] e) { e = Constant <value_floats = [1.0]> () }`,
+        "",
+        "Y",
+    );
+    assert encoder == "Y = com.microsoft.GreedySearch: an encoder is given, which a model_type of 0 has not", encoder;
+    let lone = searched("GreedySearch", decoder("int32[?, ?] ids, int32[?, ?] at, float[?] past"), "", "Y");
+    assert lone.contains("its decoder takes 3 tensors and gives 2, and must take the tokens"), lone;
+    let beams = searched("BeamSearch", whole, ", L, N, One, P", "Y");
+    assert beams.contains("Y = com.microsoft.BeamSearch: ") && beams.contains("N"), beams;
+    let given = "<int32[1] Two = {2}, int32[1] Three = {3}>";
+    let returns = refused(
+        `g (int32[1, 3] X, int32[1] M, int32[1] L, float[1] P) => (int32[?, ?, ?] Y) ${given} {
+            Y = com.microsoft.BeamSearch <eos_token_id = 5, pad_token_id = 0, ${whole}> (X, M, L, Two, Three, P)
+        }`,
+    );
+    assert returns == "Y = com.microsoft.BeamSearch: returns 3 sequences of 2 beams", returns;
+    let scores = searched("BeamSearch", whole, ", L, N, One, P", "Y, S, T");
+    assert scores == "Y = com.microsoft.BeamSearch: gives the scores of every token of every step, which is not lowered", scores;
+    let started = searched("BeamSearch", whole, `, L, N, One, P, "", "", "", "", X`, "Y");
+    assert started == "Y = com.microsoft.BeamSearch: decoder_input_ids is given, which only a decoder with an encoder reads", started;
 }
 
 test "an RMSNormRotary takes numerics only the run knows" {

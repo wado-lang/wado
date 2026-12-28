@@ -97,6 +97,13 @@ internal fn looped(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Re
     }
     let stops = condition != "" && !is_endless;
     let mut body = run.graph();
+    // A function's body declares no type.
+    for let vi of &mut body.outputs {
+        if vi.dtype == "" {
+            let returned = value_of(node, &vi.name, &model.checked)?;
+            *vi = ValueInfo { ..*vi, form: returned.form, dtype: returned.dtype };
+        }
+    }
     if !stops && !run.reads_condition {
         body.outputs.remove(0);
     }

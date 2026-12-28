@@ -1,0 +1,109 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/searches.wado";
+
+test "GreedySearch takes the token of the highest score, by the defaults" {
+    agrees_on_cpu::<cases::GreedySearchDefaultsCase>();
+}
+
+test "GreedySearch of a decoder alone" {
+    agrees_on_cpu::<cases::GreedySearchCase>();
+}
+
+test "GreedySearch ends no sequence short of the least length" {
+    agrees_on_cpu::<cases::GreedySearchLeastCase>();
+}
+
+test "GreedySearch weighs a token the sequence holds" {
+    agrees_on_cpu::<cases::GreedySearchPenaltyCase>();
+}
+
+test "GreedySearch repeats no token" {
+    agrees_on_cpu::<cases::GreedySearchNoRepeat1Case>();
+}
+
+test "GreedySearch repeats no pair" {
+    agrees_on_cpu::<cases::GreedySearchNoRepeat2Case>();
+}
+
+test "GreedySearch repeats no triple" {
+    agrees_on_cpu::<cases::GreedySearchNoRepeat3Case>();
+}
+
+test "GreedySearch takes the tokens its mask admits" {
+    agrees_on_cpu::<cases::GreedySearchVocabularyCase>();
+}
+
+test "GreedySearch takes a first token its prefix mask admits" {
+    agrees_on_cpu::<cases::GreedySearchPrefixCase>();
+}
+
+test "GreedySearch hides what its attention mask bars" {
+    agrees_on_cpu::<cases::GreedySearchMaskCase>();
+}
+
+test "GreedySearch reads the prompt by a decoder of its own" {
+    agrees_on_cpu::<cases::GreedySearchInitCase>();
+}
+
+test "BeamSearch keeps the best sequences, by the defaults" {
+    agrees_on_cpu::<cases::BeamSearchDefaultsCase>();
+}
+
+test "BeamSearch returns fewer than it keeps" {
+    agrees_on_cpu::<cases::BeamSearchCase>();
+}
+
+test "BeamSearch gives the score of each sequence" {
+    agrees_on_cpu::<cases::BeamSearchScoresCase>();
+}
+
+test "BeamSearch of a penalty that favours the long" {
+    agrees_on_cpu::<cases::BeamSearchLongCase>();
+}
+
+test "BeamSearch gives the scores a penalty that favours the long leaves" {
+    agrees_on_cpu::<cases::BeamSearchLongScoresCase>();
+}
+
+test "BeamSearch of a penalty that favours the short" {
+    agrees_on_cpu::<cases::BeamSearchShortCase>();
+}
+
+test "BeamSearch stops once it holds as many as it keeps" {
+    agrees_on_cpu::<cases::BeamSearchEarlyCase>();
+}
+
+test "BeamSearch gives the scores of a search that stopped early" {
+    agrees_on_cpu::<cases::BeamSearchEarlyScoresCase>();
+}
+
+test "BeamSearch of one beam" {
+    agrees_on_cpu::<cases::BeamSearchOneCase>();
+}
+
+test "BeamSearch repeats no pair" {
+    agrees_on_cpu::<cases::BeamSearchNoRepeatCase>();
+}
+
+test "BeamSearch weighs a token the sequence holds" {
+    agrees_on_cpu::<cases::BeamSearchPenaltyCase>();
+}
+
+test "BeamSearch gives the scores a weighed token leaves" {
+    agrees_on_cpu::<cases::BeamSearchPenaltyScoresCase>();
+}
+
+test "BeamSearch takes the tokens its mask admits" {
+    agrees_on_cpu::<cases::BeamSearchVocabularyCase>();
+}
+
+test "BeamSearch takes a first token its prefix mask admits" {
+    agrees_on_cpu::<cases::BeamSearchPrefixCase>();
+}
+
+test "BeamSearch hides what its attention mask bars" {
+    agrees_on_cpu::<cases::BeamSearchMaskCase>();
+}

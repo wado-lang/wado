@@ -52,6 +52,7 @@ mod quantization;
 mod recurrence;
 mod reduction;
 mod region;
+mod searches;
 mod sequences;
 mod signal;
 mod sparse_attention;
@@ -1616,6 +1617,7 @@ fn families() -> Vec<Family> {
         }),
         Family::new("logic", |mut add| logic(&mut add)),
         Family::new("loops", |mut add| loops::cases(&mut add)),
+        Family::new("searches", |mut add| searches::cases(&mut add)),
         Family::new("normalization", |mut add| {
             layer_normalizations(&mut add);
             channel_normalizations(&mut add);
