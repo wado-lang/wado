@@ -190,7 +190,7 @@ pub(crate) fn compute(
             match item {
                 Item::Function(func) => {
                     let key = func.id;
-                    graph.hold_function(func, candidates);
+                    graph.hold_function(func, source);
                     // Any module may be compiled as an entry of its own (a
                     // script `wado run` runs), so an `export` is a root
                     // wherever it is written. The last two catch roots with no
@@ -227,7 +227,7 @@ pub(crate) fn compute(
                     // private global still reports dead without masking its
                     // callees.
                     let key = global.id;
-                    graph.hold(key, candidates, [Body::Expr(&global.initializer)]);
+                    graph.hold(key, source, [Body::Expr(&global.initializer)]);
                     if roots.offers(global.visibility) {
                         graph.seed_world(key);
                     } else {
@@ -255,7 +255,7 @@ pub(crate) fn compute(
                     let key = struct_decl.id;
                     let defaults =
                         || (struct_decl.fields.iter()).filter_map(|f| f.default.as_ref());
-                    graph.hold(key, candidates, defaults().map(Body::Expr));
+                    graph.hold(key, source, defaults().map(Body::Expr));
                     if defaults().next().is_some() {
                         graph.seed_world(key);
                     }
@@ -271,7 +271,7 @@ pub(crate) fn compute(
                     let self_name = type_head_name(&impl_block.ty);
                     for method in &impl_block.methods {
                         let key = method.id;
-                        graph.hold_function(method, candidates);
+                        graph.hold_function(method, source);
                         if synthesis_dispatched
                             || compiler_named.names_method(self_name, &method.name)
                         {
@@ -288,12 +288,12 @@ pub(crate) fn compute(
                     // reason: no module here knows whether it is read.
                     for constant in &impl_block.constants {
                         let key = constant.id;
-                        graph.hold(key, candidates, [Body::Expr(&constant.value)]);
+                        graph.hold(key, source, [Body::Expr(&constant.value)]);
                         graph.seed_world(key);
                     }
                 }
                 Item::Trait(trait_decl) => {
-                    seed_operations(&mut graph, &trait_decl.methods, candidates, Dispatch::Fact);
+                    seed_operations(&mut graph, &trait_decl.methods, source, Dispatch::Fact);
                     let visibility = trait_decl.visibility;
                     if roots.offers(visibility) || roots.undecided(visibility) {
                         graph.seed_offered(trait_decl.id, &default_bodies);
@@ -303,7 +303,7 @@ pub(crate) fn compute(
                     seed_operations(
                         &mut graph,
                         &interface_decl.methods,
-                        candidates,
+                        source,
                         Dispatch::MintedLater,
                     );
                 }
@@ -311,7 +311,7 @@ pub(crate) fn compute(
                     seed_operations(
                         &mut graph,
                         &resource_decl.methods,
-                        candidates,
+                        source,
                         Dispatch::MintedLater,
                     );
                 }
@@ -322,7 +322,7 @@ pub(crate) fn compute(
                     // rather than live, so genuinely dead production code is not
                     // masked by a lingering test reference.
                     let key = test.id;
-                    graph.hold(key, candidates, [Body::Block(&test.body)]);
+                    graph.hold(key, source, [Body::Block(&test.body)]);
                     graph.seed_test(key);
                 }
                 // What an offering module re-exports is offered too. Elsewhere
@@ -365,7 +365,7 @@ enum Dispatch {
 fn seed_operations<'a>(
     graph: &mut Graph<'a>,
     methods: &'a [Function],
-    reportable: bool,
+    source: &ModuleSource,
     dispatch: Dispatch,
 ) {
     for method in methods {
@@ -374,7 +374,7 @@ fn seed_operations<'a>(
             continue;
         }
         let key = method.id;
-        graph.hold_function(method, reportable);
+        graph.hold_function(method, source);
         if dispatch == Dispatch::MintedLater || has_param_default {
             graph.seed_world(key);
         }
@@ -405,9 +405,9 @@ enum Body<'a> {
 /// What one item holds.
 struct Held<'a> {
     bodies: Vec<Body<'a>>,
-    /// Whether the entry's package declares the item, and so may name a
-    /// candidate.
-    reportable: bool,
+    /// Whether the item is outside the stdlib, and so may name a candidate. A
+    /// file of another package may, by importing back into the entry's.
+    user_authored: bool,
 }
 
 /// Which bodies a closure reads.
@@ -415,10 +415,10 @@ struct Held<'a> {
 enum Reads {
     /// Every body reached.
     All,
-    /// Those of the entry's package. Another package names nothing of this one,
-    /// and reaches it only by dispatch to a method, which is a root anyway, so
-    /// its bodies lead to no candidate.
-    Reportable,
+    /// Those outside the stdlib, which names nothing beyond itself. It reaches
+    /// further only by dispatch to a method, which is a root anyway, so its
+    /// bodies lead to no candidate.
+    UserAuthored,
 }
 
 /// Call graph plus the two root sets and report candidates, assembled in one
@@ -495,27 +495,39 @@ impl<'a> Graph<'a> {
         self.seed_emit(key);
     }
 
-    fn hold_function(&mut self, func: &'a Function, reportable: bool) {
+    fn hold_function(&mut self, func: &'a Function, source: &ModuleSource) {
         // A parameter default is materialized by reify at every call site that
         // omits the argument, so anything it references is reachable whenever
         // the function itself is. Holding it in the function (not a seed) keeps
         // that precise: a dead function's defaults stay dead too.
         let defaults = (func.params.iter()).filter_map(|p| p.default.as_ref().map(Body::Expr));
         let bodies = (func.body.as_ref().map(Body::Block).into_iter()).chain(defaults);
-        self.hold(func.id, reportable, bodies);
+        self.hold(func.id, source, bodies);
     }
 
-    fn hold(&mut self, owner: AstId, reportable: bool, bodies: impl IntoIterator<Item = Body<'a>>) {
+    fn hold(
+        &mut self,
+        owner: AstId,
+        source: &ModuleSource,
+        bodies: impl IntoIterator<Item = Body<'a>>,
+    ) {
         let bodies: Vec<_> = bodies.into_iter().collect();
         if !bodies.is_empty() {
-            self.held.insert(owner, Held { bodies, reportable });
+            let user_authored = source.is_user_authored();
+            self.held.insert(
+                owner,
+                Held {
+                    bodies,
+                    user_authored,
+                },
+            );
         }
     }
 
     /// Add an `owner -> def` edge for each node of the bodies `owner` holds
     /// that resolves to a definition, once `reads` takes them.
     fn read_bodies(&mut self, owner: AstId, reads: Reads) {
-        let taken = (self.held.get(&owner)).is_some_and(|h| reads == Reads::All || h.reportable);
+        let taken = (self.held.get(&owner)).is_some_and(|h| reads == Reads::All || h.user_authored);
         if !taken {
             return;
         }
@@ -537,7 +549,7 @@ impl<'a> Graph<'a> {
 
     /// Run both reachability closures and classify each report candidate.
     fn finish(mut self) -> Liveness {
-        let production = self.closure(self.export_seeds.clone(), Reads::Reportable);
+        let production = self.closure(self.export_seeds.clone(), Reads::UserAuthored);
         let tests = self.closure(self.test_seeds.clone(), Reads::All);
 
         let mut emit_live = self.closure(self.emit_seeds.clone(), Reads::All);

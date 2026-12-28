@@ -1575,6 +1575,42 @@ fn test_check_counts_a_re_exported_trait_default_body_as_used() {
         .stderr(predicate::str::contains("never used").not());
 }
 
+/// A file outside the package may import back into it, and what it calls there
+/// is used.
+#[test]
+fn test_check_counts_a_call_from_outside_the_package_as_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("pkg");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("wado.toml"),
+        "[package]\nname = \"pkg\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\nlib = \"lib.wado\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("lib.wado"),
+        "use { go } from \"../shared.wado\";\npub fn api() -> i32 { return go(); }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("helper.wado"),
+        "pub fn helper() -> i32 { return 1; }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        tmp.path().join("shared.wado"),
+        "use { helper } from \"./pkg/helper.wado\";\npub fn go() -> i32 { return helper(); }\n",
+    )
+    .unwrap();
+
+    wado()
+        .current_dir(&dir)
+        .arg("check")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("never used").not());
+}
+
 /// `--no-lint`, `--lint` and `--lint-generated` set one value, so the last one
 /// given decides where the lints report.
 #[test]
