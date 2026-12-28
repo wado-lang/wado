@@ -1,0 +1,407 @@
+//! A pass cut where only the run knows a length. A backend compiles a program
+//! for extents it is given, so a tensor as long as a value the pass computes
+//! ends one program and is an input of the next. Each stage between two such
+//! cuts is a graph of its own, whose inputs carry the lengths the cuts before
+//! it counted.
+
+use { HashMap, HashSet } from "core:collections";
+use { CoreNode, kept_length } from "./core.wado";
+use { Named } from "./element.wado";
+use { Extent, solved } from "./extent.wado";
+use { Applied, Dim, Graph, Known, ValueInfo, rank_of, undefined_reads } from "./graph.wado";
+use { Checked, reinfer } from "./infer.wado";
+use { regions } from "./lowering.wado";
+use { Condition, Poly } from "./poly.wado";
+use { Shape } from "./shape.wado";
+
+/// One graph of a pass, and what the host cuts once it has run.
+pub struct Stage {
+    pub graph: Graph<CoreNode>,
+    pub checked: Checked,
+    pub cuts: List<HostCut>,
+}
+
+/// The tensor `kept`: the first elements of `full` along `axis`, as many as
+/// `count` holds.
+pub struct HostCut {
+    pub kept: String,
+    pub full: String,
+    pub count: String,
+    pub axis: i32,
+}
+
+/// Whether a pass of `graph` counts a length only the run knows, so that
+/// `stages` cuts it.
+fn is_staged(graph: &Graph<CoreNode>) -> bool {
+    return graph.nodes
+        .into_iter()
+        .any(&|o| o.op matches { Kept(_) } || o.regions.into_iter().any(&|r| is_staged(&r)));
+}
+
+/// The shape of each tensor of `graph`, the length of each kept one its own
+/// symbol even where the graph declares a number for it.
+pub fn open_shapes(graph: &Graph<CoreNode>, checked: &Checked) -> HashMap<String, Shape> {
+    let mut shapes = checked.shapes;
+    for let operation of &graph.nodes {
+        if let Kept(axis) = operation.op {
+            let kept = operation.results[0];
+            shapes[kept].axes[axis].extent = Extent::symbol(&kept_length(&kept));
+        }
+    }
+    return shapes;
+}
+
+/// Drops the operations of `graph` that no output reads, by an element or by a
+/// length, where it counts one: a count nobody reads would still end a stage.
+/// What a dropped operation owes goes to one kept of the same ONNX node, whose
+/// condition it is. Whether it dropped any.
+pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    if !is_staged(graph) {
+        return false;
+    }
+    // The tensors read, and the symbols, whose names no tensor has.
+    let mut needed = HashSet::<String>::new();
+    for let vi of &graph.outputs {
+        needed.insert(vi.name);
+        if let Some(k) = graph.constants.get(vi.name) {
+            for let symbol of symbols_in(&k) {
+                needed.insert(symbol);
+            }
+        }
+    }
+    let mut kept: List<CoreNode> = [];
+    // What the operations dropped of an ONNX node owe, by the node's name. A
+    // function's conditions are its last operation's, so they come first here.
+    let mut left = HashMap::<String, List<Condition>>::new();
+    for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
+        let mut operation = graph.nodes[i];
+        let node = operation.origin.name;
+        let cuts = operation.op matches { Kept(_) };
+        let mut gives = operation.results;
+        if cuts {
+            gives.push(kept_length(&operation.results[0]));
+        }
+        if !gives.into_iter().any(&|g| needed.contains(g)) {
+            left.update(node, [], &|owed| owed.extend(&operation.owed));
+            continue;
+        }
+        // No stage runs a `Kept`, so none would check what one owes.
+        if !cuts {
+            operation.owed.extend(&left.get(node).unwrap_or([]));
+            left.remove(node);
+        }
+        for let read of [
+            operation.reads(),
+            symbols_read(&operation, checked),
+        ] as List<List<String>> {
+            for let name of read {
+                needed.insert(name);
+            }
+        }
+        kept.push(operation);
+    }
+    kept.reverse();
+    let dropped = kept.len() < graph.nodes.len();
+    graph.nodes = kept;
+    return dropped;
+}
+
+/// The stages of `graph`, each reading what those before it made, or none where
+/// its pass is one program. Refused where a branch or a loop's body counts a
+/// length, since a device runs it whole.
+pub fn stages(graph: &Graph<CoreNode>, checked: &Checked) -> Result<List<Stage>, String> {
+    if !is_staged(graph) {
+        return Result::Ok([]);
+    }
+    let placed = Placed::of(graph, checked)?;
+    let mut found: List<Stage> = [];
+    for let at of 0..<placed.count {
+        let mut cuts: List<HostCut> = [];
+        for let operation of placed.kept_at(at) {
+            let Kept(axis) = operation.op else {
+                unreachable();
+            };
+            cuts.push(HostCut {
+                kept: operation.results[0],
+                full: operation.operands[0],
+                count: operation.operands[1],
+                axis,
+            });
+        }
+        let { graph: cut, checked: proved, .. } = reinfer(placed.graph_at(at)).map_err(&|e| `${e}`)?;
+        found.push(Stage { graph: cut, checked: proved, cuts });
+    }
+    return Result::Ok(found);
+}
+
+/// A graph with the stage each node runs in, a `Kept` in the stage whose
+/// outputs the host cuts for it.
+struct Placed {
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    /// `open_shapes` of the graph.
+    shapes: HashMap<String, Shape>,
+    /// The stage of each node, by its position.
+    nodes: List<i32>,
+    /// The first stage that has each symbol a cut gives.
+    symbols: HashMap<String, i32>,
+    count: i32,
+}
+
+impl Placed {
+    fn of(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Placed, String> {
+        let shapes = open_shapes(graph, checked);
+        let mut placed = Placed { graph, checked, shapes, nodes: [], symbols: HashMap::new(), count: 1 };
+        // The first stage that has each tensor a node makes.
+        let mut there = HashMap::<String, i32>::new();
+        for let operation of &graph.nodes {
+            for let region of operation.regions {
+                refuse_kept(&region)?;
+            }
+            let mut at = placed.of_symbols(&symbols_read(operation, checked));
+            for let tensor of operation.reads() {
+                at = i32::max(at, there.get(tensor).unwrap_or(0));
+            }
+            placed.nodes.push(at);
+            placed.count = i32::max(placed.count, at + 1);
+            let mut from = at;
+            if operation.op matches { Kept(_) } {
+                from = at + 1;
+                placed.symbols[kept_length(&operation.results[0])] = from;
+            }
+            for let result of operation.results {
+                there[result] = from;
+            }
+        }
+        for let vi of &graph.outputs {
+            if let Some(k) = graph.constants.get(vi.name) {
+                placed.count = i32::max(placed.count, placed.of_symbols(&symbols_in(&k)) + 1);
+            }
+        }
+        return Result::Ok(placed);
+    }
+
+    fn of_symbols(&self, symbols: &List<String>) -> i32 {
+        let mut at = 0;
+        for let symbol of *symbols {
+            at = i32::max(at, self.symbols.get(symbol).unwrap_or(0));
+        }
+        return at;
+    }
+
+    /// The nodes that `taken` takes by their stage and themselves.
+    fn those(&self, taken: &fn(i32, &CoreNode) -> bool) -> List<CoreNode> {
+        let mut found: List<CoreNode> = [];
+        for let [i, operation] of self.graph.nodes.into_iter().enumerate() {
+            if taken(self.nodes[i], &operation) {
+                found.push(operation);
+            }
+        }
+        return found;
+    }
+
+    fn kept_at(&self, at: i32) -> List<CoreNode> {
+        return self.those(&|stage, o| stage == at && o.op matches { Kept(_) });
+    }
+
+    /// The graph stage `at` runs.
+    fn graph_at(&self, at: i32) -> Graph<CoreNode> {
+        let graph = self.graph;
+        let nodes = self.those(&|stage, o| stage == at && !o.op matches { Kept(_) });
+        let outputs = self.returned(at, &nodes);
+        let mut read = undefined_reads(&nodes, &mut HashSet::new());
+        for let vi of &outputs {
+            read.push(vi.name);
+        }
+
+        let mut needed: List<String> = [];
+        for let node of &nodes {
+            needed.extend(&symbols_read(node, self.checked));
+        }
+        let mut constants = HashMap::<String, Known>::new();
+        for let tensor of &read {
+            if let Some(k) = graph.constants.get(*tensor) && constants.try_insert(*tensor, k) {
+                needed.extend(&symbols_in(&k));
+            }
+        }
+        let initializers: List<ValueInfo> = graph.initializers
+            .into_iter()
+            .filter(|vi| read.contains(&vi.name))
+            .collect();
+
+        // The first stage takes every input, so that it checks them all.
+        let mut inputs = if at == 0 { graph.inputs } else { [] as List<ValueInfo> };
+        let part = Graph { ..graph.with_nodes(nodes), inputs, outputs, initializers, constants };
+        for let tensor of part.outer_reads() {
+            if !inputs.into_iter().any(&|vi| vi.name == tensor) {
+                inputs.push(self.crossing(&tensor));
+            }
+        }
+        if at > 0 {
+            self.bind(at, needed, &mut inputs);
+        }
+        return Graph { ..part, inputs };
+    }
+
+    /// What stage `at`, which runs `nodes`, makes that a later stage, a cut or
+    /// the caller reads.
+    fn returned(&self, at: i32, nodes: &List<CoreNode>) -> List<ValueInfo> {
+        let mut wanted = HashSet::<String>::new();
+        for let operation of self.those(&|stage, o| stage > at || o.op matches { Kept(_) }) {
+            for let tensor of operation.reads() {
+                wanted.insert(tensor);
+            }
+        }
+        for let vi of &self.graph.outputs {
+            wanted.insert(vi.name);
+        }
+        let mut returned: List<ValueInfo> = [];
+        for let operation of nodes {
+            for let result of operation.results {
+                if wanted.contains(result) {
+                    returned.push(self.crossing(&result));
+                }
+            }
+        }
+        for let vi of &self.graph.outputs {
+            if let Some(k) = self.graph.constants.get(vi.name) && self.of_symbols(&symbols_in(&k)) == at {
+                returned.push(self.crossing(&vi.name));
+            }
+            // A weight the caller reads as it is: a device holds it, not the host.
+            if at == 0 && self.graph.initializers.into_iter().any(&|w| w.name == vi.name) {
+                returned.push(self.crossing(&vi.name));
+            }
+        }
+        return returned;
+    }
+
+    /// Gives stage `at` each input of the pass, and each tensor cut before it,
+    /// that carries a symbol of `needed` which `inputs` leave open, or one that
+    /// solving such a symbol takes.
+    fn bind(&self, at: i32, needed: List<String>, inputs: &mut List<ValueInfo>) {
+        let mut carriers: List<String> = self.graph.inputs.into_iter().map(|vi| vi.name).collect();
+        for let operation of self.those(&|stage, o| stage < at && o.op matches { Kept(_) }) {
+            carriers.push(operation.results[0]);
+        }
+        let extents_of = |tensor: &String| self.shapes[*tensor].extents();
+        let mut wanted = needed;
+        let mut extents: List<Extent> = [];
+        for let vi of &*inputs {
+            for let e of extents_of(&vi.name) {
+                wanted.extend(&e.poly().symbols());
+                extents.push(e);
+            }
+        }
+        let mut more = true;
+        while more {
+            more = false;
+            for let carrier of carriers {
+                let bound: List<String> = solved(&extents, &HashSet::new()).into_iter().map(|s| s.symbol).collect();
+                let own = extents_of(&carrier);
+                let mut held: List<String> = [];
+                for let e of &own {
+                    held.extend(&e.poly().symbols());
+                }
+                let gives = held.into_iter().any(&|s| wanted.contains(&s) && !bound.contains(&s));
+                if gives && !inputs.into_iter().any(&|vi| vi.name == carrier) {
+                    wanted.extend(&held);
+                    extents.extend(&own);
+                    inputs.push(self.crossing(&carrier));
+                    more = true;
+                }
+            }
+        }
+    }
+
+    /// `tensor` as a stage declares it: the pass's input as the model declares
+    /// it, and any other as stage 0 found it.
+    fn crossing(&self, tensor: &String) -> ValueInfo {
+        if let Some(vi) = self.graph.inputs.into_iter().find(&|vi| vi.name == *tensor) {
+            return vi;
+        }
+        let dims: List<Dim> = self.shapes[*tensor]
+            .extents()
+            .into_iter()
+            .map(|e| match e {
+                Static(n) => Dim::Static(n),
+                Symbolic(p) => Dim::Computed(p),
+            })
+            .collect();
+        return ValueInfo {
+            name: *tensor,
+            dtype: self.checked.elements[*tensor].dtype(),
+            rank: rank_of(dims),
+        };
+    }
+}
+
+fn refuse_kept(graph: &Graph<CoreNode>) -> Result<(), String> {
+    for let operation of &graph.nodes {
+        if operation.op matches { Kept(_) } {
+            return Result::Err(
+                `${operation.origin.site()}: only the run knows how long its output is, and a device runs a branch or a loop's body whole`,
+            );
+        }
+        for let region of operation.regions {
+            refuse_kept(&region)?;
+        }
+    }
+    return Result::Ok(());
+}
+
+/// The symbols a folded tensor's elements read.
+fn symbols_in(k: &Known) -> List<String> {
+    let mut symbols: List<String> = [];
+    if let Symbolic(values) = &k.elements {
+        for let p of *values {
+            symbols.extend(&p.symbols());
+        }
+    }
+    return symbols;
+}
+
+/// The symbols `operation` reads: in the shapes it makes, the conditions it
+/// owes, the positions it cuts at, its folded operands, and all that its
+/// regions hold. A `Kept` makes the one symbol of its shape that no input has.
+fn symbols_read(operation: &CoreNode, checked: &Checked) -> List<String> {
+    if operation.op matches { Kept(_) } {
+        return [];
+    }
+    let mut read: List<Poly> = [];
+    if let Computed(Slice(cuts)) = &operation.op {
+        for let cut of *cuts {
+            read.push(cut.start);
+        }
+    }
+    if let Computed(Part(run)) = &operation.op {
+        read.push(run.start);
+    }
+    for let c of operation.owed {
+        read.push(c.slack);
+    }
+    for let result of operation.results {
+        if let Some(shape) = checked.shapes.get(result) {
+            for let e of shape.extents() {
+                read.push(e.poly());
+            }
+        }
+    }
+    let mut symbols: List<String> = [];
+    for let p of read {
+        symbols.extend(&p.symbols());
+    }
+    for let operand of operation.operands {
+        if let Some(k) = checked.known.get(operand) {
+            symbols.extend(&symbols_in(&k));
+        }
+    }
+    for let region of regions(operation, checked) {
+        for let within of &region.graph.nodes {
+            symbols.extend(&symbols_read(within, &region.checked));
+        }
+        for let k of region.graph.constants.values() {
+            symbols.extend(&symbols_in(k));
+        }
+    }
+    return symbols;
+}

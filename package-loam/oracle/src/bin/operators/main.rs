@@ -38,6 +38,7 @@ mod fused_activation;
 mod gate;
 mod image;
 mod indexing;
+mod kept;
 mod layout;
 mod linear_attention;
 mod low_rank;
@@ -217,6 +218,9 @@ struct Spec {
     /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
     /// not hold every one.
     budget: Option<&'static str>,
+    /// Whether the run counts how long a tensor of the case is, so that Loam's
+    /// module takes a program for each stage and has no `build`.
+    is_counted: bool,
 }
 
 /// A backend whose tests this writes. `CpuBackend`'s are written by hand.
@@ -318,7 +322,12 @@ impl Spec {
             summed_within: None,
             rounding_decides: false,
             budget: None,
+            is_counted: false,
         }
+    }
+    fn counted(mut self) -> Spec {
+        self.is_counted = true;
+        self
     }
     fn inits(mut self, inits: &[(&str, T)]) -> Spec {
         self.inits = named(inits);
@@ -1585,6 +1594,7 @@ fn families() -> Vec<Family> {
             image::cases(&mut add);
             region::cases(&mut add);
         }),
+        Family::new("kept", |mut add| kept::cases(&mut add)),
         Family::new("language", |mut add| language(&mut add)),
         Family::new("layout", |mut add| {
             layouts(&mut add);
@@ -4124,6 +4134,16 @@ use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
             }
             None => format!("{name}Graph::Model::new({name}Graph::Params::embedded(backend))"),
         };
+        let output = held_as(c.out);
+        let built = if c.is_counted {
+            format!("        return {name}Case::computed(cpu, inputs);")
+        } else {
+            format!(
+                "        let params = {name}Graph::Params::embedded(cpu);
+        let output = {name}Graph::build(cpu, {uploaded}&params);
+        return Computed::{output}(cpu.download(&output));"
+            )
+        };
         write!(
             out,
             "
@@ -4146,14 +4166,11 @@ impl OperatorCase for {name}Case {{
     }}
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{
-        let params = {name}Graph::Params::embedded(cpu);
-        let output = {name}Graph::build(cpu, {uploaded}&params);
-        return Computed::{output}(cpu.download(&output));
+{built}
     }}
 }}
 ",
             exact = c.rounds_nothing(),
-            output = held_as(c.out),
         )
         .expect("a String takes any write");
     }

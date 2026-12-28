@@ -199,10 +199,10 @@ test "each axis's name says where it came from" {
 }
 
 test "an operator with no shape rule stops the build naming it" {
-    let indices = `agraph (int64[2, 3] X) => (int64[2, 3] Y) {
-        Y = NonZero(X)
+    let drawn = `agraph (float[2, 3] X) => (float[2, 3] Y) {
+        Y = Bernoulli(X)
     }`;
-    assert refused(indices) == "NonZero: no shape rule for this operator";
+    assert refused(drawn) == "Bernoulli: no shape rule for this operator";
 }
 
 test "an unknown dimension's length is a symbol of where it was declared" {

@@ -36,6 +36,16 @@ pub variant CoreOp {
     /// slice of each output, which the results stack along a new first axis
     /// after the last states.
     Scan(i32),
+    /// The first elements of the first operand along the axis, as many as the
+    /// second, an i64 scalar, counts: a length only the run knows, which is a
+    /// symbol of its own.
+    Kept(i32),
+}
+
+/// The symbol of how many elements a `Kept` keeps, whose result is `tensor`. No
+/// two tensors share a name, so no two of these lengths do.
+pub fn kept_length(tensor: &String) -> String {
+    return `kept(${*tensor})`;
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -45,6 +55,8 @@ pub variant RunOp {
     Attention(AttentionOptions),
     If,
     Scan(i32),
+    /// `stages` cuts the graph at each, so no pass runs one.
+    Kept(i32),
 }
 
 /// A core operation the build computes as one call, each carrying its
@@ -483,6 +495,7 @@ impl Display for CoreOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
+            Kept(_) => f.write_str("Kept"),
         }
     }
 }
@@ -494,6 +507,7 @@ impl Display for RunOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
+            Kept(_) => f.write_str("Kept"),
         }
     }
 }
@@ -621,7 +635,7 @@ impl RunOp {
         return match self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            _::If | Scan(_) => OpFacts {},
+            _::If | Scan(_) | Kept(_) => OpFacts {},
         };
     }
 
@@ -630,7 +644,7 @@ impl RunOp {
         return match self {
             _::If => ["then_branch", "else_branch"],
             Scan(_) => ["body"],
-            Computed(_) | Attention(_) => [],
+            Computed(_) | Attention(_) | Kept(_) => [],
         };
     }
 }

@@ -90,6 +90,15 @@ use {
     reduce_sum_integer,
 } from "./function/integer_product.wado";
 use {
+    compress,
+    contrib_unique,
+    dynamic_time_warping,
+    non_max_suppression,
+    non_zero,
+    remove_padding,
+    unique,
+} from "./function/kept.wado";
+use {
     center_crop_pad,
     contrib_pad,
     depth_to_space,
@@ -615,6 +624,13 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::AiOnnxMlTreeEnsemble, needed: 1, stretched: [], write: tree_ensemble },
     Function { op: _::AiOnnxMlTreeEnsembleClassifier, needed: 1, stretched: [], write: tree_ensemble_classifier },
     Function { op: _::AiOnnxMlTreeEnsembleRegressor, needed: 1, stretched: [], write: tree_ensemble_regressor },
+    Function { op: _::NonZero, needed: 1, stretched: [], write: non_zero },
+    Function { op: _::Compress, needed: 2, stretched: [], write: compress },
+    Function { op: _::Unique, needed: 1, stretched: [], write: unique },
+    Function { op: _::NonMaxSuppression, needed: 2, stretched: [], write: non_max_suppression },
+    Function { op: _::ComMicrosoftUnique, needed: 1, stretched: [], write: contrib_unique },
+    Function { op: _::ComMicrosoftRemovePadding, needed: 2, stretched: [], write: remove_padding },
+    Function { op: _::ComMicrosoftDynamicTimeWarping, needed: 1, stretched: [], write: dynamic_time_warping },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification

@@ -3,6 +3,7 @@
 //! text for a reader or as JSON for a test. The device compiler's fusion is
 //! decided when it runs, so no build-time report holds it.
 
+use { HashMap } from "core:collections";
 use { to_string } from "core:json";
 use { Serialize } from "core:serde";
 use { CodeWriter } from "wado-lang:wadopoet";
@@ -28,9 +29,21 @@ pub struct Report {
     /// the rows run along, or why they share them. `None` where no input pads
     /// a length behind its first axis.
     pub rows: Option<String> = null,
+    /// The stages of a pass the run counts a length of, each with a padding and
+    /// rows of its own. Empty where the pass is one program.
+    pub stages: List<StageReport> = [],
 }
 
 impl Serialize for Report;
+
+/// One stage of a pass: what it returns, and what the host cuts once it has
+/// run.
+pub struct StageReport {
+    pub makes: List<String>,
+    pub cuts: List<String>,
+    pub padding: List<Judged>,
+    pub rows: Option<String>,
+}
 
 /// One scope: the graph, or a region of a node.
 pub struct ScopeReport {
@@ -88,18 +101,36 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, .. } = model;
-    return Report {
+    let Model { graph, checked, sources, cache, stages, .. } = model;
+    let mut r = Report {
         graph: graph.name,
         opset: graph.opsets.of_domain(""),
         scope: scope(graph, checked, sources),
-        padding: padding(graph, checked),
-        rows: match rows_judged(graph, checked, *cache) {
-            Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
-            Ok(null) => null,
-            Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
-            Err(e) => Option::Some(`${e}`),
-        },
+        padding: [],
+    };
+    if stages.is_empty() {
+        r.padding = padding(graph, checked);
+        r.rows = rows_text(graph, checked, *cache);
+    }
+    for let stage of stages {
+        r.stages.push(StageReport {
+            padding: padding(&stage.graph, &stage.checked),
+            rows: rows_text(&stage.graph, &stage.checked, Option::Some({} as HashMap<String, String>)),
+            makes: stage.graph.outputs.into_iter().map(|vi| vi.name).collect(),
+            cuts: stage.cuts.into_iter().map(|c| c.kept).collect(),
+        });
+    }
+    return r;
+}
+
+/// Whether each row of a batch of `graph` holds padded lengths of its own, as
+/// `Report.rows` says it.
+fn rows_text(graph: &Graph<CoreNode>, checked: &Checked, cache: Option<HashMap<String, String>>) -> Option<String> {
+    return match rows_judged(graph, checked, cache) {
+        Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
+        Ok(null) => null,
+        Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
+        Err(e) => Option::Some(`${e}`),
     };
 }
 
@@ -114,22 +145,36 @@ pub fn render_dump(model: &Model) -> String {
     w.line(`graph ${r.graph} (opset ${opset})`);
     let mut tally = Tally {};
     write_scope(&mut w, &r.scope, &mut tally);
-    if !r.padding.is_empty() {
-        w.line("padding");
+    write_lengths(&mut w, &r.padding, &r.rows);
+    for let [at, stage] of r.stages.into_iter().enumerate() {
+        w.line(`stage ${at}: makes ${stage.makes.join(", ")}`);
         w.indent();
-        for let judged of &r.padding {
-            w.line(`${*judged}`);
+        if !stage.cuts.is_empty() {
+            w.line(`cut to the length it counts: ${stage.cuts.join(", ")}`);
         }
+        write_lengths(&mut w, &stage.padding, &stage.rows);
         w.dedent();
-    }
-    if let Some(rows) = &r.rows {
-        w.line(`rows: ${*rows}`);
     }
     w.blank();
     w.line(
         `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.loops} loops`,
     );
     return w.to_string();
+}
+
+/// What each length read is padded to, and what the rows hold apart.
+fn write_lengths(w: &mut CodeWriter, padded: &List<Judged>, rows: &Option<String>) {
+    if !padded.is_empty() {
+        w.line("padding");
+        w.indent();
+        for let judged of padded {
+            w.line(`${*judged}`);
+        }
+        w.dedent();
+    }
+    if let Some(r) = rows {
+        w.line(`rows: ${*r}`);
+    }
 }
 
 /// `report` as JSON.
@@ -183,7 +228,7 @@ fn reported(lowering: &Lowering) -> Lowered {
         _::Alias => Lowered::Alias,
         Branch(_) => Lowered::Branch,
         Loop(_) => Lowered::Loop,
-        Computed(_) | Attention(_) => Lowered::Operation,
+        Computed(_) | Attention(_) | _::Cut => Lowered::Operation,
     };
 }
 
