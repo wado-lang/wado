@@ -148,6 +148,7 @@ test "QuantizeLinear to 16 bits" {
 test "DequantizeLinear from 16 bits" {
     agrees_on_cpu::<cases::DequantizeLinearU16Case>();
     agrees_on_cpu::<cases::DequantizeLinearI16Case>();
+    agrees_on_cpu::<cases::DequantizeLinearU16F16Case>();
 }
 
 test "ReduceSumInteger of uint8" {
@@ -170,6 +171,7 @@ test "Pow of an integer and by one" {
 test "ReduceMean of an integer truncates" {
     agrees_on_cpu::<cases::ReduceMeanInt32Case>();
     agrees_on_cpu::<cases::ReduceMeanInt32KeptCase>();
+    agrees_on_cpu::<cases::ReduceMeanInt32OfNoRowsCase>();
 }
 
 test "MatMul of integers" {
@@ -183,6 +185,8 @@ test "MatMul of integers" {
 test "Gemm of integers" {
     agrees_on_cpu::<cases::GemmInt32Case>();
     agrees_on_cpu::<cases::GemmInt32ScaledCase>();
+    agrees_on_cpu::<cases::GemmInt32WithoutCCase>();
+    agrees_on_cpu::<cases::GemmUint32LessCase>();
 }
 
 test "MaxPool of bytes" {

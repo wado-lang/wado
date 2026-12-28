@@ -3,7 +3,7 @@
 //! result is cast to the type and so wraps to it.
 
 use loam_oracle::model::{
-    Attr, FLOAT, INT8, INT16, INT32, INT64, Node, UINT8, UINT16, UINT32, node,
+    Attr, FLOAT, FLOAT16, INT8, INT16, INT32, INT64, Node, UINT8, UINT16, UINT32, node,
 };
 
 use super::quantization::{byte, bytes, over, scale};
@@ -282,6 +282,10 @@ fn float_kernels(add: &mut impl FnMut(&str, Spec)) {
         "ReduceMeanInt32Kept",
         run("ReduceMean", &[means], &along(0, 1)),
     );
+    add(
+        "ReduceMeanInt32OfNoRows",
+        run("ReduceMean", &[int64(&[0, 3], &[])], &along(1, 0)),
+    );
 
     let window = [
         ("kernel_shape", ints(&[2, 2])),
@@ -328,6 +332,25 @@ fn matrices(add: &mut impl FnMut(&str, Spec)) {
     let sum = wrapped(vec![node("MatMul", &["A", "B"], &["AB"], &[])], "AB", "C");
     let gemm = [counted(&[2, 4]), counted(&[4, 3]), counted(&[2, 1])];
     add("GemmInt32", run("Gemm", &gemm, &[]).by(&[], sum));
+    // A product less C, in uint32, whose -1 wraps. Without a C, beta scales
+    // nothing.
+    let small = int64(&[2, 2], &[1, 2, 3, 4]);
+    let less = [
+        ("A", UINT32, small.clone()),
+        ("B", UINT32, small.clone()),
+        ("C", UINT32, int64(&[2], &[8, 1])),
+    ];
+    let nodes = vec![
+        node("MatMul", &["A", "B"], &["AB"], &[]),
+        node("Sub", &["AB", "C"], &["W"], &[]),
+        node("Cast", &["W"], &["N"], &[to(UINT32)]),
+        node("Cast", &["N"], &["Y"], &[to(INT64)]),
+    ];
+    let case = typed("Gemm", &less, &[("beta", f(-1.0))], INT64);
+    add("GemmUint32Less", case.by(&[], nodes));
+    let product = vec![node("MatMul", &["A", "B"], &["Y"], &[])];
+    let case = run("Gemm", &[small.clone(), small], &[("beta", f(0.5))]);
+    add("GemmInt32WithoutC", case.by(&[], product));
     let scaled = [
         ("alpha", f(2.0)),
         ("beta", f(-3.0)),
@@ -431,6 +454,27 @@ fn quantized(add: &mut impl FnMut(&str, Spec)) {
             ),
         );
     }
+    // Past a half's range, and past the integers it holds exactly.
+    add(
+        "DequantizeLinearU16F16",
+        over(
+            "DequantizeLinear",
+            &[
+                ("A", integers(UINT16, &[4], &[65_535, 65_520, 4_099, 7])),
+                (
+                    "S",
+                    T {
+                        ty: FLOAT16,
+                        ..scale(0.001)
+                    },
+                ),
+            ],
+            &[],
+            &[],
+            FLOAT,
+        )
+        .opset(21),
+    );
 }
 
 /// `ReduceSumInteger` of uint8, which is a uint32.

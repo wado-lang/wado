@@ -43,7 +43,9 @@ internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody
 }
 
 /// `DequantizeLinear`, "`y = (x - x_zero_point) * x_scale`", where "The output
-/// type also determines the precision of the multiplication operation."
+/// type also determines the precision of the multiplication operation." The
+/// product is of the exact difference, so it is taken in f32 and rounded once: a
+/// half does not hold every 16-bit one.
 internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let to = real_element(decomposed, "output_dtype")?;
@@ -65,7 +67,8 @@ internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBo
         // An int32's difference is exact only in int32.
         x = body.binary(_::Sub, &x, &if whole { zero } else { body.cast(zero) });
     }
-    body.output(body.binary(_::Mul, &body.cast_to(x, to), &body.cast_to(scale, to)), &node);
+    let y = body.binary(_::Mul, &body.cast(x), &body.cast(scale));
+    body.output(body.cast_to(y, to), &node);
     return Result::Ok(());
 }
 

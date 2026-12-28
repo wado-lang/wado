@@ -1,5 +1,5 @@
 //! The core operators over integers, for the ones whose kernels take a float
-//! alone. Each wraps as the integer's own arithmetic does.
+//! alone.
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
@@ -40,8 +40,9 @@ internal fn integer_power(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let n = body.cast_to(exponent, ElementKind::I64);
     let below = body.binary(_::Less, &n, &body.whole(0));
     let given = body.node(_::Where, [below, body.binary(_::Sub, &body.whole(0), &n), n], []);
-    // Any power past the 63rd of a number other than 0, 1 and -1 wraps, and
-    // those three have the same power at every exponent of one parity.
+    // No integer type holds a power past the 63rd but those of 0, 1 and -1,
+    // which have the same power at every exponent of one parity. What a power
+    // the type does not hold computes is left open.
     let last = body.binary(_::Add, &body.whole(62), &body.binary(_::Mod, &given, &body.whole(2)));
     let count = body.binary(_::Min, &given, &last);
     let one = body.constant(1.0);
@@ -62,14 +63,16 @@ internal fn integer_power(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 }
 
 /// `ReduceMean`, whose mean truncates toward zero as onnxruntime's does. The sum
-/// is in i64, so it is exact.
+/// is in i64, so it is exact. An axis of 0 it keeps leaves no mean to divide, and
+/// the count is still one number, divided by 1.
 internal fn integer_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
     let mut inputs = node.inputs;
     inputs[0] = body.widened(decomposed, 0);
     let sum = body.node(_::ReduceSum, inputs, node.attrs);
     let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
-    let count = body.binary(_::Div, &elements(&inputs[0]), &elements(&sum));
+    let means = body.binary(_::Max, &elements(&sum), &body.whole(1));
+    let count = body.binary(_::Div, &elements(&inputs[0]), &means);
     let y = body.binary(_::Div, &sum, &count);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
@@ -99,28 +102,35 @@ internal fn integer_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     decomposed.fitted([1, 1 - columns], [0, 1 - rows], _::Equal)?;
     let a = if flips_a { body.permuted(&node.inputs[0], [1, 0]) } else { node.inputs[0] };
     let b = if flips_b { body.permuted(&node.inputs[1], [1, 0]) } else { node.inputs[1] };
-    let alpha = whole_factor(decomposed, body, "alpha")?;
-    let beta = whole_factor(decomposed, body, "beta")?;
-    let mut y = body.binary(_::Mul, &summed_products(body, &a, &b, [2, 2]), &alpha);
+    let alpha = decomposed.float_attr("alpha")?;
+    let beta = decomposed.float_attr("beta")?;
+    let mut y = times_whole(decomposed, body, &summed_products(body, &a, &b, [2, 2]), ["alpha", alpha])?;
     if node.has_operand(2) {
         decomposed.stretches(2, [
             [0, rows],
             [1, columns],
         ])?;
-        y = body.binary(_::Add, &y, &body.binary(_::Mul, &node.inputs[2], &beta));
+        let added = times_whole(decomposed, body, &node.inputs[2], ["beta", beta])?;
+        y = body.binary(_::Add, &y, &added);
     }
     body.output(y, &node);
     return Result::Ok(());
 }
 
-/// The attribute `name`, a float that must be a whole number, in the operands'
-/// integer.
-fn whole_factor(decomposed: &mut Decomposed, body: &mut FunctionBody, name: String) -> Result<String, String> {
-    let factor = decomposed.float_attr(name)?;
+/// `x`, an integer, times `by`, an attribute's name and the float it gives, which
+/// must be a whole number.
+fn times_whole(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    x: &String,
+    by: [String, f32],
+) -> Result<String, String> {
+    let [name, factor] = by;
     if factor != f32::trunc(factor) {
         return Result::Err(`${decomposed.node.site()}: ${name} ${factor} of integers is not a whole number`);
     }
-    return Result::Ok(body.constant(factor));
+    // Through i64, from which a negative factor of an unsigned integer wraps.
+    return Result::Ok(body.binary(_::Mul, x, &body.binary(_::CastLike, &body.whole(factor as i64), x)));
 }
 
 /// The matrix product of `a` by `b`, of `ranks`, either a vector where its rank

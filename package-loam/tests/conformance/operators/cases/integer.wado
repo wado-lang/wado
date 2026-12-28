@@ -2605,6 +2605,38 @@ impl OperatorCase for ReduceMeanInt32KeptCase {
     }
 }
 
+use ReduceMeanInt32OfNoRowsGraph from "../ReduceMeanInt32OfNoRows.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceMeanInt32OfNoRowsCase {
+}
+
+impl OperatorCase for ReduceMeanInt32OfNoRowsCase {
+    fn oracle() -> String {
+        return #include_str("../ReduceMeanInt32OfNoRows.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceMeanInt32OfNoRowsGraph::Model::new(
+            ReduceMeanInt32OfNoRowsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(ReduceMeanInt32OfNoRowsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceMeanInt32OfNoRowsGraph::Params::embedded(cpu);
+        let output = ReduceMeanInt32OfNoRowsGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use MaxPoolUint8Graph from "../MaxPoolUint8.onnx"
     with {
         type: "onnx",
@@ -2869,6 +2901,83 @@ impl OperatorCase for GemmInt32Case {
         let output = GemmInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &cpu.upload(
             &inputs.ints(2),
         ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use GemmUint32LessGraph from "../GemmUint32Less.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmUint32LessCase {
+}
+
+impl OperatorCase for GemmUint32LessCase {
+    fn oracle() -> String {
+        return #include_str("../GemmUint32Less.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmUint32LessGraph::Model::new(GemmUint32LessGraph::Params::embedded(backend));
+        return Computed::ints(GemmUint32LessGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmUint32LessGraph::Params::embedded(cpu);
+        let output = GemmUint32LessGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use GemmInt32WithoutCGraph from "../GemmInt32WithoutC.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmInt32WithoutCCase {
+}
+
+impl OperatorCase for GemmInt32WithoutCCase {
+    fn oracle() -> String {
+        return #include_str("../GemmInt32WithoutC.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmInt32WithoutCGraph::Model::new(GemmInt32WithoutCGraph::Params::embedded(backend));
+        return Computed::ints(GemmInt32WithoutCGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmInt32WithoutCGraph::Params::embedded(cpu);
+        let output = GemmInt32WithoutCGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -3173,6 +3282,43 @@ impl OperatorCase for DequantizeLinearI16Case {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = DequantizeLinearI16Graph::Params::embedded(cpu);
         let output = DequantizeLinearI16Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use DequantizeLinearU16F16Graph from "../DequantizeLinearU16F16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DequantizeLinearU16F16Case {
+}
+
+impl OperatorCase for DequantizeLinearU16F16Case {
+    fn oracle() -> String {
+        return #include_str("../DequantizeLinearU16F16.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = DequantizeLinearU16F16Graph::Model::new(DequantizeLinearU16F16Graph::Params::embedded(backend));
+        return Computed::floats(DequantizeLinearU16F16Graph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DequantizeLinearU16F16Graph::Params::embedded(cpu);
+        let output = DequantizeLinearU16F16Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
