@@ -7,15 +7,15 @@ struct ./for_of_ref_lends_by_index.wado//Conn {  // TypeId(0)
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(1)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut sign_plus: bool,
-    mut alternate: bool,
-    mut zero_pad: bool,
-    mut width: i32,
-    mut precision: i32,
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    sign_plus: bool,
+    alternate: bool,
+    zero_pad: bool,
+    width: i32,
+    precision: i32,
     mut indent: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(2)
@@ -24,15 +24,15 @@ struct core:prelude/string.wado//String {  // TypeId(2)
 }
 
 struct core:prelude/string.wado//StrCharIter {  // TypeId(3)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
     mut byte_index: i32,
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(4)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 struct core:prelude/list.wado//List<./for_of_ref_lends_by_index.wado/Conn> {  // TypeId(5)
@@ -42,7 +42,7 @@ struct core:prelude/list.wado//List<./for_of_ref_lends_by_index.wado/Conn> {  //
 
 struct core:prelude/list.wado//List<i32> {  // TypeId(6)
     mut repr: ref Array<i32>,
-    mut used: i32,
+    used: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(7)
@@ -60,14 +60,14 @@ array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado/
 array Array<core:prelude/list.wado/List<i32>> (mut ref "core:prelude/list.wado//List<i32>");  // TypeId(13)
 
 struct tuple//[i32, core:prelude/string.wado/String] {  // TypeId(14)
-    mut 0: i32,
-    mut 1: ref "core:prelude/string.wado//String",
+    0: i32,
+    1: ref "core:prelude/string.wado//String",
 }
 
 array Array<[i32,core:prelude/string.wado/String]> (mut ref "tuple//[i32, core:prelude/string.wado/String]");  // TypeId(15)
 
 struct core:prelude//$Cell<i32> {  // TypeId(16)
-    mut value: i32,
+    value: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(17)
@@ -864,9 +864,9 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
     let $index_2: i32;
     let value_25: i32;
     let $sroa_seen_repr_46: ref Array<i32>;
-    let $sroa_xs_repr_52: ref Array<i32>;
+    let elements_12: ref Array<i32>;
     let $sroa_write_back_50: ref "core:prelude/list.wado//List<i32>";
-    $sroa_xs_repr_52 = array.new_fixed<i32>(1, 2, 3, 4);
+    elements_12 = array.new_fixed<i32>(1, 2, 3, 4);
     $sroa_xs_used_53 = 4;
     $sroa_seen_repr_46 = array.new_fixed<i32>();
     $sroa_seen_used_47 = 0;
@@ -874,7 +874,7 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
     b104: block {
         l105: loop {
             break_if b104 $index_2 >= $sroa_xs_used_53;
-            value_25 = builtin::array_get_value<i32>($sroa_xs_repr_52, $index_2);
+            value_25 = builtin::array_get_value<i32>(elements_12, $index_2);
             if @unlikely($sroa_seen_used_47 >= builtin::array_len($sroa_seen_repr_46)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_50(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_46, used: $sroa_seen_used_47 }));

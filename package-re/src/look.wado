@@ -1,0 +1,80 @@
+//! The assertions about the text around a position, and whether each holds.
+
+use { FOLDED_WORD, includes, is_word_byte } from "./charset.wado";
+
+internal enum Look {
+    StartText,
+    EndText,
+    StartLine,
+    EndLine,
+    WordBoundary,
+    NotWordBoundary,
+    /// `\b` and `\B` under `i`, whose WordCharacters reach past ASCII.
+    FoldedWordBoundary,
+    FoldedNotWordBoundary,
+}
+
+impl Look {
+    /// Whether it holds at `pos` in `text`.
+    internal fn holds(&self, text: StrSlice, pos: i32) -> bool {
+        return match *self {
+            _::StartText => pos == 0,
+            _::EndText => pos == text.len(),
+            _::StartLine => pos == 0 || terminator_ends_at(text, pos),
+            _::EndLine => pos == text.len() || terminator_starts_at(text, pos),
+            _::WordBoundary => word_before(text, pos) != word_after(text, pos),
+            _::NotWordBoundary => word_before(text, pos) == word_after(text, pos),
+            _::FoldedWordBoundary => folded_word_before(text, pos) != folded_word_after(text, pos),
+            _::FoldedNotWordBoundary => folded_word_before(text, pos) == folded_word_after(text, pos),
+        };
+    }
+}
+
+fn folded_word_before(text: StrSlice, pos: i32) -> bool {
+    return pos > 0 && is_folded_word_at(text, text.floor_char_boundary(pos - 1));
+}
+
+fn folded_word_after(text: StrSlice, pos: i32) -> bool {
+    return pos < text.len() && is_folded_word_at(text, pos);
+}
+
+/// Whether the character at `at` is in `FOLDED_WORD`, decoding only one
+/// past ASCII.
+fn is_folded_word_at(text: StrSlice, at: i32) -> bool {
+    let b = text.byte_at(at);
+    if b < 0x80 {
+        return is_word_byte(b);
+    }
+    return includes(&FOLDED_WORD, text.char_at_byte(at) as u32);
+}
+
+fn word_before(text: StrSlice, pos: i32) -> bool {
+    return pos > 0 && is_word_byte(text.byte_at(pos - 1));
+}
+
+fn word_after(text: StrSlice, pos: i32) -> bool {
+    return pos < text.len() && is_word_byte(text.byte_at(pos));
+}
+
+fn is_lf_or_cr(b: u8) -> bool {
+    return b == 0x0A || b == 0x0D;
+}
+
+/// LS or PS, which UTF-8 encodes as E2 80 A8 and E2 80 A9, at `from`.
+fn separator_at(text: StrSlice, from: i32) -> bool {
+    return from >= 0
+        && from + 2 < text.len()
+        && text.byte_at(from) == 0xE2
+        && text.byte_at(from + 1) == 0x80
+        && (text.byte_at(from + 2) == 0xA8 || text.byte_at(from + 2) == 0xA9);
+}
+
+/// Whether a LineTerminator starts at `pos`, which is below the text's length.
+fn terminator_starts_at(text: StrSlice, pos: i32) -> bool {
+    return is_lf_or_cr(text.byte_at(pos)) || separator_at(text, pos);
+}
+
+/// Whether a LineTerminator ends at `pos`, which is above 0.
+fn terminator_ends_at(text: StrSlice, pos: i32) -> bool {
+    return is_lf_or_cr(text.byte_at(pos - 1)) || separator_at(text, pos - 3);
+}

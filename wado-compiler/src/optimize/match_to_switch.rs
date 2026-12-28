@@ -6,9 +6,8 @@
 
 use crate::call_args::CallArgs;
 use crate::hashmap;
-use crate::module_source::ModuleSource;
-use crate::name::COLD_PATH_INTRINSIC;
-use crate::nir::{FuncId, FunctionRef, NirGlobal, NirLiteralPattern};
+use crate::intrinsic::Intrinsic;
+use crate::nir::{FuncId, NirGlobal, NirLiteralPattern};
 use crate::nir_arena::{
     ArmData, BlockId, Body, ExprId, ExprKind, Operand, PatId, PatKind, StmtKind, Tracked,
 };
@@ -99,21 +98,12 @@ impl MatchToSwitchRule {
 /// default arm of an exhaustive match, returning their `FuncId`s so the
 /// synthesized calls are born resolved. No `cold_path` under `-f no-cold-paths`.
 pub(super) fn intern_cold_markers(project: &mut NirPackage) -> (Option<FuncId>, FuncId) {
-    let cold_path_id = project.codegen_flags.cold_paths.then(|| {
-        project.intern_extern(&FunctionRef {
-            module_source: ModuleSource::builtin(),
-            name: COLD_PATH_INTRINSIC.to_string(),
-            monomorph_info: None,
-            method_info: None,
-        })
-    });
-    let unreachable_id = project.intern_extern(&FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "unreachable".to_string(),
-        monomorph_info: None,
-        method_info: None,
-    });
-    (cold_path_id, unreachable_id)
+    let cold_path_id =
+        (project.codegen_flags.cold_paths).then(|| project.intern_intrinsic(Intrinsic::ColdPath));
+    (
+        cold_path_id,
+        project.intern_intrinsic(Intrinsic::Unreachable),
+    )
 }
 
 impl Rule for MatchToSwitchRule {
