@@ -43,7 +43,7 @@ pub struct Program {
 
 /// Whether the host computes some operation of `graph`, or takes or returns what
 /// is no tensor, so that `stages` cuts it.
-fn is_staged(graph: &Graph<CoreNode>) -> bool {
+internal fn is_staged(graph: &Graph<CoreNode>) -> bool {
     let is_holder = |vi: ValueInfo| !vi.form matches { _::Tensor };
     return graph.inputs.into_iter().any(&is_holder)
         || graph.outputs.into_iter().any(&is_holder)
@@ -57,20 +57,33 @@ fn is_staged(graph: &Graph<CoreNode>) -> bool {
 pub fn open_shapes(graph: &Graph<CoreNode>, checked: &Checked) -> HashMap<String, Shape> {
     let mut shapes = checked.shapes;
     for let operation of &graph.nodes {
-        for let [axis, symbol] of counted(operation) {
-            shapes[operation.results[0]].axes[axis].extent = Extent::symbol(&symbol);
+        for let { result, axis, symbol } of counted(operation) {
+            shapes[result].axes[axis].extent = Extent::symbol(&symbol);
         }
     }
     return shapes;
 }
 
-/// Each axis of `operation`'s result whose length the host counts, and the
-/// length's symbol.
-fn counted(operation: &CoreNode) -> List<[i32, String]> {
+/// An axis of a tensor whose length the host counts, and the length's symbol.
+struct Counted {
+    result: String,
+    axis: i32,
+    symbol: String,
+}
+
+/// The axes `operation` counts the lengths of.
+fn counted(operation: &CoreNode) -> List<Counted> {
     let Host(op) = operation.op else {
         return [];
     };
-    return op.counted_axes().into_iter().map(|axis| [axis, counted_length(&operation.results[0], axis)]).collect();
+    return op
+        .counted_axes()
+        .into_iter()
+        .map(|c| {
+            let result = operation.results[c.0];
+            return Counted { result, axis: c.1, symbol: counted_length(&result, c.1) };
+        })
+        .collect();
 }
 
 /// Drops the operations of `graph` that no output reads, by an element or by a
@@ -99,7 +112,7 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
         let mut operation = graph.nodes[i];
         let node = operation.origin.name;
         let mut gives = operation.results;
-        for let [_, symbol] of counted(&operation) {
+        for let { symbol, .. } of counted(&operation) {
             gives.push(symbol);
         }
         if !gives.into_iter().any(&|g| needed.contains(g)) {
@@ -209,7 +222,7 @@ impl Placed {
             }
             placed.nodes.push(at);
             placed.count = i32::max(placed.count, at + 1);
-            for let [_, symbol] of counted(operation) {
+            for let { symbol, .. } of counted(operation) {
                 placed.symbols[symbol] = at;
             }
             for let result of operation.results {
@@ -335,9 +348,7 @@ impl Placed {
         let mut carriers: List<String> = self.graph.tensor_inputs().into_iter().map(|vi| vi.name).collect();
         for let operation of self.those(&|stage, o| stage <= at && is_host(o)) {
             // Only a tensor has a length to read.
-            if self.shapes.contains_key(operation.results[0]) {
-                carriers.push(operation.results[0]);
-            }
+            carriers.extend(&operation.results.into_iter().filter(|r| self.shapes.contains_key(r)).collect());
         }
         let extents_of = |tensor: &String| self.shapes[*tensor].extents();
         let mut wanted = needed;

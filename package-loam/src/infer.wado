@@ -59,6 +59,7 @@ use { given_of_maps } from "./map_ops.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
+use { looped } from "./loop.wado";
 use { sequence_map } from "./sequence_map.wado";
 use { Geometry } from "./window.wado";
 
@@ -891,6 +892,22 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             core.push(operation);
             continue;
         }
+        if written.op == OnnxOp::Loop {
+            match looped(&written, scope, graph)? {
+                Scanned([before, scan]) => {
+                    for let operation of before {
+                        interpret(&operation, scope)?;
+                        core.push(operation);
+                    }
+                    core.push(scanned(&scan, &node.origin(), scope)?);
+                },
+                Hosted(operation) => {
+                    interpret(&operation, scope)?;
+                    core.push(operation);
+                },
+            }
+            continue;
+        }
         for let operation of decomposed(&written, &node.origin(), scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, scope)?;
@@ -1056,9 +1073,9 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                 Holders(on) => Option::Some(given_by(operation, on, scope)?),
                 Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
                 Kept(_) | Texts(_) => null,
-                Mapped(mapping) => {
-                    for let [i, h] of mapping.gives.into_iter().enumerate() {
-                        scope.holders[operation.results[i]] = h;
+                Mapped({ gives, .. }) | Looped({ gives, .. }) => {
+                    for let [i, h] of gives.into_iter().enumerate() {
+                        hold_value(&operation.results[i], &h, scope)?;
                     }
                     return Result::Ok(());
                 },
@@ -1076,7 +1093,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                     text_result(operation, text, scope)?,
                     Option::Some(text.gives().dtype()),
                 ],
-                Holders(_) | Maps(_) | Mapped(_) => {
+                Holders(_) | Maps(_) | Mapped(_) | Looped(_) => {
                     let Some(Tensor([extents, dtype])) = given else {
                         unreachable();
                     };
@@ -1090,7 +1107,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
                     ];
                 },
             };
-            for let axis of op.counted_axes() {
+            for let [_, axis] of op.counted_axes() {
                 let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output, axis)), &mut scope.axes);
                 if axis == shape.rank() {
                     shape.axes.push(own);
@@ -1177,6 +1194,28 @@ fn materialize_read(
         }
     }
     return Result::Ok(read);
+}
+
+/// Hold `result`, which a run of a model gave, as the value `h`. A tensor is as
+/// long as the run counts along an axis `h` leaves open.
+fn hold_value(result: &String, h: &Holder, scope: &mut Checked) -> Result<(), InferError> {
+    if !h.form matches { _::Tensor } {
+        scope.holders[*result] = *h;
+        return Result::Ok(());
+    }
+    let mut axes: List<Axis> = [];
+    for let [i, e] of h.extents.unwrap().into_iter().enumerate() {
+        axes.push(
+            new_axis(result, i, e.unwrap_or(Extent::symbol(&counted_length(result, i))), &mut scope.axes),
+        );
+    }
+    scope.shapes[*result] = held(result, Shape { axes })?;
+    if let Some(element) = kind_of_dtype(&h.dtype) {
+        scope.elements[*result] = element;
+    } else {
+        scope.texts.insert(*result);
+    }
+    return Result::Ok(());
 }
 
 /// Hold the `shapes` of `operation`'s results, each of `element` where emit

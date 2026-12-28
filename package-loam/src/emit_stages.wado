@@ -6,7 +6,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
 use { Model } from "./compile.wado";
-use { CoreNode, Holder, HolderOp, MapKeys, MapOp, Mapping, TextOp } from "./core.wado";
+use { CoreNode, Holder, HolderOp, Looping, MapKeys, MapOp, Mapping, TextOp } from "./core.wado";
 use {
     EmitError,
     SpelledAxis,
@@ -119,10 +119,14 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     for let [at, stage] of stages.into_iter().enumerate() {
         minted.bind(passed_name(at));
         for let [i, operation] of stage.host.into_iter().enumerate() {
-            if let Host(Mapped(_)) = operation.op {
+            if operation.op matches { Host(op) && op.body() matches { Some(_) } } {
                 let run = BodyRun { module: body_name(at, i) };
-                minted.bind(run.sample());
+                minted.bind(run.number());
+                minted.bind(run.going());
                 minted.bind(run.returned());
+                for let result of 0..<operation.results.len() {
+                    minted.bind(run.slices(result));
+                }
                 for let operand of 0..<operation.operands.len() {
                     minted.bind(run.shared(operand));
                 }
@@ -161,9 +165,7 @@ fn length_carriers(graph: &Graph<CoreNode>, checked: &Checked, stages: &List<Sta
     let mut held: List<List<String>> = [graph.tensor_inputs().into_iter().map(|vi| vi.name).collect()];
     for let stage of stages {
         for let operation of stage.host {
-            if checked.shapes.contains_key(operation.results[0]) {
-                held.push(operation.results);
-            }
+            held.push(operation.results.into_iter().filter(|r| checked.shapes.contains_key(r)).collect());
         }
     }
     return symbol_carriers(&held, &open_shapes(graph, checked));
@@ -178,25 +180,35 @@ fn body_name(at: i32, index: i32) -> String {
     return `body_${at}_${index}`;
 }
 
-/// The locals of the loop that runs the body `module` for each sample.
+/// The locals of the loop that runs the body `module` over and over.
 struct BodyRun {
     module: String,
 }
 
 impl BodyRun {
-    /// The sample's place in the sequences.
-    fn sample(&self) -> String {
-        return `${self.module}_sample`;
+    /// The number of the run, from 0.
+    fn number(&self) -> String {
+        return `${self.module}_number`;
     }
 
-    /// What the body returned for a sample.
+    /// The condition the last run gave.
+    fn going(&self) -> String {
+        return `${self.module}_going`;
+    }
+
+    /// What a run returned.
     fn returned(&self) -> String {
         return `${self.module}_returned`;
     }
 
-    /// The operand `index`, which every sample reads whole.
+    /// The operand `index`, which every run reads whole.
     fn shared(&self, index: i32) -> String {
         return `${self.module}_${index}`;
+    }
+
+    /// What each run gave of the result `index`.
+    fn slices(&self, index: i32) -> String {
+        return `${self.module}_slices_${index}`;
     }
 }
 
@@ -306,6 +318,15 @@ fn emit_run(
                 }
                 continue;
             }
+            if let Host(Looped(looping)) = operation.op {
+                let module = body_name(at, i);
+                body.runs(&operation, &looping, checked, &held, names, [module, inner[module]])?;
+                for let result of operation.results {
+                    held[result] = `&${names.get(&result)}`;
+                    body.holds(&result)?;
+                }
+                continue;
+            }
             let result = operation.results[0];
             let ident = names.get(&result);
             let call = host_call(&operation, checked, &held);
@@ -391,7 +412,7 @@ fn mapped_lines(
             if i > 0 {
                 lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
             }
-            given.push(`&renamed(&(${held[operand]})[${run.sample()}])`);
+            given.push(`&renamed(&(${held[operand]})[${run.number()}])`);
         } else if is_holder {
             given.push(held[operand]);
         } else {
@@ -402,7 +423,7 @@ fn mapped_lines(
     for let result of operation.results {
         lines.push(`let mut ${names.get(&result)}: ${host_type(checked, &result)} = [];`);
     }
-    lines.push(`for let ${run.sample()} of 0..<${count} {`);
+    lines.push(`for let ${run.number()} of 0..<${count} {`);
     lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
     let outputs = &mapping.body.outputs;
     for let [i, result] of operation.results.into_iter().enumerate() {
@@ -465,12 +486,117 @@ impl Body {
             }
         }
         self.pending = waiting;
+        self.bind_lengths();
+        self.lines.extend(&due);
+        return Result::Ok(());
+    }
+
+    /// Adds a local for each length spelled since the last call.
+    fn bind_lengths(&mut self) {
         for let binding of self.lengths.bindings() {
             if self.bound.insert(binding) {
                 self.lines.push(binding);
             }
         }
-        self.lines.extend(&due);
+    }
+
+    /// Adds the lines that run `module.0`, the model of `looping`, until
+    /// `operation` is to stop.
+    fn runs(
+        &mut self,
+        operation: &CoreNode,
+        looping: &Looping,
+        checked: &Checked,
+        held: &HashMap<String, String>,
+        names: &Names,
+        module: [String, Names],
+    ) -> Result<(), EmitError> {
+        let run = BodyRun { module: module.0 };
+        let whole = |value: String, spelled: String| match checked.holders.get(value) {
+            // No rank is known of the tensors of an empty sequence alone.
+            Some({ extents: null, .. }) => "[]",
+            Some(_) => `*${spelled}`,
+            null => `renamed(${spelled})`,
+        };
+        let first_kept = 2;
+        let first_shared = first_kept + looping.carried;
+        let mut given: List<String> = ["backend", `&scalar_of(${run.number()})`];
+        if looping.reads_condition {
+            given.push(`&scalar_of(${run.going()})`);
+        }
+        for let i of 0..<looping.carried {
+            let result = operation.results[i];
+            let first = operation.operands[first_kept + i];
+            self.lines.push(
+                `let mut ${names.get(&result)}: ${host_type(checked, &result)} = ${whole(first, held[first])};`,
+            );
+            let own = `&${names.get(&result)}`;
+            given.push(if checked.holders.contains_key(result) { own } else { `&renamed(${own})` });
+        }
+        for let i of first_shared..<operation.operands.len() {
+            let operand = operation.operands[i];
+            if checked.holders.contains_key(operand) {
+                given.push(held[operand]);
+            } else {
+                self.lines.push(`let ${run.shared(i)} = renamed(${held[operand]});`);
+                given.push(`&${run.shared(i)}`);
+            }
+        }
+        for let i of looping.carried..<operation.results.len() {
+            self.lines.push(`let mut ${run.slices(i)}: List<${host_type(checked, &operation.results[i])}> = [];`);
+        }
+
+        let mut asked: List<String> = [];
+        if operation.has_operand(0) {
+            asked.push(`${run.number()} < position_of(&renamed(${held[operation.operands[0]]}))`);
+        }
+        let is_kept = looping.stops || looping.reads_condition;
+        if operation.has_operand(1) {
+            asked.push(run.going());
+        }
+        if operation.has_operand(1) || is_kept {
+            let first = if operation.has_operand(1) { `(${held[operation.operands[1]]}).data[0]` } else { "true" };
+            self.lines.push(`let ${if is_kept { "mut " } else { "" }}${run.going()} = ${first};`);
+        }
+        self.lines.push(`let mut ${run.number()}: i64 = 0;`);
+        self.lines.push(`while ${asked.join(" && ")} {`);
+        self.lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
+        let outputs = &looping.body.outputs;
+        let returned = |i: i32| returned_of(&run.returned(), outputs, &outputs[i].name, &module.1);
+        let ahead = if is_kept { 1 } else { 0 };
+        if is_kept {
+            self.lines.push(`    ${run.going()} = (${returned(0)}).data[0];`);
+        }
+        for let [i, result] of operation.results.into_iter().enumerate() {
+            let value = returned(ahead + i);
+            self.lines.push(if i < looping.carried {
+                `    ${names.get(&result)} = ${whole(result, value)};`;
+            } else {
+                `    ${run.slices(i)}.push(renamed(${value}));`;
+            });
+        }
+        self.lines.push(`    ${run.number()} += 1;`);
+        self.lines.push("}");
+
+        for let i of looping.carried..<operation.results.len() {
+            let result = operation.results[i];
+            let mut extents: List<String> = [];
+            let slice = looping.gives[i].extents.unwrap();
+            for let e of slice[1..<slice.len()] {
+                // Of no run, a length each run sets is none.
+                extents.push(if let Some(e) = e {
+                    self.lengths.spell_extent(&e.poly())?;
+                } else {
+                    "0";
+                });
+            }
+            self.bind_lengths();
+            self.lines.push(
+                `let ${names.get(&result)}: ${host_type(checked, &result)} = tensors_gathered(&${run.slices(i)}, [${extents.join(
+                    ", ",
+                )}]);`,
+            );
+        }
         return Result::Ok(());
     }
 
@@ -518,7 +644,7 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
         Texts(text) => text_call(&text, operand),
         Holders(on) => holder_call(operation, &on, checked, held),
         Maps(on) => map_call(&on, &operand(0)),
-        Mapped(_) => unreachable(),
+        Mapped(_) | Looped(_) => unreachable(),
     };
 }
 

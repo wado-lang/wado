@@ -38,7 +38,7 @@ pub variant CoreOp {
     /// slice of each output, which the results stack along a new first axis
     /// after the last states.
     Scan(i32),
-    /// An operation the host computes, of one result.
+    /// An operation the host computes.
     Host(HostOp),
 }
 
@@ -52,13 +52,14 @@ pub variant HostOp {
     Holders(HolderOp),
     Maps(MapOp),
     Mapped(Mapping),
+    Looped(Looping),
 }
 
 impl HostOp {
-    /// The axes of the result that are as long as the operation counts, lengths
-    /// only the run knows.
-    pub fn counted_axes(&self) -> List<i32> {
-        return match self {
+    /// The axes that are as long as the operation counts, lengths only the run
+    /// knows, each with the result it is of.
+    pub fn counted_axes(&self) -> List<[i32, i32]> {
+        let of_first: List<i32> = match self {
             Kept(axis) => [*axis],
             Texts(op) => match op.counted_axis() {
                 Some(axis) => [axis],
@@ -68,6 +69,19 @@ impl HostOp {
             // One row, of the values a dense map holds.
             Maps(Values({ length: null, .. })) => [1],
             Maps(_) | Mapped(_) => [],
+            Looped(looping) => {
+                return looping.counted_axes();
+            },
+        };
+        return of_first.into_iter().map(|axis| [0, axis]).collect();
+    }
+
+    /// The model the host runs for the operation, where it runs one.
+    pub fn body(&self) -> Option<Graph<Node>> {
+        return match self {
+            Mapped(mapping) => Option::Some(mapping.body),
+            Looped(looping) => Option::Some(looping.body),
+            Kept(_) | Texts(_) | Holders(_) | Maps(_) => null,
         };
     }
 }
@@ -79,6 +93,43 @@ pub struct Mapping {
     pub body: Graph<Node>,
     /// The sequence that each result is.
     pub gives: List<Holder>,
+}
+
+/// A model run over and over. The operands are how often at most, an i64, and
+/// whether to run it at first, a bool, each `""` where the loop is not given it.
+/// Then come the first of each carried value, and the tensors every run reads.
+pub struct Looping {
+    /// The model. It takes the number of the run, from 0, the condition where it
+    /// reads it, the carried values, and the tensors every run reads. It gives
+    /// the condition where either reads it, the carried values for the next run,
+    /// and a slice of each of the other results.
+    pub body: Graph<Node>,
+    /// Whether a false condition ends the loop.
+    pub stops: bool,
+    /// Whether a run reads the condition the one before it gave.
+    pub reads_condition: bool,
+    /// How many values a run hands the next. They are the first results, as the
+    /// last run left them.
+    pub carried: i32,
+    /// What each result is, a tensor among them.
+    pub gives: List<Holder>,
+}
+
+impl Looping {
+    /// `HostOp::counted_axes`.
+    fn counted_axes(&self) -> List<[i32, i32]> {
+        let mut counted: List<[i32, i32]> = [];
+        for let [i, h] of self.gives.into_iter().enumerate() {
+            if h matches { { form: _::Tensor, extents: Some(_), .. } } {
+                for let [axis, e] of h.extents.unwrap().into_iter().enumerate() {
+                    if e matches { null } {
+                        counted.push([i, axis]);
+                    }
+                }
+            }
+        }
+        return counted;
+    }
 }
 
 /// An operation on what holds tensors: a sequence of them, or an optional. Each
@@ -172,7 +223,7 @@ pub struct MapValues {
     pub length: Option<i32>,
 }
 
-/// What holds tensors, as the build knows it.
+/// What holds tensors, or a value that may be one, as the build knows it.
 pub struct Holder {
     pub form: Form,
     /// ONNX's name for the element of the tensors.
@@ -760,6 +811,7 @@ impl Display for HostOp {
             Holders(op) => op.fmt(f),
             Maps(op) => op.fmt(f),
             Mapped(_) => f.write_str("Mapped"),
+            Looped(_) => f.write_str("Looped"),
         }
     }
 }

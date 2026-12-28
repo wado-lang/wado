@@ -1,0 +1,97 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/loops.wado";
+
+test "Loop stacks a slice of each of a known count of runs" {
+    agrees_on_cpu::<cases::LoopCase>();
+}
+
+test "Loop gives what the last of a known count of runs left" {
+    agrees_on_cpu::<cases::LoopLastCase>();
+}
+
+test "Loop runs as often as the run says" {
+    agrees_on_cpu::<cases::LoopRunCase>();
+}
+
+test "Loop gives what the last of a count of runs the run says left" {
+    agrees_on_cpu::<cases::LoopRunLastCase>();
+}
+
+test "Loop of no run stacks none" {
+    agrees_on_cpu::<cases::LoopNoneCase>();
+}
+
+test "Loop of no run gives the first value" {
+    agrees_on_cpu::<cases::LoopNoneLastCase>();
+}
+
+test "Loop of a negative count runs none" {
+    agrees_on_cpu::<cases::LoopNegativeCase>();
+}
+
+test "Loop of a known count of none stacks none" {
+    agrees_on_cpu::<cases::LoopKnownNoneCase>();
+}
+
+test "Loop reads its count off a list of one" {
+    agrees_on_cpu::<cases::LoopCountListCase>();
+}
+
+test "Loop carries two integers" {
+    agrees_on_cpu::<cases::LoopInt64Case>();
+}
+
+test "Loop in the body of another, as often as the number of the run" {
+    agrees_on_cpu::<cases::LoopNestedCase>();
+}
+
+test "Loop runs while its condition holds" {
+    agrees_on_cpu::<cases::LoopWhileCase>();
+}
+
+test "Loop gives what the run that ended its condition left" {
+    agrees_on_cpu::<cases::LoopWhileLastCase>();
+}
+
+test "Loop of a false condition runs none" {
+    agrees_on_cpu::<cases::LoopNeverCase>();
+}
+
+test "Loop ends by its condition ahead of its count" {
+    agrees_on_cpu::<cases::LoopStoppedCase>();
+}
+
+test "Loop ends by its count ahead of its condition" {
+    agrees_on_cpu::<cases::LoopStoppedByCountCase>();
+}
+
+test "Loop reads its first condition off the run" {
+    agrees_on_cpu::<cases::LoopWhileRunCase>();
+}
+
+test "Loop given no condition ignores its body's" {
+    agrees_on_cpu::<cases::LoopUnaskedCase>();
+}
+
+test "Loop carries a tensor each run makes longer" {
+    agrees_on_cpu::<cases::LoopGrownCase>();
+}
+
+test "Loop stacks what it computes over a longer tensor in each run" {
+    agrees_on_cpu::<cases::LoopGrownSumsCase>();
+}
+
+test "Loop gathers a tensor of each run into an empty sequence" {
+    agrees_on_cpu::<cases::LoopSequenceCase>();
+}
+
+test "Loop gathers a tensor of each run into a sequence that holds one" {
+    agrees_on_cpu::<cases::LoopSequenceHeldCase>();
+}
+
+test "what a Loop left goes on to a device" {
+    agrees_on_cpu::<cases::LoopThenDeviceCase>();
+}

@@ -72,16 +72,23 @@ beside the roadmap and holds no item up.
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
      a product.
-   - Control flow and recurrence: `Loop`, `Scan` as opset 8 defines it, over a
+   - Control flow and recurrence: `Scan` as opset 8 defines it, over a
      batch whose rows have lengths of their own, a `Scan` that stacks an output
      along another axis than the first where its body declares no rank for it,
      and a recurrence whose `Affine` or `ScaledTanh` is given no parameters, for
-     which ONNX states no default. Loam refuses the last three.
+     which ONNX states no default. Loam refuses the last three. It also refuses
+     a `Loop` given neither a trip count nor a condition, which never ends, one
+     that carries a tensor whose rank changes, and one in the branch of an `If`
+     or the body of a `Scan` whose trip count the build does not know. The host
+     runs a loop whose trip count only the run knows, so what it carries crosses
+     to the device and back in each run, though its lengths may stay the same.
+     Two outputs that such a `Loop` stacks are not known to be of one length.
    - Sequences and optionals: a sequence or an optional read or given by the
      branch of an `If` or the body of a `Scan`, and a `SequenceMap` whose body
-     gives one. Loam refuses a sequence of tensors of different ranks, or one
-     the graph declares of no rank, a map to tensors, and the operators on
-     sequences over a sequence of maps. A length a `SequenceMap`'s body gives is
+     gives one, or a `Loop` that stacks one or carries one whose tensors have no
+     rank the build knows. Loam refuses a sequence of tensors of different
+     ranks, or one the graph declares of no rank, a map to tensors, and the
+     operators on sequences over a sequence of maps. A length a `SequenceMap`'s body gives is
      lost where it is no number the build knows, so two outputs that share it
      are not known to. So are the elements of a shape computed around the body,
      where they are lengths only the run knows. A body that computes nothing

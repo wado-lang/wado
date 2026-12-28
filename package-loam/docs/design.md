@@ -256,6 +256,12 @@ computes them all. Its body is a model of its own, compiled as the graph is, and
 the host runs it once for each sample. What the body reads around it is an input
 of that model, or a constant or a weight of its own where the build knows it.
 
+A `Loop` runs its body the same way, each run over what the last one left, until
+its count or its condition ends it. What it carries may grow in each run, so the
+build looks for the lengths that every run keeps, and leaves the others open.
+Where the build knows the count, and each run keeps every length, the loop is a
+`Scan` over the numbers of its runs, which a device runs whole.
+
 ## Weight Sources
 
 [WEP: Loam § The Graph Is the Schema, the Checkpoint Is Data](../../docs/wep-2026-09-20-loam.md#the-graph-is-the-schema-the-checkpoint-is-data)

@@ -1,0 +1,40 @@
+# A body run as often as the run says, over what it carries: a tensor of a
+# length only the call knows, a sequence and strings. It reads a weight and a
+# tensor around it. A device runs the loop after it, of a known count, whole.
+<ir_version: 10, opset_import: [ "" : 20 ]>
+looped (
+    float[N, 2] X,
+    seq(float[?, 2]) Pages,
+    string[K] Names,
+    int64 M
+) => (
+    float[N, 2] Last,
+    seq(float[?, 2]) Longer,
+    string[K] Same,
+    float[T, N, 2] Steps,
+    string[T, K] Said,
+    float[N, 2] Raised
+)
+<float[2] Scale = {10.0, 100.0}>
+{
+    Doubled = Add(X, X)
+    Last, Longer, Same, Steps, Said = Loop<body = each (
+        int64 number, bool on, float[N, 2] x, seq(float[?, 2]) pages, string[K] names
+    ) => (
+        bool go, float[N, 2] next, seq(float[?, 2]) longer, string[K] same, float[N, 2] step, string[K] said
+    ) {
+        step = Mul(x, Scale)
+        next = Add(x, Doubled)
+        longer = SequenceInsert(pages, step)
+        same = Identity(names)
+        said = Identity(names)
+        go = Identity(on)
+    }>(M, "", X, Pages, Names)
+    Twice = Constant<value_int = 2>()
+    Raised = Loop<body = raise (int64 at, bool still, float[N, 2] y) => (bool again, float[N, 2] z) {
+        shift = Cast<to = 1>(at)
+        more = Add(y, shift)
+        z = Mul(more, X)
+        again = Identity(still)
+    }>(Twice, "", Last)
+}

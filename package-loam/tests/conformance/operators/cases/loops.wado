@@ -1,0 +1,719 @@
+#![generated(by = "loam-oracle-operators")]
+//! Each case of the family, over the module Loam generates from its model.
+
+use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
+use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
+
+use LoopGraph from "../Loop.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopCase {
+}
+
+impl OperatorCase for LoopCase {
+    fn oracle() -> String {
+        return #include_str("../Loop.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopGraph::Model::new(LoopGraph::Params::embedded(backend));
+        return Computed::floats(LoopGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LoopGraph::Params::embedded(cpu);
+        let output = LoopGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LoopLastGraph from "../LoopLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopLastCase {
+}
+
+impl OperatorCase for LoopLastCase {
+    fn oracle() -> String {
+        return #include_str("../LoopLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopLastGraph::Model::new(LoopLastGraph::Params::embedded(backend));
+        return Computed::floats(LoopLastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LoopLastGraph::Params::embedded(cpu);
+        let output = LoopLastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LoopRunGraph from "../LoopRun.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopRunCase {
+}
+
+impl OperatorCase for LoopRunCase {
+    fn oracle() -> String {
+        return #include_str("../LoopRun.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopRunGraph::Model::new(LoopRunGraph::Params::embedded(backend));
+        return Computed::floats(LoopRunGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopRunCase::computed(cpu, inputs);
+    }
+}
+
+use LoopRunLastGraph from "../LoopRunLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopRunLastCase {
+}
+
+impl OperatorCase for LoopRunLastCase {
+    fn oracle() -> String {
+        return #include_str("../LoopRunLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopRunLastGraph::Model::new(LoopRunLastGraph::Params::embedded(backend));
+        return Computed::floats(LoopRunLastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopRunLastCase::computed(cpu, inputs);
+    }
+}
+
+use LoopNoneGraph from "../LoopNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopNoneCase {
+}
+
+impl OperatorCase for LoopNoneCase {
+    fn oracle() -> String {
+        return #include_str("../LoopNone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopNoneGraph::Model::new(LoopNoneGraph::Params::embedded(backend));
+        return Computed::floats(LoopNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopNoneCase::computed(cpu, inputs);
+    }
+}
+
+use LoopNoneLastGraph from "../LoopNoneLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopNoneLastCase {
+}
+
+impl OperatorCase for LoopNoneLastCase {
+    fn oracle() -> String {
+        return #include_str("../LoopNoneLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopNoneLastGraph::Model::new(LoopNoneLastGraph::Params::embedded(backend));
+        return Computed::floats(LoopNoneLastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopNoneLastCase::computed(cpu, inputs);
+    }
+}
+
+use LoopNegativeGraph from "../LoopNegative.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopNegativeCase {
+}
+
+impl OperatorCase for LoopNegativeCase {
+    fn oracle() -> String {
+        return #include_str("../LoopNegative.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopNegativeGraph::Model::new(LoopNegativeGraph::Params::embedded(backend));
+        return Computed::floats(LoopNegativeGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopNegativeCase::computed(cpu, inputs);
+    }
+}
+
+use LoopKnownNoneGraph from "../LoopKnownNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopKnownNoneCase {
+}
+
+impl OperatorCase for LoopKnownNoneCase {
+    fn oracle() -> String {
+        return #include_str("../LoopKnownNone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopKnownNoneGraph::Model::new(LoopKnownNoneGraph::Params::embedded(backend));
+        return Computed::floats(LoopKnownNoneGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LoopKnownNoneGraph::Params::embedded(cpu);
+        let output = LoopKnownNoneGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LoopCountListGraph from "../LoopCountList.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopCountListCase {
+}
+
+impl OperatorCase for LoopCountListCase {
+    fn oracle() -> String {
+        return #include_str("../LoopCountList.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopCountListGraph::Model::new(LoopCountListGraph::Params::embedded(backend));
+        return Computed::floats(LoopCountListGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopCountListCase::computed(cpu, inputs);
+    }
+}
+
+use LoopInt64Graph from "../LoopInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopInt64Case {
+}
+
+impl OperatorCase for LoopInt64Case {
+    fn oracle() -> String {
+        return #include_str("../LoopInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopInt64Graph::Model::new(LoopInt64Graph::Params::embedded(backend));
+        return Computed::ints(LoopInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopInt64Case::computed(cpu, inputs);
+    }
+}
+
+use LoopNestedGraph from "../LoopNested.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopNestedCase {
+}
+
+impl OperatorCase for LoopNestedCase {
+    fn oracle() -> String {
+        return #include_str("../LoopNested.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopNestedGraph::Model::new(LoopNestedGraph::Params::embedded(backend));
+        return Computed::floats(LoopNestedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopNestedCase::computed(cpu, inputs);
+    }
+}
+
+use LoopWhileGraph from "../LoopWhile.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopWhileCase {
+}
+
+impl OperatorCase for LoopWhileCase {
+    fn oracle() -> String {
+        return #include_str("../LoopWhile.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopWhileGraph::Model::new(LoopWhileGraph::Params::embedded(backend));
+        return Computed::floats(LoopWhileGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopWhileCase::computed(cpu, inputs);
+    }
+}
+
+use LoopWhileLastGraph from "../LoopWhileLast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopWhileLastCase {
+}
+
+impl OperatorCase for LoopWhileLastCase {
+    fn oracle() -> String {
+        return #include_str("../LoopWhileLast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopWhileLastGraph::Model::new(LoopWhileLastGraph::Params::embedded(backend));
+        return Computed::floats(LoopWhileLastGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopWhileLastCase::computed(cpu, inputs);
+    }
+}
+
+use LoopNeverGraph from "../LoopNever.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopNeverCase {
+}
+
+impl OperatorCase for LoopNeverCase {
+    fn oracle() -> String {
+        return #include_str("../LoopNever.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopNeverGraph::Model::new(LoopNeverGraph::Params::embedded(backend));
+        return Computed::floats(LoopNeverGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopNeverCase::computed(cpu, inputs);
+    }
+}
+
+use LoopStoppedGraph from "../LoopStopped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopStoppedCase {
+}
+
+impl OperatorCase for LoopStoppedCase {
+    fn oracle() -> String {
+        return #include_str("../LoopStopped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopStoppedGraph::Model::new(LoopStoppedGraph::Params::embedded(backend));
+        return Computed::floats(LoopStoppedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopStoppedCase::computed(cpu, inputs);
+    }
+}
+
+use LoopStoppedByCountGraph from "../LoopStoppedByCount.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopStoppedByCountCase {
+}
+
+impl OperatorCase for LoopStoppedByCountCase {
+    fn oracle() -> String {
+        return #include_str("../LoopStoppedByCount.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopStoppedByCountGraph::Model::new(LoopStoppedByCountGraph::Params::embedded(backend));
+        return Computed::floats(LoopStoppedByCountGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopStoppedByCountCase::computed(cpu, inputs);
+    }
+}
+
+use LoopWhileRunGraph from "../LoopWhileRun.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopWhileRunCase {
+}
+
+impl OperatorCase for LoopWhileRunCase {
+    fn oracle() -> String {
+        return #include_str("../LoopWhileRun.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopWhileRunGraph::Model::new(LoopWhileRunGraph::Params::embedded(backend));
+        return Computed::floats(LoopWhileRunGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopWhileRunCase::computed(cpu, inputs);
+    }
+}
+
+use LoopUnaskedGraph from "../LoopUnasked.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopUnaskedCase {
+}
+
+impl OperatorCase for LoopUnaskedCase {
+    fn oracle() -> String {
+        return #include_str("../LoopUnasked.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopUnaskedGraph::Model::new(LoopUnaskedGraph::Params::embedded(backend));
+        return Computed::floats(LoopUnaskedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopUnaskedCase::computed(cpu, inputs);
+    }
+}
+
+use LoopGrownGraph from "../LoopGrown.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopGrownCase {
+}
+
+impl OperatorCase for LoopGrownCase {
+    fn oracle() -> String {
+        return #include_str("../LoopGrown.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopGrownGraph::Model::new(LoopGrownGraph::Params::embedded(backend));
+        return Computed::floats(LoopGrownGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopGrownCase::computed(cpu, inputs);
+    }
+}
+
+use LoopGrownSumsGraph from "../LoopGrownSums.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopGrownSumsCase {
+}
+
+impl OperatorCase for LoopGrownSumsCase {
+    fn oracle() -> String {
+        return #include_str("../LoopGrownSums.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopGrownSumsGraph::Model::new(LoopGrownSumsGraph::Params::embedded(backend));
+        return Computed::floats(LoopGrownSumsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopGrownSumsCase::computed(cpu, inputs);
+    }
+}
+
+use LoopSequenceGraph from "../LoopSequence.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopSequenceCase {
+}
+
+impl OperatorCase for LoopSequenceCase {
+    fn oracle() -> String {
+        return #include_str("../LoopSequence.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopSequenceGraph::Model::new(LoopSequenceGraph::Params::embedded(backend));
+        return Computed::floats(LoopSequenceGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopSequenceCase::computed(cpu, inputs);
+    }
+}
+
+use LoopSequenceHeldGraph from "../LoopSequenceHeld.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopSequenceHeldCase {
+}
+
+impl OperatorCase for LoopSequenceHeldCase {
+    fn oracle() -> String {
+        return #include_str("../LoopSequenceHeld.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopSequenceHeldGraph::Model::new(LoopSequenceHeldGraph::Params::embedded(backend));
+        return Computed::floats(LoopSequenceHeldGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopSequenceHeldCase::computed(cpu, inputs);
+    }
+}
+
+use LoopThenDeviceGraph from "../LoopThenDevice.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopThenDeviceCase {
+}
+
+impl OperatorCase for LoopThenDeviceCase {
+    fn oracle() -> String {
+        return #include_str("../LoopThenDevice.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopThenDeviceGraph::Model::new(LoopThenDeviceGraph::Params::embedded(backend));
+        return Computed::floats(LoopThenDeviceGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopThenDeviceCase::computed(cpu, inputs);
+    }
+}

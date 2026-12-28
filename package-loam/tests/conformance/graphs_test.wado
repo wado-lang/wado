@@ -46,7 +46,17 @@ use indexed32 from "./indexed32.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use declared from "./declared.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use joined from "./joined.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
+use looped from "./looped.onnxtext"
     with {
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
@@ -865,6 +875,94 @@ test "a body runs for each sample, whatever its length" {
         [4.0, 5.0],
     ] as List<List<f32>>;
     assert given.Whole.extents == [5, 2] as List<i32>;
+}
+
+/// What the graph of declared lengths computes where `kept` says which elements
+/// to keep, over a (2, 3) matrix `m`.
+fn over_declared(kept: List<bool>, m: List<f32>) -> declared::Outputs {
+    let cpu = &mut CpuBackend {};
+    let mut model = declared::Model::new(declared::Params::embedded(cpu));
+    let x = Tensor::<f32, [declared::X0]> {
+        data: [1.0, 2.0, 3.0, 4.0],
+        extents: [4],
+    };
+    let c = Tensor::<bool, [declared::C0]> {
+        data: kept,
+        extents: [4],
+    };
+    let m = Tensor::<f32, [declared::M0, declared::M1]> {
+        data: m,
+        extents: [2, 3],
+    };
+    return declared::compute(cpu, &x, &c, &m, &mut model);
+}
+
+test "a count of the length the graph declares is taken" {
+    let given = over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+    assert given.Kept.data == [1.0, 3.0, 4.0] as List<f32>;
+    assert given.Places.data == [0, 0, 1, 1, 0, 2, 1, 2] as List<i64>;
+}
+
+#[expect_trap]
+test "a count the host makes of another length than the graph declares is refused" {
+    over_declared([true, false, true, false], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+}
+
+#[expect_trap]
+test "a count a program makes of another length than the graph declares is refused" {
+    over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]);
+}
+
+/// What the graph of loops computes over a matrix of one row, a sequence of
+/// that row and a name, in `count` runs.
+fn over_runs(count: i64) -> looped::Outputs {
+    let cpu = &mut CpuBackend {};
+    let mut model = looped::Model::new(looped::Params::embedded(cpu));
+    let x = Tensor::<f32, [looped::N, looped::X1]> {
+        data: [1.0, 2.0],
+        extents: [1, 2],
+    };
+    let pages: List<Tensor<f32, [Each, Each]>> = [
+        Tensor::<f32, [Each, Each]> {
+            data: [7.0, 8.0],
+            extents: [1, 2],
+        },
+    ];
+    let names = Tensor::<String, [looped::K]> {
+        data: ["a"],
+        extents: [1],
+    };
+    let count = Tensor::<i64, []> {
+        data: [count],
+        extents: [],
+    };
+    return looped::compute(cpu, &x, &pages, &names, &count, &mut model);
+}
+
+test "a loop hands each run what the last one left, and stacks a slice of each" {
+    let given = over_runs(2);
+    assert given.Last.data == [5.0, 10.0] as List<f32>;
+    let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
+    assert longer == [
+        [7.0, 8.0],
+        [10.0, 200.0],
+        [30.0, 600.0],
+    ] as List<List<f32>>;
+    assert given.Same.data == ["a"] as List<String>;
+    assert given.Steps.extents == [2, 1, 2] as List<i32>;
+    assert given.Steps.data == [10.0, 200.0, 30.0, 600.0] as List<f32>;
+    assert given.Said.extents == [2, 1] as List<i32>;
+    assert given.Said.data == ["a", "a"] as List<String>;
+    // (Last * X + 1) * X, as the loop of two runs computes it.
+    assert given.Raised.data == [6.0, 42.0] as List<f32>;
+}
+
+test "a loop of no run gives what it was given, and slices of the lengths the call states" {
+    let given = over_runs(0);
+    assert given.Last.data == [1.0, 2.0] as List<f32>;
+    assert given.Longer.len() == 1;
+    assert given.Steps.extents == [0, 1, 2] as List<i32>;
+    assert given.Said.extents == [0, 1] as List<i32>;
 }
 
 #[expect_trap]

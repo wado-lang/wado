@@ -96,7 +96,7 @@ pub struct Model {
     pub cache: Option<HashMap<String, String>> = null,
     /// What `stages` cuts the pass into, empty where it is one program.
     pub stages: List<Stage> = [],
-    /// The model each `Mapped` operation of the stages runs, by its first
+    /// The model each operation of the stages runs that runs one, by its first
     /// result.
     pub bodies: HashMap<String, Model> = HashMap::new(),
 }
@@ -131,8 +131,8 @@ fn cut(given: CheckedGraph, path: &String) -> Result<Model, String> {
     let mut bodies = HashMap::<String, Model>::new();
     for let stage of &found {
         for let operation of stage.host {
-            if let Host(Mapped(mapping)) = operation.op {
-                let body = infer(mapping.body).map_err(&|e| at(path, &e))?;
+            if let Host(op) = operation.op && let Some(run) = op.body() {
+                let body = infer(run).map_err(&|e| at(path, &e))?;
                 bodies[operation.results[0]] = cut(body, path)?;
             }
         }

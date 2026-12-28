@@ -4114,6 +4114,87 @@ test "an error in the body of a SequenceMap names both" {
     assert axis.contains("y = Softmax"), axis;
 }
 
+/// Why a `Loop` of `operands` is refused, whose body takes the number `n`, the
+/// condition `c` and what else `body` declares.
+fn loop_refusal(body: String, operands: String) -> String {
+    return holder_refusal(`Y = Loop <body = run (int64 n, bool c${body}> (${operands})`);
+}
+
+test "a Loop refuses a body of another count of inputs or outputs" {
+    let step = "(bool d, float[2] t) { d = Identity(c) t = Neg(s) }";
+    let inputs = loop_refusal(`, float[2] s, float[2] r) => ${step}`, "P, \"\", B");
+    assert inputs == "Y = Loop: carries 1 values and names 1 outputs, and its body takes 4 and returns 2", inputs;
+    let outputs = loop_refusal(", float[2] s) => (bool d) { d = Identity(c) }", "P, \"\", B");
+    assert outputs == "Y = Loop: carries 1 values and names 1 outputs, and its body takes 3 and returns 1", outputs;
+    let given = loop_refusal(") => (bool d, float[2] t) { d = Identity(c) t = Neg(B) }", "P, \"\", B, B");
+    assert given == "Y = Loop: carries 2 values and names 1 outputs, and its body takes 2 and returns 2", given;
+}
+
+test "a Loop is given a scalar to end by" {
+    let body = ", float[2] s) => (bool d, float[2] t) { d = Identity(c) t = Neg(s) }";
+    let endless = loop_refusal(body, "\"\", \"\", B");
+    assert endless == "Y = Loop: is given neither a trip count nor a condition, so it never ends", endless;
+    let count = loop_refusal(body, "B, \"\", B");
+    assert count == "Y = Loop: B must be a scalar of int64", count;
+    let condition = loop_refusal(body, "P, P, B");
+    assert condition == "Y = Loop: P must be a scalar of bool", condition;
+    let returned = loop_refusal(", float[2] s) => (int64 d, float[2] t) { d = Identity(n) t = Neg(s) }", "P, \"\", B");
+    assert returned == "Y = Loop: d must be a scalar of bool", returned;
+}
+
+test "a Loop carries a value of one form, element type and rank" {
+    let of = |s: String, t: String, step: String, first: String| loop_refusal(
+        `, ${s} s) => (bool d, ${t} t) { d = Identity(c) t = ${step} }`,
+        `P, "", ${first}`,
+    );
+    let absent = of("float[2]", "float[2]", "Neg(s)", "\"\"");
+    assert absent == "Y = Loop: names no first value of s", absent;
+    let given = of("int64[2]", "int64[2]", "Neg(s)", "B");
+    assert given == "Y = Loop: its body declares s int64, and is given float", given;
+    let element = of("float[2]", "int64[2]", "Cast <to = 7> (s)", "B");
+    assert element == "Y = Loop: carries s as float, and its body returns it as int64", element;
+    let rank = of("float[?]", "float[?, ?]", "Expand(s, L)", "B");
+    assert rank.starts_with("Y = Loop:"), rank;
+    let form = of("float[2]", "seq(float[2])", "SequenceConstruct(s)", "B");
+    assert form == "Y = Loop: carries s as float, and its body returns it as seq(float)", form;
+}
+
+test "a Loop refuses a sequence of no known rank, and to stack one" {
+    let empty = holder_refusal(
+        "E = SequenceEmpty() T = Loop <body = run (int64 n, bool c, seq(float[]) s) => (bool d, seq(float[]) t) { d = Identity(c) t = Identity(s) }> (P, \"\", E) Y = SequenceAt(T, P)",
+    );
+    assert empty == "T = Loop: carries a sequence whose tensors have no rank the build knows", empty;
+    let stacked = loop_refusal(") => (bool d, seq(float[2]) t) { d = Identity(c) t = SequenceConstruct(B) }", "P, \"\"");
+    assert stacked == "Y = Loop: its body gives t, a seq(float), to stack, and must give tensors", stacked;
+}
+
+test "an error in the body of a Loop names both" {
+    let axis = loop_refusal(
+        ", float[2] s) => (bool d, float[2] t) { d = Identity(c) t = Softmax <axis = 5> (s) }",
+        "P, \"\", B",
+    );
+    assert axis.starts_with("Y = Loop: in its body, t = Softmax"), axis;
+}
+
+test "a Loop gives the lengths every run keeps" {
+    let graph = read(`<ir_version: 8, opset_import: ["" : 18]>
+        g (float[N, 2] X, int64 M) => (float[?, 2] Y, float[?, ?, 2] Z) {
+            U, Y, "", Z = Loop <body = run (int64 n, bool c, float[?, 2] s, float[?, 2] g)
+                => (bool d, float[?, 2] t, float[?, 2] h, float q, float[?, 2] p) {
+                d = Identity(c)
+                t = Neg(s)
+                h = Concat <axis = 0> (g, X)
+                q = ReduceSum <keepdims = 0> (s)
+                p = Abs(s)
+            }> (M, "", X, X)
+        }`).unwrap();
+    let shapes = infer(graph).unwrap().checked.shapes;
+    let lengths = |tensor: String| shapes[tensor].extents().into_iter().map(|e| `${e}`).collect();
+    assert lengths("U") == ["N", "2"] as List<String>;
+    assert lengths("Y") == ["\"counted(Y[0])\"", "2"] as List<String>;
+    assert lengths("Z") == ["\"counted(Z[0])\"", "N", "2"] as List<String>;
+}
+
 test "a sequence of an element type no tensor is held in is refused" {
     let double = holder_refusal("T = SequenceEmpty <dtype = 11> () Y = ConcatFromSequence <axis = 0> (T)");
     assert double.contains("dtype is 11, an element type that is not supported"), double;

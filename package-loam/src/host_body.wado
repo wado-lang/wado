@@ -1,0 +1,151 @@
+//! A graph an operator holds as a model of its own, which the host runs over and
+//! over. What the graph reads around it becomes an input of that model, or its
+//! own where the build knows it.
+
+use { HashSet } from "core:collections";
+use { attr_read, extents_in } from "./decompose.wado";
+use { Extent } from "./extent.wado";
+use { Dim, Form, Graph, Known, Node, ValueInfo, dims_of, rank_of } from "./graph.wado";
+use { shared_extents } from "./holder_ops.wado";
+use { Checked, InferError, fresh, refusal } from "./infer.wado";
+use { Poly } from "./poly.wado";
+
+/// The model an operator's graph becomes, as far as it has been given operands.
+internal struct HostBody {
+    internal graph: Graph<Node>,
+    /// The operand of each of the graph's inputs.
+    internal operands: List<String>,
+}
+
+impl HostBody {
+    /// The graph `given`, the `body` of `node`, whose inputs are first `own`, each
+    /// an operand and what the graph takes it as, and then what the graph reads
+    /// around it. The graph around it is `around`.
+    internal fn of(
+        node: &Node,
+        given: &Graph<Node>,
+        own: &List<[String, ValueInfo]>,
+        scope: &Checked,
+        around: &Graph<Node>,
+    ) -> Result<HostBody, InferError> {
+        let mut read = HashSet::<String>::new();
+        for let name of given.outer_reads() {
+            read.insert(name);
+        }
+        // "variable shadowing is not allowed", and a length goes by the name of
+        // the tensor it is of, at any depth.
+        fresh(node, &given.names_defined(), &read.into_iter().collect(), scope)?;
+        let mut body = HostBody {
+            graph: Graph { ..*given, inputs: [] },
+            operands: [],
+        };
+        for let [name, taken] of *own {
+            body.take(&name, taken, scope);
+        }
+        for let name of read {
+            if settled_constant(scope, &name) matches { null }
+                && let Some(weight) = around.initializers.into_iter().find(&|vi| vi.name == name) {
+                body.graph.initializers.push(weight);
+            } else {
+                body.take(&name, whole(node, &name, scope)?, scope);
+            }
+        }
+        return Result::Ok(body);
+    }
+
+    /// Gives the graph the value `name` as `taken`: as a constant where the
+    /// build knows it, and otherwise as an input.
+    fn take(&mut self, name: &String, taken: ValueInfo, scope: &Checked) {
+        if let Some(k) = settled_constant(scope, name) {
+            self.graph.constants[taken.name] = k;
+            return;
+        }
+        self.graph.inputs.push(taken);
+        self.operands.push(*name);
+    }
+}
+
+/// The graph `node` runs, its attribute `body`.
+internal fn body_of(node: &Node) -> Result<Graph<Node>, InferError> {
+    return attr_read(node, node.graph_attr("body"));
+}
+
+/// The elements of `name` where the build knows them all.
+fn settled_constant(scope: &Checked, name: &String) -> Option<Known> {
+    let k = scope.known.get(*name)?;
+    return if k.elements matches { Symbolic(_) } { null } else { Option::Some(k) };
+}
+
+/// The value `name` as an input of another graph. A length it shares with
+/// another value goes by the length's name.
+internal fn whole(node: &Node, name: &String, scope: &Checked) -> Result<ValueInfo, InferError> {
+    let [form, dtype, extents] = if let Some(h) = scope.holders.get(*name) {
+        [
+            h.form,
+            Option::Some(h.dtype),
+            shared_extents(node, name, &h)?,
+        ];
+    } else {
+        [
+            Form::Tensor,
+            scope.dtype(name),
+            extents_in(scope, name).into_iter().map(|e| Option::Some(e)).collect(),
+        ];
+    };
+    let Some(dtype) = dtype else {
+        return Result::Err(refusal(node, `operand ${*name} has no element type the build knows`));
+    };
+    return Result::Ok(ValueInfo { name: *name, form, dtype, rank: rank_of(
+        extents.into_iter().map(|e| dim_of(&e)).collect(),
+    ) });
+}
+
+/// `extent`, `None` where it may change, as a graph declares it.
+internal fn dim_of(extent: &Option<Extent>) -> Dim {
+    return match extent {
+        Some(Static(n)) => Dim::Static(*n),
+        Some(Symbolic(p)) && is_symbol(p) => Dim::Computed(*p),
+        _ => Dim::Unknown,
+    };
+}
+
+fn is_symbol(p: &Poly) -> bool {
+    return p.symbols() matches { symbols && symbols.len() == 1 && *p == Poly::symbol(&symbols[0]) };
+}
+
+/// The input `declared` of the graph `node` runs over `taken`, a value of the
+/// form the graph declares.
+internal fn declared_over(node: &Node, taken: &ValueInfo, declared: &ValueInfo) -> Result<ValueInfo, InferError> {
+    if declared.form != taken.form || declared.dtype != taken.dtype {
+        return Result::Err(refusal(
+            node,
+            `its body declares ${declared.name} ${declared.form.typed(declared.dtype)}, and is given ${taken.form.typed(
+                taken.dtype,
+            )}`,
+        ));
+    }
+    let given = dims_of(&taken.rank).unwrap();
+    let stated = dims_of(&declared.rank).unwrap_or(given);
+    if stated.len() != given.len() {
+        return Result::Err(refusal(
+            node,
+            `its body declares ${declared.name} of rank ${stated.len()}, and is given rank ${given.len()}`,
+        ));
+    }
+    let mut dims: List<Dim> = [];
+    for let [i, own] of given.into_iter().enumerate() {
+        if let [Some(a), Some(b)] = [
+            own.as_static(),
+            stated[i].as_static(),
+        ]
+            && a != b {
+            return Result::Err(refusal(
+                node,
+                `its body declares ${b} along axis ${i} of ${declared.name}, and is given ${a}`,
+            ));
+        }
+        // A length the build knows holds over one it does not.
+        dims.push(if own matches { _::Unknown } || stated[i].as_static() matches { Some(_) } { stated[i] } else { own });
+    }
+    return Result::Ok(ValueInfo { name: declared.name, form: taken.form, dtype: taken.dtype, rank: rank_of(dims) });
+}

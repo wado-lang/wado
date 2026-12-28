@@ -25,6 +25,14 @@ internal fn dtype_name(elem_type: i32) -> Option<String> {
     return Option::Some(`${element}`.to_ascii_lowercase());
 }
 
+/// The `TensorProto.DataType` that `dtype_name` spells `dtype`.
+internal fn dtype_number(dtype: &String) -> i32 {
+    return (0..=onnx::TensorProtoDataType::Bfloat16.number())
+        .into_iter()
+        .find(&|n| dtype_name(n) == Option::Some(*dtype))
+        .unwrap();
+}
+
 /// ONNX's type name for a string, which no kernel holds.
 pub global TEXT_DTYPE: String = "string";
 
