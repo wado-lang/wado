@@ -210,14 +210,6 @@ def blks (Pi mi Q : Nat) : List (Nat × Nat) := [(Q, 5800), (Pi, mi)]
 theorem setTabs_setTabs (st : St) (la wr : Array UInt16) (lb dO db : Int32) :
     setTabs (setTabs st la wr lb dO db) la wr lb dO db = setTabs st la wr lb dO db := rfl
 
-/-- The input buffer at `Pi` holds the piece of `data` from byte `a`. -/
-abbrev Piece (data : ByteArray) (a Pi : Nat) (mem : Mem) : Prop :=
-  Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size mem
-
-/-- The piece from byte 0 is all the input. -/
-theorem piece_zero {data : ByteArray} {Pi : Nat} {mem : Mem} : Piece data 0 Pi mem ↔ Holds Pi data 0 data.size mem := by
-  simp only [Piece, ByteArray.extract_zero_size]
-
 theorem piece_supported (data : ByteArray) (a Pi mi Q : Nat) (hdi : data.size - a ≤ mi) :
     Supported (Piece data a Pi) (blks Pi mi Q) :=
   Supported.mono (holds_supported Pi mi _ (by simp only [ByteArray.size_extract]; omega)) (by simp [blks])
@@ -226,6 +218,11 @@ theorem piece_supported (data : ByteArray) (a Pi mi Q : Nat) (hdi : data.size - 
 the state says the table block holds them. -/
 def Kept (data : ByteArray) (a Pi Q : Nat) (st : St) (mem : Mem) : Prop :=
   Piece data a Pi mem ∧ (st.fixed = true → FixedTabs st st Q mem)
+
+/-- What the frame from byte 0 keeps of all the input. -/
+theorem Kept.whole {data : ByteArray} {Pi Q : Nat} {st : St} {mem : Mem} (h : Kept data 0 Pi Q st mem) :
+    Holds Pi data 0 data.size mem :=
+  piece_zero.mp h.1
 
 theorem kept_supported {data : ByteArray} {a Pi mi Q : Nat} (st : St) (hdi : data.size - a ≤ mi) :
     Supported (Kept data a Pi Q st) (blks Pi mi Q) := by

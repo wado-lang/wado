@@ -1331,7 +1331,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
         (fun w => ∀ h i, gzipHeader data t = .ok (h, i) → HdrW z.keeps_header z.header w h)) := by
   refine decode_whole_of L.hil (by rw [fr.hfmt]; simpa [least] using ht) (by omega) (decode_parts_of ?_)
   intro mem hmem
-  have hm : Holds Pi data 0 data.size mem := piece_zero.mp (OutG.fr hmem).1
+  have hm : Holds Pi data 0 data.size mem := (OutG.fr hmem).whole
   have hww : withWin o o.window = o := rfl
   refine stage_header (z0 := startAt z t data.size) L.hpi L.hil fr.hfmt hpart rfl rfl hm hw0 ht hds (by omega)
     (G := F) (by omega) ?_ ?_ mem rfl
@@ -1392,7 +1392,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
       obtain ⟨r3, hy3, hok3, hsh3⟩ := check_trailer_gzip (F := F) L.hpi L.hil Z2 hf2 hn2 he2 hqd (by omega)
       rw [hR] at hspec
       dsimp only at hspec
-      have hP2 : ∀ m, m = mem' → Holds Pi data 0 data.size m := fun _ h => h ▸ piece_zero.mp (OutG.fr hO).1
+      have hP2 : ∀ m, m = mem' → Holds Pi data 0 data.size m := fun _ h => h ▸ (OutG.fr hO).whole
       have hstop : ∀ Z : IS, Z.format = z.format → Z.window = z.window → Z.«$moved» = z.«$moved» →
           Z.unread = z.unread → Z.failed = z.failed → Z.keeps_header = z.keeps_header →
           Z =
@@ -1416,7 +1416,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
         fun e hno Z a1 a2 a3 a4 a5 a6 ho hcz hmz hpz => ⟨rfl, hpz, fun _ _ => ⟨fun r hr => absurd hr (hno r),
           Z.state, bytes', out, o.window, Z.block, Z.last_block, Z.part, Z.checksum, Z.total, Z.header,
           by rw [hww, ← ho]; exact hstop Z a1 a2 a3 a4 a5 a6, hcz, hmz,
-          OutG.imp hO fun h => piece_zero.mp h.1⟩⟩
+          OutG.imp hO Kept.whole⟩⟩
       have hsk : (skip Z2 8).state.codes = codesAt Q ∧ (skip Z2 8).state.«$moved» = false := by
         simp only [skip, hst2]; exact ⟨hB'.hc, hB'.hm⟩
       have htail : ∀ r, gzipAt data t = .ok r → u32le data ((pos + 7) / 8) = .ok (crc32 out) ∧
@@ -1496,7 +1496,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
     dsimp only
     refine ⟨hpe, fun e' _ => ⟨fun r hr => absurd hr (gzipAt_past data t hfail r),
       (hz (startAt z t data.size) q pt w').state, bytes, .empty, o.window,
-      z.block, z.last_block, pt, z.checksum, z.total, w', ?_, ?_, ?_, OutG.imp hmem fun h => piece_zero.mp h.1⟩⟩
+      z.block, z.last_block, pt, z.checksum, z.total, w', ?_, ?_, ?_, OutG.imp hmem Kept.whole⟩⟩
     · simp only [hz, startAt, Nat.add_zero, ByteArray.size_empty]
       rw [hww, ← fr.hout]
     · simp only [hz, startAt, fr.hst]; exact fr.hB.hc

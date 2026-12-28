@@ -123,7 +123,7 @@ structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteA
   hlb : st.lenbits = Int32.ofNat lt.root
   hdo : st.distcode_off = Int32.ofNat dt.ts
   hdb : st.distbits = Int32.ofNat dt.droot
-  hW : ∀ mem, Fr mem → Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+  hW : ∀ mem, Fr mem → Piece data a Pi mem ∧
     Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem
   hpi : input.block.ptr = Int32.ofNat Pi
   he : st.«end» = Int32.ofNat (data.size - a)

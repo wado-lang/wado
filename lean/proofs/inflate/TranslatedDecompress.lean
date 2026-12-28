@@ -378,7 +378,7 @@ theorem member_reaches {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : O
     refine ⟨_, mem, decode_whole_short z input mem F L.hil ht h31 (by rw [fr.hfmt]; exact hsh), ?_⟩
     refine ⟨fun r hr => absurd hr (decodeAt_short ht hsh r), z.state, bytes, .empty, o.window, z.block,
       z.last_block, z.part, z.checksum, z.total, z.header, ?_, fr.hst ▸ fr.hB.hc, fr.hst ▸ fr.hB.hm,
-      OutG.imp hO fun h => piece_zero.mp h.1⟩
+      OutG.imp hO Kept.whole⟩
     have ho : z.output = outWith (withWin o o.window) bytes (s + ByteArray.empty.size) := by
       rw [fr.hout, ByteArray.size_empty, Nat.add_zero]; rfl
     rw [← ho]

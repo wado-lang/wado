@@ -310,7 +310,7 @@ structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a 
     (E : Nat → Nat) (F : Nat) (H : Mem → Prop) : Prop where
   hp : input.block.ptr = Int32.ofNat P
   he : st0.«end» = Int32.ofNat (data.size - a)
-  hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem
+  hH : ∀ mem, H mem → Piece data a P mem
   ht : total ≤ 320
   hF : 256 < F
   dec_returns : ∀ (la : Array UInt16) pos b out, FitsIn data a pos b → 8 * a ≤ pos + b →
@@ -561,7 +561,7 @@ open TranslatedInflateTable TranslatedInflateDecode TranslatedInflateTableEdge
 one-bit code: it returns `invalid` wherever a bit is left. -/
 theorem decode_empty_returns (st : State) (data : ByteArray) (input : Input) (P Q a ts pos b F : Nat)
     (f : Nat → Option Nat) (H : Mem → Prop)
-    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧ Words Q f mem)
+    (hH : ∀ mem, H mem → Piece data a P mem ∧ Words Q f mem)
     (hf0 : f ts = some invalid) (hf1 : f (ts + 1) = some invalid)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
     (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + b) (hf : FitsIn data a pos b) (hF : 8 < F) :
@@ -570,7 +570,7 @@ theorem decode_empty_returns (st : State) (data : ByteArray) (input : Input) (P 
       (if pos + 1 ≤ data.size * 8 then (.Ok (Int32.ofNat invalid), seekIn st data a (pos + 1) (nb b 1))
        else (.Err .TruncatedDeflateData, seekIn st data a pos (data.size * 8 - pos))) H := by
   simp only [«core:deflate/core:deflate/InflateState::decode»]
-  have hHi : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem :=
+  have hHi : ∀ mem, H mem → Piece data a P mem :=
     fun mem hm => (hH mem hm).1
   have hlook : ∀ m, FitsIn data a pos m → Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat invalid, Int32.ofNat 1) H := fun m hm => by
@@ -617,7 +617,7 @@ theorem lens_ctx_complete {wa0 : Array UInt16} {lc : Array UInt16} (h : Complete
     (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a P Q total F : Nat) (H : Mem → Prop)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st0.codes.block.ptr = Int32.ofNat Q)
     (he : st0.«end» = Int32.ofNat (data.size - a))
-    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+    (hH : ∀ mem, H mem → Piece data a P mem ∧
       Words Q (tabOf 0 7 0 lc 0 19 wa0) mem)
     (ht : total ≤ 320) (hF : 256 < F) :
     LensCtx st0 data w input a P total (rootOf 7 (cntOf lc 0 19)) (Huffman.ofLengths (lensOf lc 0 19)).decode
@@ -656,7 +656,7 @@ theorem lens_ctx_empty (st0 : State) (data : ByteArray) (w : Nat) (input : Input
     (f : Nat → Option Nat) (H : Mem → Prop)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st0.codes.block.ptr = Int32.ofNat Q)
     (he : st0.«end» = Int32.ofNat (data.size - a))
-    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧ Words Q f mem)
+    (hH : ∀ mem, H mem → Piece data a P mem ∧ Words Q f mem)
     (hf0 : f 0 = some invalid) (hf1 : f 1 = some invalid) (ht : total ≤ 320) (hF : 256 < F) :
     LensCtx st0 data w input a P total 1 dec0 (fun _ => invalid) F H where
   hp := hp

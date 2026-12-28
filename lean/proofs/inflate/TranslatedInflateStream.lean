@@ -888,7 +888,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
   obtain ⟨r, hy, hok, hbad⟩ := read_header_zlib (F := F) L.hpi L.hil (startAt z t data.size) hf0 rfl rfl
     (by omega) hds fr.hwin
   have hP : ∀ mem, OutG base s pre (blks Pi mi Q) E (Kept data 0 Pi Q st) bytes .empty mem →
-      Holds Pi data 0 data.size mem := fun _ h => piece_zero.mp (OutG.fr h).1
+      Holds Pi data 0 data.size mem := fun _ h => (OutG.fr h).whole
   by_cases hh : HdrOk data[t]!.toNat data[t + 1]!.toNat
   · obtain rfl := hok hh
     have hw : 2 ^ (data[t]!.toNat / 16 + 8) ≤ 32768 :=
@@ -964,7 +964,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
         obtain ⟨r3, hy3, hok3, hsh3⟩ := check_trailer_zlib (F := F) L.hpi L.hil Z2 hf2 hn2 he2 hqd hds
         rw [hR] at hspec
         dsimp only at hspec
-        have hP2 : ∀ m, m = mem → Holds Pi data 0 data.size m := fun _ h => h ▸ piece_zero.mp (OutG.fr hO).1
+        have hP2 : ∀ m, m = mem → Holds Pi data 0 data.size m := fun _ h => h ▸ (OutG.fr hO).whole
         by_cases h4 : (pos + 7) / 8 + 4 ≤ data.size
         · obtain rfl := hok3 h4
           rw [u32be_ok data _ h4] at hspec
@@ -981,7 +981,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
             dsimp only
             refine ⟨fun h => (nomatch h), fun e' he' => ⟨fun r hr => ?_, (skip Z2 4).state, bytes', out,
               Int32.ofNat w, _, _, _, _, _, _, stopped hs1 hs2 hs3 hs4 hs5 hs6 hs7 hout2, ?_, ?_,
-              OutG.imp hO fun h => piece_zero.mp h.1⟩⟩
+              OutG.imp hO Kept.whole⟩⟩
             · simp only [specFmt, decodeAt, hspec, bind, Except.bind, hc3', ↓reduceIte] at hr
               cases hr
             · rw [show (skip Z2 4).state.codes = Z2.state.codes from rfl, hst2]; exact hB'.hc
@@ -1016,7 +1016,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
           dsimp only
           refine ⟨fun _ => ⟨by rw [hpt]; exact fun h => (nomatch h), by rw [hpt]; exact fun h => (nomatch h)⟩,
             fun e' _ => ⟨fun r hr => ?_, Z2.state, bytes', out, Int32.ofNat w, _, _, _, _, _, _,
-              stopped hs1 hs2 hs3 hs4 hs5 hs6 hs7 hout2, ?_, ?_, OutG.imp hO fun h => piece_zero.mp h.1⟩⟩
+              stopped hs1 hs2 hs3 hs4 hs5 hs6 hs7 hout2, ?_, ?_, OutG.imp hO Kept.whole⟩⟩
           · simp only [specFmt, decodeAt, hspec, bind, Except.bind] at hr
             rcases hu : u32be data ((pos + 7) / 8) with _ | v
             · rw [hu] at hr; cases hr
@@ -1037,7 +1037,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
     obtain rfl := he' hne
     refine ⟨fun r hr => absurd hr (zlibAt_bad data t (by omega) hh r), _, bytes, .empty, o.window, _, _, _, _, _,
       _, stopped rfl rfl rfl rfl rfl rfl rfl (by simp only [skip, startAt, fr.hout]; rfl), ?_, ?_,
-      OutG.imp hm fun h => piece_zero.mp h.1⟩
+      OutG.imp hm Kept.whole⟩
     · simp only [skip, startAt, fr.hst, fr.hB.hc]
     · simp only [skip, startAt, fr.hst, fr.hB.hm]
 

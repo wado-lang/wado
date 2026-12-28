@@ -60,7 +60,7 @@ theorem digits_lsb (data : ByteArray) (q : Nat) :
 /-- The word at byte `q` of the piece from byte `a` is the 64 bits of the
 input from byte `a + q`. -/
 theorem load_word_returns (data : ByteArray) (input : Input) (Pi a q F : Nat) (H : Mem → Prop)
-    (hH : ∀ mem, H mem → Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size mem)
+    (hH : ∀ mem, H mem → Piece data a Pi mem)
     (hp : input.block.ptr = Int32.ofNat Pi) (hq : a + q + 8 ≤ data.size) :
     Returns F («core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>» input (Int32.ofNat q))
       (UInt64.ofNat (lsb data (8 * (a + q)) 64)) H := by

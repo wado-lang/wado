@@ -259,7 +259,7 @@ toolchain that the libraries the task builds import, those included.
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
   `Zlib.bits` returns the same `n` bits. The translations leave memory as it
   was. A theorem on a piece decodes, as `InflateStream::update` does each
-  piece, from a buffer of the input from byte `a` to its end (`seekIn`,
+  piece, from a buffer of the input from byte `a` to its end (`Piece`, `seekIn`,
   `FitsIn`), with the bits held reaching byte `a` (`8 * a ≤ pos + b`), so the
   next byte pulled is the piece's. `need_bits_checked_in_returns` and the
   other `_in_` theorems are those on a piece.

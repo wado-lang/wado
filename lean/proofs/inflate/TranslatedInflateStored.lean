@@ -109,7 +109,7 @@ theorem length_in_returns {st : TranslatedInflateBits.State} {input : Input} {da
       else if lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 65535 then
         (.Err .InvalidDeflateData, seekIn st data a ((pos + 7) / 8 * 8 + 32) 0)
       else (.Ok (Int32.ofNat (lsb data ((pos + 7) / 8 * 8) 16)), seekIn st data a ((pos + 7) / 8 * 8 + 32) 0))
-      (Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size) := by
+      (Piece data a Pi) := by
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
   simp only [«core:deflate/stored_length»]
   refine Returns.bind (drop_to_byte_boundary_in_returns st data a pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
