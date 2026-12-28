@@ -3075,8 +3075,8 @@ fn attention_call(
         && given.past matches { Some(_) }
         && a.causal;
     let call = if is_ragged {
-        let sequence = symbols.length_operand(&q.axes[1].extent.poly(), &q)?;
-        `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(backend, ${inputs}, ${options}, ${sequence})`;
+        let new_rows = symbols.length_operand(&q.axes[1].extent.poly(), &q)?;
+        `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(backend, ${inputs}, ${options}, ${new_rows})`;
     } else {
         `backend.group_query_attention::<${turbofish.join(", ")}>(${inputs}, ${options})`;
     };

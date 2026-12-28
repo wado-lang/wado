@@ -109,9 +109,7 @@ impl Slid {
             .into_iter()
             .map(|k| k as i64)
             .collect();
-        let strides = listed(decomposed, "strides", spatial, 1)?;
-        let dilations = listed(decomposed, "dilations", spatial, 1)?;
-        let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+        let [strides, dilations, pads] = slides(decomposed, spatial)?;
         let mode = decomposed.string_attr("auto_pad")?;
         let mut first: List<String> = [];
         let mut lengths: List<String> = [];
@@ -170,11 +168,11 @@ impl Slid {
         order.extend(&(0..<spatial).into_iter().map(|i| (2 * i + 2) as i64).collect());
         order.extend(&(0..<spatial).into_iter().map(|i| (2 * i + 3) as i64).collect());
         let count = self.kernel.into_iter().product().unwrap();
-        let listed = body.shaped(&body.permuted(&held, order), [
+        let windows = body.shaped(&body.permuted(&held, order), [
             body.extents(y, 0, null),
             body.ints([count]),
         ]);
-        let mut rest = body.node(_::ArgMax, [listed], [
+        let mut rest = body.node(_::ArgMax, [windows], [
             int_holder("axis", -1),
             int_holder("keepdims", 0),
         ]);
@@ -767,9 +765,7 @@ internal fn deform_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let group = grouping(decomposed, "group", weight[0], "output")?;
     let channels = group * weight[1];
     let moved = grouping(decomposed, "offset_group", channels, "input")?;
-    let strides = listed(decomposed, "strides", spatial, 1)?;
-    let dilations = listed(decomposed, "dilations", spatial, 1)?;
-    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let [strides, dilations, pads] = slides(decomposed, spatial)?;
     let kernel = weight[2..<weight.len()].to_list();
     let count = kernel.into_iter().fold(1 as i64, &|count, k| count * k);
     decomposed.ranked(2, spatial + 2)?;
@@ -868,9 +864,7 @@ internal fn col2im(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     if block.len() != spatial {
         return Result::Err(`${site}: the block has ${block.len()} axes and the image ${spatial}`);
     }
-    let strides = listed(decomposed, "strides", spatial, 1)?;
-    let dilations = listed(decomposed, "dilations", spatial, 1)?;
-    let pads = listed(decomposed, "pads", 2 * spatial, 0)?;
+    let [strides, dilations, pads] = slides(decomposed, spatial)?;
 
     let mut padded: List<i64> = [];
     let mut counts: List<i64> = [];
@@ -1014,6 +1008,15 @@ fn window_attrs(decomposed: &mut Decomposed) -> List<Attr> {
         }
     }
     return given;
+}
+
+/// The `strides`, `dilations` and `pads` of a window over `spatial` axes.
+fn slides(decomposed: &mut Decomposed, spatial: i32) -> Result<[List<i64>, List<i64>, List<i64>], String> {
+    return Result::Ok([
+        listed(decomposed, "strides", spatial, 1)?,
+        listed(decomposed, "dilations", spatial, 1)?,
+        listed(decomposed, "pads", 2 * spatial, 0)?,
+    ]);
 }
 
 /// The `count` integers attribute `name` lists, none below `least`, each `least`

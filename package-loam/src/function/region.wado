@@ -99,8 +99,8 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
         );
         if ratio == 0 {
             // onnxruntime gives 0 where a bin takes no sample.
-            let counts = body.binary(_::Less, &if averages { sample } else { body.constant(0.0) }, &called);
-            reaches = body.binary(_::And, &reaches, &body.binary(_::Unsqueeze, &counts, &body.ints([2 - i as i64])));
+            let is_called = body.binary(_::Less, &if averages { sample } else { body.constant(0.0) }, &called);
+            reaches = body.binary(_::And, &reaches, &body.binary(_::Unsqueeze, &is_called, &body.ints([2 - i as i64])));
         }
         let last = body.cast(body.binary(_::Sub, &length, &body.whole(1)));
         let held = body.binary(_::Min, &body.unary(_::Relu, &x), &last);

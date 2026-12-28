@@ -778,15 +778,15 @@ impl Poly {
     pub fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
         let mut sum = Poly::constant(0);
         for let t of &self.terms {
-            let mut product = Poly::constant(t.coefficient);
+            let mut value = Poly::constant(t.coefficient);
             for let s of &t.symbols {
                 let factor = match s.derivation {
                     Some(d) => d.at(lengths)?,
                     null => lengths.get(s.name)?,
                 };
-                product = product.try_mul(&Poly::constant(factor))?;
+                value = value.try_mul(&Poly::constant(factor))?;
             }
-            sum = sum.try_add(&product)?;
+            sum = sum.try_add(&value)?;
         }
         return sum.as_constant();
     }
