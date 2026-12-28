@@ -1,0 +1,69 @@
+//! An image as every format decodes to it, and how the formats store numbers.
+
+/// An image of 8-bit samples: rows from the top, each from the left.
+pub struct Raster {
+    pub width: i32,
+    pub height: i32,
+    /// One sample a pixel, its gray, or three: red, green and blue.
+    pub channels: i32,
+    pub samples: ByteList,
+}
+
+impl Raster {
+    /// An image with every sample 0, or null where it would hold no pixel or
+    /// more samples than a list can.
+    internal fn black(width: i64, height: i64, channels: i32) -> Option<Raster> {
+        let most = i32::MAX as i64;
+        if !(1 <= width <= most) || !(1 <= height <= most) || width * height > most / channels as i64 {
+            return null;
+        }
+        return Option::Some(Raster {
+            width: width as i32,
+            height: height as i32,
+            channels,
+            samples: ByteList::filled((width * height) as i32 * channels, 0),
+        });
+    }
+
+    internal fn put(&mut self, x: i32, y: i32, channel: i32, sample: u8) {
+        self.samples[(y * self.width + x) * self.channels + channel] = sample;
+    }
+}
+
+/// `value`, of `0..=most`, as a sample of 8 bits. The PNG specification gives
+/// the most accurate scaling as "output = floor((input * MAXOUTSAMPLE /
+/// MAXINSAMPLE) + 0.5)", and the other formats leave theirs open.
+internal fn to_sample(value: i64, most: i64) -> u8
+    contract 0 <= value <= most && most > 0
+{
+    return ((value * 510 + most) / (most * 2)) as u8;
+}
+
+/// The number at place `index` of a row at `row`, whose numbers of `depth` bits,
+/// at most 8, fill each byte from its highest bit.
+internal fn packed_number(bytes: &ByteSlice, row: i32, index: i32, depth: i32) -> i32 {
+    let per_byte = 8 / depth;
+    let below = 8 - depth * (index % per_byte + 1);
+    return bytes[row + index / per_byte] as i32 >> below & (1 << depth) - 1;
+}
+
+/// Which byte of a number a file stores first.
+pub enum ByteOrder {
+    LeastFirst,
+    MostFirst,
+}
+
+impl ByteOrder {
+    /// The unsigned number the `count` bytes at `at` store.
+    internal fn number(&self, bytes: &ByteSlice, at: i32, count: i32) -> i64 {
+        let mut value = 0 as i64;
+        for let i of 0..<count {
+            let shift = match self {
+                _::LeastFirst => i,
+                _::MostFirst => count - 1 - i,
+            };
+            value |= bytes[at + i] as i64 << (shift * 8) as i64;
+        }
+        return value;
+    }
+}

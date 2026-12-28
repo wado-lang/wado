@@ -4999,3 +4999,23 @@ test "a graph FlexAttention runs may declare a length its operands leave open" {
     let idle = "m (float[?, ?, ?, ?] s) => (float[?, ?, S, ?] t) { t = Neg(s) u = Constant<value_int = 1>() }";
     assert y_axes(flexing(`score_mod = ${idle}`)) matches { Ok(_) };
 }
+
+/// `ImageDecoder` over `file`, what its axes are or why it is refused.
+fn decoding(file: String, attrs: String = "") -> Result<String, String> {
+    return y_axes(`g (${file} F) => (uint8[?, ?, ?] Y) { Y = ImageDecoder ${attrs} (F) }`);
+}
+
+test "ImageDecoder gives an image whose height and width the run counts" {
+    let color = decoding("uint8[N]").unwrap();
+    assert color.ends_with("=3"), color;
+    let gray = decoding("uint8[N]", "<pixel_format = \"Grayscale\">").unwrap();
+    assert gray.ends_with("=1"), gray;
+}
+
+test "ImageDecoder refuses what is no list of bytes and no pixel format" {
+    let node = "Y = ImageDecoder";
+    assert decoding("uint8[N, 4]").unwrap_err() == `${node}: F has rank 2, and an encoded stream is a list of bytes`;
+    assert decoding("int8[N]").unwrap_err() == `${node}: operand F is int8, and the operator reads uint8`;
+    let format = decoding("uint8[N]", "<pixel_format = \"RGBA\">").unwrap_err();
+    assert format == `${node}: attribute pixel_format is RGBA, and not RGB, BGR or Grayscale`;
+}

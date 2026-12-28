@@ -9,6 +9,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
 use { Geometry } from "./window.wado";
 use { Accumulation, Binary, Comparison, Fold, Sorting } from "./runtime/hlo.wado";
+use { PixelFormat } from "./runtime/image.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 use { Casing, TokenRows, TokenRule } from "./runtime/text.wado";
 
@@ -55,6 +56,9 @@ pub variant HostOp {
     /// one: scalars of the element, an i64 or an f32, which its values are of
     /// too.
     Ranged(ElementKind),
+    /// The image a file holds, `[height, width, channels]`, from the file's
+    /// bytes.
+    Image(PixelFormat),
     Texts(TextOp),
     Holders(HolderOp),
     Maps(MapOp),
@@ -69,6 +73,7 @@ impl HostOp {
         let of_first: List<i32> = match self {
             Kept(axis) => [*axis],
             Length(_) | Ranged(_) => [0],
+            Image(_) => [0, 1],
             Texts(op) => match op.counted_axis() {
                 Some(axis) => [axis],
                 null => [],
@@ -89,7 +94,7 @@ impl HostOp {
         return match self {
             Mapped(mapping) => Option::Some(mapping.body),
             Looped(looping) => Option::Some(looping.body),
-            Kept(_) | Length(_) | Ranged(_) | Texts(_) | Holders(_) | Maps(_) => null,
+            Kept(_) | Length(_) | Ranged(_) | Image(_) | Texts(_) | Holders(_) | Maps(_) => null,
         };
     }
 }
@@ -849,6 +854,7 @@ impl Display for HostOp {
             Kept(_) => f.write_str("Kept"),
             Length(_) => f.write_str("Length"),
             Ranged(_) => f.write_str("Ranged"),
+            Image(_) => f.write_str("Image"),
             Texts(op) => op.fmt(f),
             Holders(op) => op.fmt(f),
             Maps(op) => op.fmt(f),

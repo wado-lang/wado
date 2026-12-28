@@ -32,6 +32,7 @@ mod codebook;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod decoded_images;
 mod definition;
 mod dynamic_sparse_attention;
 mod encoded_searches;

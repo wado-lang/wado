@@ -1121,7 +1121,7 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             let given = match op {
                 Holders(on) => Option::Some(given_by(operation, on, scope)?),
                 Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
-                Kept(_) | Length(_) | Ranged(_) | Texts(_) => null,
+                Kept(_) | Length(_) | Ranged(_) | Image(_) | Texts(_) => null,
                 Mapped({ gives, .. }) | Looped({ gives, .. }) => {
                     for let [i, h] of gives.into_iter().enumerate() {
                         hold_value(&operation.results[i], &h, scope)?;
@@ -1146,6 +1146,13 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
                     Shape { axes: [] },
                     Option::Some(element.dtype()),
                 ],
+                Image(format) => {
+                    holding(&site, &operation.operands[0], ElementKind::U8.dtype(), scope)?;
+                    [
+                        static_shape(&output, &[0, 0, format.channels()], &mut scope.axes)?,
+                        Option::Some(ElementKind::U8.dtype()),
+                    ];
+                },
                 Texts(text) => [
                     text_result(operation, text, scope)?,
                     Option::Some(text.gives().dtype()),

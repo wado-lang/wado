@@ -1,0 +1,105 @@
+//! What the host computes for `ImageDecoder`: the image a file holds.
+
+use { decode_bmp } from "./image/bmp.wado";
+use { decode_netpbm } from "./image/netpbm.wado";
+use { PNG_SIGNATURE, decode_png } from "./image/png.wado";
+use { Raster } from "./image/raster.wado";
+use { Tensor } from "./tensor.wado";
+
+/// What the samples of a pixel are, in order.
+pub enum PixelFormat {
+    Rgb,
+    Bgr,
+    Grayscale,
+}
+
+impl PixelFormat {
+    pub fn channels(&self) -> i32 {
+        return if *self == PixelFormat::Grayscale { 1 } else { 3 };
+    }
+}
+
+/// The image `file` holds, its pixels in `format`: "If it can't decode for any
+/// reason [...] it will return an empty matrix".
+pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Tensor<u8, Out> {
+    let Some(raster) = decode_image(&(file.data.as_slice() as ByteSlice)) else {
+        return Tensor {
+            data: [],
+            extents: [0, 0, format.channels()],
+        };
+    };
+    return Tensor {
+        data: samples_in(&raster, format),
+        extents: [raster.height, raster.width, format.channels()],
+    };
+}
+
+/// A format `ImageDecoder` reads that this file does not, by the bytes a file
+/// of it begins with.
+struct Unwritten {
+    format: String,
+    start: ByteList,
+}
+
+global UNWRITTEN: List<Unwritten> = [
+    Unwritten { format: "JPEG", start: b"\xff\xd8\xff" },
+    Unwritten { format: "JPEG 2000", start: b"\x00\x00\x00\x0cjP  \r\n\x87\n" },
+    Unwritten { format: "JPEG 2000", start: b"\xff\x4f\xff\x51" },
+    Unwritten { format: "TIFF", start: b"II*\x00" },
+    Unwritten { format: "TIFF", start: b"MM\x00*" },
+    Unwritten { format: "WebP", start: b"RIFF" },
+];
+
+fn decode_image(file: &ByteSlice) -> Option<Raster> {
+    let starts = |start: &ByteList| {
+        return file.len() >= start.len() && file.slice(0, start.len()) == start.as_byte_slice();
+    };
+    if starts(&PNG_SIGNATURE) {
+        return decode_png(file);
+    }
+    if file.len() >= 2 && file[0] == b'B' && file[1] == b'M' {
+        return decode_bmp(file);
+    }
+    if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
+        return decode_netpbm(file);
+    }
+    for let u of &UNWRITTEN {
+        if starts(&u.start) {
+            panic(`the image is ${u.format}, which Loam does not decode yet`);
+        }
+    }
+    return null;
+}
+
+fn samples_in(raster: &Raster, format: PixelFormat) -> List<u8> {
+    let pixels = raster.width * raster.height;
+    let mut samples = List::<u8>::with_capacity(pixels * format.channels());
+    for let pixel of 0..<pixels {
+        let color = |channel: i32| if raster.channels == 1 {
+            raster.samples[pixel];
+        } else {
+            raster.samples[pixel * 3 + channel];
+        };
+        let [red, green, blue] = [
+            color(0),
+            color(1),
+            color(2),
+        ];
+        if format == PixelFormat::Grayscale {
+            samples.push(luma(red, green, blue));
+            continue;
+        }
+        let is_red_first = format == PixelFormat::Rgb;
+        samples.push(if is_red_first { red } else { blue });
+        samples.push(green);
+        samples.push(if is_red_first { blue } else { red });
+    }
+    return samples;
+}
+
+/// The luma of ITU-R BT.601, `0.299 R + 0.587 G + 0.114 B`, to the nearest. The
+/// specification names no conversion, and the images of ONNX's own tests have
+/// this one.
+fn luma(red: u8, green: u8, blue: u8) -> u8 {
+    return ((red as i32 * 299 + green as i32 * 587 + blue as i32 * 114 + 500) / 1000) as u8;
+}
