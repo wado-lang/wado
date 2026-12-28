@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798432178916,
+  "lastUpdate": 1798433326299,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103809,6 +103809,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e73033aebdf87d508ffddb1385aa1aa964f6c50c"
         },
         "date": 1798432178344,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "635146898c8663f9d473fea3a7573000f9153f0f",
+          "message": "Merge pull request #3327 from wado-lang/loam-strings\n\nfeat(loam): build a text pipeline whole, from raw strings to scores",
+          "timestamp": "2026-12-28T13:16:21+09:00",
+          "tree_id": "28d7628a6b79b4d8e5e8676f862e5256e97ba017",
+          "url": "https://github.com/wado-lang/wado/commit/635146898c8663f9d473fea3a7573000f9153f0f"
+        },
+        "date": 1798433325133,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
