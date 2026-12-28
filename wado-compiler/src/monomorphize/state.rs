@@ -139,6 +139,12 @@ pub(super) const MAX_INSTANCE_TYPE_DEPTH: usize = 64;
 /// largest a benchmark asks for holds 127.
 pub(super) const MAX_INSTANCE_TYPE_SIZE: usize = 4096;
 
+/// Whether `ty` is past what an instance may be given as an argument.
+#[must_use]
+pub fn outgrows_instance(type_table: &TypeTable, ty: TypeId) -> bool {
+    type_table.outgrows(ty, MAX_INSTANCE_TYPE_DEPTH, MAX_INSTANCE_TYPE_SIZE)
+}
+
 /// A template refused for its instances, as the diagnostic names it.
 pub(super) struct RefusedTemplate {
     pub module_source: ModuleSource,
@@ -303,7 +309,7 @@ impl Monomorphizer {
         key.impl_type_args
             .iter()
             .chain(&key.method_type_args)
-            .any(|&arg| type_table.outgrows(arg, MAX_INSTANCE_TYPE_DEPTH, MAX_INSTANCE_TYPE_SIZE))
+            .any(|&arg| outgrows_instance(type_table, arg))
     }
 
     /// Generate a monomorphized struct name: `Box` + `[i32]` → `"Box<i32>"`.

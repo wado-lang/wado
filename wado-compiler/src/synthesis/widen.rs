@@ -73,8 +73,8 @@ impl Widener<'_> {
                 return value;
             }
             (
-                tt.mangle_type_arg_erased(from),
-                tt.mangle_type_arg_erased(to),
+                tt.mangle_type_arg_for_generic(from),
+                tt.mangle_type_arg_for_generic(to),
             )
         };
         let name = widen_helper_name(&from_name, &to_name);

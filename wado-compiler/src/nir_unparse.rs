@@ -6,7 +6,7 @@
 use crate::const_eval::Value;
 use crate::escape::{escape_string, quoted, quoted_char};
 use crate::lexer::is_valid_ident;
-use crate::name::indexed_local_name;
+use crate::name::{CELL_STRUCT, indexed_local_name};
 use crate::nir::{
     FuncId, NirBinaryOp, NirEnum, NirFlags, NirFunction, NirGlobal, NirLiteralPattern, NirParam,
     NirStruct, NirUnaryOp,
@@ -742,11 +742,13 @@ impl<'a> NirUnparser<'a> {
                 });
             }
             ExprKind::StructLiteral {
-                struct_name,
+                struct_type,
                 fields,
-                ..
             } => {
-                let struct_name = struct_name.clone();
+                let struct_name = match self.type_table.get(*struct_type) {
+                    ResolvedType::MutRef(_) => CELL_STRUCT.to_string(),
+                    _ => self.type_table.struct_type_mangled_name(*struct_type),
+                };
                 let field_data: Vec<(String, Operand)> =
                     fields.iter().map(|f| (f.name.clone(), f.value)).collect();
                 // Functor structs are rendered as `&Name { ... }` to mirror the

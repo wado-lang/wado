@@ -1,0 +1,62 @@
+// `Meters` and the `f64` it is over answer `Measured::Reading` differently, so
+// an instance holding that answer holds other data at one than at the other,
+// though the two arguments are represented alike. `Nested` holds it through
+// another declaration, and `Both` beside the argument itself.
+
+use { println, Stdout } from "core:cli";
+
+trait Measured with () {
+    type Reading;
+    fn read(&self) -> Self::Reading;
+}
+
+type Meters = f64;
+
+impl Measured for f64 {
+    type Reading = String;
+    fn read(&self) -> String { return `f64 ${*self}`; }
+}
+
+impl Measured for Meters {
+    type Reading = i32;
+    fn read(&self) -> i32 { return *self as f64 as i32; }
+}
+
+struct Log<G: Measured> { last: G::Reading }
+struct Nested<G: Measured> { log: Log<G>, all: List<Log<G>> }
+variant Maybe<G: Measured> { Read(G::Reading), Never }
+variant Both<G: Measured> { Pair([G, G::Reading]), Raw(G) }
+
+fn log<G: Measured>(g: G) -> Log<G> {
+    return Log::<G> { last: g.read() };
+}
+
+fn nested<G: Measured>(g: G) -> Nested<G> {
+    return Nested::<G> { log: log(g), all: [log(g), log(g)] };
+}
+
+fn maybe<G: Measured>(g: G) -> Maybe<G> {
+    return Maybe::<G>::Read(g.read());
+}
+
+fn both<G: Measured>(g: G) -> Both<G> {
+    return Both::<G>::Pair([g, g.read()]);
+}
+
+export fn run() with Stdout {
+    let raw: f64 = 1.5;
+    let meters: Meters = 2.5;
+    println(`${log(raw).last} ${log(meters).last}`);
+    println(`${nested(raw).all[1].last} ${nested(meters).all[1].last}`);
+    if let Read(r) = maybe(raw) { println(`${r}`); }
+    if let Read(r) = maybe(meters) { println(`${r}`); }
+    if let Pair([g, r]) = both(raw) { println(`${g} ${r}`); }
+    if let Pair([g, r]) = both(meters) { println(`${g} ${r}`); }
+    let copy = both(meters);
+    println(`${copy:?}`);
+}
+
+__DATA__
+{
+    "stdout": "f64 1.5 2\nf64 1.5 2\nf64 1.5\n2\n1.5 f64 1.5\n2.5 2\nBoth::Pair([2.5 as Meters, 2])\n"
+}
