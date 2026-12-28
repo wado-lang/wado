@@ -11,7 +11,7 @@ export type HookPayload = {
   tool_input?: { skill?: string; args?: string };
 };
 
-export type Invocation = { skill: string; args: string };
+type Invocation = { skill: string; args: string };
 
 // A typed name runs to the end of its word, so `/distill/foo` names no skill.
 const TYPED = /^\s*\/([\w:.-]+)(?=\s|$)([^]*)/;
