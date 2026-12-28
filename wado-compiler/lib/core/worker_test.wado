@@ -14,10 +14,9 @@ fn doubled(request: Message) -> Message with SharedBytes {
     }
     ANSWERED += 1;
     if request.buffers.len() == 1 {
-        let buffer = &request.buffers[0];
         return Message {
             bytes: encode(&(n * 2)).unwrap().bytes,
-            buffers: [SharedBytes::new(buffer.read(0, buffer.len()) as List<u8>)],
+            buffers: [SharedBytes::new(request.buffers[0].read(0, request.buffers[0].len()) as List<u8>)],
         };
     }
     return encode(&[n * 2, ANSWERED]).unwrap();

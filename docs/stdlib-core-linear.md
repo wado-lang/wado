@@ -215,7 +215,7 @@ The first `len` bytes `stream` delivers, or every byte where it ends
 sooner, read as `read_stream` reads them. No copy asks for a byte past
 `len`, so the stream may go on for any length after them.
 
-#### `pub fn read_streams_prefix(streams: &List<&Stream<u8>>, lens: &List<i32>) -> List<LinearArray<u8>> with Stream`
+#### `pub fn read_streams_prefix(streams: &List<Stream<u8>>, lens: &List<i32>) -> List<LinearArray<u8>> with Stream`
 
 - `contract streams.len() == lens.len(), lens.into_iter().all(&|len| len >= 0)`
 

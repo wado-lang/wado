@@ -812,7 +812,7 @@ pub struct JsonDeserializer {
     /// next one takes no comma. One flag serves every level: a container is
     /// resumed only after the one nested in it ended, which clears it.
     first_entry: bool = false,
-    /// Scratch for `scan_number_into`, reused so a number token costs no
+    /// Scratch for `scan_number`, reused so a number token costs no
     /// allocation. Every field is written before it is read.
     scratch: ScannedNumber = ScannedNumber::empty(),
 }
@@ -845,7 +845,7 @@ struct ScannedNumber {
 }
 
 impl ScannedNumber {
-    /// A zeroed scratch buffer for `scan_number_into` to fill.
+    /// A zeroed scratch buffer for `scan_number` to fill.
     fn empty() -> ScannedNumber {
         return ScannedNumber {
             neg: false,
@@ -1426,13 +1426,12 @@ impl JsonDeserializer {
     /// Advances past the JSON number at `pos` without allocating a String,
     /// held to the grammar every number read is.
     pub fn skip_number(&mut self) -> Result<(), DeserializeError> {
-        let n = &mut self.scratch;
-        return self.scan_number_into(self.peek(), n);
+        return self.scan_number(self.peek());
     }
 
     /// Scans the number token at `pos`, whose byte `peek_after_whitespace` gave
-    /// as `lead` (-1 at end of input), into the scratch `out`.
-    fn scan_number_into(&mut self, lead: i32, out: &mut ScannedNumber) -> Result<(), DeserializeError> {
+    /// as `lead` (-1 at end of input), into `scratch`.
+    fn scan_number(&mut self, lead: i32) -> Result<(), DeserializeError> {
         let input = self.input;
         let len = input.len();
         let mut pos = self.pos;
@@ -1578,16 +1577,16 @@ impl JsonDeserializer {
             }
         }
         self.pos = pos;
-        out.neg = neg;
-        out.digits = digits;
-        out.int_digits = int_digits;
-        out.frac_digits = frac_digits;
-        out.frac_lead_zeros = frac_lead_zeros;
-        out.exp = exp;
-        out.has_frac_or_exp = has_frac_or_exp;
-        out.inexact = inexact;
-        out.mantissa_start = int_start;
-        out.mantissa_end = mantissa_end;
+        self.scratch.neg = neg;
+        self.scratch.digits = digits;
+        self.scratch.int_digits = int_digits;
+        self.scratch.frac_digits = frac_digits;
+        self.scratch.frac_lead_zeros = frac_lead_zeros;
+        self.scratch.exp = exp;
+        self.scratch.has_frac_or_exp = has_frac_or_exp;
+        self.scratch.inexact = inexact;
+        self.scratch.mantissa_start = int_start;
+        self.scratch.mantissa_end = mantissa_end;
         return Result::Ok(());
     }
 
@@ -1599,8 +1598,8 @@ impl JsonDeserializer {
 
     fn parse_i32_with_lead(&mut self, lead: i32) -> Result<i32, DeserializeError> {
         let start = self.pos as i64;
-        let n = &mut self.scratch;
-        self.scan_number_into(lead, n)?;
+        self.scan_number(lead)?;
+        let n = self.scratch;
         if !n.has_frac_or_exp {
             // `digits` is exact within FPFMT_DIGITS_MAX digits; longer tokens
             // always overflow i32. i32::MIN's magnitude is one above i32::MAX.
@@ -1615,7 +1614,7 @@ impl JsonDeserializer {
             let v = n.digits as i64;
             return Result::Ok((if n.neg { -v } else { v }) as i32);
         }
-        return parse_integral::<i32>(n, &self.input, "i32", start);
+        return parse_integral::<i32>(&n, &self.input, "i32", start);
     }
 
     /// Parses an i64 directly from `self.input`, without an intermediate
@@ -1671,8 +1670,8 @@ impl JsonDeserializer {
         }
         builtin::cold_path();
         let start = self.pos as i64;
-        let n = &mut self.scratch;
-        self.scan_number_into(lead, n)?;
+        self.scan_number(lead)?;
+        let n = self.scratch;
         if !n.has_frac_or_exp {
             // i64::MIN's magnitude (2^63) is one above i64::MAX.
             let limit: u64 = if n.neg { i64::MAX as u64 + 1 } else { i64::MAX as u64 };
@@ -1694,7 +1693,7 @@ impl JsonDeserializer {
             }
             return Result::Ok(v);
         }
-        return parse_integral::<i64>(n, &self.input, "i64", start);
+        return parse_integral::<i64>(&n, &self.input, "i64", start);
     }
 
     /// Reads the integer the number token at `lead` spells into `T`, by
@@ -1706,9 +1705,9 @@ impl JsonDeserializer {
         type_name: String,
     ) -> Result<T, DeserializeError> {
         let start = self.pos as i64;
-        let n = &mut self.scratch;
-        self.scan_number_into(lead, n)?;
-        return parse_integral::<T>(n, &self.input, type_name, start);
+        self.scan_number(lead)?;
+        let n = self.scratch;
+        return parse_integral::<T>(&n, &self.input, type_name, start);
     }
 
     /// Reads the string at `pos` as the number `T` reads from a bare token. A
@@ -1730,8 +1729,8 @@ impl JsonDeserializer {
 
     fn parse_u64_with_lead(&mut self, lead: i32) -> Result<u64, DeserializeError> {
         let start = self.pos as i64;
-        let n = &mut self.scratch;
-        self.scan_number_into(lead, n)?;
+        self.scan_number(lead)?;
+        let n = self.scratch;
         if !n.has_frac_or_exp && !n.neg {
             if n.int_digits <= FPFMT_DIGITS_MAX {
                 return Result::Ok(n.digits);
@@ -1758,7 +1757,7 @@ impl JsonDeserializer {
                 start,
             ));
         }
-        return parse_integral::<u64>(n, &self.input, "u64", start);
+        return parse_integral::<u64>(&n, &self.input, "u64", start);
     }
 
     /// Parses an f64 directly from `self.input` using fpfmt, without an
@@ -1778,9 +1777,9 @@ impl JsonDeserializer {
     /// and the serializer refuses to write one back.
     fn parse_float_bits(&mut self, lead: i32, format: &BinaryFormat) -> Result<u64, DeserializeError> {
         let start = self.pos as i64;
-        let n = &mut self.scratch;
-        self.scan_number_into(lead, n)?;
-        let bits = scanned_to_bits(n, &self.input, format);
+        self.scan_number(lead)?;
+        let n = self.scratch;
+        let bits = scanned_to_bits(&n, &self.input, format);
         if bits & ~format.sign_bit() == format.infinity_bits() {
             builtin::cold_path();
             return Result::Err(DeserializeError::overflow(`value out of range for ${float_type_name(format)}`, start));

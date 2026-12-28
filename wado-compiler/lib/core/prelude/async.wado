@@ -109,10 +109,10 @@ impl<affine T> Drop for FutureReadCopy<T> {
 
 impl<affine T> Waitable for FutureReadCopy<T> {
     fn wait_on(&self) -> WaitOn {
-        let Some([_, buffer]) = &self.read else {
-            unreachable();
+        return match &self.read {
+            Some([_, buffer]) => buffer.wait_on(),
+            null => unreachable(),
         };
-        return buffer.wait_on();
     }
 }
 
@@ -379,10 +379,10 @@ impl<affine T> Drop for ReadCopy<T> {
 
 impl<affine T> Waitable for ReadCopy<T> {
     fn wait_on(&self) -> WaitOn {
-        let Some([_, started]) = &self.copy else {
-            unreachable();
+        return match &self.copy {
+            Some([_, started]) => started.wait_on(),
+            null => unreachable(),
         };
-        return started.wait_on();
     }
 }
 
@@ -530,10 +530,10 @@ impl<affine T> Drop for WriteCopy<T> {
 
 impl<affine T> Waitable for WriteCopy<T> {
     fn wait_on(&self) -> WaitOn {
-        let Some([_, started]) = &self.copy else {
-            unreachable();
+        return match &self.copy {
+            Some([_, started]) => started.buffer.wait_on(),
+            null => unreachable(),
         };
-        return started.buffer.wait_on();
     }
 }
 
@@ -1072,10 +1072,10 @@ impl<affine T> AsyncCall<T> {
         if let Some(subtask) = call.subtask.take() {
             if let Host(id) = subtask.wait_on() {
                 // `cm_call_set` made a set wherever it lifted a subtask.
-                let Some(set) = &call.set else {
-                    unreachable();
-                };
-                set.wait_call(id);
+                match &call.set {
+                    Some(set) => set.wait_call(id),
+                    null => unreachable(),
+                }
             }
             drop_resolved(move subtask);
         }

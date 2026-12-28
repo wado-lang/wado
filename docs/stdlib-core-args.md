@@ -155,45 +155,45 @@ consumes its later occurrences.
 
 An argv token is always text, so a dynamic `Deserialize` gets it raw.
 
-### `pub affine struct ArgvStructAccess`
+### `pub struct ArgvStructAccess`
 
 _Fields are private._
 
-#### `impl DeserializeStruct for ArgvStructAccess`
+#### `impl DeserializeStruct<ArgvDeserializer> for ArgvStructAccess`
 
-##### `fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError>`
+##### `fn next_field<S: FieldSchema>(&mut self, de: &mut ArgvDeserializer) -> Result<Option<i32>, DeserializeError>`
 
-##### `fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+##### `fn value<T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<T, DeserializeError>`
 
-##### `fn skip(&mut self) -> Result<(), DeserializeError>`
+##### `fn skip(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+##### `fn end(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError>`
 
-### `pub affine struct ArgvSeqAccess`
-
-_Fields are private._
-
-#### `impl DeserializeSeq for ArgvSeqAccess`
-
-##### `fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError>`
-
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
-
-### `pub affine struct ArgvVariantAccess`
+### `pub struct ArgvSeqAccess`
 
 _Fields are private._
 
-#### `impl DeserializeVariant for ArgvVariantAccess`
+#### `impl DeserializeSeq<ArgvDeserializer> for ArgvSeqAccess`
 
-##### `fn variant_name(&mut self) -> Result<String, DeserializeError>`
+##### `fn next_element<affine T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<Option<T>, DeserializeError>`
 
-##### `fn disc(&mut self) -> Result<i32, DeserializeError>`
+##### `fn end(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError>`
 
-##### `fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError>`
+### `pub struct ArgvVariantAccess`
 
-##### `fn is_unit(&mut self) -> Result<bool, DeserializeError>`
+_Fields are private._
 
-##### `fn end(&mut self) -> Result<(), DeserializeError>`
+#### `impl DeserializeVariant<ArgvDeserializer> for ArgvVariantAccess`
+
+##### `fn variant_name(&mut self, de: &mut ArgvDeserializer) -> Result<String, DeserializeError>`
+
+##### `fn disc(&mut self, de: &mut ArgvDeserializer) -> Result<i32, DeserializeError>`
+
+##### `fn payload<T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<T, DeserializeError>`
+
+##### `fn is_unit(&mut self, de: &mut ArgvDeserializer) -> Result<bool, DeserializeError>`
+
+##### `fn end(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError>`
 
 ## Enums
 

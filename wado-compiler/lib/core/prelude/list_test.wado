@@ -290,12 +290,18 @@ test "inspect array" {
     assert `${arr:?}` == "[1, 2, 3]";
 }
 
+fn inspect_shared(arr: &List<i32>) -> String {
+    return `${arr:?}`;
+}
+
+fn inspect_exclusive(arr: &mut List<i32>) -> String {
+    return `${arr:?}`;
+}
+
 test "inspect a reference marks it" {
     let mut arr: List<i32> = [1, 2];
-    let shared = &arr;
-    assert `${shared:?}` == "&[1, 2]";
-    let exclusive = &mut arr;
-    assert `${exclusive:?}` == "&mut [1, 2]";
+    assert inspect_shared(&arr) == "&[1, 2]";
+    assert inspect_exclusive(&mut arr) == "&mut [1, 2]";
 }
 
 test "pretty-print empty array" {

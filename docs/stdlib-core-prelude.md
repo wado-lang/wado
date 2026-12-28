@@ -337,7 +337,7 @@ Returns self shifted right by rhs bits.
 
 Trait for user-facing display formatting.
 Types implementing this trait can be formatted with `${x}` in template strings.
-All format traits write to a `Formatter` that wraps `&mut String`.
+All format traits write to a `Formatter`, which owns the text.
 
 #### `fn fmt(&self, f: &mut Formatter)`
 
@@ -1108,8 +1108,6 @@ carries the real bodies.
 Sub-view over `[start, end)`, clamped to this sequence.
 
 #### `fn iter_value(&self) -> SliceValueIter<Self::Elem>`
-
-#### `fn iter_ref(&self) -> SliceRefIter<Self::Elem>`
 
 #### `fn windows(&self, size: i32) -> SliceWindows<Self::Elem>`
 
@@ -5376,11 +5374,10 @@ If `count` is negative, replaces all occurrences.
 
 ##### `pub fn hash<H: Hasher>(&self, h: &mut H)`
 
-### `pub affine struct Formatter`
+### `pub struct Formatter`
 
-Formatter that writes directly into a referenced output buffer.
-The Formatter does not own its buffer; it writes into the caller's `&mut String`.
-This avoids intermediate allocations.
+Formatter that writes into the text it owns. Whoever builds one takes the
+text out of `buf` once the values are written.
 
 Format specification fields match Rust's format syntax:
 `[[fill]align][sign][#][0][width][.precision]type`
@@ -5421,9 +5418,9 @@ elements). Negative values are the sentinels below.
 
 Current indentation level for the alternate (`#`) `Inspect`
 
-#### `buf: &mut String`
+#### `buf: String`
 
-Reference to the output buffer
+The text written so far
 
 #### `pub const NO_WIDTH: i32`
 
@@ -5447,11 +5444,9 @@ The element/char cap a sequence Inspect should apply: the explicit
 precision when given, else `DEFAULT_SEQ_LIMIT`. A negative result
 (`PRECISION_INFINITE`) means uncapped.
 
-#### `pub fn new(buf: &mut String) -> Formatter`
+#### `pub fn new(buf: String = String::new()) -> Formatter`
 
-`#[compiler_item("formatter_new")]`
-
-Create a Formatter with the default spec, writing into the given buffer.
+Create a Formatter with the default spec, writing after the given text.
 
 #### `pub fn write_str<S: AsStrSlice>(&mut self, s: S)`
 
@@ -5570,8 +5565,6 @@ bounds.
 
 #### `pub fn iter_value(&self) -> SliceValueIter<T>`
 
-#### `pub fn iter_ref(&self) -> SliceRefIter<T>`
-
 #### `pub fn windows(&self, size: i32) -> SliceWindows<T>`
 
 - `contract size > 0`
@@ -5653,23 +5646,6 @@ _Fields are private._
 One bulk copy of the remaining range, not an element-at-a-time loop.
 
 #### `impl Iterator for SliceValueIter<T>`
-
-##### `fn next(&mut self) -> Option<Self::Item>`
-
-### `pub struct SliceRefIter<affine T>`
-
-A by-reference forward iterator over a backing `Array<T>` range. Each `&T`
-points to a fresh copy of the element — Wasm GC has no interior references —
-so it reads but never writes the backing array.
-
-_Fields are private._
-
-#### `pub fn iter_value(&self) -> SliceValueIter<T>`
-
-The same remaining range yielded by value. Named for the axis rather
-than Rust's `copied()`: every element read in Wado is a copy already.
-
-#### `impl Iterator for SliceRefIter<T>`
 
 ##### `fn next(&mut self) -> Option<Self::Item>`
 
@@ -5795,10 +5771,6 @@ Reverses the elements in place.
 
 `#[optimizer_callee]`
 
-#### `pub fn iter_ref(&self) -> SliceRefIter<T>`
-
-The elements, each by reference.
-
 #### `pub fn filled(n: i32, element: T) -> List<T>`
 
 A list of `n` copies of `element`.
@@ -5853,8 +5825,7 @@ Membership by text, so a view is looked up without a `to_string` copy.
 #### `pub fn sort_by(&mut self, cmp: &fn(&T, &T) -> Ordering with _) with _`
 
 In-place sort with comparator. Stable, O(n log n) worst case. `cmp` is
-handed references as `iter_ref` hands them out: a `Ref` element in
-place, a scalar as a read-only snapshot.
+lent the elements themselves.
 
 #### `pub fn sort(&mut self)`
 

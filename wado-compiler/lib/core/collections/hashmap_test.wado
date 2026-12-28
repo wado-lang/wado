@@ -169,8 +169,7 @@ test "a value is referenced and mutated in place through its key" {
     let mut map = HashMap::<String, List<i32>>::new();
     map["a"] = [];
     map["a"].push(1);
-    let r = &map["a"];
-    assert r.len() == 1;
+    assert map["a"].len() == 1;
     let mut vs: List<i32> = [];
     for let v of map.values() {
         vs.push(v[0]);
@@ -185,9 +184,9 @@ test "reading a missing key panics" {
 }
 
 #[expect_trap]
-test "`&map[key]` on a missing key panics" {
+test "a missing key's value is not lent" {
     let map = HashMap::<String, List<i32>>::new();
-    let _ = &map["missing"];
+    let _ = map["missing"].len();
 }
 
 #[expect_trap]

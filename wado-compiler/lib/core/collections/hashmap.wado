@@ -281,16 +281,13 @@ impl<K: Hash, V> HashMap<K, V> {
         self.table = Array::<i32>::filled(slots, NO_ENTRY);
         self.shift = 32 - i32::ctz(slots);
         let mask = slots - 1;
-        let alive = &self.log.alive;
-        let fps = &self.fps;
-        let table = &mut self.table;
         for let e of 0..<self.log.count {
-            if alive[e] {
-                let mut s = (fps[e] as u32 >> self.shift as u32) as i32;
-                while table[s] != NO_ENTRY {
+            if self.log.alive[e] {
+                let mut s = (self.fps[e] as u32 >> self.shift as u32) as i32;
+                while self.table[s] != NO_ENTRY {
                     s = s + 1 & mask;
                 }
-                table[s] = e;
+                self.table[s] = e;
             }
         }
     }

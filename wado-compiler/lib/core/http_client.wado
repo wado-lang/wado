@@ -207,11 +207,13 @@ impl HttpClient {
     {
         let mut pending = self.start(path, &init, true)?;
         let mut trailers = init.trailers;
-        let Some(tx) = &pending.body_tx else {
-            unreachable();
-        };
-        for let field of write(tx) {
-            trailers.push(field);
+        match &pending.body_tx {
+            Some(tx) => {
+                for let field of write(tx) {
+                    trailers.push(field);
+                }
+            },
+            null => unreachable(),
         }
         return (move pending).finish(trailers);
     }
@@ -327,11 +329,11 @@ affine struct PendingRequest {
 
 impl PendingRequest {
     fn write_body(&mut self, bytes: ByteSlice) with Client {
-        let Some(tx) = &self.body_tx else {
-            unreachable();
-        };
         // A host that stopped reading reports why through the send.
-        let _ = tx.write_raw_all(bytes as Slice<u8>);
+        let _ = match &self.body_tx {
+            Some(tx) => tx.write_raw_all(bytes as Slice<u8>),
+            null => unreachable(),
+        };
     }
 
     fn finish(self, trailers: List<[String, String]>) -> Result<HttpResponse, HttpError> with Client {
@@ -493,10 +495,11 @@ impl HttpResponse {
     pub fn trailers(&self) -> &HttpFields
         contract self.trailers matches { Some(_) }, "the body must be read to its end first"
     {
-        let Some(trailers) = &self.trailers else {
+        if let Some(trailers) = &self.trailers {
+            yield trailers;
+        } else {
             unreachable();
-        };
-        yield trailers;
+        }
     }
 
     /// The whole body, or `HttpError::BodyTooLarge` once it passes `max_bytes`.
@@ -557,13 +560,15 @@ impl HttpResponse {
         if let Some(response) = self.unread.take() {
             self.reader = Option::Some(BodyReader::open(move response));
         }
-        let Some(reader) = &mut self.reader else {
+        let Some(taken) = self.reader.take() else {
             return Ok(null);
         };
+        let mut reader = move taken;
         if let Some(chunk) = reader.next() {
+            self.reader = Option::Some(move reader);
             return Ok(Option::Some(chunk));
         }
-        self.trailers = Option::Some(self.reader.take().unwrap().finish()?);
+        self.trailers = Option::Some((move reader).finish()?);
         match self.sent.take().unwrap().read() {
             Some(Ok(_)) => {
             },

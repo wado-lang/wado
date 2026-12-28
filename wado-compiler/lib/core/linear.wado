@@ -390,15 +390,20 @@ impl LinearArray<u8> {
     pub fn read_stream_prefix(stream: &Stream<u8>, len: i32) -> LinearArray<u8> with Stream
         contract len >= 0
     {
-        let streams: List<&Stream<u8>> = [stream];
-        return LinearArray::read_streams_prefix(&streams, &[len]).pop().unwrap();
+        let mut array = LinearArray::<u8>::unwritten(len);
+        array.len = 0;
+        while array.len < len && array.read_more(stream) == CopyResult::Completed {
+        }
+        // A handler may give more items than a copy asked for.
+        array.len = i32::min(array.len, len);
+        return move array;
     }
 
     /// The first `lens[i]` bytes each of `streams[i]` delivers, or every byte
     /// where it ends sooner, as `read_stream_prefix` reads them, but read at
     /// once: a copy is in flight on every stream that has bytes still to come,
     /// so the host fills them side by side rather than one after another.
-    pub fn read_streams_prefix(streams: &List<&Stream<u8>>, lens: &List<i32>) -> List<LinearArray<u8>> with Stream
+    pub fn read_streams_prefix(streams: &List<Stream<u8>>, lens: &List<i32>) -> List<LinearArray<u8>> with Stream
         contract streams.len() == lens.len(), lens.into_iter().all(&|len| len >= 0)
     {
         let mut arrays: List<LinearArray<u8>> = [];
@@ -407,7 +412,7 @@ impl LinearArray<u8> {
             let mut array = LinearArray::<u8>::unwritten(lens[i]);
             array.len = 0;
             if lens[i] > 0 {
-                set.insert(landing(streams[i], i, array.block.ptr, lens[i]));
+                set.insert(landing(&streams[i], i, array.block.ptr, lens[i]));
             }
             arrays.push(move array);
         }
@@ -417,17 +422,18 @@ impl LinearArray<u8> {
             let packed = settling.buffer.settle();
             lending.value = false;
             let landed = cm_packed_upper(packed);
-            let array = &mut arrays[at];
+            let end = arrays[at].block.ptr + arrays[at].len;
             if landed > 0 {
-                array.len += landed;
+                arrays[at].len += landed;
             } else if !settling.items.is_empty() {
                 // A handler's items, held to the room the copy asked for.
-                let count = i32::min(settling.items.len(), array.block.bytes - array.len);
-                gc_array_to_memory(&settling.items.internal_raw_data_ref(), 0, array.block.ptr + array.len, count);
-                array.len += count;
+                let count = i32::min(settling.items.len(), lens[at] - arrays[at].len);
+                gc_array_to_memory(&settling.items.internal_raw_data_ref(), 0, end, count);
+                arrays[at].len += count;
             }
-            if array.len < lens[at] && copy_result(packed) == CopyResult::Completed {
-                set.insert(landing(streams[at], at, array.block.ptr + array.len, lens[at] - array.len));
+            let len = arrays[at].len;
+            if len < lens[at] && copy_result(packed) == CopyResult::Completed {
+                set.insert(landing(&streams[at], at, arrays[at].block.ptr + len, lens[at] - len));
             }
         }
         return move arrays;
@@ -445,19 +451,18 @@ impl LinearArray<u8> {
         let packed = started.buffer.settle();
         lending.value = false;
         let landed = cm_packed_upper(packed);
-        let items = &started.items;
         if landed > 0 {
             if full {
                 self.block = grown(&self.block, self.len, landed);
                 builtin::memory_copy(self.block.ptr + self.len, started.buffer.ptr, landed);
             }
             self.len += landed;
-        } else if !items.is_empty() {
-            let count = items.len();
+        } else if !started.items.is_empty() {
+            let count = started.items.len();
             if count > self.block.bytes - self.len {
                 self.block = grown(&self.block, self.len, count);
             }
-            gc_array_to_memory(&items.internal_raw_data_ref(), 0, self.block.ptr + self.len, count);
+            gc_array_to_memory(&started.items.internal_raw_data_ref(), 0, self.block.ptr + self.len, count);
             self.len += count;
         }
         return copy_result(packed);

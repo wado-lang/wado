@@ -601,8 +601,15 @@ fn zeros_at(buf: &mut String, offset: i32, n: i32) {
     if n <= 0 {
         return;
     }
-    let raw = &mut buf.internal_raw_bytes_mut();
-    builtin::array_fill(raw, offset, b'0', n);
+    builtin::array_fill(&mut buf.internal_raw_bytes_mut(), offset, b'0', n);
+}
+
+// Write '.' at `offset`, the `n` bytes from there on moving right by one. The
+// span must already be reserved.
+
+fn insert_point(buf: &mut String, offset: i32, n: i32) {
+    builtin::array_copy(&mut buf.internal_raw_bytes_mut(), offset + 1, &buf.internal_raw_bytes(), offset, n);
+    buf.internal_set_byte_unchecked(offset, b'.');
 }
 
 // Reserve n uninitialized bytes at the end and return their start offset.
@@ -636,10 +643,7 @@ pub fn write_decimal(buf: &mut String, d: u64, p: i32, nd: i32) {
         // Decimal point in the middle: dig.its
         let start = reserve_uninit(buf, nd + 1);
         write_digits_at(buf, start, d, nd);
-        // Shift fractional part right by 1 and insert '.'
-        let raw = &mut buf.internal_raw_bytes_mut();
-        builtin::array_copy(raw, start + decimal_pos + 1, raw, start + decimal_pos, nd - decimal_pos);
-        buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
+        insert_point(buf, start + decimal_pos, nd - decimal_pos);
     }
 }
 
@@ -668,9 +672,7 @@ pub fn write_exp(buf: &mut String, d: u64, p: i32, nd: i32, upper: bool) {
     if nd > 1 {
         let start = reserve_uninit(buf, nd + 1);
         write_digits_at(buf, start, d, nd);
-        let raw = &mut buf.internal_raw_bytes_mut();
-        builtin::array_copy(raw, start + 2, raw, start + 1, nd - 1);
-        buf.internal_set_byte_unchecked(start + 1, b'.');
+        insert_point(buf, start + 1, nd - 1);
     } else {
         let start = reserve_uninit(buf, 1);
         write_digits_at(buf, start, d, 1);
@@ -762,17 +764,13 @@ pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: 
             }
             let start = reserve_uninit(buf, output_nd + 1);
             write_digits_at(buf, start, trim_d, output_nd);
-            let raw = &mut buf.internal_raw_bytes_mut();
-            builtin::array_copy(raw, start + decimal_pos + 1, raw, start + decimal_pos, output_nd - decimal_pos);
-            buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
+            insert_point(buf, start + decimal_pos, output_nd - decimal_pos);
             return;
         }
         let trailing = precision - after_decimal;
         let start = reserve_uninit(buf, nd + 1 + trailing);
         write_digits_at(buf, start, d, nd);
-        let raw = &mut buf.internal_raw_bytes_mut();
-        builtin::array_copy(raw, start + decimal_pos + 1, raw, start + decimal_pos, nd - decimal_pos);
-        buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
+        insert_point(buf, start + decimal_pos, nd - decimal_pos);
         zeros_at(buf, start + nd + 1, trailing);
     }
 }
@@ -806,9 +804,7 @@ pub fn write_exp_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: i32,
             skip -= 1;
         }
         write_digits_at(buf, start, trim_d, digit_count);
-        let raw = &mut buf.internal_raw_bytes_mut();
-        builtin::array_copy(raw, start + 2, raw, start + 1, digit_count - 1);
-        buf.internal_set_byte_unchecked(start + 1, b'.');
+        insert_point(buf, start + 1, digit_count - 1);
         zeros_at(buf, start + digit_count + 1, trailing);
     } else {
         let start = reserve_uninit(buf, 1);

@@ -491,9 +491,9 @@ test "index access panics for missing key" {
 }
 
 #[expect_trap]
-test "`&map[key]` on a missing key panics" {
+test "a missing key's value is not lent" {
     let map: TreeMap<String, List<i32>> = TreeMap::new();
-    let _ = &map["missing"];
+    let _ = map["missing"].len();
 }
 
 test "maps are equal when they hold equal entries in the same order" {

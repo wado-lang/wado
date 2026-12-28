@@ -306,9 +306,8 @@ pub fn unreachable() -> ! {
 #[compiler_item("cm_lower_string")]
 internal fn cm_lower_string(s: String) -> i64 {
     let len = s.len();
-    let bytes = &s.internal_raw_bytes();
     let ptr = builtin::realloc(0, 0, 1, len);
-    gc_array_to_memory(bytes, 0, ptr, len);
+    gc_array_to_memory(&s.internal_raw_bytes(), 0, ptr, len);
     return pack_ptr_len(ptr, len);
 }
 

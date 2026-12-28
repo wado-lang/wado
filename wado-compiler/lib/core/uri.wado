@@ -65,24 +65,23 @@ impl FromStr for UriReference {
 impl Uri {
     /// `reference` resolved against this URI as its base (§5.2.2).
     pub fn resolve(&self, reference: &UriReference) -> Uri {
-        let base = &self.reference;
-        let r = reference;
-        let mut t = *r;
-        if r.scheme matches { Some(_) } || r.authority matches { Some(_) } {
-            t.path = remove_dot_segments(&r.path);
-        } else if r.path.is_empty() {
+        let base = self.reference;
+        let mut t = *reference;
+        if reference.scheme matches { Some(_) } || reference.authority matches { Some(_) } {
+            t.path = remove_dot_segments(&reference.path);
+        } else if reference.path.is_empty() {
             t.path = base.path;
-            if r.query matches { null } {
+            if reference.query matches { null } {
                 t.query = base.query;
             }
-        } else if r.path.starts_with("/") {
-            t.path = remove_dot_segments(&r.path);
+        } else if reference.path.starts_with("/") {
+            t.path = remove_dot_segments(&reference.path);
         } else {
-            t.path = remove_dot_segments(&base.merge(&r.path));
+            t.path = remove_dot_segments(&base.merge(&reference.path));
         }
-        if r.scheme matches { null } {
+        if reference.scheme matches { null } {
             t.scheme = base.scheme;
-            if r.authority matches { null } {
+            if reference.authority matches { null } {
                 t.authority = base.authority;
             }
         }
