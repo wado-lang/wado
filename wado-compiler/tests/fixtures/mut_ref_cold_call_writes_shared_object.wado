@@ -134,3 +134,25 @@ test "a list only a loop's cold call reads" {
     }
     assert seen == -5 * 100 + 5 * 10 - 5;
 }
+
+struct Nested {
+    outer: Outer,
+    n: i32,
+}
+
+fn bump_nested(x: &mut Nested, n: i32) {
+    if n > 0 {
+        x.outer.inner.a += 1;
+        bump_nested(x, n - 1);
+    }
+}
+
+test "a struct two fields down" {
+    let mut x = Nested { outer: Outer { inner: Inner { a: 1, b: 2 }, n: 3 }, n: 3 };
+    if x.n > 0 {
+        builtin::cold_path();
+        bump_nested(&mut x, 3);
+    }
+    assert x.outer.inner.a == 4;
+    assert x.outer.n == 3;
+}

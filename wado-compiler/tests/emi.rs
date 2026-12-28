@@ -581,7 +581,8 @@ struct Site {
     swapped: IndexSet<String>,
     /// Whether `self` names a method's receiver here.
     receiver: bool,
-    in_closure: bool,
+    /// The bindings in scope here a closure would capture, empty outside one.
+    captures: Vec<String>,
 }
 
 /// A binding a payload may name, and whether it may be assigned to.
@@ -684,6 +685,14 @@ impl SiteCollector {
             .collect()
     }
 
+    fn visible_captures(&self) -> Vec<String> {
+        self.visible()
+            .iter()
+            .filter(|(_, (depth, _))| *depth < self.capture_floor)
+            .map(|(name, _)| (*name).to_string())
+            .collect()
+    }
+
     fn visible_readables(&self) -> Vec<String> {
         self.visible()
             .keys()
@@ -705,9 +714,9 @@ impl SiteCollector {
         walk(self);
         let swapped = std::mem::replace(&mut self.swapped, outer_swapped);
         for site in &mut self.sites[first_site..] {
-            if site.in_closure {
-                site.readables.retain(|name| !swapped.contains(name));
-            }
+            let captures = &site.captures;
+            site.readables
+                .retain(|name| !(swapped.contains(name) && captures.contains(name)));
             site.swapped.extend(swapped.iter().cloned());
         }
         self.scopes = outer;
@@ -855,11 +864,12 @@ impl AstVisitor<'_> for SiteCollector {
     fn visit_expr(&mut self, expr: &Expr) {
         if let Expr::Assign(assign) = expr
             && let AssignTarget::Destructuring { places, .. } = &assign.target
+            && let [Expr::Index(_), Expr::Index(_)] = places.as_slice()
+            && let Expr::TupleLiteral(value) = &assign.value
+            && let [Expr::Index(_), Expr::Index(_)] = value.elements.as_slice()
         {
             for place in places {
-                if matches!(place, Expr::Index(_)) {
-                    Names(&mut self.swapped).visit_expr(place);
-                }
+                Names(&mut self.swapped).visit_expr(place);
             }
         }
         let Expr::Closure(closure) = expr else {
@@ -956,7 +966,7 @@ impl AstVisitor<'_> for SiteCollector {
                     readables: self.visible_readables(),
                     swapped: IndexSet::default(),
                     receiver: self.receiver,
-                    in_closure: self.capture_floor > 0,
+                    captures: self.visible_captures(),
                 });
             }
             self.visit_stmt(stmt);
@@ -3130,6 +3140,10 @@ fn no_payload_references_or_captures_a_swapped_name() {
     let g = || {
         return n;
     };
+    let h = |i: i32| {
+        return i;
+    };
+    [n, xs[n]] = [1, 9];
 }
 "#;
     let sites = injection_sites(source);
@@ -3151,6 +3165,9 @@ fn no_payload_references_or_captures_a_swapped_name() {
             (read("xs n i"), read("&n")),
             (read("xs n i"), read("&n")),
             (read("n"), read("&n")),
+            (read("xs n i g"), read("&n &g")),
+            (read("n i g"), read("&n &g")),
+            (read("xs n i g h"), read("&n &g &h")),
         ]
     );
 }

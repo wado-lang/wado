@@ -15,7 +15,7 @@ use super::place::{place_of, places_overlap};
 /// A local and the fields leading into it. A path the walk cannot spell, one
 /// through an element or a payload, stops at the last field it can: the place
 /// then stands for all it encloses.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct HeldAt {
     root: u32,
     path: Vec<u32>,
@@ -65,6 +65,24 @@ enum ObjectWrite {
     Lent(HeldAt),
 }
 
+impl ObjectWrite {
+    fn at(&self) -> &HeldAt {
+        let (Self::Replaced(at) | Self::Reached(at) | Self::Lent(at)) = self;
+        at
+    }
+
+    /// Whether this writes the object `place` holds, `lent` saying whether a
+    /// call may.
+    fn writes(&self, place: &HeldAt, lent: impl FnOnce() -> bool) -> bool {
+        self.at().overlaps(place)
+            && match self {
+                Self::Replaced(at) => at.path.len() > place.path.len(),
+                Self::Reached(_) => true,
+                Self::Lent(_) => lent(),
+            }
+    }
+}
+
 impl ObjectWrites {
     pub(super) fn replace(&mut self, body: &Body, target: Operand) {
         // A target no path spells may be anywhere in the place it stops at.
@@ -95,6 +113,12 @@ struct Sharing {
     /// `None` where no local holds the object afterwards, so what writes it is
     /// out of sight.
     to: Option<HeldAt>,
+}
+
+impl Sharing {
+    fn places(&self) -> impl Iterator<Item = &HeldAt> {
+        std::iter::once(&self.from).chain(&self.to)
+    }
 }
 
 /// The stores of a body that leave two places holding one object.
@@ -303,47 +327,40 @@ impl ObjectSharers {
         writes: &ObjectWrites,
         calls_write: &dyn Fn(TypeId) -> bool,
     ) -> SharedWrites {
-        let mut reached: Vec<HeldAt> = Vec::new();
-        for Sharing {
-            object, from, to, ..
-        } in &self.sharings
-        {
-            for place in std::iter::once(from).chain(to) {
-                let written = to.is_none()
-                    || writes.0.iter().any(|write| match write {
-                        ObjectWrite::Replaced(at) => {
-                            at.overlaps(place) && at.path.len() > place.path.len()
-                        }
-                        ObjectWrite::Reached(at) => at.overlaps(place),
-                        ObjectWrite::Lent(at) => at.overlaps(place) && calls_write(*object),
-                    });
-                if written && !reached.contains(place) {
-                    reached.push(place.clone());
+        // Places overlap only under one root, so each is matched there alone.
+        let mut writes_at: IndexMap<u32, Vec<&ObjectWrite>> = IndexMap::default();
+        for write in &writes.0 {
+            writes_at.entry(write.at().root).or_default().push(write);
+        }
+        let mut sharings_at: IndexMap<u32, Vec<&Sharing>> = IndexMap::default();
+        let mut reached: IndexSet<HeldAt> = IndexSet::default();
+        for sharing in &self.sharings {
+            for place in sharing.places() {
+                sharings_at.entry(place.root).or_default().push(sharing);
+                let mut writes = writes_at.get(&place.root).into_iter().flatten();
+                if sharing.to.is_none()
+                    || writes.any(|write| write.writes(place, || calls_write(sharing.object)))
+                {
+                    reached.insert(place.clone());
                 }
             }
         }
         let mut next = 0;
-        while let Some(at) = reached.get(next).cloned() {
+        while let Some(at) = reached.get_index(next).cloned() {
             next += 1;
-            for Sharing { from, to, .. } in &self.sharings {
-                let Some(to) = to else { continue };
-                for (held, other) in [(from, to), (to, from)] {
-                    if held.overlaps(&at) && !reached.contains(other) {
-                        reached.push(other.clone());
-                    }
+            for sharing in sharings_at.get(&at.root).into_iter().flatten() {
+                if sharing.places().any(|place| place.overlaps(&at)) {
+                    reached.extend(sharing.places().cloned());
                 }
             }
         }
         let mut found = SharedWrites::default();
-        for Sharing {
-            store, from, to, ..
-        } in &self.sharings
-        {
-            if !reached.contains(from) {
+        for sharing in &self.sharings {
+            if !reached.contains(&sharing.from) {
                 continue;
             }
-            let involved = found.by_store.entry(*store).or_default();
-            for place in std::iter::once(from).chain(to) {
+            let involved = found.by_store.entry(sharing.store).or_default();
+            for place in sharing.places() {
                 if !self.read_once.contains(place.root) {
                     found.locals.insert(place.root);
                     involved.push(place.root);
