@@ -2019,8 +2019,17 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    /// Field `field_name` of the struct behind the backed handle `handle`.
+    /// The struct behind the backed handle `handle`, one per `backed_by` call.
     /// Traps on a host object.
+    pub(super) fn behind_backed_handle(&self, handle: WirInstr) -> WirInstr {
+        WirInstr::RefCast {
+            type_id: self.ctx.backed_handle().clone(),
+            nullable: false,
+            expr: Box::new(WirInstr::ExternInternalize(Box::new(handle))),
+        }
+    }
+
+    /// Field `field_name` of the struct behind the backed handle `handle`.
     pub(super) fn backed_handle_field(
         &self,
         handle: WirInstr,
@@ -2030,12 +2039,8 @@ impl FunctionTranslator<'_, '_> {
         let backed = self.ctx.backed_handle().clone();
         WirInstr::StructGet {
             field: self.field_index(&backed, field_name),
-            type_id: backed.clone(),
-            expr: Box::new(WirInstr::RefCast {
-                type_id: backed,
-                nullable: false,
-                expr: Box::new(WirInstr::ExternInternalize(Box::new(handle))),
-            }),
+            type_id: backed,
+            expr: Box::new(self.behind_backed_handle(handle)),
             result_ty,
         }
     }

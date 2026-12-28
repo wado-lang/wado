@@ -243,8 +243,8 @@ lasts, so a handler stored there does not outlive its `with`.
 - A `with` allocates one context, and a dispatch record per effect.
 - A dispatch allocates a context for the handler's method, because the method
   sees the next handler out. A dispatcher skips this where no installed handler
-  of that operation needs a context. Where the context holds no handler, as
-  when the program nests none, the record is a constant and is built once.
+  of that operation needs a context. Where the compiler can tell that
+  no handler is further out, the record is a constant and is built once.
 - A program with a handler has one more parameter in every function value.
 
 In return, a caller's context is visible to the optimizer. With the empty

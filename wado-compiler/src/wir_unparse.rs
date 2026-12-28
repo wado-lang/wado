@@ -1367,7 +1367,9 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I31GetS(a) => self.write_unop("i31.get_s", a),
             WirInstr::I31GetU(a) => self.write_unop("i31.get_u", a),
             WirInstr::ExternInternalize(a) => self.write_unop("extern.internalize", a),
-            WirInstr::ExternExternalize(a) => self.write_unop("extern.externalize", a),
+            WirInstr::ExternExternalize { expr, .. } => {
+                self.write_unop("extern.externalize", expr);
+            }
 
             // Control Flow
             WirInstr::Block {

@@ -8,13 +8,14 @@
 //! under, which a dispatcher builds per call. Building
 //! a closure also costs wasmtime a hash lookup to intern the function reference
 //! it stores. A `ref_eq` between two shared objects turns true, which the
-//! specification allows, and a closure's identity is unobservable.
+//! specification allows. [`DistinctTypes`] names the objects that stay apart.
 //!
 //! It runs after the passes that scalarize a variant built where it is
 //! consumed (`sroa_variant_return`), which key on the `struct.new` this
 //! removes.
 
 use super::dedupe_const_globals::{ConstKey, const_key};
+use super::util::DistinctTypes;
 use crate::hashmap::IndexMap;
 use crate::name::shared_object_global_name;
 use crate::wir::{
@@ -24,6 +25,7 @@ use crate::wir_visitor::WirMutVisitor;
 
 pub(super) fn share_constant_objects(module: &mut WirPackage) {
     let mut sharer = Sharer {
+        distinct: DistinctTypes::of(module),
         types: &module.types,
         shared: IndexMap::default(),
     };
@@ -43,6 +45,7 @@ pub(super) fn share_constant_objects(module: &mut WirPackage) {
 }
 
 struct Sharer<'a> {
+    distinct: DistinctTypes,
     types: &'a [WirTypeDef],
     /// The global minted for each object, its type, and the `struct.new` it
     /// holds.
@@ -84,7 +87,7 @@ impl WirMutVisitor for Sharer<'_> {
             return;
         };
         let type_id = type_id.clone();
-        if !self.is_constant_object(instr) {
+        if !self.is_constant_object(instr) || self.distinct.constructed_in(instr) {
             self.walk_instr(instr);
             return;
         }

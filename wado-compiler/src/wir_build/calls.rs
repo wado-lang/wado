@@ -886,10 +886,13 @@ impl FunctionTranslator<'_, '_> {
                     .type_table
                     .narrowing_classes(type_args[0])
                     .map_or(0, |classes| i32::from(classes.lo));
-                Some(WirInstr::ExternExternalize(Box::new(self.struct_new(
-                    self.ctx.backed_handle().clone(),
-                    vec![WirInstr::I32Const(class), value],
-                ))))
+                let backed = self.ctx.backed_handle().clone();
+                Some(WirInstr::ExternExternalize {
+                    type_id: backed.clone(),
+                    expr: Box::new(
+                        self.struct_new(backed, vec![WirInstr::I32Const(class), value]),
+                    ),
+                })
             }
             "extern_handle_is_backed" => {
                 let handle = self.translate_operand(args[0].expr);
@@ -940,13 +943,17 @@ impl FunctionTranslator<'_, '_> {
             "extern_handle_same_backing" => {
                 let [a, b] = [0, 1].map(|i| {
                     let handle = self.translate_operand(args[i].expr);
-                    Box::new(self.backing_of(handle))
+                    Box::new(self.behind_backed_handle(handle))
                 });
                 Some(WirInstr::RefEq(a, b))
             }
             "closure_as_extern" => {
-                let closure = self.translate_operand(args[0].expr);
-                Some(WirInstr::ExternExternalize(Box::new(closure)))
+                let (_, closure_struct) =
+                    self.canonical_closure_types_of(self.operand_type_id(args[0].expr));
+                Some(WirInstr::ExternExternalize {
+                    type_id: closure_struct,
+                    expr: Box::new(self.translate_operand(args[0].expr)),
+                })
             }
             "extern_as_closure" => {
                 let handle = self.translate_operand(args[0].expr);
