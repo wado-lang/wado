@@ -108,7 +108,8 @@ that pair there, mostly the whole window. The DFA runs only from where a match
 may start. The window never moves back, so the search stays linear. It is a
 table over sets of bytes, not a literal, so it serves a class or a folded case
 as well. A pattern whose window would move under four bytes on average has none,
-and the scan reads each byte until one may start a match.
+and the scan reads each byte until one may start a match. Where only one byte may
+start a match that scan is faster, so there the window must move six.
 
 Where there is no window and many bytes may start a match, the search first
 finds a landmark: text that every match holds, such as the `@` of
@@ -152,7 +153,7 @@ inside another is answered first. The search then reads a lookaround as it reads
   and `(?!^)` would otherwise match in the middle of `é`.
 - To a DFA a lookaround is part of what it reads beside each byte. Each one
   doubles the width of a row of its table, so the DFAs run a pattern of at most
-  eight, whose bits fit one byte.
+  six.
 
 ### The Search Answers a Short Lookaround Itself
 
