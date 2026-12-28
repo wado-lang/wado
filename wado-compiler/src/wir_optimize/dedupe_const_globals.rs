@@ -2,8 +2,10 @@
 //! promotes one apiece however many share a value: each group of
 //! byte-identical init and slot metadata collapses to one. A `ref_eq` between
 //! two of them turns true, which the specification allows: identity is
-//! guaranteed only where it holds.
+//! guaranteed only where it holds. [`DistinctTypes`] names the objects that
+//! stay apart.
 
+use super::util::DistinctTypes;
 use crate::hashmap::IndexMap;
 use crate::wir::{WirFuncId, WirInstr, WirPackage, WirType, WirTypeId};
 
@@ -65,8 +67,9 @@ pub(super) fn dedupe_const_globals(module: &mut WirPackage) {
     // component; the init uses the bit-exact [`ConstKey`].
     type Key = (bool, bool, String, ConstKey);
     let mut groups: IndexMap<Key, Vec<usize>> = IndexMap::default();
+    let distinct = DistinctTypes::of(module);
     for (i, g) in module.globals.iter().enumerate() {
-        if g.mutable || !is_reference_type(&g.ty) {
+        if g.mutable || !is_reference_type(&g.ty) || distinct.constructed_in(&g.init) {
             continue;
         }
         let Some(init_key) = const_key(&g.init) else {

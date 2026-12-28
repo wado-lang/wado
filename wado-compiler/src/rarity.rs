@@ -4,7 +4,7 @@
 //! needs. See
 //! [WEP: Profile-Guided Optimization](../../docs/wep-2026-10-25-profile-guided-optimization.md).
 
-use crate::name::{COLD_CODE_INTRINSIC, COLD_PATH_INTRINSIC, UNLIKELY_PATH_INTRINSIC};
+use crate::intrinsic::Intrinsic;
 
 /// The half of rarity a pass reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,24 +41,22 @@ impl Mark {
         }
     }
 
-    /// The mark the builtin `name` states, where it is a marker.
+    /// The mark `intrinsic` states, where it is a marker.
     #[must_use]
-    pub fn of_builtin(name: &str) -> Option<Self> {
-        match name {
-            COLD_PATH_INTRINSIC => Some(Self::ColdPath),
-            UNLIKELY_PATH_INTRINSIC => Some(Self::Unlikely),
-            COLD_CODE_INTRINSIC => Some(Self::Cold),
-            _ => None,
-        }
+    pub fn of_intrinsic(intrinsic: Intrinsic) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|mark| mark.intrinsic() == intrinsic)
     }
 
-    /// The builtin stating this mark.
+    /// The intrinsic stating this mark. A program writes `cold_path`, and a
+    /// profile any of the three.
     #[must_use]
-    pub fn builtin(self) -> &'static str {
+    pub fn intrinsic(self) -> Intrinsic {
         match self {
-            Self::ColdPath => COLD_PATH_INTRINSIC,
-            Self::Unlikely => UNLIKELY_PATH_INTRINSIC,
-            Self::Cold => COLD_CODE_INTRINSIC,
+            Self::ColdPath => Intrinsic::ColdPath,
+            Self::Unlikely => Intrinsic::UnlikelyPath,
+            Self::Cold => Intrinsic::ColdCode,
         }
     }
 
@@ -96,13 +94,5 @@ mod tests {
                 assert_eq!(states(Rarity::Cold), cold);
             }
         }
-    }
-
-    #[test]
-    fn each_mark_is_named_by_its_builtin() {
-        for mark in Mark::ALL {
-            assert_eq!(Mark::of_builtin(mark.builtin()), Some(mark));
-        }
-        assert_eq!(Mark::of_builtin("unreachable"), None);
     }
 }

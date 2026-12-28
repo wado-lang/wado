@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use crate::ast;
 use crate::ast::{Attribute, CmBoundary, Function, Module, Type};
 use crate::compiler_item::CompilerItem;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::ARRAY_TYPE_NAME;
 use crate::tir::{ResolvedType, TypeId};
@@ -59,6 +60,11 @@ impl BuiltinRegistry {
         let mut registry = Self::new();
         let source = ModuleSource::builtin();
         for func in builtin.functions() {
+            let name = &func.name;
+            assert!(
+                Intrinsic::declared_as(name).is_some(),
+                "`builtin::{name}` is an `Intrinsic`"
+            );
             registry.register(&source, func, type_table);
         }
         registry
@@ -247,9 +253,10 @@ impl BuiltinRegistry {
         self.functions.get(source)?.get(name)
     }
 
-    /// The `core:builtin` intrinsic `name`.
-    pub fn intrinsic(&self, name: &str) -> Option<&BuiltinFunctionInfo> {
-        self.get(&ModuleSource::builtin(), name)
+    /// What `core:builtin` declares of `intrinsic`, one a source can name.
+    pub fn intrinsic(&self, intrinsic: Intrinsic) -> &BuiltinFunctionInfo {
+        self.get(&ModuleSource::builtin(), intrinsic.name())
+            .unwrap_or_else(|| panic!("core:builtin declares no `{intrinsic}`"))
     }
 }
 
