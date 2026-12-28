@@ -1,0 +1,200 @@
+//! How each ONNX operator on strings becomes operations the host computes, its
+//! attributes read and its patterns put in the syntax the host matches.
+
+use { Locale } from "core:icu";
+use { HostOp, Normalizing, Splitting, TextTable, Tokenizing } from "./core.wado";
+use { attr_read, extents_in } from "./decompose.wado";
+use { Extent } from "./extent.wado";
+use { AttrError, Node } from "./graph.wado";
+use { Checked, InferError, attribute_error, owe_equal, refusal } from "./infer.wado";
+use { Condition, Poly } from "./poly.wado";
+use { ecma262_of } from "./re2.wado";
+use { Casing, TokenRows, TokenRule } from "./runtime/text.wado";
+
+/// An operation of a string operator's: what it writes, over every operand of
+/// the node, and what it owes.
+internal struct TextOp {
+    internal op: HostOp,
+    internal result: String,
+    internal owed: List<Condition> = [],
+}
+
+/// The operations of `node`, or `None` where it is no operator on strings.
+internal fn text_ops(node: &Node, scope: &Checked) -> Result<Option<List<TextOp>>, InferError> {
+    let mut owed: List<Condition> = [];
+    let one = match node.op {
+        _::StringConcat => HostOp::Join,
+        _::AiOnnxMlCategoryMapper => category_mapper(node, scope)?,
+        _::RegexFullMatch => HostOp::Match(pattern_of(node, "pattern", &attr_read(node, node.string_attr("pattern"))?)?),
+        _::StringNormalizer => HostOp::Normalize(normalizing(node, &extents_in(scope, &node.inputs[0]), &mut owed)?),
+        _::ComMicrosoftTokenizer => HostOp::Tokenize(tokenizing(node, extents_in(scope, &node.inputs[0]).len())?),
+        _::StringSplit => {
+            let split = splitting(node, extents_in(scope, &node.inputs[0]).len())?;
+            let mut ops: List<TextOp> = [];
+            if node.has_output(0) {
+                ops.push(TextOp { op: HostOp::Split(split), result: node.outputs[0] });
+            }
+            if node.has_output(1) {
+                ops.push(TextOp { op: HostOp::SplitCount(split), result: node.outputs[1] });
+            }
+            return Result::Ok(Option::Some(ops));
+        },
+        _ => {
+            return Result::Ok(null);
+        },
+    };
+    return Result::Ok(Option::Some([
+        { op: one, result: node.outputs[0], owed },
+    ]));
+}
+
+/// The attribute `name` through `read`, or `None` where the node leaves it out.
+fn given<T>(node: &Node, name: String, read: fn(String) -> Result<T, AttrError>) -> Result<Option<T>, InferError> {
+    if node.attr(name) matches { null } {
+        return Result::Ok(null);
+    }
+    return Result::Ok(Option::Some(attr_read(node, read(name))?));
+}
+
+fn texts_given(node: &Node, name: String) -> Result<List<String>, InferError> {
+    return Result::Ok(given(node, name, |n| node.strings_attr(n))?.unwrap_or([]));
+}
+
+fn text_given(node: &Node, name: String) -> Result<Option<String>, InferError> {
+    return given(node, name, |n| node.string_attr(n));
+}
+
+/// `written`, which attribute `name` holds, in the syntax the host matches.
+fn pattern_of(node: &Node, name: String, written: &String) -> Result<String, InferError> {
+    return ecma262_of(written).map_err(&|reason| refusal(node, `${name}: ${reason}`));
+}
+
+/// "Each operator converts either integers to strings or strings to integers,
+/// depending on which default value attribute is provided." The operand says
+/// which too, and a node may give both defaults.
+fn category_mapper(node: &Node, scope: &Checked) -> Result<HostOp, InferError> {
+    let texts = texts_given(node, "cats_strings")?;
+    let numbers = given(node, "cats_int64s", |n| node.ints_attr(n))?.unwrap_or([]);
+    if texts.len() != numbers.len() {
+        return Result::Err(refusal(node, `cats_strings holds ${texts.len()} and cats_int64s ${numbers.len()}`));
+    }
+    let table = TextTable {
+        texts,
+        numbers,
+        other_number: attr_read(node, node.int_attr("default_int64"))?,
+        other_text: attr_read(node, node.string_attr("default_string"))?,
+    };
+    let x = node.inputs[0];
+    let is_given = |name: String| node.attr(name) matches { Some(_) };
+    let is_asked = [
+        is_given("default_int64"),
+        is_given("default_string"),
+    ];
+    if scope.texts.contains(x) {
+        if is_asked == [false, true] {
+            return Result::Err(refusal(node, `default_string is given, and ${x} holds strings`));
+        }
+        return Result::Ok(HostOp::Number(table));
+    }
+    if is_asked == [true, false] {
+        return Result::Err(refusal(node, `default_int64 is given, and ${x} holds no string`));
+    }
+    return Result::Ok(HostOp::Spell(table));
+}
+
+/// "This operator only accepts [C]- and [1, C]-tensor."
+fn normalizing(node: &Node, extents: &List<Extent>, owed: &mut List<Condition>) -> Result<Normalizing, InferError> {
+    let rank = extents.len();
+    if !(1 <= rank <= 2) {
+        return Result::Err(refusal(node, `${node.inputs[0]} has rank ${rank}, and the operator reads rank 1 or 2`));
+    }
+    if rank == 2 {
+        let condition = `axis 0 of ${node.inputs[0]} must be 1`;
+        owe_equal(node, owed, &extents[0].poly(), &Poly::constant(1), condition)?;
+    }
+    let casing = match attr_read(node, node.string_attr("case_change_action"))? {
+        "NONE" => Casing::Unchanged,
+        "LOWER" => Casing::Lower,
+        "UPPER" => Casing::Upper,
+        other => {
+            return Result::Err(attribute_error(node, "case_change_action", `is ${other}, and not LOWER, UPPER or NONE`));
+        },
+    };
+    // A POSIX name, `en_US.UTF-8`, or a language tag.
+    let written = text_given(node, "locale")?.unwrap_or("en_US");
+    let mut locale = "";
+    for let c of written.chars() {
+        if c == '.' || c == '@' {
+            break;
+        }
+        locale.push(if c == '_' { '-' } else { c });
+    }
+    if !Locale::is_well_formed(&locale) {
+        return Result::Err(attribute_error(node, "locale", `is ${written}, which names no locale`));
+    }
+    return Result::Ok(Normalizing {
+        axis: rank - 1,
+        casing,
+        stop: texts_given(node, "stopwords")?,
+        is_case_sensitive: attr_read(node, node.int_attr("is_case_sensitive"))? != 0,
+        locale,
+    });
+}
+
+/// "If left unset (or if the number of possible splits are less than maxsplit),
+/// it will make as many splits as possible."
+fn splitting(node: &Node, rank: i32) -> Result<Splitting, InferError> {
+    let most = given(node, "maxsplit", |n| node.int_attr(n))?.unwrap_or(i64::MAX);
+    if most < 0 {
+        return Result::Err(attribute_error(node, "maxsplit", `is ${most}, which counts no splits`));
+    }
+    return Result::Ok(Splitting { axis: rank, delimiter: text_given(node, "delimiter")?.unwrap_or(""), most });
+}
+
+/// "Allowed input shapes are [C] and [N, C]", and "one and only one of
+/// 'tokenexp' and 'separators' should be set".
+fn tokenizing(node: &Node, rank: i32) -> Result<Tokenizing, InferError> {
+    if !(1 <= rank <= 2) {
+        return Result::Err(refusal(node, `${node.inputs[0]} has rank ${rank}, and the operator reads rank 1 or 2`));
+    }
+    let separators = texts_given(node, "separators")?;
+    let tokens = match text_given(node, "tokenexp")? {
+        Some(token) => {
+            if !separators.is_empty() {
+                return Result::Err(refusal(node, "is given both tokenexp and separators"));
+            }
+            if token == "." {
+                TokenRule::Characters;
+            } else {
+                TokenRule::Matching(pattern_of(node, "tokenexp", &token)?);
+            }
+        },
+        null => {
+            if separators.is_empty() {
+                return Result::Err(refusal(node, "is given neither tokenexp nor separators"));
+            }
+            if separators == [""] {
+                TokenRule::Characters;
+            } else {
+                let mut patterns: List<String> = [];
+                for let separator of separators {
+                    if separator.is_empty() {
+                        return Result::Err(refusal(node, "separators holds an empty string among others"));
+                    }
+                    patterns.push(pattern_of(node, "separators", &separator)?);
+                }
+                TokenRule::Between(patterns);
+            }
+        },
+    };
+    let fewest = attr_read(node, node.int_attr("mincharnum"))?;
+    if fewest < 1 {
+        return Result::Err(attribute_error(node, "mincharnum", `is ${fewest}, and a token holds a character`));
+    }
+    let rows = TokenRows {
+        marks: attr_read(node, node.int_attr("mark"))? != 0,
+        pad: attr_read(node, node.string_attr("pad_value"))?,
+        fewest,
+    };
+    return Result::Ok(Tokenizing { axis: rank, tokens, rows });
+}

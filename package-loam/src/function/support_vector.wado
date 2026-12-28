@@ -6,7 +6,7 @@ use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { inverted } from "./algebra.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Rest, Transform, classified, floats_or_none, highest, integers_or_strings, rows } from "./learned.wado";
+use { Labels, Rest, Transform, classified, floats_or_none, highest, rows } from "./learned.wado";
 
 /// The kernel of each example, a row of operand 0, and each of `count` vectors:
 /// `[examples, count]`.
@@ -130,7 +130,7 @@ internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let labels = integers_or_strings(decomposed, "classlabels_ints", "classlabels_strings")?;
+    let labels = Labels::of(decomposed, "classlabels_ints", "classlabels_strings")?;
     let transform = Transform::of(decomposed)?;
     let weights = decomposed.floats_attr("coefficients")?;
     let vectors = floats_or_none(decomposed, "support_vectors")?;

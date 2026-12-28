@@ -1552,7 +1552,7 @@ test "an output declared as an element other than the one computed stops the bui
     let source = `g (int64[4] M) => (float[4] Y) {
         Y = Identity(M)
     }`;
-    assert y_axes(source).unwrap_err() == "Y: declared float and computed in i64";
+    assert y_axes(source).unwrap_err() == "Y: declared float and computed in int64";
 }
 
 test "a Reshape to the Shape of a symbolic tensor keeps its axes" {
@@ -3930,15 +3930,86 @@ fn classical_refusal(op: String, attrs: String) -> String {
     return refusal_at(op, 4, attrs);
 }
 
-test "the operators of ai.onnx.ml refuse a list of strings" {
+/// Why `call` of a string list `S`, a string matrix `M` of 2 rows and an int64
+/// list `I` is refused.
+fn text_refusal(call: String) -> String {
+    let source = `<ir_version: 8, opset_import: ["" : 20, "ai.onnx.ml" : 4, "com.microsoft" : 1]>
+        g (string[C] S, string[2, C] M, int64[C] I) => (string[?] Y) { Y = ${call} }`;
+    return y_axes(source).unwrap_err();
+}
+
+test "an operator refuses the strings it does not read, and numbers for the ones it does" {
+    let device = text_refusal("Concat <axis = 0> (S, S)");
+    assert device == "Y = Concat: S holds strings, and a device computes the operator", device;
+    let numbers = text_refusal("StringConcat(S, I)");
+    assert numbers == "Y = StringConcat: operand I is int64, and the operator reads string", numbers;
     let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
-    assert keys == "keys_strings holds strings, which no tensor of Loam does", keys;
-    let classes = refusal_at("LabelEncoder", 1, "classes_strings = [\"a\"]");
-    assert classes == "classes_strings holds strings, which no tensor of Loam does", classes;
-    let categories = classical_refusal("OneHotEncoder", "cats_strings = [\"a\"]");
-    assert categories == "cats_strings holds strings, which no tensor of Loam does", categories;
-    let labels = classical_refusal("LinearClassifier", "coefficients = [1.0, 1.0, 1.0], classlabels_strings = [\"a\"]");
-    assert labels == "classlabels_strings holds strings, which no tensor of Loam does", labels;
+    assert keys.contains("default_int64 is given, and A holds no string"), keys;
+}
+
+test "a CategoryMapper refuses the default of the other direction" {
+    let cats = `cats_strings = ["a"], cats_int64s = [1]`;
+    let way = text_refusal(`ai.onnx.ml.CategoryMapper <${cats}, default_int64 = 3> (I)`);
+    assert way == "Y = ai.onnx.ml.CategoryMapper: default_int64 is given, and I holds no string", way;
+    let short = text_refusal(`ai.onnx.ml.CategoryMapper <cats_strings = ["a"], cats_int64s = [1, 2]> (I)`);
+    assert short == "Y = ai.onnx.ml.CategoryMapper: cats_strings holds 1 and cats_int64s 2", short;
+}
+
+test "a StringNormalizer refuses more than one row and what it cannot read" {
+    let rows = text_refusal("StringNormalizer(M)");
+    assert rows == "Y = StringNormalizer: axis 0 of M must be 1, and it is not", rows;
+    let action = text_refusal("StringNormalizer <case_change_action = \"TITLE\"> (S)");
+    assert action.contains("case_change_action is TITLE, and not LOWER, UPPER or NONE"), action;
+    let locale = text_refusal("StringNormalizer <locale = \"no locale\"> (S)");
+    assert locale.contains("locale is no locale, which names no locale"), locale;
+}
+
+test "a pattern RE2 does not support is refused" {
+    let ahead = text_refusal("RegexFullMatch <pattern = \"(?=a)\"> (S)");
+    assert ahead.contains("Y = RegexFullMatch: pattern: "), ahead;
+}
+
+test "a StringSplit refuses a negative maxsplit" {
+    let most = y_axes(`<ir_version: 8, opset_import: ["" : 20]>
+        g (string[C] S) => (string[C, ?] Y) { Y, N = StringSplit <maxsplit = -1> (S) }`).unwrap_err();
+    assert most.contains("maxsplit is -1, which counts no splits"), most;
+}
+
+test "a Tokenizer refuses what says no token" {
+    let of = |attrs: String| text_refusal(
+        `com.microsoft.Tokenizer <mark = 0, pad_value = "", ${attrs}> (S)`,
+    )
+        .trim_prefix("Y = com.microsoft.Tokenizer: ")
+        .to_string();
+    let both = of("mincharnum = 1, tokenexp = \"a\", separators = [\" \"]");
+    assert both == "is given both tokenexp and separators", both;
+    let neither = of("mincharnum = 1");
+    assert neither == "is given neither tokenexp nor separators", neither;
+    let empty = of("mincharnum = 1, separators = [\" \", \"\"]");
+    assert empty == "separators holds an empty string among others", empty;
+    let short = of("mincharnum = 0, tokenexp = \"a\"");
+    assert short.contains("mincharnum is 0, and a token holds a character"), short;
+}
+
+test "a TfIdfVectorizer refuses a pool that does not say where each n-gram counts" {
+    let of = |attrs: String| text_refusal(
+        `TfIdfVectorizer <min_gram_length = 1, max_gram_length = 2, max_skip_count = 0, ${attrs}> (I)`,
+    )
+        .trim_prefix("Y = TfIdfVectorizer: ")
+        .to_string();
+    let pool = "pool_int64s = [1, 2, 1, 2]";
+    let split = of(`mode = "TF", ${pool}, ngram_counts = [0, 1], ngram_indexes = [0, 1]`);
+    assert split == "the 2-grams of the pool are from 1 to 4", split;
+    let few = of(`mode = "TF", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1]`);
+    assert few == "2 ngram_indexes for 3 n-grams", few;
+    let shared = of(`mode = "TF", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1, 1]`);
+    assert shared == "ngram_indexes holds 1, which is taken or not in [0, 16777216)", shared;
+    let twice = of(`mode = "TF", pool_int64s = [1, 1, 1, 2], ngram_counts = [0, 2], ngram_indexes = [0, 1, 2]`);
+    assert twice == "the pool holds an n-gram twice", twice;
+    let mode = of(`mode = "tf", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1, 2]`);
+    assert mode == "mode tf is not TF, IDF or TFIDF", mode;
+    let weights = of(`mode = "IDF", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1, 2], weights = [1.0]`);
+    assert weights == "1 weights for 3 n-grams", weights;
 }
 
 test "the operators of ai.onnx.ml refuse a list that does not fit the features" {
@@ -4025,7 +4096,7 @@ test "a tree listed a node at a time is refused where its nodes make no tree" {
     assert aggregate == "aggregate_function MEDIAN is not AVERAGE, SUM, MIN or MAX", aggregate;
 }
 
-test "TreeEnsembleClassifier refuses labels that are strings, and a vote for none of its labels" {
+test "TreeEnsembleClassifier refuses a vote for none of its labels" {
     let of = |labels: String| refusal_at(
         "TreeEnsembleClassifier",
         3,
@@ -4034,7 +4105,7 @@ test "TreeEnsembleClassifier refuses labels that are strings, and a vote for non
         class_weights = [1.0], ${labels}`,
     );
     let strings = of("classlabels_strings = [\"a\", \"b\"]");
-    assert strings == "classlabels_strings holds strings, which no tensor of Loam does", strings;
+    assert strings == "a leaf votes for target 2 of 2", strings;
     let vote = of("classlabels_int64s = [4, 6]");
     assert vote == "a leaf votes for target 2 of 2", vote;
 }
