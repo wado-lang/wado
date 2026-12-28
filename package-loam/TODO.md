@@ -205,7 +205,8 @@ beside the roadmap and holds no item up.
      turns together, and onnxruntime's CPU refuses it.
    - `QAttention`, without a buffer the past and the present share, since no
      operand says how much of it is past.
-   - `MultiHeadAttention`, without a bias beside a packed query or key.
+   - `MultiHeadAttention` and `DecoderMaskedMultiHeadAttention`, without a bias
+     beside a packed key or a query packed by heads.
    - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
    - `CausalConvWithState`, only over one axis: without the attributes of its
      extended path, or more than one state in its window over a sequence whose

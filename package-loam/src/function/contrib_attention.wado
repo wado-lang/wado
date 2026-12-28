@@ -6,7 +6,7 @@ use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Heads, extended, fits_cache, packed, query_positions, scored, split } from "./heads.wado";
+use { Heads, extended, fits_cache, packed, query_positions, scored, split, written } from "./heads.wado";
 use { real_projection } from "./integer_product.wado";
 
 /// The operands of an attention past the ones it projects.
@@ -42,9 +42,18 @@ struct Projected {
     /// How many keys there are, the cache's among them, and the ones a shared
     /// buffer has yet to hold.
     total: Poly,
-    /// How many keys a shared buffer holds, a list of one.
-    written: Option<String>,
+    /// How many keys a shared buffer holds, where the cache is one.
+    filled: Option<Filled>,
     at: Operands,
+}
+
+/// How much of a shared buffer the past and the new keys fill:
+/// "effective_seq_length = (past_sequence_length + kv_sequence_length)".
+struct Filled {
+    /// It as the run computes it, a list of one.
+    count: String,
+    /// It where the build knows how much is past.
+    known: Option<Poly>,
 }
 
 /// `Attention`: "The weights for input projection of Q, K and V are merged. The
@@ -503,7 +512,7 @@ fn cached_attention(decomposed: &mut Decomposed, body: &mut FunctionBody, given:
         // the softmax reads, "of shape (batch_size, num_heads, sequence_length,
         // total_sequence_length)".
         let mut held = scores;
-        if let Some(count) = all.written {
+        if let Some({ count, .. }) = all.filled {
             held = body.node(_::Slice, [
                 scores,
                 body.ints([0]),
@@ -659,7 +668,7 @@ impl Projected {
     /// The attention of a node of no cache, over `total` keys.
     fn uncached(heads: [Heads, Heads, Heads], total: Poly, at: Operands) -> Projected {
         let [q, k, v] = heads;
-        return Projected { q, k, v, before: null, total, written: null, at };
+        return Projected { q, k, v, before: null, total, filled: null, at };
     }
 
     /// Puts the keys and the values after `past`, those of a cache, which is as
@@ -672,32 +681,34 @@ impl Projected {
         past: [String, String],
         place: [i32, i32],
     ) -> Result<(), String> {
+        let site = decomposed.node.site();
         let length = decomposed.extent_of(place.0, place.1)?.poly();
+        let new = self.total;
+        let after = |held: &Poly| new.try_add(held).ok_or(`${site}: ${new} + ${*held} leaves i64`);
         let Some(count) = shared_length(decomposed, body, &self.at)? else {
-            self.total = self.total
-                .try_add(&length)
-                .ok_or(
-                    `${decomposed.node.site()}: ${self.total} + ${length} leaves i64`,
-                )?;
+            self.total = after(&length)?;
             self.k = extended(body, &past.0, &self.k);
             self.v = extended(body, &past.1, &self.v);
             self.before = Option::Some(body.extent(&past.0, 2));
             return Result::Ok(());
         };
-        decomposed.at_most(&self.total, &length, `a buffer of ${length} must hold the ${self.total} new keys`)?;
+        let index = self.at.length.unwrap();
+        let mut known: Option<Poly> = null;
+        if decomposed.known[index] matches { Some(_) } {
+            known = Option::Some(after(&decomposed.polys_of(index)?[0])?);
+        }
+        let fewest = known.unwrap_or(new);
+        decomposed.at_most(&fewest, &length, `a buffer of ${length} must hold the ${fewest} keys`)?;
         self.total = length;
-        self.written = Option::Some(body.binary(_::Add, &count, &body.extents(&self.k.tensor, 2, Option::Some(3))));
-        let places = [
-            body.positions_along(&self.k.tensor, 0, 3),
-            body.positions_along(&self.k.tensor, 1, 3),
-            body.binary(_::Add, &body.positions_along(&self.k.tensor, 2, 3), &count),
-        ] as List<String>;
-        let mut held = |cache: String, new: &Heads| Heads {
-            ..*new,
-            tensor: body.scattered_at(decomposed, &cache, places, [], &new.tensor, "none"),
-        };
-        self.k = held(past.0, &self.k);
-        self.v = held(past.1, &self.v);
+        self.filled = Option::Some(
+            Filled {
+                count: body.binary(_::Add, &count, &body.extents(&self.k.tensor, 2, Option::Some(3))),
+                known,
+            },
+        );
+        let first = body.binary(_::Unsqueeze, &count, &body.ints([0]));
+        self.k.tensor = written(body, &past.0, &self.k, &first);
+        self.v.tensor = written(body, &past.1, &self.v, &first);
         self.before = Option::Some(count);
         return Result::Ok(());
     }
@@ -711,7 +722,7 @@ impl Projected {
         let Some(beams) = self.at.beams else {
             return Result::Ok(());
         };
-        if !node.has_operand(beams.sources) || self.written matches { null } {
+        if !node.has_operand(beams.sources) || self.filled matches { null } {
             return Result::Ok(());
         }
         let index = beams.sources;
@@ -753,16 +764,20 @@ impl Projected {
         given: &String,
     ) -> Result<String, String> {
         let last = decomposed.last_axis(index)?;
-        if self.written matches { null } {
+        let Some(filled) = self.filled else {
             decomposed.extent_is([index, last], &self.total)?;
             return Result::Ok(*given);
+        };
+        if let Some(count) = filled.known {
+            decomposed.extent_is([index, last], &count)?;
+        } else {
+            let own = decomposed.extent_of(index, last)?.poly();
+            decomposed.at_most(
+                &own,
+                &self.total,
+                `axis ${last} of ${decomposed.node.inputs[index]} must be at most ${self.total}`,
+            )?;
         }
-        let own = decomposed.extent_of(index, last)?.poly();
-        decomposed.at_most(
-            &own,
-            &self.total,
-            `axis ${last} of ${decomposed.node.inputs[index]} must be at most ${self.total}`,
-        )?;
         let places = body.positions_along(&self.k.tensor, 2, 1);
         let within = body.held_within(&places, &body.extent(given, last));
         return Result::Ok(body.node(_::Gather, [*given, within], [int_holder("axis", last as i64)]));
@@ -789,7 +804,7 @@ impl Projected {
             scores = body.binary(_::Add, &scores, &body.cast(bias));
         }
         let causal = node.declares("unidirectional") && decomposed.int_attr("unidirectional")? != 0;
-        if !causal && self.written matches { null } {
+        if !causal && self.filled matches { null } {
             return Result::Ok(scores);
         }
         let places = body.positions_along(&self.k.tensor, 2, 3);
@@ -798,7 +813,7 @@ impl Projected {
             // whatever the fill: `ContribAttentionCausalFill` shows it.
             body.binary(_::LessOrEqual, &places, &query_positions(body, &self.q, &self.before));
         } else {
-            body.binary(_::Less, &places, &self.written.unwrap());
+            body.binary(_::Less, &places, &self.filled.unwrap().count);
         };
         return Result::Ok(body.node(_::Where, [seen, scores, body.constant(f32::NEG_INFINITY)], []));
     }

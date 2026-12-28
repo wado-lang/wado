@@ -3142,7 +3142,23 @@ test "an attention refuses a shared buffer it cannot read" {
     let long = refused(
         `g (float[2, 7, 4] X, float[2, 2, 6, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", "", "", P, P, L) }`,
     );
-    assert long == "Y = com.microsoft.MultiHeadAttention: a buffer of 6 must hold the 7 new keys, and it is not", long;
+    assert long == "Y = com.microsoft.MultiHeadAttention: a buffer of 6 must hold the 7 keys, and it is not", long;
+}
+
+test "an attention holds the lengths a shared buffer gives where the build knows them" {
+    let shared = |past: String, mask: String, given: String| y_axes(
+        `g (float[2, 3, 4] X, float[2, 2, 6, 2] P, int32[2, ${mask}] M) => (float[?, ?, ?] Y) { ${past} Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", ${given}, "", P, P, L) }`,
+    );
+    let known = |past: i32| `L = Constant <value = int32[1] {${past}}> ()`;
+    assert shared(known(3), "6", "M").is_ok();
+    let full = shared(known(4), "6", `""`).unwrap_err();
+    assert full.ends_with("a buffer of 6 must hold the 7 keys, and it is not"), full;
+    let short = shared(known(2), "3", "M").unwrap_err();
+    assert short.ends_with("axis 1 of M must be 5, and it is not"), short;
+    // As a decoder's graph computes it, from the mask of the whole sequence.
+    let counted = `N = Shape <start = 1> (M) U = Constant <value = int64[1] {4}> () D = Sub (N, U) L = Cast <to = 6> (D)`;
+    let own = shared(counted, "T", "M").unwrap_err();
+    assert own.ends_with("axis 1 of M must be T - 1, and it is not"), own;
 }
 
 test "a MultiHeadAttention refuses a bias beside packed heads and a mask of five axes" {
