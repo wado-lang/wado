@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798414583392,
+  "lastUpdate": 1798417134346,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103545,6 +103545,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0a2c1f588d0bb5dcf56ad63ae619df2a6d21c39d"
         },
         "date": 1798414582495,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7b07dc14f53f1d7132edc19981041ca0f4e93e67",
+          "message": "Merge pull request #3320 from wado-lang/loam-paged-attention\n\nfeat(loam): build a graph that batches requests continuously, on onnxruntime's paged attentions",
+          "timestamp": "2026-12-28T09:02:13+09:00",
+          "tree_id": "d2646813d90673c4c5c12b696c279f6e032ac103",
+          "url": "https://github.com/wado-lang/wado/commit/7b07dc14f53f1d7132edc19981041ca0f4e93e67"
+        },
+        "date": 1798417133637,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
