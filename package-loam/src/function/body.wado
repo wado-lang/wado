@@ -516,6 +516,7 @@ impl FunctionBody {
     /// for each of its inputs.
     internal fn run(&mut self, name: String, graph: &Graph<Node>, operands: List<String>) -> List<String> {
         assert operands.len() == graph.inputs.len(), "each input is given an operand";
+        assert graph.initializers.is_empty();
         let graph = graph.named_under(&`${self.prefix}/${name}_${self.steps.len()}`);
         for let [i, vi] of graph.inputs.into_iter().enumerate() {
             self.output_to(_::Identity, [operands[i]], vi.name);
