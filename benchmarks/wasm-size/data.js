@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798472303956,
+  "lastUpdate": 1798476378040,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104425,6 +104425,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f1604d9303e67fbe52dbf80041f0eb29c4dad26f"
         },
         "date": 1798472302963,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d2c1868a24aa941bbffd9fab1958b48b6c2b6beb",
+          "message": "Merge pull request #3350 from wado-lang/loam-integers\n\nfeat(loam): build a model that computes over uint8, uint16, int16 or uint32",
+          "timestamp": "2026-12-29T01:24:17+09:00",
+          "tree_id": "d47684c4f86d69bcb6bbbeee36fdffab938c29a2",
+          "url": "https://github.com/wado-lang/wado/commit/d2c1868a24aa941bbffd9fab1958b48b6c2b6beb"
+        },
+        "date": 1798476376978,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
