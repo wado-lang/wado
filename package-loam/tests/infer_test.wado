@@ -2802,8 +2802,8 @@ test "a QuantizeLinear refuses a scale that does not fit its operand" {
     assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
     assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
     assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
-    assert refused("5", "<output_dtype = 5>") == "Y = QuantizeLinear: output_dtype 5 is not an element type Loam holds";
-    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8 or i8";
+    assert refused("5", "<output_dtype = 21>") == "Y = QuantizeLinear: output_dtype 21 is not an element type Loam holds";
+    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8, i8, u16, i16";
 }
 
 test "a QuantizeLinear and a DequantizeLinear hold the default axis to no scale of the whole" {
@@ -3355,14 +3355,21 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
     assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
 }
 
-test "a hash of integers gives an int32 of integers" {
-    let hashed = |element: String, attrs: String| refused(
-        `g (${element}[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 ${attrs} (X) }`,
+test "a hash is of 32-bit words" {
+    let half = refused("g (float16[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 <positive = 0> (X) }");
+    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32 and int64", half;
+}
+
+test "a MatMulInteger16 multiplies 16-bit integers" {
+    let multiplied = |a: String, b: String, y: String| refused(
+        `g (${a}[2, 3] A, ${b}[3, 2] B) => (${y}[2, 2] Y) { Y = com.microsoft.MatMulInteger16 (A, B) }`,
     );
-    let unsigned = hashed("int32", "");
-    assert unsigned == "Y = com.microsoft.MurmurHash3: positive asks for a uint32, which is not compiled", unsigned;
-    let float = hashed("float", "<positive = 0>");
-    assert float == "Y = com.microsoft.MurmurHash3: hashes f32, and Loam hashes int32 and int64", float;
+    let bytes = multiplied("uint8", "uint16", "uint32");
+    assert bytes == "Y = com.microsoft.MatMulInteger16: operand A is u8, where Loam takes u16, i16", bytes;
+    let mixed = multiplied("uint16", "int16", "uint32");
+    assert mixed == "Y: declared uint32 and computed in int32", mixed;
+    let unsigned = multiplied("uint16", "uint16", "int32");
+    assert unsigned == "Y: declared int32 and computed in uint32", unsigned;
 }
 
 test "an operator over a layout of cublasLt keeps it" {
@@ -3405,15 +3412,11 @@ test "an operand read along its last axis is no scalar" {
     assert dropout == "Y = com.microsoft.BiasDropout: X has no axis to hold its elements", dropout;
 }
 
-test "a check for finite elements and a sum of bytes refuse what they do not compute" {
+test "a check for finite elements looks for one kind or both" {
     let both = refused(
         "g (float[2] X) => (bool Y) { Y = com.microsoft.IsAllFinite <isinf_only = 1, isnan_only = 1> (X) }",
     );
     assert both == "Y = com.microsoft.IsAllFinite: checks only for an infinity and only for a NaN", both;
-    let sum = refused(
-        "g (uint8[2] X) => (uint32[?] Y) { Y = com.microsoft.ReduceSumInteger <axes = [0], keepdims = 1> (X) }",
-    );
-    assert sum == "Y = com.microsoft.ReduceSumInteger: sums uint8 as uint32, which is not compiled", sum;
 }
 
 test "MatMulBnb4 refuses a packing it does not hold" {
@@ -3665,8 +3668,8 @@ test "a BitCast keeps the width of an element" {
     let cast = |from: String, to: i32| refused(`g (${from}[N] X) => (float[N] Y) { Y = BitCast <to = ${to}> (X) }`);
     let wider = cast("float", 7);
     assert wider == "Y = BitCast: reads the bits of f32 as i64, which is not as wide", wider;
-    let unheld = cast("float", 12);
-    assert unheld == "Y = BitCast: `to` is element type 12, which no kernel holds", unheld;
+    let unheld = cast("float", 21);
+    assert unheld == "Y = BitCast: `to` is element type 21, which no kernel holds", unheld;
 }
 
 test "Pack and Unpack take one spelling of a code, over an axis the build knows" {

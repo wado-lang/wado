@@ -2,7 +2,7 @@
 //! integers, the paddings of a batch of sequences, and the merge of the indices
 //! a sparse attention reads.
 
-use loam_oracle::model::{Attr, FLOAT, INT32, INT64, UINT8, node};
+use loam_oracle::model::{Attr, FLOAT, INT32, INT64, UINT8, UINT32, node};
 
 use super::quantization::{byte, scale};
 use super::{
@@ -210,6 +210,20 @@ fn murmurs(add: &mut impl FnMut(&str, Spec)) {
             ),
         );
     }
+    // "If value is 1, output type is uint32_t", as it is by default.
+    let unsigned = |ty: i32| over_ids("MurmurHash3", &[("A", ty, int64(&[2, 3], &values))], &[], 0);
+    add("MurmurHash3Unsigned", unsigned(INT32));
+    add("MurmurHash3Uint32", unsigned(UINT32));
+    let nodes = vec![
+        node("com.microsoft.MurmurHash3", &["A"], &["R"], &[]),
+        node("Cast", &["R"], &["Y"], &[to(INT64)]),
+    ];
+    add(
+        "MurmurHash3Float",
+        Spec::new(&[("A", float(&[2, 3]))], nodes)
+            .out(INT64)
+            .microsoft(),
+    );
 }
 
 /// `RestorePadding` of 5 tokens in two sequences of 4, which the oracle writes

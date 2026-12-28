@@ -1,6 +1,7 @@
 //! The functions of linear quantization: a real value held as an integer, read
 //! through a scale and a zero point.
 
+use { integer_range } from "../element.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -12,13 +13,13 @@ internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody
     let node = decomposed.node;
     let site = node.site();
     let named = element_named(decomposed, "output_dtype", 21)?;
-    let zero_point = if node.has_operand(2) { Option::Some(byte_of(decomposed, 2)?) } else { null };
+    let zero_point = if node.has_operand(2) { Option::Some(integer_of(decomposed, 2, &NARROW)?) } else { null };
     if let Some(n) = named && let Some(z) = zero_point && n != z {
         return Result::Err(`${site}: output_dtype is ${n}, and the zero point ${node.inputs[2]} is ${z}`);
     }
     let target = named.unwrap_or(zero_point.unwrap_or(ElementKind::U8));
-    if !is_byte(target) {
-        return Result::Err(`${site}: output_dtype is ${target}, and Loam quantizes to u8 or i8`);
+    if !NARROW.contains(&target) {
+        return Result::Err(`${site}: output_dtype is ${target}, and Loam quantizes to ${NARROW.join(", ")}`);
     }
     if decomposed.since >= 19 {
         // "It only applies for float 8 quantization".
@@ -49,7 +50,7 @@ internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBo
     let from = decomposed.element_of(0)?;
     let whole = from matches { _::I32 };
     if !whole {
-        byte_of(decomposed, 0)?;
+        integer_of(decomposed, 0, &NARROW)?;
     }
     // ONNX's: "In the case of dequantizing `int32`, there's no zero point (zero
     // point is supposed to be 0)." onnxruntime's own subtracts one.
@@ -227,13 +228,22 @@ impl Centered {
         let node = decomposed.node;
         let [index, zero_point] = pair;
         let element = byte_of(decomposed, index)?;
-        let x = body.cast(node.inputs[index]);
         if !node.has_operand(zero_point) {
-            return Result::Ok(Centered { tensor: x, bound: if element matches { _::I8 } { 128 } else { 255 } });
+            return Result::Ok(Centered::whole(body, &node.inputs[index], element));
         }
+        let x = body.cast(node.inputs[index]);
         zero_point_checked(decomposed, index, zero_point)?;
         let zero = body.cast(placed(decomposed, body)?);
         return Result::Ok(Centered { tensor: body.binary(_::Sub, &x, &zero), bound: 255 });
+    }
+
+    /// `x`, an `element`, whose zero point is 0.
+    internal fn whole(body: &mut FunctionBody, x: &String, element: ElementKind) -> Centered {
+        let [least, greatest] = integer_range(element);
+        return Centered {
+            tensor: body.cast(*x),
+            bound: i64::max(-least, greatest),
+        };
     }
 }
 
@@ -350,29 +360,33 @@ internal fn quantized(body: &mut FunctionBody, y: &String, zero_point: Option<St
     if let Some(z) = zero_point {
         rounded = body.binary(_::Add, &rounded, &body.cast(z));
     }
-    let [least, greatest] = if target matches { _::I8 } {
-        [-128.0 as f32, 127.0 as f32];
-    } else {
-        [0.0 as f32, 255.0 as f32];
-    };
+    let [least, greatest] = integer_range(target);
     let held = body.binary(
         _::Min,
-        &body.binary(_::Max, &rounded, &body.constant(least)),
-        &body.constant(greatest),
+        &body.binary(_::Max, &rounded, &body.constant(least as f32)),
+        &body.constant(greatest as f32),
     );
     return body.cast_to(held, target);
 }
 
-fn is_byte(element: ElementKind) -> bool {
-    return element matches { _::U8 | _::I8 };
-}
+global BYTES: List<ElementKind> = [ElementKind::U8, ElementKind::I8];
+
+/// The integers whose every value and difference an f32 holds.
+global NARROW: List<ElementKind> = [ElementKind::U8, ElementKind::I8, ElementKind::U16, ElementKind::I16];
 
 /// The element of operand `index`, held to the bytes.
 internal fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
+    return integer_of(decomposed, index, &BYTES);
+}
+
+/// The element of operand `index`, held to `admitted`.
+internal fn integer_of(decomposed: &Decomposed, index: i32, admitted: &List<ElementKind>) -> Result<ElementKind, String> {
     let element = decomposed.element_of(index)?;
-    if !is_byte(element) {
+    if !admitted.contains(&element) {
         let node = decomposed.node;
-        return Result::Err(`${node.site()}: operand ${node.inputs[index]} is ${element}, where Loam takes u8 or i8`);
+        return Result::Err(
+            `${node.site()}: operand ${node.inputs[index]} is ${element}, where Loam takes ${admitted.join(", ")}`,
+        );
     }
     return Result::Ok(element);
 }

@@ -1,0 +1,155 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/integer.wado";
+
+test "Arithmetic of uint8 wraps" {
+    agrees_on_cpu::<cases::AddUint8Case>();
+    agrees_on_cpu::<cases::SubUint8Case>();
+    agrees_on_cpu::<cases::MulUint8Case>();
+    agrees_on_cpu::<cases::DivUint8Case>();
+    agrees_on_cpu::<cases::ModUint8Case>();
+}
+
+test "The order of uint8" {
+    agrees_on_cpu::<cases::LessUint8Case>();
+    agrees_on_cpu::<cases::MaxUint8Case>();
+    agrees_on_cpu::<cases::MinUint8Case>();
+    agrees_on_cpu::<cases::ClipUint8Case>();
+    agrees_on_cpu::<cases::SignUint8Case>();
+}
+
+test "Reductions of uint8" {
+    agrees_on_cpu::<cases::ReduceSumUint8Case>();
+    agrees_on_cpu::<cases::ReduceMaxUint8Case>();
+    agrees_on_cpu::<cases::ReduceMinUint8Case>();
+    agrees_on_cpu::<cases::ReduceProdUint8Case>();
+}
+
+test "Arithmetic of uint16 wraps" {
+    agrees_on_cpu::<cases::AddUint16Case>();
+    agrees_on_cpu::<cases::SubUint16Case>();
+    agrees_on_cpu::<cases::MulUint16Case>();
+    agrees_on_cpu::<cases::DivUint16Case>();
+    agrees_on_cpu::<cases::ModUint16Case>();
+}
+
+test "The order of uint16" {
+    agrees_on_cpu::<cases::LessUint16Case>();
+    agrees_on_cpu::<cases::MaxUint16Case>();
+    agrees_on_cpu::<cases::MinUint16Case>();
+    agrees_on_cpu::<cases::ClipUint16Case>();
+    agrees_on_cpu::<cases::SignUint16Case>();
+}
+
+test "Reductions of uint16" {
+    agrees_on_cpu::<cases::ReduceSumUint16Case>();
+    agrees_on_cpu::<cases::ReduceMaxUint16Case>();
+    agrees_on_cpu::<cases::ReduceMinUint16Case>();
+    agrees_on_cpu::<cases::ReduceProdUint16Case>();
+}
+
+test "Arithmetic of int16 wraps" {
+    agrees_on_cpu::<cases::AddInt16Case>();
+    agrees_on_cpu::<cases::SubInt16Case>();
+    agrees_on_cpu::<cases::MulInt16Case>();
+    agrees_on_cpu::<cases::DivInt16Case>();
+    agrees_on_cpu::<cases::ModInt16Case>();
+}
+
+test "The order of int16" {
+    agrees_on_cpu::<cases::LessInt16Case>();
+    agrees_on_cpu::<cases::MaxInt16Case>();
+    agrees_on_cpu::<cases::MinInt16Case>();
+    agrees_on_cpu::<cases::ClipInt16Case>();
+    agrees_on_cpu::<cases::SignInt16Case>();
+}
+
+test "Reductions of int16" {
+    agrees_on_cpu::<cases::ReduceSumInt16Case>();
+    agrees_on_cpu::<cases::ReduceMaxInt16Case>();
+    agrees_on_cpu::<cases::ReduceMinInt16Case>();
+    agrees_on_cpu::<cases::ReduceProdInt16Case>();
+}
+
+test "Arithmetic of uint32 wraps" {
+    agrees_on_cpu::<cases::AddUint32Case>();
+    agrees_on_cpu::<cases::SubUint32Case>();
+    agrees_on_cpu::<cases::MulUint32Case>();
+    agrees_on_cpu::<cases::DivUint32Case>();
+    agrees_on_cpu::<cases::ModUint32Case>();
+}
+
+test "The order of uint32" {
+    agrees_on_cpu::<cases::LessUint32Case>();
+    agrees_on_cpu::<cases::MaxUint32Case>();
+    agrees_on_cpu::<cases::MinUint32Case>();
+    agrees_on_cpu::<cases::ClipUint32Case>();
+    agrees_on_cpu::<cases::SignUint32Case>();
+}
+
+test "Reductions of uint32" {
+    agrees_on_cpu::<cases::ReduceSumUint32Case>();
+    agrees_on_cpu::<cases::ReduceMaxUint32Case>();
+    agrees_on_cpu::<cases::ReduceMinUint32Case>();
+    agrees_on_cpu::<cases::ReduceProdUint32Case>();
+}
+
+test "The bits of uint16" {
+    agrees_on_cpu::<cases::BitwiseXorUint16Case>();
+    agrees_on_cpu::<cases::BitShiftLUint16Case>();
+    agrees_on_cpu::<cases::BitShiftRUint16Case>();
+}
+
+test "Cast to and from uint16" {
+    agrees_on_cpu::<cases::CastInt64ToUint16Case>();
+    agrees_on_cpu::<cases::CastUint16ToFloatCase>();
+    agrees_on_cpu::<cases::CastFloatToUint16Case>();
+    agrees_on_cpu::<cases::CastUint16ThroughInt8Case>();
+}
+
+test "The bits of int16" {
+    agrees_on_cpu::<cases::BitwiseXorInt16Case>();
+}
+
+test "Cast to and from int16" {
+    agrees_on_cpu::<cases::CastInt64ToInt16Case>();
+    agrees_on_cpu::<cases::CastInt16ToFloatCase>();
+    agrees_on_cpu::<cases::CastFloatToInt16Case>();
+    agrees_on_cpu::<cases::CastInt16ThroughInt8Case>();
+}
+
+test "The bits of uint32" {
+    agrees_on_cpu::<cases::BitwiseXorUint32Case>();
+    agrees_on_cpu::<cases::BitShiftLUint32Case>();
+    agrees_on_cpu::<cases::BitShiftRUint32Case>();
+}
+
+test "Cast to and from uint32" {
+    agrees_on_cpu::<cases::CastInt64ToUint32Case>();
+    agrees_on_cpu::<cases::CastUint32ToFloatCase>();
+    agrees_on_cpu::<cases::CastFloatToUint32Case>();
+    agrees_on_cpu::<cases::CastUint32ThroughInt8Case>();
+}
+
+test "MatMulInteger16 wraps its sums in 32 bits" {
+    agrees_on_cpu::<cases::MatMulInteger16Case>();
+    agrees_on_cpu::<cases::MatMulInteger16UnsignedCase>();
+    agrees_on_cpu::<cases::MatMulInteger16MixedCase>();
+}
+
+test "QuantizeLinear to 16 bits" {
+    agrees_on_cpu::<cases::QuantizeLinearU16Case>();
+    agrees_on_cpu::<cases::QuantizeLinearI16Case>();
+    agrees_on_cpu::<cases::QuantizeLinearToI16Case>();
+}
+
+test "DequantizeLinear from 16 bits" {
+    agrees_on_cpu::<cases::DequantizeLinearU16Case>();
+    agrees_on_cpu::<cases::DequantizeLinearI16Case>();
+}
+
+test "ReduceSumInteger of uint8" {
+    agrees_on_cpu::<cases::ReduceSumIntegerUint8Case>();
+}

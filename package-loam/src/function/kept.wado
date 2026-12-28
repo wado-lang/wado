@@ -214,8 +214,8 @@ fn unique_outputs(
     let rank = decomposed.extents_of(0)?.len();
     let sliced_along = axis.unwrap_or(0);
     let x = if axis matches { Some(_) } { node.inputs[0] } else { flat(body, &node.inputs[0]) };
-    // No kernel sorts a uint8 or a bool.
-    let keys = if decomposed.element_of(0)? matches { _::U8 | _::Bool } { body.cast_to(x, ElementKind::I32) } else { x };
+    // No kernel sorts a bool.
+    let keys = if decomposed.element_of(0)? matches { _::Bool } { body.cast_to(x, ElementKind::I32) } else { x };
     let ranked = if axis matches { Some(_) } && rank > 1 {
         let by_slice = body.moved(&keys, rank, sliced_along, 0);
         Ranked::of_rows(body, &body.node(_::Flatten, [by_slice], [int_holder("axis", 1)]));

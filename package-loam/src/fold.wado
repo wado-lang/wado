@@ -520,8 +520,8 @@ fn cast(x: &Known, to: ElementKind) -> Option<Known> {
         _::F16 | _::BF16 && !x.elements matches { Floats(_) } => {
             return null;
         },
-        // `in_width` would wrap a float past a byte, which the run saturates.
-        _::U8 | _::I8 => {
+        // `in_width` would wrap a float these do not hold, which the run saturates.
+        _::U8 | _::I8 | _::U16 | _::I16 | _::U32 => {
             return null;
         },
         _::F32 | _::F16 | _::BF16 => {

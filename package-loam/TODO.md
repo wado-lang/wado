@@ -41,7 +41,8 @@ beside the roadmap and holds no item up.
    are not given yet. Finished when a node of any operator produces each output
    its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i8`, `i64`, `i32` or `bool` (see Element types and precision), or as strings
+   `i8`, `u16`, `i16`, `u32`, `i64`, `i32` or `bool` (see Element types and
+   precision), or as strings
    that the host alone computes over. Any other type stops the build naming it.
    Finished when each operator computes over every type onnxruntime computes it
    over but `double` (see Later): every integer width, the f8 and 4-bit types,
@@ -66,9 +67,8 @@ beside the roadmap and holds no item up.
      `-1` and the `0` of a `Reshape`, the negative count of a `Pad`, and the `1`
      by which an `Expand` keeps a longer axis. A `CenterCropPad` that only the
      run finds to pad needs an element to pad beside.
-   - Indexing and layout: `Pack` and
-     `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
-     whose length only the run knows. Loam refuses both.
+   - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
+     the run knows. Loam refuses both.
    - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
@@ -212,13 +212,11 @@ beside the roadmap and holds no item up.
      length only the run knows.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
-   - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
-     no tensor of Loam holds.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
-   - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
-     uint32.
+   - `MurmurHash3`, only of float, uint32, int32 and int64: not of uint64,
+     double or strings.
    - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
      states `capture_count` asks for, and the convolution without a kernel that
      changes by token or a state several convolutions share.
@@ -243,8 +241,8 @@ beside the roadmap and holds no item up.
      decoder reads an encoder's output, as those of a `BeamSearch` of another
      `model_type` do. Loam lowers neither.
    - The operators over a tensor no tensor of Loam holds, none of which it
-     lowers: `SparseToDenseMatMul` over a sparse one, `MatMulInteger16` over
-     int16 and `MatMulBlockQuantizedFp8Weight` over a float 8.
+     lowers: `SparseToDenseMatMul` over a sparse one and
+     `MatMulBlockQuantizedFp8Weight` over a float 8.
 
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.
@@ -517,12 +515,12 @@ products take most of the device time (`benchmark/gemma3_270m/profile.wado`).
 A norm runs apart from the product it feeds. The `q4f16` export's products
 are slower still: each weight rounds to f16 through an emulated conversion.
 
-A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `i64`, `i32` or `bool`,
-and every other element type stops the build naming it. `i64`, `i32` and `i8`
-compute `ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the
-bitwise operators, `u8` computes `Equal` and the bitwise operators, and every other
-operator over an integer stops the build. Arithmetic in `double` and the
-other integer types is a second instantiation of the same kernels. Wado has a
+A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `u16`, `i16`, `u32`, `i64`,
+`i32` or `bool`, and every other element type stops the build naming it. An
+integer computes `ReduceSum`, `ReduceProd`, `ReduceMax`, `ReduceMin`, the binary arithmetic but `Pow`, the
+comparisons and the bitwise operators, and every other operator over an integer
+stops the build: `Abs`, `Neg` and `MatMul` among them. Arithmetic in `double`
+and `uint64` is a second instantiation of the same kernels. Wado has a
 primitive for nearly every ONNX element type, so what a step adds is kernels
 that compute in one, never the mapping.
 
