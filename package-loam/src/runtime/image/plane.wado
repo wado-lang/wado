@@ -9,12 +9,12 @@ pub struct Plane {
     pub samples: ByteList,
     pub start: i32,
     pub stride: i32,
-    pub across: Sampling,
-    pub down: Sampling,
+    pub across: PlaneAxis,
+    pub down: PlaneAxis,
 }
 
 /// A plane along one axis.
-pub struct Sampling {
+pub struct PlaneAxis {
     /// How many samples it has.
     pub length: i32,
     /// It has `factor` samples where the image has `most`.
@@ -22,10 +22,10 @@ pub struct Sampling {
     pub most: i32,
 }
 
-impl Sampling {
+impl PlaneAxis {
     /// "xi = ⌈X × Hi / Hmax⌉", of ITU-T T.81.
-    internal fn of(length: i32, factor: i32, most: i32) -> Sampling {
-        return Sampling {
+    internal fn of(length: i32, factor: i32, most: i32) -> PlaneAxis {
+        return PlaneAxis {
             length: (length as i64 * factor as i64).div_ceil(most as i64) as i32,
             factor,
             most,

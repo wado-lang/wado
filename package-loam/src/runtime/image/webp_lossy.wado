@@ -1,6 +1,6 @@
 //! The key frame of a WebP file's `VP8 ` chunk, as RFC 6386 defines it.
 
-use { Plane, Sampling } from "./plane.wado";
+use { Plane, PlaneAxis } from "./plane.wado";
 use { Area, ByteOrder, Raster, zigzag } from "./raster.wado";
 use { FilterKind, Smoothing, smooth } from "./webp_lossy_filter.wado";
 use { COEFFICIENT_ODDS, COEFFICIENT_UPDATE_ODDS, SUBBLOCK_MODE_ODDS } from "./webp_lossy_odds.wado";
@@ -577,8 +577,8 @@ impl Frame {
                 samples: p.samples,
                 start: p.place(0, 0),
                 stride: p.stride,
-                across: Sampling::of(area.width(), parts, 2),
-                down: Sampling::of(area.height(), parts, 2),
+                across: PlaneAxis::of(area.width(), parts, 2),
+                down: PlaneAxis::of(area.height(), parts, 2),
             };
             planes.push(plane.over(area));
         }
