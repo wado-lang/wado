@@ -259,14 +259,102 @@ fn a_packaged_nested_generator_is_one_for_every_consumer() {
     );
     assert_eq!(first, second);
 
-    let components = |files: &BTreeMap<String, Vec<u8>>| {
+    assert_same_components(builds);
+}
+
+/// A module made for a generator that sits at its package's root is that
+/// package's, not that of the package around it.
+#[test]
+fn a_nested_generator_at_its_package_root_is_free_of_what_encloses_it() {
+    let project = fixture("kiln_nested_own_package");
+    let outer = project.path().join("outer");
+    for file in ["generator.wado", "value.txt"] {
+        std::fs::rename(outer.join("src").join(file), outer.join(file)).unwrap();
+    }
+    edit(
+        &outer.join("wado.toml"),
+        "src/generator.wado",
+        "generator.wado",
+    );
+    edit(
+        &project.path().join("src/main.wado"),
+        "outer/src/generator.wado",
+        "outer/generator.wado",
+    );
+
+    // The generator then holds the name of the module made for it.
+    std::fs::write(outer.join("value.txt"), "#file.len()\n").unwrap();
+
+    let builds = ["0.1.0", "0.1.0-longer"].map(|version| {
+        edit(&project.path().join("wado.toml"), "0.1.0", version);
+        let tree = project.path().join("build/kiln");
+        if tree.exists() {
+            std::fs::remove_dir_all(&tree).unwrap();
+        }
+        assert!(run_project(project.path()).status.success(), "{version}");
+        let mut files = BTreeMap::new();
+        read_files(&tree, &mut files);
         files
-            .iter()
-            .filter(|(path, _)| path.starts_with("generators/"))
-            .map(|(path, component)| (path.clone(), component.clone()))
-            .collect::<BTreeMap<_, _>>()
-    };
-    let [first, second] = builds.each_ref().map(components);
+    });
+    assert_same_components(builds);
+}
+
+/// A generator's own build writes where the clause's `output_dir` says, and a
+/// consumer's into the consumer's tree. A consumer tested in the same run is
+/// held to its own module, so an edit reaches it.
+#[test]
+fn a_consumer_follows_an_edit_past_the_generators_own_output_dir() {
+    let project = fixture("kiln_nested_own_package");
+    let outer = project.path().join("outer/src");
+    edit(
+        &outer.join("generator.wado"),
+        r#"module: "lib:inner""#,
+        r#"module: "lib:inner", output_dir: "./gen""#,
+    );
+    std::fs::write(outer.join("model.spec"), "a model\n").unwrap();
+    for (path, module) in [
+        ("outer/src/own_test.wado", "./generator.wado"),
+        ("src/main_test.wado", "../outer/src/generator.wado"),
+    ] {
+        std::fs::write(
+            project.path().join(path),
+            format!(
+                r#"use {{ model }} from "./model.spec" with {{ generator: {{ module: "{module}" }} }};
+
+test {{
+    assert model() == 7;
+}}
+"#
+            ),
+        )
+        .unwrap();
+    }
+    wado_in(project.path())
+        .args(["test", "-p", "1"])
+        .args(["outer/src/own_test.wado", "src/main_test.wado"])
+        .assert()
+        .success();
+    assert!(outer.join("gen/value.wado").exists());
+
+    std::fs::write(outer.join("value.txt"), "8\n").unwrap();
+    let out = run_project(project.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("model 8"), "got: {stdout}");
+}
+
+/// Replaces `from`, which the file at `path` holds, with `to`.
+fn edit(path: &Path, from: &str, to: &str) {
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(text.contains(from), "{} holds {from}", path.display());
+    std::fs::write(path, text.replace(from, to)).unwrap();
+}
+
+/// Both `build/kiln` trees hold the one inner generator and the one outer.
+fn assert_same_components(builds: [BTreeMap<String, Vec<u8>>; 2]) {
+    let [first, second] = builds.map(|mut files| {
+        files.retain(|path, _| path.starts_with("generators/"));
+        files
+    });
     assert_eq!(first.len(), 2, "the inner generator and the outer");
     assert!(
         first == second,

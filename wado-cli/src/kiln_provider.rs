@@ -51,13 +51,16 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use wado_compiler::kiln::inline::DEFAULT_INLINE_OUTPUT_DIR_PREFIX;
-use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
+use wado_compiler::kiln::{GeneratorModule, InvocationIndex, InvocationPath, OptionsDescriptor};
+use wado_compiler::loader::strip_kiln_scheme;
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir, PackageDir};
 use wado_lsp::host::discovery::{
     Disk, Graph, absolute, nearest_manifest_dir, normalize_path, relative_path, slash_separated,
 };
-use wado_manifest::{DevDependencies, LOCK_FILENAME, LockedPackage, LockedSource};
+use wado_manifest::{
+    DevDependencies, LOCK_FILENAME, LockedPackage, LockedSource, MANIFEST_FILENAME,
+};
 
 use crate::build_dep::{GENERATOR_WORLD_FQ, ResolvedBuildDep, pull_generator};
 use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
@@ -675,6 +678,16 @@ impl GeneratedTree {
         }
     }
 
+    /// Whether every module `invocations` made lies in the build's tree. One a
+    /// clause's `output_dir` puts elsewhere has no name that another build
+    /// could find its own by, so the generator is the build's alone.
+    fn holds(&self, invocations: &InvocationIndex) -> bool {
+        invocations
+            .entries()
+            .map(|(_, _, uri)| strip_kiln_scheme(uri).expect("a pipeline redirects to its output"))
+            .all(|module| self.named(&module).is_some())
+    }
+
     fn own(&self) -> PathBuf {
         self.package.join(DEFAULT_INLINE_OUTPUT_DIR_PREFIX)
     }
@@ -684,11 +697,15 @@ impl GeneratedTree {
     fn module_dir(&self, file: &Path, host: &FilesystemCompilerHost) -> ModuleDir {
         let dir = file.parent().expect("a module is a file");
         let inside = dir.strip_prefix(&self.package).expect("named from there");
+        let manifest = self.package.join(MANIFEST_FILENAME).display().to_string();
         ModuleDir {
-            package: host.module_dir("./").package.map(|package| PackageDir {
-                dir: slash_separated(inside),
-                ..package
-            }),
+            package: host
+                .module_dir(&manifest)
+                .package
+                .map(|package| PackageDir {
+                    dir: slash_separated(inside),
+                    ..package
+                }),
             path: relative_path(&absolute(host.base_path()), dir),
         }
     }
@@ -1141,10 +1158,13 @@ impl CliGeneratorProvider {
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
+        let shared = GeneratedTree::of(&self.manifest_root, &host).holds(&invocations);
         if !self.no_cache
             && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
         {
-            self.record_build(&abs, path.as_str());
+            if shared {
+                self.record_build(&abs, path.as_str());
+            }
             return Ok(resolved);
         }
         // Single-flight: a parallel `wado test` resolves this generator once
@@ -1157,9 +1177,11 @@ impl CliGeneratorProvider {
             None => None,
         };
         if !self.no_cache {
-            let cached = self
-                .try_read_cache(path.as_str(), &host)
-                .or_else(|| self.try_read_other_build(&abs, path.as_str(), &host));
+            let cached = self.try_read_cache(path.as_str(), &host).or_else(|| {
+                shared
+                    .then(|| self.try_read_other_build(&abs, path.as_str(), &host))
+                    .flatten()
+            });
             if let Some(resolved) = cached {
                 return Ok(resolved);
             }
@@ -1174,7 +1196,9 @@ impl CliGeneratorProvider {
             )
             .await?;
         self.observe_closure(path.as_str(), &host);
-        self.record_build(&abs, path.as_str());
+        if shared {
+            self.record_build(&abs, path.as_str());
+        }
         Ok(generator)
     }
 }
@@ -1670,6 +1694,64 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
             .block_on(async { later.resolve(&module).await })
             .unwrap_or_else(|e| panic!("resolve: {e:?}"));
         assert_eq!(later.compile_count(), 0);
+    }
+
+    /// So is one importing a module Kiln makes, which each package's build
+    /// makes in its own tree.
+    #[test]
+    fn one_run_compiles_a_nested_generator_once_for_every_consumer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let generator = tmp.path().join("gen");
+        std::fs::create_dir(&generator).unwrap();
+        for (file, content) in [
+            (
+                "wado.toml",
+                "[package]\nnamespace = \"acme\"\nname = \"gen\"\nversion = \"0.1.0\"\n",
+            ),
+            ("n.txt", "\n"),
+            (
+                "inner.wado",
+                r#"use { Error, OutputFile, Request, Response } from "core:kiln";
+export fn generate(req: Request) -> Result<Response, Error> {
+    let content = `${req.origin().header()}pub fn n() -> i32 { return 1; }\n`;
+    let files: List<OutputFile> = [OutputFile { path: "n.wado", content, is_entry: true }];
+    return Result::Ok(Response { files });
+}
+"#,
+            ),
+            (
+                "generator.wado",
+                r#"use { Error, Request, Response } from "core:kiln";
+use { n } from "./n.txt" with { generator: { module: "./inner.wado" } };
+export fn generate(_req: Request) -> Result<Response, Error> {
+    let _ = n();
+    return Result::Ok(Response { files: [] });
+}
+"#,
+            ),
+        ] {
+            std::fs::write(generator.join(file), content).unwrap();
+        }
+        let run = Arc::new(RunCache::new());
+        let consumer = |name: &str| {
+            let root = tmp.path().join(name);
+            std::fs::create_dir(&root).unwrap();
+            let host = FilesystemCompilerHost::with_log_level(root.clone(), LogLevel::Off);
+            CliGeneratorProvider::new(root.clone())
+                .with_run(KilnRun {
+                    output_root: Some(root),
+                    ..KilnRun::entry(None, false, &host)
+                })
+                .with_run_cache(Arc::clone(&run))
+        };
+        let [a, b] = [consumer("a"), consumer("b")];
+        let module = GeneratorModule::LocalPath(InvocationPath::normalize("../gen/generator.wado"));
+        for provider in [&a, &b] {
+            current_thread_runtime()
+                .block_on(async { provider.resolve(&module).await })
+                .unwrap_or_else(|e| panic!("resolve: {e:?}"));
+        }
+        assert_eq!([a.compile_count(), b.compile_count()], [1, 0]);
     }
 
     /// Which file a dependency's module names is the dependency's manifest's

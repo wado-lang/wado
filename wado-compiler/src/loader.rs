@@ -749,7 +749,8 @@ pub fn path_to_kiln_uri(path: &WadoPath) -> String {
 /// [`path_to_kiln_uri`]). Used by [`ModuleLoader::get_source`] for
 /// `ModuleSource::Redirected`. Returns `None` for non-`kiln:` URIs, which
 /// callers pass through unchanged (in-memory hosts key on the URI directly).
-pub(crate) fn strip_kiln_scheme(uri: &str) -> Option<String> {
+#[must_use]
+pub fn strip_kiln_scheme(uri: &str) -> Option<String> {
     let parsed = fluent_uri::UriRef::parse(uri).ok()?;
     if parsed.scheme()?.as_str() != "kiln" {
         return None;
