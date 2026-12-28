@@ -581,6 +581,25 @@ pub(super) fn contains_loop(body: &Body, node: NodeRef) -> bool {
         .is_some()
 }
 
+/// Whether the arena holds a `loop`, live or orphaned. A superset of the live
+/// ones, so `false` lets a pass over loops skip the body.
+pub(super) fn body_contains_loop(body: &Body) -> bool {
+    body.stmts
+        .iter_with_orphans()
+        .any(|(_, s)| matches!(s.kind, StmtKind::Loop { .. }))
+}
+
+/// [`body_contains_loop`], for an `if` in either position.
+pub(super) fn body_contains_if(body: &Body) -> bool {
+    body.stmts
+        .iter_with_orphans()
+        .any(|(_, s)| matches!(s.kind, StmtKind::If { .. }))
+        || body
+            .exprs
+            .iter_with_orphans()
+            .any(|(_, e)| matches!(e.kind, ExprKind::If { .. }))
+}
+
 /// Whether `node` is a `loop` statement.
 pub(super) fn is_loop(body: &Body, node: NodeRef) -> bool {
     matches!(node, NodeRef::Stmt(s) if matches!(body.stmts[s].kind, StmtKind::Loop { .. }))

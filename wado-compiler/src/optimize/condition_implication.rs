@@ -21,8 +21,8 @@ use crate::nir_engine::Engine;
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValueId, ValueKind};
 use crate::optimize::arena_query::{
-    Place, binary_parts, is_pure_nontrapping_expr_typed, is_pure_operand, operand_local,
-    operand_read_locals, place_path,
+    Place, binary_parts, body_contains_if, is_pure_nontrapping_expr_typed, is_pure_operand,
+    operand_local, operand_read_locals, place_path,
 };
 use crate::optimize::gate::{FunctionGate, GatedPass};
 use crate::optimize::writes::{
@@ -32,6 +32,12 @@ use crate::optimize::writes::{
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 use crate::{hashmap, nir_arena};
+
+/// Whether [`eliminate_at_root`] has anything to do in `body`: every check it
+/// drives to `false` is a [`panic_guard_check`], which only an `if` is.
+pub(super) fn may_hold_checks(body: &nir_arena::Body) -> bool {
+    body_contains_if(body)
+}
 
 /// Run condition implication at the body root on an existing engine session.
 /// In the combined `licm` session it runs after licm in document order, so it
@@ -81,7 +87,7 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::CondImplPostPromote, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
+        if !func.body.as_ref().is_some_and(may_hold_checks) {
             return false;
         }
         let id = func.id;
