@@ -115,6 +115,9 @@ theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st da
 @[simp] theorem seekIn_bits (st : State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).bits = Int32.ofNat b := rfl
 
+@[simp] theorem seekIn_next (st : State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).next = Int32.ofNat ((pos + b) / 8 - a) := rfl
+
 theorem drop_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) (hn : n ≤ b) (hn64 : n < 64) :
     Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seekIn st data a pos b) (Int32.ofNat n))
@@ -131,16 +134,22 @@ theorem drop_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H :
       ((), seek st data (pos + n) (b - n)) H := by
   simpa only [seekIn_zero] using drop_bits_in_returns st data 0 pos b n F H hf hn hn64
 
+theorem take_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
+    (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
+    Returns F («core:deflate/core:deflate/InflateState::take_bits» (seekIn st data a pos b) (Int32.ofNat n))
+      (Int32.ofNat (lsb data pos n), seekIn st data a (pos + n) (b - n)) H := by
+  have hb := hf.2.2.2
+  simp only [«core:deflate/core:deflate/InflateState::take_bits», «core:deflate/low_bits», seekIn_hold, u64_lit,
+    cast_i32_u64 n (by omega), u64_low (lsb data pos b) n (lsb_lt_pow data pos b 64 hb) (by omega),
+    lsb_mod data pos n b hn, cast_u64_i32 _ (lsb_lt_pow data pos n 31 (by omega)),
+    pure_bind]
+  exact Returns.bind (drop_bits_in_returns st data a pos b n F H hf hn (by omega)) (Returns.pure _ _ _)
+
 theorem take_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
     Returns F («core:deflate/core:deflate/InflateState::take_bits» (seek st data pos b) (Int32.ofNat n))
       (Int32.ofNat (lsb data pos n), seek st data (pos + n) (b - n)) H := by
-  have hb := hf.2.2.2
-  simp only [«core:deflate/core:deflate/InflateState::take_bits», «core:deflate/low_bits», seek_hold, u64_lit,
-    cast_i32_u64 n (by omega), u64_low (lsb data pos b) n (lsb_lt_pow data pos b 64 hb) (by omega),
-    lsb_mod data pos n b hn, cast_u64_i32 _ (lsb_lt_pow data pos n 31 (by omega)),
-    pure_bind]
-  exact Returns.bind (drop_bits_returns st data pos b n F H hf hn (by omega)) (Returns.pure _ _ _)
+  simpa only [seekIn_zero] using take_bits_in_returns st data 0 pos b n F H hf hn hn31
 
 /-! ## Pulling bytes -/
 
@@ -265,17 +274,23 @@ theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input
 
 /-- Dropping to a byte boundary moves the position as a stored block's start
 does (RFC 1951 section 3.2.4). -/
+theorem drop_to_byte_boundary_in_returns (st : State) (data : ByteArray) (a pos b F : Nat) (H : Mem → Prop)
+    (hf : Fits data pos b) :
+    Returns F («core:deflate/core:deflate/InflateState::drop_to_byte_boundary» (seekIn st data a pos b))
+      ((), seekIn st data a ((pos + 7) / 8 * 8) (b - b % 8)) H := by
+  obtain ⟨hs, ha, hw, hb⟩ := hf
+  simp only [«core:deflate/core:deflate/InflateState::drop_to_byte_boundary», seekIn_bits,
+    show (7 : Int32) = Int32.ofNat (2 ^ 3 - 1) from rfl, i32_and_low b 3 (by decide)]
+  refine Returns.bind (drop_bits_in_returns st data a pos b (b % 2 ^ 3) F H ⟨hs, ha, hw, hb⟩ (Nat.mod_le _ _)
+    (by omega)) ?_
+  rw [show pos + b % 2 ^ 3 = (pos + 7) / 8 * 8 by omega, show b - b % 2 ^ 3 = b - b % 8 by rfl]
+  exact Returns.pure _ _ _
+
 theorem drop_to_byte_boundary_returns (st : State) (data : ByteArray) (pos b F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) :
     Returns F («core:deflate/core:deflate/InflateState::drop_to_byte_boundary» (seek st data pos b))
       ((), seek st data ((pos + 7) / 8 * 8) (b - b % 8)) H := by
-  obtain ⟨hs, ha, hw, hb⟩ := hf
-  simp only [«core:deflate/core:deflate/InflateState::drop_to_byte_boundary», seek_bits,
-    show (7 : Int32) = Int32.ofNat (2 ^ 3 - 1) from rfl, i32_and_low b 3 (by decide)]
-  refine Returns.bind (drop_bits_returns st data pos b (b % 2 ^ 3) F H ⟨hs, ha, hw, hb⟩ (Nat.mod_le _ _)
-    (by omega)) ?_
-  rw [show pos + b % 2 ^ 3 = (pos + 7) / 8 * 8 by omega, show b - b % 2 ^ 3 = b - b % 8 by rfl]
-  exact Returns.pure _ _ _
+  simpa only [seekIn_zero] using drop_to_byte_boundary_in_returns st data 0 pos b F H hf
 
 /-! ## The spec's bits -/
 
