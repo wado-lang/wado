@@ -5360,7 +5360,6 @@ mod tests {
             .decl_type(decl, name.to_string(), Vec::new(), make_span())
     }
 
-<<<<<<< HEAD
     /// The registered parameter types of the CM function `key`.
     fn param_types<'r>(
         registry: &'r CmInterfaceRegistry,
@@ -5370,31 +5369,6 @@ mod tests {
             .get_function(key)
             .unwrap_or_else(|| panic!("{key} was never registered"));
         function.params.iter().map(|(_, _, ty)| ty)
-||||||| 635146898c86
-    /// The registered parameter types of `interface::method`.
-    fn param_types(registry: &CmInterfaceRegistry, interface: &str, method: &str) -> Vec<Type> {
-        registry
-            .interfaces()
-            .flat_map(|info| info.functions)
-            .find(|f| names_operation(f, interface, method))
-            .unwrap_or_else(|| panic!("{interface}::{method} was never registered"))
-            .params
-            .into_iter()
-            .map(|(_, _, ty)| ty)
-            .collect()
-=======
-    /// The registered parameter types of `interface::method`.
-    fn param_types(registry: &CmInterfaceRegistry, interface: &str, method: &str) -> Vec<Type> {
-        registry
-            .interfaces()
-            .flat_map(|info| info.functions)
-            .find(|f| names_operation(f, interface, method))
-            .unwrap_or_else(|| panic!("{interface}::{method} was never registered"))
-            .params
-            .iter()
-            .map(|(_, _, ty)| ty.clone())
-            .collect()
->>>>>>> origin/main
     }
 
     /// An extern handle is a value, so a `&Handle` argument crosses as the handle,
@@ -5579,7 +5553,7 @@ mod tests {
         registry
             .interfaces()
             .flat_map(|interface| interface.functions)
-            .map(|function| function.wado_name())
+            .map(CmFunctionInfo::wado_name)
             .collect()
     }
 
