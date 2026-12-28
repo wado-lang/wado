@@ -2014,6 +2014,336 @@ impl OperatorCase for ScatterBefore11Case {
     }
 }
 
+use TopKGraph from "../TopK.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKCase {
+}
+
+impl OperatorCase for TopKCase {
+    fn oracle() -> String {
+        return #include_str("../TopK.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKGraph::Model::new(TopKGraph::Params::embedded(backend));
+        return Computed::floats(TopKGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKGraph::Params::embedded(cpu);
+        let output = TopKGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKLeastGraph from "../TopKLeast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKLeastCase {
+}
+
+impl OperatorCase for TopKLeastCase {
+    fn oracle() -> String {
+        return #include_str("../TopKLeast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKLeastGraph::Model::new(TopKLeastGraph::Params::embedded(backend));
+        return Computed::floats(TopKLeastGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKLeastGraph::Params::embedded(cpu);
+        let output = TopKLeastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKFirstGraph from "../TopKFirst.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKFirstCase {
+}
+
+impl OperatorCase for TopKFirstCase {
+    fn oracle() -> String {
+        return #include_str("../TopKFirst.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKFirstGraph::Model::new(TopKFirstGraph::Params::embedded(backend));
+        return Computed::floats(TopKFirstGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKFirstGraph::Params::embedded(cpu);
+        let output = TopKFirstGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKMiddleGraph from "../TopKMiddle.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKMiddleCase {
+}
+
+impl OperatorCase for TopKMiddleCase {
+    fn oracle() -> String {
+        return #include_str("../TopKMiddle.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKMiddleGraph::Model::new(TopKMiddleGraph::Params::embedded(backend));
+        return Computed::floats(TopKMiddleGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKMiddleGraph::Params::embedded(cpu);
+        let output = TopKMiddleGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKVectorGraph from "../TopKVector.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKVectorCase {
+}
+
+impl OperatorCase for TopKVectorCase {
+    fn oracle() -> String {
+        return #include_str("../TopKVector.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKVectorGraph::Model::new(TopKVectorGraph::Params::embedded(backend));
+        return Computed::floats(TopKVectorGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKVectorGraph::Params::embedded(cpu);
+        let output = TopKVectorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKBefore11Graph from "../TopKBefore11.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKBefore11Case {
+}
+
+impl OperatorCase for TopKBefore11Case {
+    fn oracle() -> String {
+        return #include_str("../TopKBefore11.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKBefore11Graph::Model::new(TopKBefore11Graph::Params::embedded(backend));
+        return Computed::floats(TopKBefore11Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKBefore11Graph::Params::embedded(cpu);
+        let output = TopKBefore11Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKBefore10Graph from "../TopKBefore10.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKBefore10Case {
+}
+
+impl OperatorCase for TopKBefore10Case {
+    fn oracle() -> String {
+        return #include_str("../TopKBefore10.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKBefore10Graph::Model::new(TopKBefore10Graph::Params::embedded(backend));
+        return Computed::floats(TopKBefore10Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKBefore10Graph::Params::embedded(cpu);
+        let output = TopKBefore10Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKHalfGraph from "../TopKHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKHalfCase {
+}
+
+impl OperatorCase for TopKHalfCase {
+    fn oracle() -> String {
+        return #include_str("../TopKHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKHalfGraph::Model::new(TopKHalfGraph::Params::embedded(backend));
+        return Computed::floats(TopKHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKHalfGraph::Params::embedded(cpu);
+        let output = TopKHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKUint8Graph from "../TopKUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKUint8Case {
+}
+
+impl OperatorCase for TopKUint8Case {
+    fn oracle() -> String {
+        return #include_str("../TopKUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKUint8Graph::Model::new(TopKUint8Graph::Params::embedded(backend));
+        return Computed::floats(TopKUint8Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKUint8Graph::Params::embedded(cpu);
+        let output = TopKUint8Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKInt8Graph from "../TopKInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKInt8Case {
+}
+
+impl OperatorCase for TopKInt8Case {
+    fn oracle() -> String {
+        return #include_str("../TopKInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKInt8Graph::Model::new(TopKInt8Graph::Params::embedded(backend));
+        return Computed::floats(TopKInt8Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKInt8Graph::Params::embedded(cpu);
+        let output = TopKInt8Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use TopKInt64Graph from "../TopKInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct TopKInt64Case {
+}
+
+impl OperatorCase for TopKInt64Case {
+    fn oracle() -> String {
+        return #include_str("../TopKInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = TopKInt64Graph::Model::new(TopKInt64Graph::Params::embedded(backend));
+        return Computed::ints(TopKInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = TopKInt64Graph::Params::embedded(cpu);
+        let output = TopKInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use TensorScatterGraph from "../TensorScatter.onnx"
     with {
         type: "onnx",

@@ -403,6 +403,12 @@ impl ImplMethodHeader {
     pub(super) fn is_required(&self) -> bool {
         !self.has_body && !self.is_reserved
     }
+
+    /// The header [`DefTable::declared_method`] finds among `methods`, those of
+    /// one block or trait.
+    pub(super) fn declared<'a>(methods: &'a [Self], name: &str) -> Option<&'a Self> {
+        methods.iter().find(|m| !m.is_reserved && m.name == name)
+    }
 }
 
 /// Digest each method a `trait` or `impl` block declares. One producer, so the
@@ -423,7 +429,7 @@ fn method_headers(defs: &DefTable, methods: &[ast::Function]) -> Vec<ImplMethodH
                 .count(),
             has_receiver: m.params.iter().any(|p| p.self_kind != ast::SelfKind::None),
             has_body: m.body.is_some(),
-            is_reserved: m.unavailable_attr().is_some(),
+            is_reserved: defs.is_reserved(defs.def_at(m.id)),
             contract: m.contracts().next().map(|clause| clause.span),
         })
         .collect()
@@ -1285,14 +1291,12 @@ impl TraitEnv {
     /// block's own method, or the trait default it inherits.
     pub(crate) fn method_template(&self, block: DefId, method: &str) -> Option<TemplateId> {
         let header = &self.impl_headers[&block];
-        let def = if let Some(written) = header.methods.iter().find(|m| m.name == method) {
+        let def = if let Some(written) = ImplMethodHeader::declared(&header.methods, method) {
             written.def
         } else {
             let trait_ = self.trait_decl_headers.get(&header.trait_def()?)?;
-            trait_
-                .methods
-                .iter()
-                .find(|m| m.name == method && m.has_body)?
+            ImplMethodHeader::declared(&trait_.methods, method)
+                .filter(|m| m.has_body)?
                 .def
         };
         Some(TemplateId::in_block(def, block))

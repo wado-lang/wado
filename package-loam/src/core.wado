@@ -7,7 +7,7 @@ use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
 use { Geometry } from "./window.wado";
-use { Accumulation, Binary, Comparison, Fold } from "./runtime/hlo.wado";
+use { Accumulation, Binary, Comparison, Fold, Sorting } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
 /// A core operation, each carrying its attributes typed.
@@ -36,6 +36,16 @@ pub variant CoreOp {
     /// slice of each output, which the results stack along a new first axis
     /// after the last states.
     Scan(i32),
+    /// The first elements of the first operand along the axis, as many as the
+    /// second, an i64 scalar, counts: a length only the run knows, which is a
+    /// symbol of its own.
+    Kept(i32),
+}
+
+/// The symbol of how many elements a `Kept` keeps, whose result is `tensor`. No
+/// two tensors share a name, so no two of these lengths do.
+pub fn kept_length(tensor: &String) -> String {
+    return `kept(${*tensor})`;
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -45,6 +55,8 @@ pub variant RunOp {
     Attention(AttentionOptions),
     If,
     Scan(i32),
+    /// `stages` cuts the graph at each, so no pass runs one.
+    Kept(i32),
 }
 
 /// A core operation the build computes as one call, each carrying its
@@ -97,6 +109,9 @@ pub variant ComputedOp {
     Scatter(Option<Fold>),
     /// The running fold of the operand, whose shape it keeps.
     Running(Accumulation),
+    /// The index along the axis of each of the operand's elements, an i64, in
+    /// the order the sort puts its lane.
+    ArgSort(Sorting),
     /// The operand narrowed along each cut's axis, every other axis whole.
     Slice(List<Cut>),
     /// One part a `Split` cuts its operand's axis into.
@@ -480,6 +495,7 @@ impl Display for CoreOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
+            Kept(_) => f.write_str("Kept"),
         }
     }
 }
@@ -491,6 +507,7 @@ impl Display for RunOp {
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
+            Kept(_) => f.write_str("Kept"),
         }
     }
 }
@@ -517,6 +534,7 @@ impl Display for ComputedOp {
             Gather(_) => f.write_str("Gather"),
             Scatter(_) => f.write_str("Scatter"),
             Running(along) => f.write_str(`Running${along.fold}`),
+            ArgSort(_) => f.write_str("ArgSort"),
             Slice(_) => f.write_str("Slice"),
             Part(_) => f.write_str("Part"),
             MatMul(_::AsGiven) => f.write_str("MatMul"),
@@ -617,7 +635,7 @@ impl RunOp {
         return match self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            _::If | Scan(_) => OpFacts {},
+            _::If | Scan(_) | Kept(_) => OpFacts {},
         };
     }
 
@@ -626,7 +644,7 @@ impl RunOp {
         return match self {
             _::If => ["then_branch", "else_branch"],
             Scan(_) => ["body"],
-            Computed(_) | Attention(_) => [],
+            Computed(_) | Attention(_) | Kept(_) => [],
         };
     }
 }
@@ -693,7 +711,7 @@ impl ComputedOp {
             _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
             Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
             PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
-            Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
+            Scatter(_) | Running(_) | ArgSort(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
         };
     }
 }

@@ -5481,7 +5481,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let tt = self.tysys.type_table.borrow();
             Some(tt.compiler_items().trait_method_def(CompilerItem::From))
         } else {
-            impl_def.and_then(|def| self.tysys.declared_method(def, "from"))
+            impl_def.and_then(|def| self.tysys.answering_method(def, "from"))
         };
         self.sem.types.from_call_facts.insert(
             qm_id,

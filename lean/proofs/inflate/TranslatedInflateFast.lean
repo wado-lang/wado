@@ -58,13 +58,13 @@ theorem digits_lsb (data : ByteArray) (q : Nat) :
       show 8 * q + 8 * n = 8 * (q + n) by omega, lsb_byte]
 
 /-- The word at byte `q` is the 64 bits from there. -/
-theorem load_word_yields (data : ByteArray) (input : Input) (Pi q F : Nat) (H : Mem → Prop)
+theorem load_word_returns (data : ByteArray) (input : Input) (Pi q F : Nat) (H : Mem → Prop)
     (hH : ∀ mem, H mem → Holds Pi data 0 data.size mem) (hp : input.block.ptr = Int32.ofNat Pi)
     (hq : q + 8 ≤ data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>» input (Int32.ofNat q))
+    Returns F («core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>» input (Int32.ofNat q))
       (UInt64.ofNat (lsb data (8 * q) 64)) H := by
   simp only [«core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>», hp]
-  have h := (load_yields (α := UInt64) Pi q data 0 data.size F (Nat.zero_le _) hq (by decide)).mono hH
+  have h := (load_returns (α := UInt64) Pi q data 0 data.size F (Nat.zero_le _) hq (by decide)).mono hH
   rw [show Bits.width UInt64 = 8 from rfl, digits_lsb] at h
   exact h
 
@@ -79,9 +79,9 @@ theorem fast_decode {ct : Nat} {t : Tab} (h : Complete ct t.R0 t.la t.lo t.n t.w
     (hn : 15 ≤ n) (hn64 : n ≤ 64) (hin : p + n ≤ data.size * 8) :
     ∃ s, s < t.n ∧ 1 ≤ t.lens[s]! ∧ t.lens[s]! ≤ 15 ∧
       t.huff.decode ⟨data, w⟩ ⟨p, out⟩ = .ok s ⟨p + t.lens[s]!, out⟩ ∧
-      Yields F («core:deflate/decode_entry» codes (Int32.ofNat t.ts) (Int32.ofNat t.root) (UInt64.ofNat (lsb data p n)))
+      Returns F («core:deflate/decode_entry» codes (Int32.ofNat t.ts) (Int32.ofNat t.root) (UInt64.ofNat (lsb data p n)))
         (Int32.ofNat (decEnt ct t.root t.lens[s]! s), Int32.ofNat t.lens[s]!) H := by
-  obtain ⟨s, hs, hL1, hL15, -, hdec, hy⟩ := lookup_yields h codes Q t.ts (lsb data p n) F H hH hq
+  obtain ⟨s, hs, hL1, hL15, -, hdec, hy⟩ := lookup_returns h codes Q t.ts (lsb data p n) F H hH hq
   refine ⟨s, hs, hL1, hL15, hdec data out p w (lsb_mod data p _ n (by omega)).symm (by omega), hy ?_⟩
   exact lsb_lt_pow data p n 64 hn64
 
@@ -310,9 +310,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   simp (disch := omega) only [fastBody, fastAt, «core:deflate/FAST_INPUT_MIN», symbol_room, pure_bind, cc.he, i32_lit,
     i32_sub, ge_iff_le, i32_le, show 8 ≤ data.size - (pos + c) / 8 by omega, decide_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte]
-  refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
+  refine Reaches.bind_returns (reserve_returns _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
     oc.hcap31) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (load_word_yields data input Pi ((pos + c) / 8) F _ (fun mem h => (hH mem h).1) cc.hpi
+  refine Reaches.bind_returns (load_word_returns data input Pi ((pos + c) / 8) F _ (fun mem h => (hH mem h).1) cc.hpi
     hin) (fun _ h => h) ?_
   rw [show 8 * ((pos + c) / 8) = pos + c by omega, cast_i32_u64 c (by omega), refill_hold data pos c m hc64 hcm hm64]
   simp (disch := omega) only [(whole_ops c hc64).1, (whole_ops c hc64).2, i32_add]
@@ -325,7 +325,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   obtain ⟨v, hv, hL1, hL15, hd, hy⟩ := fast_decode cc.hlc st.codes data Q pos 64 F w out (Outs P cap s out Fr)
     (fun mem h => (hH mem h).2.1) cc.hq (by decide) (Nat.le_refl _) h64
   rw [cc.hlo, cc.hlb]
-  refine Reaches.bind_yields hy (fun _ h => h) ?_
+  refine Reaches.bind_returns hy (fun _ h => h) ?_
   have hv288 : v < 288 := by have := cc.hlc.hsym; simp at this; omega
   obtain ⟨ho, ho2, hval⟩ := symEnt_ok 1 v (by simpa using hv288)
   have hbt : (if lt.lens[v]! ≤ lt.root then lt.lens[v]! else lt.lens[v]! - lt.root) < 256 := by split <;> omega
@@ -349,9 +349,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         ⟨fun _ => ⟨c2 - L, 64 - L, hbuf1, ?_, hm⟩, fun h => ?_⟩
       · simp only [fastAt, hq, ByteArray.size_push, ← Nat.add_assoc]; rfl
       · simp only [ByteArray.size_push] at h; omega
-    · refine Reaches.bind_yields (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
+    · refine Reaches.bind_returns (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
         (by rw [outAt_len, show s + out.size = mx by omega]) oc.hm) (fun _ h => h) ?_
-      refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem hm =>
+      refine Reaches.of_returns (Returns.pure _ _ _) (fun _ h => h) fun mem hm =>
         ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, rfl, hm⟩⟩
       simp only [ByteArray.size_push] at h; omega
   by_cases hend : v = 256
@@ -419,7 +419,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     (Outs P cap s out Fr) (fun mem h => (hH mem h).2.2) cc.hq (by omega) (by omega) (by omega) with
     ⟨d, hdv, hD1, hD15, hdd, hdy⟩ | ⟨hno, hdy⟩
   rotate_left
-  · refine Reaches.bind_yields hdy (fun _ h => h) ?_
+  · refine Reaches.bind_returns hdy (fun _ h => h) ?_
     cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
     | ok r st' => exact absurd hdd (hno r st')
     | error e _ =>
@@ -431,9 +431,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   change d < dt.n at hdv
   change 1 ≤ dt.lens[d]! at hD1
   change dt.lens[d]! ≤ 15 at hD15
-  change Yields F _ (Int32.ofNat (decEnt 2 dt.droot dt.lens[d]! d), Int32.ofNat dt.lens[d]!) _ at hdy
+  change Returns F _ (Int32.ofNat (decEnt 2 dt.droot dt.lens[d]! d), Int32.ofNat dt.lens[d]!) _ at hdy
   change dt.huff.decode _ _ = .ok d ⟨_ + dt.lens[d]!, out⟩ at hdd
-  refine Reaches.bind_yields hdy (fun _ h => h) ?_
+  refine Reaches.bind_returns hdy (fun _ h => h) ?_
   rw [Dec.bind_run, hdd]
   dsimp only
   have hd32 : d < 32 := by have := cc.hdc.hsym; omega
@@ -482,13 +482,13 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         (pos + L + row.extra + L2 + drow.extra) (Outs P cap s out Fr) oc.hs rfl oc.hwin (by omega) oc.hw31
         (by omega) hfar
       rw [hcb]
-      refine Reaches.bind_yields hy (fun _ h => h) ?_
+      refine Reaches.bind_returns hy (fun _ h => h) ?_
       exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, rfl, hm⟩
     have hcb := copyBack_ok (drow.low + x2) (row.low + x) data w (pos + L + row.extra + L2 + drow.extra) out
       (by omega) (by omega)
     rw [hcb]
     by_cases hfull : mx - (s + out.size) < row.low + x
-    · refine Reaches.bind_yields (copy_match_full (outAt o (s + out.size)) s mx (row.low + x) (drow.low + x2) F
+    · refine Reaches.bind_returns (copy_match_full (outAt o (s + out.size)) s mx (row.low + x) (drow.low + x2) F
         out w _ oc.hs rfl oc.hm oc.hwin (by omega) (by omega) oc.hw31 hs hmx31 hfull (by omega))
         (fun _ h => h) ?_
       refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, rfl, hm⟩⟩

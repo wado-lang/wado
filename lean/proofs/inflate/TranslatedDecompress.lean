@@ -27,8 +27,8 @@ def newOut (mx : Nat) : Output :=
 /-- The `max` `Output::new` keeps: room for a symbol past it under `i32::MAX`. -/
 def clampMax (mx : Nat) : Nat := min mx (2147483647 - (258 + 15))
 
-theorem new_yields {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mx F : Nat) (hmx : mx < 2 ^ 31) :
-    Yields F («core:deflate/core:deflate/Output::new» (Int32.ofNat mx)) (newOut (clampMax mx)) (Heap bs bins fr) := by
+theorem new_returns {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mx F : Nat) (hmx : mx < 2 ^ 31) :
+    Returns F («core:deflate/core:deflate/Output::new» (Int32.ofNat mx)) (newOut (clampMax mx)) (Heap bs bins fr) := by
   intro mem h
   have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 1) : M Int32) = pure (Int32.ofNat 2147483647) := rfl
   have hmin : «core:prelude/numeric.wado/i32::min» (Int32.ofNat mx) (Int32.ofNat (2147483647 - (258 + 15))) =
@@ -137,7 +137,7 @@ theorem to_list_ok {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (o :
   simp only [«core:deflate/core:deflate/Output::to_list», «core:linear/core:linear/LinearArray<u8>::to_byte_list»,
     «core:linear/core:linear/LinearArray<u8>::len», «core:linear/core:linear/LinearArray<u8>::to_byte_list$unchecked»,
     hol, hb2, hb1, hassert, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind]
-  exact to_list_yields out P F hsz hF mem (by simpa using hhold)
+  exact to_list_returns out P F hsz hF mem (by simpa using hhold)
 
 /-! ## The stream -/
 
@@ -167,7 +167,7 @@ theorem whole_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (fmt : Fmt
     new_ok mem F (Int32.ofNat 0) (Int32.ofNat 0) h hF hF2 hroom
   refine ⟨mem', Q, bs', bins', fr', ?_, r1, r2, r3, r4, r5, r8⟩
   simp only [«core:deflate/core:deflate/InflateStream::whole», «core:deflate/core:deflate/InflateStream::opened»]
-  rw [bind_ok _ _ _ _ _ _ (new_yields mx F hmx mem h), show (0 : Int32) = Int32.ofNat 0 from rfl, bind_ok _ _ _ _ _ _ hn]
+  rw [bind_ok _ _ _ _ _ _ (new_returns mx F hmx mem h), show (0 : Int32) = Int32.ofNat 0 from rfl, bind_ok _ _ _ _ _ _ hn]
   cases fmt <;> rfl
 
 /-! ## Where the spec's stream ends -/
@@ -664,7 +664,7 @@ theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = In
     refine reaches_loop (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
     rw [body_none]
     simp only [«core:deflate/open_block», bind_assoc]
-    refine Reaches.bind_yields (need_bits_checked_yields z.state .empty input 0 0 0 3 F hpi
+    refine Reaches.bind_returns (need_bits_checked_returns z.state .empty input 0 0 0 3 F hpi
       ⟨by decide, rfl, Nat.le_refl _, by decide⟩ he (by decide) (by omega))
       (fun _ _ => ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩) ?_
     simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, openedN]
@@ -1202,7 +1202,7 @@ theorem fresh_copies {input : Bytes} {data : ByteArray} (hr : Rep input data) (F
     by_cases hn0 : data.size = 0
     · exact hH1.untouched (hn0 ▸ htch)
     · exact hH1.touched htch (hpos (by omega)) (Nat.le_refl _) (Nat.le_refl _)
-  refine ⟨init_yields F (by omega) default trivial, p, mem2, bs1, bins1, fr1, hob, hH2, by omega, hhold,
+  refine ⟨init_returns F (by omega) default trivial, p, mem2, bs1, bins1, fr1, hob, hH2, by omega, hhold,
     fun h => htch.2.2.1 ▸ hpos h, hzero, fun x hx => .inl (hone x (htch.2.2.1 ▸ hx)), hp32⟩
 
 /-- From `start`, whose `realloc` does what the heap `mem`'s does, `of_bytes`

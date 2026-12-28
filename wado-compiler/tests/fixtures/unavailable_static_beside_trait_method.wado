@@ -1,0 +1,38 @@
+use { println, Stdout } from "core:cli";
+
+// A static name a trait reserves and its instance method of the same name are
+// two names, so an impl of the method is held to the method alone.
+
+trait Emit with () {
+    #[unavailable("write `x.emit(n)`")]
+    fn emit();
+
+    fn emit(&self, n: i32) -> i32 with Stdout;
+
+    #[unavailable("write `x.twice(n)`")]
+    fn twice();
+
+    fn twice(&self, n: i32) -> i32 {
+        return n * 2;
+    }
+}
+
+struct L {
+    base: i32,
+}
+
+impl Emit for L {
+    fn emit(&self, n: i32) -> i32 with Stdout {
+        println(`emit ${n}`);
+        return self.base + n;
+    }
+}
+
+export fn run() with Stdout {
+    let l = L { base: 1 };
+    assert l.emit(2) == 3;
+    assert l.twice(4) == 8;
+}
+
+__DATA__
+{"stdout": "emit 2\n"}

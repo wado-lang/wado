@@ -1,0 +1,137 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/sparse_attention.wado";
+
+test "SparseAttention, whose heads take two layouts in turn" {
+    agrees_on_cpu::<cases::SparseAttentionCase>();
+}
+
+test "SparseAttention after the tokens of a cache" {
+    agrees_on_cpu::<cases::SparseAttentionCachedCase>();
+}
+
+test "SparseAttention writes its turned keys into the cache" {
+    agrees_on_cpu::<cases::SparseAttentionPresentKeyCase>();
+}
+
+test "SparseAttention writes its values into the cache" {
+    agrees_on_cpu::<cases::SparseAttentionPresentValueCase>();
+}
+
+test "SparseAttention, its queries and keys turned" {
+    agrees_on_cpu::<cases::SparseAttentionRotaryCase>();
+}
+
+test "SparseAttention of a query that holds the key and the value, scaled" {
+    agrees_on_cpu::<cases::SparseAttentionPackedCase>();
+}
+
+test "SparseAttention of entries of two lengths" {
+    agrees_on_cpu::<cases::SparseAttentionLengthsCase>();
+}
+
+test "SparseAttention of one token after entries of two lengths" {
+    agrees_on_cpu::<cases::SparseAttentionLengthsNextCase>();
+}
+
+test "SparseAttention writes the last rows of each of two lengths" {
+    agrees_on_cpu::<cases::SparseAttentionLengthsPresentKeyCase>();
+}
+
+test "DynamicSparseAttention reads the entries selected for each token, and none for one" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionCase>();
+}
+
+test "DynamicSparseAttention appends its keys to the cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionPresentKeyCase>();
+}
+
+test "DynamicSparseAttention over halves" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionHalfCase>();
+}
+
+test "DynamicSparseAttention of halves rounds to bfloat16" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionOutputBf16Case>();
+}
+
+test "DynamicSparseAttention over a buffer two lengths fill, beside a sink" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionBufferCase>();
+}
+
+test "DynamicSparseAttention writes its values into a buffer" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionBufferValueCase>();
+}
+
+test "DynamicSparseAttention of a query that holds the key and the value, without a past" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionPackedCase>();
+}
+
+test "DynamicSparseAttention of a window and an auxiliary key that is the value too" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionLocalCase>();
+}
+
+test "DynamicSparseAttention of a window past the first token, and auxiliary values" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionLocalValueCase>();
+}
+
+test "DynamicSparseAttention, its queries and keys normalized and turned in part" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionTurnedCase>();
+}
+
+test "DynamicSparseAttention caches the turned keys, their pairs interleaved" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionTurnedKeyCase>();
+}
+
+test "DynamicSparseAttention turns each token by its position id" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionPlacedCase>();
+}
+
+test "DynamicSparseAttention reads an int8 cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionInt8Case>();
+}
+
+test "DynamicSparseAttention rounds its keys into an int8 cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionInt8KeyCase>();
+}
+
+test "DynamicSparseAttention rounds its values into an int8 cache" {
+    agrees_on_cpu::<cases::DynamicSparseAttentionInt8ValueCase>();
+}
+
+test "SparseAttentionIndexer selects the blocks that score highest, then the last tokens" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerCase>();
+}
+
+test "SparseAttentionIndexer appends its keys to the cache" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerKeyCase>();
+}
+
+test "SparseAttentionIndexer of fewer blocks than its budget" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerFewBlocksCase>();
+}
+
+test "SparseAttentionIndexer of blocks of one token" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerTokensCase>();
+}
+
+test "SparseAttentionIndexer groups the tokens a mask shows" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerMaskCase>();
+}
+
+test "SparseAttentionIndexer over a buffer, by tables of each batch entry" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerBufferCase>();
+}
+
+test "SparseAttentionIndexer writes its keys into a buffer" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerBufferKeyCase>();
+}
+
+test "SparseAttentionIndexer of a query that holds the key" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerPackedCase>();
+}
+
+test "SparseAttentionIndexer of halves caches the key the query holds" {
+    agrees_on_cpu::<cases::SparseAttentionIndexerPackedHalfKeyCase>();
+}

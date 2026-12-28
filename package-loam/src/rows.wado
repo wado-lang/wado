@@ -270,6 +270,7 @@ impl Judge {
                 },
                 Computed(op) => refused_at(operation, self.computed(operation, &op, checked, lifted, plan))?,
                 Attention(_) => refused_at(operation, self.attention(operation, checked, lifted))?,
+                _::Cut => unreachable(),
             }
         }
         for let vi of &graph.outputs {
@@ -455,6 +456,7 @@ impl Judge {
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
             ArgMax(r) => self.first_masked(&x(), &[r.axis]),
+            ArgSort(sorting) => self.first_masked(&x(), &[sorting.axis]),
             Concat(axis) => self.joined(operation, *axis, checked),
             Gather(axis) => self.gathered(&x(), *axis),
             Scatter(_) => {

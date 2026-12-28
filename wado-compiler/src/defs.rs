@@ -6,7 +6,8 @@
 
 use crate::ast;
 use crate::ast::{
-    AstId, AstVisitor, ImplBlock, Item, Module, Stmt, UseItem, Visibility, bound_name, walk_item,
+    AstId, AstVisitor, Function, ImplBlock, Item, Module, Stmt, UseItem, Visibility, bound_name,
+    walk_item,
 };
 use crate::component_model::cm_definition;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -43,6 +44,25 @@ fn members<'a>(
             kind,
             visibility,
             span,
+        })
+        .collect()
+}
+
+/// The methods among an item's members. `own_visibility` says whether each
+/// writes one, or takes its owner's.
+fn methods(declared: &[Function], own_visibility: bool) -> Vec<Member> {
+    declared
+        .iter()
+        .map(|m| Member {
+            ast_id: m.id,
+            name: m.name.clone(),
+            kind: if m.unavailable_attr().is_some() {
+                DefKind::ReservedMethod
+            } else {
+                DefKind::Method
+            },
+            visibility: own_visibility.then_some(m.visibility),
+            span: m.span,
         })
         .collect()
 }
@@ -107,6 +127,9 @@ pub enum DefKind {
     /// A method declared by a trait, a resource, an effect interface, or an
     /// `impl` block.
     Method,
+    /// A method name `#[unavailable]` reserves. It takes part in name
+    /// resolution and is no method.
+    ReservedMethod,
     /// An `impl` block's associated constant.
     Constant,
 }
@@ -147,7 +170,7 @@ impl DefKind {
             Self::World => "world",
             Self::Global => "global",
             Self::Variable => "binding",
-            Self::Method => "method",
+            Self::Method | Self::ReservedMethod => "method",
             Self::Constant => "constant",
             Self::Field => "field",
             Self::EnumCase | Self::VariantCase => "case",
@@ -515,36 +538,11 @@ impl DefTable {
                     f.flags.iter().map(|m| (m.id, &m.name, None, m.span)),
                 ),
             ),
-            Item::Trait(t) => (
-                t.id,
-                members(
-                    DefKind::Method,
-                    t.methods
-                        .iter()
-                        .map(|m| (m.id, &m.name, Some(m.visibility), m.span)),
-                ),
-            ),
-            Item::Resource(r) => (
-                r.id,
-                members(
-                    DefKind::Method,
-                    r.methods.iter().map(|m| (m.id, &m.name, None, m.span)),
-                ),
-            ),
-            Item::Interface(i) => (
-                i.id,
-                members(
-                    DefKind::Method,
-                    i.methods.iter().map(|m| (m.id, &m.name, None, m.span)),
-                ),
-            ),
+            Item::Trait(t) => (t.id, methods(&t.methods, true)),
+            Item::Resource(r) => (r.id, methods(&r.methods, false)),
+            Item::Interface(i) => (i.id, methods(&i.methods, false)),
             Item::Impl(b) => {
-                let mut all = members(
-                    DefKind::Method,
-                    b.methods
-                        .iter()
-                        .map(|m| (m.id, &m.name, Some(m.visibility), m.span)),
-                );
+                let mut all = methods(&b.methods, true);
                 all.extend(members(
                     DefKind::Constant,
                     b.constants
@@ -671,13 +669,33 @@ impl DefTable {
         &self.get(def).members
     }
 
-    /// The method `owner` declares as `name`.
+    /// Whether `def` reserves a method name rather than declaring a method.
+    #[must_use]
+    pub fn is_reserved(&self, def: DefId) -> bool {
+        self.kind(def) == DefKind::ReservedMethod
+    }
+
+    /// The method `name` that `owner`, an `impl` block or a trait-like
+    /// declaration, declares. A constant, an associated type and a reserved
+    /// name are no methods.
     #[must_use]
     pub fn declared_method(&self, owner: DefId, name: &str) -> Option<DefId> {
+        self.member_of_kind(owner, DefKind::Method, name)
+    }
+
+    /// The declaration of `owner` a call naming `name` reaches: its method, or
+    /// the reservation where it declares none.
+    #[must_use]
+    pub fn answering_method(&self, owner: DefId, name: &str) -> Option<DefId> {
+        self.declared_method(owner, name)
+            .or_else(|| self.member_of_kind(owner, DefKind::ReservedMethod, name))
+    }
+
+    fn member_of_kind(&self, owner: DefId, kind: DefKind, name: &str) -> Option<DefId> {
         self.members(owner)
             .iter()
             .copied()
-            .find(|&member| self.kind(member) == DefKind::Method && self.name(member) == name)
+            .find(|&member| self.kind(member) == kind && self.name(member) == name)
     }
 
     /// The declaration the declaring node `id` declares. Panics on a node

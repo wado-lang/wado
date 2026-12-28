@@ -54,9 +54,9 @@ use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, NamespaceImports, TraitEnv, impl_coherence_violations,
-    inherent_impl_overlaps, is_user_local, namespace_imports_of, written_arg_nodes,
-    written_type_source,
+    ImplHeader, ImplMethodHeader, ImplTargetKey, NamespaceImports, TraitEnv,
+    impl_coherence_violations, inherent_impl_overlaps, is_user_local, namespace_imports_of,
+    written_arg_nodes, written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -1160,7 +1160,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 .map(|m| ResourceMethodName {
                                     name: m.name.clone(),
                                     span: m.span,
-                                    unavailable: m.unavailable_attr().is_some(),
+                                    unavailable: (resolutions.defs())
+                                        .is_reserved(resolutions.defs().def_at(m.id)),
                                 })
                                 .collect(),
                         );
@@ -1539,9 +1540,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             };
             let defs = resolutions.defs();
             if defs.kind(decl_key).is_effect() {
-                let operations = defs.members(decl_key);
                 for method in &header.methods {
-                    if operations.iter().all(|&op| defs.name(op) != method.name) {
+                    if defs.declared_method(decl_key, &method.name).is_none() {
                         let _ = logger.error_in(
                             &header.module,
                             TypeError::HandlerMethodNotAnOperation {
@@ -1601,6 +1601,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 }
             }
             for required in decl.methods.iter().filter(|m| m.is_required()) {
+                // A name the impl reserves says the method is absent on purpose.
                 if header.methods.iter().all(|m| m.name != required.name) {
                     let _ = logger.error_in(
                         &header.module,
@@ -1615,7 +1616,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             for method in &header.methods {
                 // An impl may declare a method the trait does not: a helper its
                 // own bodies call on `self` (WEP 2026-09-01).
-                let Some(declared) = decl.methods.iter().find(|m| m.name == method.name) else {
+                let Some(declared) = ImplMethodHeader::declared(&decl.methods, &method.name) else {
                     continue;
                 };
                 if let Some(span) = method.contract {
@@ -3036,7 +3037,7 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
         // A call through a generic bound has its block picked by
         // monomorphization, so the trait's method stands for every impl's.
         for method in &header.methods {
-            if let Some(declared) = tysys.declared_method(trait_, &method.name) {
+            if let Some(declared) = defs.declared_method(trait_, &method.name) {
                 edge(declared, method.def);
             }
         }
@@ -3058,7 +3059,8 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
             });
             for specific in specifics {
                 for method in &generic.methods {
-                    let Some(yields_to) = specific.methods.iter().find(|m| m.name == method.name)
+                    let Some(yields_to) =
+                        ImplMethodHeader::declared(&specific.methods, &method.name)
                     else {
                         continue;
                     };

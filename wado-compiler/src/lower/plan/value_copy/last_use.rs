@@ -4102,7 +4102,9 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
         | K::LabeledBlock { .. }
         | K::ListViewOf { .. }
         | K::Widen { .. }
-        | K::WithHandler { .. } => {}
+        | K::WithHandler { .. }
+        | K::ContextSlot { .. }
+        | K::WithContext { .. } => {}
     }
 }
 

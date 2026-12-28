@@ -90,7 +90,7 @@ internal fn merged_selections(decomposed: &mut Decomposed, body: &mut FunctionBo
 /// A row of `width`, a list of one, for each of `values`, holding in it each
 /// element that `at.1` keeps at the position `at.0` gives it from 0 on, where
 /// the row has that position, and `fill` elsewhere.
-fn placed(
+internal fn placed(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
     values: &String,
@@ -120,6 +120,51 @@ fn placed(
         *width,
         body.ints([1]),
     ], []);
+}
+
+/// Whether each position of a row of `width`, a list of one, is among those
+/// `at.0` gives and `at.1` keeps in the same row. Comparing each pair would hold
+/// the product of the two widths for every row.
+internal fn marked(decomposed: &Decomposed, body: &mut FunctionBody, at: [String, String], width: &String) -> String {
+    let zero = body.whole(0);
+    let ones = body.binary(_::Expand, &body.whole(1), &body.unary(_::Shape, &at.0));
+    return body.binary(_::Less, &zero, &placed(decomposed, body, &ones, at, width, &zero));
+}
+
+/// `table`, whose first axis is slots, with each of `rows` at the one `slots`,
+/// a list, gives it, where that is at least 0. They take the element of the
+/// table.
+internal fn replaced(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    table: &String,
+    rows: &String,
+    slots: &String,
+) -> String {
+    let count = body.extents(rows, 0, Option::Some(1));
+    let zero = body.whole(0);
+    let as_row = body.ints([0]);
+    let at = body.binary(_::Unsqueeze, slots, &as_row);
+    let own = body.binary(_::Unsqueeze, &body.counted_to(0, &count), &as_row);
+    let is_written = body.binary(_::LessOrEqual, &zero, &at);
+    // The row of each slot is looked up, so that one scatter of indices serves
+    // rows of any shape.
+    let row = placed(
+        decomposed,
+        body,
+        &own,
+        [at, is_written],
+        &body.extents(table, 0, Option::Some(1)),
+        &body.whole(-1),
+    );
+    let flat = body.binary(_::Squeeze, &row, &as_row);
+    let shape = body.joined([
+        body.extents(table, 0, Option::Some(1)),
+        body.binary(_::Expand, &body.ints([1]), &body.binary(_::Sub, &body.rank(table), &body.ints([1]))),
+    ]);
+    let is_new = body.shaped(&body.binary(_::LessOrEqual, &zero, &flat), [shape]);
+    let new = body.binary(_::Gather, &body.binary(_::CastLike, rows, table), &body.held_within(&flat, &count));
+    return body.node(_::Where, [is_new, new, *table], []);
 }
 
 /// Distinct indices in rows, in int64.
@@ -169,14 +214,9 @@ impl Selection {
         let first = body.binary(_::Unsqueeze, &starts, &column);
         let entries = body.binary(_::Add, &first, &body.counted_to(0, cut));
         let zero = body.whole(0);
-
-        // A mark at each of the range's positions that `base` holds. Comparing
-        // each pair would hold the product of the two widths for every query.
         let position = body.binary(_::Sub, &base.entries, &first);
         let is_past = body.binary(_::And, &base.present, &body.binary(_::LessOrEqual, &zero, &position));
-        let ones = body.binary(_::Expand, &body.whole(1), &body.unary(_::Shape, &position));
-        let marks = placed(decomposed, body, &ones, [position, is_past], cut, &zero);
-        let is_new = body.binary(_::Equal, &marks, &zero);
+        let is_new = body.negated(&marked(decomposed, body, [position, is_past], cut));
         let is_in = body.binary(_::Less, &entries, &body.binary(_::Unsqueeze, &ends, &column));
         return Selection {
             entries,

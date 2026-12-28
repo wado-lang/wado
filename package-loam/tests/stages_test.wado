@@ -1,0 +1,202 @@
+use { HashMap } from "core:collections";
+use { Model, Options, Spelling, Weights, check, generate_model } from "../src/compile.wado";
+use { InPlace, WeightRange } from "../src/graph.wado";
+use { Stage } from "../src/stages.wado";
+
+fn checked(graph: String, options: Options = {}) -> Result<Model, String> {
+    let source = `<ir_version: 8, opset_import: ["" : 18, "com.microsoft" : 1]> ${graph}`;
+    return check(&"g.onnxtext", Spelling::Text, source.bytes().collect(), &options);
+}
+
+fn staged(graph: String) -> List<Stage> {
+    return checked(graph).unwrap().stages;
+}
+
+fn generated(model: &Model) -> Result<String, String> {
+    return generate_model(model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"g").map(&|g| g.entry);
+}
+
+/// What the body of `op` over a (3, 4) `X`, a (3) bool `C` and an int32 (3) `N`
+/// refuses.
+fn refusal(call: String) -> String {
+    return checked(`g (float[3, 4] X, bool[3] C, int32[3] N, float S) => (float[?, ?] Y) { Y = ${call} }`).unwrap_err();
+}
+
+/// What stage `stage` takes, by name.
+fn taken(stage: &Stage) -> List<String> {
+    return stage.graph.inputs.into_iter().map(|vi| vi.name).collect();
+}
+
+test "each count among what another left is a stage" {
+    let cut = staged(`g (float[N] X, float[1] W) => (float[M] Y) {
+        z = Constant<value_float = 0.0>()
+        P = Greater(X, z)
+        A = Compress(X, P)
+        B = Mul(A, W)
+        Q = Less(B, z)
+        Y = Compress(B, Q)
+    }`);
+    // Nothing is left to run once `Y` is cut.
+    assert cut.len() == 2;
+    assert cut.into_iter().map(|s| s.cuts.len()).collect() == [1, 1] as List<i32>;
+    assert taken(&cut[0]) == ["X", "W"] as List<String>;
+    assert taken(&cut[1]) == ["A", "W"] as List<String>, `${taken(&cut[1]):?}`;
+}
+
+test "counts that do not read one another share a stage" {
+    let cut = staged(`g (float[2, 3] X, bool[2] C, bool[3] D) => (float[?, 3] Y, float[2, ?] Z) {
+        Y = Compress<axis = 0>(X, C)
+        Z = Compress<axis = 1>(X, D)
+    }`);
+    assert cut.len() == 1;
+    assert cut[0].cuts.len() == 2;
+}
+
+test "a count no output reads ends no stage" {
+    let cut = staged(`g (float[4] X) => (int64[4] Y) {
+        U, J, Y = Unique(X)
+    }`);
+    assert cut.is_empty();
+}
+
+test "two counts that must agree are checked by the stage that reads both" {
+    let cut = staged(`g (float[4] X, bool[4] C, bool[4] D) => (float[?] Y) {
+        A = Compress(X, C)
+        B = Compress(X, D)
+        Y = Add(A, B)
+    }`);
+    assert cut.len() == 2;
+    assert cut[0].checked.owed.is_empty();
+    assert !cut[1].checked.owed.is_empty();
+}
+
+test "an output declared of a length the run counts is checked where it is made" {
+    // No stage follows the cut, so the entry checks it.
+    let cut = checked("g (float[4] X, bool[4] C) => (float[3] Y) { Y = Compress(X, C) }").unwrap();
+    let entry = generated(&cut).unwrap();
+    assert entry.contains("must be 3, as the graph declares"), entry;
+    // The stage after the cut makes `Y`, and checks it.
+    let model = checked("g (float[2, 3] X) => (int64[2, 4] Y) { Y = NonZero(X) }").unwrap();
+    assert !generated(&model).unwrap().contains("refuse(unmet(");
+    assert model.stages[1].checked.owed.into_iter().any(&|c| c.reason.contains("must be 4, as the graph declares"));
+}
+
+test "a branch or a loop that counts is refused" {
+    let branch = checked(`g (bool B, float[4] X, bool[4] C) => (float[?] Y) {
+        Y = If(B) <
+            then_branch = t () => (float[?] T) { T = Compress(X, C) },
+            else_branch = e () => (float[?] E) { E = Identity(X) }
+        >
+    }`).unwrap_err();
+    assert branch.contains("a device runs a branch or a loop's body whole"), branch;
+}
+
+test "an operator owes its condition whichever of its outputs is read" {
+    let cut = staged(`g (float[4] X, bool[4] C) => (int64[3] I) <int64[1] K = {3}> {
+        A = Compress(X, C)
+        V, I = TopK(A, K)
+    }`);
+    let owed = cut[1].checked.owed.into_iter().map(|c| c.reason).collect();
+    assert owed.into_iter().any(&|r| r.contains("K must be at most")), `${owed:?}`;
+}
+
+test "a stage takes each input that a length it reads is solved from" {
+    let model = checked(`g (float["past + seq"] M, float[past] P, float[4] X, bool[4] C) => (float[seq] Y) {
+        A = Compress(X, C)
+        one = ReduceSum<keepdims = 1>(A)
+        total = Shape(M)
+        before = Shape(P)
+        fresh = Sub(total, before)
+        Y = Expand(one, fresh)
+    }`).unwrap();
+    assert taken(&model.stages[1]) == ["A", "M", "P"] as List<String>, `${taken(&model.stages[1]):?}`;
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "a weight the graph returns as it is comes from the first stage" {
+    let model = checked(`g (float[4] X, bool[4] C) => (float[?] Y, float[2] W) <float[2] W = {1, 2}> {
+        Y = Compress(X, C)
+    }`).unwrap();
+    assert model.stages[0].graph.outputs.into_iter().any(&|vi| vi.name == "W");
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "the files beside an entry are named after it" {
+    let model = checked("g (float[4] X, bool[4] C) => (float[?] Y) { Y = Compress(X, C) }").unwrap();
+    let written = generate_model(&model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"other").unwrap();
+    assert written.others.into_iter().map(|file| file.0).collect() == ["other.stage_0.wado"] as List<String>;
+    assert written.entry.contains("use stage_0 from \"./other.stage_0.wado\";"), written.entry;
+}
+
+test "a pass of several stages holds the weights it reads" {
+    let model = checked(`g (float[N, 2] X, bool[N] C) => (float[?, 2] Y) <float[2, 2] W> {
+        A = Compress<axis = 0>(X, C)
+        Y = MatMul(A, W)
+    }`).unwrap();
+    let mut ranges = HashMap::<String, WeightRange>::new();
+    ranges["W"] = WeightRange { file: "w.bin", start: 0, end: 16 };
+    let placed = Model {
+        ..model,
+        graph: { ..model.graph, in_place: Option::Some(InPlace { ranges }) },
+    };
+    let refused = generated(&placed).unwrap_err();
+    assert refused.ends_with("each compiles in the weights it reads, so none is left to a file"), refused;
+}
+
+test "a pass of several stages takes no cache" {
+    let graph = "g (float[N] past, bool[N] C) => (float[?] present) { present = Compress(past, C) }";
+    let refused = generated(&checked(graph).unwrap()).unwrap_err();
+    assert refused.contains("`cache` must be empty"), refused;
+    let model = checked(graph, { cache: Option::Some({} as HashMap<String, String>) }).unwrap();
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "Compress takes a list no longer than what it cuts" {
+    let along = refusal("Compress<axis = 1>(X, X)");
+    assert along.ends_with("operand 1 has rank 2 and the operator reads rank 1"), along;
+    let long = checked("g (float[2, 3] X, bool[4] C) => (float[2, ?] Y) { Y = Compress<axis = 1>(X, C) }").unwrap_err();
+    assert long.contains("axis 0 of C must be at most axis 1 of X"), long;
+    let flat = checked("g (float[2, 3] X, bool[7] C) => (float[?] Y) { Y = Compress(X, C) }").unwrap_err();
+    assert flat.contains("C must be at most as long as X has elements"), flat;
+}
+
+test "Unique is sorted or not" {
+    let refused = refusal("Unique<sorted = 2>(X)");
+    assert refused.ends_with("sorted 2 is neither 0 nor 1"), refused;
+    let table = checked(
+        "g (float[3, 4] X) => (float[?] Y, int64[?] I, int64[?] N) { Y, I, N = com.microsoft.Unique(X) }",
+    ).unwrap_err();
+    assert table.contains("rank 2"), table;
+}
+
+test "NonMaxSuppression scores each box of each batch" {
+    let of = |boxes: String, scores: String| checked(
+        `g (float[${boxes}] B, float[${scores}] S) => (int64[?, 3] Y) { Y = NonMaxSuppression(B, S) }`,
+    );
+    assert of("1, 6, 4", "1, 2, 6") matches { Ok(_) };
+    for let [boxes, scores] of [
+        ["2, 6, 4", "1, 2, 6"],
+        ["1, 6, 4", "1, 2, 5"],
+        ["1, 6, 5", "1, 2, 6"],
+        ["6, 4", "1, 2, 6"],
+        ["1, 6, 4", "2, 6"],
+    ] as List<[String, String]> {
+        assert of(boxes, scores) matches { Err(_) }, `boxes of ${boxes} and scores of ${scores}`;
+    }
+}
+
+test "DynamicTimeWarping takes one cost matrix" {
+    let two = checked("g (float[2, 3, 4] X) => (int32[2, ?] Y) { Y = com.microsoft.DynamicTimeWarping(X) }").unwrap_err();
+    assert two.contains("axis 0 of X must be 1"), two;
+    let list = checked("g (float[3] X) => (int32[2, ?] Y) { Y = com.microsoft.DynamicTimeWarping(X) }").unwrap_err();
+    assert list.contains("rank 1"), list;
+}
+
+test "RemovePadding takes a count for each sequence" {
+    let refused = checked(
+        `g (float[2, 3, 4] X, int32[3] N) => (float[?, 4] Y, int32[2, 6] O, int32[4] S, float[2, 1, 3, 3] M) {
+        Y, O, S, M = com.microsoft.RemovePadding(X, N)
+    }`,
+    ).unwrap_err();
+    assert refused.contains("axis 0 of N must be axis 0 of X"), refused;
+}
