@@ -169,7 +169,7 @@ fn fed(mut spec: Spec) -> Spec {
         spec.nodes
             .insert(1, node("Cast", &[input], &[count], &[to(INT32)]));
         spec.inputs
-            .extend(named(&[(input, int64(&[1], &held.fed().ints()))]));
+            .extend(named(&[(input, int64(&[1], held.fed().ints()))]));
     }
     spec
 }
