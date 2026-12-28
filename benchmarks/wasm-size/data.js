@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798462695245,
+  "lastUpdate": 1798464350906,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104249,6 +104249,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/309fb7e07addd516308a8d3d443f761620b6fc5a"
         },
         "date": 1798462694059,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4a7292d0f480a0843e10c1f71b5a3506f7792741",
+          "message": "Merge pull request #3341 from wado-lang/loam-searches\n\nfeat(loam): build a GPT-2 that generates its text by GreedySearch or BeamSearch",
+          "timestamp": "2026-12-28T21:53:46+09:00",
+          "tree_id": "e415342abcec88e9435e6ed9f9b41253ee424555",
+          "url": "https://github.com/wado-lang/wado/commit/4a7292d0f480a0843e10c1f71b5a3506f7792741"
+        },
+        "date": 1798464349762,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
