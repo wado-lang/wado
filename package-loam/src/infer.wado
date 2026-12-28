@@ -32,6 +32,7 @@ use {
     Computes,
     CoreOp,
     CoreNode,
+    HostOp,
     RunOp,
     Cut,
     OpFacts,
@@ -46,10 +47,10 @@ use {
     PackedWeight,
     Quantization,
     expert_operands,
-    kept_length,
+    counted_length,
 } from "./core.wado";
 use { admitted, attr_read, decomposed, extents_in } from "./decompose.wado";
-use { index_checked, kind_of_dtype } from "./element.wado";
+use { Named, TEXT_DTYPE, index_checked, kind_of_dtype } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
@@ -80,7 +81,7 @@ pub struct DeclaredConflict {
 pub struct DeclaredElementConflict {
     pub tensor: String,
     pub declared: String,
-    pub produced: ElementKind,
+    pub produced: String,
 }
 
 /// An operator was given fewer operands than it reads.
@@ -273,6 +274,8 @@ impl Error for InferError {
 pub struct Checked {
     pub shapes: HashMap<String, Shape>,
     pub elements: HashMap<String, ElementKind>,
+    /// The tensors of strings, which the host alone holds.
+    pub texts: HashSet<String> = HashSet::new(),
     pub known: HashMap<String, Known>,
     pub owed: List<Condition>,
     /// How many elements each graph input holds, which a list can hold.
@@ -283,6 +286,21 @@ pub struct Checked {
     pub regions: HashMap<String, List<Checked>> = HashMap::new(),
     /// Which axes the meetings made one, while stage 0 solves them.
     pub axes: Axes = Axes {},
+}
+
+impl Checked {
+    /// ONNX's name for the element `tensor` holds, where the build knows it.
+    pub fn dtype(&self, tensor: &String) -> Option<String> {
+        if self.texts.contains(*tensor) {
+            return Option::Some(TEXT_DTYPE);
+        }
+        return self.elements.get(*tensor).map(&|e| e.dtype());
+    }
+
+    /// The Wado type of the element `tensor` holds, which the build must know.
+    pub fn element_type(&self, tensor: &String) -> String {
+        return if self.texts.contains(*tensor) { "String" } else { `${self.elements[*tensor]}` };
+    }
 }
 
 /// Where each axis a scope names first took its name, and each region's, keyed
@@ -423,7 +441,7 @@ fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<C
         let op = match operation.op {
             _::If => RunOp::If,
             Scan(states) => RunOp::Scan(states),
-            Kept(axis) => RunOp::Kept(axis),
+            Host(h) => RunOp::Host(h),
             Attention(options) => RunOp::Attention(options),
             Computed(c) && !checked.known.contains_key(output) => RunOp::Computed(c),
             Computed(_) | Constant(_) | ShapeOf(_) => {
@@ -451,7 +469,7 @@ fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
                 Attention(options) => CoreOp::Attention(options),
                 _::If => CoreOp::If,
                 Scan(states) => CoreOp::Scan(states),
-                Kept(axis) => CoreOp::Kept(axis),
+                Host(h) => CoreOp::Host(h),
             },
             operation.regions.into_iter().map(|r| lifted(&r)).collect(),
         ))
@@ -675,6 +693,8 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
             // An element no kernel reaches is left out, for emit to name.
             if let Some(element) = kind_of_dtype(&vi.dtype) {
                 scope.elements[vi.name] = element;
+            } else if vi.dtype == TEXT_DTYPE {
+                scope.texts.insert(vi.name);
             }
         }
     }
@@ -706,9 +726,9 @@ fn closed(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), In
 /// declares them too.
 fn hold_declared(vi: &ValueInfo, shape: &Shape, scope: &mut Checked) -> Result<(), InferError> {
     scope.shapes[vi.name] = held(&vi.name, merge_declared(vi, shape, &mut scope.owed, &mut scope.axes)?)?;
-    if let Some(element) = kind_of_dtype(&vi.dtype)
-        && let Some(computed) = scope.elements.get(vi.name)
-        && element != computed {
+    if (kind_of_dtype(&vi.dtype) matches { Some(_) } || vi.dtype == TEXT_DTYPE)
+        && let Some(computed) = scope.dtype(&vi.name)
+        && vi.dtype != computed {
         builtin::cold_path();
         return Result::Err(InferError::DeclaredElement(DeclaredElementConflict {
             tensor: vi.name,
@@ -792,8 +812,8 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
         }
     }
     // Checked after the body, which reports an operand no tensor defines. What
-    // it owes goes with the last of the body's operations a device runs, which
-    // every later check owes again.
+    // it owes goes with the body's last operation, which every later check owes
+    // again.
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
@@ -804,11 +824,7 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
     }
     if !owed.is_empty() {
         scope.owed.extend(&owed);
-        let mut last = core.len() - 1;
-        while core[last].op matches { Kept(_) } {
-            last -= 1;
-        }
-        core[last].owed.extend(&owed);
+        core[core.len() - 1].owed.extend(&owed);
     }
     return Result::Ok(core);
 }
@@ -841,6 +857,9 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
     let site = operation.origin;
     fresh(&site, &operation.results, &operation.operands, scope)?;
     scope.owed.extend(&operation.owed);
+    if !operation.op matches { Host(_) | ShapeOf(_) } {
+        no_texts(&site, &operation.operands, scope)?;
+    }
     match &operation.op {
         _::If => {
             return rebranched(operation, scope);
@@ -872,18 +891,76 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
             let shapes = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
             hold_results(operation, [shapes, shared_element(&site, &read, &scope.elements, Computes::Floats)?], scope)?;
         },
-        Kept(axis) => {
-            let read = materialize_read(operation, &OpFacts {}, scope)?;
-            let mut shape = scope.shapes[read[0]];
-            let output = operation.results[0];
-            shape.axes[*axis] = new_axis(&output, *axis, Extent::symbol(&kept_length(&output)), &mut scope.axes);
+        Host(op) => {
+            materialize_read(operation, &OpFacts {}, scope)?;
+            let [shape, element] = host_result(operation, op, scope)?;
             hold_results(operation, [
                 [shape],
-                scope.elements.get(read[0]),
+                element,
             ], scope)?;
+            if op.gives() matches { _::Text } {
+                scope.texts.insert(operation.results[0]);
+            }
         },
     }
     return Result::Ok(());
+}
+
+/// Refused where one of `tensors`, which a device is to hold, is of strings.
+fn no_texts<L: Located>(site: &L, tensors: &List<String>, scope: &Checked) -> Result<(), InferError> {
+    for let tensor of *tensors {
+        if scope.texts.contains(tensor) {
+            return Result::Err(refusal(site, `${tensor} holds strings, and a device computes the operator`));
+        }
+    }
+    return Result::Ok(());
+}
+
+/// Refused where one of `tensors` is not of the element `dtype` names.
+fn holding<L: Located>(site: &L, tensors: &List<String>, dtype: String, scope: &Checked) -> Result<(), InferError> {
+    for let tensor of *tensors {
+        let own = scope.dtype(&tensor).unwrap_or("of no element type the build knows");
+        if own != dtype {
+            return Result::Err(refusal(site, `operand ${tensor} is ${own}, and the operator reads ${dtype}`));
+        }
+    }
+    return Result::Ok(());
+}
+
+/// `typed_results` for an operation the host computes, of one result, `None`
+/// where its elements are strings.
+fn host_result(
+    operation: &CoreNode<CoreOp>,
+    op: &HostOp,
+    scope: &mut Checked,
+) -> Result<[Shape, Option<ElementKind>], InferError> {
+    let site = &operation.origin;
+    match op.reads() {
+        _::AnyNumber => no_texts(site, &operation.operands, scope)?,
+        Of(element) => holding(site, &operation.operands, element.dtype(), scope)?,
+        _::Text => holding(site, &operation.operands, TEXT_DTYPE, scope)?,
+    }
+    let first = operation.operands[0];
+    let output = operation.results[0];
+    let mut shape = scope.shapes[first];
+    if op matches { _::Join } {
+        let other = scope.shapes[operation.operands[1]];
+        shape = at_node(site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes))?;
+    }
+    if let Some(axis) = op.counted_axis() {
+        let own = new_axis(&output, axis, Extent::symbol(&counted_length(&output)), &mut scope.axes);
+        if axis == shape.rank() {
+            shape.axes.push(own);
+        } else {
+            shape.axes[axis] = own;
+        }
+    }
+    let element = (match op.gives() {
+        _::AnyNumber => scope.elements.get(first),
+        Of(element) => Option::Some(element),
+        _::Text => null,
+    }) as Option<ElementKind>;
+    return Result::Ok([shape, element]);
 }
 
 /// Hold `k` as the tensor `operation` produces.
@@ -1275,6 +1352,12 @@ fn joined_branches<L: Located>(
         hoist_constants(node, scope, branch)?;
     }
     let [then_graph, else_graph] = [&branches[0], &branches[1]];
+    for let [branch, own] of [
+        [then_graph, &then_scope],
+        [else_graph, &else_scope],
+    ] {
+        no_texts(node, &branch.outputs.into_iter().map(|vi| vi.name).collect(), own)?;
+    }
     for let [i, output] of (*results).into_iter().enumerate() {
         let t = then_scope.shapes[then_graph.outputs[i].name];
         let e = else_scope.shapes[else_graph.outputs[i].name];
@@ -1518,6 +1601,8 @@ fn joined_scan(
     scope: &mut Checked,
 ) -> Result<(), InferError> {
     let [operands, results] = tensors;
+    no_texts(origin, operands, scope)?;
+    no_texts(origin, &body.outputs.into_iter().map(|vi| vi.name).collect(), &checked)?;
     let mut inner = checked;
     inner.axes.depth -= 1;
     scope.axes = inner.axes;

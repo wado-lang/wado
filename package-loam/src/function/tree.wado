@@ -7,16 +7,7 @@ use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { nan_in } from "./elementwise.wado";
-use {
-    Numbers,
-    Transform,
-    above,
-    classified,
-    floats_of,
-    floats_or_none,
-    highest,
-    integers_or_strings,
-} from "./learned.wado";
+use { Labels, Numbers, Transform, above, classified, floats_of, floats_or_none, highest } from "./learned.wado";
 
 /// What a node of a tree leads to: another node that branches, or a leaf.
 variant Place {
@@ -701,7 +692,7 @@ internal fn tree_ensemble_regressor(decomposed: &mut Decomposed, body: &mut Func
 /// score of the second label, which is on top where it is above 0.5, or above 0
 /// where a weight is negative.
 internal fn tree_ensemble_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let labels = integers_or_strings(decomposed, "classlabels_int64s", "classlabels_strings")?;
+    let labels = Labels::of(decomposed, "classlabels_int64s", "classlabels_strings")?;
     let targets = labels.len() as i64;
     let [forest, votes] = listed_forest(decomposed, "class", targets)?;
     let base = floats_or_none(decomposed, "base_values")?;
