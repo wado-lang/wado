@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798425584853,
+  "lastUpdate": 1798431164695,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103721,6 +103721,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0139d585b25d0ef7035232d2d4886fd12a21446b"
         },
         "date": 1798425584318,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fbacfa477258332405fdd8db82df052929263c1c",
+          "message": "Merge pull request #3328 from wado-lang/gfx/review-after-merge\n\nchore(hooks): stop a code review from reading a branch that conflicts with main",
+          "timestamp": "2026-12-28T12:55:37+09:00",
+          "tree_id": "ac0bf24e11f17f963d332640d2263f92f9442693",
+          "url": "https://github.com/wado-lang/wado/commit/fbacfa477258332405fdd8db82df052929263c1c"
+        },
+        "date": 1798431163857,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
