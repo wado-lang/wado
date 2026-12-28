@@ -753,7 +753,7 @@ impl TypeSystem {
     /// The static `method` value blanket `blanket` supplies: the one it writes,
     /// or the trait default it inherits.
     fn blanket_static_sig(&self, blanket: DefId, method: &str) -> Option<MethodSig> {
-        let sig = if let Some(written) = self.declared_method(blanket, method) {
+        let sig = if let Some(written) = self.answering_method(blanket, method) {
             self.signatures
                 .method_sig(written)
                 .expect("the decl pass records every impl-declared method's signature")
