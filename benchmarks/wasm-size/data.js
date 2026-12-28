@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798479769295,
+  "lastUpdate": 1798481157879,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104557,6 +104557,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6c0c2ff2ccd9092edbd30ccb7a8b2a103c81fa21"
         },
         "date": 1798479768488,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cfe646918903cd73f06ebbaa8a575d92a5f6310d",
+          "message": "Merge pull request #3353 from wado-lang/loam-gaps\n\nfix(loam): keep each row's own past when a batch of uneven lengths goes on from its cache",
+          "timestamp": "2026-12-29T02:32:14+09:00",
+          "tree_id": "477fb2858daddfc6b7719b1f5582a95ad5fa652e",
+          "url": "https://github.com/wado-lang/wado/commit/cfe646918903cd73f06ebbaa8a575d92a5f6310d"
+        },
+        "date": 1798481156840,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
