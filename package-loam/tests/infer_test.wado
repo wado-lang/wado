@@ -4428,3 +4428,81 @@ test "the operators of ai.onnx.ml keep a scalar one" {
     assert of("Imputer", "imputed_value_floats = [1.0]") == Result::Ok("");
     assert of("Scaler", "offset = [1.0], scale = [2.0]") == Result::Ok("");
 }
+
+/// A `FlexAttention` of two query heads over one key head, with the attributes
+/// `attrs`.
+fn flexing(attrs: String) -> String {
+    return `<opset_import: ["" : 23, "ai.onnx.preview" : 1]>
+    g (float[N, 2, L, 4] Q, float[N, 1, S, 4] K, float[N, 1, S, 6] V) => (float[?, ?, ?, ?] Y) {
+        Y = ai.onnx.preview.FlexAttention <${attrs}> (Q, K, V)
+    }`;
+}
+
+test "a graph FlexAttention runs may read around it, and name its tensors as the other does" {
+    let same = "m (float[?, ?, ?, ?] s) => (float[?, ?, ?, ?] t) { t = Neg(s) }";
+    assert y_axes(flexing(`score_mod = ${same}, prob_mod = ${same}`)).unwrap() == "N=N,Q1=2,L=L,V3=6";
+    let outer = "m (float[?, ?, ?, ?] s) => (float[?, ?, ?, ?] t) { u = ReduceSum<keepdims = 0>(Q) t = Add(s, u) }";
+    assert y_axes(flexing(`score_mod = ${outer}`)).unwrap() == "N=N,Q1=2,L=L,V3=6";
+}
+
+test "a graph FlexAttention runs that gives another tensor than it takes is refused" {
+    let taking = |takes: String, gives: String| refused(flexing(`score_mod = m (${takes}) => (${gives}`));
+    let of = |gives: String| taking("float[?, ?, ?, ?] s", gives);
+    let node = "Y = ai.onnx.preview.FlexAttention";
+    assert taking("float[?, ?, ?, ?] s, float[?] x", "float[?, ?, ?, ?] t) { t = Neg(s) }") == `${node}: score_mod takes 2 and gives 1, and must take and give one`;
+    assert of("float[?, ?, ?, ?] t, float[?, ?, ?, ?] u) { t = Neg(s) u = Abs(s) }") == `${node}: score_mod takes 1 and gives 2, and must take and give one`;
+    assert of("float[?] t) { a = Constant<value_ints = [-1]>() t = Reshape(s, a) }") == `${node}: Y/score_mod/t is f32 of rank 1, and must be f32 of rank 4`;
+    assert of("int64[?, ?, ?, ?] t) { t = Cast<to = 7>(s) }") == `${node}: Y/score_mod/t is i64 of rank 4, and must be f32 of rank 4`;
+    assert of("float[?, ?, ?, ?] t) { t = Transpose<perm = [0, 2, 1, 3]>(s) }") == `${node}: axis L is 2 on the left and L on the right`;
+    assert taking("float16[?, ?, ?, ?] s", "float16[?, ?, ?, ?] t) { t = Neg(s) }") == "Y/score_mod/s: declared float16 and computed in float";
+    assert taking("float[?, 3, ?, ?] s", "float[?, ?, ?, ?] t) { t = Neg(s) }") == "Y/score_mod/s: axis Q[1] is declared 3 and produced 2";
+}
+
+test "FlexAttention refuses heads that do not divide and a precision that is no float" {
+    let heads = `<opset_import: ["" : 23, "ai.onnx.preview" : 1]>
+    g (float[N, 3, L, 4] Q, float[N, 2, S, 4] K, float[N, 2, S, 4] V) => (float[?, ?, ?, ?] Y) {
+        Y = ai.onnx.preview.FlexAttention(Q, K, V)
+    }`;
+    assert refused(heads) == "Y = ai.onnx.preview.FlexAttention: 2 key heads do not divide the 3 query heads";
+    assert refused(flexing("softmax_precision = 7")) == "Y = ai.onnx.preview.FlexAttention: softmax_precision is i64, which is no float";
+}
+
+test "BifurcationDetector refuses n-grams of no tokens" {
+    let of = |attrs: String| refused(`g (int64[S] X, int64[C] T, int64[1] P) => (int64[?] Y, int64[] I) {
+        Y, I = com.microsoft.BifurcationDetector <${attrs}> (X, T, P)
+    }`);
+    let node = "Y = com.microsoft.BifurcationDetector";
+    assert of("min_ngram_size = 0") == `${node}: n-grams of 0 to 3 tokens are none`;
+    assert of("min_ngram_size = 4") == `${node}: n-grams of 4 to 3 tokens are none`;
+}
+
+test "MatMulBlockQuantizedFp4Weight refuses scales that do not fit its weight" {
+    let of = |rows: i32, blocks: i32| y_axes(
+        `g (float16[N, 10] A, uint8[3, 5] B, uint8[${rows}, ${blocks}] S, float[1] T) => (float16[?, ?] Y) {
+        Y = com.microsoft.MatMulBlockQuantizedFp4Weight <block_size = 4> (A, B, S, T)
+    }`,
+    );
+    let node = "Y = com.microsoft.MatMulBlockQuantizedFp4Weight";
+    assert of(3, 3) == Result::Ok("N=N,B0=3");
+    assert of(2, 3).unwrap_err() == `${node}: axis 0 of S must be axis 0 of B, and it is not`;
+    assert of(3, 2).unwrap_err() == `${node}: axis 1 of S must be 3, and it is not`;
+}
+
+/// A `Mamba2Verify` of `heads` heads of 2 elements in 2 groups, whose kernels
+/// have the shape `kernels`.
+fn verifying(heads: i32, kernels: String) -> String {
+    return `g (
+        bfloat16[N, 32] P, bfloat16[M, 20, 3] H, float[M, 4, 3, 2] S, bfloat16[${kernels}] K, bfloat16[20] B,
+        float[4] T, float[4] A, float[4] D, float[8] W, int32[1] R
+    ) => (bfloat16[?, ?] Y, bfloat16[?, ?, ?] C, float[?, ?, ?, ?] Z, bfloat16[?, ?] X, float[?, ?] O) {
+        Y, C, Z, X, O = com.microsoft.Mamba2Verify <heads = ${heads}, head_dim = 2, d_state = 3, n_groups = 2, epsilon = 0.001, time_step_min = 0.1> (P, H, S, K, B, T, A, D, W, R)
+    }`;
+}
+
+test "Mamba2Verify refuses groups that do not divide its heads and kernels of another shape" {
+    let node = "Y = com.microsoft.Mamba2Verify";
+    assert refused(verifying(3, "20, 4")) == `${node}: 2 n_groups do not divide 3 heads`;
+    assert refused(verifying(4, "20, 3")) == `${node}: axis 1 of K must be 4, and it is not`;
+    assert refused(verifying(4, "20, 2, 4")) == `${node}: axis 1 of K must be 1, and it is not`;
+    assert y_axes(verifying(4, "20, 4")) matches { Ok(_) };
+}

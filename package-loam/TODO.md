@@ -197,8 +197,7 @@ beside the roadmap and holds no item up.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
    - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
-     no tensor of Loam holds. `MatMulInteger16` reads int16, which none holds
-     either, and is not lowered.
+     no tensor of Loam holds.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
@@ -213,9 +212,16 @@ beside the roadmap and holds no item up.
    - `QuantizeWithOrder`, `DequantizeWithOrder` and `QOrderedGelu`, only where
      the output keeps the input's layout, and `QOrderedLayerNormalization`, only
      over rows and with its `axis` and `epsilon` given, whose defaults the
-     documentation does not state. `QOrderedMatMul` is not lowered: its
-     documentation does not say which shape a `B` in `ORDER_COL` has, and
-     onnxruntime computes it on CUDA alone.
+     documentation does not state. `QOrderedMatMul`, `QOrderedAttention` and
+     `QOrderedLongformerAttention` are not lowered: the documentation does not
+     say which shape an operand in `ORDER_COL` has, and onnxruntime computes them
+     on CUDA alone.
+   - The operators that generate text over a model of their own, `BeamSearch`,
+     `GreedySearch`, `Sampling` and `WhisperBeamSearch`, none of which Loam
+     lowers.
+   - The operators over a tensor no tensor of Loam holds, none of which it
+     lowers: `SparseToDenseMatMul` over a sparse one, `MatMulInteger16` over
+     int16 and `MatMulBlockQuantizedFp8Weight` over a float 8.
 
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.
@@ -230,12 +236,15 @@ beside the roadmap and holds no item up.
    global ones, by which weights, and what `DecoderAttention` keeps of its cache
    under each of its four flags. onnxruntime computes both on CUDA alone.
    `SpeculativePrefixCommit` writes its result through an address of the host's
-   memory, which a graph of Loam has not.
+   memory, which a graph of Loam has not. The bytes `MatMulFpQ4`, `QuantizeBFP`
+   and `DequantizeBFP` read or write are in a format it does not give, and the
+   onnxruntime the oracle runs computes none of the three.
 
    The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
    `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention`,
-   `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention` or
-   `PackedSparseAttentionIndexer`, so the cases judge them by a definition
+   `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention`,
+   `PackedSparseAttentionIndexer`, `Mamba2Verify` or
+   `MatMulBlockQuantizedFp4Weight`, so the cases judge them by a definition
    written from the documentation. It does not say what `qk_l2_norm` makes of a
    head of zeros, which Loam leaves zeros, nor which row of a buffer
    `DynamicSparseAttention` starts an entry shorter than the longest at. Loam
