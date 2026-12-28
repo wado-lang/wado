@@ -1173,12 +1173,6 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// Duplicate field name in struct literal
-    DuplicateField {
-        name: String,
-        span: Span,
-    },
-
     /// Function/method/closure with return type but no return statement
     MissingReturn {
         return_type: String,
@@ -2873,11 +2867,6 @@ impl TypeError {
             } => (
                 Code::StructFieldMismatch,
                 format!("type '{type_name}' has no field '{field_name}'"),
-                *span,
-            ),
-            TypeError::DuplicateField { name, span } => (
-                Code::StructFieldMismatch,
-                format!("duplicate field '{name}' in struct literal"),
                 *span,
             ),
             TypeError::MissingReturn { return_type, span } => (
@@ -5431,7 +5420,7 @@ impl ResolvedTraitMethod {
             impl_type_id,
         } = found;
         Self {
-            method_def: tysys.declared_method(info.impl_def, method_name),
+            method_def: tysys.answering_method(info.impl_def, method_name),
             trait_name: info.trait_name,
             method_name: method_name.to_string(),
             impl_def: Some(info.impl_def),

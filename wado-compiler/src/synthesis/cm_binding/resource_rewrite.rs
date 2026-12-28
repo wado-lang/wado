@@ -12,6 +12,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::CmChannelHelper::{
     FutureBeginRead, FutureLift, FutureRead, FutureWrite, StreamLift, StreamLiftValue, StreamRead,
@@ -21,8 +22,8 @@ use crate::name::{LocalMethodName, minted_name};
 use crate::package::Package;
 use crate::tir::{
     CallArg, FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam, TirStmt,
-    TirStmtKind, TypeId,
+    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam,
+    TirStmt, TirStmtKind, TypeId,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -1785,7 +1786,7 @@ impl CmMethodRewriter<'_> {
             .expect("a drop takes its resource")
             .expr;
         if self.tt.is_hostless_resource_type(receiver.type_id) {
-            *expr = builtin_call("forget", vec![receiver], TypeTable::UNIT);
+            *expr = builtin_call(Intrinsic::Forget, vec![receiver], TypeTable::UNIT);
             return;
         }
         *expr = cm_canonical_call(
@@ -1937,7 +1938,12 @@ pub(crate) fn resource_drop_call(
     let func = FunctionRef {
         module_source: tt.def_module(def).clone(),
         name: info.to_mangled_name(),
-        template: None,
+        template: tt
+            .resource_release(def)
+            .map(|release| TemplateId::Declared {
+                def: release.operation,
+                block: None,
+            }),
         monomorph_info: None,
         method_info: Some(info),
     };

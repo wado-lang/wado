@@ -3,9 +3,9 @@
 //! in priority order and one is dropped where a higher one already reached its
 //! instruction, which is what makes the first match found the leftmost-first one.
 
-use { FOLDED_WORD, includes, is_word_byte } from "./charset.wado";
 use { Oracle } from "./oracle.wado";
-use { Direction, Look, Program } from "./program.wado";
+use { Direction, Program } from "./program.wado";
+use { Table } from "./table.wado";
 
 struct Thread {
     pc: i32,
@@ -51,7 +51,7 @@ internal struct Cache {
     next: Threads,
     /// Every slot unset, for the program searched last.
     fresh: List<i32>,
-    /// Where the pattern's lookarounds pass in the text the iterator reads.
+    /// The text searched, and where the pattern's lookarounds pass in it.
     internal oracle: Oracle,
     /// The backtracker's: a bit for each state at each position, and the
     /// threads it has yet to run.
@@ -60,15 +60,23 @@ internal struct Cache {
 }
 
 impl Cache {
-    internal fn new() -> Cache {
+    internal fn new(oracle: Oracle) -> Cache {
         return Cache {
             current: Threads::new(0),
             next: Threads::new(0),
             fresh: [],
-            oracle: Oracle::new(),
+            oracle,
             visited: [],
             stack: [],
         };
+    }
+
+    /// Fills the oracle where `program`, reading from `start` to `end` or
+    /// back, may read it.
+    internal fn fill_oracle(&mut self, program: &Program, start: i32, end: i32) {
+        if program.looks {
+            self.oracle.fill(i32::min(start, end), i32::max(start, end));
+        }
     }
 
     /// The slots of `program`, every one unset.
@@ -100,19 +108,12 @@ internal variant Within {
     Span(i32),
 }
 
-/// The capture slots of the leftmost-first match at or after `start`, which
-/// lies on a character boundary of `text`; an unset slot is -1. Under
-/// `Goal::Any`, those of whichever match is found first. A program that reads
-/// backward searches `Within::Span` only, and `cache.oracle` is that of
-/// `text` where the program holds a lookaround.
-internal fn search(
-    program: &Program,
-    cache: &mut Cache,
-    text: StrSlice,
-    start: i32,
-    within: Within,
-    goal: Goal,
-) -> Option<List<i32>> {
+/// The capture slots of the match `goal` asks for among those `within` allows
+/// from `start`, a character boundary of the text of `cache.oracle`; an unset
+/// slot is -1. Under `Goal::Any`, those of whichever match is found first. A
+/// program that reads backward searches `Within::Span` only.
+internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Within, goal: Goal) -> Option<List<i32>> {
+    let text = cache.oracle.text();
     if cache.current.seen.len() < program.states() {
         cache.current = Threads::new(program.states());
         cache.next = Threads::new(program.states());
@@ -127,7 +128,8 @@ internal fn search(
     };
     assert forward || anchored;
     assert anchored || goal != Goal::Longest;
-    let oracle = &cache.oracle;
+    cache.fill_oracle(program, start, limit);
+    let table = &cache.oracle.table;
     let mut matched: Option<List<i32>> = null;
     let mut pos = start;
     loop {
@@ -135,7 +137,7 @@ internal fn search(
         // is found, since any match it led to would lie further right.
         let found = matched matches { Some(_) };
         if !found && (pos == start || !anchored) && text.is_char_boundary(pos) {
-            add(program, oracle, text, &mut cache.current, 0, fresh, pos);
+            add(program, table, &mut cache.current, 0, fresh, pos);
         }
         if cache.current.list.is_empty() && (found || anchored || pos == limit) {
             return matched;
@@ -147,7 +149,7 @@ internal fn search(
                     if pos != limit {
                         let b = program.direction.byte_at(text, pos);
                         if b >= lo && b <= hi {
-                            add(program, oracle, text, &mut cache.next, t.pc + 1, t.slots, pos + step);
+                            add(program, table, &mut cache.next, t.pc + 1, t.slots, pos + step);
                         }
                     }
                 },
@@ -178,7 +180,7 @@ internal fn search(
 /// threads that reach a `Byte` or `Match`, highest priority first. A thread
 /// is dropped where a higher one already reached its state: from there both
 /// can match the same, and the higher one's match wins.
-fn add(program: &Program, oracle: &Oracle, text: StrSlice, to: &mut Threads, pc: i32, slots: List<i32>, pos: i32) {
+fn add(program: &Program, table: &Table, to: &mut Threads, pc: i32, slots: List<i32>, pos: i32) {
     let mut stack: List<Thread> = [
         Thread { pc, slots, entered: 0 },
     ];
@@ -214,12 +216,12 @@ fn add(program: &Program, oracle: &Oracle, text: StrSlice, to: &mut Threads, pc:
                 stack.push(t.at(t.pc + 1, s));
             },
             Assert(look) => {
-                if holds(look, text, pos) {
+                if look.holds(table.text, pos) {
                     stack.push(t.at(t.pc + 1, t.slots));
                 }
             },
             Lookaround([index, mark]) => {
-                if oracle.passes(index, pos) {
+                if vouched table.passes(index, pos) {
                     let mut s = t.slots;
                     if mark >= 0 {
                         s[mark] = pos;
@@ -237,66 +239,4 @@ fn add(program: &Program, oracle: &Oracle, text: StrSlice, to: &mut Threads, pc:
             Byte(_) | _::Match => to.list.push(t),
         }
     }
-}
-
-internal fn holds(look: Look, text: StrSlice, pos: i32) -> bool {
-    return match look {
-        _::StartText => pos == 0,
-        _::EndText => pos == text.len(),
-        _::StartLine => pos == 0 || terminator_ends_at(text, pos),
-        _::EndLine => pos == text.len() || terminator_starts_at(text, pos),
-        _::WordBoundary => word_before(text, pos) != word_after(text, pos),
-        _::NotWordBoundary => word_before(text, pos) == word_after(text, pos),
-        _::FoldedWordBoundary => folded_word_before(text, pos) != folded_word_after(text, pos),
-        _::FoldedNotWordBoundary => folded_word_before(text, pos) == folded_word_after(text, pos),
-    };
-}
-
-fn folded_word_before(text: StrSlice, pos: i32) -> bool {
-    return pos > 0 && is_folded_word_at(text, text.floor_char_boundary(pos - 1));
-}
-
-fn folded_word_after(text: StrSlice, pos: i32) -> bool {
-    return pos < text.len() && is_folded_word_at(text, pos);
-}
-
-/// Whether the character at `at` is in `FOLDED_WORD`, decoding only one
-/// past ASCII.
-fn is_folded_word_at(text: StrSlice, at: i32) -> bool {
-    let b = text.byte_at(at);
-    if b < 0x80 {
-        return is_word_byte(b);
-    }
-    return includes(&FOLDED_WORD, text.char_at_byte(at) as u32);
-}
-
-fn word_before(text: StrSlice, pos: i32) -> bool {
-    return pos > 0 && is_word_byte(text.byte_at(pos - 1));
-}
-
-fn word_after(text: StrSlice, pos: i32) -> bool {
-    return pos < text.len() && is_word_byte(text.byte_at(pos));
-}
-
-fn is_lf_or_cr(b: u8) -> bool {
-    return b == 0x0A || b == 0x0D;
-}
-
-/// LS or PS, which UTF-8 encodes as E2 80 A8 and E2 80 A9, at `from`.
-fn separator_at(text: StrSlice, from: i32) -> bool {
-    return from >= 0
-        && from + 2 < text.len()
-        && text.byte_at(from) == 0xE2
-        && text.byte_at(from + 1) == 0x80
-        && (text.byte_at(from + 2) == 0xA8 || text.byte_at(from + 2) == 0xA9);
-}
-
-/// Whether a LineTerminator starts at `pos`, which is below the text's length.
-fn terminator_starts_at(text: StrSlice, pos: i32) -> bool {
-    return is_lf_or_cr(text.byte_at(pos)) || separator_at(text, pos);
-}
-
-/// Whether a LineTerminator ends at `pos`, which is above 0.
-fn terminator_ends_at(text: StrSlice, pos: i32) -> bool {
-    return is_lf_or_cr(text.byte_at(pos - 1)) || separator_at(text, pos - 3);
 }

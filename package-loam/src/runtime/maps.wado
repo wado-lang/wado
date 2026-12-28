@@ -1,0 +1,134 @@
+//! What the host computes over maps from keys to single elements, which no
+//! device holds.
+
+use { HashMap } from "core:collections";
+use { Tensor } from "./tensor.wado";
+
+/// A map from `keys` to the columns of each row of `x`, or of its one row. The
+/// last column of a repeated key counts.
+pub fn rows_zipped<K: Hash + Eq, In>(x: &Tensor<f32, In>, keys: List<K>) -> List<HashMap<K, f32>> {
+    let columns = x.extents[x.extents.len() - 1];
+    if columns != keys.len() {
+        panic(`rows of ${columns} columns are zipped with ${keys.len()} keys`);
+    }
+    let rows = if x.extents.len() == 1 { 1 } else { x.extents[0] };
+    let mut maps: List<HashMap<K, f32>> = [];
+    for let r of 0..<rows {
+        let mut row = HashMap::<K, f32>::with_capacity(columns);
+        for let [c, key] of keys.into_iter().enumerate() {
+            row[key] = x.data[r * columns + c];
+        }
+        maps.push(row);
+    }
+    return maps;
+}
+
+/// What `x` maps each of `keys` to, as one row. "Any keys not present in the
+/// input dictionary, will be zero in the output array", and as in onnxruntime a
+/// key `keys` does not list is passed over.
+pub fn map_vectorized<K: Hash + Eq, V: Default, Out>(x: &HashMap<K, V>, keys: List<K>) -> Tensor<V, Out> {
+    return Tensor {
+        data: keys.into_iter().map(|key| x.get(key).unwrap_or(V::default())).collect(),
+        extents: [1, keys.len()],
+    };
+}
+
+/// A value a map is cast to.
+pub trait CastValue with () {
+    /// What stands at a place no key names, as onnxruntime fills it.
+    fn missing() -> Self;
+    fn of_float(v: f32) -> Self;
+    fn of_text(v: &String) -> Self;
+}
+
+impl CastValue for f32 {
+    fn missing() -> f32 {
+        return 0.0;
+    }
+
+    fn of_float(v: f32) -> f32 {
+        return v;
+    }
+
+    fn of_text(v: &String) -> f32 {
+        let Ok(number) = f32::from_str(v) else {
+            panic(`the value ${*v} of a map is no number`);
+        };
+        return number;
+    }
+}
+
+impl CastValue for i64 {
+    fn missing() -> i64 {
+        return 0;
+    }
+
+    fn of_float(v: f32) -> i64 {
+        return v as i64;
+    }
+
+    fn of_text(v: &String) -> i64 {
+        let Ok(number) = i64::from_str(v) else {
+            panic(`the value ${*v} of a map is no integer`);
+        };
+        return number;
+    }
+}
+
+impl CastValue for String {
+    fn missing() -> String {
+        return "0.f";
+    }
+
+    fn of_float(v: f32) -> String {
+        return `${v as f64:.6}`;
+    }
+
+    fn of_text(v: &String) -> String {
+        return *v;
+    }
+}
+
+/// A value of a map that `map_values` casts.
+pub trait MapValue with () {
+    fn cast_value<T: CastValue>(&self) -> T;
+}
+
+impl MapValue for f32 {
+    fn cast_value<T: CastValue>(&self) -> T {
+        return T::of_float(*self);
+    }
+}
+
+impl MapValue for String {
+    fn cast_value<T: CastValue>(&self) -> T {
+        return T::of_text(self);
+    }
+}
+
+/// The values of `x` as one row, in the order of their keys.
+pub fn map_values<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>) -> Tensor<T, Out> {
+    let keys = x.keys().map(|key| *key).collect().sorted();
+    return Tensor {
+        data: keys.into_iter().map(|key| x[key].cast_value::<T>()).collect(),
+        extents: [1, keys.len()],
+    };
+}
+
+/// The values of `x` as one row of `length`, each at its key. As in onnxruntime
+/// a key past the row is passed over, and one below 0 stops the run.
+pub fn map_placed<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>, length: i32) -> Tensor<T, Out> {
+    let mut data = List::<T>::filled(length, T::missing());
+    for let [key, value] of x.entries() {
+        if *key < 0 {
+            panic(`the key ${*key} of a map is no place in its row`);
+        }
+        if *key < length as i64 {
+            data[*key as i32] = value.cast_value::<T>();
+        }
+    }
+    return Tensor {
+        data,
+        extents: [1, length],
+    };
+}

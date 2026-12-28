@@ -21,7 +21,7 @@ use crate::elaborator::sem::types::{
 use crate::elaborator::typecheck::{TypeCheckResult, check_assignable};
 use crate::elaborator::types::FromArrayInfo;
 use crate::escape::unescape_byte;
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
 use crate::lexer::{defaults_to_float, has_decimal_point};
 use crate::module_source::ModuleSource;
 use crate::name::FqTraitName;
@@ -1631,16 +1631,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
         );
 
-        let mut seen_fields: IndexSet<&str> = IndexSet::default();
-        for field in &struct_lit.fields {
-            if !seen_fields.insert(field.name.as_str()) {
-                let _ = self.emit(TypeError::DuplicateField {
-                    name: field.name.clone(),
-                    span: field.span,
-                });
-            }
-        }
-
         // Members in source order, so each subexpression is walked exactly
         // where it is written — and, for a spread, in the same order reify's
         // fold walks them, so the `$acc` reserved below lands on the index
@@ -1932,7 +1922,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method: &'static str,
     ) -> LiteralCallee {
         let mut callee = LiteralCallee {
-            method_def: impl_def.and_then(|def| self.tysys.declared_method(def, method)),
+            method_def: impl_def.and_then(|def| self.tysys.answering_method(def, method)),
             impl_def,
             impl_module_source,
             trait_name,

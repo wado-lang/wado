@@ -1508,7 +1508,7 @@ impl<'a> WirUnparser<'a> {
             }
             WirInstr::Unreachable => self.write("unreachable"),
             WirInstr::Nop => self.write("nop"),
-            WirInstr::Rare(mark) => self.write(mark.builtin()),
+            WirInstr::Rare(mark) => self.write(mark.intrinsic().name()),
             WirInstr::BlackBox(a) => self.write_unop("black_box", a),
             WirInstr::Drop(a) => self.write_unop("drop", a),
             WirInstr::Select {

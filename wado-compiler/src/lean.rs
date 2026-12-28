@@ -31,6 +31,7 @@ use crate::compiler_item::CompilerItem;
 use crate::divergence::tir_breaks_to;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     FunctionId, TestExpectation, disambiguated_name, global_init_function, is_compiler_minted,
@@ -665,79 +666,83 @@ const LEAN_RESERVED_WORDS: &str = include_str!("lean_reserved_words.txt");
 
 /// The `core:builtin` functions `Wado.Builtin` defines, in its order. A test
 /// holds this to `lean/Wado/Prelude.lean`.
-pub const PRELUDE_BUILTINS: &[&str] = &[
-    "array_get_value",
-    "array_get_ref",
-    "array_len",
-    "array_new",
-    "array_set",
-    "array_fill",
-    "array_copy",
-    "array_move",
-    "select",
-    "cold_path",
-    "i32_as_char",
-    "size_of",
-    "realloc",
-    "heap_base",
-    "memory_size",
-    "memory_grow",
-    "load",
-    "store",
-    "i32_load",
-    "i32_store",
-    "i64_load",
-    "i32_load8_u",
-    "i64_store",
-    "i32_store8",
-    "v128_load",
-    "v128_store",
-    "memory_copy",
-    "memory_fill",
-    "i32_ctz",
-    "i32_clz",
-    "i64_clz",
-    "i8x16_splat",
-    "i32x4_splat",
-    "i16x8_splat",
-    "i8x16_replace_lane",
-    "i16x8_replace_lane",
-    "i32x4_extract_lane",
-    "i32x4_add",
-    "i8x16_eq",
-    "i8x16_bitmask",
-    "i16x8_extend_low_i8x16_u",
-    "i16x8_extend_high_i8x16_u",
-    "i16x8_extadd_pairwise_i8x16_u",
-    "i32x4_extadd_pairwise_i16x8_u",
-    "i32x4_dot_i16x8_s",
+pub const PRELUDE_BUILTINS: &[Intrinsic] = &[
+    Intrinsic::ArrayGetValue,
+    Intrinsic::ArrayGetRef,
+    Intrinsic::ArrayLen,
+    Intrinsic::ArrayNew,
+    Intrinsic::ArraySet,
+    Intrinsic::ArrayFill,
+    Intrinsic::ArrayCopy,
+    Intrinsic::ArrayMove,
+    Intrinsic::Select,
+    Intrinsic::ColdPath,
+    Intrinsic::I32AsChar,
+    Intrinsic::SizeOf,
+    Intrinsic::Realloc,
+    Intrinsic::HeapBase,
+    Intrinsic::MemorySize,
+    Intrinsic::MemoryGrow,
+    Intrinsic::Load,
+    Intrinsic::Store,
+    Intrinsic::I32Load,
+    Intrinsic::I32Store,
+    Intrinsic::I64Load,
+    Intrinsic::I32Load8U,
+    Intrinsic::I64Store,
+    Intrinsic::I32Store8,
+    Intrinsic::V128Load,
+    Intrinsic::V128Store,
+    Intrinsic::MemoryCopy,
+    Intrinsic::MemoryFill,
+    Intrinsic::I32Ctz,
+    Intrinsic::I32Clz,
+    Intrinsic::I64Clz,
+    Intrinsic::I8x16Splat,
+    Intrinsic::I32x4Splat,
+    Intrinsic::I16x8Splat,
+    Intrinsic::I8x16ReplaceLane,
+    Intrinsic::I16x8ReplaceLane,
+    Intrinsic::I32x4ExtractLane,
+    Intrinsic::I32x4Add,
+    Intrinsic::I8x16Eq,
+    Intrinsic::I8x16Bitmask,
+    Intrinsic::I16x8ExtendLowI8x16U,
+    Intrinsic::I16x8ExtendHighI8x16U,
+    Intrinsic::I16x8ExtaddPairwiseI8x16U,
+    Intrinsic::I32x4ExtaddPairwiseI16x8U,
+    Intrinsic::I32x4DotI16x8S,
 ];
 
 /// The builtins `Wado.Prelude` defines over `Mem`, which give another answer
 /// once memory changes, so a global whose initializer reaches one cannot be
 /// run at each read.
-const MEMORY_BUILTINS: &[&str] = &[
-    "i32_load",
-    "i32_load8_u",
-    "i32_store",
-    "i32_store8",
-    "i64_load",
-    "i64_store",
-    "load",
-    "memory_copy",
-    "memory_fill",
-    "memory_grow",
-    "memory_size",
-    "realloc",
-    "store",
-    "v128_load",
-    "v128_store",
+const MEMORY_BUILTINS: &[Intrinsic] = &[
+    Intrinsic::I32Load,
+    Intrinsic::I32Load8U,
+    Intrinsic::I32Store,
+    Intrinsic::I32Store8,
+    Intrinsic::I64Load,
+    Intrinsic::I64Store,
+    Intrinsic::Load,
+    Intrinsic::MemoryCopy,
+    Intrinsic::MemoryFill,
+    Intrinsic::MemoryGrow,
+    Intrinsic::MemorySize,
+    Intrinsic::Realloc,
+    Intrinsic::Store,
+    Intrinsic::V128Load,
+    Intrinsic::V128Store,
 ];
 
 /// The builtins `core:allocator` calls on memory of its own, which
 /// `Wado.Allocator` defines apart from what the program wrote, in its order.
 /// A test holds this to `lean/Wado/Prelude.lean`.
-pub const ALLOCATOR_BUILTINS: &[&str] = &["i32_load", "i32_store", "memory_fill"];
+pub const ALLOCATOR_BUILTINS: &[Intrinsic] = &[
+    Intrinsic::I32Load,
+    Intrinsic::I32Store,
+    Intrinsic::MemoryFill,
+];
 
 /// The names the translation reads from Lean and the prelude, which a Wado name
 /// of the same spelling would shadow.
@@ -1093,7 +1098,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 }
                 TirStmtKind::Expr(expr) => matches!(
                     &expr.kind,
-                    TirExprKind::Call { func, .. } if func.is_builtin_named("cold_path")
+                    TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::ColdPath)
                 ),
                 _ => false,
             })
@@ -1467,7 +1472,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             } => self.if_stmt(condition, then_branch, else_branch.as_deref())?,
             TirExprKind::Block(block) => self.block(block)?,
             TirExprKind::Unit => {}
-            TirExprKind::Call { func, .. } if func.is_builtin_named("cold_path") => {}
+            TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::ColdPath) => {}
             TirExprKind::Call { func, .. } if self.trap_of(func).is_some() => {
                 let trap = self.trap_of(func).expect("tested by the guard");
                 self.line(&format!("throw .{trap}"));
@@ -1497,7 +1502,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             Some("assertFailed")
         } else if func.module_source.is_core_rt() && func.name == "panic" {
             Some("panic")
-        } else if func.is_builtin_named("unreachable")
+        } else if func.is_intrinsic(Intrinsic::Unreachable)
             || (func.module_source.is_core_rt() && func.name == "unreachable")
         {
             Some("unreachable")
@@ -2632,7 +2637,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// infers from the values.
     fn builtin(
         &mut self,
-        name: &str,
+        intrinsic: Intrinsic,
         type_args: &[TypeId],
         values: &[String],
     ) -> Result<String, LeanError> {
@@ -2640,27 +2645,38 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             type_args.len() <= 2,
             "no builtin takes more type parameters than the prelude names"
         );
-        if !PRELUDE_BUILTINS.contains(&name) {
+        if !PRELUDE_BUILTINS.contains(&intrinsic) {
             return Err(self.refuse(format!(
-                "`builtin::{name}` has no definition in `Wado.Builtin` yet"
+                "`builtin::{intrinsic}` has no definition in `Wado.Builtin` yet"
             )));
         }
-        self.touches_memory |= MEMORY_BUILTINS.contains(&name);
+        self.touches_memory |= MEMORY_BUILTINS.contains(&intrinsic);
         let in_allocator = self
             .func
             .is_some_and(|f| f.module_source == ModuleSource::allocator());
-        let mut parts = vec![if in_allocator && ALLOCATOR_BUILTINS.contains(&name) {
-            format!("Wado.Allocator.{name}")
+        let mut parts = vec![if in_allocator && ALLOCATOR_BUILTINS.contains(&intrinsic) {
+            format!("Wado.Allocator.{intrinsic}")
         } else {
-            format!("Wado.Builtin.{name}")
+            format!("Wado.Builtin.{intrinsic}")
         }];
-        if name == "realloc" {
+        if intrinsic == Intrinsic::Realloc {
             parts.push(self.allocator());
         }
+        // An array builtin's type parameter is its element, and `Wado.Builtin`
+        // takes what the array's slot holds.
+        let takes_slots = matches!(
+            intrinsic,
+            Intrinsic::ArrayGetValue
+                | Intrinsic::ArrayGetRef
+                | Intrinsic::ArrayLen
+                | Intrinsic::ArrayNew
+                | Intrinsic::ArraySet
+                | Intrinsic::ArrayFill
+                | Intrinsic::ArrayCopy
+                | Intrinsic::ArrayMove
+        );
         for (ty, binder) in type_args.iter().zip(["α", "β"]) {
-            // An array builtin's type parameter is its element, and `Wado.Builtin`
-            // takes what the array's slot holds.
-            let ty = if name.starts_with("array_") {
+            let ty = if takes_slots {
                 self.tr.slot(*ty, &self.name)?
             } else {
                 self.ty(*ty)?
@@ -2684,10 +2700,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         if let Some(builtin) = func.intrinsic() {
             // Contracts are checked: the translation means the build that
             // checks the ones a call does not vouch for.
-            if builtin == "$contract_clause" {
+            if builtin == Intrinsic::ContractClause {
                 return Ok("true".to_string());
             }
-            if builtin == "is_moved" {
+            if builtin == Intrinsic::IsMoved {
                 if !self.tr.is_affine_struct(args[0].type_id) {
                     return Err(self
                         .tr

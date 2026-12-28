@@ -16,6 +16,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::ast::{AstId, MAX_GENERIC_PARAMS, NamePolicy, RangeKind, RestClause, Visibility};
 use crate::defs::{DefId, DefTable};
 use crate::hashmap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     DeclaredHead, FunctionId, LocalMethodName, checked_name, indexed_local_name,
@@ -1333,6 +1334,28 @@ pub struct FunctionRef {
 }
 
 impl FunctionRef {
+    pub fn of_intrinsic(intrinsic: Intrinsic) -> Self {
+        Self {
+            module_source: ModuleSource::builtin(),
+            name: intrinsic.name().to_string(),
+            template: None,
+            monomorph_info: None,
+            method_info: None,
+        }
+    }
+
+    /// `intrinsic` at `type_args`.
+    pub fn of_intrinsic_at(intrinsic: Intrinsic, type_args: Vec<TypeId>) -> Self {
+        Self {
+            monomorph_info: Some(MonomorphInfo {
+                generic_name: intrinsic.name().to_string(),
+                impl_type_args: type_args,
+                method_type_args: Vec::new(),
+            }),
+            ..Self::of_intrinsic(intrinsic)
+        }
+    }
+
     /// Create a `FunctionRef` by extracting metadata from a resolved `TirFunction`.
     pub fn from_resolved(func: &TirFunction, module_source: ModuleSource) -> Self {
         Self {
@@ -1377,13 +1400,17 @@ impl FunctionRef {
         FunctionId::from_module_source(&self.module_source, &self.name)
     }
 
-    pub fn intrinsic(&self) -> Option<&str> {
+    pub fn intrinsic(&self) -> Option<Intrinsic> {
         DeclarationLookup::from(self).intrinsic()
     }
 
-    /// Whether this is the `core:builtin` intrinsic `builtin`.
-    pub fn is_builtin_named(&self, builtin: &str) -> bool {
-        self.intrinsic() == Some(builtin)
+    /// Whether this call reaches the body of `template`.
+    pub fn instantiates(&self, template: &TemplateId) -> bool {
+        self.template.as_ref() == Some(template)
+    }
+
+    pub fn is_intrinsic(&self, intrinsic: Intrinsic) -> bool {
+        self.intrinsic() == Some(intrinsic)
     }
 
     /// Check if this function is monomorphized (instantiated from a generic)
@@ -2278,6 +2305,15 @@ impl TirBlock {
             stmts: Vec::new(),
             span,
         }
+    }
+
+    /// Whether one of the block's own statements is a call of `template`.
+    pub fn calls(&self, template: &TemplateId) -> bool {
+        self.stmts.iter().any(|stmt| {
+            matches!(&stmt.kind,
+                TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
+                    if func.instantiates(template))
+        })
     }
 
     /// The expression the block evaluates to, where its last statement is one.
@@ -3587,13 +3623,14 @@ pub struct DeclarationLookup<'a> {
     pub generic_name: Option<&'a str>,
 }
 
-impl<'a> DeclarationLookup<'a> {
+impl DeclarationLookup<'_> {
     /// The `core:builtin` intrinsic this is, plain or monomorphized. A function
     /// declared anywhere else may share the name, a wasm-asset export included.
-    pub fn intrinsic(self) -> Option<&'a str> {
+    pub fn intrinsic(self) -> Option<Intrinsic> {
         self.module_source
             .is_core_builtin()
-            .then(|| self.generic_name.unwrap_or(self.name))
+            .then(|| Intrinsic::declared_as(self.generic_name.unwrap_or(self.name)))
+            .flatten()
     }
 }
 
@@ -4547,18 +4584,6 @@ pub struct TirTraitMethod {
     pub span: Span,
 }
 
-/// Which compiler-synthesizable trait an `impl Trait for Type;` request names.
-///
-/// The set is closed: the elaborator classifies the requested trait at the
-/// syntax boundary and rejects anything else with a diagnostic, so downstream
-/// synthesis never needs to re-parse a trait-name string. A `From` marker
-/// never reaches here: `marker` writes it out as an ordinary impl.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SynthTrait {
-    Serialize,
-    Deserialize,
-}
-
 /// An `impl` block as declared — its identity, not its methods, which live in
 /// [`TirModule::functions`] linked back by [`TirFunction::method_info`]. The
 /// record exists for a block whose only content is a rest clause
@@ -4578,17 +4603,6 @@ pub struct TirImpl {
     pub is_blanket: bool,
     /// `..trap` / `..forward`, when the block ends with a rest clause.
     pub rest: Option<RestClause>,
-    pub span: Span,
-}
-
-/// `impl Trait for Type;` — request the compiler to synthesize the trait implementation.
-#[derive(Debug, Clone)]
-pub struct SynthesisRequest {
-    pub trait_ref: SynthTrait,
-    pub target_type_name: String,
-    pub target_type_id: TypeId,
-    /// Type parameters: `(name, index, type_id)`
-    pub type_params: Vec<(String, u32, TypeId)>,
     pub span: Span,
 }
 
@@ -4704,8 +4718,6 @@ pub struct TirModule {
     /// `impl` blocks as declared (identity + rest clause); their methods are
     /// in `functions`.
     pub impls: Vec<TirImpl>,
-    /// `impl Trait for Type;` — synthesis requests (populated by elaborator, consumed by synthesis)
-    pub synthesis_requests: Vec<SynthesisRequest>,
     /// Test declarations with their metadata
     pub tests: Vec<TirTest>,
     /// Global variable declarations
@@ -4730,7 +4742,6 @@ impl TirModule {
             resources: Vec::new(),
             traits: Vec::new(),
             impls: Vec::new(),
-            synthesis_requests: Vec::new(),
             tests: Vec::new(),
             globals: Vec::new(),
             data_section: None,
@@ -4755,7 +4766,6 @@ impl TirModule {
             resources: Vec::new(),
             traits: Vec::new(),
             impls: Vec::new(),
-            synthesis_requests: Vec::new(),
             tests: Vec::new(),
             globals: Vec::new(),
             data_section: None,
@@ -4810,36 +4820,19 @@ impl TirModule {
         self.impls.push(impl_block);
     }
 
-    pub fn find_function(&self, name: &str) -> Option<Rc<RefCell<TirFunction>>> {
+    /// The function here whose body answers a call of `template`.
+    pub fn function_of(&self, template: &TemplateId) -> Option<&Rc<RefCell<TirFunction>>> {
         self.functions
             .iter()
-            .find(|f| f.borrow().name == name)
-            .cloned()
+            .find(|f| f.borrow().template_id().as_ref() == Some(template))
     }
 
-    pub fn find_struct(&self, name: &str) -> Option<&TirStruct> {
-        self.structs.iter().find(|s| s.name == name)
+    pub fn struct_of(&self, def: StructDef) -> Option<&TirStruct> {
+        self.structs.iter().find(|s| s.def == def)
     }
 
-    pub fn find_enum(&self, name: &str) -> Option<&TirEnum> {
-        self.enums.iter().find(|e| e.name == name)
-    }
-}
-
-#[derive(Debug)]
-pub struct TirProgram {
-    pub main_module: TirModule,
-    pub dependencies: Vec<TirModule>,
-    pub type_table: TypeTable,
-}
-
-impl TirProgram {
-    pub fn new(main_module: TirModule) -> Self {
-        Self {
-            type_table: TypeTable::new(),
-            main_module,
-            dependencies: Vec::new(),
-        }
+    pub fn enum_of(&self, def: DefId) -> Option<&TirEnum> {
+        self.enums.iter().find(|e| e.def == def)
     }
 }
 

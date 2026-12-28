@@ -1,0 +1,7 @@
+# Outputs declared of a length the run counts: one the host makes, which the
+# entry checks, and one the program after it makes.
+<ir_version: 10, opset_import: [ "" : 20 ]>
+declared (float[4] X, bool[4] C, float[2, 3] M) => (float[3] Kept, int64[2, 4] Places) {
+    Kept = Compress(X, C)
+    Places = NonZero(M)
+}

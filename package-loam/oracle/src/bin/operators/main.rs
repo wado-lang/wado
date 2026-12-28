@@ -41,6 +41,7 @@ mod indexing;
 mod kept;
 mod layout;
 mod linear_attention;
+mod loops;
 mod low_rank;
 mod normalization;
 mod packed;
@@ -55,6 +56,7 @@ mod sequences;
 mod signal;
 mod sparse_attention;
 mod sparse_indexer;
+mod state_space;
 mod support_vector;
 mod texts;
 mod tokens;
@@ -503,6 +505,10 @@ fn narrowed(c: Spec, held: &[(&str, i32)]) -> Spec {
     let [only] = c.nodes.as_slice() else {
         panic!("a case over halves must hold one node")
     };
+    assert!(
+        !only.inputs.iter().any(|i| i == "S"),
+        "the node's own output is S"
+    );
     let writing = |output: &str| {
         let mut n = only.clone();
         n.inputs = n
@@ -1606,8 +1612,10 @@ fn families() -> Vec<Family> {
         }),
         Family::new("linear_attention", |mut add| {
             linear_attention::cases(&mut add);
+            state_space::cases(&mut add);
         }),
         Family::new("logic", |mut add| logic(&mut add)),
+        Family::new("loops", |mut add| loops::cases(&mut add)),
         Family::new("normalization", |mut add| {
             layer_normalizations(&mut add);
             channel_normalizations(&mut add);

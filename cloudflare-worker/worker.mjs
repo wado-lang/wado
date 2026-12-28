@@ -13,9 +13,8 @@ const { Fields, Request, Response: WasiResponse } = types;
 
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
-// One instance per request. A shared one answers a couple, then `handle`
-// suspends on a stream read jco never drives — `[StreamEnd#copy()] blocked`
-// under `JCO_DEBUG=1`.
+// One instance per request. A shared one answers overlapping requests, but loses
+// some of what the guest writes after `task return`.
 function guest() {
   return instantiate((name) => {
     const core = CORES[name];
@@ -105,8 +104,8 @@ export default {
     // a status in NULL_BODY refuses a body at all — including an empty one.
     const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
     const bytes = body ? await collect(body) : null;
-    // A Worker cannot send trailers, but the guest writes them, so read them.
-    await trailers?.read?.().catch(() => {});
+    // A Worker cannot send trailers, but the guest writes them, so wait for them.
+    await trailers.catch(() => {});
 
     // The guest goes on writing past `task return` — its access log, say. The
     // response is built by now, so this stretches the billed lifetime only.

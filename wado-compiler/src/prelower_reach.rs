@@ -8,9 +8,9 @@ use std::rc::Rc;
 
 use crate::compiler_item::CompilerItem;
 use crate::compiler_trace;
-use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
@@ -61,14 +61,8 @@ pub(crate) struct Roots {
     wasm_modules: IndexSet<ModuleSource>,
     /// The operations' dispatchers.
     dispatchers: IndexSet<FunctionId>,
-    /// [`COMPARISONS`] as the set an impl's trait is tested against.
-    comparisons: IndexSet<DefId>,
     /// [`COMPARED`] as the set an impl's receiver is tested against.
     compared: IndexSet<TypeHead>,
-    /// `ReflectVariant`, whose impls read a variant's tag.
-    reflect_variant: Option<DefId>,
-    /// `Drop`, whose impls the drop glue an instance's elaboration adds calls.
-    drop: Option<DefId>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
     named: IndexSet<FunctionId>,
     /// The modules `LivenessScope::judges_whole` answers for.
@@ -82,7 +76,6 @@ impl Roots {
         judged_whole: IndexSet<ModuleSource>,
     ) -> Self {
         let type_table = flat.type_table.borrow();
-        let items = type_table.compiler_items();
         Self {
             judged_whole,
             named: named
@@ -95,23 +88,11 @@ impl Roots {
                 .dispatchers()
                 .map(|(name, _)| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
-            comparisons: COMPARISONS
-                .iter()
-                .filter_map(|item| items.trait_def(*item))
-                .collect(),
             compared: COMPARED
                 .iter()
                 .map(|item| type_table.compiler_struct_fq_name(*item).head().clone())
                 .collect(),
-            reflect_variant: items.trait_def(CompilerItem::ReflectVariant),
-            drop: items.trait_def(CompilerItem::Drop),
         }
-    }
-
-    fn impl_trait(func: &TirFunction) -> Option<DefId> {
-        func.method_info
-            .as_ref()
-            .and_then(LocalMethodName::trait_decl)
     }
 
     /// Whether the host or what `lower` mints calls `func`.
@@ -128,15 +109,16 @@ impl Roots {
         if is_variant_tag_helper(&func.name) {
             return Entry::on_type(bridged_head(func, type_table));
         }
-        let trait_ = Self::impl_trait(func);
+        let implemented = implemented_item(func, type_table);
         let receiver = || receiver_head(func.method_info.as_ref());
-        if trait_.is_some() && trait_ == self.reflect_variant {
+        // An impl of it reads a variant's tag.
+        if implemented == Some(CompilerItem::ReflectVariant) {
             return Entry::on_type(receiver());
         }
         let root = self.entry_point(func)
             || self.judged_whole.contains(&func.module_source)
             || (is_type_bridge(&func.name) && !is_marker_bridge(&func.name))
-            || (trait_.is_some_and(|def| self.comparisons.contains(&def))
+            || (implemented.is_some_and(|item| COMPARISONS.contains(&item))
                 && receiver().is_some_and(|head| self.compared.contains(&head)));
         if root { Entry::Root } else { Entry::Called }
     }
@@ -168,16 +150,20 @@ impl Roots {
         if is_type_bridge(&func.name) {
             return Entry::on_type(bridged_head(func, type_table));
         }
-        let minted_impl = Self::impl_trait(func).is_some_and(|def| {
-            self.comparisons.contains(&def)
-                || Some(def) == self.reflect_variant
-                || Some(def) == self.drop
+        let minted_impl = implemented_item(func, type_table).is_some_and(|item| {
+            COMPARISONS.contains(&item)
+                || matches!(item, CompilerItem::ReflectVariant | CompilerItem::Drop)
         });
         if minted_impl {
             return Entry::on_type(receiver_head(func.method_info.as_ref()));
         }
         Entry::Called
     }
+}
+
+/// [`TypeTable::implemented_item`] of the method `func` is.
+fn implemented_item(func: &TirFunction, type_table: &TypeTable) -> Option<CompilerItem> {
+    type_table.implemented_item(func.method_info.as_ref()?)
 }
 
 /// How a walk reaches a function.
@@ -513,7 +499,7 @@ impl TirRefVisitor for Callees<'_> {
                 type_args,
                 args,
             } => {
-                if func.is_builtin_named("variant_tag") {
+                if func.is_intrinsic(Intrinsic::VariantTag) {
                     self.tags_read
                         .extend(type_head(self.type_table, args[0].expr.type_id));
                 }

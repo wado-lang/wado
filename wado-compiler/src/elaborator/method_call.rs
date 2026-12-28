@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::trait_env::ImplTargetKey;
 use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
-use crate::defs::DefId;
+use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -2891,7 +2891,14 @@ impl TypeSystem {
             );
             return Some(TemplateId::derived(selected.module.clone(), &info));
         };
-        Some(TemplateId::in_block(def, self.block_of(selected)?))
+        if let Some(block) = self.block_of(selected) {
+            return Some(TemplateId::in_block(def, block));
+        }
+        // No block holds a resource's own operation. A trait's declaration has
+        // none either, and the instance's dispatch picks the body.
+        let defs = self.resolutions.defs();
+        let owner = defs.parent(def)?;
+        (defs.kind(owner) == DefKind::Resource).then(|| self.signatures.declared_template(def))
     }
 
     /// The impl block a static selection's body is emitted for: the one
