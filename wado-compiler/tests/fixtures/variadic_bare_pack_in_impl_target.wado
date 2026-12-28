@@ -1,0 +1,73 @@
+//! An impl target reads a bare pack as the whole list, so `Holder<T>` is
+//! `Holder<[..T]>`.
+
+struct Holder<T> { v: T }
+
+impl<..T> Holder<T> {
+    fn of(v: T) -> Holder<T> {
+        return Holder { v };
+    }
+
+    fn all(&self) -> [..T] {
+        return self.v;
+    }
+}
+
+trait Arity with () {
+    fn arity(&self) -> i32;
+}
+
+impl<..T> Arity for Holder<T> {
+    fn arity(&self) -> i32 {
+        let mut n = 0;
+        for let _v of self.v {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+fn arity_of<A: Arity>(a: &A) -> i32 {
+    return a.arity();
+}
+
+test "an inherent block" {
+    let h = Holder::of([1, "x"]);
+    assert h.all() == [1, "x"];
+    let empty: Holder<[]> = Holder { v: [] };
+    assert empty.all() == [];
+}
+
+test "a trait block" {
+    assert arity_of(&Holder { v: [1, "x", true] }) == 3;
+    assert Holder { v: [1] }.arity() == 1;
+}
+
+trait Labeled with () {
+    fn label(&self) -> i32;
+}
+
+impl<..T> Labeled for T {
+    fn label(&self) -> i32 {
+        return 9;
+    }
+}
+
+trait Counts<A> with () {
+    fn count(&self, a: A) -> i32;
+}
+
+impl<..T> Counts<T> for bool {
+    fn count(&self, a: T) -> i32 {
+        let mut n = 0;
+        for let _v of a {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+test "the target itself, and the trait's argument" {
+    assert [1, "x"].label() == 9;
+    assert true.count([1, "x"]) == 2;
+}

@@ -1211,9 +1211,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// and the return type cannot name different declarations.
     ///
     /// A spelling no trait answers and no inherent declaration either mangles
-    /// without a trait segment and reaches WIR build unresolved. Where an
-    /// argument was there to select and matched nothing, that is reported here
-    /// rather than left to ICE there, and the caller stops.
+    /// without a trait segment and reaches WIR build unresolved. Where several
+    /// impls are left, or an argument was there to select and matched nothing,
+    /// that is reported here rather than left to ICE there, and the caller
+    /// stops.
     pub(super) fn static_trait_ref(
         &mut self,
         query: StaticQuery<'_>,
@@ -1226,7 +1227,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             required_trait: query.required_trait,
             ..StaticReceiver::of(receiver)
         };
-        let resolution = self.resolve_static_callee(query).trait_ref();
+        let lookup = self.resolve_static_callee(query);
+        if self.report_unresolved_static(&lookup, method_name, arg_types.unwrap_or_default(), span)
+        {
+            return Err(Reported);
+        }
+        let resolution = lookup.trait_ref();
         if resolution.selected.is_none()
             && let Some(arg_types) = arg_types
             && !arg_types.is_empty()
@@ -1316,7 +1322,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         arg_types: &[TypeId],
         span: Span,
     ) -> bool {
-        let StaticLookup::Overloaded { traits, .. } = lookup else {
+        let StaticLookup::Overloaded {
+            traits,
+            return_type,
+            ..
+        } = lookup
+        else {
             return self.report_unanswered_static(lookup, method_name, span);
         };
         if traits.is_empty() {
@@ -1327,10 +1338,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method: method_name.to_string(),
             traits: traits.clone(),
             arguments: self.tysys.describe_arg_classes(&classes),
-            form: if arg_types.is_empty() {
+            form: if !arg_types.is_empty() {
+                OverloadedCallForm::Static
+            } else if *return_type == TypeTable::UNKNOWN {
                 OverloadedCallForm::StaticNullary
             } else {
-                OverloadedCallForm::Static
+                OverloadedCallForm::StaticNullaryOneResult
             },
             span,
         });
@@ -1431,8 +1444,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Ordered::AmbiguousBlankets(tied) => {
                 let blocks: Vec<DefId> = tied.into_iter().flatten().collect();
                 let slots = (self.tysys).impl_slots(&self.annotate_ctx, blocks[0], declaring_args);
-                let trait_args =
-                    (self.tysys.type_table.borrow_mut()).impl_trait_args_at(blocks[0], &slots);
+                let trait_args = (self.tysys.type_table.borrow_mut()).impl_trait_args_at(
+                    blocks[0],
+                    declaring_args,
+                    &slots,
+                );
                 Some(Selection::Tied { blocks, trait_args })
             }
             // The count of what is left decides these: the order left more
@@ -1546,11 +1562,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.slot_bounds_hold(blocks[i], &fill)
         });
         if let [first, _, ..] = reaching.as_slice() {
-            let trait_args = self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .impl_trait_args_at(blocks[*first], &settled[*first]);
+            let trait_args = self.tysys.type_table.borrow_mut().impl_trait_args_at(
+                blocks[*first],
+                declaring_args,
+                &settled[*first],
+            );
             return Some(Selection::Tied {
                 blocks: reaching.iter().map(|&i| blocks[i]).collect(),
                 trait_args,

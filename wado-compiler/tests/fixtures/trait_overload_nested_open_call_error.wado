@@ -1,0 +1,21 @@
+// A call that selects no impl on its own selects none for the call it is an
+// argument of: neither impl of `Take` is read off the first impl of `Mk`.
+
+trait Mk<T> with () { fn get(&self) -> T; }
+trait Take<A> with () { fn take(&self, a: A) -> A; }
+
+struct X {}
+impl Mk<i32> for X { fn get(&self) -> i32 { return 2; } }
+impl Mk<String> for X { fn get(&self) -> String { return "get"; } }
+impl Take<i32> for X { fn take(&self, a: i32) -> i32 { return a; } }
+impl Take<String> for X { fn take(&self, a: String) -> String { return a; } }
+
+test {
+    let x = X {};
+    let _r = x.take(x.get());
+}
+
+__DATA__
+{
+    "compile_error": ":15:14: analysis error: ambiguous call to 'take'"
+}

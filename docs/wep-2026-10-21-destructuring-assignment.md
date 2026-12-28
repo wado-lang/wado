@@ -146,9 +146,10 @@ It is that call where all of these hold:
   reference local that is not `mut` cannot be rebound, and a reference to the
   container itself does not count either: a write through it changes the
   container's contents, never which container `c` names.
-- `c`'s type implements `IndexSwap` at the key a read of `c[i]` selects. A
-  container indexed by more than one key swaps by that one, and keeps the
-  desugaring where it has no `IndexSwap` there.
+- Reads of `c[i]` and `c[j]` select one key, and `c`'s type implements
+  `IndexSwap` at it. A container indexed by more than one key keeps the
+  desugaring where the two reads select different ones, or where it has no
+  `IndexSwap` at the one they select.
 
 The call evaluates `j`, then `i`, once each: the order in which the
 desugaring's right side first reads them, so an index that traps (a division by
@@ -231,6 +232,7 @@ functions. It anchors to the statement and adds a note that names the cause:
 - an index reads a mutable global, an index local is referenced or captured, or
   a reference the container is reached through is held where something else
   may rebind it;
+- the two subscripts take keys of different types;
 - the container's type does not implement `IndexSwap` at the key.
 
 A scalar has no value copy, so a scalar target is never reported.

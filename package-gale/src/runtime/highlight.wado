@@ -21,7 +21,7 @@ pub struct HighlightCapture {
 }
 
 pub struct HighlightVisitor {
-    mapping: &HighlightMapping,
+    mapping: HighlightMapping,
     rule_stack: List<i32>,
     rule_capture_stack: List<i32>,
     visited: List<bool>,
@@ -40,7 +40,7 @@ fn first_written(rule_capture: i32, other: i32) -> i32 {
 
 impl HighlightVisitor {
     pub fn new(mapping: &HighlightMapping) -> HighlightVisitor {
-        return HighlightVisitor { mapping, rule_stack: [], rule_capture_stack: [], visited: [], captures: [] };
+        return HighlightVisitor { mapping: *mapping, rule_stack: [], rule_capture_stack: [], visited: [], captures: [] };
     }
 
     fn enclosing_rule_capture(&self) -> i32 {

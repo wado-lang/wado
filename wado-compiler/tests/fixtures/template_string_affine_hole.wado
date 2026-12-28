@@ -1,7 +1,7 @@
 // A template borrows its holes: rendering an affine place leaves it owning its
 // value, so the place is still usable after the template and drops once.
 // Reading the place as a hole used to be elaborated as a move out of it.
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Token {
     id: i32,
@@ -9,7 +9,7 @@ affine struct Token {
 
 impl Drop for Token {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 

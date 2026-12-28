@@ -1,0 +1,26 @@
+//! Two nested walks over a mapped pack bind an `Option` of two elements, which
+//! need not have one type.
+//! See docs/wep-2026-03-14-variadic-type-parameters.md.
+
+fn pick<T>(a: T, b: T) -> T {
+    return a;
+}
+
+fn count<..F>(t: [..F]) -> i32 {
+    let m = [for let v of t { Option::Some(v) }];
+    let mut n = 0;
+    for let a of m {
+        for let b of m {
+            let c = pick(a, b);
+            n += 1;
+        }
+    }
+    return n;
+}
+
+test "elements of two walks" {
+    assert count([1, "x"]) == 4;
+}
+
+__DATA__
+{"compile_error": "14:29: analysis error: type mismatch: expected 'Option<F>', found 'Option<F@1>'"}

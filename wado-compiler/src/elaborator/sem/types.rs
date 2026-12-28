@@ -426,13 +426,13 @@ pub(crate) struct TypeAnnotations {
     /// The holder of each parameter or field default, keyed by the default's
     /// expression: the signature its declaration's walk typed it with.
     pub(crate) default_holders: IndexMap<AstId, DefaultHolderSig>,
-    /// The type pack a spread operand's static call is made on
-    /// (`..F::method()`), keyed by the spread's inner expression. Only the
+    /// The type pack a spread walks (`..F::method()`), keyed by the spread's
+    /// inner expression. Only the
     /// scope that wrote `F` can say it is a pack rather than a plain type
     /// param, so the body walk answers and reify reads.
     pub(crate) pack_spread_subjects: IndexMap<AstId, TypeId>,
     /// Per-impl-method mangled / display names as `resolve_method` computed
-    /// them (`MethodName::format_local(struct_name, trait_name, method_name)`
+    /// them (`LocalMethodName::format_local(struct_name, trait_name, method_name)`
     /// and the trait-omitted display form). Reify reads these instead of
     /// re-running `format_local` against the impl facts' `struct_name`.
     pub(crate) method_names: IndexMap<AstId, MethodNames>,
@@ -489,6 +489,7 @@ pub(crate) enum DestructuringFallback {
     UnplainIndex,
     ContainerNotLocal,
     Rebindable,
+    KeysDiffer,
     NoIndexSwap {
         container: String,
         /// The key a read of the subscript selects, where one does.
@@ -517,6 +518,7 @@ impl DestructuringFallback {
                  referenced or captured, or a reference the container is reached through is \
                  held where something else may rebind it"
                 .into(),
+            Self::KeysDiffer => "the two subscripts take keys of different types".into(),
             Self::NoIndexSwap {
                 container,
                 key: None,
@@ -1242,7 +1244,7 @@ pub(crate) struct ImplFacts {
     /// layers over the pointee.
     pub(crate) is_ref_impl: bool,
     /// Mangled struct name the elaborator feeds into
-    /// [`crate::name::MethodName::format_local`] when naming the impl's methods.
+    /// [`crate::name::LocalMethodName::format_local`] when naming the impl's methods.
     /// Reify reads it verbatim rather than rebuilding it from [`Self::self_type`],
     /// which would mean re-encoding the `&` / `&mut` / tuple cases and the
     /// `&T`-blanket carve-out that `get_type_name` already handles.

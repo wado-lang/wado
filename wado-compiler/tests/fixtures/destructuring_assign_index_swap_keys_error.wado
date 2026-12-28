@@ -1,0 +1,31 @@
+// Two subscripts that select different `Index` impls are not exchanged, so an
+// affine element would be copied. The note says why.
+
+affine struct Tok { id: i32 }
+impl Drop for Tok { fn drop(self) {} }
+
+affine struct Cells { a: Tok, b: Tok }
+impl Index<i32> for Cells {
+    type Output = Tok;
+    fn index(&self, index: i32) -> &Tok { yield if index == 0 { &self.a } else { &self.b }; }
+}
+impl Index<u64> for Cells {
+    type Output = Tok;
+    fn index(&self, index: u64) -> &Tok { yield if index == 0 { &self.a } else { &self.b }; }
+}
+impl IndexAssign<i32> for Cells { fn index_assign(&mut self, index: i32, value: Tok) {} }
+impl IndexAssign<u64> for Cells { fn index_assign(&mut self, index: u64, value: Tok) {} }
+impl IndexSwap<i32> for Cells { fn index_swap(&mut self, a: i32, b: i32) {} }
+impl IndexSwap<u64> for Cells { fn index_swap(&mut self, a: u64, b: u64) {} }
+
+test {
+    let mut c = Cells { a: Tok { id: 1 }, b: Tok { id: 2 } };
+    let i = 0;
+    let j = 1 as u64;
+    [c[i], c[j]] = [c[j], c[i]];
+}
+
+__DATA__
+{
+    "compile_error": "note: the two subscripts take keys of different types"
+}

@@ -1,8 +1,7 @@
 # Re TODO
 
-Open work on Re. [`docs/design.md`](./docs/design.md) holds the design. The
-literal prefilter is planned work and says when it is done. Every other entry
-is a gap.
+Open work on Re, each entry a gap. [`docs/design.md`](./docs/design.md) holds
+the design.
 
 ## Patterns ECMA-262 accepts and Re refuses
 
@@ -17,10 +16,16 @@ is a gap.
 
 ## Speed
 
-- **A literal prefilter on `core:simd`** (planned), which skips to where a
-  pattern's required literal occurs. Done when a search for a pattern with a
-  required literal skips through it, and the benchmark's table is measured
-  again.
+- **Some searches run the DFA over every byte.** One for `[a-z]+ [a-z]+` does:
+  most bytes may start a match, matches may be short, and all that every match
+  holds is a common byte. A search for a pattern with a lookaround never uses a
+  window or a landmark.
+- **A landmark is one text that every match holds.** `\w+\s*[=:]\s*\w+` and
+  `\w+(?:@|#)\w+` have none, though every match holds one of two bytes, so the
+  DFA runs over every byte.
+- **A search looks for one landmark, however many every match holds.**
+  `[\w.+-]+@[\w-]+(?:\.[\w-]+)+` needs an `@` and then a `.`, and the DFA still
+  runs around each `@` of a text that holds no `.` after it.
 - **Iterating every match is not linear.** Each search takes linear time, but
   `find_iter` with `.*a|b` over a run of `b` reads the rest of the text for each
   match, which is quadratic in all. So is `captures_iter` with `(?=(a*))a` over

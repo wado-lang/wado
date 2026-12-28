@@ -2,7 +2,7 @@
 // default is filled in: a literal, or the derived `Default`. Each local the
 // default binds, by `let` or by a pattern, comes along with it.
 
-use { println, log_stdout, Stdout } from "core:cli";
+use { println, debug_println, Stdout } from "core:cli";
 
 affine struct Tok {
     id: i32,
@@ -10,7 +10,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
-        log_stdout(`drop ${self.id}`);
+        debug_println(`drop ${self.id}`);
     }
 }
 

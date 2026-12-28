@@ -41,9 +41,13 @@ impl HostWeight {
 
     /// `t`'s elements, stored.
     pub fn of<E: Element, Axes>(t: &Tensor<E, Axes>) -> HostWeight {
-        let count = t.data.len();
-        let mut bytes = LinearArray::<u8>::filled(stored_bytes(E::kind(), &t.extents), 0);
-        match data_of(&t.data) {
+        return HostWeight::of_elements(&t.data, &t.extents);
+    }
+
+    fn of_elements<E: Element>(data: &List<E>, extents: &List<i32>) -> HostWeight {
+        let count = data.len();
+        let mut bytes = LinearArray::<u8>::filled(stored_bytes(E::kind(), extents), 0);
+        match data_of(data) {
             F32(values) => {
                 for let i of 0..<count {
                     bytes.store_at::<u32>(4 * i, values[i].to_bits());
@@ -85,7 +89,7 @@ impl HostWeight {
                 }
             },
         }
-        return HostWeight { kind: E::kind(), extents: t.extents, bytes: move bytes };
+        return HostWeight { kind: E::kind(), extents: *extents, bytes: move bytes };
     }
 
     /// The `E`s `bytes` stores under `extents`, as a module embeds a weight.

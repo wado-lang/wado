@@ -398,18 +398,18 @@ impl Diagnostic {
     }
 
     pub fn rule_path(&self) -> String {
-        let stack = &self.rule_stack;
+        let stack = self.rule_stack;
         let mut out = String::with_capacity(stack.len() * 8);
         let n = stack.len();
         for let mut i = 0; i < n; i += 1 {
-            let name = &stack[n - 1 - i];
+            let name = stack[n - 1 - i];
             if i > 0 {
-                if *name == stack[n - i] {
+                if name == stack[n - i] {
                     continue;
                 }
                 out.push_str(" > ");
             }
-            out.push_str(name);
+            out.push_str(&name);
         }
         return out;
     }
@@ -591,7 +591,7 @@ pub struct ParseResult {
 
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
-        return self.diagnostics.iter_ref().any(&|d| d.is_error());
+        return self.diagnostics.into_iter().any(&|d| d.is_error());
     }
 
     pub fn ok(&self) -> bool {
@@ -604,16 +604,15 @@ impl ParseResult {
         close: &mut fn() with _,
         token: &mut fn(i32, TokenKind, i32, i32) with _,
     ) with _ {
-        let cst = &self.cst;
-        for let mut i = 0; i < cst.row_count(); i += 1 {
-            match cst.tag[i] {
+        for let mut i = 0; i < self.cst.row_count(); i += 1 {
+            match self.cst.tag[i] {
                 _::Open => {
-                    let span = cst.span(i);
-                    open(cst.kind(i), span.start, span.end);
+                    let span = self.cst.span(i);
+                    open(self.cst.kind(i), span.start, span.end);
                 },
                 _::Close => close(),
                 _::Tok => {
-                    let t = cst.token_index(i);
+                    let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
                     token(t, self.tokens.kind_at(t), span.start, span.end);
                 },
@@ -1076,7 +1075,7 @@ impl Lexer {
 }
 
 fn apply_A_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'a' { return; }
     pos += 1;
@@ -1125,7 +1124,7 @@ fn apply_A_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_D_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'd' { return; }
     pos += 1;
@@ -1162,7 +1161,7 @@ fn apply_D_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_E_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'e' { return; }
     pos += 1;
@@ -1211,7 +1210,7 @@ fn apply_E_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_G_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     let mut deferred_actions: List<[i32, i32]> = [];
     if pos >= src.len() || vouched src.byte_at(pos) != b'g' { return; }
@@ -1248,7 +1247,7 @@ fn apply_G_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn apply_M_actions(lx: &mut Lexer, start: i32, end: i32) {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'm' { return; }
     pos += 1;
@@ -1256,7 +1255,7 @@ fn apply_M_actions(lx: &mut Lexer, start: i32, end: i32) {
 }
 
 fn try_A(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'a' { return -1; }
     pos += 1;
@@ -1294,7 +1293,7 @@ fn try_A(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_D(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'd' { return -1; }
     pos += 1;
@@ -1318,7 +1317,7 @@ fn try_D(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_E(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'e' { return -1; }
     pos += 1;
@@ -1356,7 +1355,7 @@ fn try_E(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_G(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'g' { return -1; }
     pos += 1;
@@ -1380,7 +1379,7 @@ fn try_G(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_M(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'm' { return -1; }
     pos += 1;
@@ -1388,7 +1387,7 @@ fn try_M(lx: &Lexer, start: i32) -> i32 {
 }
 
 fn try_N(lx: &Lexer, start: i32) -> i32 {
-    let src = &lx.src;
+    let src = lx.src;
     let mut pos = start;
     if pos >= src.len() || vouched src.byte_at(pos) != b'n' { return -1; }
     pos += 1;

@@ -45,30 +45,20 @@ theorem grownSize_doubles (B need : Nat) (hB : B ≤ 1073741823) : grownSize B n
   simp only [grownSize, show ¬1073741823 < B by omega, ↓reduceIte]
 
 @[wado_step]
-theorem i64_clamp_unchecked (v lo hi : Nat) (hv : v < 2 ^ 63) (hlo : lo < 2 ^ 63) (hhi : hi < 2 ^ 63) :
-    «core:prelude/numeric.wado/i64::clamp$unchecked» (Int64.ofNat v) (Int64.ofNat lo) (Int64.ofNat hi) =
-      pure (Int64.ofNat (min (max v lo) hi)) := by
-  simp only [«core:prelude/numeric.wado/i64::clamp$unchecked», «core:prelude/numeric.wado/i64::max»,
-    «core:prelude/numeric.wado/i64::min», Builtin.select, gt_iff_lt, i64_lt lo v hlo hv, pure_bind,
-    decide_eq_true_eq]
-  by_cases h1 : lo < v
-  · simp only [h1, ↓reduceIte, i64_lt v hi hv hhi, Nat.max_eq_left (Nat.le_of_lt h1)]
-    by_cases h2 : v < hi
-    · simp only [h2, ↓reduceIte, Nat.min_eq_left (Nat.le_of_lt h2)]
-    · simp only [h2, ↓reduceIte, Nat.min_eq_right (Nat.le_of_not_lt h2)]
-  · simp only [h1, ↓reduceIte, i64_lt lo hi hlo hhi, Nat.max_eq_right (Nat.le_of_not_lt h1)]
-    by_cases h2 : lo < hi
-    · simp only [h2, ↓reduceIte, Nat.min_eq_left (Nat.le_of_lt h2)]
-    · simp only [h2, ↓reduceIte, Nat.min_eq_right (Nat.le_of_not_lt h2)]
+theorem i64_min (a b : Nat) (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) :
+    «core:prelude/numeric.wado/i64::min» (Int64.ofNat a) (Int64.ofNat b) = pure (Int64.ofNat (min a b)) := by
+  simp only [«core:prelude/numeric.wado/i64::min», Builtin.select, i64_lt a b ha hb, decide_eq_true_eq]
+  by_cases h : a < b
+  · simp only [h, ↓reduceIte, Nat.min_eq_left (Nat.le_of_lt h)]
+  · simp only [h, ↓reduceIte, Nat.min_eq_right (Nat.le_of_not_lt h)]
 
 @[wado_step]
 theorem grown_capacity (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
     «core:prelude/array.wado/grown_capacity» (Int32.ofNat B) (Int32.ofNat need) = pure (Int32.ofNat (grownSize B need)) := by
-  have hm : min (max (B * 2) need) 2147483647 = grownSize B need := by simp only [grownSize]; split <;> omega
-  simp only [«core:prelude/array.wado/grown_capacity», i32_lit, i64_lit, cast_i32_i64 B hB, cast_i32_i64 need hn,
-    cast_i32_i64 2147483647 (by omega), i64_mul,
-    i64_clamp_unchecked (B * 2) need 2147483647 (by omega) (by omega) (by omega), pure_bind, hm]
-  rw [cast_i64_i32 (grownSize B need) (grownSize_bounds B need hB hn).2]
+  have hm : max (min (B * 2) 2147483647) need = grownSize B need := by simp only [grownSize]; split <;> omega
+  simp only [«core:prelude/array.wado/grown_capacity», i32_lit, i64_lit, cast_i32_i64 B hB,
+    cast_i32_i64 2147483647 (by omega), i64_mul, i64_min (B * 2) 2147483647 (by omega) (by omega), pure_bind]
+  rw [cast_i64_i32 (min (B * 2) 2147483647) (by omega), i32_max _ need (by omega) hn, hm]
 
 @[wado_step]
 theorem array_new_ok {α : Type} [Inhabited α] (n : Nat) (hn : n < 2 ^ 31) :

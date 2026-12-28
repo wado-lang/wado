@@ -452,7 +452,7 @@ impl<T> PerDefinedFunc<T> {
 /// - `fq`: module-qualified name for unique identity
 ///
 /// The `tir_to_wir` phase constructs `WirName`s from `name.rs` objects
-/// (`StructName`, `FunctionId`, etc.). WIR itself does not import `name.rs` types.
+/// (`FqTypeName`, `FunctionId`, etc.). WIR itself does not import `name.rs` types.
 #[derive(Debug, Clone)]
 pub struct WirName {
     /// Fully-qualified name (e.g., "core:prelude//Point", "./`geometry.wado/Point::sum`").

@@ -209,6 +209,19 @@ struct Divergence {
     gale_rule: Option<String>,
 }
 
+impl Divergence {
+    /// Widen to cover `s` too, naming its side's rule where none is named yet.
+    fn absorb(&mut self, s: &Span, from_jar: bool) {
+        self.end = i32::max(self.end, s.end);
+        if from_jar && self.jar_rule matches { null } {
+            self.jar_rule = Some(s.rule);
+        }
+        if !from_jar && self.gale_rule matches { null } {
+            self.gale_rule = Some(s.rule);
+        }
+    }
+}
+
 /// The spans of `side` that `other` lacks, tagged with which side has them
 /// and where they open in it.
 fn only_in(side: &Tree, other: &Tree, from_jar: bool) -> List<[Span, bool, i32]> {
@@ -246,16 +259,7 @@ fn divergences(jar: &Tree, gale: &Tree) -> List<Divergence> {
     for let [s, from_jar, _] of all {
         let n = out.len();
         if n > 0 && s.start < out[n - 1].end {
-            let d = &mut out[n - 1];
-            if s.end > d.end {
-                d.end = s.end;
-            }
-            if from_jar && d.jar_rule matches { null } {
-                d.jar_rule = Some(s.rule);
-            }
-            if !from_jar && d.gale_rule matches { null } {
-                d.gale_rule = Some(s.rule);
-            }
+            out[n - 1].absorb(&s, from_jar);
             continue;
         }
         out.push(Divergence {

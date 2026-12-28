@@ -107,6 +107,20 @@ pub struct Resolutions {
     /// produces identities, and a consumer reading an answer needs the table to
     /// render it.
     defs: Arc<DefTable>,
+    /// The module scopes, layered. Held here rather than recomputed, so the
+    /// site walk and a name-only caller run one implementation and cannot
+    /// answer differently.
+    scopes: Scopes,
+    /// What the walks recorded: this compile's own first, then those of the
+    /// snapshots it is served from. A site is in one of them.
+    walked: Vec<Arc<Walked>>,
+}
+
+/// What walking some modules' reference sites recorded. A module resolves
+/// alike in every compile that loads the same parse of it, so a snapshot's
+/// walk is shared rather than repeated.
+#[derive(Debug, Default)]
+struct Walked {
     refs: IndexMap<AstId, Resolution>,
     /// Each module's imports that answered one of its reference sites.
     used_imports: IndexMap<ModuleSource, hashmap::IndexSet<String>>,
@@ -115,10 +129,6 @@ pub struct Resolutions {
     /// re-export is spelled by every module importing it, its `use` specifier
     /// included.
     given_names: IndexMap<AstId, AstId>,
-    /// The module scopes, layered. Held here rather than recomputed, so the
-    /// site walk and a name-only caller run one implementation and cannot
-    /// answer differently.
-    scopes: Scopes,
     /// Every binder the walk found taking a name that already reached
     /// something. Collected rather than emitted: this pass holds no logger.
     shadowings: Vec<Shadowing>,
@@ -213,19 +223,24 @@ struct Scopes {
 }
 
 impl Scopes {
-    /// Which declaration `name` reaches from `module` in type position,
-    /// ignoring type-parameter binders: the module's imports, then its own
-    /// declarations, then the prelude.
+    /// What `module` reaches in type position, the nearest tier first: its
+    /// imports, then its own declarations, then the prelude.
     ///
     /// The one implementation of the scope order.
+    fn tiers(&self, module: &ModuleSource) -> impl Iterator<Item = &IndexMap<String, DefId>> {
+        [
+            self.imports.get(module),
+            self.own.get(module),
+            Some(&self.prelude),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Which declaration `name` reaches from `module` in type position,
+    /// ignoring type-parameter binders.
     fn resolve(&self, module: &ModuleSource, name: &str) -> Option<DefId> {
-        if let Some(def) = self.imported(module, name) {
-            return Some(def);
-        }
-        if let Some(def) = self.own.get(module).and_then(|m| m.get(name)) {
-            return Some(*def);
-        }
-        self.prelude.get(name).copied()
+        self.tiers(module).find_map(|tier| tier.get(name).copied())
     }
 
     /// The import tier alone: what `module` imports under the local `name`.
@@ -356,20 +371,35 @@ impl Resolutions {
         symbols: &SymbolTable,
         defs: Arc<DefTable>,
     ) -> Self {
+        Self::build_seeded(None, modules, symbols, defs)
+    }
+
+    /// [`Self::build`], taking what the seed recorded for the modules it
+    /// serves, each the parse the seed walked. `defs` continues its table.
+    pub fn build_seeded(
+        seed: Option<(&Self, &hashmap::IndexSet<ModuleSource>)>,
+        modules: &IndexMap<ModuleSource, Module>,
+        symbols: &SymbolTable,
+        defs: Arc<DefTable>,
+    ) -> Self {
         let scopes = Scopes::build(modules, symbols, &defs);
-        let mut refs = IndexMap::default();
-        let mut used_imports = IndexMap::default();
-        let mut given_names: IndexMap<AstId, AstId> = symbols.specifier_aliases().collect();
-        let mut shadowings = Vec::new();
-        let mut redeclarations = Vec::new();
-        let mut effect_binders = IndexMap::default();
-        let mut binder_owners = IndexMap::default();
-        let mut packs = hashmap::IndexSet::default();
-        let mut family_binders = IndexMap::default();
-        let mut family_params = IndexMap::default();
-        let mut impl_heads = IndexMap::default();
-        let mut repeat_packs = IndexMap::default();
-        for (module_source, module) in modules {
+        let (shared, served) = seed.map_or((&[][..], None), |(seed, served)| {
+            (seed.walked.as_slice(), Some(served))
+        });
+        // A walk may answer a specifier otherwise, and has the last word.
+        let answered = |site: &AstId| shared.iter().any(|w| w.given_names.contains_key(site));
+        let mut own = Walked {
+            given_names: symbols
+                .specifier_aliases()
+                .filter(|(site, _)| !answered(site))
+                .collect(),
+            ..Walked::default()
+        };
+        let unwalked: Vec<_> = modules
+            .iter()
+            .filter(|(source, _)| served.is_none_or(|served| !served.contains(*source)))
+            .collect();
+        for &(module_source, module) in &unwalked {
             let mut resolver = Resolver {
                 module: module_source,
                 symbols,
@@ -379,19 +409,9 @@ impl Resolutions {
                 locals: Vec::new(),
                 bindings: Vec::new(),
                 scopes: &scopes,
-                refs: &mut refs,
+                walked: &mut own,
                 used_imports: hashmap::IndexSet::default(),
-                given_names: &mut given_names,
                 namespaces: namespace_import_names(module).collect(),
-                shadowings: &mut shadowings,
-                redeclarations: &mut redeclarations,
-                effect_binders: &mut effect_binders,
-                binder_owners: &mut binder_owners,
-                packs: &mut packs,
-                family_binders: &mut family_binders,
-                family_params: &mut family_params,
-                impl_heads: &mut impl_heads,
-                repeat_packs: &mut repeat_packs,
                 derived_names: Vec::new(),
                 pattern_site: PatternSite::Test,
                 pattern_names: None,
@@ -404,27 +424,18 @@ impl Resolutions {
             for item in &module.items {
                 resolver.visit_item(item);
             }
-            used_imports.insert(module_source.clone(), resolver.used_imports);
+            let used_imports = resolver.used_imports;
+            own.used_imports.insert(module_source.clone(), used_imports);
         }
         let mut resolutions = Self {
             defs,
-            refs,
-            used_imports,
-            given_names,
             scopes,
-            shadowings,
-            redeclarations,
-            effect_binders,
-            binder_owners,
-            packs,
-            family_binders,
-            family_params,
-            impl_heads,
-            repeat_packs,
-            impl_reaches: IndexMap::default(),
+            walked: std::iter::once(Arc::new(own))
+                .chain(shared.iter().cloned())
+                .collect(),
         };
         let mut blocks = ImplBlocks(Vec::new());
-        for module in modules.values() {
+        for (_, module) in unwalked {
             for item in &module.items {
                 blocks.visit_item(item);
             }
@@ -440,8 +451,15 @@ impl Resolutions {
                 (resolutions.defs.def_at(block.id), reach)
             })
             .collect();
-        resolutions.impl_reaches = impl_reaches;
+        Arc::get_mut(&mut resolutions.walked[0])
+            .expect("nothing shares this compile's own walk yet")
+            .impl_reaches = impl_reaches;
         resolutions
+    }
+
+    /// What the walk of the module holding it recorded, as `read` finds it.
+    fn recorded<'a, T>(&'a self, read: impl Fn(&'a Walked) -> Option<T>) -> Option<T> {
+        self.walked.iter().find_map(|walked| read(walked))
     }
 
     /// How far `def` reaches: its own claim, capped by what encloses it. A
@@ -457,7 +475,9 @@ impl Resolutions {
         };
         let (cap, claims) = match self.defs.kind(parent) {
             DefKind::Impl => {
-                let block = &self.impl_reaches[&parent];
+                let block = self
+                    .recorded(|w| w.impl_reaches.get(&parent))
+                    .expect("every impl block's reach is recorded");
                 (block.head.clone(), !block.trait_impl)
             }
             DefKind::Trait => (self.reach(parent), false),
@@ -474,14 +494,14 @@ impl Resolutions {
     /// `X` names no pack and the spread repeats it.
     #[must_use]
     pub fn repeat_pack(&self, site: AstId) -> Option<AstId> {
-        self.repeat_packs.get(&site).copied()
+        self.recorded(|w| w.repeat_packs.get(&site).copied())
     }
 
     /// The declaration `Self` stands for inside the `impl` block `impl_`: the
     /// one the head of the type it is for names, past any reference.
     #[must_use]
     pub fn impl_self_decl(&self, impl_: AstId) -> Option<DefId> {
-        match self.get(*self.impl_heads.get(&impl_)?) {
+        match self.get(*self.recorded(|w| w.impl_heads.get(&impl_))?) {
             Resolution::Def(def) => Some(def),
             Resolution::Binder(_) | Resolution::Projection(_) | Resolution::Unresolved => None,
         }
@@ -491,13 +511,14 @@ impl Resolutions {
     /// type's own parameter, which its family owns.
     #[must_use]
     pub fn binder_owner(&self, binder: AstId) -> Option<DefId> {
-        self.binder_owners.get(&binder).copied()
+        self.recorded(|w| w.binder_owners.get(&binder).copied())
     }
 
     /// Whether the item `owner` declares its parameter `name` as a pack.
     #[must_use]
     pub fn declares_pack(&self, owner: DefId, name: &str) -> bool {
-        self.packs.contains(&(owner, name.to_string()))
+        let pack = (owner, name.to_string());
+        self.walked.iter().any(|w| w.packs.contains(&pack))
     }
 
     /// The family declaring the generic associated type parameter `binder`:
@@ -506,7 +527,7 @@ impl Resolutions {
     /// for a family its trait reference does not reach.
     #[must_use]
     pub fn binder_family(&self, binder: AstId) -> Option<(DefId, &str, &str)> {
-        let family = self.family_binders.get(&binder)?;
+        let family = self.recorded(|w| w.family_binders.get(&binder))?;
         let trait_ = match family.family {
             FamilyTrait::Declared(def) => def,
             FamilyTrait::Implemented(site) => match self.get(site) {
@@ -516,9 +537,9 @@ impl Resolutions {
                 }
             },
         };
+        let key = (trait_, family.assoc.clone());
         let declared = self
-            .family_params
-            .get(&(trait_, family.assoc.clone()))?
+            .recorded(|w| w.family_params.get(&key))?
             .get(family.index)?;
         Some((trait_, &family.assoc, declared))
     }
@@ -526,8 +547,7 @@ impl Resolutions {
     /// The local names of `module`'s imports that answered one of its
     /// reference sites — an alias, or a namespace import's `ns$member`.
     pub fn used_imports_in(&self, module: &ModuleSource) -> impl Iterator<Item = &str> {
-        self.used_imports
-            .get(module)
+        self.recorded(|w| w.used_imports.get(module))
             .into_iter()
             .flatten()
             .map(String::as_str)
@@ -537,28 +557,31 @@ impl Resolutions {
     /// spells one rather than a declaration's own name.
     #[must_use]
     pub fn given_name(&self, site: AstId) -> Option<AstId> {
-        self.given_names.get(&site).copied()
+        self.recorded(|w| w.given_names.get(&site).copied())
     }
 
     /// Every site spelling the alias or namespace name written at `name`,
     /// itself included.
     pub fn sites_of_given_name(&self, name: AstId) -> impl Iterator<Item = AstId> {
-        self.given_names
+        self.walked
             .iter()
+            .flat_map(|w| &w.given_names)
             .filter(move |(_, given)| **given == name)
             .map(|(site, _)| *site)
     }
 
-    /// Every binder that took a name already in scope.
+    /// Every binder that took a name already in scope, in the modules this
+    /// compile walked: no lint reports in one a snapshot serves.
     #[must_use]
     pub fn shadowings(&self) -> &[Shadowing] {
-        &self.shadowings
+        &self.walked[0].shadowings
     }
 
-    /// Every same-scope redeclaration.
+    /// Every same-scope redeclaration in the modules this compile walked: an
+    /// error, which code a snapshot serves has none of.
     #[must_use]
     pub fn redeclarations(&self) -> &[Redeclaration] {
-        &self.redeclarations
+        &self.walked[0].redeclarations
     }
 
     /// Every declaration in the program.
@@ -621,12 +644,14 @@ impl Resolutions {
     #[must_use]
     pub fn effect_at(&self, site: AstId, name: &str) -> Option<EffectRef> {
         match self.get(site) {
-            Resolution::Binder(binder) => self.effect_binders.contains_key(&binder).then(|| {
-                EffectRef::Param(EffectParam {
-                    binder,
-                    name: name.to_string(),
+            Resolution::Binder(binder) => {
+                self.recorded(|w| w.effect_binders.get(&binder)).map(|_| {
+                    EffectRef::Param(EffectParam {
+                        binder,
+                        name: name.to_string(),
+                    })
                 })
-            }),
+            }
             Resolution::Def(def) => self.effect_decl(def),
             Resolution::Projection(_) | Resolution::Unresolved => None,
         }
@@ -634,8 +659,9 @@ impl Resolutions {
 
     /// Every effect parameter the program declares.
     pub fn effect_params(&self) -> impl Iterator<Item = EffectParam> + '_ {
-        self.effect_binders
+        self.walked
             .iter()
+            .flat_map(|w| &w.effect_binders)
             .map(|(&binder, name)| EffectParam {
                 binder,
                 name: name.clone(),
@@ -668,17 +694,17 @@ impl Resolutions {
     /// instead would put both in scope at once, which no name ever resolves to.
     #[must_use]
     pub fn decls_in_scope(&self, module: &ModuleSource) -> hashmap::IndexSet<DefId> {
-        let names = |t: &IndexMap<ModuleSource, IndexMap<String, DefId>>| {
-            t.get(module)
-                .map(|m| m.keys().cloned().collect::<Vec<_>>())
-                .unwrap_or_default()
-        };
-        names(&self.scopes.imports)
-            .into_iter()
-            .chain(names(&self.scopes.own))
-            .chain(self.scopes.prelude.keys().cloned())
-            .filter_map(|name| self.scopes.resolve(module, &name))
-            .collect()
+        let tiers: Vec<_> = self.scopes.tiers(module).collect();
+        let mut decls = hashmap::IndexSet::default();
+        for (at, tier) in tiers.iter().enumerate() {
+            let nearer = &tiers[..at];
+            decls.extend(
+                tier.iter()
+                    .filter(|(name, _)| !nearer.iter().any(|t| t.contains_key(*name)))
+                    .map(|(_, def)| *def),
+            );
+        }
+        decls
     }
 
     /// Whether `def` is one of [`Self::decls_in_scope`], asked without
@@ -774,14 +800,14 @@ impl Resolutions {
     /// never saw — the only case for which any other source of truth is honest.
     #[must_use]
     pub fn walked(&self, site: AstId) -> Option<Resolution> {
-        self.refs.get(&site).copied()
+        self.recorded(|w| w.refs.get(&site).copied())
     }
 
     /// The answer for a reference site. Total: the walk reaches every site and
     /// a name reaching nothing is [`Resolution::Unresolved`]; panics otherwise.
     #[must_use]
     pub fn get(&self, site: AstId) -> Resolution {
-        self.refs.get(&site).copied().unwrap_or_else(|| {
+        self.walked(site).unwrap_or_else(|| {
             panic!("every reference site is resolved before elaboration, {site:?} was not")
         })
     }
@@ -802,16 +828,6 @@ impl Resolutions {
             Resolution::Binder(_) | Resolution::Projection(_) => Denotes::Type,
             Resolution::Unresolved => Denotes::Nothing,
         }
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.refs.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.refs.is_empty()
     }
 }
 
@@ -942,13 +958,6 @@ struct Resolver<'a> {
     /// is elaborated with its own parameters alone, so an outer one is an
     /// unknown type there.
     first_visible_binder: usize,
-    effect_binders: &'a mut IndexMap<AstId, String>,
-    binder_owners: &'a mut IndexMap<AstId, DefId>,
-    packs: &'a mut hashmap::IndexSet<(DefId, String)>,
-    family_binders: &'a mut IndexMap<AstId, FamilyBinder>,
-    family_params: &'a mut IndexMap<(DefId, String), Vec<String>>,
-    impl_heads: &'a mut IndexMap<AstId, AstId>,
-    repeat_packs: &'a mut IndexMap<AstId, AstId>,
     /// Items declared inside the function body being walked, innermost block
     /// last. Filled as the walk passes each declaration, because a local item
     /// is visible only after it — like a `let`, and unlike a module-level
@@ -962,16 +971,14 @@ struct Resolver<'a> {
     /// not here.
     bindings: Vec<IndexMap<String, Span>>,
     scopes: &'a Scopes,
-    refs: &'a mut IndexMap<AstId, Resolution>,
+    /// Where the walk files what it finds.
+    walked: &'a mut Walked,
     /// This module's imports, by local name, that answered one of its sites. A
     /// namespace import is held by its own name where a site spells it bare,
     /// as a qualifier the elaborator reads by type (`ns::Case`).
     used_imports: hashmap::IndexSet<String>,
-    given_names: &'a mut IndexMap<AstId, AstId>,
     /// The names this module's namespace imports bind, each with its node.
     namespaces: IndexMap<&'a str, AstId>,
-    shadowings: &'a mut Vec<Shadowing>,
-    redeclarations: &'a mut Vec<Redeclaration>,
     /// Off under an `#[allow(shadowed_name)]` on any enclosing node, the module
     /// included, and in a `#![generated]` module: a generator's names are not
     /// the user's to rename.
@@ -1071,7 +1078,7 @@ impl Resolver<'_> {
     /// Record what `site`, which named `key` in its scope, refers to.
     fn record(&mut self, site: AstId, key: &str, answer: Resolution) {
         self.note_spelling(site, key, answer);
-        self.refs.insert(site, answer);
+        self.walked.refs.insert(site, answer);
     }
 
     /// Note the import that `key`, spelled at `site`, names, where one
@@ -1096,7 +1103,7 @@ impl Resolver<'_> {
             Resolution::Binder(_) | Resolution::Projection(_) => None,
         };
         if let Some(given) = given {
-            self.given_names.insert(site, given);
+            self.walked.given_names.insert(site, given);
         }
     }
 
@@ -1164,7 +1171,7 @@ impl Resolver<'_> {
 
     fn note_family(&mut self, family: FamilyTrait, assoc: &str, params: &[GenericParam]) {
         for (index, param) in params.iter().enumerate() {
-            self.family_binders.insert(
+            self.walked.family_binders.insert(
                 param.id,
                 FamilyBinder {
                     family,
@@ -1191,9 +1198,10 @@ impl Resolver<'_> {
                 Some(Bound::Decl(_)) | None => None,
             };
             let declared = params.iter().map(|p| p.id).chain(self_binder);
-            self.binder_owners
+            self.walked
+                .binder_owners
                 .extend(declared.map(|binder| (binder, owner)));
-            self.packs.extend(
+            self.walked.packs.extend(
                 params
                     .iter()
                     .filter(|p| p.is_pack)
@@ -1205,7 +1213,7 @@ impl Resolver<'_> {
             if p.is_written()
                 && let Some(&first) = written.get(p.name.as_str())
             {
-                self.redeclarations.push(Redeclaration {
+                self.walked.redeclarations.push(Redeclaration {
                     module: self.module.clone(),
                     name: p.name.clone(),
                     first,
@@ -1215,7 +1223,7 @@ impl Resolver<'_> {
             written.entry(p.name.as_str()).or_insert(p.name_span);
             scope.insert(p.name.clone(), Bound::Binder(p.id));
             if p.is_effect {
-                self.effect_binders.insert(p.id, p.name.clone());
+                self.walked.effect_binders.insert(p.id, p.name.clone());
             }
         }
         self.binders.push(scope);
@@ -1255,7 +1263,7 @@ impl Resolver<'_> {
                 Resolution::Unresolved => return,
             }
         };
-        self.shadowings.push(Shadowing {
+        self.walked.shadowings.push(Shadowing {
             module: self.module.clone(),
             name: name.to_string(),
             span,
@@ -1287,7 +1295,7 @@ impl Resolver<'_> {
         match self.bindings.last().and_then(|frame| frame.get(name)) {
             Some(&first) if self.redeclares(name) => {
                 if self.reported_in_pattern.insert(name.to_string()) {
-                    self.redeclarations.push(Redeclaration {
+                    self.walked.redeclarations.push(Redeclaration {
                         module: self.module.clone(),
                         name: name.to_string(),
                         first,
@@ -1493,7 +1501,8 @@ impl AstVisitor<'_> for Resolver<'_> {
     fn visit_item(&mut self, item: &Item) {
         if let Item::Use(decl) = item {
             let given = decl.items.iter().flat_map(ast::UseItem::given_names);
-            self.given_names
+            self.walked
+                .given_names
                 .extend(given.map(|name| (name.id, name.id)));
         }
         if let Item::World(world) = item {
@@ -1516,7 +1525,7 @@ impl AstVisitor<'_> for Resolver<'_> {
             Item::Resource(r) => (&r.type_params, Some(Bound::Binder(r.id)), Some(r.id)),
             Item::Impl(i) => {
                 if let Some(head) = head_site(&i.ty) {
-                    self.impl_heads.insert(i.id, head);
+                    self.walked.impl_heads.insert(i.id, head);
                 }
                 if let Some(trait_head) = i.trait_type.as_ref().and_then(head_site) {
                     for binding in &i.associated_types {
@@ -1539,7 +1548,7 @@ impl AstVisitor<'_> for Resolver<'_> {
                 self.record(t.id, &t.name, Resolution::Def(def));
                 for assoc in &t.associated_types {
                     self.note_family(FamilyTrait::Declared(def), &assoc.name, &assoc.type_params);
-                    self.family_params.insert(
+                    self.walked.family_params.insert(
                         (def, assoc.name.clone()),
                         assoc.type_params.iter().map(|p| p.name.clone()).collect(),
                     );
@@ -1851,7 +1860,7 @@ impl AstVisitor<'_> for Resolver<'_> {
             && ident.has_inferred_qualifier()
         {
             for site in std::iter::once(ident.id).chain(ident.segments.iter().map(|s| s.id)) {
-                self.refs.insert(site, Resolution::Unresolved);
+                self.walked.refs.insert(site, Resolution::Unresolved);
             }
             return;
         }
@@ -1868,7 +1877,7 @@ impl AstVisitor<'_> for Resolver<'_> {
             {
                 self.note_spelling(ident.name_id(), &written, answer);
             }
-            self.refs.insert(ident.id, answer);
+            self.walked.refs.insert(ident.id, answer);
         }
         if let ast::Expr::Ident(ident) = expr
             && let [qualifier @ .., _] = ident.segments.as_slice()
@@ -1886,7 +1895,7 @@ impl AstVisitor<'_> for Resolver<'_> {
                 // The parser mints the pack under a name no source spells, so
                 // only this walk can tie the spread to it.
                 if let Some(pack) = self.binder(&repeat_pack_name(&spread.name)) {
-                    self.repeat_packs.insert(spread.id, pack);
+                    self.walked.repeat_packs.insert(spread.id, pack);
                 }
             }
             Type::Generic(generic) => {
@@ -1976,6 +1985,22 @@ mod tests {
         other: &str,
         mint_other: impl FnOnce(&mut ModuleSourceInterner) -> ModuleSource,
     ) -> Resolved {
+        let (symbols, entry, other, modules) = analyze_sources(entry, other, mint_other);
+        let defs = Arc::new(DefTable::build(&modules, &symbols));
+        let resolutions = Resolutions::build(&modules, &symbols, defs);
+        (resolutions, entry, other, modules)
+    }
+
+    fn analyze_sources(
+        entry: &str,
+        other: &str,
+        mint_other: impl FnOnce(&mut ModuleSourceInterner) -> ModuleSource,
+    ) -> (
+        SymbolTable,
+        ModuleSource,
+        ModuleSource,
+        IndexMap<ModuleSource, Module>,
+    ) {
         // One interner: `ModuleSource` equality is pointer identity, so two
         // interners would mint values that never compare equal and every import
         // would resolve to a module the map does not hold.
@@ -2001,14 +2026,60 @@ mod tests {
             "analyze reported: {:?}",
             host.diagnostics()
         );
-        let symbols = analyzer.into_symbols();
+        (analyzer.into_symbols(), entry_source, other_source, modules)
+    }
+
+    /// `maps` as one, each entry rendered, in an order of its own.
+    fn rendered<'a, K: std::fmt::Debug + 'a, V: std::fmt::Debug + 'a>(
+        maps: impl Iterator<Item = &'a IndexMap<K, V>>,
+    ) -> Vec<String> {
+        let mut entries: Vec<_> = maps.flatten().map(|entry| format!("{entry:?}")).collect();
+        entries.sort();
+        entries
+    }
+
+    /// Resolving over a seed answers every site as resolving everything does,
+    /// and walks only what the seed does not serve.
+    #[test]
+    fn a_seeded_table_answers_as_a_whole_one() {
+        let (symbols, entry, other, modules) = analyze_sources(
+            "use { Widget as W, Tagged } from \"./other.wado\";\n\
+             pub struct Local<T> { w: W, t: T }\n\
+             impl Tagged for Local<i32> { type Tag<U> = W; }\n\
+             fn run<effect E, ..P>(f: fn() with E, w: &Local<i32>, p: [..P]) with E { f(); }",
+            "pub struct Widget { a: i32 }\n\
+             pub trait Tagged { type Tag<U>; }\n\
+             impl Tagged for Widget { type Tag<X> = Widget; }\n\
+             pub fn each<effect E>(f: fn() with E, w: Widget, n: [..i32]) with E { f(); }",
+            |i| i.local("./other.wado"),
+        );
         let defs = Arc::new(DefTable::build(&modules, &symbols));
-        (
-            Resolutions::build(&modules, &symbols, defs),
-            entry_source,
-            other_source,
-            modules,
-        )
+        let whole = Resolutions::build(&modules, &symbols, defs.clone());
+        let served_by = |seed: &Resolutions, served: &ModuleSource| {
+            let served = std::iter::once(served.clone()).collect();
+            Resolutions::build_seeded(Some((seed, &served)), &modules, &symbols, defs.clone())
+        };
+        // What is left without `whole` is the walk of `other` alone.
+        let mut seed = served_by(&whole, &entry);
+        seed.walked.truncate(1);
+        let seeded = served_by(&seed, &other);
+
+        let walked_here: Vec<_> = seeded.walked[0].used_imports.keys().collect();
+        assert_eq!(walked_here, [&entry]);
+        macro_rules! assert_same {
+            ($($field:ident)*) => {$(
+                let of = |r: &Resolutions| rendered(r.walked.iter().map(|w| &w.$field));
+                assert!(!of(&whole).is_empty(), "the sources exercise {}", stringify!($field));
+                assert_eq!(of(&seeded), of(&whole), "{}", stringify!($field));
+            )*};
+        }
+        assert_same!(
+            refs used_imports given_names effect_binders binder_owners family_binders
+            family_params impl_heads repeat_packs impl_reaches
+        );
+        for (owner, name) in &whole.walked[0].packs {
+            assert!(seeded.declares_pack(*owner, name));
+        }
     }
 
     fn redeclared_names(entry: &str) -> Vec<String> {
@@ -2327,7 +2398,7 @@ mod tests {
             "pub struct Widget { b: i32 }\npub fn there(w: Widget) {}",
         );
         let mut seen: Vec<(ModuleSource, DefId)> = Vec::new();
-        for answer in r.refs.values() {
+        for answer in r.walked.iter().flat_map(|w| w.refs.values()) {
             if let Resolution::Def(def) = answer
                 && r.defs().name(*def) == "Widget"
             {
