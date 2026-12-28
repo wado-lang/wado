@@ -216,6 +216,8 @@ beside the roadmap and holds no item up.
      `QOrderedLongformerAttention` are not lowered: the documentation does not
      say which shape an operand in `ORDER_COL` has, and onnxruntime computes them
      on CUDA alone.
+   - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
+     defaults the documentation does not state.
    - The operators that generate text over a model of their own, `BeamSearch`,
      `GreedySearch`, `Sampling` and `WhisperBeamSearch`, none of which Loam
      lowers.
@@ -299,8 +301,8 @@ beside the roadmap and holds no item up.
      carry, so a model holding one does not parse. A local function is an
      operator set the model brings with it rather than one Loam knows, which
      the shape algebra has no account of.
-   - A branch that declares inputs of its own, a weight whose name two of the
-     model's graphs give a tensor each, and an attribute holding a list of
+   - A branch that declares inputs of its own, a weight of one graph
+     named as a tensor another computes, and an attribute holding a list of
      graphs.
    - An `If` output whose branches give it two lengths, read by a node after
      the `If`. Its length is one nothing binds, so the build stops.

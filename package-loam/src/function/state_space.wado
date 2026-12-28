@@ -40,7 +40,7 @@ internal fn mamba2_verify(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let width = decomposed.count_attr("head_dim")?;
     let depth = decomposed.count_attr("d_state")?;
     let groups = decomposed.count_attr("n_groups")?;
-    if heads == 0 || groups == 0 || heads % groups != 0 {
+    if heads % groups != 0 {
         return Result::Err(`${site}: ${groups} n_groups do not divide ${heads} heads`);
     }
     let [epsilon, least] = [

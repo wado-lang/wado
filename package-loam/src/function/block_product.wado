@@ -270,9 +270,6 @@ internal fn mat_mul_qkv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
 internal fn mat_mul_fp4(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let block = decomposed.count_attr("block_size")?;
-    if block == 0 {
-        return Result::Err(`${node.site()}: block_size is 0`);
-    }
     decomposed.ranked(1, 2)?;
     decomposed.ranked(2, 2)?;
     let columns = 2 * decomposed.known_extent(1, 1)?;

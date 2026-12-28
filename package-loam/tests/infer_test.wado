@@ -2399,11 +2399,17 @@ test "a weight an operator's graph holds is one of the model's" {
     assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W"];
 }
 
-test "a weight named as another graph's is refused" {
+test "a weight named as another graph's is named apart from it" {
     let source = `g (bool[1] C, float[4] X) => (float[4] Y) {
         Y = If <then_branch = t () => (float[4] A) <float[4] W> { A = Mul(X, W) }, else_branch = e () => (float[4] B) <float[4] W> { B = Add(X, W) }> (C)
     }`;
-    assert refused(source) == "Y = If: else_branch holds weight W, a name another graph gives a tensor";
+    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W", "Y/else_branch/W"];
+    let read_by = |branch: i32| graph.nodes[0].regions[branch].nodes[0].operands[1];
+    assert [
+        read_by(0),
+        read_by(1),
+    ] == ["W", "Y/else_branch/W"];
 }
 
 test "opset 8's Scan is refused, since its rows have lengths of their own" {
@@ -4505,4 +4511,12 @@ test "Mamba2Verify refuses groups that do not divide its heads and kernels of an
     assert refused(verifying(4, "20, 3")) == `${node}: axis 1 of K must be 4, and it is not`;
     assert refused(verifying(4, "20, 2, 4")) == `${node}: axis 1 of K must be 1, and it is not`;
     assert y_axes(verifying(4, "20, 4")) matches { Ok(_) };
+}
+
+test "a graph FlexAttention runs may declare a length its operands leave open" {
+    let fixed = "m (float[?, ?, 8, ?] s) => (float[?, ?, 8, ?] t) { t = Neg(s) }";
+    assert y_axes(flexing(`score_mod = ${fixed}`)) matches { Ok(_) };
+    // The last node folds, so the run computes nothing there to check it with.
+    let idle = "m (float[?, ?, ?, ?] s) => (float[?, ?, S, ?] t) { t = Neg(s) u = Constant<value_int = 1>() }";
+    assert y_axes(flexing(`score_mod = ${idle}`)) matches { Ok(_) };
 }

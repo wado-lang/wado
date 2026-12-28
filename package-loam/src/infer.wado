@@ -379,41 +379,44 @@ pub struct CheckedGraph {
 /// known, and those are checked in its place.
 pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
-    let core = checked_graph(holding_weights(graph)?, &mut scope)?;
+    let core = checked_graph(holding_weights(graph), &mut scope)?;
     return Result::Ok(closed_check(core, scope));
 }
 
 /// `graph` with the weights of the graphs its operators run among its own.
-fn holding_weights(graph: Graph<Node>) -> Result<Graph<Node>, InferError> {
+fn holding_weights(graph: Graph<Node>) -> Graph<Node> {
     let mut named = HashSet::<String>::new();
     for let name of graph.given() {
         named.insert(name);
     }
     let mut whole = graph;
     let mut nodes = graph.nodes;
-    take_weights(&mut whole, &mut nodes, &mut named)?;
+    take_weights(&mut whole, &mut nodes, &mut named);
     whole.nodes = nodes;
-    return Result::Ok(whole);
+    return whole;
 }
 
 /// Moves the weights of every graph `nodes` run to `whole`, whose tensors are
-/// `named`.
-fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut HashSet<String>) -> Result<(), InferError> {
+/// `named`. One whose name is taken is named after its node and attribute.
+fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut HashSet<String>) {
     for let n of nodes {
-        let node = *n;
+        let under = n.outputs[0];
         for let a of &mut n.attrs {
             let Some(graph) = &mut a.graph else {
                 continue;
             };
+            let mut apart: HashMap<String, String> = HashMap::new();
             for let vi of graph.initializers {
-                if !named.insert(vi.name) {
-                    return Result::Err(refusal(
-                        &node,
-                        `${a.name} holds weight ${vi.name}, a name another graph gives a tensor`,
-                    ));
+                let mut name = vi.name;
+                while !named.insert(name) {
+                    name = `${under}/${a.name}/${name}`;
+                    apart[vi.name] = name;
                 }
-                whole.initializers.push(vi);
             }
+            if !apart.is_empty() {
+                *graph = graph.renamed(&apart);
+            }
+            whole.initializers.extend(&graph.initializers);
             graph.initializers = [];
             if let Some(left) = graph.in_place {
                 let mut all = whole.in_place.unwrap_or(InPlace { ranges: HashMap::<String, WeightRange>::new() });
@@ -423,10 +426,9 @@ fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut Has
                 whole.in_place = Option::Some(all);
                 graph.in_place = null;
             }
-            take_weights(whole, &mut graph.nodes, named)?;
+            take_weights(whole, &mut graph.nodes, named);
         }
     }
-    return Result::Ok(());
 }
 
 /// Check a graph `infer` checked, as `infer` does, once a change to it leaves
@@ -745,12 +747,17 @@ fn close_declared(vi: &ValueInfo, scope: &mut Checked) -> Result<(), InferError>
         scope.holders[vi.name] = declared_over(vi, &h)?;
         return Result::Ok(());
     }
-    materialize(&vi.name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
-    let Some(produced) = scope.shapes.get(vi.name) else {
+    return hold_declared(vi, &computed_shape(&vi.name, scope)?, scope);
+}
+
+/// The shape of `tensor`, which a graph of `scope` is to have computed.
+fn computed_shape(tensor: &String, scope: &mut Checked) -> Result<Shape, InferError> {
+    materialize(tensor, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    let Some(shape) = scope.shapes.get(*tensor) else {
         builtin::cold_path();
-        return Result::Err(InferError::Undefined(vi.name));
+        return Result::Err(InferError::Undefined(*tensor));
     };
-    return hold_declared(vi, &produced, scope);
+    return Result::Ok(shape);
 }
 
 /// Refused where `vi` declares another type than the computed value has: its form,
@@ -890,9 +897,7 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             core.push(CoreNode { ..operation, owed: scope.owed[before..<scope.owed.len()].to_list() });
         }
     }
-    // Checked after the body, which reports an operand no tensor defines. What
-    // it owes goes with the body's last operation, which every later check owes
-    // again.
+    // Checked after the body, which reports an operand no tensor defines.
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
@@ -901,10 +906,8 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
         }
     }
-    if !owed.is_empty() {
-        scope.owed.extend(&owed);
-        core[core.len() - 1].owed.extend(&owed);
-    }
+    scope.owed.extend(&owed);
+    owe_with_last(&mut core, &owed, &scope.known);
     return Result::Ok(core);
 }
 
@@ -940,18 +943,20 @@ fn checked_inline(
         core.extend(&checked_node(&handed, scope, around)?);
         let before = scope.owed.len();
         close_declared(&vi, scope)?;
-        owed_with_last(&mut core, before, scope);
+        owe_with_last(&mut core, &scope.owed[before..<scope.owed.len()].to_list(), &scope.known);
     }
     for let own of &graph.nodes {
         core.extend(&checked_node(own, scope, around)?);
     }
     let before = scope.owed.len();
-    for let vi of &graph.outputs {
-        close_declared(vi, scope)?;
-    }
+    // Before the graph's outputs are read as it declares them, since a length it
+    // declares of one alone is the input's too.
     if *is_alike {
-        let [x, y] = [operands[0], graph.outputs[0].name];
-        let [given, returned] = [scope.shapes[x], scope.shapes[y]];
+        let [x, y] = [graph.inputs[0].name, graph.outputs[0].name];
+        let [given, returned] = [
+            computed_shape(&x, scope)?,
+            computed_shape(&y, scope)?,
+        ];
         if given.rank() != returned.rank() || scope.elements.get(x) != scope.elements.get(y) {
             return Result::Err(refusal(
                 node,
@@ -964,14 +969,24 @@ fn checked_inline(
             agree_at(node, &axis, &returned.axes[i], &mut scope.owed, &mut scope.axes)?;
         }
     }
-    owed_with_last(&mut core, before, scope);
+    for let vi of &graph.outputs {
+        close_declared(vi, scope)?;
+    }
+    owe_with_last(&mut core, &scope.owed[before..<scope.owed.len()].to_list(), &scope.known);
     return Result::Ok(core);
 }
 
-/// Hands the last of `core` what `scope` came to owe past its first `before`
-/// conditions, which every later check then owes again.
-fn owed_with_last(core: &mut List<CoreNode<CoreOp>>, before: i32, scope: &Checked) {
-    core[core.len() - 1].owed.extend(&scope.owed[before..<scope.owed.len()].to_list());
+/// Hands `owed` to the last of `core` that the run computes, which every later
+/// check then owes again. An operation whose result is `known` folds away.
+fn owe_with_last(core: &mut List<CoreNode<CoreOp>>, owed: &List<Condition>, known: &HashMap<String, Known>) {
+    if owed.is_empty() {
+        return;
+    }
+    let mut last = core.len() - 1;
+    while known.contains_key(core[last].results[0]) {
+        last -= 1;
+    }
+    core[last].owed.extend(owed);
 }
 
 /// Whether `results` are new to `scope` and `operands` defined in it, so the

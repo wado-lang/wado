@@ -899,7 +899,7 @@ impl Graph<Node> {
     }
 
     /// The graph with each tensor `names` holds named as it says.
-    fn renamed(&self, names: &HashMap<String, String>) -> Graph<Node> {
+    internal fn renamed(&self, names: &HashMap<String, String>) -> Graph<Node> {
         let named = |all: &List<String>| -> List<String> {
             return all.into_iter().map(|name| names.get(name).unwrap_or(name)).collect();
         };
@@ -931,6 +931,13 @@ impl Graph<Node> {
             initializers: declared(&self.initializers),
             constants,
             nodes,
+            in_place: self.in_place.map(&|held| {
+                let mut ranges: HashMap<String, WeightRange> = HashMap::new();
+                for let [name, range] of held.ranges.entries() {
+                    ranges[names.get(*name).unwrap_or(*name)] = *range;
+                }
+                return InPlace { ..held, ranges };
+            }),
         };
     }
 }
