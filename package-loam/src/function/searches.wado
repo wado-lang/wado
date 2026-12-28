@@ -148,6 +148,16 @@ fn length_of(body: &mut FunctionBody, node: &Node, index: i32) -> String {
     return body.length(&body.listed(node.inputs[index]));
 }
 
+/// Operand `index`, the "custom attention mask" of the prompt, where it is
+/// given.
+fn mask_of(decomposed: &mut Decomposed, index: i32) -> Result<Option<String>, String> {
+    if !decomposed.node.has_operand(index) {
+        return Result::Ok(null);
+    }
+    decomposed.shaped_as(index, 0)?;
+    return Result::Ok(Option::Some(decomposed.node.inputs[index]));
+}
+
 /// The rows `written`, each filled with `pad` to `most` tokens, a list of one.
 fn filled(body: &mut FunctionBody, pad: i64, written: &String, most: &String) -> String {
     let missing = body.binary(_::Sub, most, &body.extents(written, 1, null));
@@ -189,11 +199,7 @@ internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let search = Search::of(decomposed, body, Places { least: 2, repetition: 3 }, started)?;
     let shown = *decomposed;
     let prompt = body.cast_to(node.inputs[0], ElementKind::I64);
-    let mut mask: Option<String> = null;
-    if node.has_operand(6) {
-        decomposed.shaped_as(6, 0)?;
-        mask = Option::Some(node.inputs[6]);
-    }
+    let mask = mask_of(decomposed, 6)?;
     let [walk, scores] = TokenWalk::alone(body, &decoders, search.pad, &prompt, mask).map_err(&|e| `${site}: ${e}`)?;
 
     let picked = |body: &mut FunctionBody, scores: String, written: &String, ended: Option<String>| -> List<String> {
@@ -390,15 +396,11 @@ internal fn whisper_beam_search(decomposed: &mut Decomposed, body: &mut Function
     ] as List<String> {
         decomposed.attr(name);
     }
-    for let [index, name] of [
+    decomposed.refused([
         [9, "attention_mask"],
         [12, "cross_qk_layer_head"],
         [13, "extra_decoding_ids"],
-    ] as List<[i32, String]> {
-        if node.has_operand(index) {
-            return Result::Err(`${site}: ${name} is given, which is not lowered`);
-        }
-    }
+    ])?;
     for let [index, name] of [
         [3, "cross_qk"],
         [4, "non_speech_probs"],
@@ -484,11 +486,7 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
     };
     let starts = body.cast_to(starts, ElementKind::I64);
     let written = widened(body, &starts, &count);
-    let mut mask: Option<String> = null;
-    if node.has_operand(9) {
-        decomposed.shaped_as(9, 0)?;
-        mask = Option::Some(node.inputs[9]);
-    }
+    let mut mask = mask_of(decomposed, 9)?;
     let walked = if decoders.has_encoder() {
         TokenWalk::behind_encoder(body, &decoders, search.pad, node.inputs[0], mask, &starts, &count);
     } else {

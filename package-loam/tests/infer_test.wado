@@ -3400,7 +3400,7 @@ test "a search refuses an encoder, a decoder behind it and operands it does not 
     let attention = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
     assert attention == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", attention;
     let mask = whisper("model_type = 2", `, "", "", "", "", X`, "Y");
-    assert mask == "Y = com.microsoft.WhisperBeamSearch: attention_mask is given, which is not lowered", mask;
+    assert mask == "Y = com.microsoft.WhisperBeamSearch: attention_mask is not compiled", mask;
     let speech = whisper("model_type = 2, no_speech_token_id = 1", "", `Y, "", "", "", Q`);
     assert speech == "Y = com.microsoft.WhisperBeamSearch: gives non_speech_probs, which is not lowered", speech;
     let shown = searched(
