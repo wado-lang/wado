@@ -1920,7 +1920,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
     ) -> LiteralCallee {
         let mut callee = LiteralCallee {
-            method_def: impl_def.and_then(|def| self.tysys.written_item_method(def, item)),
+            method_def: impl_def.and_then(|def| self.tysys.answering_item_method(def, item)),
             impl_def,
             impl_module_source,
             trait_name,
@@ -1932,7 +1932,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .declared_type_args(output_type)
                 .unwrap_or_default(),
             type_arg_names: Vec::new(),
-            method: self.tysys.operator_method_name(item),
+            method: self.tysys.trait_method_name(item),
         };
         callee.remangle(&self.tysys.type_table.borrow());
         callee

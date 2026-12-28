@@ -2276,7 +2276,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 this.index_key_type(receiver, class, KeyedAccess::Read)
                     .and_then(|key| this.subscript_trait(CompilerItem::Index, key))
                     .is_some_and(|required| {
-                        let method = this.tysys.operator_method_name(CompilerItem::Index);
+                        let method = this.tysys.trait_method_name(CompilerItem::Index);
                         this.receiver_waits(receiver, &method, index.span, Some(&required))
                     })
             },
@@ -5480,7 +5480,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let tt = self.tysys.type_table.borrow();
             Some(tt.compiler_items().trait_method_def(CompilerItem::From))
         } else {
-            impl_def.and_then(|def| self.tysys.written_item_method(def, CompilerItem::From))
+            impl_def.and_then(|def| self.tysys.answering_item_method(def, CompilerItem::From))
         };
         self.sem.types.from_call_facts.insert(
             qm_id,

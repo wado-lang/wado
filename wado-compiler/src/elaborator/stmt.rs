@@ -2654,7 +2654,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             CompilerItem::Iterator => {
                                 this.tysys.item_method_name(CompilerItem::IteratorNext)
                             }
-                            single => this.tysys.operator_method_name(single),
+                            single => this.tysys.trait_method_name(single),
                         };
                         this.trait_answering_link(iterable_type_id, None, &method, Some(trait_))
                     })
@@ -3088,7 +3088,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 MethodCallInput {
                     receiver: into_iter_receiver_type,
                     receiver_ast: None,
-                    method_name: &self.tysys.operator_method_name(start_item),
+                    method_name: &self.tysys.trait_method_name(start_item),
                     method_id: None,
                     call_id: None,
                     defaults_site: None,

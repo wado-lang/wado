@@ -51,13 +51,6 @@ use crate::{hashmap, tir};
 pub(crate) struct TraitsStdlibNames {
     /// `Formatter::write_str`, the text a derived body writes through.
     pub write_str: FormatterWriteStr,
-    /// The same traits as a mangled method name embeds them.
-    pub display_fq: FqTraitName,
-    pub inspect_fq: FqTraitName,
-    /// `Display::fmt` method name, resolved via [`Resolved::Trait::method_name`].
-    pub display_method: String,
-    /// `Inspect::inspect` method name, resolved via the registry.
-    pub inspect_method: String,
     pub less_name: String,
     pub less_index: u32,
     pub equal_name: String,
@@ -69,6 +62,11 @@ pub(crate) struct TraitsStdlibNames {
 /// Every compiler trait item names a declaration, so its canonical key is
 /// always available; a `None` here means the registry was not populated.
 const KEYED: &str = "a compiler trait item names a declaration";
+
+/// The declaration of the trait `item`, which this pass derives.
+fn derived_trait(tt: &TypeTable, item: CompilerItem) -> DefId {
+    tt.compiler_items().trait_def(item).expect(KEYED)
+}
 
 /// The `(receiver, module, trait)` triples a demand-driven synthesis was asked
 /// for, and the shape the still-pending ones are accumulated in. Both halves
@@ -86,10 +84,6 @@ impl TraitsStdlibNames {
             items.require_enum_case(CompilerItem::OrderingGreater);
         Self {
             write_str: FormatterWriteStr::from_type_table(type_table),
-            display_fq: items.trait_fq(CompilerItem::Display),
-            inspect_fq: items.trait_fq(CompilerItem::Inspect),
-            display_method: items.trait_method_name(CompilerItem::Display).to_string(),
-            inspect_method: items.trait_method_name(CompilerItem::Inspect).to_string(),
             less_name: less_name.to_string(),
             less_index,
             equal_name: equal_name.to_string(),
@@ -317,8 +311,7 @@ pub fn synthesize_traits(project: Package) -> Package {
             partial_impls: &partial_impls,
         };
         generate_eq_impls(module, &mut ctx);
-        generate_enum_ord_impls(module, &mut ctx);
-        generate_flags_ord_impls(module, &mut ctx);
+        generate_scalar_ord_impls(module, &mut ctx);
         generate_struct_ord_impls(module, &mut ctx);
         generate_variant_ord_impls(module, &mut ctx);
         generate_inspect_impls(module, &mut ctx);
@@ -3471,8 +3464,7 @@ struct EqTarget {
 fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
     let module_source = module.module_source.clone();
     let mut tt = module.type_table.borrow_mut();
-    let eq_trait_name = tt.compiler_trait_fq(CompilerItem::Eq);
-    let eq_key = eq_trait_name.canonical().expect(KEYED);
+    let eq_key = derived_trait(&tt, CompilerItem::Eq);
     let ord_key = tt.compiler_items().trait_def(CompilerItem::Ord);
     let eq_decl = tt.compiler_items().trait_method_def(CompilerItem::Eq);
 
@@ -3737,94 +3729,34 @@ fn generate_eq_from_cmp_fn(
     )
 }
 
-/// Generate auto-derived trait implementations (Eq, Ord) for enum types in a module.
-fn generate_enum_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
-    if module.enums.is_empty() {
-        return;
-    }
+/// Generate `T^Ord::cmp` for each requested enum and flags type of `module`. A
+/// flags value is a bitmask, compared by its raw bits as an enum is by its
+/// discriminant.
+fn generate_scalar_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
+    let mut tt = module.type_table.borrow_mut();
+    let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
-    let ord_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Ord);
-
-    let enum_infos: Vec<_> = module
-        .enums
-        .iter()
-        .map(|e| (e.name.clone(), e.span, e.def))
+    let enums: Vec<_> = (module.enums.iter())
+        .map(|e| (tt.make_enum(e.def), e.def, e.span))
         .collect();
-
-    let mut generated_functions = Vec::new();
-
-    for (_enum_name, span, def) in &enum_infos {
-        let mut type_table = module.type_table.borrow_mut();
-        let receiver = &FqTypeName::declared(type_table.defs(), *def);
-        let enum_type = type_table.make_enum(*def);
-        let ref_enum_type = type_table.make_ref(enum_type);
-
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
-            let ordering_type = type_table.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_enum_ord_fn(
-                receiver,
-                enum_type,
-                ref_enum_type,
-                ordering_type,
-                &type_table,
-                *span,
-                ctx.names,
-            );
-            generated_functions.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
-        }
-    }
-
-    module.functions.extend(generated_functions);
-}
-
-/// Generate auto-derived `Eq` / `Ord` implementations for flags types in a
-/// module. A flags value is a bitmask, so both compare the raw bits — the same
-/// bodies a plain `enum` gets over its discriminant.
-fn generate_flags_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
-    if module.flags.is_empty() {
-        return;
-    }
-
-    let ord_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Ord);
-
-    let flags_infos: Vec<_> = module
-        .flags
-        .iter()
-        .map(|f| (f.name.clone(), f.span, f.def))
+    let flags: Vec<_> = (module.flags.iter())
+        .map(|f| (tt.make_flags(f.def), f.def, f.span))
         .collect();
-
-    let mut generated_functions = Vec::new();
-
-    for (_flags_name, span, def) in &flags_infos {
-        let mut type_table = module.type_table.borrow_mut();
-        let receiver = &FqTypeName::declared(type_table.defs(), *def);
-        let flags_type = type_table.make_flags(*def);
-        let ref_flags_type = type_table.make_ref(flags_type);
-
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
-            let ordering_type = type_table.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_enum_ord_fn(
-                receiver,
-                flags_type,
-                ref_flags_type,
-                ordering_type,
-                &type_table,
-                *span,
-                ctx.names,
-            );
-            generated_functions.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
+    let mut generated = Vec::new();
+    for (ty, def, span) in enums.into_iter().chain(flags) {
+        let receiver = FqTypeName::declared(tt.defs(), def);
+        if !ctx.should_synthesize(&receiver, &ord_key) {
+            continue;
         }
+        let ref_type = tt.make_ref(ty);
+        let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
+        let func =
+            generate_scalar_ord_fn(&receiver, ty, ref_type, ordering_type, &tt, span, ctx.names);
+        generated.push(Rc::new(RefCell::new(func)));
+        ctx.record_impl(&receiver, &ord_key);
     }
-
-    module.functions.extend(generated_functions);
+    drop(tt);
+    module.functions.extend(generated);
 }
 
 /// Generate auto-derived Eq and Ord trait implementations for struct types in a module.
@@ -3842,11 +3774,8 @@ fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, 
     let module_source = module.module_source.clone();
     let mut generated = Vec::new();
 
-    let ord_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Ord);
     let mut tt = module.type_table.borrow_mut();
+    let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
     let struct_infos = collect_struct_fields(module);
     for (_name, fields, span, def) in &struct_infos {
@@ -3854,7 +3783,7 @@ fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, 
         let struct_type = tt.make_struct(*def);
         let ref_struct_type = tt.make_ref(struct_type);
 
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
+        if ctx.should_synthesize(receiver, &ord_key) {
             let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
             let func = generate_struct_ord_fn(
                 receiver,
@@ -3869,7 +3798,7 @@ fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, 
                 ctx.names,
             );
             generated.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
+            ctx.record_impl(receiver, &ord_key);
         }
     }
 
@@ -3880,7 +3809,7 @@ fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, 
         let struct_type = tt.make_generic_instance(*def, type_param_ids);
         let ref_struct_type = tt.make_ref(struct_type);
 
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
+        if ctx.should_synthesize(receiver, &ord_key) {
             let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
             let func = generate_struct_ord_fn(
                 receiver,
@@ -3895,7 +3824,7 @@ fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, 
                 ctx.names,
             );
             generated.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
+            ctx.record_impl(receiver, &ord_key);
         }
     }
 
@@ -3911,8 +3840,7 @@ fn generate_variant_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_,
     }
     let module_source = module.module_source.clone();
     let mut tt = module.type_table.borrow_mut();
-    let ord_trait_name = tt.compiler_trait_fq(CompilerItem::Ord);
-    let ord_key = ord_trait_name.canonical().expect(KEYED);
+    let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
     let plain = collect_variant_cases(module)
         .into_iter()
@@ -3962,11 +3890,8 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
 
     let mut generated = Vec::new();
 
-    let default_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Default);
     let mut tt = module.type_table.borrow_mut();
+    let default_key = derived_trait(&tt, CompilerItem::Default);
 
     let infos: Vec<(Vec<TirStructField>, Span, StructDef)> = module
         .structs
@@ -3990,13 +3915,13 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
 
     for (fields, span, def) in infos {
         let receiver = &tt.fq_struct_head(def);
-        if !ctx.should_synthesize(receiver, &default_trait_name.canonical().expect(KEYED)) {
+        if !ctx.should_synthesize(receiver, &default_key) {
             continue;
         }
         let struct_type = tt.make_struct(def);
         let func = generate_struct_default_fn(receiver, fields, struct_type, &tt, span);
         generated.push(Rc::new(RefCell::new(func)));
-        ctx.record_impl(receiver, &default_trait_name.canonical().expect(KEYED));
+        ctx.record_impl(receiver, &default_key);
     }
 
     drop(tt);
@@ -4049,7 +3974,6 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
     let module_source = module.module_source.clone();
     let mut generated = Vec::new();
     let write_str = ctx.names.write_str.clone();
-    let inspect_fq = ctx.names.inspect_fq.clone();
 
     let resource_infos: Vec<(String, Span, DefId)> = module
         .resources
@@ -4059,6 +3983,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
         .collect();
 
     let mut tt = module.type_table.borrow_mut();
+    let inspect_key = derived_trait(&tt, CompilerItem::Inspect);
     let formatter_type = { tt.make_compiler_struct(CompilerItem::Formatter) };
     let fmt_type = tt.make_mut_ref(formatter_type);
     let string_type = tt.make_compiler_struct(CompilerItem::String);
@@ -4078,7 +4003,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
         }
         let mangled = tt.fq_type_name(type_id).to_mangled();
         let instance = TypeHead::instance(&module_source, &mangled);
-        if ctx.pending_has(&instance, &inspect_fq.canonical().expect(KEYED)) {
+        if ctx.pending_has(&instance, &inspect_key) {
             continue;
         }
         let ref_type = tt.make_ref(type_id);
@@ -4101,7 +4026,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
 
     for (name, rspan, def) in &resource_infos {
         let receiver = &FqTypeName::declared(tt.defs(), *def);
-        if ctx.has_methodful_impl_anywhere(receiver, &inspect_fq.canonical().expect(KEYED)) {
+        if ctx.has_methodful_impl_anywhere(receiver, &inspect_key) {
             continue;
         }
         let resource_type = tt.make_resource(*def);
@@ -4120,7 +4045,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
             *rspan,
             &write_str,
         ))));
-        ctx.record_impl(receiver, &inspect_fq.canonical().expect(KEYED));
+        ctx.record_impl(receiver, &inspect_key);
     }
 
     drop(tt);
@@ -4133,11 +4058,8 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
 /// body's parameters (`fn(T)->i32`, `fn(I::Item)->i32`), which only an
 /// instance's receiver has answered.
 pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
-    let names = TraitsStdlibNames::from_type_table(&flat.type_table.borrow());
-
     struct CalledStubs<'a> {
         tt: &'a TypeTable,
-        names: &'a TraitsStdlibNames,
         /// `(module, stub name)` per call, and the signature each name stands for.
         called: hashmap::IndexMap<(ModuleSource, String), FnSignature>,
     }
@@ -4172,11 +4094,8 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
                 "a monomorphized call inspects a concrete fn type"
             );
             let receiver = self.tt.fn_receiver_name(resolved);
-            let respelled = trait_method_info(
-                &receiver,
-                &self.names.inspect_fq,
-                &self.names.inspect_method,
-            );
+            let respelled =
+                (self.tt.compiler_items()).trait_method_on(CompilerItem::Inspect, receiver.clone());
             func.name = respelled.to_mangled_name();
             func.method_info = Some(respelled);
             self.called
@@ -4192,7 +4111,6 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     let tt = flat.type_table.borrow();
     let mut calls = CalledStubs {
         tt: &tt,
-        names: &names,
         called: hashmap::IndexMap::default(),
     };
     for func_rc in &flat.functions {
@@ -4226,8 +4144,7 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             sig.return_type,
             ref_type,
             fmt_type,
-            &names.inspect_fq,
-            &names.inspect_method,
+            &tt,
         );
         stub.module_source = module_source;
         generated.push(Rc::new(RefCell::new(stub)));
@@ -4244,8 +4161,6 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
         return;
     }
 
-    let display_fq = ctx.names.display_fq.clone();
-    let display_method = ctx.names.display_method.clone();
     let write_str = ctx.names.write_str.clone();
 
     let enum_infos: Vec<_> = module
@@ -4258,6 +4173,7 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
         .collect();
 
     let mut tt = module.type_table.borrow_mut();
+    let display_key = derived_trait(&tt, CompilerItem::Display);
     let formatter_type = { tt.make_compiler_struct(CompilerItem::Formatter) };
     let fmt_type = tt.make_mut_ref(formatter_type);
     let string_type = tt.make_compiler_struct(CompilerItem::String);
@@ -4265,7 +4181,7 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
     let mut generated = Vec::new();
     for (_name, cases, espan, def) in &enum_infos {
         let receiver = &FqTypeName::declared(tt.defs(), *def);
-        if ctx.has_methodful_impl_anywhere(receiver, &display_fq.canonical().expect(KEYED)) {
+        if ctx.has_methodful_impl_anywhere(receiver, &display_key) {
             continue;
         }
         let enum_type = tt.make_enum(*def);
@@ -4278,11 +4194,10 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
             fmt_type,
             string_type,
             *espan,
-            &display_fq,
-            &display_method,
+            &tt,
             &write_str,
         ))));
-        ctx.record_impl(receiver, &display_fq.canonical().expect(KEYED));
+        ctx.record_impl(receiver, &display_key);
     }
 
     drop(tt);
@@ -4299,11 +4214,11 @@ fn generate_enum_display_fn(
     fmt_type: TypeId,
     string_type: TypeId,
     span: Span,
-    display_trait: &FqTraitName,
-    display_method: &str,
+    tt: &TypeTable,
     write_str: &FormatterWriteStr,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, display_trait, display_method);
+    let method_info =
+        (tt.compiler_items()).trait_method_on(CompilerItem::Display, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let deref_self = || deref_local(0, "self", ref_enum_type, enum_type, span);
@@ -4377,10 +4292,10 @@ fn generate_fn_inspect_fn(
     return_type: TypeId,
     ref_fn_type: TypeId,
     fmt_type: TypeId,
-    trait_name: &FqTraitName,
-    method_name: &str,
+    tt: &TypeTable,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, trait_name, method_name);
+    let method_info =
+        (tt.compiler_items()).trait_method_on(CompilerItem::Inspect, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let span = synth_span();
@@ -4659,12 +4574,12 @@ fn generate_scalar_eq_fn(
     function
 }
 
-/// Generate `EnumName^Ord::cmp(&self, &Self) -> Ordering`, comparing the two
-/// dereferenced discriminants and returning `Less` / `Greater` / `Equal`.
-fn generate_enum_ord_fn(
+/// Generate `T^Ord::cmp(&self, &Self) -> Ordering`, comparing the two
+/// dereferenced values as integers and returning `Less` / `Greater` / `Equal`.
+fn generate_scalar_ord_fn(
     receiver: &FqTypeName,
-    enum_type: TypeId,
-    ref_enum_type: TypeId,
+    ty: TypeId,
+    ref_type: TypeId,
     ordering_type: TypeId,
     tt: &TypeTable,
     span: Span,
@@ -4674,9 +4589,9 @@ fn generate_enum_ord_fn(
     let qualified_name = method_info.to_mangled_name();
 
     let mut stmts = scalar_order_stmts(
-        deref_local(0, "self", ref_enum_type, enum_type, span),
-        deref_local(1, "other", ref_enum_type, enum_type, span),
-        enum_type,
+        deref_local(0, "self", ref_type, ty, span),
+        deref_local(1, "other", ref_type, ty, span),
+        ty,
         ordering_type,
         span,
         names,
@@ -4686,14 +4601,14 @@ fn generate_enum_ord_fn(
         span,
     ));
 
-    let mut locals = binary_method_locals(ref_enum_type);
-    locals.push(TirLocal::synth(2, enum_type, false));
-    locals.push(TirLocal::synth(3, enum_type, false));
+    let mut locals = binary_method_locals(ref_type);
+    locals.push(TirLocal::synth(2, ty, false));
+    locals.push(TirLocal::synth(3, ty, false));
 
     make_synthetic_method(
         qualified_name,
         method_info,
-        binary_method_params(ref_enum_type, span),
+        binary_method_params(ref_type, span),
         ordering_type,
         TirBlock::new(stmts, span),
         locals,

@@ -322,11 +322,8 @@ impl TypeSystem {
         &self,
         method_name: &str,
     ) -> Option<(CompilerItem, TypeId)> {
-        let defs = self.resolutions.defs();
-        let item = Self::AUTO_DERIVED.into_iter().find(|&item| {
-            self.operator_trait(item)
-                .is_some_and(|(_, method)| defs.name(method) == method_name)
-        })?;
+        let item = (Self::AUTO_DERIVED.into_iter())
+            .find(|&item| self.names_method_of(method_name, item))?;
         Some((item, self.auto_derive_return_type(item)))
     }
 }

@@ -6999,7 +6999,7 @@ impl<'a> Reify<'a> {
         let generic = LocalMethodName::new(
             facts.target_name,
             Some(facts.trait_name),
-            self.tysys.operator_method_name(CompilerItem::From),
+            self.tysys.trait_method_name(CompilerItem::From),
         );
         let arg_names: Vec<FqTypeName> = {
             let table = self.tysys.type_table.borrow();

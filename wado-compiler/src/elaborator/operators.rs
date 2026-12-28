@@ -504,8 +504,8 @@ impl TypeSystem {
             || operator_compiler_item(&op).is_some_and(|item| self.primitive_carries(type_id, item))
     }
 
-    /// The one method an operator trait declares.
-    pub(super) fn operator_method_name(&self, item: CompilerItem) -> String {
+    /// The name of the one method the trait `item` declares.
+    pub(super) fn trait_method_name(&self, item: CompilerItem) -> String {
         self.type_table
             .borrow()
             .compiler_items()
@@ -522,9 +522,9 @@ impl TypeSystem {
             .to_string()
     }
 
-    /// The operator trait `item` and its one method; `None` under
-    /// `#![no_prelude]`, which declares no operator trait.
-    pub(super) fn operator_trait(&self, item: CompilerItem) -> Option<(DefId, DefId)> {
+    /// The trait `item` and its one method; `None` under `#![no_prelude]`,
+    /// which declares none.
+    pub(super) fn single_method_trait(&self, item: CompilerItem) -> Option<(DefId, DefId)> {
         let table = self.type_table.borrow();
         let items = table.compiler_items();
         Some((items.trait_def(item)?, items.trait_method_def(item)))
@@ -532,14 +532,15 @@ impl TypeSystem {
 
     /// Whether a call writing `name` names the one method of the trait `item`.
     pub(super) fn names_method_of(&self, name: &str, item: CompilerItem) -> bool {
-        self.operator_trait(item)
+        self.single_method_trait(item)
             .is_some_and(|(_, method)| self.resolutions.defs().name(method) == name)
     }
 
     /// What `block`, an impl of the single-method trait `item`, writes for its
-    /// method. `None` where it writes none, which is reported on the block.
-    pub(super) fn written_item_method(&self, block: DefId, item: CompilerItem) -> Option<DefId> {
-        let (_, method) = self.operator_trait(item)?;
+    /// method, or the reservation of its name. `None` where it does neither,
+    /// which is reported on the block.
+    pub(super) fn answering_item_method(&self, block: DefId, item: CompilerItem) -> Option<DefId> {
+        let (_, method) = self.single_method_trait(item)?;
         Some((self.trait_env.impl_headers[&block].answering_method(method)?).def)
     }
 
@@ -2115,11 +2116,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(required) = required else {
             return false;
         };
-        self.selection_undecided(
-            left,
-            &self.tysys.operator_method_name(item),
-            Some(&required),
-        )
+        self.selection_undecided(left, &self.tysys.trait_method_name(item), Some(&required))
     }
 
     /// An operator on a reference, answered by an impl written for the
@@ -2395,7 +2392,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: ArgSource<'_, '_>,
         span: Span,
     ) -> Option<ResolvedTraitMethod> {
-        let method_name = self.tysys.operator_method_name(item);
+        let method_name = self.tysys.trait_method_name(item);
         let required = self.tysys.required_compiler_trait(item);
         let (found_trait, info) = self.find_method_in_trait_bounds(
             None,
@@ -2437,7 +2434,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         rhs: Option<TypeId>,
         span: Span,
     ) -> Option<(FqTraitName, MethodInfo)> {
-        let method_name = self.tysys.operator_method_name(item);
+        let method_name = self.tysys.trait_method_name(item);
         let required = self.tysys.required_compiler_trait(item);
         let args = match rhs {
             Some(rhs) => ArgSource::Classes {
@@ -2628,7 +2625,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let template = LocalMethodName::of(
             Receiver::of_ref_impl(kind, &header.target_id),
             Some(resolved.trait_name.clone()),
-            self.tysys.operator_method_name(resolved.item),
+            self.tysys.trait_method_name(resolved.item),
         );
         let template_id = resolved
             .method_def
@@ -2685,7 +2682,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
     ) -> FunctionRef {
         let receiver_fq = resolved.receiver.clone();
-        let method_name = self.tysys.operator_method_name(resolved.item);
+        let method_name = self.tysys.trait_method_name(resolved.item);
         let mangled_method_name =
             LocalMethodName::format_local(&receiver_fq, Some(&resolved.trait_name), &method_name);
 

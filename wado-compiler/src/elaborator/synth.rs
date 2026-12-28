@@ -1223,7 +1223,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     fn report_ambiguous_key(&self, candidates: &[KeyCandidate], key: &ArgClass, span: Span) {
         let _ = self.emit(TypeError::AmbiguousTraitArguments {
-            method: self.tysys.operator_method_name(candidates[0].item),
+            method: self.tysys.trait_method_name(candidates[0].item),
             traits: candidates
                 .iter()
                 .map(|c| c.trait_name.to_display())

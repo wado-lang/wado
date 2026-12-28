@@ -787,7 +787,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
         self_type_id: TypeId,
     ) -> Option<TypeId> {
-        let (trait_, method) = self.tysys.operator_trait(item)?;
+        let (trait_, method) = self.tysys.single_method_trait(item)?;
         let bounds = self.frame_bounds(BoundsOf::Type(self_type_id));
         let (bound, declared) = bounds.iter().find_map(|bound| {
             if bound.trait_.decl != trait_ {
@@ -4218,7 +4218,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Vec<ArithmeticTraitInfo> {
-        let Some((trait_, method)) = self.tysys.operator_trait(item) else {
+        let Some((trait_, method)) = self.tysys.single_method_trait(item) else {
             return Vec::new();
         };
         let pointee = target.ref_kind().map(|_| {
@@ -4378,7 +4378,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return container;
         };
         let target = self.impl_target_of(container);
-        let method = self.tysys.operator_method_name(item);
+        let method = self.tysys.trait_method_name(item);
         let Some(Ordered::One(Some(def))) =
             self.order_for_call(&target, Some(container), &method, Some(&required))
         else {
@@ -4429,7 +4429,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .nominal_type_args(base_type_id)
             .unwrap_or_default();
 
-        let Some((trait_, method)) = self.tysys.operator_trait(item) else {
+        let Some((trait_, method)) = self.tysys.single_method_trait(item) else {
             return Vec::new();
         };
         self.collect_trait_impls(
