@@ -657,7 +657,7 @@ pub(crate) struct MarkerBuiltins([(Option<FuncId>, Mark); Mark::ALL.len()]);
 
 impl MarkerBuiltins {
     pub(crate) fn of(project: &NirPackage) -> Self {
-        Self(Mark::ALL.map(|mark| (project.builtin_func_id(mark.builtin()), mark)))
+        Self(Mark::ALL.map(|mark| (project.intrinsic_func_id(mark.intrinsic()), mark)))
     }
 
     /// The builtins of a program that names no marker.
