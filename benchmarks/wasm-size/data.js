@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798448209779,
+  "lastUpdate": 1798449492235,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104073,6 +104073,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9e87397af98e7f0dd8ee416b7e520dcfbd47e971"
         },
         "date": 1798448208844,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a514c9d51111d612575ebde1aee4a58dca30608c",
+          "message": "Merge pull request #3323 from wado-lang/gfx/match-by-id-synthesis\n\nrefactor(compiler): find declarations by identity after name resolution",
+          "timestamp": "2026-12-28T17:36:47+09:00",
+          "tree_id": "e18faf4339758dff1b7c34a78773fc900600cd29",
+          "url": "https://github.com/wado-lang/wado/commit/a514c9d51111d612575ebde1aee4a58dca30608c"
+        },
+        "date": 1798449490974,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
