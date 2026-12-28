@@ -214,7 +214,7 @@ toolchain that the libraries the task builds import, those included.
 - `Extend.inflateRun_append`: a raw stream that ends within an input ends at
   the same bit, with the same output, within that input followed by any more.
   `Extends m m'` says that wherever `m` succeeds on an input, `m'` succeeds the
-  same on a longer one. `blocks_ext`, `codes_ext` and `readLengths_ext` state
+  same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
   it of each loop given at least as much fuel, which a longer input gives.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table

@@ -1,13 +1,15 @@
 import Zlib.Fuel
 
 /-!
-# The decoder reads no input past where it succeeds
+# A raw stream ends where it ends, whatever follows it
 
-What the spec decodes from an input, it decodes the same from that input
-followed by more. Each step reads only the bits it decodes, and a loop's fuel,
-which grows with the input, never changes what a loop that succeeds returns.
-`inflateRun_append` concludes this for a raw stream: a stream that ends within
-an input ends there, with the same output, whatever follows it.
+What the spec's DEFLATE decoder decodes from an input, it decodes the same
+from that input followed by more. Each step reads only the bits it decodes,
+and a loop's fuel, which grows with the input, never changes what a loop that
+succeeds returns. `inflateRun_append` concludes this for a raw stream: a stream
+that ends within an input ends there, with the same output, whatever follows
+it. `decompress` is another matter: it refuses bytes past the stream
+(`trailingData`).
 -/
 
 namespace Zlib.Extend
@@ -176,8 +178,8 @@ theorem range_ext (r : Std.Legacy.Range) (init : β) (f : Nat → β → Dec (Fo
   rw [Std.Legacy.Range.forIn_eq_forIn_range']
   exact forIn_ext _ init f hf
 
-/-- A stored block that succeeds copies bytes the input holds, which a longer
-input holds at the same place. -/
+/-- A stored block that succeeds copies bytes the input holds, which the input
+followed by more holds at the same place. -/
 theorem stored_ext : Extends stored stored := by
   unfold stored
   dsimp only
