@@ -1,11 +1,11 @@
 //! The cases of the attentions onnxruntime's transformer optimizer writes.
 
-use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, UINT8, node};
+use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, Node, UINT8, node};
 
 use super::contrib_quantization::small as small_bytes;
 use super::quantization::{below_half, byte, over, scale};
 use super::{
-    Oracle, Spec, T, count, f, float, floats, halves, i, int64, integers, ints, named, one,
+    Named, Oracle, Spec, T, count, f, float, floats, halves, i, int64, integers, ints, named, one,
     over_halves, to,
 };
 
@@ -557,7 +557,7 @@ fn shared_buffers(add: &mut impl FnMut(&str, Spec)) {
 }
 
 /// The numbers the nodes of `projected_apart` and `stacked` read.
-fn whole_numbers() -> super::Named {
+fn whole_numbers() -> Named {
     named(&[
         ("I0", int64(&[], &[0])),
         ("I1", int64(&[], &[1])),
@@ -567,7 +567,7 @@ fn whole_numbers() -> super::Named {
 
 /// The nodes that project `A` by `W` and `B` into `Q`, `K` and `V`, and split the
 /// buffer `BP` into `past`, its keys and its values.
-fn projected_apart(past: &[&str; 2]) -> Vec<loam_oracle::model::Node> {
+fn projected_apart(past: &[&str; 2]) -> Vec<Node> {
     vec![
         node("MatMul", &["A", "W"], &["AW"], &[]),
         node("Add", &["AW", "B"], &["AB"], &[]),
@@ -578,7 +578,7 @@ fn projected_apart(past: &[&str; 2]) -> Vec<loam_oracle::model::Node> {
 }
 
 /// The nodes that stack the presents `RK` and `RV` into `present`.
-fn stacked(present: &str) -> Vec<loam_oracle::model::Node> {
+fn stacked(present: &str) -> Vec<Node> {
     vec![
         node("Unsqueeze", &["RK", "U"], &["UK"], &[]),
         node("Unsqueeze", &["RV", "U"], &["UV"], &[]),
