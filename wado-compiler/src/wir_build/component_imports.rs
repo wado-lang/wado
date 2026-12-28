@@ -100,7 +100,7 @@ pub fn resolve_import_plan(
         // resource-definer without a getter (`wasi:sockets/types`) flows through
         // the function-interface path below.
         let defines_resources = registry
-            .resources_for_interface(&interface_info.path)
+            .resources_for_interface(interface_info.path)
             .next()
             .is_some();
         if defines_resources && interface_info.resource_type.is_some() {
@@ -112,12 +112,10 @@ pub fn resolve_import_plan(
                 .functions
                 .iter()
                 .any(|func| project.emits_cm_function(func));
-            if has_used_function
-                || export_referenced_interfaces.contains(interface_info.path.as_str())
-            {
+            if has_used_function || export_referenced_interfaces.contains(interface_info.path) {
                 push(
                     &mut entries,
-                    interface_info.path,
+                    interface_info.path.to_string(),
                     ImportKind::ResourceDefiningInterface,
                 );
             }
@@ -135,15 +133,13 @@ pub fn resolve_import_plan(
             continue;
         }
         let here = registry.resources_in_signatures(&used);
-        let uses_external_resources = here
-            .iter()
-            .any(|(source, _)| source != &interface_info.path);
+        let uses_external_resources = here.iter().any(|(source, _)| source != interface_info.path);
         let kind = if uses_external_resources {
             ImportKind::ResourceUsingInterface
         } else {
             ImportKind::FunctionInterface
         };
-        push(&mut entries, interface_info.path.clone(), kind);
+        push(&mut entries, interface_info.path.to_string(), kind);
         needed_resources.extend(here);
     }
 
@@ -198,7 +194,7 @@ pub fn resolve_import_plan(
         // by FQ); only a pure getter is newly pushed here.
         push(
             &mut entries,
-            interface_info.path.clone(),
+            interface_info.path.to_string(),
             ImportKind::ResourceGetter,
         );
         if resource.source != interface_info.path {

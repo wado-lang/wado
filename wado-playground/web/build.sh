@@ -25,8 +25,8 @@ JCO_VENDOR="$JCO/node_modules/@bytecodealliance/jco-transpile/vendor"
 
 cd "$ROOT"
 
-echo "==> installing jco + esbuild + binaryen (if needed)"
-{ [ -d "$JCO/node_modules/@bytecodealliance/jco-transpile" ] && [ -d "$JCO/node_modules/esbuild" ] && [ -x "$WASM_OPT" ]; } || (cd "$JCO" && npm install)
+echo "==> installing jco + esbuild + binaryen"
+(cd "$JCO" && npm install)
 
 # The playground cdylib also bundles the wado-lsp engine (same wasm32-u-u
 # module), so the browser needs no separate LSP build. The VS Code extension

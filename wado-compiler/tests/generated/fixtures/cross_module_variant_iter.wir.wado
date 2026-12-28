@@ -187,8 +187,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:./cross_module_variant_iter.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 111, 111, 116), used: 4 };
-global global:./cross_module_variant_iter.wado::$const_obj_1: ref "core:prelude/list.wado//List<./sub/cross_module_variant_iter_helper.wado/Choice>" = struct.new "core:prelude/list.wado//List<./sub/cross_module_variant_iter_helper.wado/Choice>" { repr: array.new_fixed<ref "./sub/cross_module_variant_iter_helper.wado//Choice">(struct.new "./sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "./sub/cross_module_variant_iter_helper.wado//BData" { value: 10 } }, struct.new "./sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "./sub/cross_module_variant_iter_helper.wado//BData" { value: 20 } }), used: 2 };
+global global:./cross_module_variant_iter.wado::$const_obj_0: ref "./sub/cross_module_variant_iter_helper.wado//Choice" = struct.new "./sub/cross_module_variant_iter_helper.wado//Choice::A" { discriminant: 0, payload_0: struct.new "./sub/cross_module_variant_iter_helper.wado//AData" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 111, 111, 116), used: 4 }, children: struct.new "core:prelude/list.wado//List<./sub/cross_module_variant_iter_helper.wado/Choice>" { repr: array.new_fixed<ref "./sub/cross_module_variant_iter_helper.wado//Choice">(struct.new "./sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "./sub/cross_module_variant_iter_helper.wado//BData" { value: 10 } }, struct.new "./sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "./sub/cross_module_variant_iter_helper.wado//BData" { value: 20 } }), used: 2 } } };
 
 fn "./cross_module_variant_iter.wado/$template_segment$./cross_module_variant_iter.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -206,10 +205,8 @@ fn "./cross_module_variant_iter.wado/$template_segment$./cross_module_variant_it
 
 fn "./cross_module_variant_iter.wado/$cm_export__run"() {
     let result: i32;
-    let c: ref "./sub/cross_module_variant_iter_helper.wado//Choice";
     let counter: ref "./sub/cross_module_variant_iter_helper.wado//Counter";
-    c = struct.new "./sub/cross_module_variant_iter_helper.wado//Choice::A" { discriminant: 0, payload_0: struct.new "./sub/cross_module_variant_iter_helper.wado//AData" { name: global:./cross_module_variant_iter.wado::$const_obj_0, children: global:./cross_module_variant_iter.wado::$const_obj_1 } };
-    "./sub/cross_module_variant_iter_helper.wado/./sub/cross_module_variant_iter_helper.wado/walk<./sub/cross_module_variant_iter_helper.wado/Counter>$sroa[c.value]"(local.tee counter(struct.new "./sub/cross_module_variant_iter_helper.wado//Counter" { total: 0 }), c);
+    "./sub/cross_module_variant_iter_helper.wado/./sub/cross_module_variant_iter_helper.wado/walk<./sub/cross_module_variant_iter_helper.wado/Counter>$sroa[c.value]"(local.tee counter(struct.new "./sub/cross_module_variant_iter_helper.wado//Counter" { total: 0 }), global:./cross_module_variant_iter.wado::$const_obj_0);
     if @unlikely(local.tee result(counter.total) != 30) {
         cold_path;
         "./cross_module_variant_iter.wado/run$cold0"(result);

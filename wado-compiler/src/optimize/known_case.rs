@@ -13,17 +13,26 @@ use super::arena_query::{
     MarkerBuiltins, is_pure_nontrapping_operand_typed, shed_unconditional_markers,
     single_payload_binding,
 };
+use super::construction::Construction;
 
-pub(super) struct KnownCaseRule {
+pub(super) struct KnownCaseRule<'a> {
     pub(super) markers: MarkerBuiltins,
+    pub(super) construction: Construction<'a>,
 }
 
-impl Rule for KnownCaseRule {
+impl Rule for KnownCaseRule<'_> {
     fn apply_expr(&self, engine: &mut Engine, id: ExprId) -> bool {
+        let known_index = |engine: &mut Engine, scrutinee| {
+            let (case, _) = self.construction.case(engine, scrutinee)?;
+            Some(case)
+        };
         match &engine.body.exprs[id].kind {
             ExprKind::Match { expr, .. } => {
                 let scrutinee = *expr;
-                rewrite_match(engine, id, scrutinee, self.markers)
+                let Some(index) = known_index(engine, scrutinee) else {
+                    return false;
+                };
+                rewrite_match(engine, id, scrutinee, index, self.markers)
             }
             ExprKind::VariantTest {
                 expr, case_index, ..
@@ -58,11 +67,9 @@ fn rewrite_match(
     engine: &mut Engine,
     id: ExprId,
     scrutinee: Operand,
+    case_index: u32,
     markers: MarkerBuiltins,
 ) -> bool {
-    let Some(case_index) = known_index(engine, scrutinee) else {
-        return false;
-    };
     let ExprKind::Match { arms, .. } = &engine.body.exprs[id].kind else {
         return false;
     };
@@ -200,28 +207,6 @@ fn collapse_to_binding(
     true
 }
 
-/// The case `operand` is known to hold: the one it builds, or the one the value
-/// a single-assignment local was bound to builds. A local written again, or
-/// written through a reference, is not one — `local_has_one_version` is that
-/// test.
-fn known_index(engine: &mut Engine, operand: Operand) -> Option<u32> {
-    let value = match engine.body.local_read(operand) {
-        Some((index, _)) => {
-            if !engine.local_has_one_version(index) {
-                return None;
-            }
-            let def = engine.local_def(index)?;
-            let StmtKind::Let { value, .. } = engine.body.stmts[def].kind else {
-                return None;
-            };
-            value?
-        }
-        None => operand,
-    };
-    let (case, _) = engine.body.built_case(value)?;
-    Some(case)
-}
-
 /// A fold reads the case out of the scrutinee and drops it, so nothing may
 /// observe it running.
 fn droppable(engine: &Engine, scrutinee: Operand) -> bool {
@@ -262,6 +247,7 @@ mod tests {
     use crate::nir_arena::{BlockNode, ExprNode, StmtId, StmtNode};
     use crate::nir_engine::{EngineBuffers, TEST_TYPES};
     use crate::nir_value_graph::ValueKind;
+    use crate::nir_value_graph::builder::FieldFacts;
     use crate::token::Span;
     use crate::type_table::TypeTable;
 
@@ -334,8 +320,10 @@ mod tests {
             is_mut: false,
         }]);
         let mut buffers = EngineBuffers::default();
+        let facts = FieldFacts::default();
         let rule = KnownCaseRule {
             markers: MarkerBuiltins::unnamed(),
+            construction: Construction { facts: &facts },
         };
         let mut engine = Engine::new(body, &mut buffers, &mut locals, &[], &TEST_TYPES);
         engine.run(&[&rule]);

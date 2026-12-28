@@ -112,7 +112,9 @@ test "find_at matches at start or not at all" {
 }
 
 test "longest_at takes the longest match, whichever is preferred" {
-    let longest = |pattern: String, text: String, at: i32| re(pattern).longest_at(text, at).map(&|m| m.as_str().to_string());
+    let longest = |pattern: String, text: String, at: i32| re(pattern)
+        .longest_at(text, at)
+        .map(&|m| m.as_str().to_string());
     assert longest(#"a|ab"#, "xab", 1) == Some("ab");
     assert longest(#"a+?"#, "aaab", 0) == Some("aaa");
     assert longest(#"(a?)(ab)?"#, "ab", 0) == Some("ab");

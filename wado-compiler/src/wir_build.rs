@@ -50,7 +50,6 @@ mod context;
 mod functions;
 mod pattern_match;
 mod primitive_ops;
-mod task_handlers;
 mod translate;
 mod types;
 
@@ -79,9 +78,6 @@ pub fn build_wir_package(package: &NirPackage) -> WirPackage {
     // `FnCanonicalDispatch`) get their indirect-call body supplied
     // here directly — see `translate_function_bodies`.
     translate::translate_function_bodies(&mut ctx);
-
-    // Step 3.5: Have each task keep its own effect handlers
-    task_handlers::keep_handlers_per_task(&mut ctx);
 
     // Step 4: Build the final WirPackage
     let mut wir = ctx.into_wir_package();
