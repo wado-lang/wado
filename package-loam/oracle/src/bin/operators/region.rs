@@ -2,6 +2,7 @@
 
 use loam_oracle::model::Attr;
 
+use super::image::SAMPLED;
 use super::{Elements, Named, Spec, T, Values, f, float, floats, i, int64, ints, one, s};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -54,9 +55,13 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
         )
         .counted(),
     );
+    // The greatest sample keeps the rounding of its position, which an average
+    // of the samples spreads.
     add(
         "RoiAlignAdaptiveMax",
-        adaptive(16, &[("mode", s("max"))]).counted(),
+        adaptive(16, &[("mode", s("max"))])
+            .counted()
+            .summed_within(SAMPLED),
     );
 }
 
