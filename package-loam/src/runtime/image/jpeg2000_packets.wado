@@ -461,10 +461,12 @@ impl Packets {
             return Option::Some(false);
         }
         let mut bits = StuffedBits::over(source.as_byte_slice().slice(from, source.len()));
-        let contributions = precinct.read_header(&mut bits, style)?;
+        let read = precinct.read_header(&mut bits, style);
+        // Past the end of the data a header may read as broken.
         if bits.is_spent() {
             return Option::Some(false);
         }
+        let contributions = read?;
         let mut end = from + bits.end();
         if self.has_end && is_marked(&source, end, 0x92) {
             end += 2;

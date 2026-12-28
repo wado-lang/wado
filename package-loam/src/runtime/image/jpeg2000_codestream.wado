@@ -20,6 +20,9 @@ global TILE_PART: i32 = 0xFF90;
 global DATA: i32 = 0xFF93;
 global END: i32 = 0xFFD9;
 
+/// The kind of an image that states what T.800 leaves reserved.
+global LATER_PART: String = "a JPEG 2000 of a later part of the standard";
+
 /// The image a codestream holds.
 pub struct Codestream {
     /// "An image area is defined on the reference grid".
@@ -65,7 +68,7 @@ internal fn decode_codestream(bytes: &ByteSlice) -> Option<Codestream> {
         if index >= tiles.len() {
             return null;
         }
-        let mut tile = match tiles[index] {
+        let mut tile = match tiles[index].take() {
             Some(tile) => tile,
             null => Tile { header: Header::of(image.components.len()), data: b"" },
         };
@@ -196,8 +199,8 @@ fn read_size(segment: &mut Reader) -> Option<[Codestream, Grid]> {
     let across = (right - first).div_ceil(width);
     let down = (bottom - above).div_ceil(height);
     let count = segment.number(2)?;
-    // "Isot" is "0 to 65 534".
-    if across > 65535 || down > 65535 || across * down > 65535 || segment.left() < 3 * count {
+    // "Csiz" is "1 to 16 384", and "Isot" "0 to 65 534".
+    if !(1 <= count <= 16384) || segment.left() < 3 * count || across > 65535 || down > 65535 || across * down > 65535 {
         return null;
     }
     let rect = Rect { left, top, right, bottom };
@@ -403,8 +406,10 @@ impl Header {
                 }
                 self.packet_headers = Option::Some(joined);
             },
-            _ => {
+            // What this part of the standard defines beside the above is not needed.
+            0xFF4F..=0xFF6F | 0xFF90..=0xFF93 => {
             },
+            _ => undecoded(LATER_PART),
         }
         return Option::Some(());
     }
@@ -428,7 +433,7 @@ fn read_coding(segment: &mut Reader, has_precincts: bool) -> Option<CodingStyle>
         return null;
     }
     if block_style >= 0x40 || transformation > 1 {
-        undecoded("a JPEG 2000 of a later part of the standard");
+        undecoded(LATER_PART);
     }
     let mut precincts: List<[i32, i32]> = [];
     if has_precincts {
@@ -506,13 +511,14 @@ impl Tile {
             main.style?;
         };
         let mut coded: List<Coded> = [];
-        for let [i, component] of components.into_iter().enumerate() {
+        for let i of 0..<components.len() {
             let coding = self.header.coding.before(&main.coding, i)?;
+            let steps = components[i].steps;
             coded.push(Coded {
-                tile: TileComponent::of(rect.over(component.steps.0, component.steps.1), &coding)?,
+                tile: TileComponent::of(rect.over(steps.0, steps.1), &coding)?,
                 block_style: coding.block_style,
                 levels: coding.levels,
-                steps: component.steps,
+                steps,
             });
         }
         let mut progressions = self.header.progressions;

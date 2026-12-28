@@ -74,9 +74,9 @@ beside the roadmap and holds no item up.
      and a palette of it, of samples that are floats, signed or of another depth
      than 1, 2, 4, 8 or 16 bits, of more than 8 bytes a pixel, or whose
      `Predictor` is that of floats or whose `FillOrder` is 2, and over a JPEG 2000
-     of samples that are signed or of more than 16 bits, of other colors than
-     gray, sRGB and sYCC, or that uses a later part of its standard. The run stops
-     where the file is one.
+     of samples or a palette that are signed or of more than 16 bits, of more than
+     30 bit-planes in a code-block, of other colors than gray, sRGB and sYCC, or
+     that uses a later part of its standard. The run stops where the file is one.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every

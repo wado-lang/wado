@@ -597,7 +597,7 @@ test "a JPEG of each kind of subsampling, scan and restart interval" {
     }
 }
 
-/// A marker segment.
+/// A marker segment, of a JPEG or a JPEG 2000.
 fn segment(marker: u8, data: &ByteList) -> ByteList {
     let mut all: ByteList = [0xFF, marker];
     all.push_be((data.len() + 2) as u16);
@@ -1131,26 +1131,18 @@ fn joined(parts: List<ByteList>) -> ByteList {
     return bytes;
 }
 
-/// A marker segment of a codestream.
-fn stream_segment(marker: u8, content: &ByteList) -> ByteList {
-    let mut bytes: ByteList = [0xFF, marker];
-    bytes.push_be((content.len() + 2) as u16);
-    bytes.extend(content);
-    return bytes;
-}
-
 fn tile_part(index: u8, header: &ByteList, data: &ByteList) -> ByteList {
     let mut content: ByteList = [0, 0];
     content.push_be(14 + header.len() + data.len());
     content.push(index);
     content.push(0);
-    return joined([stream_segment(0x90, &content), *header, b"\xff\x93", *data]);
+    return joined([segment(0x90, &content), *header, b"\xff\x93", *data]);
 }
 
 fn codestream(size: &ByteList, coding: &ByteList, parts: List<ByteList>) -> ByteList {
     return joined([
         b"\xff\x4f",
-        stream_segment(0x51, size),
+        segment(0x51, size),
         *coding,
         joined(parts),
         b"\xff\xd9",
@@ -1186,18 +1178,18 @@ test "packet headers apart from their packets" {
     let headers = joined([COLUMN_HEADERS.0, COLUMN_HEADERS.1]);
     let bodies = joined([COLUMN_BODIES.0, COLUMN_BODIES.1]);
 
-    let of_all = stream_segment(0x60, &joined([b"\x00\x00\x00\x00\x07", headers]));
+    let of_all = segment(0x60, &joined([b"\x00\x00\x00\x00\x07", headers]));
     assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, of_all]), [tile_part(0, &b"", &bodies)])) == COLUMN;
 
     let of_tile = joined([
-        stream_segment(0x61, &joined([b"\x01", COLUMN_HEADERS.1])),
-        stream_segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])),
+        segment(0x61, &joined([b"\x01", COLUMN_HEADERS.1])),
+        segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])),
     ]);
     assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &of_tile, &bodies)])) == COLUMN;
 
     let split = [
-        tile_part(0, &stream_segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])), &COLUMN_BODIES.0),
-        tile_part(1, &stream_segment(0x61, &joined([b"\x00", COLUMN_HEADERS.1])), &COLUMN_BODIES.1),
+        tile_part(0, &segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])), &COLUMN_BODIES.0),
+        tile_part(1, &segment(0x61, &joined([b"\x00", COLUMN_HEADERS.1])), &COLUMN_BODIES.1),
     ] as List<ByteList>;
     assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, split)) == COLUMN;
 }
@@ -1209,16 +1201,19 @@ test "a JPEG 2000 without its last packets is decoded from the others" {
     // The body of the second packet is cut.
     let cut = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, b"\x0f"]));
     assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [cut])) == few;
+    // Its header is.
+    let begun = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, b"\xc0"]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [begun])) == few;
 }
 
 test "what a tile states goes before what the image does" {
     // An exponent more for each sub-band has the coefficients one bit-plane up.
-    let doubled = stream_segment(0x5c, &b"\x40\x48\x50\x50\x58");
+    let doubled = segment(0x5c, &b"\x40\x48\x50\x50\x58");
     let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
     let own = grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &doubled, &data)]));
     assert own != COLUMN;
     // "Tile-part QCC > Tile-part QCD > Main QCC > Main QCD".
-    let right = stream_segment(0x5d, &b"\x00\x40\x40\x48\x48\x50");
+    let right = segment(0x5d, &b"\x00\x40\x40\x48\x48\x50");
     assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &joined([right, doubled]), &data)])) == COLUMN;
     assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, right]), [tile_part(0, &doubled, &data)])) == own;
 }
@@ -1293,6 +1288,24 @@ test "a channel of opacity is not a color" {
     assert is_empty(&jp2([gray, opaque]));
 }
 
+test "a JP2 file of sYCC takes time by its pixels" {
+    // Three components of 512 by 512, and a tile of the same without a packet, so
+    // each sample is the middle one.
+    let size = joined([
+        b"\x00\x00\x00\x00\x02\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"\x00\x00\x02\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"\x00\x03\x07\x01\x01\x07\x01\x01\x07\x01\x01",
+    ]);
+    let file = joined([
+        b"\x00\x00\x00\x0cjP  \r\n\x87\n",
+        file_box(b"jp2h", &file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x12")),
+        file_box(b"jp2c", &codestream(&size, &COLUMN_CODING, [tile_part(0, &b"", &b"")])),
+    ]);
+    let image = decoded(&file);
+    assert image.extents == [512, 512, 3];
+    assert image.data.into_iter().all(&|v| v == 128);
+}
+
 test "a box that states a long length, or none" {
     let header = file_box(b"jp2h", &file_box(b"colr", &GRAYSCALE));
     let mark = b"\x00\x00\x00\x0cjP  \r\n\x87\n";
@@ -1301,6 +1314,8 @@ test "a box that states a long length, or none" {
     let mut long: ByteList = b"\x00\x00\x00\x01jp2c\x00\x00\x00\x00";
     long.push_be(16 + column().len());
     assert grays_of(&joined([mark, header, long, column()])) == COLUMN;
+    // What follows the codestream is not read.
+    assert grays_of(&joined([jp2([file_box(b"colr", &GRAYSCALE)]), b"\x00\x00"])) == COLUMN;
     assert is_empty(&joined([mark, header, b"\x00\x00\x00\x07jp2c", column()]));
     assert is_empty(&joined([mark, header, b"\x7f\x00\x00\x00jp2c", column()]));
     // The codestream has no header before it.
@@ -1321,7 +1336,8 @@ test "a JPEG 2000 that breaks its format has no image" {
     let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
     let parts = [tile_part(0, &b"", &data)] as List<ByteList>;
     // No pixel, a tile that starts beyond the image, more tiles than an index
-    // tells apart, more pixels than an image has, and a component without a step.
+    // tells apart, more pixels than an image has, a component without a step, and
+    // no component.
     let sizes = [
         sized(2, b"\x00\x00\x00\x00"),
         sized(26, b"\x00\x00\x00\x01"),
@@ -1331,6 +1347,7 @@ test "a JPEG 2000 that breaks its format has no image" {
         ]),
         sized(2, b"\x7f\xff\xff\xff\x7f\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x7f\xff\xff\xff\x7f\xff\xff\xff"),
         sized(37, b"\x00"),
+        sized(34, b"\x00\x00"),
     ] as List<ByteList>;
     for let [i, size] of sizes.into_iter().enumerate() {
         assert is_empty(&codestream(&size, &COLUMN_CODING, parts)), `${i}`;
@@ -1342,7 +1359,7 @@ test "a JPEG 2000 that breaks its format has no image" {
     let other = joined([b"\xff\x90\x00\x0a\x00\x01", parts[0].slice(6, parts[0].len()).to_list() as ByteList]);
     assert is_empty(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [parts[0], other]));
     // Code-blocks of more than 4096 coefficients.
-    let large = joined([COLUMN_CODING, stream_segment(0x53, &b"\x00\x00\x01\x05\x04\x00\x01")]);
+    let large = joined([COLUMN_CODING, segment(0x53, &b"\x00\x00\x01\x05\x04\x00\x01")]);
     assert is_empty(&codestream(&COLUMN_SIZE, &large, parts));
     // Cut anywhere before the data ends.
     let whole = column();
@@ -1359,6 +1376,12 @@ test "a JPEG 2000 of signed samples is not decoded yet" {
 #[expect_trap]
 test "a JPEG 2000 of samples of more than 16 bits is not decoded yet" {
     decoded(&codestream(&sized(36, b"\x10"), &COLUMN_CODING, []));
+}
+
+#[expect_trap]
+test "a JPEG 2000 of a later part's marker segment is not decoded yet" {
+    let later = segment(0x76, &b"\x00\x00");
+    decoded(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, later]), []));
 }
 
 #[expect_trap]

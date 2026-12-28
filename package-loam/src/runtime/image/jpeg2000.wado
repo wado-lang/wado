@@ -6,9 +6,13 @@ use { Codestream, StreamComponent, decode_codestream } from "./jpeg2000_codestre
 use { Area, ByteOrder, Raster, rgb_of_ycbcr, to_sample, undecoded } from "./raster.wado";
 
 /// The image of `file`, which is a JP2 file, or null where it breaks its format.
+/// "a conforming reader shall ignore all codestreams after the first", so nothing
+/// after that is read.
 internal fn decode_jp2(file: &ByteSlice) -> Option<Raster> {
     let mut header: Option<List<FileBox>> = null;
-    for let part of boxes_of(file)? {
+    let mut at = 0;
+    while at < file.len() {
+        let part = FileBox::read(file, at)?;
         if part.is(b"jp2h") && header matches { null } {
             header = Option::Some(boxes_of(&part.content)?);
         }
@@ -17,6 +21,7 @@ internal fn decode_jp2(file: &ByteSlice) -> Option<Raster> {
             let image = decode_codestream(&part.content)?;
             return raster_of(&image, &boxes);
         }
+        at = part.end;
     }
     return null;
 }
@@ -30,19 +35,13 @@ internal fn decode_j2k(file: &ByteSlice) -> Option<Raster> {
 struct FileBox {
     kind: ByteSlice,
     content: ByteSlice,
+    /// Where the next box starts.
+    end: i32,
 }
 
 impl FileBox {
-    fn is(&self, kind: ByteList) -> bool {
-        return self.kind == kind.as_byte_slice();
-    }
-}
-
-/// The boxes of `bytes`, one after another, or null where one ends beyond them.
-fn boxes_of(bytes: &ByteSlice) -> Option<List<FileBox>> {
-    let mut boxes: List<FileBox> = [];
-    let mut at = 0;
-    while at < bytes.len() {
+    /// The box at `at` of `bytes`, or null where it ends beyond them.
+    fn read(bytes: &ByteSlice, at: i32) -> Option<FileBox> {
         let left = bytes.len() - at;
         if left < 8 {
             return null;
@@ -62,8 +61,22 @@ fn boxes_of(bytes: &ByteSlice) -> Option<List<FileBox>> {
             return null;
         }
         let end = at + length as i32;
-        boxes.push(FileBox { kind, content: bytes.slice(at + start, end) });
-        at = end;
+        return Option::Some(FileBox { kind, content: bytes.slice(at + start, end), end });
+    }
+
+    fn is(&self, kind: ByteList) -> bool {
+        return self.kind == kind.as_byte_slice();
+    }
+}
+
+/// The boxes of `bytes`, one after another, or null where one ends beyond them.
+fn boxes_of(bytes: &ByteSlice) -> Option<List<FileBox>> {
+    let mut boxes: List<FileBox> = [];
+    let mut at = 0;
+    while at < bytes.len() {
+        let part = FileBox::read(bytes, at)?;
+        at = part.end;
+        boxes.push(part);
     }
     return Option::Some(boxes);
 }
@@ -118,12 +131,12 @@ fn raster_of(image: &Codestream, boxes: &List<FileBox>) -> Option<Raster> {
         }
     }
     if space == ColorSpace::Ycc {
-        for let pixel of 0..<area.pixels() {
-            let at = |channel: i32| raster.samples[pixel * 3 + channel] as f64;
-            let [red, green, blue] = rgb_of_ycbcr(at(0), at(1), at(2));
-            raster.samples[pixel * 3] = red;
-            raster.samples[pixel * 3 + 1] = green;
-            raster.samples[pixel * 3 + 2] = blue;
+        let samples = &mut raster.samples;
+        for let mut i = 0; i < samples.len(); i += 3 {
+            let color = rgb_of_ycbcr(samples[i] as f64, samples[i + 1] as f64, samples[i + 2] as f64);
+            samples[i] = color.0;
+            samples[i + 1] = color.1;
+            samples[i + 2] = color.2;
         }
     }
     return Option::Some(raster);
