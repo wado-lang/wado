@@ -399,12 +399,12 @@ test "an axis list naming one axis twice, once from the end, stops the build" {
     assert axis_indices(&[0, -2], 2).unwrap_err() == "axis -2 is listed twice";
 }
 
-test "integer arithmetic past i64 stops the build rather than wrapping" {
+test "integer arithmetic past i64 is left to the run, which wraps it" {
     let k = knowns([
         ["S", ints([1], [i64::MAX])],
         ["T", ints([1], [2])],
     ]);
-    assert folding(elementwise(_::Mul, ["S", "T"]), &k).unwrap_err() == "9223372036854775807 Multiply 2 leaves i64";
+    assert folding(elementwise(_::Mul, ["S", "T"]), &k).unwrap() matches { null };
 }
 
 test "numbers beside a symbol divide as numbers do" {

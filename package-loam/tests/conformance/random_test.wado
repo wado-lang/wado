@@ -1,0 +1,182 @@
+//! Random numbers: what a seed settles, which draws stand apart, and that each
+//! operator's numbers follow the law it names.
+
+use { CpuBackend, Tensor } from "wado-lang:loam";
+use random from "./random.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
+
+global ROWS: i32 = 512;
+
+fn chances() -> Tensor<f32, [random::N, random::Seed1]> {
+    let mut data: List<f32> = [];
+    for let _ of 0..<ROWS {
+        data.extend(&[0.0, 0.25, 0.75, 1.0]);
+    }
+    return Tensor::<f32, [random::N, random::Seed1]> {
+        data,
+        extents: [ROWS, 4],
+    };
+}
+
+fn over_seed(seed: u64) -> random::Outputs {
+    let mut cpu = CpuBackend {};
+    let mut model = random::Model::new(random::Params::embedded(&mut cpu));
+    // The logarithms of 1, 2 and 5, a class never picked, and one row of one
+    // class alone.
+    let scores = Tensor::<f32, [random::R, random::Scores1]> {
+        data: [
+            0.0, 0.6931472, 1.609438, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY,
+            f32::NEG_INFINITY, 2.0, f32::NEG_INFINITY,
+        ],
+        extents: [2, 5],
+    };
+    let runs = Tensor::<i64, []> {
+        data: [2],
+        extents: [],
+    };
+    return random::compute(&mut cpu, &chances(), &scores, &runs, &mut model, seed);
+}
+
+fn mean(data: &List<f64>) -> f64 {
+    let mut sum = 0.0;
+    for let x of data {
+        sum += *x;
+    }
+    return sum / data.len() as f64;
+}
+
+fn variance(data: &List<f64>) -> f64 {
+    let about = mean(data);
+    return mean(&data.into_iter().map(|x| (x - about) * (x - about)).collect());
+}
+
+fn widened(data: &List<f32>) -> List<f64> {
+    return data.into_iter().map(|x| x as f64).collect();
+}
+
+/// SplitMix64, written apart from the graph's: the next word of `state`.
+fn next_word(state: &mut u64) -> u64 {
+    *state += 0x9E37_79B9_7F4A_7C15;
+    let mut z = *state;
+    z = (z ^ z >> 30) * 0xBF58_476D_1CE4_E5B9;
+    z = (z ^ z >> 27) * 0x94D0_49BB_1331_11EB;
+    return z ^ z >> 31;
+}
+
+test "one seed gives one result, and another seed another" {
+    let once = over_seed(1);
+    let twice = over_seed(1);
+    assert once.Normal.data == twice.Normal.data;
+    assert once.Classes.data == twice.Classes.data;
+    assert once.Nested.data == twice.Nested.data;
+    let other = over_seed(2);
+    assert once.Normal.data != other.Normal.data;
+    assert once.Uniform.data != other.Uniform.data;
+    assert once.Coins.data != other.Coins.data;
+    assert once.Scanned.data != other.Scanned.data;
+}
+
+test "a node that states a seed draws by it alone" {
+    let [first, second] = [
+        over_seed(1),
+        over_seed(2),
+    ];
+    assert first.Stated.data == first.Again.data;
+    assert first.Stated.data == second.Stated.data;
+    // The first word is the key: `mixed` of the bits of `7.0`, where the
+    // stream starts.
+    let mut start = (7.0 as f32).to_bits() as u64 - 0x9E37_79B9_7F4A_7C15;
+    let mut state = next_word(&mut start);
+    for let x of first.Stated.data {
+        assert x == (next_word(&mut state) >> 40) as f32 / 16777216.0;
+    }
+}
+
+test "nodes without a seed draw apart, and so does each run of a loop" {
+    let drawn = over_seed(1);
+    assert drawn.Uniform.data != drawn.Apart.data;
+    let mut runs = eights(&drawn.Runs.data);
+    runs.extend(&eights(&drawn.Nested.data));
+    runs.extend(&eights(&drawn.StatedRuns.data));
+    runs.extend(&eights(&drawn.Scanned.data));
+    assert runs.len() == 2 + 6 + 2 + ROWS;
+    for let i of 0..<runs.len() {
+        for let j of 0..<i {
+            assert runs[i] != runs[j];
+        }
+    }
+}
+
+fn eights(data: &List<f32>) -> List<List<f32>> {
+    let mut rows: List<List<f32>> = [];
+    for let at of (0..<data.len()).into_iter().step_by(8) {
+        rows.push(data.slice(at, at + 8).to_list());
+    }
+    return rows;
+}
+
+test "the numbers follow the law the operator names" {
+    let drawn = over_seed(1);
+    let normal = widened(&drawn.Normal.data);
+    assert drawn.Normal.extents == [64, 64];
+    assert f64::abs(mean(&normal) - 3.0) < 0.12;
+    assert f64::abs(variance(&normal) - 4.0) < 0.4;
+    let within = normal.into_iter().filter(|x| f64::abs(x - 3.0) < 2.0).count() as f64 / 4096.0;
+    assert f64::abs(within - 0.6827) < 0.03;
+
+    let uniform = widened(&drawn.Uniform.data);
+    assert uniform.into_iter().all(&|x| -1.0 <= x && x < 3.0);
+    assert f64::abs(mean(&uniform) - 1.0) < 0.08;
+    assert f64::abs(variance(&uniform) - 16.0 / 12.0) < 0.1;
+
+    let alike = widened(&drawn.NormalAlike.data);
+    assert drawn.NormalAlike.extents == [ROWS, 4];
+    assert f64::abs(mean(&alike)) < 0.1;
+    assert f64::abs(variance(&alike) - 1.0) < 0.15;
+    assert drawn.UniformAlike.data.into_iter().all(&|x| 0.0 <= x as f64 && x as f64 <= 1.0);
+}
+
+test "a coin of chance 0 never falls and of chance 1 always does" {
+    let coins = over_seed(1).Coins.data;
+    let mut fallen: List<i32> = [0, 0, 0, 0];
+    for let [i, coin] of coins.into_iter().enumerate() {
+        assert coin == 0 || coin == 1;
+        fallen[i % 4] += coin;
+    }
+    assert fallen[0] == 0 && fallen[3] == ROWS;
+    assert 90 < fallen[1] < 166;
+    assert 346 < fallen[2] < 422;
+}
+
+test "a class is picked as often as its share of the chances" {
+    let picks = over_seed(1).Classes.data;
+    let mut counts: List<i32> = [0, 0, 0, 0, 0];
+    for let pick of picks.slice(0, 2048) {
+        counts[pick as i32] += 1;
+    }
+    assert 196 < counts[0] < 316;
+    assert 432 < counts[1] < 592;
+    assert 1190 < counts[2] < 1370;
+    assert counts[3] == 0 && counts[4] == 0;
+    assert picks.slice(2048, 4096).to_list().into_iter().all(&|pick| pick == 3);
+}
+
+test "a run given no seed draws by the program's own, which stays" {
+    let mut cpu = CpuBackend {};
+    let mut model = random::Model::new(random::Params::embedded(&mut cpu));
+    let scores = Tensor::<f32, [random::R, random::Scores1]> {
+        data: [0.0, 0.0, 0.0, 0.0, 0.0],
+        extents: [1, 5],
+    };
+    let runs = Tensor::<i64, []> {
+        data: [0],
+        extents: [],
+    };
+    let once = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model);
+    let twice = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model);
+    assert once.Normal.data == twice.Normal.data;
+    assert once.Runs.extents == [0, 8];
+}

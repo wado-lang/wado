@@ -748,7 +748,7 @@ fn exactly(op: UnaryOp, x: &Known) -> Option<Known> {
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it, or
-/// `None` where the run spreads them.
+/// `None` where the run spreads them or a number wraps.
 fn arithmetic<Op>(
     op: Binary,
     a: &Known,
@@ -782,12 +782,32 @@ fn arithmetic<Op>(
         let site = operation.site();
         let mut out: List<Poly> = [];
         for let i of 0..<l.len() {
+            if wraps(op, &l[i], &r[i]) {
+                return Result::Ok(null);
+            }
             out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
         }
         Elements::integers(out);
     };
     // ONNX computes in the operands' one element type.
     return Result::Ok(Option::Some(Known { extents, elements, stored: a.stored }));
+}
+
+/// Whether `op` of two numbers leaves int64, where ONNX's wraps. No length does,
+/// so what the build reckons is never one of these: the run computes it.
+fn wraps(op: Binary, l: &Poly, r: &Poly) -> bool {
+    if l.as_constant() matches { null } || r.as_constant() matches { null } {
+        return false;
+    }
+    let exact = match op {
+        _::Add => l.try_add(r),
+        _::Subtract => l.try_sub(r),
+        _::Multiply => l.try_mul(r),
+        _::Divide | _::Remainder | _::Power | _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic | _::Maximum | _::Minimum => Option::Some(
+            *l,
+        ),
+    };
+    return exact matches { null };
 }
 
 /// `x` broadcast against the extents `shape` lists, as `Expand` does, or

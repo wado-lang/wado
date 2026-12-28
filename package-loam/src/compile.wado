@@ -14,6 +14,7 @@ use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
 use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
 use { read_weights_as_stored, spell_attentions } from "./lowering.wado";
+use { seeded } from "./random.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
@@ -106,6 +107,7 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     let mut read = read_graph(path, spelling, bytes)?;
     bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
     keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
+    read = seeded(&read).map_err(&|e| at(path, &e))?;
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.

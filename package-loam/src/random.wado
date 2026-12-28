@@ -1,0 +1,154 @@
+//! What the operators that draw random numbers draw them from. A run takes one
+//! seed. Each node that states none of its own draws apart from the others, and
+//! every node apart in each run of a loop, so a pass repeats itself under one
+//! seed and no draw within it repeats another.
+
+use { HashMap } from "core:collections";
+use { Named } from "./element.wado";
+use { int_holder } from "./function/body.wado";
+use { Elements, Graph, Known, Node, ValueInfo, rank_of } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
+use { ElementKind } from "./runtime/tensor.wado";
+
+/// The input of the graph that holds the seed of a run, an int64 scalar.
+pub global SEED: String = "loam/seed";
+
+/// The attribute holding which of the graph's nodes that draw a node is.
+pub global DRAW: String = "loam/draw";
+
+/// How many operands `op` declares, where it draws random numbers. After them
+/// `seeded` gives a node `SEED`, or `""` where the node states a seed, and then
+/// the number of the run of each loop around it.
+pub fn drawn_after(op: OnnxOp) -> Option<i32> {
+    return match op {
+        _::RandomNormal | _::RandomUniform => Option::Some(0),
+        _::RandomNormalLike | _::RandomUniformLike | _::Bernoulli | _::Multinomial => Option::Some(1),
+        _ => null,
+    };
+}
+
+/// `graph` with each node that draws random numbers given what it draws them
+/// from, and `SEED` among its inputs where one reads it.
+pub fn seeded(graph: &Graph<Node>) -> Result<Graph<Node>, String> {
+    let mut draws = Draws {};
+    let mut given = draws.within(*graph, &[])?;
+    if draws.reads_seed {
+        given.inputs.push(scalar_info(SEED));
+    }
+    return Result::Ok(given);
+}
+
+fn scalar_info(name: String) -> ValueInfo {
+    return ValueInfo {
+        name,
+        dtype: ElementKind::I64.dtype(),
+        rank: rank_of([]),
+    };
+}
+
+fn whole(value: i64) -> Known {
+    return Known { extents: [], elements: Elements::Ints([value]) };
+}
+
+/// The nodes that draw, as a walk over the graph meets them.
+struct Draws {
+    count: i32 = 0,
+    reads_seed: bool = false,
+}
+
+impl Draws {
+    /// `graph`, in the body of the loops whose runs `numbers` count.
+    fn within(&mut self, mut graph: Graph<Node>, numbers: &List<String>) -> Result<Graph<Node>, String> {
+        let mut nodes: List<Node> = [];
+        for let node of graph.nodes {
+            nodes.push(if let Some(declared) = drawn_after(node.op) {
+                self.drawing(node, declared, numbers);
+            } else {
+                self.holding(node, numbers, &mut graph.constants)?;
+            });
+        }
+        graph.nodes = nodes;
+        return Result::Ok(graph);
+    }
+
+    /// `node`, which draws and declares `declared` operands.
+    fn drawing(&mut self, mut node: Node, declared: i32, numbers: &List<String>) -> Node {
+        while node.inputs.len() < declared {
+            node.inputs.push("");
+        }
+        let states_seed = node.attr("seed") matches { Some(_) };
+        node.inputs.push(if states_seed { "" } else { SEED });
+        node.inputs.extend(numbers);
+        node.attrs.push(int_holder(DRAW, self.count as i64));
+        self.count += 1;
+        self.reads_seed = self.reads_seed || !states_seed;
+        return node;
+    }
+
+    /// `node`, whose subgraphs may hold nodes that draw, in a graph that holds
+    /// `constants`.
+    fn holding(
+        &mut self,
+        mut node: Node,
+        numbers: &List<String>,
+        constants: &mut HashMap<String, Known>,
+    ) -> Result<Node, String> {
+        for let i of 0..<node.attrs.len() {
+            let Some(graph) = node.attrs[i].graph else {
+                continue;
+            };
+            let met = self.count;
+            let number = match node.op {
+                _::If => Option::<String>::None,
+                _::Loop => graph.inputs.into_iter().next().map(&|vi| vi.name),
+                _ => Option::Some(`${node.name()}/run`),
+            };
+            let mut around = *numbers;
+            if let Some(own) = number {
+                around.push(own);
+            }
+            let mut body = self.within(graph, &around)?;
+            if self.count == met {
+                continue;
+            }
+            if node.op == OnnxOp::Scan {
+                count_runs(&mut node, &mut body, &number.unwrap(), constants)?;
+            } else if !node.op matches { _::If | _::Loop } {
+                return Result::Err(`${node.site()}: its body draws random numbers, and nothing numbers its runs`);
+            }
+            node.attrs[i].graph = Option::Some(body);
+        }
+        return Result::Ok(node);
+    }
+}
+
+/// `scan`, whose body is `body`, with one more state, the last: `number`, which
+/// counts its runs from 0. `constants` are those of the graph around it.
+fn count_runs(
+    scan: &mut Node,
+    body: &mut Graph<Node>,
+    number: &String,
+    constants: &mut HashMap<String, Known>,
+) -> Result<(), String> {
+    let sequences = scan.int_attr("num_scan_inputs").map_err(&|e| `${scan.site()}: ${e}`)?;
+    let states = scan.inputs.len() as i64 - sequences;
+    let most = i32::min(body.inputs.len(), i32::min(body.outputs.len(), scan.outputs.len()));
+    if !(0 <= states <= most as i64) {
+        return Result::Err(`${scan.site()}: is given ${scan.inputs.len()} operands, and scans ${sequences}`);
+    }
+    let at = states as i32;
+    let [first, one, next] = [`${*number}/first`, `${*number}/one`, `${*number}/next`];
+    constants[first] = whole(0);
+    scan.inputs.insert(at, first);
+    scan.outputs.insert(at, `${*number}/last`);
+    body.constants[one] = whole(1);
+    body.inputs.insert(at, scalar_info(*number));
+    body.outputs.insert(at, scalar_info(next));
+    body.nodes.push(Node {
+        op: _::Add,
+        inputs: [*number, one],
+        outputs: [next],
+        attrs: [],
+    });
+    return Result::Ok(());
+}

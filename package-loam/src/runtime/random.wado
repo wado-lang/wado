@@ -1,0 +1,14 @@
+//! The seed of a run that is given none.
+
+use { InsecureSeed } from "wasi:random";
+
+/// What a run draws its random numbers from where the caller gives no seed. It
+/// is one value for the whole program.
+#[allow(undeclared_effects)]
+#[ambient(InsecureSeed)]
+pub global DEFAULT_SEED: u64 = host_seed();
+
+fn host_seed() -> u64 with InsecureSeed {
+    let [seed, _] = InsecureSeed::get_insecure_seed();
+    return seed;
+}

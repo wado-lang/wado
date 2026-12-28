@@ -188,6 +188,14 @@ use {
     q_linear_where,
 } from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
+use {
+    bernoulli,
+    multinomial,
+    random_normal,
+    random_normal_like,
+    random_uniform,
+    random_uniform_like,
+} from "./function/random.wado";
 use { attn_lstm, dynamic_quantize_lstm, gru, lstm, rnn } from "./function/recurrence.wado";
 use {
     arg_extreme,
@@ -577,6 +585,12 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftNGramHashMapping, needed: 3, stretched: [], write: ngram_hash_mapping },
     Function { op: _::ComMicrosoftVarlenNGramHashMapping, needed: 4, stretched: [], write: varlen_ngram_hash_mapping },
     Function { op: _::ComMicrosoftMurmurHash3, needed: 1, stretched: [], write: murmur_hash3 },
+    Function { op: _::RandomNormal, needed: 0, stretched: [], write: random_normal },
+    Function { op: _::RandomNormalLike, needed: 1, stretched: [], write: random_normal_like },
+    Function { op: _::RandomUniform, needed: 0, stretched: [], write: random_uniform },
+    Function { op: _::RandomUniformLike, needed: 1, stretched: [], write: random_uniform_like },
+    Function { op: _::Bernoulli, needed: 1, stretched: [], write: bernoulli },
+    Function { op: _::Multinomial, needed: 1, stretched: [], write: multinomial },
     Function { op: _::ComMicrosoftRestorePadding, needed: 2, stretched: [], write: restore_padding },
     Function { op: _::ComMicrosoftQuantizeWithOrder, needed: 2, stretched: [], write: quantize_with_order },
     Function { op: _::ComMicrosoftDequantizeWithOrder, needed: 2, stretched: [], write: dequantize_with_order },

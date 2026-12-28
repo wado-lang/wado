@@ -1368,6 +1368,12 @@ impl FunctionBody {
         return self.node(_::BitCast, [*given], [int_holder("to", element.number())]);
     }
 
+    /// `x`, an int64, moved right by `by` bits, its sign in those it leaves.
+    internal fn shifted_right(&mut self, x: &String, by: i64) -> String {
+        let direction = string_holder("direction", "RIGHT");
+        return self.node(_::BitShift, [*x, self.whole(by)], [direction]);
+    }
+
     /// The first `count` powers of `radix`, a list, from the zeroth.
     internal fn powers_of(&mut self, radix: i64, count: i64) -> String {
         let mut powers: List<i64> = [];
