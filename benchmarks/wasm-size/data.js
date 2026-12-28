@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798444816452,
+  "lastUpdate": 1798446595083,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -103985,6 +103985,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0198adfcbb0d9717966d358b4787c2e3c2b59c5d"
         },
         "date": 1798444815145,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29802,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340172,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "636f4fb8dd08290c599430c0a544683d65c66f14",
+          "message": "Merge pull request #3334 from wado-lang/loam-maps\n\nfeat(loam): build a scikit-learn classifier exported with its default options",
+          "timestamp": "2026-12-28T17:12:51+09:00",
+          "tree_id": "36814e2f55483f3d46072ca1b2f59d710409a372",
+          "url": "https://github.com/wado-lang/wado/commit/636f4fb8dd08290c599430c0a544683d65c66f14"
+        },
+        "date": 1798446594448,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
