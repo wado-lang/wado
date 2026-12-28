@@ -17,11 +17,11 @@ def Passes (I : σ → Prop) (μ : σ → Nat) (Q : Nat × σ → Prop) (s : σ)
 
 /-- A loop whose passes each lower a measure below the fuel ends where `Q`
 says. -/
-theorem loop_yields_measure {H : Mem → Prop} (body : σ → M (Step σ)) (I : σ → Prop) (μ : σ → Nat)
+theorem loop_returns_measure {H : Mem → Prop} (body : σ → M (Step σ)) (I : σ → Prop) (μ : σ → Nat)
     (Q : Nat × σ → Prop) (F : Nat)
-    (hstep : ∀ s, I s → ∃ st, Passes I μ Q s st ∧ Yields F (body s) st H)
-    (s : σ) (hs : I s) (hF : μ s < F) : ∃ r, Q r ∧ Yields F (Wado.loop s body) r H := by
-  have : ∀ G s, I s → μ s < G → ∃ r, Q r ∧ Yields F (loopN body G s) r H := by
+    (hstep : ∀ s, I s → ∃ st, Passes I μ Q s st ∧ Returns F (body s) st H)
+    (s : σ) (hs : I s) (hF : μ s < F) : ∃ r, Q r ∧ Returns F (Wado.loop s body) r H := by
+  have : ∀ G s, I s → μ s < G → ∃ r, Q r ∧ Returns F (loopN body G s) r H := by
     intro G
     induction G with
     | zero => intro s _ h; omega
@@ -40,21 +40,21 @@ theorem loop_yields_measure {H : Mem → Prop} (body : σ → M (Step σ)) (I : 
   obtain ⟨r, hr, hl⟩ := this F s hs hF
   exact ⟨r, hr, fun mem hm => hl mem hm⟩
 
-/-- `loop_yields_measure` followed by what runs after the loop. -/
+/-- `loop_returns_measure` followed by what runs after the loop. -/
 theorem loop_bind_measure {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (f : Nat × σ → M β)
     (I : σ → Prop) (μ : σ → Nat) (Q : Nat × σ → Prop) (F : Nat)
-    (hstep : ∀ s, I s → ∃ st, Passes I μ Q s st ∧ Yields F (body s) st H)
-    (hs : I s) (hF : μ s < F) (R : β → Prop) (hk : ∀ r, Q r → ∃ b, R b ∧ Yields F (f r) b H) :
-    ∃ b, R b ∧ Yields F (Wado.loop s body >>= f) b H := by
-  obtain ⟨r, hr, hy⟩ := loop_yields_measure body I μ Q F hstep s hs hF
+    (hstep : ∀ s, I s → ∃ st, Passes I μ Q s st ∧ Returns F (body s) st H)
+    (hs : I s) (hF : μ s < F) (R : β → Prop) (hk : ∀ r, Q r → ∃ b, R b ∧ Returns F (f r) b H) :
+    ∃ b, R b ∧ Returns F (Wado.loop s body >>= f) b H := by
+  obtain ⟨r, hr, hy⟩ := loop_returns_measure body I μ Q F hstep s hs hF
   obtain ⟨b, hb, hf⟩ := hk r hr
-  exact ⟨b, hb, Yields.bind hy hf⟩
+  exact ⟨b, hb, Returns.bind hy hf⟩
 
-/-- A step whose value is known, then a continuation that yields what `R` holds of. -/
+/-- A step whose value is known, then a continuation that returns what `R` holds of. -/
 theorem bind_ex {H : Mem → Prop} {F : Nat} {m : M α} {f : α → M β} {a : α} {R : β → Prop}
-    (h1 : Yields F m a H) (h2 : ∃ b, R b ∧ Yields F (f a) b H) : ∃ b, R b ∧ Yields F (m >>= f) b H := by
+    (h1 : Returns F m a H) (h2 : ∃ b, R b ∧ Returns F (f a) b H) : ∃ b, R b ∧ Returns F (m >>= f) b H := by
   obtain ⟨b, hb, hy⟩ := h2
-  exact ⟨b, hb, Yields.bind h1 hy⟩
+  exact ⟨b, hb, Returns.bind h1 hy⟩
 
 /-! ## Lanes -/
 
@@ -179,7 +179,7 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
     (hp : self.bytes.block.ptr = Int32.ofNat P) (ha : lo ≤ a) (hb : lo ≤ b)
     (hah : a + m + 15 ≤ hi) (hbh : b + m + 15 ≤ hi) (hm : m + 16 ≤ 2 ^ 31) (hF : m < F) :
     ∃ r, Run data a b m r ∧
-      Yields F («core:deflate/core:deflate/Matcher::match_len» self (Int32.ofNat a) (Int32.ofNat b) (Int32.ofNat m))
+      Returns F («core:deflate/core:deflate/Matcher::match_len» self (Int32.ofNat a) (Int32.ofNat b) (Int32.ofNat m))
         (Int32.ofNat r) (Holds P data lo hi) := by
   simp only [«core:deflate/core:deflate/Matcher::match_len», «core:deflate/core:deflate/Matcher::match_len$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ j, s.1 = Int32.ofNat (16 * j) ∧ 16 * j < m + 16 ∧
@@ -187,7 +187,7 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
   let μ : Int32 × Int32 → Nat := fun s => m - s.1.toBitVec.toNat
   let Q : Nat × (Int32 × Int32) → Prop := fun r =>
     (r.1 = 0 ∧ Run data a b m m) ∨ (r.1 = 1 ∧ ∃ k, r.2.2 = Int32.ofNat k ∧ Run data a b m k)
-  suffices h : ∃ v, (∃ r, v = Int32.ofNat r ∧ Run data a b m r) ∧ Yields F _ v (Holds P data lo hi) by
+  suffices h : ∃ v, (∃ r, v = Int32.ofNat r ∧ Run data a b m r) ∧ Returns F _ v (Holds P data lo hi) by
     obtain ⟨_, ⟨r, rfl, hr⟩, hy⟩ := h
     exact ⟨r, hr, hy⟩
   refine loop_bind_measure _ _ _ I μ Q F ?_ ⟨0, rfl, by omega, fun i h _ => by omega⟩
@@ -199,9 +199,9 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
     · simp only [i32_lt (16 * j) m h16 (by omega), hjm, decide_true, Bool.not_true, Bool.false_eq_true,
         ↓reduceIte, «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<v128>», hp,
         i32_add a (16 * j), i32_add b (16 * j)]
-      have hla := load_yields (α := V128) P (a + 16 * j) data lo hi F (by omega)
+      have hla := load_returns (α := V128) P (a + 16 * j) data lo hi F (by omega)
         (by show a + 16 * j + 16 ≤ hi; omega) (by decide)
-      have hlb := load_yields (α := V128) P (b + 16 * j) data lo hi F (by omega)
+      have hlb := load_returns (α := V128) P (b + 16 * j) data lo hi F (by omega)
         (by show b + 16 * j + 16 ≤ hi; omega) (by decide)
       let c : Nat → Nat := fun i => if data[a + 16 * j + i]! = data[b + 16 * j + i]! then 1 else 0
       have hc : ∀ i, c i < 2 := fun i => by simp only [c]; split <;> omega
@@ -223,11 +223,11 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
                 show b + 16 * j + (i - 16 * j) = b + i by omega] at h
             · omega
         · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
-        · refine Yields.bind hla (Yields.bind hlb ?_)
+        · refine Returns.bind hla (Returns.bind hlb ?_)
           rw [bitmask_eq_bind, hd]
           simp only [(digits_full c hc).mpr hall, bne, i32_lit, beq_self_eq_true,
             Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          exact Yields.pure_of_eq (by rw [i32_add, Nat.mul_succ])
+          exact Returns.pure_of_eq (by rw [i32_add, Nat.mul_succ])
       · obtain ⟨o, ho, hco, hlt⟩ := exists_first (fun i => c i = 1) 16
           (Classical.byContradiction fun hn => hall fun i hi =>
             Classical.byContradiction fun h => hn ⟨i, hi, h⟩)
@@ -251,21 +251,21 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
             split at hco0
             · omega
             · rename_i h; rw [← Nat.add_assoc, ← Nat.add_assoc]; exact h
-        · refine Yields.bind hla (Yields.bind hlb ?_)
+        · refine Returns.bind hla (Returns.bind hlb ?_)
           rw [bitmask_eq_bind, hd]
           simp only [bne, i32_lit, i32_beq (digits 1 c 16) 65535 (by omega) (by decide), hne, decide_false,
             Bool.not_false, ↓reduceIte, i32_xor (digits 1 c 16) 65535 (by omega) (by decide), digits_xor c hc,
             ctz_digits (fun i => 1 - c i) (fun i => by omega) o ho (by show 1 - c o = 1; omega)
               (fun i hi => by have := hlt' i hi; show 1 - c i = 0; omega),
             pure_bind, i32_add, i32_min (16 * j + o) m (by omega) (by omega)]
-          exact Yields.pure _ _ _
+          exact Returns.pure _ _ _
     · refine ⟨_, Or.inr ⟨0, (Int32.ofNat (16 * j), ret), rfl, Or.inl ⟨rfl, by
         unfold Run; exact ⟨Nat.le_refl _, fun i hi => heq i (by omega) hi, fun h => absurd h (by omega)⟩⟩⟩, ?_⟩
       simp only [i32_lt (16 * j) m h16 (by omega), hjm, decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e, n, ret⟩ (⟨rfl, hr⟩ | ⟨rfl, k, rfl, hr⟩)
-    · exact ⟨_, ⟨m, rfl, hr⟩, by simp only; exact Yields.pure _ _ _⟩
-    · exact ⟨_, ⟨k, rfl, hr⟩, by simp only; exact Yields.pure _ _ _⟩
+    · exact ⟨_, ⟨m, rfl, hr⟩, by simp only; exact Returns.pure _ _ _⟩
+    · exact ⟨_, ⟨k, rfl, hr⟩, by simp only; exact Returns.pure _ _ _⟩
 
 /-! ## `longest_match` -/
 
@@ -317,17 +317,17 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
     (hprev : ∀ k, k < 32768 → ∃ v, fp k = some v) (hbest : best < 2 ^ 31) (hmc : mc < 2 ^ 31)
     (hnice : nice < 2 ^ 31) (hF : mc < F) (hF258 : 258 < F) :
     ∃ n d, Found data pos best (min (L - pos) 258) n d ∧
-      Yields F («core:deflate/core:deflate/Matcher::longest_match» self (Int32.ofNat pos) (Int32.ofNat h)
+      Returns F («core:deflate/core:deflate/Matcher::longest_match» self (Int32.ofNat pos) (Int32.ofNat h)
         (Int32.ofNat best) (Int32.ofNat mc) (Int32.ofNat nice)) (Int32.ofNat n, Int32.ofNat d)
         (Tables P Qh Qp data fh fp) := by
   suffices hs : ∃ v, (∃ n d, v = (Int32.ofNat n, Int32.ofNat d) ∧ Found data pos best (min (L - pos) 258) n d) ∧
-      Yields F _ v (Tables P Qh Qp data fh fp) by
+      Returns F _ v (Tables P Qh Qp data fh fp) by
     obtain ⟨_, ⟨n, d, rfl, hf⟩, hy⟩ := hs
     exact ⟨n, d, hf, hy⟩
   simp only [«core:deflate/core:deflate/Matcher::longest_match»,
     «core:deflate/core:deflate/Matcher::longest_match$loop_1».eq_unfold, «core:deflate/MAX_MATCH», hw.len, hw.window,
     hw.low, pure_bind, i32_lit, bucket h hhw]
-  refine bind_ex ((at_yields self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
+  refine bind_ex ((at_returns self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
   wado_step
   generalize hml : min (L - pos) 258 = ml
   have hml1 : ml ≤ 258 ∧ pos + ml ≤ L := by omega
@@ -344,19 +344,19 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
     have hbL : bL < 2 ^ 31 := by rcases hf with ⟨rfl, -⟩ | ⟨-, -, h, -⟩ <;> omega
     have hge : best ≤ bL := by rcases hf with ⟨rfl, -⟩ | ⟨-, h, -⟩ <;> omega
     have hdone : ∀ c, ∃ st, Passes I μ Q (Int32.ofNat bL, Int32.ofNat bD, c, Int32.ofNat n) st ∧
-        Yields F (pure (Step.done 0 (Int32.ofNat bL, Int32.ofNat bD, c, Int32.ofNat n))) st T :=
-      fun c => ⟨_, Or.inr ⟨0, _, rfl, bL, bD, rfl, rfl, hf⟩, Yields.pure _ _ _⟩
+        Returns F (pure (Step.done 0 (Int32.ofNat bL, Int32.ofNat bD, c, Int32.ofNat n))) st T :=
+      fun c => ⟨_, Or.inr ⟨0, _, rfl, bL, bD, rfl, rfl, hf⟩, Returns.pure _ _ _⟩
     have hnext : ∀ c bL' bD', c < 2 ^ 31 → n < mc → Found data pos best ml bL' bD' →
         ∃ st, Passes I μ Q (Int32.ofNat bL, Int32.ofNat bD, Int32.ofNat c, Int32.ofNat n) st ∧
-          Yields F («core:linear/core:linear/LinearArray<i32>::at$unchecked» self.prev
+          Returns F («core:linear/core:linear/LinearArray<i32>::at$unchecked» self.prev
             (Int32.ofNat c &&& Int32.ofNat (32768 - 1)) >>= fun v =>
               pure (Step.next (Int32.ofNat bL', Int32.ofNat bD', v, Int32.ofNat (n + 1)))) st T := by
       intro c bL' bD' hc hnm hf'
       obtain ⟨v, hv⟩ := hprev (c % 32768) (by omega)
       rw [show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low c 15 (by omega)]
       refine ⟨_, Or.inl ⟨_, rfl, ⟨bL', bD', n + 1, rfl, rfl, rfl, by omega, hf'⟩, ?_⟩,
-        Yields.bind ((at_yields self.prev Qp _ v F fp hpp hv).mono
-          fun _ h => h.2.2) (Yields.pure _ _ _)⟩
+        Returns.bind ((at_returns self.prev Qp _ v F fp hpp hv).mono
+          fun _ h => h.2.2) (Returns.pure _ _ _)⟩
       simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
     simp only
     by_cases hx : Int32.ofNat 0 ≤ x
@@ -364,7 +364,7 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
       by_cases hnm : n < mc
       · by_cases hcp : c < pos ∧ pos - c ≤ 32768
         · have hmatch : ∃ st, Passes I μ Q (Int32.ofNat bL, Int32.ofNat bD, Int32.ofNat c, Int32.ofNat n) st ∧
-              Yields F («core:deflate/core:deflate/Matcher::match_len» self (Int32.ofNat c) (Int32.ofNat pos)
+              Returns F («core:deflate/core:deflate/Matcher::match_len» self (Int32.ofNat c) (Int32.ofNat pos)
                 (Int32.ofNat ml) >>= fun r =>
                 if (decide (Int32.ofNat 3 ≤ r) && decide (Int32.ofNat bL < r)) = true then
                   if decide (Int32.ofNat nice ≤ r) = true then
@@ -387,17 +387,17 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
                   rw [show pos - (pos - c) = c by omega]; exact hr.2.1 i hi⟩
               by_cases hnice : nice ≤ r
               · wado_step
-                exact ⟨_, Or.inr ⟨0, _, rfl, r, pos - c, rfl, rfl, hf'⟩, Yields.pure _ _ _⟩
+                exact ⟨_, Or.inr ⟨0, _, rfl, r, pos - c, rfl, rfl, hf'⟩, Returns.pure _ _ _⟩
               · wado_step
                 exact hnext c r (pos - c) hc hnm hf'
             · rcases (show r < 3 ∨ r ≤ bL by omega) with h | h <;> wado_step <;>
                 exact hnext c bL bD hc hnm hf
           by_cases hcm : max bL 2 < ml
           · wado_step
-            have hb : ∀ k, k < data.size → Yields F («core:deflate/core:deflate/Matcher::byte» self (Int32.ofNat k))
+            have hb : ∀ k, k < data.size → Returns F («core:deflate/core:deflate/Matcher::byte» self (Int32.ofNat k))
                 data[k]! T := fun k hk => by
               simp only [«core:deflate/core:deflate/Matcher::byte»]
-              exact (input_at_yields data self.bytes P k F hp hk).mono fun _ h => h.1
+              exact (input_at_returns data self.bytes P k F hp hk).mono fun _ h => h.1
             refine bind_ex (hb _ (by omega)) (bind_ex (hb _ (by omega)) ?_)
             by_cases e1 : data[c + max bL 2]!.toNat = data[pos + max bL 2]!.toNat
             · wado_step
@@ -422,6 +422,6 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
       exact hdone x
   · rintro ⟨e, b1, b2, b3, b4⟩ ⟨bL, bD, h1, h2, hf⟩
     simp only at h1 h2; subst h1 h2
-    exact ⟨_, ⟨bL, bD, rfl, hf⟩, by simp only; exact Yields.pure _ _ _⟩
+    exact ⟨_, ⟨bL, bD, rfl, hf⟩, by simp only; exact Returns.pure _ _ _⟩
 
 end TranslatedMatcher

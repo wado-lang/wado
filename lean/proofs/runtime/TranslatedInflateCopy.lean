@@ -7,7 +7,7 @@ import Wado.Lemmas
 `decompress` copies its input list into linear memory with
 `gc_array_to_memory`, and its output back into a list with
 `memory_to_byte_list`. `to_memory_runs` proves the first copies every byte and
-touches nothing else, and `to_list_yields` that the second copies every byte
+touches nothing else, and `to_list_returns` that the second copies every byte
 and leaves memory as it was.
 -/
 
@@ -293,15 +293,15 @@ theorem word_shr (out : ByteArray) (q t : Nat) (ht : t < 8) (s : Int64) (hs : s.
   rw [shr_byte _ (8 * t) s hs (by omega), word_byte _ (fun _ => UInt8.toNat_lt _) t ht, UInt8.ofNat_toNat]
 
 theorem load_word (P q : Nat) (out : ByteArray) (F : Nat) (hq : q + 8 ≤ out.size) :
-    Yields F (Builtin.i64_load (Int32.ofNat (P + q))) (Bits.ofNat (digits 8 (fun k => out[q + k]!.toNat) 8))
+    Returns F (Builtin.i64_load (Int32.ofNat (P + q))) (Bits.ofNat (digits 8 (fun k => out[q + k]!.toNat) 8))
       (Holds P out 0 out.size) := by
   rw [← i32_add]
-  exact load_yields (α := Int64) P q out 0 out.size F (Nat.zero_le _) hq (by decide)
+  exact load_returns (α := Int64) P q out 0 out.size F (Nat.zero_le _) hq (by decide)
 
 theorem load_byte (P q : Nat) (out : ByteArray) (F : Nat) (hq : q < out.size) :
-    Yields F (Builtin.i32_load8_u (Int32.ofNat (P + q))) out[q]! (Holds P out 0 out.size) := by
+    Returns F (Builtin.i32_load8_u (Int32.ofNat (P + q))) out[q]! (Holds P out 0 out.size) := by
   rw [← i32_add]
-  exact load_u8_yields P q out 0 out.size F (Nat.zero_le _) hq
+  exact load_u8_returns P q out 0 out.size F (Nat.zero_le _) hq
 
 /-- The fresh array of `out.size` bytes. -/
 theorem array_new_pre (out : ByteArray) (hs : out.size < 2 ^ 31) :
@@ -314,52 +314,52 @@ theorem array_new_pre (out : ByteArray) (hs : out.size < 2 ^ 31) :
 
 /-- `memory_into_gc_array` fills a fresh array with the bytes memory holds,
 eight at a time, then one, and leaves memory as it was. -/
-theorem into_gc_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
-    Yields F («core:rt/memory_into_gc_array» (pre out 0) 0 (Int32.ofNat P) (Int32.ofNat out.size))
+theorem into_gc_returns (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
+    Returns F («core:rt/memory_into_gc_array» (pre out 0) 0 (Int32.ofNat P) (Int32.ofNat out.size))
       ((), out.data) (Holds P out 0 out.size) := by
   simp only [«core:rt/memory_into_gc_array»,
     «core:rt/memory_into_gc_array$loop_1».eq_unfold, «core:rt/memory_into_gc_array$loop_2».eq_unfold]
-  refine Yields.bind (loop_yields _ _ (fun j => (pre out (8 * j), Int32.ofNat (8 * j))) (out.size / 8) F rfl
+  refine Returns.bind (loop_returns _ _ (fun j => (pre out (8 * j), Int32.ofNat (8 * j))) (out.size / 8) F rfl
     (by omega) ?_ ?_) ?_
   · intro j hj
     have h8 : 8 * j + 8 ≤ out.size := by omega
     simp only [i32_lit]
     simp (disch := omega) only [i32_le_sub, h8, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, i32_add,
       Nat.zero_add]
-    refine Yields.bind (load_word P (8 * j) out F h8) ?_
+    refine Returns.bind (load_word P (8 * j) out F h8) ?_
     rw [word_low, word_shr out _ 1 (by decide) _ (by decide), word_shr out _ 2 (by decide) _ (by decide),
       word_shr out _ 3 (by decide) _ (by decide), word_shr out _ 4 (by decide) _ (by decide),
       word_shr out _ 5 (by decide) _ (by decide), word_shr out _ 6 (by decide) _ (by decide),
       word_shr out _ 7 (by decide) _ (by decide)]
     simp (disch := (try simp only [pre_size]); omega) only [set_u8, pure_bind, pre_set]
     rw [show 8 * (j + 1) = 8 * j + 7 + 1 by omega]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · simp only [i32_lit]
     simp (disch := omega) only [i32_le_sub, show ¬ 8 * (out.size / 8) + 8 ≤ out.size by omega, decide_false,
       Bool.not_false, ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · have hr : 8 * (out.size / 8) + (out.size - 8 * (out.size / 8)) = out.size := by omega
-    refine Yields.bind (loop_yields _ _ (fun j => (pre out (8 * (out.size / 8) + j),
+    refine Returns.bind (loop_returns _ _ (fun j => (pre out (8 * (out.size / 8) + j),
       Int32.ofNat (8 * (out.size / 8) + j))) (out.size - 8 * (out.size / 8)) F rfl (by omega) ?_ ?_) ?_
     · intro j hj
       simp only [i32_lit]
       simp (disch := omega) only [i32_lt, show 8 * (out.size / 8) + j < out.size by omega, decide_true,
         Bool.not_true, Bool.false_eq_true, ↓reduceIte, i32_add, Nat.zero_add]
-      refine Yields.bind (load_byte P _ out F (by omega)) ?_
+      refine Returns.bind (load_byte P _ out F (by omega)) ?_
       simp (disch := (try simp only [pre_size]); omega) only [set_u8, pure_bind, pre_set]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · simp (disch := omega) only [i32_lt, hr, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · simp only [hr, pre_full]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
 
 /-- `memory_to_byte_list` makes the list of the bytes memory holds. -/
-theorem to_list_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
-    Yields F («core:rt/memory_to_byte_list» (Int32.ofNat P) (Int32.ofNat out.size))
+theorem to_list_returns (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
+    Returns F («core:rt/memory_to_byte_list» (Int32.ofNat P) (Int32.ofNat out.size))
       ({ repr := out.data, used := Int32.ofNat out.size } : «core:prelude/list.wado/List<u8>»)
       (Holds P out 0 out.size) := by
   simp only [«core:rt/memory_to_byte_list», «core:rt/memory_to_gc_array», array_new_pre out (by omega), pure_bind,
     bind_assoc, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_from_raw»]
-  exact Yields.bind (into_gc_yields out P F hs hF) (Yields.pure _ _ _)
+  exact Returns.bind (into_gc_returns out P F hs hF) (Returns.pure _ _ _)
 
 end TranslatedInflateCopy

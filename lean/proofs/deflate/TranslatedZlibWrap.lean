@@ -14,20 +14,20 @@ namespace TranslatedZlibWrap
 into the room `reserve` made. -/
 theorem be_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes) (d : ByteArray) (h : Filled l d)
     (hr : d.size + w ≤ l.repr.size) :
-    Yields F (Wado.loop (l, Int32.ofNat 0)
+    Returns F (Wado.loop (l, Int32.ofNat 0)
       («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>$loop_1» x (Int32.ofNat w)))
       (0, (pushes l d.size (fun i => leByte x.toNat (w - 1 - i)) w, Int32.ofNat w)) := by
   have hc := h.cap
-  refine loop_yields _ _ (fun i => (pushes l d.size (fun i => leByte x.toNat (w - 1 - i)) i, Int32.ofNat i))
+  refine loop_returns _ _ (fun i => (pushes l d.size (fun i => leByte x.toNat (w - 1 - i)) i, Int32.ofNat i))
     w F rfl hF ?_ ?_
   · intro i hi
     obtain ⟨⟨⟨⟨hu, hsz, -⟩, -⟩, -⟩, hrs⟩ := pushes_holds l d (fun i => leByte x.toNat (w - 1 - i)) h i (by omega)
     simp only [ByteArray.size_append, byteRun_size] at hu hsz
     wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>$loop_1»,
       push_within_ok _ _ _ hu (by omega), hi, le_byte x (w - 1 - i) (by omega)]
-    exact Yields.pure_of_eq rfl
+    exact Returns.pure_of_eq rfl
   · wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>$loop_1»]
-    exact Yields.pure_of_eq rfl
+    exact Returns.pure_of_eq rfl
 
 theorem byteRun_be32 (v : UInt32) : byteRun (fun i => leByte v.toNat (4 - 1 - i)) 4 = be32 v := by
   have := v.toNat_lt
@@ -36,7 +36,7 @@ theorem byteRun_be32 (v : UInt32) : byteRun (fun i => leByte v.toNat (4 - 1 - i)
 
 theorem push_be32_ok (F : Nat) (hF : 4 < F) (l : Bytes) (d : ByteArray) (v : UInt32) (h : Filled l d)
     (hs : d.size + 4 < 2 ^ 28) :
-    ∃ l', Yields F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>» l v) ((), l') ∧
+    ∃ l', Returns F («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>» l v) ((), l') ∧
       Filled l' (d ++ be32 v) := by
   obtain ⟨l1, e1, h1, hr1⟩ := reserve_ok l d 4 h (by omega)
   have hv : (Wado.cast v : UInt64).toNat = v.toNat := by
@@ -49,7 +49,7 @@ theorem push_be32_ok (F : Nat) (hF : 4 < F) (l : Bytes) (d : ByteArray) (v : UIn
       «core:prelude/bytes.wado/u32^core:prelude/bytes.wado/FromLeBytes::bits», e1, hdiv]
     have := be_loop F 4 (by omega) hF (Wado.cast v) l1 d h1 hr1
     rw [hv] at this
-    exact Yields.bind this (Yields.pure F _ _)
+    exact Returns.bind this (Returns.pure F _ _)
   · rw [← byteRun_be32]
     exact (pushes_holds l1 d _ h1 4 hr1).1
 
@@ -59,7 +59,7 @@ theorem wrap_tail (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (hD 
     (hs : D.size + 6 < 2 ^ 28) (checksum : UInt32) (X Y r : Int32) (flg : Nat)
     (hr : (WDiv.rem X (Int32.ofNat 31) : M Int32) = pure r)
     (hb : (Wado.cast (Y + (Int32.ofNat 31 - r)) : UInt8) = flg.toUInt8) :
-    ∃ out, Yields F (do
+    ∃ out, Returns F (do
         let l ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>::with_capacity» (Int32.ofNat (D.size + 6))
         let r ← WDiv.rem X (Int32.ofNat 31)
         let x ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>::push» l (UInt8.ofNat 120)
@@ -83,7 +83,7 @@ theorem wrap_tail (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (hD 
     simp only [Nat.zero_add] at e3
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, e3]
     simp only [pure_bind]
-    exact Yields.bind y4 (Yields.pure F _ _)
+    exact Returns.bind y4 (Returns.pure F _ _)
   · have : ByteArray.empty ++ ⟨#[UInt8.ofNat 120]⟩ ++ ⟨#[flg.toUInt8]⟩ =
         (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ : ByteArray) := by
       apply ByteArray.ext; simp [ByteArray.data_append]
@@ -98,7 +98,7 @@ def flevel (level : Int32) : Nat :=
 theorem zlib_wrap_ok (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (hD : Filled deflated D)
     (hs : D.size + 6 < 2 ^ 28) (level : Int32) (checksum : UInt32) :
     ∃ flg, ZlibHeaderOk 120 flg ∧ flg / 64 = flevel level ∧
-      ∃ out, Yields F («core:deflate/zlib_wrap» deflated level checksum) out ∧
+      ∃ out, Returns F («core:deflate/zlib_wrap» deflated level checksum) out ∧
         Filled out (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ ++ D ++ be32 checksum) := by
   rw [«core:deflate/zlib_wrap»]
   have hcmf : Int32.ofNat 8 ||| (Int32.ofNat 15 - Int32.ofNat 8) <<< Int32.ofNat 4 = Int32.ofNat 120 := by decide

@@ -79,13 +79,13 @@ theorem codes_eq (state : TranslatedInflateBits.State) (input : Input) (output :
 /-! ## Pieces of a pass -/
 
 /-- `reserve` grows nothing where the block already has the room. -/
-theorem reserve_yields (o : Output) (cap l n F : Nat) (H : Mem → Prop) (hcap : o.bytes.len = Int32.ofNat cap)
+theorem reserve_returns (o : Output) (cap l n F : Nat) (H : Mem → Prop) (hcap : o.bytes.len = Int32.ofNat cap)
     (hl : o.len = Int32.ofNat l) (hroom : l + n ≤ cap) (hcap31 : cap < 2 ^ 31) :
-    Yields F («core:deflate/core:deflate/Output::reserve» o (Int32.ofNat n)) ((), o) H := by
+    Returns F («core:deflate/core:deflate/Output::reserve» o (Int32.ofNat n)) ((), o) H := by
   simp (disch := omega) only [«core:deflate/core:deflate/Output::reserve», «core:linear/core:linear/LinearArray<u8>::len»,
     hcap, hl, pure_bind, i32_sub, i32_lt, show ¬ cap - l < n by omega, decide_false, Bool.false_eq_true,
     ↓reduceIte]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 theorem symbol_room : «core:deflate/SYMBOL_ROOM» = pure (Int32.ofNat 273) := rfl
 
@@ -216,24 +216,24 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
     fun mem h => cc.hW mem h.1.2.2.2
   simp only [«core:deflate/inflate_symbol», symbol_room, pure_bind]
-  refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
+  refine Reaches.bind_returns (reserve_returns _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
     oc.hcap31) (fun _ _ => trivial) ?_
   simp only [seek_lencode_off, seek_lenbits, cc.hlo, cc.hlb, Tab.root]
-  have hdy := decode_yields cc.hlc st data input Pi Q lt.ts pos b F w out (Outs P cap s out Fr)
+  have hdy := decode_returns cc.hlc st data input Pi Q lt.ts pos b F w out (Outs P cap s out Fr)
     (fun mem h => ⟨(hH mem h).1, (hH mem h).2.1⟩) cc.hpi cc.hq cc.he hf (by omega)
   rw [show Huffman.ofLengths (lensOf lt.la lt.lo lt.n) = lt.huff from rfl] at hdy
   cases hd : lt.huff.decode ⟨data, w⟩ ⟨pos, out⟩ with
   | error e st1 =>
     rw [hd] at hdy
-    refine Reaches.bind_yields hdy (fun _ h => h) ?_
-    refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) ?_
+    refine Reaches.bind_returns hdy (fun _ h => h) ?_
+    refine Reaches.of_returns (Returns.pure _ _ _) (fun _ h => h) ?_
     intro mem hm
     rw [symbol_dec_err _ _ _ _ _ e hd]
     exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
   | ok v st1 =>
     obtain ⟨hv, hL1, hL15, rfl, -, hin⟩ := Zlib.Canonical.decode_sound _ data pos out v st1 hd
     rw [hd] at hdy
-    refine Reaches.bind_yields hdy (fun _ h => h) ?_
+    refine Reaches.bind_returns hdy (fun _ h => h) ?_
     have hv288 : v < 288 := by
       have := cc.hlc.hsym; simp only [Tab.lens, lensOf_size] at hv; simp at this; omega
     obtain ⟨ho, ho2, hval⟩ := symEnt_ok 1 v (by simpa using hv288)
@@ -261,9 +261,9 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
         · simp only [ByteArray.size_push, ← Nat.add_assoc]; rfl
         · exact hm
         · simp only [ByteArray.size_push] at h; omega
-      · refine Reaches.bind_yields (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
+      · refine Reaches.bind_returns (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
           (by rw [outAt_len, show s + out.size = mx by omega]) oc.hm) (fun _ h => h) ?_
-        refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem hm =>
+        refine Reaches.of_returns (Returns.pure _ _ _) (fun _ h => h) fun mem hm =>
           ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
         simp only [ByteArray.size_push] at h; omega
     by_cases hend : v = 256
@@ -296,14 +296,14 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
     obtain ⟨o1, o2, o3, o4⟩ := extra_ops row.extra (by omega)
     simp only [o1, o2, o3, o4, Bool.false_eq_true, ↓reduceIte]
     have hHi : ∀ mem, Outs P cap s out Fr mem → Holds Pi data 0 data.size mem := fun mem h => (hH mem h).1
-    refine Reaches.bind_yields ((need_bits_checked_yields st data input Pi (pos + L) b1 row.extra F cc.hpi hf1 cc.he
+    refine Reaches.bind_returns ((need_bits_checked_returns st data input Pi (pos + L) b1 row.extra F cc.hpi hf1 cc.he
       (by omega) (by omega)).mono hHi) (fun _ h => h) ?_
     have hvr := value_run row data w (pos + L) out hpL
     by_cases ht : pos + L + row.extra ≤ data.size * 8
     · simp only [ht, ↓reduceIte, show ¬ data.size * 8 < pos + L + row.extra by omega] at hvr ⊢
       obtain ⟨hf2, hb2, hn2⟩ := fits_need hf1 hb1 (by omega) ht
       generalize b1 + 8 * ((row.extra - b1 + 7) / 8) = b2 at hf2 hb2 hn2 ⊢
-      refine Reaches.bind_yields (take_bits_yields st data (pos + L) b2 row.extra F _ hf2 hn2 (by omega))
+      refine Reaches.bind_returns (take_bits_returns st data (pos + L) b2 row.extra F _ hf2 hn2 (by omega))
         (fun _ h => h) ?_
       have hx := lsb_lt data (pos + L) row.extra
       have hx32 : lsb data (pos + L) row.extra < 32 :=
@@ -329,12 +329,12 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       simp only [seek_distcode_off, seek_distbits, cc.hdo, cc.hdb, Tab.droot]
       have hf3 : Fits data (pos + L + row.extra) (b2 - row.extra) := by
         obtain ⟨h1, h2, h3, h4⟩ := hf2; exact ⟨h1, by omega, by omega, by omega⟩
-      obtain ⟨rd, hdy, hrok, hrno, pd, cd, hrs⟩ := ddecode_yields cc.hdc st data input Pi Q dt.ts (pos + L + row.extra)
+      obtain ⟨rd, hdy, hrok, hrno, pd, cd, hrs⟩ := ddecode_returns cc.hdc st data input Pi Q dt.ts (pos + L + row.extra)
         (b2 - row.extra) F w out (Outs P cap s out Fr) (fun mem h => ⟨(hH mem h).1, (hH mem h).2.2⟩) cc.hpi cc.hq
         cc.he hf3 (by omega)
       rw [show Huffman.ofLengths (lensOf dt.la dt.lo dt.n) = dt.huff from rfl] at hrok hrno
       rw [Dec.bind_run]
-      refine Reaches.bind_yields hdy (fun _ h => h) ?_
+      refine Reaches.bind_returns hdy (fun _ h => h) ?_
       cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
       | error e _ =>
         rcases hrno (fun s' st' h => by rw [hdd] at h; cases h) with h1 | h1 <;> obtain ⟨r1, r2⟩ := rd <;>
@@ -369,7 +369,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
           generalize distanceRows[d]! = drow at he13 hcover hdlow hdhigh ⊢
           obtain ⟨p1, p2, p3, p4⟩ := extra_ops drow.extra he13
           simp only [p3, p4, Bool.false_eq_true, ↓reduceIte]
-          refine Reaches.bind_yields ((need_bits_checked_yields st data input Pi (pos + L + row.extra + L2) b4
+          refine Reaches.bind_returns ((need_bits_checked_returns st data input Pi (pos + L + row.extra + L2) b4
             drow.extra F cc.hpi hf4 cc.he (by omega) (by omega)).mono hHi) (fun _ h => h) ?_
           have hvr2 := value_run drow data w (pos + L + row.extra + L2) out hpD
           rw [Dec.bind_run, hvr2]
@@ -377,7 +377,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
           · simp only [ht2, ↓reduceIte, show ¬ data.size * 8 < pos + L + row.extra + L2 + drow.extra by omega]
             obtain ⟨hf5, hb5, hn5⟩ := fits_need hf4 hb4 he13 ht2
             generalize b4 + 8 * ((drow.extra - b4 + 7) / 8) = b5 at hf5 hb5 hn5 ⊢
-            refine Reaches.bind_yields (take_bits_yields st data _ b5 drow.extra F _ hf5 hn5 (by omega))
+            refine Reaches.bind_returns (take_bits_returns st data _ b5 drow.extra F _ hf5 hn5 (by omega))
               (fun _ h => h) ?_
             have hx2 := lsb_lt data (pos + L + row.extra + L2) drow.extra
             generalize lsb data (pos + L + row.extra + L2) drow.extra = x2 at hx2 ⊢
@@ -389,13 +389,13 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
                 (pos + L + row.extra + L2 + drow.extra) (Outs P cap s out Fr) oc.hs rfl oc.hwin (by omega) oc.hw31
                 (by omega) hfar
               rw [hcb]
-              refine Reaches.bind_yields hy (fun _ h => h) ?_
+              refine Reaches.bind_returns hy (fun _ h => h) ?_
               exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
             have hcb := copyBack_ok (drow.low + x2) (row.low + x) data w (pos + L + row.extra + L2 + drow.extra) out
               (by omega) (by omega)
             rw [hcb]
             by_cases hfull : mx - (s + out.size) < row.low + x
-            · refine Reaches.bind_yields (copy_match_full (outAt o (s + out.size)) s mx (row.low + x) (drow.low + x2) F
+            · refine Reaches.bind_returns (copy_match_full (outAt o (s + out.size)) s mx (row.low + x) (drow.low + x2) F
                 out w _ oc.hs rfl oc.hm oc.hwin (by omega) (by omega) oc.hw31 hs hmx31 hfull (by omega))
                 (fun _ h => h) ?_
               refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm =>
