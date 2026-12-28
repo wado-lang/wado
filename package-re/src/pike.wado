@@ -51,7 +51,7 @@ internal struct Cache {
     next: Threads,
     /// Every slot unset, for the program searched last.
     fresh: List<i32>,
-    /// Where the pattern's lookarounds pass in the text the iterator reads.
+    /// The text searched, and where the pattern's lookarounds pass in it.
     internal oracle: Oracle,
     /// The backtracker's: a bit for each state at each position, and the
     /// threads it has yet to run.
@@ -60,12 +60,12 @@ internal struct Cache {
 }
 
 impl Cache {
-    internal fn new() -> Cache {
+    internal fn new(oracle: Oracle) -> Cache {
         return Cache {
             current: Threads::new(0),
             next: Threads::new(0),
             fresh: [],
-            oracle: Oracle::new(),
+            oracle,
             visited: [],
             stack: [],
         };
@@ -100,19 +100,12 @@ internal variant Within {
     Span(i32),
 }
 
-/// The capture slots of the leftmost-first match at or after `start`, which
-/// lies on a character boundary of `text`; an unset slot is -1. Under
-/// `Goal::Any`, those of whichever match is found first. A program that reads
-/// backward searches `Within::Span` only, and `cache.oracle` is that of
-/// `text` where the program holds a lookaround.
-internal fn search(
-    program: &Program,
-    cache: &mut Cache,
-    text: StrSlice,
-    start: i32,
-    within: Within,
-    goal: Goal,
-) -> Option<List<i32>> {
+/// The capture slots of the match `goal` asks for among those `within` allows
+/// from `start`, a character boundary of the text of `cache.oracle`; an unset
+/// slot is -1. Under `Goal::Any`, those of whichever match is found first. A
+/// program that reads backward searches `Within::Span` only.
+internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Within, goal: Goal) -> Option<List<i32>> {
+    let text = cache.oracle.text;
     if cache.current.seen.len() < program.states() {
         cache.current = Threads::new(program.states());
         cache.next = Threads::new(program.states());
@@ -127,6 +120,9 @@ internal fn search(
     };
     assert forward || anchored;
     assert anchored || goal != Goal::Longest;
+    if program.looks {
+        cache.oracle.fill(i32::min(start, limit), i32::max(start, limit));
+    }
     let oracle = &cache.oracle;
     let mut matched: Option<List<i32>> = null;
     let mut pos = start;
@@ -219,7 +215,7 @@ fn add(program: &Program, oracle: &Oracle, text: StrSlice, to: &mut Threads, pc:
                 }
             },
             Lookaround([index, mark]) => {
-                if oracle.passes(index, pos) {
+                if vouched oracle.passes(index, pos) {
                     let mut s = t.slots;
                     if mark >= 0 {
                         s[mark] = pos;

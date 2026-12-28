@@ -18,7 +18,7 @@
 
 use { HashIndex } from "core:collections";
 use { Landmark } from "./landmark.wado";
-use { Markers, Oracle } from "./oracle.wado";
+use { Oracle } from "./oracle.wado";
 use { Direction, Look, LookaroundPrograms, Program, relocate } from "./program.wado";
 use { Window } from "./window.wado";
 
@@ -129,7 +129,7 @@ internal struct Dfa {
     trail: i32,
     /// The bits of `bodies` that match where `close` last followed them.
     hits: i32,
-    /// `Markers::ahead` where the DFA reads the lookaheads from the byte after
+    /// `Lookarounds::ahead` where the DFA reads the lookaheads from the byte after
     /// each position, and else empty.
     ahead: List<i32>,
     scan: DfaScan,
@@ -193,8 +193,8 @@ internal struct Dfa {
 
 impl Dfa {
     /// The DFA of `program`, whose pattern holds `lookarounds`. Given
-    /// `trailing`, the pattern's `Markers::ahead`, it reads no oracle, which
-    /// asks for what `trails` answers.
+    /// `trailing`, the pattern's `Lookarounds::ahead`, it reads no oracle, which
+    /// only a pattern whose `Lookarounds::trails` is set allows.
     internal fn new(
         program: Program,
         scan: DfaScan,
@@ -677,11 +677,12 @@ impl Dfa {
 
     /// Where the leftmost-first match at or after `start` ends, or the one at
     /// `start` under `DfaScan::EndHere`; or, under `earliest`, where any match
-    /// does. `text` is not empty, `oracle` is its own where the program reads a
-    /// lookaround, and the answer means nothing once the DFA gave up.
-    internal fn scan_forward(&mut self, text: StrSlice, oracle: &Oracle, start: i32, earliest: bool) -> Option<i32>
-        contract !text.is_empty()
+    /// does. The text, that of `oracle`, is not empty, and the answer means
+    /// nothing once the DFA gave up.
+    internal fn scan_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Option<i32>
+        contract !oracle.text.is_empty()
     {
+        let text = oracle.text;
         let len = text.len();
         let shift = 8 + self.looks;
         if self.idle == UNKNOWN {
@@ -689,6 +690,9 @@ impl Dfa {
         }
         if !self.ahead.is_empty() {
             return self.scan_ahead(text, start, earliest);
+        }
+        if self.looks > 0 {
+            oracle.fill(0, len);
         }
         let mut state = if start > 0 && !self.bodies.is_empty() {
             self.start_after(text, start, 0);
@@ -764,7 +768,7 @@ impl Dfa {
                 }
             } else {
                 while pos < len {
-                    symbol = (vouched oracle.bits[pos + 1] as i32 << 8) + vouched text.byte_at(pos) as i32;
+                    symbol = (vouched oracle.matching(pos + 1) << 8) + vouched text.byte_at(pos) as i32;
                     next = vouched self.transitions[(state >> 2 << shift) + symbol];
                     if next & (ACCEPT | DEAD) != 0 {
                         break;
@@ -857,28 +861,20 @@ impl Dfa {
 
     /// Which lookarounds' bodies match at `pos`, for a transition to read.
     fn bits_at(&self, oracle: &Oracle, pos: i32) -> i32 {
-        return if self.looks == 0 { 0 } else { oracle.bits[pos] as i32 };
+        return if self.looks == 0 { 0 } else { oracle.matching(pos) };
     }
 
     /// Where the match ending at `end` and starting leftmost, no further left
-    /// than `floor`, starts. `text` is not empty and holds such a match, and
-    /// `oracle` is that of `lookarounds` in `text`. Where it is not filled, the
-    /// scan fills it with `markers` as far as it reads.
-    internal fn scan_reverse(
-        &mut self,
-        text: StrSlice,
-        oracle: &mut Oracle,
-        lookarounds: &List<LookaroundPrograms>,
-        markers: &mut Markers,
-        floor: i32,
-        end: i32,
-    ) -> i32
-        contract !text.is_empty()
+    /// than `floor`, starts. The text, that of `oracle`, is not empty and holds
+    /// such a match.
+    internal fn scan_reverse(&mut self, oracle: &mut Oracle, floor: i32, end: i32) -> i32
+        contract !oracle.text.is_empty()
     {
+        let text = oracle.text;
         let shift = 8 + self.looks;
         let mut low = floor;
         if self.looks > 0 {
-            oracle.fill(lookarounds, markers, text, i32::max(floor, end - FILLED_FIRST), end);
+            oracle.fill(i32::max(floor, end - FILLED_FIRST), end);
             low = i32::max(floor, oracle.low);
         }
         let mut state = self.start(end == text.len(), self.bits_at(oracle, end));
@@ -904,7 +900,7 @@ impl Dfa {
                 }
             } else {
                 while pos > low {
-                    symbol = (vouched oracle.bits[pos - 1] as i32 << 8) + vouched text.byte_at(pos - 1) as i32;
+                    symbol = (vouched oracle.matching(pos - 1) << 8) + vouched text.byte_at(pos - 1) as i32;
                     let next = vouched self.transitions[(state >> 2 << shift) + symbol];
                     if next & (ACCEPT | DEAD) != 0 {
                         break;
@@ -915,7 +911,7 @@ impl Dfa {
                 if pos == low && low > floor {
                     // Twice as far each time, so that what is read again
                     // before each stretch stays in proportion.
-                    oracle.fill(lookarounds, markers, text, i32::max(floor, 2 * low - end - FILLED_FIRST), low);
+                    oracle.fill(i32::max(floor, 2 * low - end - FILLED_FIRST), low);
                     low = i32::max(floor, oracle.low);
                     continue;
                 }
@@ -936,12 +932,13 @@ impl Dfa {
     /// Records in `oracle` each position a match of the program within
     /// `from..=to` ends at, as one where the body of lookaround `index`
     /// matches. The bits above `index` are those of the lookarounds the program
-    /// may read, and are settled; `text` is not empty. Once the DFA gave up,
+    /// may read, and are settled; the text is not empty. Once the DFA gave up,
     /// what it recorded means nothing.
-    internal fn mark(&mut self, text: StrSlice, oracle: &mut Oracle, index: i32, from: i32, to: i32)
-        contract !text.is_empty()
-        contract from == 0 && to == text.len() || !self.program.asserts(), "`^` and `$` hold at the text's ends"
+    internal fn mark(&mut self, oracle: &mut Oracle, index: i32, from: i32, to: i32)
+        contract !oracle.text.is_empty()
+        contract from == 0 && to == oracle.text.len() || !self.program.asserts(), "`^` and `$` hold at the text's ends"
     {
+        let text = oracle.text;
         assert self.scan == DfaScan::Every;
         let settled = if self.looks == 0 { 0 } else { -1 << index + 1 };
         let lookarounds = &oracle.bits;
@@ -973,7 +970,7 @@ impl Dfa {
                 }
             }
             if state & ACCEPT != 0 {
-                oracle.set(text, index, pos);
+                oracle.set(index, pos);
             }
             let byte = vouched text.byte_at(pos - behind) as i32;
             pos += step;
@@ -985,7 +982,7 @@ impl Dfa {
             }
         }
         if state & ACCEPT != 0 || self.accepts_end(state >> 2, lookarounds[pos] as i32 & settled) {
-            oracle.set(text, index, pos);
+            oracle.set(index, pos);
         }
     }
 }

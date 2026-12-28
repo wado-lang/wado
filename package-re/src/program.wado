@@ -83,6 +83,8 @@ internal struct Program {
     internal shortest: i32,
     internal longest: i32,
     internal direction: Direction,
+    /// Whether an instruction reads an oracle.
+    internal looks: bool,
     /// The lookarounds whose instruction leaves a position in a slot.
     internal marked: List<i32>,
 }
@@ -101,11 +103,11 @@ impl Program {
     /// Whether an instruction asks about the text around it.
     internal fn asserts(&self) -> bool {
         for let inst of &self.insts {
-            if *inst matches { Assert(_) | Lookaround(_) } {
+            if *inst matches { Assert(_) } {
                 return true;
             }
         }
-        return false;
+        return self.looks;
     }
 }
 
@@ -175,6 +177,10 @@ internal fn compile(
     c.group(0, |c| c.node(node))?;
     c.push(Inst::Match)?;
     let [shortest, longest] = match_lens(&c.insts);
+    let mut looks = false;
+    for let inst of &c.insts {
+        looks = looks || *inst matches { Lookaround(_) };
+    }
     let mut marked: List<i32> = [];
     collect_marked(node, &mut marked);
     return Ok(Program {
@@ -185,6 +191,7 @@ internal fn compile(
         shortest,
         longest,
         direction,
+        looks,
         marked,
     });
 }

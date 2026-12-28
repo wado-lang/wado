@@ -4,45 +4,14 @@
 //! lookbehind where one ends, which a pass from the start tells. So a search
 //! reads a lookaround as it reads `\b`, and stays linear in the text.
 //!
-//! Where `trails` says that the forward DFA can answer the lookarounds itself,
-//! only the positions a match's start or groups are read from get filled,
-//! unless the matches lie so close together that filling them all costs less.
+//! What reads an oracle first asks it to `fill` the positions it reads. Where
+//! the forward DFA can answer the lookarounds itself, those are the few a
+//! match's start or groups are read from, unless the matches lie so close
+//! together that filling every position costs less.
 
 use { Dfa, DfaScan, END, runs } from "./dfa.wado";
 use { holds } from "./pike.wado";
 use { LookaroundPrograms, Program } from "./program.wado";
-
-/// The table of one text. No lookaround passes off a character boundary: a
-/// DFA starts a thread at every byte, and one started inside a character
-/// must not match there.
-internal struct Oracle {
-    /// `stride` bytes for each position, a bit for each lookaround, set where
-    /// its body matches: the DFAs read a position's lookarounds as one byte.
-    internal bits: List<u8>,
-    stride: i32,
-    /// The bits of the negated lookarounds, which pass where theirs is unset.
-    negated: List<u8>,
-    /// A bit for each position, set where any of its `bits` may be, so that
-    /// a scan finds the next such position 32 at a time.
-    marked: List<i32>,
-    /// The positions whose bits are filled: `low..=high`, or none where `high`
-    /// is below `low`.
-    internal low: i32,
-    high: i32,
-    /// What trailing has cost so far, in bytes that filling this would read,
-    /// beyond those by which the searches went on.
-    debt: i32,
-}
-
-/// What fills one lookaround's bits: a DFA, built by the first search that
-/// asks, until it gives up.
-internal struct Marker {
-    dfa: Option<Dfa>,
-    /// Whether the scan below answers alone.
-    internal off: bool,
-    /// Whether `Markers::by_byte` fills them instead.
-    by_byte: bool,
-}
 
 /// How many bytes the body of a lookbehind may match for `trails`: a search
 /// reads as many again before where it starts.
@@ -59,44 +28,6 @@ global FILL_COST: i32 = 64;
 /// whole text serves the rest of them.
 global MAX_DEBT: i32 = 2048;
 
-/// Whether a DFA that reads `program` forward can answer `lookarounds`, whose
-/// `Markers` is `markers`, itself: each is a lookbehind of no more than
-/// `MAX_TRAIL` bytes, whose body it follows beside the program, or a lookahead
-/// that asks about one byte, which it reads one byte early.
-internal fn trails(program: &Program, lookarounds: &List<LookaroundPrograms>, markers: &Markers) -> bool {
-    if lookarounds.is_empty() {
-        return false;
-    }
-    for let index of 0..<lookarounds.len() {
-        let l = &lookarounds[index];
-        let body = &l.holds;
-        let answers = if l.is_ahead() {
-            markers.each[index].by_byte;
-        } else {
-            !body.asserts() && 1 <= body.shortest <= body.longest <= MAX_TRAIL;
-        };
-        if !answers {
-            return false;
-        }
-        // A DFA starts a thread at every byte. One that started inside a
-        // character must not match there, where a negated lookaround passes.
-        if l.negated && program.shortest < 1 {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// What fills the oracles of one pattern, kept across its searches.
-internal struct Markers {
-    internal each: List<Marker>,
-    /// What each byte of a text says of the positions beside it, or empty
-    /// where no byte says anything: the lookaheads whose body it is, the
-    /// lookbehinds whose body it is `MAX_BYTE_MARKED` bits above those, and
-    /// `INSIDE` on a byte that continues a character.
-    by_byte: List<i32>,
-}
-
 /// How many lookarounds a pattern may hold for `by_byte` to mark any.
 global MAX_BYTE_MARKED: i32 = 8;
 
@@ -106,16 +37,42 @@ global INSIDE: i32 = 1 << 2 * MAX_BYTE_MARKED;
 /// spends on it what it spends on the text it reads.
 global MARKED_AHEAD: i32 = 8;
 
-impl Markers {
-    internal fn new(lookarounds: &List<LookaroundPrograms>) -> Markers {
-        let mut each: List<Marker> = [];
+/// What fills one lookaround's bits: a DFA, built by the first search that
+/// asks, until it gives up.
+internal struct Marker {
+    dfa: Option<Dfa>,
+    /// Whether `Oracle::scan` answers alone.
+    internal off: bool,
+    /// Whether `Lookarounds::by_byte` fills them instead.
+    by_byte: bool,
+}
+
+/// The lookarounds of one pattern, and what fills their oracles, kept across
+/// its searches.
+internal struct Lookarounds {
+    /// By the index the instruction of each holds.
+    internal programs: List<LookaroundPrograms>,
+    internal markers: List<Marker>,
+    /// What each byte of a text says of the positions beside it, or empty
+    /// where no byte says anything: the lookaheads whose body it is, the
+    /// lookbehinds whose body it is `MAX_BYTE_MARKED` bits above those, and
+    /// `INSIDE` on a byte that continues a character.
+    by_byte: List<i32>,
+    /// Whether a DFA that reads the pattern forward can answer them all itself.
+    internal trails: bool,
+}
+
+impl Lookarounds {
+    /// Those `programs` hold, of the pattern `main` matches.
+    internal fn new(programs: List<LookaroundPrograms>, main: &Program) -> Lookarounds {
+        let mut markers: List<Marker> = [];
         let mut by_byte: List<i32> = List::filled(256, 0);
         let mut any = false;
-        let marks = lookarounds.len() <= MAX_BYTE_MARKED;
+        let marks = programs.len() <= MAX_BYTE_MARKED;
         let none: List<LookaroundPrograms> = [];
-        for let index of 0..<lookarounds.len() {
-            let body = &lookarounds[index].holds;
-            let mut marker = Marker { dfa: null, off: !runs(body, lookarounds.len()), by_byte: false };
+        for let index of 0..<programs.len() {
+            let body = &programs[index].holds;
+            let mut marker = Marker { dfa: null, off: !runs(body, programs.len()), by_byte: false };
             // A body that matches one byte and nothing else asks about the
             // byte beside the position: a lookahead's matches where its byte
             // stands, and a lookbehind's at the position after.
@@ -123,7 +80,7 @@ impl Markers {
                 && body.match_len() == Some(1)
                 && !body.asserts()
                 && let Some(matched) = Dfa::new(*body, DfaScan::Every, &none).matches_byte() {
-                let bit = 1 << if lookarounds[index].is_ahead() { index } else { index + MAX_BYTE_MARKED };
+                let bit = 1 << if programs[index].is_ahead() { index } else { index + MAX_BYTE_MARKED };
                 for let b of 0..<256 {
                     if matched[b] {
                         by_byte[b] |= bit;
@@ -134,15 +91,16 @@ impl Markers {
             }
             // Inside a character a negated lookaround's bit is set, so that
             // it does not pass there.
-            if marks && lookarounds[index].negated {
+            if marks && programs[index].negated {
                 for let b of 0x80..<0xC0 {
                     by_byte[b] |= INSIDE;
                 }
                 any = true;
             }
-            each.push(marker);
+            markers.push(marker);
         }
-        return Markers { each, by_byte: if any { by_byte } else { [] } };
+        let trails = trails(&programs, &markers, main);
+        return Lookarounds { programs, markers, by_byte: if any { by_byte } else { [] }, trails };
     }
 
     /// For each byte, the lookaheads whose body it is, as the bits a DFA's
@@ -165,74 +123,125 @@ impl Markers {
     }
 }
 
-impl Oracle {
-    /// The oracle of a pattern with no lookaround, or of no text yet.
-    internal fn new() -> Oracle {
-        return Oracle { bits: [], stride: 0, negated: [], marked: [], low: 0, high: -1, debt: 0 };
-    }
-
-    /// The oracle of `lookarounds` in a text, with no position filled.
-    internal fn unfilled(lookarounds: &List<LookaroundPrograms>) -> Oracle {
-        let stride = (lookarounds.len() + 7) / 8;
-        let mut negated: List<u8> = List::filled(stride, 0);
-        for let index of 0..<lookarounds.len() {
-            negated[index >> 3] |= (lookarounds[index].negated as i32 << (index & 7)) as u8;
+/// `Lookarounds::trails`: each is a lookbehind of no more than `MAX_TRAIL`
+/// bytes, whose body the DFA follows beside `main`, or a lookahead that asks
+/// about one byte, which it reads one byte early.
+fn trails(programs: &List<LookaroundPrograms>, markers: &List<Marker>, main: &Program) -> bool {
+    for let index of 0..<programs.len() {
+        let l = &programs[index];
+        let body = &l.holds;
+        let answers = if l.is_ahead() {
+            markers[index].by_byte;
+        } else {
+            !body.asserts() && 1 <= body.shortest <= body.longest <= MAX_TRAIL;
+        };
+        if !answers {
+            return false;
         }
-        return Oracle { bits: [], stride, negated, marked: [], low: 0, high: -1, debt: 0 };
+        // A DFA starts a thread at every byte. One that started inside a
+        // character must not match there, where a negated lookaround passes.
+        if l.negated && main.shortest < 1 {
+            return false;
+        }
+    }
+    return !programs.is_empty();
+}
+
+/// The table of one text. No lookaround passes off a character boundary: a
+/// DFA starts a thread at every byte, and one started inside a character
+/// must not match there.
+internal struct Oracle {
+    internal text: StrSlice,
+    lookarounds: Shared<Lookarounds>,
+    /// `stride` bytes for each position, a bit for each lookaround, set where
+    /// its body matches: the DFAs read a position's lookarounds as one byte.
+    internal bits: List<u8>,
+    stride: i32,
+    /// The bits of the negated lookarounds, which pass where theirs is unset.
+    negated: List<u8>,
+    /// A bit for each position, set where any of its `bits` may be, so that
+    /// a scan finds the next such position 32 at a time.
+    marked: List<i32>,
+    /// The positions whose bits are filled: `low..=high`, or none where `high`
+    /// is below `low`.
+    internal low: i32,
+    high: i32,
+    /// What trailing has cost so far, in bytes that filling this would read,
+    /// beyond those by which the searches went on.
+    debt: i32,
+}
+
+impl Oracle {
+    /// The oracle of `lookarounds` in `text`, with no position filled.
+    internal fn new(text: StrSlice, lookarounds: Shared<Lookarounds>) -> Oracle {
+        let programs = &lookarounds.value.programs;
+        let stride = (programs.len() + 7) / 8;
+        let mut negated: List<u8> = List::filled(stride, 0);
+        for let index of 0..<programs.len() {
+            negated[index >> 3] |= (programs[index].negated as i32 << (index & 7)) as u8;
+        }
+        return Oracle { text, lookarounds, bits: [], stride, negated, marked: [], low: 0, high: -1, debt: 0 };
     }
 
-    fn is_whole(&self, text: StrSlice) -> bool {
-        return self.low == 0 && self.high == text.len();
+    /// Whether the next search had better trail than read the whole of this.
+    internal fn worth_trailing(&self) -> bool {
+        return self.debt <= MAX_DEBT && !(self.low == 0 && self.high == self.text.len());
     }
 
-    /// Whether the next search of `text` had better trail than read the whole
-    /// of this.
-    internal fn worth_trailing(&self, text: StrSlice) -> bool {
-        return self.debt <= MAX_DEBT && !self.is_whole(text);
-    }
-
-    /// Records that a search trailed `lookarounds` over `went_on` bytes.
-    internal fn trailed(&mut self, lookarounds: &List<LookaroundPrograms>, went_on: i32) {
+    /// Records that a search trailed over `went_on` bytes.
+    internal fn trailed(&mut self, went_on: i32) {
         let mut cost = TRAIL_COST;
-        for let l of lookarounds {
+        for let l of &self.lookarounds.value.programs {
             cost += l.holds.longest;
         }
         self.debt = i32::max(0, self.debt + cost - went_on);
     }
 
-    fn make_room(&mut self, text: StrSlice) {
-        if self.bits.is_empty() {
-            self.bits = List::filled((text.len() + 1) * self.stride, 0);
-            self.marked = List::filled((text.len() + 32) / 32, 0);
-        }
-    }
-
-    /// Fills the positions `from..=to` of `text`, for `lookarounds` that are
-    /// each one `trails` takes. It reads no more than `MAX_TRAIL` bytes
-    /// besides those.
-    internal fn fill(
-        &mut self,
-        lookarounds: &List<LookaroundPrograms>,
-        markers: &mut Markers,
-        text: StrSlice,
-        from: i32,
-        to: i32,
-    ) {
-        if from >= self.low && to <= self.high {
+    /// Fills the positions `from..=to`, for the caller to read. Where the
+    /// lookarounds do not trail, that takes a pass over the whole text, and
+    /// fills every position.
+    internal fn fill(&mut self, from: i32, to: i32) {
+        if self.low <= from && to <= self.high {
             return;
         }
-        self.debt += FILL_COST + to - from;
-        self.make_room(text);
-        for let index of 0..<lookarounds.len() {
-            let l = &lookarounds[index];
-            let [first, last] = if l.is_ahead() {
-                [from, i32::min(text.len(), to + l.holds.longest)];
-            } else {
-                [i32::max(0, from - l.holds.longest), to];
-            };
-            if !self.mark(index, lookarounds, &mut markers.each[index], text, first, last) {
-                self.fill_all(lookarounds, markers, text);
+        let known = &mut self.lookarounds.value;
+        let len = self.text.len();
+        let whole = from == 0 && to == len;
+        if !whole {
+            if !known.trails {
+                self.fill(0, len);
                 return;
+            }
+            self.debt += FILL_COST + to - from;
+        }
+        if self.bits.is_empty() {
+            self.bits = List::filled((len + 1) * self.stride, 0);
+            self.marked = List::filled((len + 32) / 32, 0);
+        }
+        if !known.by_byte.is_empty() {
+            self.mark_by_byte(&known.by_byte, i32::max(0, from - 1), i32::min(len, to + 1));
+        }
+        // One inside another has the higher index, and is asked while the
+        // outer one's body is read.
+        for let back of 0..<known.programs.len() {
+            let index = known.programs.len() - 1 - back;
+            if known.markers[index].by_byte {
+                continue;
+            }
+            let l = &known.programs[index];
+            let [first, last] = if l.is_ahead() {
+                [from, to + i32::min(l.holds.longest, len - to)];
+            } else {
+                [from - i32::min(l.holds.longest, from), to];
+            };
+            // An empty text is both of its ends at once, which a DFA's
+            // states do not tell apart.
+            if self.text.is_empty() || !self.mark(index, first, last) {
+                if !whole {
+                    self.fill(0, len);
+                    return;
+                }
+                self.scan(index, l);
             }
         }
         if from <= self.high + 1 && to >= self.low - 1 {
@@ -244,63 +253,51 @@ impl Oracle {
         }
     }
 
-    /// Fills every position of `text`; `markers` is that of `lookarounds`.
-    internal fn fill_all(&mut self, lookarounds: &List<LookaroundPrograms>, markers: &mut Markers, text: StrSlice) {
-        if self.is_whole(text) {
-            return;
-        }
-        self.make_room(text);
-        if !markers.by_byte.is_empty() {
-            self.mark_by_byte(&markers.by_byte, text);
-        }
-        // One inside another has the higher index, and is asked while the
-        // outer one's body is read.
-        for let back of 0..<lookarounds.len() {
-            let index = lookarounds.len() - 1 - back;
-            if markers.each[index].by_byte {
-                continue;
-            }
-            // An empty text is both of its ends at once, which a DFA's
-            // states do not tell apart.
-            if text.is_empty() || !self.mark(index, lookarounds, &mut markers.each[index], text, 0, text.len()) {
-                self.scan(index, &lookarounds[index], text);
-            }
-        }
-        self.low = 0;
-        self.high = text.len();
-    }
-
-    internal fn is_empty(&self) -> bool {
-        return self.stride == 0;
-    }
-
     /// Whether lookaround `index` passes at `pos`.
-    internal fn passes(&self, index: i32, pos: i32) -> bool {
+    internal fn passes(&self, index: i32, pos: i32) -> bool
+        contract self.low <= pos <= self.high, "`fill` must have filled `pos`"
+    {
+        return self.settled(index, pos);
+    }
+
+    /// The lookarounds whose bodies match at `pos`, a bit for each, in a
+    /// pattern whose bits fit one byte.
+    internal fn matching(&self, pos: i32) -> i32
+        contract self.stride == 1
+        contract self.low <= pos <= self.high, "`fill` must have filled `pos`"
+    {
+        return vouched self.bits[pos] as i32;
+    }
+
+    /// `passes` while `fill` runs, once the bits of lookaround `index` are
+    /// filled.
+    fn settled(&self, index: i32, pos: i32) -> bool {
         let byte = index >> 3;
         return (self.bits[pos * self.stride + byte] ^ self.negated[byte]) as i32 >> (index & 7) & 1 != 0;
     }
 
-    /// Records that the body of lookaround `index` matches at `pos` of
-    /// `text`, unless that is inside a character: a DFA starts a thread at
-    /// every byte, and one that started there may match without reading any.
-    internal fn set(&mut self, text: StrSlice, index: i32, pos: i32) {
-        if text.is_char_boundary(pos) {
+    /// Records that the body of lookaround `index` matches at `pos`, unless
+    /// that is inside a character: a DFA starts a thread at every byte, and
+    /// one that started there may match without reading any.
+    internal fn set(&mut self, index: i32, pos: i32) {
+        if self.text.is_char_boundary(pos) {
             self.bits[pos * self.stride + (index >> 3)] |= (1 << (index & 7)) as u8;
             self.marked[pos >> 5] |= 1 << (pos & 31);
         }
     }
 
-    /// Fills what `by_byte`, a `Markers`' own, says of each byte of `text`.
-    fn mark_by_byte(&mut self, by_byte: &List<i32>, text: StrSlice) {
+    /// Fills what `by_byte`, a `Lookarounds`' own, says of each byte of the
+    /// text in `[from, until)`.
+    fn mark_by_byte(&mut self, by_byte: &List<i32>, from: i32, until: i32) {
         assert self.stride == 1;
+        let text = self.text;
         let low = (1 << MAX_BYTE_MARKED) - 1;
-        let len = text.len();
-        let mut pos = 0;
+        let mut pos = from;
         loop {
-            while pos < len && vouched by_byte[vouched text.byte_at(pos) as i32] == 0 {
+            while pos < until && vouched by_byte[vouched text.byte_at(pos) as i32] == 0 {
                 pos += 1;
             }
-            if pos == len {
+            if pos == until {
                 return;
             }
             let says = by_byte[text.byte_at(pos) as i32];
@@ -339,30 +336,24 @@ impl Oracle {
         return if last == self.marked.len() { i32::MAX } else { last << 5 };
     }
 
-    /// Fills the bits of lookaround `index` by its DFA, `marker`'s, for the
-    /// matches of its body within `from..=to`, or answers false and leaves
-    /// them unset where it has none.
-    fn mark(
-        &mut self,
-        index: i32,
-        lookarounds: &List<LookaroundPrograms>,
-        marker: &mut Marker,
-        text: StrSlice,
-        from: i32,
-        to: i32,
-    ) -> bool {
+    /// Fills the bits of lookaround `index` by its DFA for the matches of its
+    /// body within `from..=to`, or answers false and leaves them unset where it
+    /// has none.
+    fn mark(&mut self, index: i32, from: i32, to: i32) -> bool {
+        let known = &mut self.lookarounds.value;
+        let marker = &mut known.markers[index];
         if marker.off {
             return false;
         }
         if marker.dfa matches { null } {
-            marker.dfa = Some(Dfa::new(lookarounds[index].holds, DfaScan::Every, lookarounds));
+            marker.dfa = Some(Dfa::new(known.programs[index].holds, DfaScan::Every, &known.programs));
         }
         let Some(dfa) = &mut marker.dfa else {
             unreachable();
         };
-        // Only `fill` asks for less than the whole text, of bodies that `trails`
-        // found to assert nothing.
-        vouched dfa.mark(text, self, index, from, to);
+        // Only lookarounds that trail are filled for less than the whole text,
+        // and those assert nothing.
+        vouched dfa.mark(self, index, from, to);
         if !dfa.gave_up {
             return true;
         }
@@ -371,18 +362,20 @@ impl Oracle {
         // A DFA reads a pattern whose bits fit one byte. Inside a character
         // it set none, and a negated lookaround's stays set.
         assert self.stride == 1;
-        for let pos of 0..=text.len() {
-            if text.is_char_boundary(pos) {
+        for let pos of 0..=self.text.len() {
+            if self.text.is_char_boundary(pos) {
                 self.bits[pos] &= ~(1 << index) as u8;
             }
         }
         return false;
     }
 
-    /// Fills the bits of lookaround `index`. Its body is read from every
-    /// position at once, and only for whether it matches: no thread holds a
-    /// slot, and one is dropped wherever another reached its instruction.
-    fn scan(&mut self, index: i32, lookaround: &LookaroundPrograms, text: StrSlice) {
+    /// Fills the bits of `lookaround`, the one of this `index`. Its body is
+    /// read from every position at once, and only for whether it matches: no
+    /// thread holds a slot, and one is dropped wherever another reached its
+    /// instruction.
+    fn scan(&mut self, index: i32, lookaround: &LookaroundPrograms) {
+        let text = self.text;
         let program = &lookaround.holds;
         let forward = !lookaround.is_ahead();
         let [mut pos, limit, step] = if forward { [0, text.len(), 1] } else { [text.len(), 0, -1] };
@@ -398,7 +391,7 @@ impl Oracle {
                 threads.add(program, self, text, 0, pos);
             }
             if threads.matched {
-                self.set(text, index, pos);
+                self.set(index, pos);
             }
             if pos == limit {
                 return;
@@ -458,7 +451,7 @@ impl Threads {
                     }
                 },
                 Lookaround([inner, _]) => {
-                    if oracle.passes(inner, pos) {
+                    if oracle.settled(inner, pos) {
                         stack.push(pc + 1);
                     }
                 },
