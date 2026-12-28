@@ -555,21 +555,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let projections = SlotProjections::from_iter([(self_slot, answers)]);
 
-<<<<<<< HEAD
         let block = self.tysys.def_at(impl_block.id);
         for method in (self.tysys).answering_methods(block, &impl_block.methods) {
-            let Some(declared) = trait_sig.method(&method.name) else {
-||||||| 4a7292d0f48
-        for method in &impl_block.methods {
-            let Some(declared) = trait_sig.method(&method.name) else {
-=======
-        for method in &impl_block.methods {
             let method_def = self.tysys.def_at(method.id);
             let Some(declared) = (self.tysys.resolutions.defs())
                 .answered_method(trait_decl, method_def)
                 .and_then(|answered| trait_sig.method(answered))
             else {
->>>>>>> origin/main
                 continue;
             };
             let Some(written) = signatures.method_sig(method_def) else {

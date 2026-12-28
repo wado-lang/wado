@@ -423,34 +423,17 @@ impl ImplMethodHeader {
     }
 }
 
-<<<<<<< HEAD
 /// Digest each of `methods` that answers a lookup on `owner`, the `trait` or
 /// `impl` block writing them. One producer, so the two cannot disagree about
-/// what a header says.
+/// what a header says. `trait_` is the trait itself, or the one the block
+/// implements.
 fn method_headers(
     defs: &DefTable,
     owner: DefId,
-    methods: &[ast::Function],
-) -> Vec<ImplMethodHeader> {
-    (defs.answering_methods(owner, methods).into_iter())
-||||||| 4a7292d0f48
-/// Digest each method a `trait` or `impl` block declares. One producer, so the
-/// two cannot disagree about what a header says.
-fn method_headers(defs: &DefTable, methods: &[ast::Function]) -> Vec<ImplMethodHeader> {
-    methods
-        .iter()
-=======
-/// Digest each method a `trait` or `impl` block declares. One producer, so the
-/// two cannot disagree about what a header says. `trait_` is the trait itself,
-/// or the one the block implements.
-fn method_headers(
-    defs: &DefTable,
     trait_: Option<DefId>,
     methods: &[ast::Function],
 ) -> Vec<ImplMethodHeader> {
-    methods
-        .iter()
->>>>>>> origin/main
+    (defs.answering_methods(owner, methods).into_iter())
         .map(|m| ImplMethodHeader {
             name: m.name.clone(),
             def: defs.def_at(m.id),
@@ -909,13 +892,12 @@ impl TraitEnv {
                             defaults: DeclaredDefaults::of(&trait_decl.type_params, resolutions),
                             type_params: trait_decl.type_params.clone(),
                             supertraits: trait_decl.supertraits.clone(),
-<<<<<<< HEAD
-                            methods: method_headers(defs, trait_def, &trait_decl.methods),
-||||||| 4a7292d0f48
-                            methods: method_headers(defs, &trait_decl.methods),
-=======
-                            methods: method_headers(defs, Some(trait_def), &trait_decl.methods),
->>>>>>> origin/main
+                            methods: method_headers(
+                                defs,
+                                trait_def,
+                                Some(trait_def),
+                                &trait_decl.methods,
+                            ),
                             assoc_types: trait_decl.associated_types.clone(),
                             is_affine: trait_decl.is_affine,
                             span: trait_decl.span,
@@ -963,13 +945,7 @@ impl TraitEnv {
                         target_id: written_type_arg(&impl_block.ty, resolutions),
                         ty: impl_block.ty.clone(),
                         type_params: impl_block.type_params.clone(),
-<<<<<<< HEAD
-                        methods: method_headers(defs, impl_def, &impl_block.methods),
-||||||| 4a7292d0f48
-                        methods: method_headers(defs, &impl_block.methods),
-=======
-                        methods: method_headers(defs, trait_ref, &impl_block.methods),
->>>>>>> origin/main
+                        methods: method_headers(defs, impl_def, trait_ref, &impl_block.methods),
                         associated_types: impl_block.associated_types.clone(),
                         is_synthesize_request: impl_block.is_synthesize_request,
                         written_out: impl_block.written_out,

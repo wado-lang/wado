@@ -1525,9 +1525,8 @@ impl<'a> Reify<'a> {
     /// resolved it, whether or not an impl inherits it.
     fn reify_trait_defaults(&mut self, trait_decl: &ast::TraitDecl, tir_module: &mut TirModule) {
         let owner = FqTypeName::binder(&trait_decl.name);
-        let def = self.tysys.def_at(trait_decl.id);
-        for method in self.tysys.answering_methods(def, &trait_decl.methods) {
-            if method.body.is_none() || self.faulted(BodyKey::Own(method.id)) {
+        for method in trait_decl.methods.iter().filter(|m| m.body.is_some()) {
+            if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
             let display_name = LocalMethodName::format_local(&owner, None, &method.name);
@@ -1553,7 +1552,7 @@ impl<'a> Reify<'a> {
     ) {
         let def = self.tysys.def_at(trait_decl.id);
         self.reify_declared_defaults_holders(
-            trait_methods_with_defaults(&self.tysys, trait_decl),
+            trait_methods_with_defaults(&trait_decl.methods),
             |this, method| {
                 let sig = (this.tysys.trait_sig_of(&def))
                     .and_then(|sig| sig.method(this.tysys.def_at(method.id)))
@@ -2095,33 +2094,8 @@ impl<'a> Reify<'a> {
         decl.methods
             .iter()
             .filter_map(|holder| {
-<<<<<<< HEAD
-                let held_id = holder.holds_contracts_of?;
-                let held = decl
-                    .methods
-                    .iter()
-                    .find(|m| m.id == held_id)
-                    .expect("a holder follows the method it holds the clauses of");
-                let answering = defs
-                    .declared_method(self.impl_origin(impl_block), &held.name)
-                    .unwrap_or_else(|| defs.def_at(held_id));
-||||||| 4a7292d0f48
-                let held_id = holder.holds_contracts_of?;
-                let held = decl
-                    .methods
-                    .iter()
-                    .find(|m| m.id == held_id)
-                    .expect("a holder follows the method it holds the clauses of");
-                let answering = impl_block
-                    .methods
-                    .iter()
-                    .find(|m| m.name == held.name)
-                    .map_or(held_id, |m| m.id);
-                Some((defs.def_at(holder.id), defs.def_at(answering)))
-=======
                 let held = defs.def_at(holder.holds_contracts_of?);
                 let answering = header.answering_method(held).map_or(held, |m| m.def);
->>>>>>> origin/main
                 Some((defs.def_at(holder.id), answering))
             })
             .collect()

@@ -1834,16 +1834,8 @@ fn check_impl_effect_conformance(
     for method in &impl_block.methods {
         let Some(declared_by_trait) = trait_name
             .canonical()
-<<<<<<< HEAD
-            .and_then(|trait_| defs.declared_method(trait_, &method.name))
-            .and_then(|declared| index.trait_method_effects(declared))
-||||||| 4a7292d0f48
-            .and_then(|trait_| defs.declared_method(trait_, &method.name))
-            .and_then(|declared| index.trait_method_effects.get(&declared))
-=======
             .and_then(|trait_| defs.answered_method(trait_, defs.def_at(method.id)))
-            .and_then(|declared| index.trait_method_effects.get(&declared))
->>>>>>> origin/main
+            .and_then(|declared| index.trait_method_effects(declared))
         else {
             continue;
         };
