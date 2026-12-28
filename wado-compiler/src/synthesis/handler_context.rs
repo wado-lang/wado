@@ -282,8 +282,7 @@ impl Needs {
         let mut uncontexted: IndexSet<Node> = IndexSet::default();
         for func in &flat.functions {
             let func = func.borrow();
-            let key = function_key(&func);
-            let node = Node::Function(key.clone());
+            let node = Node::Function(function_key(&func));
             if let Some(HostEntry::During(entry)) = host_entry(flat, &func) {
                 entries.push((entry, node.clone()));
             }
