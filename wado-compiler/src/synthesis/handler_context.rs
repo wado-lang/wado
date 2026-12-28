@@ -287,7 +287,10 @@ impl Needs {
             if let Some(HostEntry::During(entry)) = host_entry(flat, &func) {
                 entries.push((entry, node.clone()));
             }
-            if (func.dispatched_slot()).is_some_and(|slot| live.contains(&slot)) {
+            if func
+                .dispatched_slot()
+                .is_some_and(|slot| live.contains(&slot))
+            {
                 work.push(node.clone());
             }
             // `lower` writes an `index_assign` only for one a body names, and

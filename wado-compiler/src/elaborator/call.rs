@@ -1255,9 +1255,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .operation_owner(ident)
             .filter(|d| resolutions.defs().kind(*d).is_effect())?;
         let sig = if resolutions.owner_decl(ident).is_some() {
-            (self.tysys).operation_sig(decl, &ident.segments.last()?.name)?
+            self.tysys
+                .operation_sig(decl, &ident.segments.last()?.name)?
         } else {
-            (self.tysys.signatures).method_sig(resolutions.declared_if_walked(ident.id)?)?
+            self.tysys
+                .signatures
+                .method_sig(resolutions.declared_if_walked(ident.id)?)?
         };
         Some(EffectOperation { decl, op: sig.def })
     }

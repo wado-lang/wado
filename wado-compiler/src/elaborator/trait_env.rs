@@ -812,7 +812,7 @@ impl TraitEnv {
 
         let mut impl_method_index: ImplMethodIndex = IndexMap::default();
 
-        // Pass 1: the declaration-side indices, which pass 2's impl blocks read.
+        // Pass 1: the tuple declarations, which pass 2's orphan check reads.
         let defs = resolutions.defs();
         for module in modules.values() {
             for item in &module.items {
@@ -822,9 +822,7 @@ impl TraitEnv {
             }
         }
 
-        // Pass 2: walk impl blocks now that all decl indices are
-        // populated, so the per-impl canonicalisation above can resolve
-        // every PascalCase reference to its declaring module.
+        // Pass 2: the trait declarations and the impl blocks.
         for (module_source, module) in modules {
             for item in &module.items {
                 if let Item::Function(f) = item {
