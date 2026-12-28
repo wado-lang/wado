@@ -295,6 +295,7 @@ Three prelude traits carry the shared methods of the
 
 ```wado
 pub affine trait Indexed: Index<i32> with () {
+    #[compiler_item("indexed_len")]
     fn len(&self) -> i32;
 
     fn is_empty(&self) -> bool {
