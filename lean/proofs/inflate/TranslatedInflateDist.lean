@@ -7,7 +7,7 @@ Section 3.2.7 lets a distance code be empty, or hold one code of one bit.
 `inflate_table` builds a one-bit root table for either, whose entries the
 other bit, or both, mark invalid. `small_lookup` says what the table gives for
 any bits, and that the spec's `Huffman.decode` reads no symbol where the table
-gives the invalid entry; `ddecode_returns` and `dfast_decode` say the same of
+gives the invalid entry; `ddecode_in_returns` and `dfast_decode` say the same of
 the two decoders that read a distance table, complete or not.
 -/
 
@@ -227,22 +227,5 @@ theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Ar
   · rcases hent with ⟨s', -, -, -, hdec⟩ | ⟨rfl, -⟩
     · exact absurd (hdec hm1 (by omega)) (hno _ _)
     · exact .inr rfl
-
-theorem ddecode_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : DistOk R0 la lo n wa0)
-    (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P Q ts pos b F w : Nat) (out : ByteArray)
-    (H : Mem → Prop)
-    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q (distWords R0 ts la lo n wa0) mem)
-    (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
-    (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
-    ∃ r, Returns F («core:deflate/core:deflate/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
-        (Int32.ofNat (distRoot R0 (cntOf la lo n)))) r H ∧
-      (∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
-        r = (.Ok (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
-          seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))) ∧
-      ((∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok s st') →
-        r.1 = .Err .TruncatedDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) ∧
-      ∃ p c, r.2 = seek st data p c := by
-  simpa only [seekIn_zero] using ddecode_in_returns h st data input P Q 0 ts pos b F w out H
-    (by simpa only [ByteArray.extract_zero_size] using hH) hp hq (by rw [he, Nat.sub_zero]) (by omega) hf hF
 
 end TranslatedInflateDecode

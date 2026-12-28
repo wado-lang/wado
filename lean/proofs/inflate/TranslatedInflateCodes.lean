@@ -183,14 +183,6 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o :
       r = (.Ok true, seekIn st data a pos' b', outAt o (s + out.size)) ∧ Outs P cap s out Fr mem
   | .error _ _, r, mem => ∃ e, r.1 = .Err e ∧ Kept st (outAt o (s + out.size)) r.2 ∧ Outs P cap s out Fr mem
 
-@[simp] theorem seek_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
-    (seek st data pos b).lencode_off = st.lencode_off := rfl
-@[simp] theorem seek_lenbits (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
-    (seek st data pos b).lenbits = st.lenbits := rfl
-@[simp] theorem seek_distcode_off (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
-    (seek st data pos b).distcode_off = st.distcode_off := rfl
-@[simp] theorem seek_distbits (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
-    (seek st data pos b).distbits = st.distbits := rfl
 @[simp] theorem seekIn_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).lencode_off = st.lencode_off := rfl
 @[simp] theorem seekIn_lenbits (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
