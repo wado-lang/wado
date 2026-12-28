@@ -34,6 +34,7 @@ use {
     Rotary,
     ScatterDims,
     Slots,
+    Sorting,
     Unary,
     WindowReduce,
     broadcast_in_dim_extents,
@@ -173,6 +174,7 @@ pub variant Operation {
     Scatter([Option<Fold>, ScatterDims]),
     /// `Graph::running`, over at least one element.
     Running(Accumulation),
+    ArgSort(Sorting),
     Convolution(Convolution),
     ReduceWindow([Fold, WindowReduce]),
     Reverse(List<i32>),
@@ -513,6 +515,10 @@ impl Graph for Recorder {
             return *x;
         }
         return self.value(Operation::Running(*along), [x.id], E::kind(), extents);
+    }
+
+    fn arg_sort<E: Element, Axes>(&mut self, x: &Value<E, Axes>, sorting: &Sorting) -> Value<i64, Axes> {
+        return self.value(Operation::ArgSort(*sorting), [x.id], ElementKind::I64, self.extents(x.id));
     }
 
     fn convolution<E: Float, In, K, Out>(
@@ -1921,7 +1927,7 @@ impl<affine G: Graph> Run<G> {
             };
         }
         let over = match &node.op {
-            _::Convert | _::BitCast | Compare(_) | ArgMax(_) => kind_of(&self.operand(node, 0)),
+            _::Convert | _::BitCast | Compare(_) | ArgMax(_) | ArgSort(_) => kind_of(&self.operand(node, 0)),
             // The first projection's scales, in the element its pools hold.
             ExpertMixture(_) => kind_of(&self.operand(node, MIXTURE_PROJECTIONS + 1)),
             _ => node.kind,
@@ -2002,6 +2008,7 @@ impl<affine G: Graph> Run<G> {
                 dims,
             )),
             Running(along) => E::any::<G>(g.running::<E, Untyped>(&self.of::<E>(node, 0), along)),
+            ArgSort(sorting) => Any::I64(g.arg_sort::<E, Untyped>(&self.of::<E>(node, 0), sorting)),
             _ => unreachable(),
         };
     }

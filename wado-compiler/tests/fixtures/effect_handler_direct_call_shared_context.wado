@@ -1,0 +1,36 @@
+// An operation inside a `with` compiles to a direct call of the handler's
+// method also where the installed handlers are passed on to another function:
+// nothing writes a record of them, so whoever holds one leaves it as built.
+
+use { println, Stdout } from "core:cli";
+use { Mark, MonotonicClock } from "wasi:clocks";
+
+struct Stopped { at: Mark }
+
+impl MonotonicClock for Stopped {
+    #[inline(never)]
+    fn now(&self) -> Mark { resume self.at }
+
+    ..forward
+}
+
+#[inline(never)]
+fn shared() -> Mark with MonotonicClock {
+    return MonotonicClock::now();
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let outside = shared();
+    let stopped = Stopped { at: builtin::black_box(7) };
+    with MonotonicClock => &stopped do {
+        println(`${shared()} ${MonotonicClock::now()} ${outside > 0}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "7 7 true\n",
+    "wir_scope": "$cm_export__run\"",
+    "wir_pass": {"O2": ["nir/peephole/closure_devirt"]},
+    "wir_not_expect:O2": ["call_ref"]
+}

@@ -9,6 +9,7 @@ use { Attr, AttrError, Graph, Known, Node, Rank, ValueInfo, at_node, rank_apart 
 use { OnnxOp } from "../onnx_op.wado";
 use { Condition, Poly, owe, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
+use { Opsets } from "../schema.wado";
 
 /// How long an axis of the indices is beside the data's, where the body reads
 /// both at one position.
@@ -102,6 +103,17 @@ impl Decomposed {
             return Result::Err(`${self.node.site()}: ${rank_apart(index, rank, needed)}`);
         }
         return Result::Ok(());
+    }
+
+    /// Operand `index`, of rank `needed`, or of one less and read as a batch of
+    /// one.
+    internal fn batched(&self, body: &mut FunctionBody, index: i32, needed: i32) -> Result<String, String> {
+        let given = self.node.inputs[index];
+        if self.extents_of(index)?.len() == needed {
+            return Result::Ok(given);
+        }
+        self.ranked(index, needed - 1)?;
+        return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([0])));
     }
 
     /// The last axis of operand `index`, along which it holds its elements.
@@ -546,6 +558,17 @@ impl FunctionBody {
         return self.binary(_::Add, &self.unary(_::Relu, x), &log);
     }
 
+    /// `ln(1 + x)`: near 0, where `1 + x` would round `x` away, the series of `2
+    /// atanh(s)` for `s = x / (2 + x)`, which equals it.
+    internal fn log1p(&mut self, x: &String) -> String {
+        let s = self.binary(_::Div, x, &self.binary(_::Add, x, &self.constant(2.0)));
+        let series = self.polynomial(&self.binary(_::Mul, &s, &s), [
+            2.0, 2.0 / 3.0, 2.0 / 5.0, 2.0 / 7.0, 2.0 / 9.0, 2.0 / 11.0, 2.0 / 13.0, 2.0 / 15.0,
+        ]);
+        let far = self.unary(_::Log, &self.binary(_::Add, x, &self.constant(1.0)));
+        return self.near_zero(x, &self.binary(_::Mul, &s, &series), &far);
+    }
+
     /// `x`, a bool, negated.
     internal fn negated(&mut self, x: &String) -> String {
         return self.node(_::Where, [
@@ -685,6 +708,17 @@ impl FunctionBody {
             self.ints([axis as i64]),
             self.ints([-1]),
         ], []);
+    }
+
+    /// The indices along `axis` of the first `count` elements of `x`, a float or
+    /// a signed integer, its lanes sorted from the greatest or from the least. Of
+    /// equal elements the one with the lower index comes first. The body owes
+    /// that the axis holds `count`, which the build must know.
+    internal fn first_sorted(&mut self, x: &String, count: &String, axis: i32, descending: bool) -> String {
+        return self.node(_::TopK, [*x, *count], [
+            int_holder("axis", axis as i64),
+            int_holder("largest", descending as i64),
+        ]);
     }
 
     /// `x`, whose first two axes are its rows and steps in the order `places`
@@ -1004,6 +1038,16 @@ impl FunctionBody {
         return self.node(over, [*x, self.ints(axes)], [int_holder("keepdims", 0)]);
     }
 
+    /// The square of the distance between each row of `a` and each of `b`.
+    internal fn squared_distances(&mut self, a: &String, b: &String) -> String {
+        let apart = self.binary(
+            _::Sub,
+            &self.binary(_::Unsqueeze, a, &self.ints([1])),
+            &self.binary(_::Unsqueeze, b, &self.ints([0])),
+        );
+        return self.reduced_away(_::ReduceSum, &self.binary(_::Mul, &apart, &apart), [-1]);
+    }
+
     /// The polynomial of `x` whose coefficients are `terms`, the constant one
     /// first.
     internal fn polynomial(&mut self, x: &String, terms: List<f32>) -> String {
@@ -1141,8 +1185,9 @@ impl FunctionBody {
             initializers: [],
             constants: HashMap::new(),
             nodes: inner.nodes,
-            opset: null,
+            opsets: Opsets::new([]),
             in_place: null,
+            is_core: true,
         };
         let mut inputs = initial;
         inputs.extend(&sequences);

@@ -106,7 +106,7 @@ test "a weight's raw data stays in the file at the range the walk records" {
     assert slim.ranges.len() == 2;
     assert bytes[v_start..<v_end].to_list() as ByteList == V && bytes[w_start..<w_end].to_list() as ByteList == W;
     let graph = read(&slim.model).unwrap();
-    assert graph.name == "g" && graph.opset == Option::Some(13);
+    assert graph.name == "g" && graph.opsets.of_domain("") == Option::Some(13);
     assert graph.initializers[0].data matches { null } && graph.initializers[1].data matches { null };
     assert graph.constants.contains_key("S");
 }

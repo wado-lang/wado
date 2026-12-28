@@ -46,12 +46,61 @@ fn by_op() -> HashMap<OnnxOp, List<OperatorForm>> {
     return forms;
 }
 
-/// `op`'s form at `opset`, the default domain's version the model imports: the
-/// newest one defined from that version or before. An operator of another
-/// domain, or a model naming no opset, takes the newest form. `None` where the
-/// specification defines no form of `op` by then.
+/// The version a model imports each domain at, which fixes what an operator of
+/// the domain means.
+pub struct Opsets {
+    /// Each domain once, the default one as `""`.
+    imports: List<[String, i64]>,
+}
+
+impl Opsets {
+    /// From `(domain, version)` pairs, the first of a domain given twice.
+    pub fn new(pairs: List<[String, i64]>) -> Opsets {
+        let mut opsets = Opsets { imports: [] };
+        for let [domain, version] of pairs {
+            let own = if is_default_domain(&domain) { "" } else { domain };
+            if opsets.of_domain(own) matches { null } {
+                opsets.imports.push([own, version]);
+            }
+        }
+        return opsets;
+    }
+
+    /// `None` where the model does not import `domain`, read as its current
+    /// version.
+    pub fn of_domain<S: AsStrSlice>(&self, domain: S) -> Option<i64> {
+        for let [name, version] of &self.imports {
+            if domain.eq_str(name) {
+                return Option::Some(*version);
+            }
+        }
+        return null;
+    }
+
+    /// The version of the domain that defines `op`.
+    pub fn of(&self, op: OnnxOp) -> Option<i64> {
+        return match op.name().rsplit_once(".") {
+            Some([domain, _]) => self.of_domain(domain),
+            null => self.of_domain(""),
+        };
+    }
+
+    pub fn entries(&self) -> List<[String, i64]> {
+        return self.imports;
+    }
+}
+
+/// Whether `domain` names ONNX's default domain, which ONNX spells `""` or
+/// `"ai.onnx"`.
+pub fn is_default_domain(domain: &String) -> bool {
+    return *domain == "" || *domain == "ai.onnx";
+}
+
+/// `op`'s form at `opset`, the version of its domain the model imports: the
+/// newest one defined from that version or before, or the newest of all for
+/// `None`. `None` where the specification defines no form of `op` by then.
 pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<&OperatorForm> {
-    let version = if op.name().contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
+    let version = opset.unwrap_or(i64::MAX);
     let mut found: Option<&OperatorForm> = null;
     for let form of &BY_OP[op] {
         if form.since <= version && !found matches { Some(f) && f.since > form.since } {

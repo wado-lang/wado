@@ -17,6 +17,7 @@ use {
     Graph,
     ScatterDims,
     Slots,
+    Sorting,
     Unary,
     WindowReduce,
     full,
@@ -773,6 +774,14 @@ impl Graph for PjrtBackend {
         along: &Accumulation,
     ) -> Located<E, Axes> with PjrtHost {
         return hosted(self.cpu.running(&self.on_cpu(x), along));
+    }
+
+    fn arg_sort<E: Element, Axes>(
+        &mut self,
+        x: &Located<E, Axes>,
+        sorting: &Sorting,
+    ) -> Located<i64, Axes> with PjrtHost {
+        return hosted(self.cpu.arg_sort(&self.on_cpu(x), sorting));
     }
 
     fn convolution<E: Float, In, K, Out>(

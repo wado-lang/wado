@@ -10,6 +10,7 @@ use { FsError, FsErrorKind, Preopens } from "core:fs";
 use { DescriptorFlags, Filesize, OpenFlags, PathFlags } from "wasi:filesystem";
 use { CheckpointFile } from "./safetensors.wado";
 use {
+    Generated,
     Model,
     Options,
     check,
@@ -100,11 +101,12 @@ fn command_name(argv: &List<String>) -> String {
 
 fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
     let path = one_file("loam gen", &g.files)?;
-    let source = if g.type matches { Some("hf-tokenizer") } {
+    let output = fs::Path::parse(g.output.unwrap_or("model.wado")).map_err(&|e| `loam: ${e}`)?;
+    let generated = if g.type matches { Some("hf-tokenizer") } {
         if !g.checkpoint.is_empty() || g.index matches { Some(_) } || g.options matches { Some(_) } {
             return Result::Err("loam gen: a tokenizer takes no --checkpoint, --index or --options");
         }
-        generate_tokenizer(&path, read_file(&path)?, &g.runtime)?;
+        Generated { entry: generate_tokenizer(&path, read_file(&path)?, &g.runtime)? };
     } else {
         let model = checked_model("loam gen", &path, &g.type, &g.options)?;
         let mut indexes: List<[String, ByteList]> = [];
@@ -115,7 +117,10 @@ fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
         for let checkpoint of g.checkpoint {
             files.push(CheckpointFile { path: checkpoint, header: read_file_header(&checkpoint)? });
         }
-        generate_model(&model, &path, weights_of(indexes, files)?, &g.runtime)?;
+        let Some(stem) = output.file_stem() else {
+            return Result::Err(`loam gen: ${output} names no file`);
+        };
+        generate_model(&model, &path, weights_of(indexes, files)?, &g.runtime, &stem.to_string())?;
     };
     let mut sources: List<String> = [path];
     if let Some(index) = g.index {
@@ -124,11 +129,22 @@ fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
     for let checkpoint of g.checkpoint {
         sources.push(checkpoint);
     }
-    let source = opened(&ModuleSpec::new("loam", sources), source);
-    let Some(output) = g.output else {
+    let module = ModuleSpec::new("loam", sources);
+    let source = opened(&module, generated.entry);
+    if g.output matches { null } {
+        if !generated.others.is_empty() {
+            return Result::Err(
+                "loam gen: the run counts a length of the graph, so its module takes several files; name the first with --output",
+            );
+        }
         return Result::Ok(source);
-    };
+    }
     fs::write(&output, &source).map_err(&|e| `loam: ${e}`)?;
+    let place = output.parent().unwrap();
+    for let [name, body] of generated.others {
+        let beside = place.join(&name).map_err(&|e| `loam: ${e}`)?;
+        fs::write(&beside, &opened(&module, body)).map_err(&|e| `loam: ${e}`)?;
+    }
     return Result::Ok("");
 }
 

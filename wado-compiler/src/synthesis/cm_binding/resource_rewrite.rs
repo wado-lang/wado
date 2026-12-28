@@ -1507,7 +1507,6 @@ fn binding_function(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: true,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
