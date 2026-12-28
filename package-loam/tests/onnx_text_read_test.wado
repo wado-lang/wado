@@ -751,12 +751,19 @@ test "a type Loam does not read names itself" {
     assert mapped == "X: map of seq(tensor) is not read", mapped;
 }
 
+test "a sequence and an optional are of one type" {
+    assert declared("seq(float[2], int64[2])") matches { Err(_) };
+    assert declared("optional(float[2], int64[2])") matches { Err(_) };
+}
+
 test "a sequence is no initializer, and is given no elements" {
     let of = |initializer: String| read(
         &`agraph (float[2] X) => (float[2] Y) <${initializer}> { Y = Relu(X) }`,
     ).unwrap_err().reason;
     let given = of("seq(float[2]) S = {1.0, 2.0}");
     assert given == "S: only a tensor is given elements", given;
+    let counted = of("seq(int64[2]) S = {1, 2}");
+    assert counted == "S: only a tensor is given elements", counted;
     let bare = of("seq(float[2]) S");
     assert bare == "S: an initializer is a tensor", bare;
 }

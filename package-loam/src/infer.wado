@@ -288,7 +288,8 @@ pub struct Checked {
     pub holders: HashMap<String, Holder> = HashMap::new(),
     pub known: HashMap<String, Known>,
     pub owed: List<Condition>,
-    /// How many elements each graph input holds, which a list can hold.
+    /// How many elements each tensor holds, where a symbol says, which a list
+    /// can hold.
     pub counts: List<Poly> = [],
     /// The scope of each region of an operation, keyed by the operation's first
     /// output, in the operation's order: the scope around it included, and what
@@ -734,7 +735,7 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
     }
     unspell_unbound(graph, &mut scope.shapes);
     for let vi of graph.tensor_inputs() {
-        scope.counts.push(count_of(&scope.shapes[vi.name].extents()).expect("`declared_shape` bounded the count"));
+        note_count(&scope.shapes[vi.name], &mut scope.counts);
     }
     return Result::Ok(());
 }
@@ -817,9 +818,9 @@ fn hold_declared(vi: &ValueInfo, shape: &Shape, scope: &mut Checked) -> Result<(
     return declared_as(vi, Form::Tensor, scope.dtype(&vi.name));
 }
 
-/// Each input axis whose `dim_param` spells arithmetic over a name no input
-/// binds (`solved`) read again as one symbol of its own, which the run reads
-/// from that axis.
+/// Each input axis whose length is arithmetic over a name no input binds
+/// (`solved`) read again as one symbol of its own, which the run reads from
+/// that axis: the `dim_param` that spells it, or the axis itself.
 fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
     let mut extents: List<Extent> = [];
     for let vi of graph.tensor_inputs() {
@@ -831,15 +832,19 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
             continue;
         };
         for let [i, d] of dims.into_iter().enumerate() {
-            let Symbol(text) = d else {
-                continue;
+            let own = match d {
+                Symbol(text) => text,
+                Computed(_) => `${vi.name}[${i}]`,
+                Static(_) | Bound(_) | _::Unknown => {
+                    continue;
+                },
             };
             let axis = shapes[vi.name].axes[i];
             let Symbolic(p) = axis.extent else {
                 continue;
             };
             if !p.symbols().into_iter().all(&|s| bound.contains_str(s)) {
-                shapes[vi.name].axes[i] = Axis { ..axis, extent: Extent::symbol(&text) };
+                shapes[vi.name].axes[i] = Axis { ..axis, extent: Extent::symbol(&own) };
             }
         }
     }
@@ -859,7 +864,7 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
             extents[input] = extents_in(scope, &input);
         }
     }
-    let body = if graph.is_core {
+    let body = if node.is_core {
         null;
     } else {
         function_body(node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
@@ -871,7 +876,7 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
         null => [] as List<i32>,
     };
     let { steps, owed: mut owed } = body.unwrap_or(WrittenBody {
-        steps: [BodyStep::Core(*node)],
+        steps: [BodyStep::One(Node { ..*node, is_core: true })],
     });
     let mut core: List<CoreNode<CoreOp>> = [];
     for let step of steps {
@@ -880,9 +885,16 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
                 core.extend(&checked_inline(node, &inlined, scope, graph)?);
                 continue;
             },
-            // It is not expanded again.
-            Core(written) => written,
+            Held([name, k]) => {
+                core.push(held_constant(name, k, &node.origin(), scope)?);
+                continue;
+            },
+            One(written) => written,
         };
+        if !written.is_core {
+            core.extend(&checked_node(&written, scope, graph)?);
+            continue;
+        }
         admitted(&written, scope)?;
         if written.op == OnnxOp::If {
             core.push(branched(&written, scope)?);
@@ -922,6 +934,18 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
     return Result::Ok(core);
 }
 
+/// The constant `k` as an operation of `origin` that gives `name`.
+fn held_constant(name: String, k: Known, origin: &Origin, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
+    let constant = CoreNode {
+        op: CoreOp::Constant(k),
+        operands: [],
+        results: [name],
+        origin: *origin,
+    };
+    interpret(&constant, scope)?;
+    return Result::Ok(constant);
+}
+
 /// The core operations of `inlined`, which the body of `node` runs among its own,
 /// `around` being the graph that holds the node.
 fn checked_inline(
@@ -935,14 +959,7 @@ fn checked_inline(
     let origin = node.origin();
     let mut core: List<CoreNode<CoreOp>> = [];
     for let [name, k] of graph.constants.entries() {
-        let constant = CoreNode {
-            op: CoreOp::Constant(*k),
-            operands: [],
-            results: [*name],
-            origin,
-        };
-        interpret(&constant, scope)?;
-        core.push(constant);
+        core.push(held_constant(*name, *k, &origin, scope)?);
     }
     let [x, y] = [graph.inputs[0], graph.outputs[0]];
     let handed = Node {
@@ -1066,7 +1083,7 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             let given = match op {
                 Holders(on) => Option::Some(given_by(operation, on, scope)?),
                 Maps(on) => Option::Some(given_of_maps(operation, on, scope)?),
-                Kept(_) | Texts(_) => null,
+                Kept(_) | Ranged(_) | Texts(_) => null,
                 Mapped({ gives, .. }) | Looped({ gives, .. }) => {
                     for let [i, h] of gives.into_iter().enumerate() {
                         hold_value(&operation.results[i], &h, scope)?;
@@ -1083,6 +1100,10 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
                     no_texts(&site, &operation.operands, scope)?;
                     [scope.shapes[operation.operands[0]], scope.dtype(&operation.operands[0])];
                 },
+                Ranged(element) => [
+                    Shape { axes: [] },
+                    Option::Some(element.dtype()),
+                ],
                 Texts(text) => [
                     text_result(operation, text, scope)?,
                     Option::Some(text.gives().dtype()),
@@ -1226,7 +1247,9 @@ fn hold_results(
         if output == "" {
             continue;
         }
-        scope.shapes[output] = held(&output, shape)?;
+        let shape = held(&output, shape)?;
+        note_count(&shape, &mut scope.counts);
+        scope.shapes[output] = shape;
         if let Some(e) = element {
             scope.elements[output] = e;
         }
@@ -2082,6 +2105,14 @@ fn held(tensor: &String, shape: Shape) -> Result<Shape, InferError> {
     return Result::Ok(shape);
 }
 
+/// Notes in `counts` how many elements a tensor of `shape`, a `held` one, holds.
+fn note_count(shape: &Shape, counts: &mut List<Poly>) {
+    let count = count_of(&shape.extents()).expect("`held` bounded the count");
+    if count.as_constant() matches { null } && !counts.contains(&count) {
+        counts.push(count);
+    }
+}
+
 /// An ONNX `dim_value` is a static extent and a `dim_param` a symbolic one, or
 /// the arithmetic over symbols it spells. A `?` has no symbol, so the tensor
 /// axis it was declared at, `origin`, stands for it.
@@ -2221,16 +2252,18 @@ pub fn slice_cuts<L: Located>(node: &L, bounds: &SliceBounds, x: &List<Extent>) 
 /// end where negative, then clamped within `[floor, top]`.
 fn slice_bound<L: Located>(node: &L, written: &Poly, dim: &Poly, floor: i64, top: &Poly) -> Result<Poly, InferError> {
     // An exporter writes "to the end" as a constant past any axis. No extent is
-    // past `i32::MAX`, so every constant beyond `i32::MAX + 1` clamps as that
-    // one does, and the build can tell it lies past every axis.
-    let limit = i32::MAX as i64 + 1;
-    let bound = match written.as_constant() {
-        Some(c) => Poly::constant(i64::clamp(c, -limit, limit)),
-        null => *written,
-    };
+    // past `i32::MAX`, whatever sum of lengths spells it.
+    if let Some(c) = written.as_constant() {
+        if c >= i32::MAX as i64 {
+            return Result::Ok(*top);
+        }
+        if c <= -(i32::MAX as i64) {
+            return Result::Ok(Poly::constant(floor));
+        }
+    }
     let site = node.origin().site();
-    let Some(resolved) = Poly::from_end(&bound, dim, &site) else {
-        return Result::Err(refusal(node, `${bound} + ${*dim} leaves i64`));
+    let Some(resolved) = Poly::from_end(written, dim, &site) else {
+        return Result::Err(refusal(node, `${*written} + ${*dim} leaves i64`));
     };
     return Result::Ok(Poly::clamped(&resolved, &Poly::constant(floor), top, &site));
 }

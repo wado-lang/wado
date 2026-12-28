@@ -391,3 +391,19 @@ test "a polynomial lowers term by term, each derived symbol over its operands lo
     let half = Poly::floor_div(&plus(n, c(1)), &c(2), &ORIGIN);
     assert times(c(3), half).lowered(&mut written) == "(mul 3 (Op::FloorDiv (add N 1) 2))";
 }
+
+test "a polynomial takes the value its symbols' lengths give it" {
+    let n = Poly::symbol(&"N");
+    let short = n.try_sub(&Poly::constant(4)).unwrap();
+    let clamped = Poly::max_of(&short, &Poly::constant(0), &"S");
+    let quotient = Poly::floor_div(&n, &short, &"D");
+    let mut lengths: HashMap<String, i64> = HashMap::new();
+    assert short.at(&lengths) == null;
+    lengths["N"] = 1;
+    assert short.at(&lengths) == Option::Some(-3);
+    assert clamped.at(&lengths) == Option::Some(0);
+    assert quotient.at(&lengths) == null;
+    lengths["N"] = 9;
+    assert n.try_mul(&clamped).unwrap().at(&lengths) == Option::Some(45);
+    assert quotient.at(&lengths) == Option::Some(1);
+}
