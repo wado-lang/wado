@@ -112,22 +112,58 @@ def body : Nat → Dec Unit
   | 2 => dynamicTables >>= fun (lit, dist) => codesRest lit dist
   | _ => throw .reservedBlockType
 
-/-- One pass of `codes`: whether the block goes on past the symbol. -/
+/-- One symbol of `codes`: a literal, the end of the block, or a match; true
+where it ends the block. -/
 def symbol (lit dist : Huffman) : Dec Bool := do
   let value ← lit.decode
   if value < 256 then
     emit value.toUInt8
-    return true
-  else if value == 256 then
     return false
+  else if value == 256 then
+    return true
   else if h : value - 257 < lengthRows.length then
     let length ← lengthRows[value - 257].value
     let d ← dist.decode
     if h : d < distanceRows.length then
       copyBack (← distanceRows[d].value) length
-      return true
+      return false
     else throw .invalidDistanceSymbol
   else throw .invalidLengthSymbol
+
+theorem codes_symbol (lit dist : Huffman) (fuel : Nat) (env : Env) (s : State) :
+    codes lit dist (fuel + 1) env s =
+      match symbol lit dist env s with
+      | .ok true s' => .ok () s'
+      | .ok false s' => codes lit dist fuel env s'
+      | .error e s' => .error e s' := by
+  simp only [codes, symbol, Dec.bind_run]
+  generalize lengthRows = lrows
+  generalize distanceRows = drows
+  rcases lit.decode env s with ⟨v, s1⟩ | ⟨e, s1⟩
+  · dsimp only
+    by_cases h1 : v < 256
+    · simp only [h1, ↓reduceIte, Dec.bind_run]
+      rcases emit v.toUInt8 env s1 with ⟨_, s2⟩ | ⟨e, s2⟩ <;> rfl
+    by_cases h2 : v = 256
+    · subst h2; rfl
+    simp only [h1, h2, ↓reduceIte, beq_iff_eq]
+    by_cases h3 : v - 257 < lrows.length
+    · simp only [h3, ↓reduceDIte, Dec.bind_run]
+      rcases lrows[v - 257].value env s1 with ⟨len, s2⟩ | ⟨e, s2⟩
+      · dsimp only
+        rcases dist.decode env s2 with ⟨d, s3⟩ | ⟨e, s3⟩
+        · dsimp only
+          by_cases h4 : d < drows.length
+          · simp only [h4, ↓reduceDIte, Dec.bind_run]
+            rcases drows[d].value env s3 with ⟨dv, s4⟩ | ⟨e, s4⟩
+            · dsimp only
+              rcases copyBack dv len env s4 with ⟨_, s5⟩ | ⟨e, s5⟩ <;> rfl
+            · rfl
+          · simp only [h4, ↓reduceDIte]; rfl
+        · rfl
+      · rfl
+    · simp only [h3, ↓reduceDIte]; rfl
+  · rfl
 
 /-! ## The points split the spec's loops -/
 
@@ -190,37 +226,21 @@ theorem codesRest_eq (lit dist : Huffman) (e : Env) (s : State) :
     codesRest lit dist e s = codes lit dist (left e s + 1) e s := by
   simp only [codesRest, Dec.bind_run, bitsLeft_run]
 
+theorem symbol_eats (lit dist : Huffman) : Fuel.Eats (symbol lit dist) :=
+  (Fuel.decode_eats lit).bind fun _ => Fuel.Safe.of_within fun _ => by steps
+
 theorem codesRest_run (lit dist : Huffman) (e : Env) (s : State) :
-    codesRest lit dist e s = (symbol lit dist >>= fun more => if more then codesRest lit dist else pure ()) e s := by
-  rw [codesRest_eq, codes, symbol, bind_assoc]
-  refine bind_congr_ok fun value t ht => ?_
-  have hlt := (Fuel.decode_eats lit e s).2 value t ht
-  have key : ∀ v, t.pos ≤ v.pos → codes lit dist (left e s) e v = codesRest lit dist e v := by
-    intro v hv
-    rw [codesRest_eq]; exact codes_fuel lit dist (by simp only [left] at hlt ⊢; omega) (by omega)
-  by_cases h1 : value < 256
-  · simp only [h1, ↓reduceIte, bind_assoc, pure_bind]
-    exact bind_congr_ok fun _ v hv => key v ((Fuel.emit_safe _ e t).2.2 _ v hv)
-  simp only [h1, ↓reduceIte]
-  by_cases h2 : (value == 256) = true
-  · simp only [h2, ↓reduceIte, pure_bind, Bool.false_eq_true]
-  simp only [h2, Bool.false_eq_true, ↓reduceIte]
-  by_cases h3 : value - 257 < lengthRows.length
-  · simp only [h3, ↓reduceDIte, bind_assoc]
-    refine bind_congr_ok fun length t1 h1 => ?_
-    have p1 := (Fuel.value_safe _ e t).2.2 _ t1 h1
-    refine bind_congr_ok fun d t2 h2 => ?_
-    have p2 := ((Fuel.decode_eats dist).safe e t1).2.2 _ t2 h2
-    by_cases h4 : d < distanceRows.length
-    · simp only [h4, ↓reduceDIte, bind_assoc, pure_bind]
-      refine bind_congr_ok fun x t3 h3 => ?_
-      have p3 := (Fuel.value_safe _ e t2).2.2 _ t3 h3
-      refine bind_congr_ok fun _ v hv => ?_
-      have p4 := (Fuel.copyBack_safe x length e t3).2.2 _ v hv
-      simp only [↓reduceIte]
-      exact key v (by omega)
-    · simp only [h4, ↓reduceDIte]; rfl
-  · simp only [h3, ↓reduceDIte]; rfl
+    codesRest lit dist e s =
+      (symbol lit dist >>= fun ended => if ended then pure () else codesRest lit dist) e s := by
+  rw [codesRest_eq, codes_symbol, Dec.bind_run]
+  cases h : symbol lit dist e s with
+  | ok ended t =>
+    have hlt := (symbol_eats lit dist e s).2 ended t h
+    cases ended
+    · show codes lit dist (left e s) e t = codesRest lit dist e t
+      rw [codesRest_eq]; exact codes_fuel lit dist hlt (by omega)
+    · rfl
+  | error _ _ => rfl
 
 /-- A stored block's bytes, copied in two runs. -/
 theorem copy_add (h r : Nat) (e : Env) (s : State) : copy (h + r) e s = (copy h >>= fun _ => copy r) e s := by
@@ -266,9 +286,9 @@ theorem rest_head {input more : ByteArray} {w : Nat} {s s1 s2 : State} {final bt
 
 /-- Past a symbol, the block goes on or ends there. -/
 theorem codesRest_symbol {lit dist : Huffman} {k : Unit → Dec β} {input more : ByteArray} {w : Nat}
-    {s s' : State} {c : Bool} (h : symbol lit dist ⟨input, w⟩ s = .ok c s') :
+    {s s' : State} {ended : Bool} (h : symbol lit dist ⟨input, w⟩ s = .ok ended s') :
     (codesRest lit dist >>= k) ⟨input ++ more, w⟩ s =
-      ((if c then codesRest lit dist else pure ()) >>= k) ⟨input ++ more, w⟩ s' := by
+      ((if ended then pure () else codesRest lit dist) >>= k) ⟨input ++ more, w⟩ s' := by
   rw [Dec.bind_run, codesRest_run, ← Dec.bind_run, bind_assoc, resume (symbol_ext lit dist) h]
 
 /-- Past a stored block's header, its bytes. -/

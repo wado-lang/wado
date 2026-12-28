@@ -23,14 +23,7 @@ open TranslatedInflateSymbol Zlib.Canonical Zlib.Fuel TranslatedInflateGrow Tran
   TranslatedInflateOutput TranslatedInflateTableRun TranslatedAllocator TranslatedInflateFast
 
 /-- What a pass of `blocks` reads after its three header bits. -/
-def blockOf (bt : Nat) : Dec Unit :=
-  match bt with
-  | 0 => stored
-  | 1 => do codes fixedLit fixedDist ((← bitsLeft) + 1)
-  | 2 => do
-    let (lit, dist) ← dynamicTables
-    codes lit dist ((← bitsLeft) + 1)
-  | _ => throw .reservedBlockType
+abbrev blockOf : Nat → Dec Unit := Zlib.Resume.body
 
 theorem blocks_eq (f : Nat) : blocks (f + 1) = (do
     let final ← bit
@@ -39,7 +32,7 @@ theorem blocks_eq (f : Nat) : blocks (f + 1) = (do
     if final == 0 then blocks f) := by
   rw [blocks]
   congr 1; funext final; congr 1; funext bt
-  rcases bt with _ | _ | _ | bt <;> simp only [blockOf, bind_assoc] <;> rfl
+  rcases bt with _ | _ | _ | bt <;> simp only [blockOf, Zlib.Resume.body, Zlib.Resume.codesRest, bind_assoc] <;> rfl
 
 theorem blocks_head (data : ByteArray) (w pos f : Nat) (out : ByteArray) (h : pos + 3 ≤ data.size * 8) :
     blocks (f + 1) ⟨data, w⟩ ⟨pos, out⟩ =
@@ -61,18 +54,7 @@ theorem blocks_short (data : ByteArray) (w pos f : Nat) (out : ByteArray) (h : d
   · rw [bit_trunc data _ hb]
     exact ⟨_, _, rfl⟩
 
-theorem codes_left (lit dist : Huffman) : Safe (bitsLeft >>= fun x => codes lit dist (x + 1)) := by
-  intro e s
-  rw [SafeAt, Dec.bind_run, bitsLeft_run]
-  exact codes_within lit dist _ e s (Nat.lt_succ_self _)
-
-theorem blockOf_safe (bt : Nat) : Safe (blockOf bt) := by
-  unfold blockOf
-  split
-  · exact stored_safe
-  · exact codes_left _ _
-  · exact dynamicTables_safe.bind fun ⟨lit, dist⟩ => codes_left lit dist
-  · exact throw_safe _ (by decide)
+theorem blockOf_safe (bt : Nat) : Safe (blockOf bt) := Zlib.Resume.body_safe bt
 
 /-! ## Frames -/
 
@@ -534,7 +516,7 @@ theorem fixed_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
     litEnd (litLa la0) wa0 288⟩
   have hspec : blockOf 1 ⟨data, w⟩ ⟨pos + 3, out⟩ =
       codes lt.huff dt.huff (data.size * 8 - (pos + 3) + 1) ⟨data, w⟩ ⟨pos + 3, out⟩ := by
-    simp only [blockOf, Dec.bind_run, bitsLeft_run, left]
+    simp only [blockOf, Zlib.Resume.body, Zlib.Resume.codesRest, Dec.bind_run, bitsLeft_run, left]
     simp only [Tab.huff, Tab.lens, lt, dt, litLa_lens la0 hla, distLa_lens la0 hla, fixedLit, fixedDist]
   have hfx : ∀ m, Words Q (lt.words 1) m → Words Q dt.dwords m →
       let st' := setTabs st (distLa la0) wr (Int32.ofNat (rootOf 9 (cntOf (litLa la0) 0 288)))
@@ -579,7 +561,7 @@ theorem dyn_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Zli
   let dt : Tab := ⟨6, la, nlen, ndist, workArr la 0 (cntOf la 0 nlen) wl nlen, litEnd la wl nlen⟩
   have hspec : blockOf 2 ⟨data, w⟩ ⟨pos + 3, out⟩ =
       codes lt.huff dt.huff (data.size * 8 - pos' + 1) ⟨data, w⟩ ⟨pos', out⟩ := by
-    simp only [blockOf, Dec.bind_run, hRs, bitsLeft_run, left]
+    simp only [blockOf, Zlib.Resume.body, Zlib.Resume.codesRest, Dec.bind_run, hRs, bitsLeft_run, left]
     simp only [Tab.huff, Tab.lens, lt, dt]
   exact codes_tail L hR hn hp hfin hspec hB hla hwr (by simp only [lt]; exact hC) (by simp only [dt]; exact hdc)
     (by simp only [lt]) (by simp only [lt, Tab.root]) (by simp only [dt]) (by simp only [dt, Tab.droot, hdB])
@@ -777,7 +759,7 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
         simp only [pure_bind, openedN]
         refine ⟨_, _, rfl, done_err (fun _ h => h) _ (by exact hc.trans hB.hc) (by exact hm.trans hB.hm) bytes out _ _ e
           (errOk_stage hR hn hp ?_) hO⟩
-        simp only [blockOf, Dec.bind_run, hRs]; trivial
+        simp only [blockOf, Zlib.Resume.body, Dec.bind_run, hRs]; trivial
     · simp only [show (Int32.ofNat 3 == 0) = false by decide, show (Int32.ofNat 3 == 1) = false by decide,
         show (Int32.ofNat 3 == 2) = false by decide, Bool.false_eq_true, ↓reduceIte, pure_bind, openedN]
       exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _ (errOk_stage hR hn hp (by
