@@ -13,9 +13,8 @@ const { Fields, Request, Response: WasiResponse } = types;
 
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
-// One instance per request. A shared one answers a couple, then `handle`
-// suspends on a stream read jco never drives — `[StreamEnd#copy()] blocked`
-// under `JCO_DEBUG=1`.
+// One instance per request. A Worker drops work one request queues for another,
+// and the calls of a shared instance queue such work when they overlap.
 function guest() {
   return instantiate((name) => {
     const core = CORES[name];

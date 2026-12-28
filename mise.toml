@@ -1361,17 +1361,16 @@ tools/dev-bin.sh wado compile -O2 -f no-wide-arithmetic -o "$WORK/$NAME.wasm" "$
 node tools/jco/transpile-released.mjs "$WORK/$NAME.wasm" "$WORK/jco" >/dev/null
 echo "# $NAME on Node (jco, self-timed, best of $RUNS, preopen $PREOPEN):"
 for i in $(seq 1 "$RUNS"); do
-  # The shim writes stdout from a worker that is torn down once the event loop
-  # empties, dropping lines still queued, so the run holds the loop open a
-  # second after `run()` resolves.
   if ! JCO="$WORK/jco" NAME="$NAME" PREOPEN="$PREOPEN" timeout 120 node -e '
     process.on("unhandledRejection", e => { console.error(e); process.exit(1); });
     const { JCO, NAME, PREOPEN } = process.env;
-    const { _setPreopens } = await import(`${JCO}/node_modules/@bytecodealliance/preview3-shim/dist/nodejs/filesystem.js`);
+    const shim = `${JCO}/node_modules/@bytecodealliance/preview3-shim/dist/nodejs`;
+    const { _setPreopens } = await import(`${shim}/filesystem.js`);
+    const { _shutdown } = await import(`${shim}/cli.js`);
     _setPreopens({ ".": PREOPEN });
     const m = await import(`${JCO}/${NAME}.js`);
     await m.run.run().catch(e => { console.error(e.message || e); process.exit(1); });
-    await new Promise(r => setTimeout(r, 1000));
+    await _shutdown();
   '; then
     echo "error: '$NAME' did not finish on Node (timed out or errored)." >&2
     exit 1
