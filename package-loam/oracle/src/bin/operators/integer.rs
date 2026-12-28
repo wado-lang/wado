@@ -7,11 +7,13 @@ use loam_oracle::model::{
 };
 
 use super::quantization::{byte, bytes, over, scale};
-use super::{Spec, T, float, floats, i, int64, integers, ints, named, s, to};
+use super::{Spec, T, f, float, floats, i, int64, integers, ints, named, s, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     arithmetic(add);
     casts(add);
+    float_kernels(add);
+    matrices(add);
     products(add);
     quantized(add);
     sums(add);
@@ -192,6 +194,160 @@ fn casts(add: &mut impl FnMut(&str, Spec)) {
             Spec::new(&[("A", past)], nodes).out(INT64),
         );
     }
+}
+
+/// `op` over `fed`, each held as the type beside it first, and its result cast
+/// to `out`. onnxruntime computes over the same types.
+fn typed(op: &str, fed: &[(&str, i32, T)], attrs: &[(&str, Attr)], out: i32) -> Spec {
+    let names: Vec<String> = fed.iter().map(|(name, ..)| format!("H{name}")).collect();
+    let mut nodes: Vec<Node> = fed
+        .iter()
+        .zip(&names)
+        .map(|((name, ty, _), held)| node("Cast", &[name], &[held], &[to(*ty)]))
+        .collect();
+    let operands: Vec<&str> = names.iter().map(String::as_str).collect();
+    nodes.push(node(op, &operands, &["R"], attrs));
+    nodes.push(node("Cast", &["R"], &["Y"], &[to(out)]));
+    let inputs: Vec<(&str, T)> = fed.iter().map(|(name, _, t)| (*name, t.clone())).collect();
+    Spec::new(&inputs, nodes).out(out)
+}
+
+/// `typed` over int32s, up to three.
+fn over_int32(op: &str, fed: &[T], attrs: &[(&str, Attr)]) -> Spec {
+    let fed: Vec<(&str, i32, T)> = ["A", "B", "C"]
+        .into_iter()
+        .zip(fed)
+        .map(|(name, t)| (name, INT32, t.clone()))
+        .collect();
+    typed(op, &fed, attrs, INT64)
+}
+
+/// The operators Loam writes in others where they read an integer, since their
+/// kernels take a float alone.
+fn float_kernels(add: &mut impl FnMut(&str, Spec)) {
+    let run = over_int32;
+    let signed = int64(&[2, 3], &[0, -7, 3, 2_147_483_647, -2_147_483_647, 1]);
+    for op in ["Abs", "Neg"] {
+        add(
+            &format!("{op}Int32"),
+            run(op, std::slice::from_ref(&signed), &[]),
+        );
+    }
+    add("ReluInt32", run("Relu", &[signed], &[]).opset(14));
+    let bytes_of = int64(&[6], &[0, 255, 200, 3, 17, 128]);
+    add(
+        "AbsUint8",
+        typed("Abs", &[("A", UINT8, bytes_of)], &[], INT64),
+    );
+
+    add(
+        "PowInt32",
+        run(
+            "Pow",
+            &[
+                int64(&[7], &[2, -3, 0, 1, -1, -1, 7]),
+                int64(&[7], &[30, 19, 0, 100, 101, 100, 11]),
+            ],
+            &[],
+        ),
+    );
+    add(
+        "PowInt32Negative",
+        run(
+            "Pow",
+            &[int64(&[2, 1], &[-1, 2]), int64(&[4], &[-3, -2, -1, 3])],
+            &[],
+        ),
+    );
+    add(
+        "PowByInt32",
+        typed(
+            "Pow",
+            &[
+                ("A", FLOAT, float(&[2, 3])),
+                ("B", INT32, int64(&[3], &[2, -1, 3])),
+            ],
+            &[],
+            FLOAT,
+        ),
+    );
+
+    let means = int64(&[2, 3], &[-7, 3, 2, 5, 9, -1]);
+    let along = |axis: i64, keep: i64| [("axes", ints(&[axis])), ("keepdims", i(keep))];
+    add(
+        "ReduceMeanInt32",
+        run("ReduceMean", std::slice::from_ref(&means), &along(1, 0)),
+    );
+    add(
+        "ReduceMeanInt32Kept",
+        run("ReduceMean", &[means], &along(0, 1)),
+    );
+
+    let window = [
+        ("kernel_shape", ints(&[2, 2])),
+        ("pads", ints(&[1, 0, 0, 1])),
+    ];
+    for (name, ty, least) in [("Uint8", UINT8, 0), ("Int8", INT8, -128)] {
+        let values: Vec<i64> = (0..24).map(|k| least + (k * 87 + 13) % 256).collect();
+        let fed = [("A", ty, int64(&[1, 2, 3, 4], &values))];
+        add(
+            &format!("MaxPool{name}"),
+            typed("MaxPool", &fed, &window, INT64),
+        );
+    }
+}
+
+/// `MatMul` and `Gemm` of int32s, whose sums wrap.
+fn matrices(add: &mut impl FnMut(&str, Spec)) {
+    let run = over_int32;
+    let counted = |dims: &[i64]| {
+        let count: i64 = dims.iter().product();
+        let values: Vec<i64> = (0..count).map(|k| k * 77_777 - 500_000).collect();
+        int64(dims, &values)
+    };
+    for (name, a, b) in [
+        ("", &[2_i64, 3, 4][..], &[4_i64, 2][..]),
+        ("Batched", &[2, 1, 3, 4], &[3, 4, 2]),
+        ("ByVector", &[2, 3, 4], &[4]),
+        ("OfVector", &[4], &[2, 4, 3]),
+        ("OfVectors", &[4], &[4]),
+    ] {
+        add(
+            &format!("MatMulInt32{name}"),
+            run("MatMul", &[counted(a), counted(b)], &[]),
+        );
+    }
+    // onnxruntime computes no Gemm of an integer, so it computes the definition
+    // in int64, and wraps it to the operands' 32 bits.
+    let wrapped = |mut nodes: Vec<Node>, a: &str, b: &str| {
+        nodes.push(node("Add", &[a, b], &["W"], &[]));
+        nodes.push(node("Cast", &["W"], &["N"], &[to(INT32)]));
+        nodes.push(node("Cast", &["N"], &["Y"], &[to(INT64)]));
+        nodes
+    };
+    let sum = wrapped(vec![node("MatMul", &["A", "B"], &["AB"], &[])], "AB", "C");
+    let gemm = [counted(&[2, 4]), counted(&[4, 3]), counted(&[2, 1])];
+    add("GemmInt32", run("Gemm", &gemm, &[]).by(&[], sum));
+    let scaled = [
+        ("alpha", f(2.0)),
+        ("beta", f(-3.0)),
+        ("transA", i(1)),
+        ("transB", i(1)),
+    ];
+    let gemm = [counted(&[4, 2]), counted(&[3, 4]), counted(&[3])];
+    let factors = [("ALPHA", int64(&[], &[2])), ("BETA", int64(&[], &[-3]))];
+    let sum = vec![
+        node("Transpose", &["A"], &["AT"], &[]),
+        node("Transpose", &["B"], &["BT"], &[]),
+        node("MatMul", &["AT", "BT"], &["AB"], &[]),
+        node("Mul", &["AB", "ALPHA"], &["P"], &[]),
+        node("Mul", &["C", "BETA"], &["S"], &[]),
+    ];
+    let sum = wrapped(sum, "P", "S");
+    add(
+        "GemmInt32Scaled",
+        run("Gemm", &gemm, &scaled).by(&factors, sum),
+    );
 }
 
 /// `MatMulInteger16`, whose sums wrap in 32 bits.

@@ -82,6 +82,14 @@ use {
     torch_embedding,
 } from "./function/indexing.wado";
 use {
+    integer_gemm,
+    integer_mat_mul,
+    integer_max_pool,
+    integer_mean,
+    integer_power,
+    integer_unary,
+} from "./function/integer.wado";
+use {
     conv_integer,
     dynamic_quantize_mat_mul,
     mat_mul_integer,
@@ -648,6 +656,19 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftBeamSearch, needed: 2, stretched: [], write: beam_search },
 ];
 
+/// The core operators whose kernels take a float alone, as functions of the
+/// others: what one is where an operand its body reads is an integer.
+global OVER_INTEGERS: List<Function> = [
+    Function { op: _::Abs, needed: 1, stretched: [], write: integer_unary },
+    Function { op: _::Neg, needed: 1, stretched: [], write: integer_unary },
+    Function { op: _::Relu, needed: 1, stretched: [], write: integer_unary },
+    Function { op: _::Pow, needed: 2, stretched: [], write: integer_power },
+    Function { op: _::ReduceMean, needed: 1, stretched: [], write: integer_mean },
+    Function { op: _::MatMul, needed: 2, stretched: [], write: integer_mat_mul },
+    Function { op: _::Gemm, needed: 2, stretched: [], write: integer_gemm },
+    Function { op: _::MaxPool, needed: 1, stretched: [], write: integer_max_pool },
+];
+
 /// The operands of `node`, whose body is `body`, that its specification
 /// broadcasts unidirectionally to its first and the body reads: an output left
 /// unnamed may leave one unread. None where `node` is not a function's.
@@ -708,6 +729,7 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 ///   in its query is that attention given the three apart.
 /// - `Slice` between bounds the build has no numbers for gathers the positions
 ///   between them.
+/// - An operator of `OVER_INTEGERS` is one only where it reads an integer.
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
@@ -717,7 +739,10 @@ internal fn function_body(
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let unbounded = node.op == OnnxOp::Slice && (is_computed(node, 1, known) || is_computed(node, 2, known));
-    let function = function_of(node.op);
+    let function = match function_of(node.op) {
+        Some(f) => Option::Some(f),
+        null => over_integers(node, elements),
+    };
     if !packed && !unbounded && function matches { null } {
         return Result::Ok(null);
     }
@@ -746,6 +771,12 @@ internal struct WrittenBody {
 
 fn function_of(op: OnnxOp) -> Option<Function> {
     return FUNCTIONS.into_iter().find(&|f| f.op == op);
+}
+
+/// The function `node` is where one of the operands its body reads is an integer.
+fn over_integers(node: &Node, elements: &HashMap<String, ElementKind>) -> Option<Function> {
+    let is_integer = |i: i32| node.has_operand(i) && elements.get(node.inputs[i]) matches { Some(e) && !e.is_float() };
+    return OVER_INTEGERS.into_iter().find(&|f| f.op == node.op && (0..<f.needed).into_iter().any(&is_integer));
 }
 
 /// Whether `node` has an operand `index` that only the run computes.

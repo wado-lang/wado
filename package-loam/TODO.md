@@ -516,13 +516,15 @@ A norm runs apart from the product it feeds. The `q4f16` export's products
 are slower still: each weight rounds to f16 through an emulated conversion.
 
 A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `u16`, `i16`, `u32`, `i64`,
-`i32` or `bool`, and every other element type stops the build naming it. An
-integer computes `ReduceSum`, `ReduceProd`, `ReduceMax`, `ReduceMin`, the binary arithmetic but `Pow`, the
-comparisons and the bitwise operators, and every other operator over an integer
-stops the build: `Abs`, `Neg` and `MatMul` among them. Arithmetic in `double`
+`i32` or `bool`, and every other element type stops the build naming it. `Pow`
+of an integer takes an integer exponent, and a `Gemm` of integers whole
+factors; onnxruntime truncates a power by a float. Arithmetic in `double`
 and `uint64` is a second instantiation of the same kernels. Wado has a
 primitive for nearly every ONNX element type, so what a step adds is kernels
 that compute in one, never the mapping.
+
+A `MatMul` or a `Gemm` of integers holds every product before it sums them, so
+an `[m, k]` matrix by a `[k, n]` one takes the memory of `m * k * n` elements.
 
 A half graph computes at the precision its exporter chose, and a caller cannot
 keep a node's output in f32 instead. An exporter that keeps a softmax or a norm

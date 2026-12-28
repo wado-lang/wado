@@ -974,10 +974,24 @@ test "a fused activation Loam does not compute, or a parameter none reads, names
     assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
 }
 
-test "a FusedGemm over integers is refused as a Gemm is, not rounded through f32" {
-    let source = |op: String, attrs: String| `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = ${op} ${attrs} (A, B) }`;
-    assert infer(read(&source("Gemm", "")).unwrap()).is_err();
-    assert infer(read(&source("com.microsoft.FusedGemm", `<activation = "Relu">`)).unwrap()).is_err();
+test "a FusedGemm over integers, which it does not take, is refused and not rounded through f32" {
+    let source = `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = com.microsoft.FusedGemm <activation = "Relu"> (A, B) }`;
+    assert infer(read(&source).unwrap()).is_err();
+}
+
+test "an operator over integers names what it does not compute" {
+    let source = |inputs: String, node: String| `agraph (${inputs}) => (int32[?, ?] Y) { Y = ${node} }`;
+    let matrices = "int32[2, 3] A, int32[3, 4] B, int32[1, 4] C, int32[2, 1, 4] D, float[1] E";
+    for let [node, reason] of [
+        ["Gemm <alpha = 0.5> (A, B)", "Gemm: alpha 0.5 of integers is not a whole number"],
+        ["Gemm (A, C)", "Gemm: axis 0 of C must be axis 1 of A, and it is not"],
+        ["Gemm (A, B, A)", "Gemm: axis 1 of A must be axis 1 of B, and it is not"],
+        ["Gemm (A, B, D)", "Gemm: D has rank 3, and the product 2"],
+        ["MatMul (A, C)", "MatMul: axis 0 of C must be axis 1 of A, and it is not"],
+        ["Pow (A, E)", "Pow: A is an integer, whose exponent E is a float"],
+    ] as List<[String, String]> {
+        assert refused(source(matrices, node)) == `Y = ${reason}`;
+    }
 }
 
 test "a decomposition reads an attribute that only an absent output would use" {
@@ -1478,9 +1492,9 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
     let float_only = `g (int64[4] M) => (int64[4] Y) {
-        Y = Pow(M, M)
+        Y = Exp(M)
     }`;
-    assert y_axes(float_only).unwrap_err() == "Y = Pow: operand M is i64, and Pow computes in a float";
+    assert y_axes(float_only).unwrap_err() == "Y = Exp: operand M is i64, and Exp computes in a float";
     let mixed = `g (int64[4] M, int32[4] N) => (int64[4] Y) {
         Y = Add(M, N)
     }`;

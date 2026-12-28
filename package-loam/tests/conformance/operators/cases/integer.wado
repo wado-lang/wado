@@ -2330,6 +2330,591 @@ impl OperatorCase for CastUint32ThroughInt8Case {
     }
 }
 
+use AbsInt32Graph from "../AbsInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AbsInt32Case {
+}
+
+impl OperatorCase for AbsInt32Case {
+    fn oracle() -> String {
+        return #include_str("../AbsInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AbsInt32Graph::Model::new(AbsInt32Graph::Params::embedded(backend));
+        return Computed::ints(AbsInt32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AbsInt32Graph::Params::embedded(cpu);
+        let output = AbsInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use NegInt32Graph from "../NegInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NegInt32Case {
+}
+
+impl OperatorCase for NegInt32Case {
+    fn oracle() -> String {
+        return #include_str("../NegInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NegInt32Graph::Model::new(NegInt32Graph::Params::embedded(backend));
+        return Computed::ints(NegInt32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NegInt32Graph::Params::embedded(cpu);
+        let output = NegInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ReluInt32Graph from "../ReluInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReluInt32Case {
+}
+
+impl OperatorCase for ReluInt32Case {
+    fn oracle() -> String {
+        return #include_str("../ReluInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReluInt32Graph::Model::new(ReluInt32Graph::Params::embedded(backend));
+        return Computed::ints(ReluInt32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReluInt32Graph::Params::embedded(cpu);
+        let output = ReluInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use AbsUint8Graph from "../AbsUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AbsUint8Case {
+}
+
+impl OperatorCase for AbsUint8Case {
+    fn oracle() -> String {
+        return #include_str("../AbsUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = AbsUint8Graph::Model::new(AbsUint8Graph::Params::embedded(backend));
+        return Computed::ints(AbsUint8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AbsUint8Graph::Params::embedded(cpu);
+        let output = AbsUint8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use PowInt32Graph from "../PowInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PowInt32Case {
+}
+
+impl OperatorCase for PowInt32Case {
+    fn oracle() -> String {
+        return #include_str("../PowInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PowInt32Graph::Model::new(PowInt32Graph::Params::embedded(backend));
+        return Computed::ints(PowInt32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PowInt32Graph::Params::embedded(cpu);
+        let output = PowInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use PowInt32NegativeGraph from "../PowInt32Negative.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PowInt32NegativeCase {
+}
+
+impl OperatorCase for PowInt32NegativeCase {
+    fn oracle() -> String {
+        return #include_str("../PowInt32Negative.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PowInt32NegativeGraph::Model::new(PowInt32NegativeGraph::Params::embedded(backend));
+        return Computed::ints(PowInt32NegativeGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PowInt32NegativeGraph::Params::embedded(cpu);
+        let output = PowInt32NegativeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use PowByInt32Graph from "../PowByInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PowByInt32Case {
+}
+
+impl OperatorCase for PowByInt32Case {
+    fn oracle() -> String {
+        return #include_str("../PowByInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PowByInt32Graph::Model::new(PowByInt32Graph::Params::embedded(backend));
+        return Computed::floats(PowByInt32Graph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PowByInt32Graph::Params::embedded(cpu);
+        let output = PowByInt32Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.ints(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ReduceMeanInt32Graph from "../ReduceMeanInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceMeanInt32Case {
+}
+
+impl OperatorCase for ReduceMeanInt32Case {
+    fn oracle() -> String {
+        return #include_str("../ReduceMeanInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceMeanInt32Graph::Model::new(ReduceMeanInt32Graph::Params::embedded(backend));
+        return Computed::ints(ReduceMeanInt32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceMeanInt32Graph::Params::embedded(cpu);
+        let output = ReduceMeanInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use ReduceMeanInt32KeptGraph from "../ReduceMeanInt32Kept.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ReduceMeanInt32KeptCase {
+}
+
+impl OperatorCase for ReduceMeanInt32KeptCase {
+    fn oracle() -> String {
+        return #include_str("../ReduceMeanInt32Kept.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ReduceMeanInt32KeptGraph::Model::new(ReduceMeanInt32KeptGraph::Params::embedded(backend));
+        return Computed::ints(ReduceMeanInt32KeptGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ReduceMeanInt32KeptGraph::Params::embedded(cpu);
+        let output = ReduceMeanInt32KeptGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolUint8Graph from "../MaxPoolUint8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolUint8Case {
+}
+
+impl OperatorCase for MaxPoolUint8Case {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolUint8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolUint8Graph::Model::new(MaxPoolUint8Graph::Params::embedded(backend));
+        return Computed::ints(MaxPoolUint8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolUint8Graph::Params::embedded(cpu);
+        let output = MaxPoolUint8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolInt8Graph from "../MaxPoolInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolInt8Case {
+}
+
+impl OperatorCase for MaxPoolInt8Case {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolInt8Graph::Model::new(MaxPoolInt8Graph::Params::embedded(backend));
+        return Computed::ints(MaxPoolInt8Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolInt8Graph::Params::embedded(cpu);
+        let output = MaxPoolInt8Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MatMulInt32Graph from "../MatMulInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulInt32Case {
+}
+
+impl OperatorCase for MatMulInt32Case {
+    fn oracle() -> String {
+        return #include_str("../MatMulInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulInt32Graph::Model::new(MatMulInt32Graph::Params::embedded(backend));
+        return Computed::ints(MatMulInt32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulInt32Graph::Params::embedded(cpu);
+        let output = MatMulInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MatMulInt32BatchedGraph from "../MatMulInt32Batched.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulInt32BatchedCase {
+}
+
+impl OperatorCase for MatMulInt32BatchedCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulInt32Batched.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulInt32BatchedGraph::Model::new(MatMulInt32BatchedGraph::Params::embedded(backend));
+        return Computed::ints(MatMulInt32BatchedGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulInt32BatchedGraph::Params::embedded(cpu);
+        let output = MatMulInt32BatchedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MatMulInt32ByVectorGraph from "../MatMulInt32ByVector.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulInt32ByVectorCase {
+}
+
+impl OperatorCase for MatMulInt32ByVectorCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulInt32ByVector.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulInt32ByVectorGraph::Model::new(MatMulInt32ByVectorGraph::Params::embedded(backend));
+        return Computed::ints(MatMulInt32ByVectorGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulInt32ByVectorGraph::Params::embedded(cpu);
+        let output = MatMulInt32ByVectorGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MatMulInt32OfVectorGraph from "../MatMulInt32OfVector.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulInt32OfVectorCase {
+}
+
+impl OperatorCase for MatMulInt32OfVectorCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulInt32OfVector.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulInt32OfVectorGraph::Model::new(MatMulInt32OfVectorGraph::Params::embedded(backend));
+        return Computed::ints(MatMulInt32OfVectorGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulInt32OfVectorGraph::Params::embedded(cpu);
+        let output = MatMulInt32OfVectorGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MatMulInt32OfVectorsGraph from "../MatMulInt32OfVectors.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulInt32OfVectorsCase {
+}
+
+impl OperatorCase for MatMulInt32OfVectorsCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulInt32OfVectors.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulInt32OfVectorsGraph::Model::new(MatMulInt32OfVectorsGraph::Params::embedded(backend));
+        return Computed::ints(MatMulInt32OfVectorsGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulInt32OfVectorsGraph::Params::embedded(cpu);
+        let output = MatMulInt32OfVectorsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use GemmInt32Graph from "../GemmInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmInt32Case {
+}
+
+impl OperatorCase for GemmInt32Case {
+    fn oracle() -> String {
+        return #include_str("../GemmInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmInt32Graph::Model::new(GemmInt32Graph::Params::embedded(backend));
+        return Computed::ints(GemmInt32Graph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmInt32Graph::Params::embedded(cpu);
+        let output = GemmInt32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &cpu.upload(
+            &inputs.ints(2),
+        ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use GemmInt32ScaledGraph from "../GemmInt32Scaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GemmInt32ScaledCase {
+}
+
+impl OperatorCase for GemmInt32ScaledCase {
+    fn oracle() -> String {
+        return #include_str("../GemmInt32Scaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GemmInt32ScaledGraph::Model::new(GemmInt32ScaledGraph::Params::embedded(backend));
+        return Computed::ints(GemmInt32ScaledGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GemmInt32ScaledGraph::Params::embedded(cpu);
+        let output = GemmInt32ScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use MatMulInteger16Graph from "../MatMulInteger16.onnx"
     with {
         type: "onnx",

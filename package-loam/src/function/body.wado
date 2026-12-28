@@ -207,6 +207,24 @@ impl Decomposed {
         return Result::Ok(());
     }
 
+    /// Owes that operand `index` is unidirectionally broadcastable to a tensor
+    /// whose axes are `into`, each an operand and an axis of it.
+    internal fn stretches(&mut self, index: i32, into: List<[i32, i32]>) -> Result<(), String> {
+        let shape = self.extents_of(index)?;
+        let missing = into.len() - shape.len();
+        if missing < 0 {
+            return Result::Err(
+                `${self.node.site()}: ${self.node.inputs[index]} has rank ${shape.len()}, and the product ${into.len()}`,
+            );
+        }
+        for let [axis, extent] of shape.into_iter().enumerate() {
+            if !extent.is_one() {
+                self.fitted([index, axis], into[axis + missing], _::Equal)?;
+            }
+        }
+        return Result::Ok(());
+    }
+
     /// Owes that axis `place.1` of operand `place.0` is `needed` long.
     internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
         let site = self.node.site();
@@ -676,6 +694,12 @@ impl FunctionBody {
     /// `below` where `x < 0`, and `x` elsewhere.
     internal fn below_zero(&mut self, x: &String, below: &String) -> String {
         return self.node(_::Where, [self.binary(_::Less, x, &self.constant(0.0)), *below, *x], []);
+    }
+
+    /// The magnitude of `x`, an integer, whose least number wraps to itself.
+    internal fn integer_magnitude(&mut self, x: &String) -> String {
+        let zero = self.constant(0.0);
+        return self.below_zero(x, &self.binary(_::Sub, &zero, x));
     }
 
     /// The square root of `sum`, an i64, truncated: one Newton step from f32's

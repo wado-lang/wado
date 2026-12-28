@@ -153,3 +153,39 @@ test "DequantizeLinear from 16 bits" {
 test "ReduceSumInteger of uint8" {
     agrees_on_cpu::<cases::ReduceSumIntegerUint8Case>();
 }
+
+test "The sign operators of an integer" {
+    agrees_on_cpu::<cases::AbsInt32Case>();
+    agrees_on_cpu::<cases::AbsUint8Case>();
+    agrees_on_cpu::<cases::NegInt32Case>();
+    agrees_on_cpu::<cases::ReluInt32Case>();
+}
+
+test "Pow of an integer and by one" {
+    agrees_on_cpu::<cases::PowInt32Case>();
+    agrees_on_cpu::<cases::PowInt32NegativeCase>();
+    agrees_on_cpu::<cases::PowByInt32Case>();
+}
+
+test "ReduceMean of an integer truncates" {
+    agrees_on_cpu::<cases::ReduceMeanInt32Case>();
+    agrees_on_cpu::<cases::ReduceMeanInt32KeptCase>();
+}
+
+test "MatMul of integers" {
+    agrees_on_cpu::<cases::MatMulInt32Case>();
+    agrees_on_cpu::<cases::MatMulInt32BatchedCase>();
+    agrees_on_cpu::<cases::MatMulInt32ByVectorCase>();
+    agrees_on_cpu::<cases::MatMulInt32OfVectorCase>();
+    agrees_on_cpu::<cases::MatMulInt32OfVectorsCase>();
+}
+
+test "Gemm of integers" {
+    agrees_on_cpu::<cases::GemmInt32Case>();
+    agrees_on_cpu::<cases::GemmInt32ScaledCase>();
+}
+
+test "MaxPool of bytes" {
+    agrees_on_cpu::<cases::MaxPoolUint8Case>();
+    agrees_on_cpu::<cases::MaxPoolInt8Case>();
+}
