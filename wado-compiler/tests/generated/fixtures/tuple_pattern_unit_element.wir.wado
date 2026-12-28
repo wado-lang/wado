@@ -12,11 +12,11 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 array Array<u8> (mut u8);  // TypeId(2)
 
 struct tuple//[&(), &i32] {  // TypeId(3)
-    mut 1: ref "core:prelude//$Cell<i32>",
+    1: ref "core:prelude//$Cell<i32>",
 }
 
 struct core:prelude//$Cell<i32> {  // TypeId(4)
-    mut value: i32,
+    value: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(5)
@@ -89,8 +89,15 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 global global:./tuple_pattern_unit_element.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(40, 41, 32, 51);
 global global:./tuple_pattern_unit_element.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(38, 40, 41, 32, 55);
 global global:./tuple_pattern_unit_element.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(32);
+<<<<<<< HEAD
 global global:./tuple_pattern_unit_element.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(40, 41);
 global global:./tuple_pattern_unit_element.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(38);
+||||||| 62de0a61d00
+global global:./tuple_pattern_unit_element.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(38, 40, 41);
+=======
+global global:./tuple_pattern_unit_element.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(38, 40, 41);
+global global:core:builtin::$shared$tuple//[&(), &i32]$0: ref "tuple//[&(), &i32]" = struct.new "tuple//[&(), &i32]" { 1: ref.as_non_null(struct.new "core:prelude//$Cell<i32>" { value: 7 }) };
+>>>>>>> origin/main
 
 fn "./tuple_pattern_unit_element.wado/run"() with Stdout {
     let is_negative_77: bool;
@@ -100,8 +107,14 @@ fn "./tuple_pattern_unit_element.wado/run"() with Stdout {
     let x_81: i64;
     let $sroa_out_repr_1408: ref Array<u8>;
     let o: ref null "tuple//[&(), &i32]";
+<<<<<<< HEAD
     let v_5: ref "core:prelude//$Cell<i32>";
     if ref.is_null(local.tee o(struct.new "tuple//[&(), &i32]" { 1: struct.new "core:prelude//$Cell<i32>" { value: 7 } })) == 0 {
+||||||| 62de0a61d00
+    if ref.is_null(local.tee o(struct.new "tuple//[&(), &i32]" { 1: struct.new "core:prelude//$Cell<i32>" { value: 7 } })) == 0 {
+=======
+    if ref.is_null(local.tee o(global:core:builtin::$shared$tuple//[&(), &i32]$0)) == 0 {
+>>>>>>> origin/main
         $sroa_t_h0_108 = o.1.value;
         out_15 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
         $inline_core_prelude_string_wado_String__internal_push_view_22: block {

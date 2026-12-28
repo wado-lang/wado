@@ -8,28 +8,28 @@ struct core:prelude//$Resource {  // TypeId(0)
 }
 
 struct ./resource_backed_wasi_double.wado//Names {  // TypeId(1)
-    mut names: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>",
+    names: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>",
 }
 
 struct ./resource_backed_wasi_double.wado//$Dispatch_wasi:http/types.wado/Fields {  // TypeId(2)
-    mut outer: ref null "./resource_backed_wasi_double.wado//$Dispatch_wasi:http/types.wado/Fields",
-    mut op_new: ref "canonical//CanonicalClosure_0",
-    mut op_has: ref "canonical//CanonicalClosure_1",
-    mut op_drop: ref "canonical//CanonicalClosure_2",
+    outer: ref null "./resource_backed_wasi_double.wado//$Dispatch_wasi:http/types.wado/Fields",
+    op_new: ref "canonical//CanonicalClosure_0",
+    op_has: ref "canonical//CanonicalClosure_1",
+    op_drop: ref "canonical//CanonicalClosure_2",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeId(4)
-    mut repr: ref "Array<core:prelude/string.wado/String>",
-    mut used: i32,
+    repr: ref "Array<core:prelude/string.wado/String>",
+    used: i32,
 }
 
 struct ./resource_backed_wasi_double.wado//$Context {  // TypeId(5)
-    mut wasi:http/types.wado/Fields: ref null "./resource_backed_wasi_double.wado//$Dispatch_wasi:http/types.wado/Fields",
+    wasi:http/types.wado/Fields: ref null "./resource_backed_wasi_double.wado//$Dispatch_wasi:http/types.wado/Fields",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -125,6 +125,7 @@ global global:./resource_backed_wasi_double.wado::$const_obj_2: ref Array<u8> = 
 global global:./resource_backed_wasi_double.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(99, 111, 111, 107, 105, 101);
 global global:./resource_backed_wasi_double.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(104, 111, 115, 116);
 global global:./resource_backed_wasi_double.wado::$const_obj_5: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>" = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 111, 115, 116), used: 4 }), used: 1 };
+global global:core:builtin::$shared$./resource_backed_wasi_double.wado//$Context$0: ref "./resource_backed_wasi_double.wado//$Context" = struct.new "./resource_backed_wasi_double.wado//$Context" { wasi:http/types.wado/Fields: ref.null none };
 
 fn "./resource_backed_wasi_double.wado/run"($context) with Stdout {
     let end_832: i32;
@@ -392,7 +393,7 @@ fn "./resource_backed_wasi_double.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-
 }
 
 fn "./resource_backed_wasi_double.wado/$cm_export__run"() {
-    "./resource_backed_wasi_double.wado/run"(struct.new "./resource_backed_wasi_double.wado//$Context" { wasi:http/types.wado/Fields: ref.null none });
+    "./resource_backed_wasi_double.wado/run"(global:core:builtin::$shared$./resource_backed_wasi_double.wado//$Context$0);
     "wasi/task-return"(0);
 }
 

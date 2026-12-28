@@ -10,20 +10,20 @@ struct core:prelude//$Resource {  // TypeId(0)
 struct ./guest_effect_handler_dependency_resource.wado//Seven {}  // TypeId(1)
 
 struct ./guest_effect_handler_dependency_resource.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host {  // TypeId(2)
-    mut op_get: ref "canonical//CanonicalClosure_0",
+    op_get: ref "canonical//CanonicalClosure_0",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 struct ./guest_effect_handler_dependency_resource.wado//$Context {  // TypeId(4)
-    mut ./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host: ref null "./guest_effect_handler_dependency_resource.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host",
+    ./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host: ref null "./guest_effect_handler_dependency_resource.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host",
 }
 
 struct ./guest_effect_handler_dependency_resource.wado//$Closure_0 {  // TypeId(5)
-    mut $capture_0: ref "./guest_effect_handler_dependency_resource.wado//Seven",
+    $capture_0: ref "./guest_effect_handler_dependency_resource.wado//Seven",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -151,6 +151,7 @@ global global:./guest_effect_handler_dependency_resource.wado::$const_obj_0: ref
 global global:./guest_effect_handler_dependency_resource.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 72, 111, 115, 116, 58, 58, 103, 101, 116, 96), used: 36 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<./sub/wasm_import_cm_guest_effect_provides_resource.wat/Boxes::Box>$0: ref "core:prelude/option.wado//Option<./sub/wasm_import_cm_guest_effect_provides_resource.wat/Boxes::Box>" = struct.new "core:prelude/option.wado//Option<./sub/wasm_import_cm_guest_effect_provides_resource.wat/Boxes::Box>" { 0 };
 global global:core:builtin::$shared$./guest_effect_handler_dependency_resource.wado//Seven$1: ref "./guest_effect_handler_dependency_resource.wado//Seven" = struct.new "./guest_effect_handler_dependency_resource.wado//Seven" {};
+global global:core:builtin::$shared$./guest_effect_handler_dependency_resource.wado//$Context$2: ref "./guest_effect_handler_dependency_resource.wado//$Context" = struct.new "./guest_effect_handler_dependency_resource.wado//$Context" { ./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host: ref.null none };
 
 fn "./guest_effect_handler_dependency_resource.wado/$cm_binding__wado:calc-dependency38c2ceaf93c0f2cf/boxes@0.1.0#make"($context) with Boxes {
     let outer: ref null "./guest_effect_handler_dependency_resource.wado//$Context";
@@ -341,11 +342,11 @@ fn "./guest_effect_handler_dependency_resource.wado/$cm_export__wado:host/host@0
         if ref.is_null(local.tee $context_3(global:./guest_effect_handler_dependency_resource.wado::$dependency_call)) == 0 {
             break $inline__dependency_context__0_1: ref.as_non_null($context_3);
         }
-        break $inline__dependency_context__0_1: struct.new "./guest_effect_handler_dependency_resource.wado//$Context" { ./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host: ref.null none };
+        break $inline__dependency_context__0_1: global:core:builtin::$shared$./guest_effect_handler_dependency_resource.wado//$Context$2;
     };
     return $inline__effect_dispatch____sub_wasm_import_cm_guest_effect_provides_resource_wat_Host__get_2: block -> u32 {
         if @likely(ref.is_null(local.tee $match_scrut_0($context_2../sub/wasm_import_cm_guest_effect_provides_resource.wat/Host)) == 0) {
-            break $inline__effect_dispatch____sub_wasm_import_cm_guest_effect_provides_resource_wat_Host__get_2: call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($match_scrut_0.op_get).env, struct.new "./guest_effect_handler_dependency_resource.wado//$Context" { ./sub/wasm_import_cm_guest_effect_provides_resource.wat/Host: ref.null none });
+            break $inline__effect_dispatch____sub_wasm_import_cm_guest_effect_provides_resource_wat_Host__get_2: call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($match_scrut_0.op_get).env, global:core:builtin::$shared$./guest_effect_handler_dependency_resource.wado//$Context$2);
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:./guest_effect_handler_dependency_resource.wado::$const_obj_1).repr, $mv_arg_1.used);
             unreachable;

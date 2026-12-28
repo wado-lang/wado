@@ -8,20 +8,20 @@ struct core:prelude//$Resource {  // TypeId(0)
 }
 
 struct ./effect_handler_resource_stream.wado//MockStream {  // TypeId(1)
-    mut log: ref "core:prelude/list.wado//List<u8>",
+    log: ref "core:prelude/list.wado//List<u8>",
     mut drops: i32,
 }
 
 struct ./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8> {  // TypeId(2)
-    mut outer: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8>",
-    mut op_new: ref "canonical//CanonicalClosure_0",
-    mut op_drop: ref "canonical//CanonicalClosure_1",
+    outer: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8>",
+    op_new: ref "canonical//CanonicalClosure_0",
+    op_drop: ref "canonical//CanonicalClosure_1",
 }
 
 struct ./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8> {  // TypeId(3)
-    mut outer: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>",
-    mut op_write_raw_all: ref "canonical//CanonicalClosure_2",
-    mut op_drop: ref "canonical//CanonicalClosure_1",
+    outer: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>",
+    op_write_raw_all: ref "canonical//CanonicalClosure_2",
+    op_drop: ref "canonical//CanonicalClosure_1",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(4)
@@ -30,9 +30,9 @@ struct core:prelude/string.wado//String {  // TypeId(4)
 }
 
 struct core:prelude/slice.wado//Slice<u8> {  // TypeId(5)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 struct core:prelude/list.wado//List<u8> {  // TypeId(6)
@@ -41,16 +41,16 @@ struct core:prelude/list.wado//List<u8> {  // TypeId(6)
 }
 
 struct ./effect_handler_resource_stream.wado//$Context {  // TypeId(7)
-    mut core:prelude/async.wado/Stream<u8>: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8>",
-    mut core:prelude/async.wado/StreamWritable<u8>: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>",
+    core:prelude/async.wado/Stream<u8>: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/Stream<u8>",
+    core:prelude/async.wado/StreamWritable<u8>: ref null "./effect_handler_resource_stream.wado//$Dispatch_core:prelude/async.wado/StreamWritable<u8>",
 }
 
 struct ./effect_handler_resource_stream.wado//$Closure_6 {  // TypeId(8)
-    mut $capture_0: ref "./effect_handler_resource_stream.wado//MockStream",
+    $capture_0: ref "./effect_handler_resource_stream.wado//MockStream",
 }
 
 struct ./effect_handler_resource_stream.wado//$Closure_7 {  // TypeId(9)
-    mut $capture_0: ref "./effect_handler_resource_stream.wado//MockStream",
+    $capture_0: ref "./effect_handler_resource_stream.wado//MockStream",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(10)
@@ -58,8 +58,8 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 array Array<u8> (mut u8);  // TypeId(11)
 
 struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StreamWritable<u8>] {  // TypeId(12)
-    mut 0: ref null "core:prelude//$Resource",
-    mut 1: ref null "core:prelude//$Resource",
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
 }
 
 type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "./effect_handler_resource_stream.wado//$Context") -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StreamWritable<u8>]";  // TypeId(13)
@@ -152,6 +152,7 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 global global:./effect_handler_resource_stream.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32, 100, 114, 111, 112, 115, 61);
 global global:./effect_handler_resource_stream.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(108, 111, 103, 103, 101, 100, 61);
 global global:./effect_handler_resource_stream.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(104, 105);
+global global:core:builtin::$shared$./effect_handler_resource_stream.wado//$Context$0: ref "./effect_handler_resource_stream.wado//$Context" = struct.new "./effect_handler_resource_stream.wado//$Context" { core:prelude/async.wado/Stream<u8>: ref.null none, core:prelude/async.wado/StreamWritable<u8>: ref.null none };
 
 fn "./effect_handler_resource_stream.wado/run"($context) with Stdout {
     let used_269: i32;
@@ -284,7 +285,7 @@ fn "./effect_handler_resource_stream.wado/run"($context) with Stdout {
     drop($inline_write_to_stream_14__$inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___write_raw_all_4: block -> "core:prelude/async.wado//enum:CopyResult" {
         data_351 = struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $licm_repr_23, start: 0, end: used_269 + 1 };
         if ref.is_null(local.tee $load_245($context.core:prelude/async.wado/StreamWritable<u8>)) == 0 {
-            break $inline_write_to_stream_14__$inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___write_raw_all_4: call_ref "functype/$canonical_closure_fn_2"($indirect_call_4.func, local.tee $indirect_call_4($load_245.op_write_raw_all).env, tx_60, data_351, struct.new "./effect_handler_resource_stream.wado//$Context" { core:prelude/async.wado/Stream<u8>: ref.null none, core:prelude/async.wado/StreamWritable<u8>: ref.null none });
+            break $inline_write_to_stream_14__$inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___write_raw_all_4: call_ref "functype/$canonical_closure_fn_2"($indirect_call_4.func, local.tee $indirect_call_4($load_245.op_write_raw_all).env, tx_60, data_351, global:core:builtin::$shared$./effect_handler_resource_stream.wado//$Context$0);
         } else {
             break $inline_write_to_stream_14__$inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___write_raw_all_4: "core:rt/cm_stream_write_raw_all_u8"(if @unlikely(ref.is_null(tx_60.backing) == 0) {
                 unreachable;
@@ -318,7 +319,7 @@ fn "./effect_handler_resource_stream.wado/$cm_binding__wasi:cli/stdout@0.3.0#wri
 }
 
 fn "./effect_handler_resource_stream.wado/$cm_export__run"() {
-    "./effect_handler_resource_stream.wado/run"(struct.new "./effect_handler_resource_stream.wado//$Context" { core:prelude/async.wado/Stream<u8>: ref.null none, core:prelude/async.wado/StreamWritable<u8>: ref.null none });
+    "./effect_handler_resource_stream.wado/run"(global:core:builtin::$shared$./effect_handler_resource_stream.wado//$Context$0);
     "wasi/task-return"(0);
 }
 

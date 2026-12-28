@@ -10,11 +10,11 @@ struct core:prelude//$BackedHandle {  // TypeId(0)
 struct ./extern_handle_host_object.wado//Tag {}  // TypeId(1)
 
 struct core:prelude/format.wado//Formatter {  // TypeId(2)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut zero_pad: bool,
-    mut width: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    zero_pad: bool,
+    width: i32,
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
@@ -23,15 +23,15 @@ struct core:prelude/string.wado//String {  // TypeId(3)
 }
 
 struct core:prelude/string.wado//StrCharIter {  // TypeId(4)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
     mut byte_index: i32,
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(5)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -168,8 +168,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:builtin::$shared$core:prelude//$BackedHandle$0: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 1, value: ref.as_non_null(struct.new "./extern_handle_host_object.wado//Tag" {}) };
-global global:core:builtin::$shared$core:prelude//$BackedHandle$1: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 0, value: ref.as_non_null(struct.new "./extern_handle_host_object.wado//Tag" {}) };
+global global:core:builtin::$shared$./extern_handle_host_object.wado//Tag$0: ref "./extern_handle_host_object.wado//Tag" = struct.new "./extern_handle_host_object.wado//Tag" {};
 
 fn "./extern_handle_host_object.wado/$cm_binding__example:dom/global#root"() with Dom {
     return "wasi/$example:dom/global#root"();
@@ -197,7 +196,7 @@ is_element(Dom::root()): "), used: 26 }), "core:rt/core:rt/inspect_slot_value<bo
             unreachable;
         }
     }
-    $v_4 = black_box(local.tee $v_0(extern.externalize(global:core:builtin::$shared$core:prelude//$BackedHandle$0)));
+    $v_4 = black_box(local.tee $v_0(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 1, value: global:core:builtin::$shared$./extern_handle_host_object.wado//Tag$0 })));
     if @unlikely(($inline_handle_class_7: block -> i32 {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_4)) {
             break $inline_handle_class_7: ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_4)).class;
@@ -211,7 +210,7 @@ element: "), used: 123 }, "core:rt/core:rt/inspect_slot_value<./extern_handle_ho
 builtin::black_box(element): "), used: 30 }), "core:rt/core:rt/inspect_slot_value<./extern_handle_host_object.wado/Element>"($v_4), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
-    $v_7 = black_box(local.tee $v_4(extern.externalize(global:core:builtin::$shared$core:prelude//$BackedHandle$1)));
+    $v_7 = black_box(local.tee $v_4(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: global:core:builtin::$shared$./extern_handle_host_object.wado//Tag$0 })));
     if @unlikely((local.tee $v_1(($inline_handle_class_10: block -> i32 {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_7)) {
             break $inline_handle_class_10: ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_7)).class;
@@ -230,7 +229,7 @@ is_element(builtin::black_box(Node::backed_by(Tag {}))): "), used: 58 }), "core:
     if @unlikely($inline_same_11: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_4)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_0)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_4)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_0)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_4)), ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_0)));
             } else {
                 0;
             }

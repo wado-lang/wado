@@ -5,24 +5,24 @@
 struct ./guest_effect_handler.wado//Tag {}  // TypeId(0)
 
 struct ./guest_effect_handler.wado//$Dispatch_./sub/hlc.wasm/Highlight {  // TypeId(1)
-    mut op_highlight: ref "canonical//CanonicalClosure_0",
+    op_highlight: ref "canonical//CanonicalClosure_0",
 }
 
 struct ./sub/hlc.wasm//Wrapped {  // TypeId(2)
-    mut text: ref "core:prelude/string.wado//String",
+    text: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 struct ./guest_effect_handler.wado//$Context {  // TypeId(4)
-    mut ./sub/hlc.wasm/Highlight: ref null "./guest_effect_handler.wado//$Dispatch_./sub/hlc.wasm/Highlight",
+    ./sub/hlc.wasm/Highlight: ref null "./guest_effect_handler.wado//$Dispatch_./sub/hlc.wasm/Highlight",
 }
 
 struct ./guest_effect_handler.wado//$Closure_0 {  // TypeId(5)
-    mut $capture_0: ref "./guest_effect_handler.wado//Tag",
+    $capture_0: ref "./guest_effect_handler.wado//Tag",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -121,6 +121,7 @@ global global:./guest_effect_handler.wado::$const_obj_1: ref "core:prelude/strin
 global global:./guest_effect_handler.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 72, 105, 103, 104, 108, 105, 103, 104, 116, 58, 58, 104, 105, 103, 104, 108, 105, 103, 104, 116, 96), used: 47 };
 global global:./guest_effect_handler.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(58);
 global global:core:builtin::$shared$./guest_effect_handler.wado//Tag$0: ref "./guest_effect_handler.wado//Tag" = struct.new "./guest_effect_handler.wado//Tag" {};
+global global:core:builtin::$shared$./guest_effect_handler.wado//$Context$1: ref "./guest_effect_handler.wado//$Context" = struct.new "./guest_effect_handler.wado//$Context" { ./sub/hlc.wasm/Highlight: ref.null none };
 
 fn "./guest_effect_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -158,7 +159,7 @@ fn "./guest_effect_handler.wado/$cm_export__test:hlc/highlight@0.1.0#highlight"(
         if ref.is_null(local.tee $context_10(global:./guest_effect_handler.wado::$dependency_call)) == 0 {
             break $inline__dependency_context__0_1: ref.as_non_null($context_10);
         }
-        break $inline__dependency_context__0_1: struct.new "./guest_effect_handler.wado//$Context" { ./sub/hlc.wasm/Highlight: ref.null none };
+        break $inline__dependency_context__0_1: global:core:builtin::$shared$./guest_effect_handler.wado//$Context$1;
     };
     "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_16(builtin::array_new<u8>($p_1)), $p_0, $p_1);
     $lifted_string_4 = struct.new "core:prelude/string.wado//String" { repr: arr_16, used: $p_1 };
@@ -172,7 +173,7 @@ fn "./guest_effect_handler.wado/$cm_export__test:hlc/highlight@0.1.0#highlight"(
     }
     $lifted_string_4 = $inline__effect_dispatch____sub_hlc_wasm_Highlight__highlight_8: block -> ref "core:prelude/string.wado//String" {
         if @likely(ref.is_null(local.tee $match_scrut_0($context_9../sub/hlc.wasm/Highlight)) == 0) {
-            break $inline__effect_dispatch____sub_hlc_wasm_Highlight__highlight_8: call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($match_scrut_0.op_highlight).env, $lifted_string_4, $lifted_string_5, struct.new "./guest_effect_handler.wado//$Context" { ./sub/hlc.wasm/Highlight: ref.null none });
+            break $inline__effect_dispatch____sub_hlc_wasm_Highlight__highlight_8: call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($match_scrut_0.op_highlight).env, $lifted_string_4, $lifted_string_5, global:core:builtin::$shared$./guest_effect_handler.wado//$Context$1);
         } else {
             "core:rt/panic"(local.tee $lifted_string_4(global:./guest_effect_handler.wado::$const_obj_2).repr, $lifted_string_4.used);
             unreachable;
