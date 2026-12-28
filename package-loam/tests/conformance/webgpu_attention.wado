@@ -118,7 +118,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             past: 0,
             half: 4,
             biased: false,
-            options: Attention { heads: 4, kv_heads: 2, scale: 0.35, softcap: -1.0, window: -1, causal: true },
+            options: Attention { heads: 4, kv_heads: 2, scale: 0.35, softcap: -1.0, window: -1 },
         },
         Case {
             name: "cached",
@@ -126,7 +126,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             past: 6,
             half: 3,
             biased: true,
-            options: Attention { heads: 4, kv_heads: 1, scale: 0.35, softcap: 2.0, window: 4, causal: true },
+            options: Attention { heads: 4, kv_heads: 1, scale: 0.35, softcap: 2.0, window: 4 },
         },
         Case {
             name: "plain",
@@ -134,7 +134,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             past: 2,
             half: 0,
             biased: true,
-            options: Attention { heads: 2, kv_heads: 2, scale: 0.5, softcap: -1.0, window: -1, causal: false },
+            options: Attention { heads: 2, kv_heads: 2, scale: 0.5, softcap: -1.0, window: -1 },
         },
         // Past the cache's first capacity, a row's parts are many workgroups.
         Case {
@@ -143,7 +143,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             past: 140,
             half: 2,
             biased: true,
-            options: Attention { heads: 2, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1, causal: true },
+            options: Attention { heads: 2, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1 },
         },
         // A window behind the first positions masks whole parts.
         Case {
@@ -152,7 +152,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             past: 150,
             half: 0,
             biased: false,
-            options: Attention { heads: 4, kv_heads: 2, scale: 0.35, softcap: 2.0, window: 40, causal: true },
+            options: Attention { heads: 4, kv_heads: 2, scale: 0.35, softcap: 2.0, window: 40 },
         },
         // As GPT-2 spells it: the scale divides, and a hidden position keeps a
         // score the bias then adds to.
@@ -169,7 +169,6 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
                 divides: true,
                 softcap: -1.0,
                 window: -1,
-                causal: true,
                 hidden: Option::Some(f32::MIN),
             },
         },
@@ -189,7 +188,6 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
                 divides: true,
                 softcap: -1.0,
                 window: -1,
-                causal: true,
                 hidden: Option::Some(-2.0),
             },
         },
@@ -207,7 +205,6 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
                 scale: 0.35,
                 softcap: -1.0,
                 window: -1,
-                causal: true,
                 hidden: Option::Some(-2.0),
             },
         },
@@ -219,7 +216,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             half: 2,
             biased: true,
             sunk: true,
-            options: Attention { heads: 2, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1, causal: true },
+            options: Attention { heads: 2, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1 },
         },
         // A window hiding whole parts leaves the sink to the rest.
         Case {
@@ -229,7 +226,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
             half: 0,
             biased: false,
             sunk: true,
-            options: Attention { heads: 4, kv_heads: 2, scale: 0.35, softcap: 2.0, window: 40, causal: true },
+            options: Attention { heads: 4, kv_heads: 2, scale: 0.35, softcap: 2.0, window: 40 },
         },
     ];
     for let c of cases {
@@ -279,7 +276,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
         past: 0,
         half: 4,
         biased: false,
-        options: Attention { heads: 4, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1, causal: true },
+        options: Attention { heads: 4, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1 },
     };
     println(`${long_prompt.name} ${attended(&mut bound, &long_prompt)}`);
 }
@@ -389,7 +386,7 @@ fn step(
     cos: &Tensor<f32, [Pos, Half]>,
     sin: &Tensor<f32, [Pos, Half]>,
 ) -> Stepped with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    let options = Attention { heads: 4, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1, causal: true };
+    let options = Attention { heads: 4, kv_heads: 1, scale: 0.35, softcap: -1.0, window: -1 };
     let [batch, d] = [1, 8];
     let seed = (before.on_cpu.0.extents[2] + seq) as u32;
     let q: Tensor<f32, [Batch, Seq, Query]> = tensor([batch, seq, options.heads * d], seed);

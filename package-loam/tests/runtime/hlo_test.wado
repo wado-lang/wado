@@ -1162,7 +1162,7 @@ fn attended_directly<Batch, S, Q, K, H, P, T, Depth, Place, Turn, BB, BH>(
                 let keys = (bi * kv + h / group) * total * d;
                 let mut top = f32::NEG_INFINITY;
                 for let j of 0..<total {
-                    let hidden = options.causal && j > position || options.window > 0 && position - j >= options.window;
+                    let hidden = j > position || options.window > 0 && position - j >= options.window;
                     if hidden {
                         weights[j] = f32::NEG_INFINITY;
                         continue;
@@ -1234,15 +1234,15 @@ test "the attention composite decomposes to what the direct attention computes" 
     for let [half, options] of [
         [
             d / 2,
-            Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1, causal: true },
+            Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1 },
         ],
         [
             d / 2,
-            Attention { heads, kv_heads: kv, scale: 0.5, softcap: 2.0, window: 2, causal: true },
+            Attention { heads, kv_heads: kv, scale: 0.5, softcap: 2.0, window: 2 },
         ],
         [
             1,
-            Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: 2, causal: false },
+            Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: 2 },
         ],
     ] as List<[i32, Attention]> {
         let cos = cpu(Tensor::<f32, [Pos, Half]> {
@@ -1322,8 +1322,8 @@ test "a past of fixed capacity takes the new positions at its valid length, and 
         extents: [positions, d / 2],
     });
     for let options of [
-        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1, causal: true },
-        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 2.0, window: 2, causal: true },
+        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1 },
+        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 2.0, window: 2 },
         // A hidden position keeps a finite score, so only `reach` keeps a
         // query from the padding.
         Attention {
@@ -1333,7 +1333,6 @@ test "a past of fixed capacity takes the new positions at its valid length, and 
             divides: true,
             softcap: 0.0,
             window: -1,
-            causal: true,
             hidden: Option::Some(-4.0),
         },
     ] as List<Attention> {
@@ -1412,8 +1411,8 @@ test "each row attends over its own past, and writes its new positions after it"
     });
     let reaches: List<i64> = pasts.into_iter().map(|p| p + s as i64).collect();
     for let options of [
-        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1, causal: true },
-        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 2.0, window: 2, causal: true },
+        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1 },
+        Attention { heads, kv_heads: kv, scale: 0.5, softcap: 2.0, window: 2 },
         Attention {
             heads,
             kv_heads: kv,
@@ -1421,7 +1420,6 @@ test "each row attends over its own past, and writes its new positions after it"
             divides: true,
             softcap: 0.0,
             window: -1,
-            causal: true,
             hidden: Option::Some(-4.0),
         },
     ] as List<Attention> {

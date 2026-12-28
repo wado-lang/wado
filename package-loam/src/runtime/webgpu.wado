@@ -4901,11 +4901,11 @@ ${key}    out[at] = ${rounded_wgsl(stored, "turned")};
 ${ELEMENTWISE_OPERATORS}`;
 }
 
-/// `attend_shader`'s word of what `options` says, a bit each: causal, whether
-/// the scale divides, and whether a hidden position keeps a score.
+/// `attend_shader`'s word of what `options` says, a bit each: whether the scale
+/// divides, and whether a hidden position keeps a score.
 fn attention_flags(options: &Attention) -> u32 {
     let bit = |set: bool, value: u32| if set { value } else { 0 };
-    return bit(options.causal, 1) | bit(options.divides, 2) | bit(options.hidden matches { Some(_) }, 4);
+    return bit(options.divides, 1) | bit(options.hidden matches { Some(_) }, 2);
 }
 
 /// The WGSL attending one query row of `group_query_attention` over one part
@@ -4977,9 +4977,8 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     let scale = bitcast<f32>(p[9]);
     let softcap = bitcast<f32>(p[10]);
     let window = bitcast<i32>(p[11]);
-    let causal = (p[12] & 1u) != 0u;
-    let divides = (p[12] & 2u) != 0u;
-    let scores_hidden = (p[12] & 4u) != 0u;
+    let divides = (p[12] & 1u) != 0u;
+    let scores_hidden = (p[12] & 2u) != 0u;
     let hidden = bitcast<f32>(p[13]);
     let h = row % heads;
     let s = (row / heads) % seq;
@@ -5003,14 +5002,14 @@ ${turning}        query[e] = ${rounded_wgsl(stored, "turned")};
     // taken against it, rescaled as each chunk of positions raises it.
     var most = none;
     var sum = 0.0;
-    // The positions past these weigh nothing for this row: a causal mask
-    // hides them, where it leaves them no score of their own.
-    let ends = select(reach, min(reach, position + 1u), causal && !scores_hidden);
+    // The positions past these weigh nothing for this row: the mask hides them,
+    // where it leaves them no score of their own.
+    let ends = select(min(reach, position + 1u), reach, scores_hidden);
     for (var c = 0u; c < ${chunks}u && start + c * ${part}u < ends; c++) {
         let first = start + c * ${part}u;
         let j = first + lid / ${splits}u;
         let attended = j < reach;
-        let masked = (causal && j > position) || (window > 0 && i32(position) - i32(j) >= window);
+        let masked = j > position || (window > 0 && i32(position) - i32(j) >= window);
         var dot = 0.0;
         if attended && !masked {
             let key = ${view_index_wgsl(views + 4, ["b", "kh", "j"])};

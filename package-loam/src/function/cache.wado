@@ -250,9 +250,17 @@ impl MainCache {
         if has_past {
             fits_cache(decomposed, index, heads)?;
             let held = decomposed.extent_of(index, 2)?.poly();
-            into_buffer = is_buffer(&held, &sequence, &total).ok_or(
-                `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
-            )?;
+            // Where the build cannot tell, the past grows, which the run checks
+            // unless the total is a bound alone.
+            into_buffer = match is_buffer(&held, &sequence, &total) {
+                Some(is) => is,
+                null && !is_bound => false,
+                null => {
+                    return Result::Err(
+                        `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
+                    );
+                },
+            };
             joined = length_after(decomposed, &held)?;
         }
         if !into_buffer && !is_bound {

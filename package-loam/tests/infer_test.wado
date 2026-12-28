@@ -3446,8 +3446,8 @@ test "a search refuses an encoder, a decoder behind it and operands it does not 
     );
     let other = whisper("model_type = 1", "", "Y");
     assert other == "Y = com.microsoft.WhisperBeamSearch: model_type is 1, and must be 2", other;
-    let attention = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
-    assert attention == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", attention;
+    let scored = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
+    assert scored == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", scored;
     let mask = whisper("model_type = 2", `, "", "", "", "", X`, "Y");
     assert mask == "Y = com.microsoft.WhisperBeamSearch: attention_mask is not compiled", mask;
     let speech = whisper("model_type = 2, no_speech_token_id = 1", "", `Y, "", "", "", Q`);
@@ -4202,8 +4202,8 @@ test "a DynamicSparseAttention takes lists of entries on an axis of their own" {
 test "a DynamicSparseAttention appends to a cache or writes into it as the build can tell" {
     let buffered = over_cache("R", "8", "F");
     assert buffered matches { Ok(_) }, `${buffered:?}`;
-    let either = `${over_cache("R", "L", "F").unwrap_err()}`;
-    assert either == "Y = com.microsoft.DynamicSparseAttention: the build cannot tell whether P is a buffer that holds the 5 of total_sequence_length, or the L keys before the sequence; `dims` can bind the axes", either;
+    let either = over_cache("R", "L", "F");
+    assert either matches { Ok(_) }, `${either:?}`;
 }
 
 /// The operands of a `PagedAttention` of N tokens of 3 requests, 4 heads of 8 in
