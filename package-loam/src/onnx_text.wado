@@ -122,9 +122,7 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
                     return Result::Err(`${info.name}: an initializer's extents are integers`);
                 };
                 if info.dtype == TEXT_DTYPE {
-                    let Some(tokens) = inline_tokens(s, vi, &info.name, &info.rank)? else {
-                        return Result::Err(constant_without_values(&info.name));
-                    };
+                    let tokens = constant_tokens(s, vi, &info)?;
                     let held = TextTensor::of(&info.name, extents, texts_of(toks, &tokens, &info.name)?)?;
                     texts.push(held.node(info.name));
                 } else if read_at_build.holds(&info.name, &info.dtype) {
@@ -231,6 +229,11 @@ fn inline_tokens(s: &onnx::CstStore, vi: i32, name: &String, rank: &Rank) -> Res
     return Result::Ok(Option::Some(element_tokens(s, values, name, rank)?));
 }
 
+/// The inline elements of `info`, which the build reads, as their literal tokens.
+fn constant_tokens(s: &onnx::CstStore, vi: i32, info: &ValueInfo) -> Result<List<i32>, String> {
+    return inline_tokens(s, vi, &info.name, &info.rank)?.ok_or(constant_without_values(&info.name));
+}
+
 /// A `tensorValues`'s elements as their literal tokens, as many as `rank` says.
 fn element_tokens(s: &onnx::CstStore, values: i32, name: &String, rank: &Rank) -> Result<List<i32>, String> {
     let Some(extents) = static_extents(rank) else {
@@ -264,9 +267,7 @@ fn texts_of(toks: &onnx::TokenStream, tokens: &List<i32>, name: &String) -> Resu
 
 /// An initializer the build reads, as its inline values spell it.
 fn read_known(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32, info: &ValueInfo) -> Result<Known, String> {
-    let Some(tokens) = inline_tokens(s, vi, &info.name, &info.rank)? else {
-        return Result::Err(constant_without_values(&info.name));
-    };
+    let tokens = constant_tokens(s, vi, info)?;
     return known_of(toks, &info.name, &info.dtype, static_extents(&info.rank).unwrap(), &tokens)?.ok_or(
         unread_element(&info.name, &info.dtype),
     );

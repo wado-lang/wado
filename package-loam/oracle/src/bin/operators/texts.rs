@@ -219,29 +219,22 @@ fn labels(add: &mut impl FnMut(&str, Spec)) {
     let spelled = [("classes_strings", strs(&["b", "a"]))];
     let places = int64(&[4], &[0, 1, 2, -1]);
     add("LabelEncoderClassesSpelled", into(places, &spelled, 1));
+    let respelled = |attrs: Attrs| {
+        let nodes = vec![
+            node(ENCODER, &["S0"], &["T"], attrs),
+            number("T", &seen, "Y"),
+        ];
+        learned_at(over(&[(&[5], &words)], nodes), 4)
+    };
     let both = [keys(), ("values_strings", strs(&["a", "b", "c"]))];
-    let nodes = vec![
-        node(ENCODER, &["S0"], &["T"], &both),
-        number("T", &seen, "Y"),
-    ];
-    add(
-        "LabelEncoderRespelled",
-        learned_at(over(&[(&[5], &words)], nodes), 4),
-    );
+    add("LabelEncoderRespelled", respelled(&both));
     // Each list as a tensor, which `ai.onnx.ml` 4 adds.
     let listed = [
         ("keys_tensor", text_tensor("K", &[3], &["cat", "鳥", "dog"])),
         ("values_tensor", text_tensor("V", &[3], &["a", "b", "c"])),
         ("default_tensor", text_tensor("D", &[1], &["?"])),
     ];
-    let nodes = vec![
-        node(ENCODER, &["S0"], &["T"], &listed),
-        number("T", &seen, "Y"),
-    ];
-    add(
-        "LabelEncoderTextTensors",
-        learned_at(over(&[(&[5], &words)], nodes), 4),
-    );
+    add("LabelEncoderTextTensors", respelled(&listed));
 
     let one_hot = vec![node(
         "ai.onnx.ml.OneHotEncoder",
