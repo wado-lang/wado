@@ -41,6 +41,9 @@ writes:
 - `random-simple`, `random-normal` and `random-shifted` are lossy. They have
   the simple loop filter with segments, the normal one with segments, and the
   normal one with its level shifted by how a macroblock is predicted.
+- `random-quantized` and `random-unfiltered` are lossy. A segment of the first
+  has a quantizer beyond the table, which a delta brings back. The second has a
+  filter level of 0, and shifts it.
 - `random-lossless-<n>` draw the transforms and their order, the predictors,
   the color cache, the backward references and the groups of prefix codes.
 

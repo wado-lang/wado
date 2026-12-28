@@ -261,12 +261,13 @@ impl PrefixGroup {
             red: PrefixCode::read(bits, 256)?,
             blue: PrefixCode::read(bits, 256)?,
             alpha: PrefixCode::read(bits, 256)?,
-            distance: PrefixCode::read(bits, 40)?,
+            distance: PrefixCode::read(bits, DISTANCE_CODES)?,
         });
     }
 }
 
 global LENGTH_CODES: i32 = 24;
+global DISTANCE_CODES: i32 = 40;
 
 /// Read `width * height` pixels, coded alike in each of an image's roles, but
 /// that "Meta prefix codes may be used only when the image is being used in the
@@ -324,6 +325,9 @@ fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Opt
         } else if symbol < 256 + LENGTH_CODES {
             times = number_of(bits, symbol - 256);
             let code = bits.symbol(&group.distance);
+            if code >= DISTANCE_CODES {
+                return null;
+            }
             let distance = pixel_distance(number_of(bits, code), width);
             if distance > at || times > count - at {
                 return null;

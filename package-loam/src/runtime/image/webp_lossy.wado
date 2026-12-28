@@ -241,6 +241,9 @@ struct FrameHeader {
     /// The odds of a macroblock's segment, or none where it states none.
     segment_odds: List<u8>,
     filter: FilterKind,
+    /// "loop filtering must be skipped entirely if loop_filter_level at either
+    /// the frame header level or macroblock override level is 0": the former.
+    is_filtered: bool,
     /// What the filter's level moves by for a macroblock whose subblocks are
     /// predicted each alone, and for every other.
     level_shift: [i32, i32],
@@ -310,16 +313,14 @@ impl FrameHeader {
             let of_frame = |own: i32| if is_absolute { 0 } else { own };
             segments.push(Segment {
                 steps: Steps::of(of_frame(quantizer) + quantizers[i], &deltas),
-                // "loop filtering must be skipped entirely if loop_filter_level
-                // at either the frame header level or macroblock override level
-                // is 0".
-                level: if level == 0 { 0 } else { of_frame(level) + levels[i] },
+                level: of_frame(level) + levels[i],
             });
         }
         return FrameHeader {
             segments,
             segment_odds,
             filter,
+            is_filtered: level > 0,
             level_shift,
             partitions,
             coefficient_odds,
@@ -333,8 +334,7 @@ impl Steps {
     /// it. The specification does not write out how those of the means and of
     /// the chroma are scaled and bounded, so they are as libwebp decodes them.
     fn of(base: i32, deltas: &List<i32>) -> Steps {
-        let own = i32::clamp(base, 0, 127);
-        let step = |table: &List<i32>, delta: i32| table[i32::clamp(own + delta, 0, 127)];
+        let step = |table: &List<i32>, delta: i32| table[i32::clamp(base + delta, 0, 127)];
         return Steps {
             luma: [
                 step(&DC_STEPS, deltas[0]),
@@ -452,7 +452,9 @@ impl Frame {
                 return null;
             }
         }
-        smooth(&mut self.planes, &self.header.filter, &self.smoothings, self.columns);
+        if self.header.is_filtered {
+            smooth(&mut self.planes, &self.header.filter, &self.smoothings, self.columns);
+        }
         return Option::Some(());
     }
 
