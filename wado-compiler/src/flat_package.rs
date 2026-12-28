@@ -129,6 +129,9 @@ pub struct FlatPackage {
     pub pruned: IndexSet<FunctionId>,
 }
 
+/// The listed structs, each under the declaration and type arguments it lowers.
+pub type ListedStructs<'a> = IndexMap<(StructDef, &'a [TypeId]), &'a TirStruct>;
+
 impl FlatPackage {
     /// Check if the project targets the synthetic test world.
     pub fn is_test_world(&self) -> bool {
@@ -138,6 +141,14 @@ impl FlatPackage {
     /// The listed struct `def` instantiated with `type_args` lowers as.
     pub fn listed_struct(&self, def: StructDef, type_args: &[TypeId]) -> Option<&TirStruct> {
         self.structs.iter().find(|s| s.represents(def, type_args))
+    }
+
+    /// [`Self::listed_struct`] for every struct, for a caller asking of many.
+    pub fn listed_structs(&self) -> ListedStructs<'_> {
+        self.structs
+            .iter()
+            .map(|s| ((s.def, s.type_args.as_slice()), s))
+            .collect()
     }
 
     /// Erase newtypes and `flags`, and rewrite every type the functions,
