@@ -386,7 +386,7 @@ pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     for let vi of core.outputs {
         returned.try_insert(vi.name, vi);
     }
-    core.outputs = returned.values().map(|vi| *vi).collect();
+    core.outputs = returned.values().collect();
     return Result::Ok(closed_check(core, scope));
 }
 
@@ -1766,19 +1766,11 @@ internal fn scanned_where(
     let before = scope.owed.len();
     let mut inner = scan_scope(origin, states, &node.inputs, &body, scope)?;
     let region = checked_nodes(body, &mut inner)?;
-<<<<<<< HEAD
-    joined_scan(origin, states, &node.inputs, &node.outputs, &region, inner, scope)?;
-    return Result::Ok(CoreNode {
-||||||| a49916088a5
-    joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
-    return Result::Ok(CoreNode {
-=======
     if !suits(&region, &inner) {
         return Result::Ok(null);
     }
-    joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
+    joined_scan(origin, states, &node.inputs, &node.outputs, &region, inner, scope)?;
     let scan = CoreNode {
->>>>>>> origin/main
         op: CoreOp::Scan(states),
         operands: node.inputs,
         results: node.outputs,

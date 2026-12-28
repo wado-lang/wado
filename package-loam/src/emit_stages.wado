@@ -109,13 +109,12 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
             }
         }
         if let Some(program) = &stage.program {
-            let { graph, checked } = program;
-            let [entry, names] = emit_stage(graph, checked, runtime)?;
+            let [entry, names] = emit_stage(&program.graph, &program.checked, runtime)?;
             let part = Part {
                 module: stage_name(at),
                 names,
-                returns: graph.outputs.len(),
-                checked: *checked,
+                returns: program.graph.outputs.len(),
+                checked: program.checked,
             };
             parts.add(part, stem, &Generated { entry });
         }
@@ -183,13 +182,7 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     if returned.len() > 1 {
         emit_outputs(&mut w, &returned, false, &checked, &names);
     }
-<<<<<<< HEAD
-    emit_run(&mut w, &graph, &checked, &stages, &names, &parts.names)?;
-||||||| a49916088a5
-    emit_run(&mut w, graph, checked, stages, &names, &parts.names)?;
-=======
-    emit_run(&mut w, graph, checked, stages, &names, &parts.by_name)?;
->>>>>>> origin/main
+    emit_run(&mut w, &graph, &checked, &stages, &names, &parts.by_name)?;
     return Result::Ok([
         Generated { entry: w.to_string(), others: parts.files },
         names,
@@ -359,8 +352,8 @@ fn emit_run(
     for let [at, stage] of stages.into_iter().enumerate() {
         for let [i, operation] of stage.host.into_iter().enumerate() {
             if let Host(Mapped(mapping)) = operation.op {
-                let part = &parts[body_name(at, i)];
-                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, part));
+                let part = parts[body_name(at, i)];
+                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, &part));
                 for let result of operation.results {
                     held[result] = `&${names.get(&result)}`;
                 }
@@ -389,34 +382,16 @@ fn emit_run(
             let passed = if checked.texts.contains(vi.name) { "outline" } else { "renamed" };
             given.push(`&${passed}(${held[vi.name]})`);
         }
-        let part = &parts[stage_name(at)];
+        let part = parts[stage_name(at)];
         body.lines.push(`let ${passed_name(at)} = ${part.call(&given)};`);
         for let vi of &program.graph.outputs {
             held[vi.name] = part.returned(&passed_name(at), &vi.name);
         }
     }
     body.settled()?;
-<<<<<<< HEAD
-    let output = |value: &String| if checked.holders.contains_key(*value) {
-        `*${held[*value]}`;
-    } else {
-        `renamed(${held[*value]})`;
-    };
+    let output = |value: &String| copied(checked, value, &held[*value]);
     let returned = graph.outputs;
     for let vi of &returned {
-||||||| a49916088a5
-    let output = |value: &String| if checked.holders.contains_key(*value) {
-        `*${held[*value]}`;
-    } else {
-        `renamed(${held[*value]})`;
-    };
-    let returned = &graph.outputs;
-    for let vi of returned {
-=======
-    let output = |value: &String| copied(checked, value, &held[*value]);
-    let returned = &graph.outputs;
-    for let vi of returned {
->>>>>>> origin/main
         if let Some(h) = checked.holders.get(vi.name)
             && h.extents.unwrap_or([]).into_iter().any(&|e| e matches { Some(Static(_)) }) {
             body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name]));
@@ -482,26 +457,10 @@ fn mapped_lines(
     for let result of operation.results {
         lines.push(`let mut ${names.get(&result)}: ${host_type(checked, &result)} = [];`);
     }
-<<<<<<< HEAD
-    lines.push(`for let ${run.sample()} of 0..<${count} {`);
-    lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
-    let outputs = mapping.body.outputs;
-||||||| a49916088a5
-    lines.push(`for let ${run.sample()} of 0..<${count} {`);
-    lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
-    let outputs = &mapping.body.outputs;
-=======
     lines.push(`for let ${run.number()} of 0..<${count} {`);
     lines.push(`    let ${run.returned()} = ${part.call(&given)};`);
->>>>>>> origin/main
     for let [i, result] of operation.results.into_iter().enumerate() {
-<<<<<<< HEAD
-        let returned = returned_of(&run.returned(), &outputs, &outputs[i].name, &module.1);
-||||||| a49916088a5
-        let returned = returned_of(&run.returned(), outputs, &outputs[i].name, &module.1);
-=======
         let returned = part.returned(&run.returned(), &mapping.body.outputs[i].name);
->>>>>>> origin/main
         lines.push(`    ${names.get(&result)}.push(renamed(${returned}));`);
     }
     lines.push("}");

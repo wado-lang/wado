@@ -880,8 +880,8 @@ test "a body runs for each sample, whatever its length" {
 /// What the graph of declared lengths computes where `kept` says which elements
 /// to keep, over a (2, 3) matrix `m`.
 fn over_declared(kept: List<bool>, m: List<f32>) -> declared::Outputs {
-    let cpu = &mut CpuBackend {};
-    let mut model = declared::Model::new(declared::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = declared::Model::new(declared::Params::embedded(&mut cpu));
     let x = Tensor::<f32, [declared::X0]> {
         data: [1.0, 2.0, 3.0, 4.0],
         extents: [4],
@@ -894,7 +894,7 @@ fn over_declared(kept: List<bool>, m: List<f32>) -> declared::Outputs {
         data: m,
         extents: [2, 3],
     };
-    return declared::compute(cpu, &x, &c, &m, &mut model);
+    return declared::compute(&mut cpu, &x, &c, &m, &mut model);
 }
 
 test "a count of the length the graph declares is taken" {
@@ -916,8 +916,8 @@ test "a count a program makes of another length than the graph declares is refus
 /// What the graph of loops computes over a matrix of one row, a sequence of
 /// that row and a name, in `count` runs.
 fn over_runs(count: i64) -> looped::Outputs {
-    let cpu = &mut CpuBackend {};
-    let mut model = looped::Model::new(looped::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = looped::Model::new(looped::Params::embedded(&mut cpu));
     let x = Tensor::<f32, [looped::N, looped::X1]> {
         data: [1.0, 2.0],
         extents: [1, 2],
@@ -936,7 +936,7 @@ fn over_runs(count: i64) -> looped::Outputs {
         data: [count],
         extents: [],
     };
-    return looped::compute(cpu, &x, &pages, &names, &count, &mut model);
+    return looped::compute(&mut cpu, &x, &pages, &names, &count, &mut model);
 }
 
 test "a loop hands each run what the last one left, and stacks a slice of each" {
