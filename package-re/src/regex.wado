@@ -805,9 +805,9 @@ test "the DFAs run a pattern of few lookarounds, and the Pike VM one of more" {
     // The ninth asks nothing the others do not, so the engines must agree.
     let text = "the cat, and_the 1dog are not-for you: butter was theirs é ".repeat(20);
     for let eight of [
-        "(?!the)(?!and)(?!was)(?!for)(?!not)(?!you)(?!but)(?!are)",
-        "(?<!\\d)(?<!-)(?<!_)(?<!,)(?<![a-z])(?![yb])(?!c)(?=[a-z])",
-        "(?=.*[a-z])(?=.*\\d)(?=.*é)(?<!t)(?<=[ -])(?!you)(?<!\\d)(?!c)",
+        #"(?!the)(?!and)(?!was)(?!for)(?!not)(?!you)(?!but)(?!are)"#,
+        #"(?<!\d)(?<!-)(?<!_)(?<!,)(?<![a-z])(?![yb])(?!c)(?=[a-z])"#,
+        #"(?=.*[a-z])(?=.*\d)(?=.*é)(?<!t)(?<=[ -])(?!you)(?<!\d)(?!c)"#,
     ] as List<String> {
         let dfa = Regex::new(`${eight}([a-z]+)`).unwrap();
         let vm = Regex::new(`${eight}(?=[a-z])([a-z]+)`).unwrap();
