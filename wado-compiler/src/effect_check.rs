@@ -745,7 +745,8 @@ fn run_effect_checks(
                     for method in &impl_block.methods {
                         let inherits_ambient = trait_key
                             .and_then(|key| {
-                                (index.resolutions.defs()).declared_method(key, &method.name)
+                                let defs = index.resolutions.defs();
+                                defs.answered_method(key, defs.def_at(method.id))
                             })
                             .is_some_and(|declared| {
                                 index.ambient_trait_methods.contains(&declared)
@@ -1412,7 +1413,7 @@ impl OwnedEffectData {
                             let mut brought: Vec<EffectRef> = Vec::new();
                             for method in &block.methods {
                                 if !defs
-                                    .declared_method(trait_key, &method.name)
+                                    .answered_method(trait_key, defs.def_at(method.id))
                                     .is_some_and(|declared| head_methods.contains(&declared))
                                 {
                                     continue;
@@ -1833,8 +1834,16 @@ fn check_impl_effect_conformance(
     for method in &impl_block.methods {
         let Some(declared_by_trait) = trait_name
             .canonical()
+<<<<<<< HEAD
             .and_then(|trait_| defs.declared_method(trait_, &method.name))
             .and_then(|declared| index.trait_method_effects(declared))
+||||||| 4a7292d0f48
+            .and_then(|trait_| defs.declared_method(trait_, &method.name))
+            .and_then(|declared| index.trait_method_effects.get(&declared))
+=======
+            .and_then(|trait_| defs.answered_method(trait_, defs.def_at(method.id)))
+            .and_then(|declared| index.trait_method_effects.get(&declared))
+>>>>>>> origin/main
         else {
             continue;
         };

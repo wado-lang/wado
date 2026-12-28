@@ -2023,11 +2023,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.tysys.signatures.method_sig(method.def)?.self_kind
         } else {
             let trait_decl = self.tysys.signatures.impl_trait(block)?;
-            let declared = self
-                .tysys
-                .signatures
-                .trait_sig(trait_decl)?
-                .method(method_name)?;
+            let declared = self.tysys.trait_method_named(trait_decl, method_name)?;
             declared.sig.self_kind
         };
         Some(self_kind != ast::SelfKind::None)
@@ -2812,7 +2808,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ImplTargetKey,
         method_name: &str,
     ) -> Option<(StaticMethodRef, TypeId)> {
-        if method_name == "default"
+        if (self.tysys).names_method_of(method_name, CompilerItem::Default)
             && let ImplTargetKey::Decl(def) = key
             && let Some(struct_type) = self
                 .tysys
@@ -2951,8 +2947,7 @@ impl TypeSystem {
         trait_key.is_some_and(|key| {
             self.trait_env.declares_trait(&key)
                 && self
-                    .trait_sig_of(&key)
-                    .and_then(|sig| sig.method(method_name))
+                    .trait_method_named(key, method_name)
                     .is_some_and(|m| of_kind(m.sig.self_kind))
         })
     }

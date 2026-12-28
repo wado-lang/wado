@@ -1545,7 +1545,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             let defs = resolutions.defs();
             if defs.kind(decl_key).is_effect() {
                 for method in &header.methods {
-                    if defs.declared_method(decl_key, &method.name).is_none() {
+                    if method.answers.is_none() {
                         let _ = logger.error_in(
                             &header.module,
                             TypeError::HandlerMethodNotAnOperation {
@@ -1606,7 +1606,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             }
             for required in decl.methods.iter().filter(|m| m.is_required()) {
                 // A name the impl reserves says the method is absent on purpose.
-                if header.methods.iter().all(|m| m.name != required.name) {
+                if header.answering_method(required.def).is_none() {
                     let _ = logger.error_in(
                         &header.module,
                         TypeError::ImplMissingMethod {
@@ -1620,9 +1620,12 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             for method in &header.methods {
                 // An impl may declare a method the trait does not: a helper its
                 // own bodies call on `self` (WEP 2026-09-01).
-                let Some(declared) = ImplMethodHeader::declared(&decl.methods, &method.name) else {
+                let Some(answered) = method.answers else {
                     continue;
                 };
+                let declared = (decl.methods.iter())
+                    .find(|m| m.def == answered)
+                    .expect("a trait's header holds each method it declares");
                 if let Some(span) = method.contract {
                     let holder = contract_holder_name(&method.name);
                     if decl.methods.iter().any(|m| m.name == holder) {
@@ -3055,7 +3058,7 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
         // A call through a generic bound has its block picked by
         // monomorphization, so the trait's method stands for every impl's.
         for method in &header.methods {
-            if let Some(declared) = defs.declared_method(trait_, &method.name) {
+            if let Some(declared) = method.answers {
                 edge(declared, method.def);
             }
         }

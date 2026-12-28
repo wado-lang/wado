@@ -257,15 +257,8 @@ impl TypeSystem {
     /// The method declaration `callee` is called by: an impl's, or a trait's.
     fn callee_method_sig(&self, callee: DefId) -> Option<&MethodSig> {
         let trait_method = || {
-            let table = self.type_table.borrow();
-            let defs = table.defs();
-            let trait_ = defs.parent(callee)?;
-            let sig = &self
-                .signatures
-                .trait_sig(trait_)?
-                .method(defs.name(callee))?
-                .sig;
-            Some(sig)
+            let trait_ = self.resolutions.defs().parent(callee)?;
+            Some(&self.signatures.trait_sig(trait_)?.method(callee)?.sig)
         };
         self.signatures.method_sig(callee).or_else(trait_method)
     }
@@ -530,32 +523,25 @@ fn links(tt: &TypeTable, start: TypeId) -> impl Iterator<Item = TypeId> + '_ {
     .map(|(tid, _)| tid)
 }
 
-/// The trait `op` dispatches through and the method it calls, or `None` for
-/// the short-circuit operators, which dispatch through no trait. `And` / `Or`
-/// are explicit arms, so a new [`BinaryOp`] variant fails the build here.
-pub(crate) fn operator_trait_method(op: &BinaryOp) -> Option<(CompilerItem, &'static str)> {
+/// The trait `op` dispatches through, or `None` for the short-circuit
+/// operators, which dispatch through no trait. `And` / `Or` are explicit arms,
+/// so a new [`BinaryOp`] variant fails the build here.
+pub(crate) fn operator_compiler_item(op: &BinaryOp) -> Option<CompilerItem> {
     match op {
-        BinaryOp::Add => Some((CompilerItem::Add, "add")),
-        BinaryOp::Sub => Some((CompilerItem::Sub, "sub")),
-        BinaryOp::Mul => Some((CompilerItem::Mul, "mul")),
-        BinaryOp::Div => Some((CompilerItem::Div, "div")),
-        BinaryOp::Mod => Some((CompilerItem::Rem, "rem")),
-        BinaryOp::BitAnd => Some((CompilerItem::BitAnd, "bitand")),
-        BinaryOp::BitOr => Some((CompilerItem::BitOr, "bitor")),
-        BinaryOp::BitXor => Some((CompilerItem::BitXor, "bitxor")),
-        BinaryOp::Shl => Some((CompilerItem::Shl, "shl")),
-        BinaryOp::Shr => Some((CompilerItem::Shr, "shr")),
-        BinaryOp::Eq | BinaryOp::NotEq => Some((CompilerItem::Eq, "eq")),
-        BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => {
-            Some((CompilerItem::Ord, "cmp"))
-        }
+        BinaryOp::Add => Some(CompilerItem::Add),
+        BinaryOp::Sub => Some(CompilerItem::Sub),
+        BinaryOp::Mul => Some(CompilerItem::Mul),
+        BinaryOp::Div => Some(CompilerItem::Div),
+        BinaryOp::Mod => Some(CompilerItem::Rem),
+        BinaryOp::BitAnd => Some(CompilerItem::BitAnd),
+        BinaryOp::BitOr => Some(CompilerItem::BitOr),
+        BinaryOp::BitXor => Some(CompilerItem::BitXor),
+        BinaryOp::Shl => Some(CompilerItem::Shl),
+        BinaryOp::Shr => Some(CompilerItem::Shr),
+        BinaryOp::Eq | BinaryOp::NotEq => Some(CompilerItem::Eq),
+        BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => Some(CompilerItem::Ord),
         BinaryOp::And | BinaryOp::Or => None,
     }
-}
-
-/// The compiler item `op` dispatches through.
-pub(crate) fn operator_compiler_item(op: &BinaryOp) -> Option<CompilerItem> {
-    operator_trait_method(op).map(|(item, _)| item)
 }
 
 /// Pure type-shape helpers answerable from the type table alone (peel

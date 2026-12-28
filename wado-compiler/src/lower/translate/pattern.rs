@@ -102,13 +102,9 @@ impl TextEq {
             type_args: Vec::new(),
         });
         Self {
-            method_info: LocalMethodName::new(
+            method_info: type_table.compiler_items().trait_method_on(
+                CompilerItem::Eq,
                 type_table.compiler_struct_fq_name(CompilerItem::String),
-                Some(type_table.compiler_trait_fq(CompilerItem::Eq)),
-                type_table
-                    .compiler_items()
-                    .trait_method_name(CompilerItem::Eq)
-                    .to_string(),
             ),
             string_type,
             string_ref_type: type_table.make_ref(string_type),

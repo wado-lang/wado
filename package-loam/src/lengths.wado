@@ -1,0 +1,131 @@
+//! A shape, a size or a count whose numbers only the run knows. An operator
+//! that reads such an operand at build is given another in its place, of a
+//! symbol for each number, which the host counts.
+
+use { CoreNode, CoreOp, ComputedOp, HostOp } from "./core.wado";
+use { extents_in } from "./decompose.wado";
+use { integer_polys, statics } from "./fold.wado";
+use { Elements, Known, Located, Node } from "./graph.wado";
+use { Checked, InferError, interpret } from "./infer.wado";
+use { OnnxOp } from "./onnx_op.wado";
+use { Poly } from "./poly.wado";
+use { ElementKind, element_count } from "./runtime/tensor.wado";
+
+/// The operand of `op` that holds lengths, where it reads one at build.
+fn length_operand(op: OnnxOp) -> Option<i32> {
+    return match op {
+        _::ConstantOfShape => Option::Some(0),
+        _::Expand | _::Reshape | _::Tile | _::TopK | _::Split => Option::Some(1),
+        _::Pad | _::ComMicrosoftPad | _::CenterCropPad | _::AffineGrid => Option::Some(1),
+        _::MaxUnpool => Option::Some(2),
+        _::Resize => Option::Some(3),
+        _ => null,
+    };
+}
+
+/// `node`, and ahead of it the operations that count the lengths it reads, where
+/// the build does not know them. A number that is none, as a `-1` of a
+/// `Reshape` is, stops the run.
+internal fn with_lengths(node: &Node, scope: &mut Checked) -> Result<[Node, List<CoreNode<CoreOp>>], InferError> {
+    let mut core: List<CoreNode<CoreOp>> = [];
+    let Some(index) = length_operand(node.op) else {
+        return Result::Ok([*node, core]);
+    };
+    if !node.has_operand(index) || !is_counted(&node.inputs[index], scope) {
+        return Result::Ok([*node, core]);
+    }
+    let x = node.inputs[index];
+    let mut numbers: List<Poly> = [];
+    for let part of parts(&x, scope) {
+        if !scope.lengths.contains_key(part) {
+            let own = counted(&part, node, scope, &mut core)?;
+            scope.lengths[part] = own;
+        }
+        numbers.extend(&scope.lengths[part]);
+    }
+    let spelled = `${node.name()}/numbers_${index}`;
+    let held = CoreNode {
+        op: CoreOp::Constant(Known {
+            extents: statics(&extents_in(scope, &x)).unwrap(),
+            elements: Elements::integers(numbers),
+        }),
+        operands: [],
+        results: [spelled],
+        origin: node.origin(),
+    };
+    interpret(&held, scope)?;
+    core.push(held);
+    let mut inputs = node.inputs;
+    inputs[index] = spelled;
+    return Result::Ok([
+        Node { ..*node, inputs },
+        core,
+    ]);
+}
+
+/// Whether `x` holds integers that the run computes, as many as the build knows.
+fn is_counted(x: &String, scope: &Checked) -> bool {
+    return !scope.known.contains_key(*x)
+        && scope.elements.get(*x) matches { Some(_::I64 | _::I32) }
+        && how_many(x, scope) matches { Some(_) };
+}
+
+/// How many elements `x` holds, where the build knows.
+fn how_many(x: &String, scope: &Checked) -> Option<i32> {
+    return statics(&extents_in(scope, x)).map(&|extents| element_count(&extents));
+}
+
+/// The tensors that hold the numbers of `x` in order, down to those of which
+/// the build knows how many each holds.
+fn parts(x: &String, scope: &Checked) -> List<String> {
+    if scope.known.contains_key(*x) {
+        return [*x];
+    }
+    let Some(joined) = scope.joined.get(*x) else {
+        return [*x];
+    };
+    if joined.into_iter().any(&|part| how_many(&part, scope) matches { null }) {
+        return [*x];
+    }
+    let mut all: List<String> = [];
+    for let part of joined {
+        all.extend(&parts(&part, scope));
+    }
+    return all;
+}
+
+/// The numbers of `x`, each a length the host counts where only the run knows it.
+fn counted(
+    x: &String,
+    node: &Node,
+    scope: &mut Checked,
+    core: &mut List<CoreNode<CoreOp>>,
+) -> Result<List<Poly>, InferError> {
+    if let Some(k) = scope.known.get(*x) {
+        return Result::Ok(integer_polys(&k.elements).unwrap());
+    }
+    let count = how_many(x, scope).unwrap();
+    let mut add = |op: CoreOp, operand: String, result: String| -> Result<(), InferError> {
+        let operation = CoreNode {
+            op,
+            operands: [operand],
+            results: [result],
+            origin: node.origin(),
+        };
+        interpret(&operation, scope)?;
+        core.push(operation);
+        return Result::Ok(());
+    };
+    let mut read = *x;
+    if scope.elements[*x] != ElementKind::I64 {
+        read = `${*x}/wide`;
+        add(CoreOp::Computed(ComputedOp::Convert(_::I64)), *x, read)?;
+    }
+    let mut numbers: List<Poly> = [];
+    for let i of 0..<count {
+        let length = `${*x}/length_${i}`;
+        add(CoreOp::Host(HostOp::Length(i)), read, length)?;
+        numbers.push(scope.shapes[length].axes[0].extent.poly());
+    }
+    return Result::Ok(numbers);
+}

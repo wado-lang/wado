@@ -279,15 +279,38 @@ internal fn center_crop_pad(decomposed: &mut Decomposed, body: &mut FunctionBody
     for let [k, axis] of axes.into_iter().enumerate() {
         let given = extents[axis].poly();
         let change = targets[k].try_sub(&given).ok_or(`${site}: ${targets[k]} - ${given} leaves i64`)?;
-        let Some(added) = change.as_constant() else {
-            return Result::Err(`${site}: only the run knows whether ${given} is cropped or padded to ${targets[k]}`);
+        y = if let Some(added) = change.as_constant() {
+            // Toward zero, so a crop starts rounded down as a pad does.
+            let before = added / 2;
+            body.resized(&y, axis, [before, added - before], &zero);
+        } else {
+            centered(body, &y, axis, &body.binary(_::Gather, &node.inputs[1], &body.ints([k as i64])), &zero);
         };
-        // Toward zero, so a crop starts rounded down as a pad does.
-        let before = added / 2;
-        y = body.resized(&y, axis, [before, added - before], &zero);
     }
     body.output(y, &node);
     return Result::Ok(());
+}
+
+/// `x` cropped or padded with `value` to `length` along `axis`, whichever the
+/// run finds.
+fn centered(body: &mut FunctionBody, x: &String, axis: i32, length: &String, value: &String) -> String {
+    let given = body.extent(x, axis);
+    let wanted = body.cast_to(*length, ElementKind::I64);
+    let mut half_excess = |a: &String, b: &String| {
+        let excess = body.binary(_::Max, &body.binary(_::Sub, a, b), &body.whole(0));
+        return body.binary(_::Div, &excess, &body.whole(2));
+    };
+    // The place in `x` of the first element: past what a crop drops, or before
+    // the axis by what a pad adds.
+    let first = body.binary(_::Sub, &half_excess(&given, &wanted), &half_excess(&wanted, &given));
+    let places = body.binary(_::Add, &body.counted_to(0, &wanted), &first);
+    let held = body.held_within(&places, &given);
+    let inside = body.followed(
+        &body.binary(_::Equal, &places, &held),
+        &body.binary(_::Sub, &body.rank(x), &body.ints([axis as i64])),
+    );
+    let read = body.node(_::Gather, [*x, held], [int_holder("axis", axis as i64)]);
+    return body.node(_::Where, [inside, read, *value], []);
 }
 
 /// `OneHot`: "The locations represented by the index values in the 'indices'

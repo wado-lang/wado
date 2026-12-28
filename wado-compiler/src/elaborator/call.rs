@@ -1060,7 +1060,7 @@ impl TypeSystem {
         trait_decl: DefId,
         method: &str,
     ) -> Option<(Arc<TraitFrame>, &TraitMethod)> {
-        let declared = self.signatures.trait_sig(trait_decl)?.method(method)?;
+        let declared = self.trait_method_named(trait_decl, method)?;
         let frame = Arc::clone(self.type_table.borrow().trait_frame(trait_decl)?);
         Some((frame, declared))
     }
@@ -2562,7 +2562,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return ControlFlow::Break(named.unwrap_or(flags_info.type_id));
         }
         // A type with no `from` of its own still converts to itself.
-        if method_name == "from"
+        if self.tysys.names_method_of(method_name, CompilerItem::From)
             && let [arg_type] = resolved_args.args[..]
             && let Some(receiver_type) = self.static_receiver_type_as_written(site, prefix)
             && let Some(converted) =
@@ -3168,7 +3168,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ImplTargetKey,
         method_name: &str,
     ) -> Option<CalleeSignature> {
-        let (_, _, return_type) = self.tysys.auto_derive_by_method(method_name)?;
+        let (_, return_type) = self.tysys.auto_derive_by_method(method_name)?;
         if self
             .qualified_method_decl_ids(key, method_name)
             .next()

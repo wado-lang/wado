@@ -51,7 +51,7 @@ use crate::elaborator::scope;
 use crate::elaborator::scope::param_decl;
 use crate::elaborator::solver_bridge::{Commitment, Ordered};
 use crate::elaborator::types::{OverloadedCallForm, RequiredTrait, TraitLookup, TraitMethodMatch};
-use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
+use crate::elaborator::tysys::operator_compiler_item;
 use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
@@ -750,8 +750,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         rhs: Option<&ArgClass>,
         span: Span,
     ) -> Option<TypeId> {
-        let (item, method_name) = operator_trait_method(op)?;
-        let trait_ = self.tysys.compiler_trait_def(item)?;
+        let item = operator_compiler_item(op)?;
         // A type parameter has no impl block to read the rhs off; its bounds
         // say it, as `T: Shl<u32>` does. The dispatch reports two bounds that
         // disagree, so the hint selects nothing.
@@ -760,12 +759,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ResolvedType::TypeParam { .. } | ResolvedType::PackElement { .. }
         );
         if is_param {
-            return self.bound_declared_rhs_type(trait_, method_name, self_type_id);
+            return self.bound_declared_rhs_type(item, self_type_id);
         }
         if !self.tysys.has_struct_head(self_type_id) {
             return None;
         }
-        let admitted = self.find_arithmetic_trait_impls(self_type_id, trait_, method_name, rhs);
+        let admitted = self.find_arithmetic_trait_impls(self_type_id, item, rhs);
         self.report_ambiguous_operator_rhs(&admitted, self_type_id, *op, span);
         let [trait_info] = admitted.as_slice() else {
             return None;
@@ -780,21 +779,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// The right-hand type `trait_`'s declaration gives `method_name`, read off
+    /// The right-hand type the operator trait `item` declares, read off
     /// whichever bound names that trait — a hint for typing a literal, so it
     /// reports no ambiguity of its own; the dispatch already does.
     fn bound_declared_rhs_type(
         &mut self,
-        trait_: DefId,
-        method_name: &str,
+        item: CompilerItem,
         self_type_id: TypeId,
     ) -> Option<TypeId> {
+        let (trait_, method) = self.tysys.single_method_trait(item);
         let bounds = self.frame_bounds(BoundsOf::Type(self_type_id));
         let (bound, declared) = bounds.iter().find_map(|bound| {
             if bound.trait_.decl != trait_ {
                 return None;
             }
-            let sig = &self.tysys.trait_sig_of(&trait_)?.method(method_name)?.sig;
+            let sig = &self.tysys.trait_sig_of(&trait_)?.method(method)?.sig;
             let declared = sig.decl.param_types.get(sig.first_value_param()).copied()?;
             Some((bound, declared))
         })?;
@@ -864,13 +863,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.has_struct_head(rhs_type_id) {
             return None;
         }
-        let (item, method_name) = operator_trait_method(op)?;
-        let trait_ = self.tysys.compiler_trait_def(item)?;
+        let item = operator_compiler_item(op)?;
         // `1 + m` reads the impl on the right operand's type and gives the
         // literal that same type, so the impl must be the one whose right-hand
         // type is it — an `Add<Feet>` on `Meters` does not answer for `1 + m`.
         let rhs = ArgClass::Exact(rhs_type_id);
-        self.find_arithmetic_trait_impl(rhs_type_id, trait_, method_name, Some(&rhs))?;
+        self.find_arithmetic_trait_impl(rhs_type_id, item, Some(&rhs))?;
         Some(rhs_type_id)
     }
 }
@@ -3210,9 +3208,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // The block's own trait, by declaration: a second trait of that
             // spelling in this frame would otherwise supply the default body,
             // its module, and the slots it is instantiated in.
-            let declaring = scope.tysys.trait_sig_of(&trait_decl);
-            if let Some(default_method) = declaring
-                .and_then(|sig| sig.method(method_name))
+            if let Some(default_method) = (scope.tysys)
+                .trait_method_named(trait_decl, method_name)
                 .filter(|m| m.is_inherited())
                 .cloned()
             {
@@ -3963,12 +3960,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         base_type_id: TypeId,
         expected_index_type: Option<TypeId>,
     ) -> Option<IndexingTraitInfo> {
-        self.find_indexing_trait_impl(
-            base_type_id,
-            CompilerItem::Index,
-            "index",
-            expected_index_type,
-        )
+        self.find_indexing_trait_impl(base_type_id, CompilerItem::Index, expected_index_type)
     }
 
     /// The `From<Array<E>>` impls a literal in a position of type
@@ -4002,10 +3994,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .compiler_trait_fq(CompilerItem::From),
             }]
         } else {
-            let Some(from_def) = self.tysys.compiler_trait_def(CompilerItem::From) else {
-                return Vec::new();
-            };
-            self.find_arithmetic_trait_impls(base_type_id, from_def, "from", None)
+            self.find_arithmetic_trait_impls(base_type_id, CompilerItem::From, None)
                 .into_iter()
                 .filter_map(|info| {
                     let array_type = info.rhs_type?;
@@ -4043,12 +4032,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         base_type_id: TypeId,
         expected_index_type: Option<TypeId>,
     ) -> Option<IndexingTraitInfo> {
-        self.find_indexing_trait_impl(
-            base_type_id,
-            CompilerItem::IndexAssign,
-            "index_assign",
-            expected_index_type,
-        )
+        self.find_indexing_trait_impl(base_type_id, CompilerItem::IndexAssign, expected_index_type)
     }
 
     /// Find an `IndexSwap` impl for a type, at `expected_index_type` where
@@ -4058,12 +4042,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         base_type_id: TypeId,
         expected_index_type: Option<TypeId>,
     ) -> Option<IndexingTraitInfo> {
-        self.find_indexing_trait_impl(
-            base_type_id,
-            CompilerItem::IndexSwap,
-            "index_swap",
-            expected_index_type,
-        )
+        self.find_indexing_trait_impl(base_type_id, CompilerItem::IndexSwap, expected_index_type)
     }
 
     /// What the subscript `info` answers settles its impl's header to.
@@ -4075,11 +4054,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// The `method` of the impl `info` found, as a dispatch names it.
+    /// The method of the impl `info` found, as a dispatch names it.
     pub(super) fn indexing_function_ref(
         &mut self,
         info: &IndexingTraitInfo,
-        method: &str,
         span: Span,
     ) -> FunctionRef {
         if !info.tied_with.is_empty() {
@@ -4093,6 +4071,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.require_selected_impl_bounds(info.impl_def, info.container, span);
         let fill = self.subscript_fill(info);
         self.defer_impl_bounds(info.impl_def, &fill, fill.slots(), span, OwedBounds::All);
+        let method = self.tysys.resolutions.defs().name(info.method_def);
         let name = LocalMethodName::format_local(&info.receiver, Some(&info.trait_name), method);
         FunctionRef {
             module_source: info.impl_module_source.clone(),
@@ -4122,20 +4101,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: KeyedAccess,
     ) -> Vec<KeyCandidate> {
         let mut found = Vec::new();
-        for &(item, method) in access.serving() {
-            let written = self.indexing_trait_impls(base_type_id, item, method, None);
+        for &item in access.serving() {
+            let written = self.indexing_trait_impls(base_type_id, item, None);
             found.extend(written.into_iter().filter_map(|info| {
                 Some(KeyCandidate {
                     key: Some(info.index_type?),
                     trait_name: info.trait_name,
-                    method,
+                    item,
                 })
             }));
             let open = self.open_indexing_trait_impls(base_type_id, item);
             found.extend(open.into_iter().map(|trait_name| KeyCandidate {
                 key: None,
                 trait_name,
-                method,
+                item,
             }));
         }
         found
@@ -4188,25 +4167,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn find_arithmetic_trait_impl(
         &mut self,
         base_type_id: TypeId,
-        trait_: DefId,
-        method_name: &str,
+        item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Option<ArithmeticTraitInfo> {
         let target = self.impl_target_of(base_type_id);
-        self.find_operator_impl_on(&target, base_type_id, trait_, method_name, rhs)
+        self.find_operator_impl_on(&target, base_type_id, item, rhs)
     }
 
-    /// The one impl of `trait_` indexed under `target` whose right-hand
-    /// parameter admits `rhs`.
+    /// The one impl of the operator trait `item` indexed under `target` whose
+    /// right-hand parameter admits `rhs`.
     pub(super) fn find_operator_impl_on(
         &mut self,
         target: &ImplTargetKey,
         receiver: TypeId,
-        trait_: DefId,
-        method_name: &str,
+        item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Option<ArithmeticTraitInfo> {
-        let found = self.find_operator_impls_on(target, receiver, trait_, method_name, rhs);
+        let found = self.find_operator_impls_on(target, receiver, item, rhs);
         match found.as_slice() {
             [only] => Some(only.clone()),
             // Unique-or-error, as everywhere else: several admitted impls are
@@ -4215,20 +4192,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Every impl of `trait_name` on the receiver whose right-hand parameter
-    /// admits `rhs` — the operator counterpart of argument-directed selection
-    /// (WEP 2026-07-31). `rhs` is a *class*, not a type: at the point the
-    /// coercion lookup runs, the right operand may still be a literal that has
-    /// not been given a type yet, and a literal admits without selecting.
+    /// Every impl of the single-method trait `item` on the receiver whose
+    /// right-hand parameter admits `rhs` — the operator counterpart of
+    /// argument-directed selection (WEP 2026-07-31). `rhs` is a *class*, not a
+    /// type: at the point the coercion lookup runs, the right operand may still
+    /// be a literal that has not been given a type yet, and a literal admits
+    /// without selecting.
     pub(super) fn find_arithmetic_trait_impls(
         &mut self,
         base_type_id: TypeId,
-        trait_: DefId,
-        method_name: &str,
+        item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Vec<ArithmeticTraitInfo> {
         let target = self.impl_target_of(base_type_id);
-        self.find_operator_impls_on(&target, base_type_id, trait_, method_name, rhs)
+        self.find_operator_impls_on(&target, base_type_id, item, rhs)
     }
 
     /// [`Self::find_arithmetic_trait_impls`] under an explicit key. A
@@ -4238,10 +4215,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         target: &ImplTargetKey,
         receiver: TypeId,
-        trait_: DefId,
-        method_name: &str,
+        item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Vec<ArithmeticTraitInfo> {
+        let (trait_, method) = self.tysys.single_method_trait(item);
         let pointee = target.ref_kind().map(|_| {
             self.tysys
                 .pointee_of(receiver)
@@ -4286,8 +4263,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return None;
             }
 
-            let method_header = header.methods.iter().find(|m| m.name == method_name)?;
-            let method_sig = s.tysys.signatures.method_sig(method_header.def)?;
+            let method_def = header.answering_method(method)?.def;
+            let method_sig = s.tysys.signatures.method_sig(method_def)?;
             let self_kind = method_sig.self_kind;
             let rhs_index = usize::from(self_kind != ast::SelfKind::None);
             let rhs_type = method_sig
@@ -4316,6 +4293,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
             Some(ArithmeticTraitInfo {
                 impl_def: impl_ref.0,
+                method_def,
                 output_type,
                 self_kind,
                 impl_module_source: header.module.clone(),
@@ -4360,13 +4338,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         base_type_id: TypeId,
         item: CompilerItem,
-        method_name: &str,
         expected_index_type: Option<TypeId>,
     ) -> Option<IndexingTraitInfo> {
-        let base_type_id =
-            self.answer_open_key(base_type_id, item, method_name, expected_index_type);
-        let mut impls =
-            self.indexing_trait_impls(base_type_id, item, method_name, expected_index_type);
+        let base_type_id = self.answer_open_key(base_type_id, item, expected_index_type);
+        let mut impls = self.indexing_trait_impls(base_type_id, item, expected_index_type);
         // An impl writing the key defines the function the subscript names;
         // one leaving it to the subscript only covers it.
         if let Some(written) = impls.iter().position(|i| i.trait_arg_slots.is_empty()) {
@@ -4389,7 +4364,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         container: TypeId,
         item: CompilerItem,
-        method_name: &str,
         key: Option<TypeId>,
     ) -> TypeId {
         let Some(key) = key else {
@@ -4402,8 +4376,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return container;
         };
         let target = self.impl_target_of(container);
+        let method = self.tysys.trait_method_name(item);
         let Some(Ordered::One(Some(def))) =
-            self.order_for_call(&target, Some(container), method_name, Some(&required))
+            self.order_for_call(&target, Some(container), &method, Some(&required))
         else {
             return container;
         };
@@ -4443,7 +4418,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         base_type_id: TypeId,
         item: CompilerItem,
-        method_name: &str,
         expected_index_type: Option<TypeId>,
     ) -> Vec<IndexingTraitInfo> {
         let concrete_type_args = self
@@ -4453,9 +4427,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .nominal_type_args(base_type_id)
             .unwrap_or_default();
 
-        let Some(trait_) = self.tysys.compiler_trait_def(item) else {
-            return Vec::new();
-        };
+        let (trait_, method) = self.tysys.single_method_trait(item);
         self.collect_trait_impls(
             &self.impl_target_of(base_type_id),
             ImplAsk::Positions(&concrete_type_args),
@@ -4518,8 +4490,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .tysys
                     .trait_env
                     .fq_trait_of_impl(header, &s.tysys.resolutions)?;
-                let method_header = header.methods.iter().find(|m| m.name == method_name)?;
-                let method_sig = s.tysys.signatures.method_sig(method_header.def)?;
+                let method_def = header.answering_method(method)?.def;
+                let method_sig = s.tysys.signatures.method_sig(method_def)?;
                 let self_kind = method_sig.self_kind;
                 let impl_source = s.tysys.impl_block_module_source(impl_ref);
 
@@ -4542,7 +4514,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let instance_args = (!trait_arg_slots.is_empty())
                     .then(|| s.impl_instance_args(block, TypeArgMap::default(), &trait_arg_slots));
                 Some(IndexingTraitInfo {
-                    method_def: method_header.def,
+                    method_def,
                     output_type,
                     self_kind,
                     trait_name,

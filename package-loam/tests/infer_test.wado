@@ -1117,9 +1117,8 @@ test "a Tile before opset 6 repeats the axis it names, which the build must know
 }
 
 test "a Pad, a Tile or a gather its operands do not fit stops the build" {
-    let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[1, 4] K, int64[1, 1] L, float[1, 2] F, int64[4] P";
+    let inputs = "float[2, 3] X, int64[3] I, int64[2, 3] J, int64[1, 4] K, int64[1, 1] L, float[1, 2] F";
     for let [node, reason] of [
-        ["Pad(X, P)", "operand P is computed at run time, and the build reads it"],
         ["Pad(X, Three)", "3 pads are given for 2 axes"],
         ["Pad <mode = \"mirror\"> (X, Four)", "mode mirror is none of constant, reflect, edge and wrap"],
         ["Tile(X, Three)", "3 repeats are given for rank 2"],
@@ -1167,7 +1166,6 @@ test "a TopK keeps every axis but the one it ranks, along which it owes K elemen
 
 test "a TopK its operands do not fit stops the build" {
     for let [node, reason] of [
-        ["TopK(X, N)", "operand N is computed at run time, and the build reads it"],
         ["TopK(X, None)", "K must be positive, and it is not"],
         ["TopK(X, Four)", "K must be at most axis 1 of X, and it is not"],
         ["TopK <axis = 0> (X, Three)", "K must be at most axis 0 of X, and it is not"],
@@ -1175,7 +1173,7 @@ test "a TopK its operands do not fit stops the build" {
         ["TopK <axis = 2> (X, Three)", "axis 2 is outside rank 2"],
         ["TopK(B, Three)", "B is bool"],
     ] as List<[String, String]> {
-        let source = `<ir_version: 8, opset_import: ["" : 19]> g (float[2, 3] X, bool[2, 3] B, int64[1] N) => (float[?, ?] Y)
+        let source = `<ir_version: 8, opset_import: ["" : 19]> g (float[2, 3] X, bool[2, 3] B) => (float[?, ?] Y)
             <int64[1] None = {0}, int64[1] Three = {3}, int64[1] Four = {4}, int64[2] Two = {1, 1}> {
             Y, I = ${node}
         }`;
@@ -1255,6 +1253,7 @@ test "an operator filling by position keeps the symbolic axes it reads" {
         ["float[?, ?, ?]", "OneHot(I, Four, OffOn)", "B=B,S=S,Y2=4"],
         ["float[?, ?, ?]", "OneHot <axis = 0> (I, Four, OffOn)", "Y0=4,B=B,S=S"],
         ["float[?, ?]", "CenterCropPad <axes = [1]> (C, Shape5)", "B=B,Y1=5"],
+        ["float[?, ?]", "CenterCropPad <axes = [1]> (X, Shape5)", "B=B,Y1=5"],
     ] as List<[String, String, String]> {
         let source = `<ir_version: 8, opset_import: ["" : 22]> g (float[B, S] X, int64[B, S] I, float[B, 4] C) => (${output} Y)
             <int64 Four = {4}, float[2] OffOn = {0, 1}, int64[1] Shape5 = {5}> {
@@ -1265,9 +1264,8 @@ test "an operator filling by position keeps the symbolic axes it reads" {
 }
 
 test "an operator filling by position stops the build over operands it does not fit" {
-    let inputs = "float[2, 3] X, int64[4] I, float[4] V, float[2, 3, 4] Z, float[S] W";
+    let inputs = "float[2, 3] X, int64[4] I, float[4] V, float[2, 3, 4] Z";
     for let [node, reason] of [
-        ["CenterCropPad(W, Shape5)", "only the run knows whether S is cropped or padded to 5"],
         ["CenterCropPad(X, Shape5)", "1 extents are given for 2 axes"],
         ["CenterCropPad <axes = [2]> (X, Shape5)", "axis 2 is outside rank 2"],
         ["OneHot <axis = 2> (I, Four, OffOn)", "axis 2 is outside rank 2"],
@@ -1818,12 +1816,90 @@ test "a string attribute of no value, or a number where a string is read, stops 
     assert padded("3").unwrap_err() == "Y = MaxPool: attribute auto_pad holds numbers, and the operator reads a string";
 }
 
-test "a ConstantOfShape whose shape a kernel computes stops the build" {
+test "a ConstantOfShape takes a shape a kernel computes" {
     let source = `g (float[1] X) => (float[?] Y) {
         S = Cast <to = 7> (X)
         Y = ConstantOfShape(S)
     }`;
-    assert y_axes(source).unwrap_err() == "Y = ConstantOfShape: operand S is computed at run time, and the build reads it";
+    assert y_axes(source).unwrap() == "Y0=\"counted(S/length_0[0])\"";
+}
+
+/// `Y`, what `node` makes of `X`, of 2 by 3, at the numbers the run is given:
+/// the pair `P` and the lone `N`.
+fn given_numbers(node: String) -> String {
+    return `<ir_version: 8, opset_import: ["" : 22]> g (float[2, 3] X, int64[2] P, int64[1] N) => (float[?, ?] Y)
+        <int64[1] One = {1}, int64[1] Two = {2}, int64[1] Rest = {-1}, int64[2] Steps = {1, -1}, int64[2] Both = {0, 1}, int64[1] None = {0}> {
+        ${node}
+    }`;
+}
+
+test "a number the run gives is a length of its own where an operator reads one" {
+    let [first, second, lone] = [
+        "\"counted(P/length_0[0])\"", "\"counted(P/length_1[0])\"", "\"counted(N/length_0[0])\"",
+    ];
+    for let [node, axes] of [
+        ["Y = Reshape(X, P)", `Y0=${first},Y1=${second}`],
+        ["Y, I = TopK(X, N)", `X0=2,Y1=${lone}`],
+        ["Y, Z = Split <axis = 1> (X, P)", `X0=2,Y1=${first}`],
+        ["Y = CenterCropPad(X, P)", `Y0=${first},Y1=${second}`],
+        ["Y = Slice(X, N, Two, One)", "X0=2,Y1=\"counted(Y/Range_"],
+        // Of a joined list only the number the run gives is one.
+        ["T = Concat <axis = 0> (Two, N)\n F = Cast <to = 1> (One)\n Y = Expand(F, T)", `Y0=2,Y1=${lone}`],
+        ["T = Concat <axis = 0> (N, Rest)\n Y = Reshape(X, T)", `Y0=${lone}`],
+        // A list reshaped from one whose own length the run counts.
+        [
+            "T = NonZero(N)\n U = Reshape(T, Two)\n Y = Reshape(X, U)",
+            "Y0=\"counted(U/length_0[0])\",Y1=\"counted(U/length_1[0])\"",
+        ],
+    ] as List<[String, String]> {
+        let found = y_axes(given_numbers(node)).unwrap();
+        assert found.starts_with(axes), `${node}: ${found}`;
+    }
+}
+
+test "two axes of one number that meet keep the first, with the axes of 1 folded into it" {
+    let source = `g (float[1, 4] X, float[4] C) => (float[1, 4] Y) <int64[1] Flat = {4}, int64[2] Whole = {1, 4}> {
+        A = Reshape(X, Flat)
+        B = Add(A, C)
+        Y = Reshape(B, Whole)
+    }`;
+    assert y_axes(source).unwrap() == "X0=1,X1=4";
+}
+
+test "a length of the inputs a Loop's body reads is bound by dims, not owed as one the run counts" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (int64 M, bool G, float[S] X, float[4] V) => (float[4] Y) {
+        Y = Loop <body = b (int64 i, bool c, float[4] v) => (bool d, float[4] w) {
+            d = Identity(c)
+            w = Add(X, v)
+        }> (M, G, V)
+    }`;
+    assert refused(source).contains("is S on the left and 4 on the right"), refused(source);
+}
+
+test "a number the run gives owes that it is the length it meets" {
+    let owes = |node: String, reason: String| {
+        let owed = owed_by(given_numbers(node));
+        assert owed.into_iter().any(&|o| o.contains(&reason)), `${node}: ${owed:?}`;
+    };
+    owes(
+        "Y = Expand(X, P)",
+        "axis X[0] is 2 on the left and \"counted(P/length_0[0])\" on the right, and the two must be one length",
+    );
+    owes("Y = Reshape(X, P)", "must hold the input's 6 elements");
+    owes("Y, I = TopK(X, N)", "K must be at most axis 1 of X");
+}
+
+test "a Slice between bounds the run gives stops the build where its operands do not pair up" {
+    for let [node, reason] of [
+        ["Slice(X, P, One)", "2 starts, 1 ends, 2 axes and 2 steps do not pair up"],
+        ["Slice(X, P, P, One)", "2 starts, 2 ends, 1 axes and 2 steps do not pair up"],
+        ["Slice(X, N, Two, One, None)", "a step is 0"],
+        ["Slice(X, N, Two, Two)", "axis 2 is outside rank 2"],
+        ["Slice(X, P, P, P)", "operand P is computed at run time, and the build reads it"],
+    ] as List<[String, String]> {
+        let found = refused(given_numbers(`Y = ${node}`));
+        assert found.contains(&reason), `${node}: ${found}`;
+    }
 }
 
 test "a Range the run computes, longer than any list, stops the build" {

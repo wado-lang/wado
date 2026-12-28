@@ -2187,10 +2187,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             });
         }
 
-        // Collect explicitly provided method names
-        let provided_method_names: Vec<String> =
-            impl_block.methods.iter().map(|m| m.name.clone()).collect();
-
         let impl_is_concrete = scope
             .tysys
             .impl_is_concrete_instantiation(&impl_block.ty, &impl_block.type_params);
@@ -2220,28 +2216,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
 
         // For trait impls, synthesize TIR functions for default methods not
-        // explicitly provided in the impl block. `trait_name` carries the
-        // mangled form ("Maker<i32>") used for method naming; its canonical
-        // head is the declaration whose bodies these are, so a second `Maker`
-        // in this frame supplies none of them.
+        // explicitly provided in the impl block.
         if let (Some(trait_n), Some(trait_ast)) =
             (trait_name.as_ref(), impl_block.trait_type.as_ref())
         {
-            let default_methods: Vec<std::rc::Rc<ast::Function>> = trait_n
-                .canonical()
-                .and_then(|decl| scope.tysys.trait_sig_of(&decl))
-                .map(|trait_sig| {
-                    trait_sig
-                        .default_methods()
-                        .filter(|(name, _)| {
-                            !provided_method_names
-                                .iter()
-                                .any(|provided| provided == name)
-                        })
-                        .map(|(_, body)| std::rc::Rc::clone(body))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let default_methods =
+                (scope.tysys).inherited_default_bodies(scope.tysys.def_at(impl_block.id));
 
             // One default body serves every impl taking it, so each impl records its
             // per-node facts apart.

@@ -210,11 +210,15 @@ count. The length it leaves is a symbol of its own, so two tensors cut by two
 counts are of two axes. A condition between the two is checked where a stage
 reads both, as one between two inputs is.
 
-A length may also be a number the graph is given or computes, as a search's
-`max_length` is. `Range` is what makes one of it: over a bound only the run
-knows, the host computes it, and its one axis is a counted length. So a function
-that needs a length reads the extent of a `Range` up to it, which folds to the
-number where the build knows it.
+A length may also be a number the graph is given or computes, as the target of a
+`Reshape` or a search's `max_length` is. The host operation `Length` makes a
+counted length of each number an operator reads as one, and the operator is given
+those symbols in place of its operand. A list joined of numbers the build knows
+and numbers it does not keeps the ones it knows. A `Range` over a bound only the
+run knows is as long as the host counts too, so a `Slice` between such bounds
+gathers the positions of one, and a function that computes with a length reads
+the extent of one. A counted length that must equal a number owes that it does,
+since no caller's `dims` could bind it.
 
 `Kept` is one of the host operations, `HostOp`, which no device computes.
 `stages.wado` cuts the graph at them. A stage is the host operations whose

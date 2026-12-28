@@ -51,8 +51,8 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
-    MarkerBuiltins, block_contains_loop, has_break_to, is_pure_nontrapping_operand_typed,
-    local_read,
+    MarkerBuiltins, block_contains_loop, body_contains_loop, has_break_to,
+    is_pure_nontrapping_operand_typed, local_read,
 };
 use super::condition_implication::{
     Binds, BoundKey, Conjunct, FieldPath, InductionStep, LeConjunct, VAR_OFFSET_MAX_DEPTH,
@@ -351,13 +351,6 @@ pub(super) fn version_loops(
         },
     );
     versioned.into_iter().any(|changed| changed)
-}
-
-/// Whether any statement in `body` is a `Loop` (cheap pre-filter).
-fn body_contains_loop(body: &nir_arena::Body) -> bool {
-    body.stmts
-        .iter_with_orphans()
-        .any(|(_, s)| matches!(s.kind, StmtKind::Loop { .. }))
 }
 
 /// Collect every `Loop` statement reachable from `block` with its parent

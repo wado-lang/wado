@@ -703,12 +703,11 @@ impl NirPackage {
     /// synthesizes a builtin call stamp the call "born resolved" at the synthesis
     /// site, keeping `func_id` total across the loop without a re-scan.
     pub fn intern_extern(&mut self, func_ref: &FunctionRef) -> FuncId {
-        use cranelift_entity::EntityRef;
         let key = func_ref.function_id();
         if let Some(&id) = self.func_index.get(&key) {
             return id;
         }
-        let id = FuncId::new(self.functions.len());
+        let id = self.next_func_id();
         let mut stub = NirFunction::extern_stub(func_ref);
         stub.id = Some(id);
         self.functions.push(FuncCell::new(stub));
@@ -722,21 +721,19 @@ impl NirPackage {
         self.intern_extern(&FunctionRef::of_intrinsic(intrinsic))
     }
 
-    /// The next free [`FuncId`] (one past the current maximum). Optimizer passes
-    /// that synthesize functions (`value_copy_demote`'s shallow-copy twins,
-    /// container SROA's per-field accessors) mint fresh ids from here so a new
-    /// function never collides with an existing id. `FuncId` stays monotonic and
-    /// intrinsic — independent of `dce` compaction.
+    /// The id of the next function appended. A [`FuncId`] is its function's
+    /// position, which holds for good: `dce` marks a function dead in place.
     pub fn next_func_id(&self) -> FuncId {
         use cranelift_entity::EntityRef;
-        let next = self
-            .functions
-            .iter()
-            .filter_map(|f| f.borrow().id)
-            .map(|id| id.index() + 1)
-            .max()
-            .unwrap_or(0);
-        FuncId::new(next)
+        let next = FuncId::new(self.functions.len());
+        if let Some(last) = self.functions.last() {
+            assert_eq!(
+                last.borrow().id.map(|id| id.index() + 1),
+                Some(next.index()),
+                "a FuncId is its position"
+            );
+        }
+        next
     }
 
     /// Give each function its new name, and a method its new method name,

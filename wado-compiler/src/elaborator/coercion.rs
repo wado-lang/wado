@@ -1830,9 +1830,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         found_type: TypeId,
         slot_type: TypeId,
     ) -> bool {
-        let Some(from_def) = self.tysys.compiler_trait_def(CompilerItem::From) else {
-            return false;
-        };
         let found = self.first_link_taking(slot_type, |elaborator, link| {
             if link == found_type {
                 return Some(None);
@@ -1841,7 +1838,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return None;
             }
             elaborator
-                .find_arithmetic_trait_impls(link, from_def, "from", None)
+                .find_arithmetic_trait_impls(link, CompilerItem::From, None)
                 .into_iter()
                 .find(|info| info.rhs_type == Some(found_type))
                 .map(Some)
@@ -1885,14 +1882,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.is_literal_target(output_type) {
             return None;
         }
-        let trait_ = self.tysys.compiler_trait_def(CompilerItem::LiteralSpread)?;
-        let info = self.find_arithmetic_trait_impl(output_type, trait_, "spread_literal", None)?;
+        let info =
+            self.find_arithmetic_trait_impl(output_type, CompilerItem::LiteralSpread, None)?;
         Some(self.literal_callee(
             Some(info.impl_def),
             info.impl_module_source,
             info.trait_name,
             output_type,
-            "spread_literal",
+            CompilerItem::LiteralSpread,
         ))
     }
 
@@ -1907,22 +1904,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 from_info.impl_module_source.clone(),
                 from_info.trait_name.clone(),
                 output_type,
-                "from",
+                CompilerItem::From,
             ),
         }
     }
 
-    /// Name the trait method a literal calls on `output_type`, remangled.
+    /// Name the method of `item`, the trait a literal calls on `output_type`,
+    /// remangled.
     fn literal_callee(
         &self,
         impl_def: Option<DefId>,
         impl_module_source: ModuleSource,
         trait_name: FqTraitName,
         output_type: TypeId,
-        method: &'static str,
+        item: CompilerItem,
     ) -> LiteralCallee {
         let mut callee = LiteralCallee {
-            method_def: impl_def.and_then(|def| self.tysys.answering_method(def, method)),
+            method_def: impl_def.and_then(|def| self.tysys.answering_item_method(def, item)),
             impl_def,
             impl_module_source,
             trait_name,
@@ -1934,7 +1932,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .declared_type_args(output_type)
                 .unwrap_or_default(),
             type_arg_names: Vec::new(),
-            method,
+            method: self.tysys.trait_method_name(item),
         };
         callee.remangle(&self.tysys.type_table.borrow());
         callee

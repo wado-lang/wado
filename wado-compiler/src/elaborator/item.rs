@@ -2353,7 +2353,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let sig = self
             .tysys
             .trait_sig_of(&trait_decl)
-            .and_then(|s| s.method(&func.name))
+            .and_then(|s| s.method(self.tysys.def_at(func.id)))
             .expect("a body is one of its trait's recorded methods")
             .sig
             .decl
@@ -2431,10 +2431,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Read here for what the clauses owe and report; every reader takes
         // them from `supertrait_clauses`.
         scope.resolve_bounds(&trait_decl.supertraits);
+<<<<<<< HEAD
         let trait_def = scope.tysys.def_at(trait_decl.id);
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
         let written = (scope.tysys).answering_methods(trait_def, &trait_decl.methods);
         for method in written {
+||||||| 4a7292d0f48
+        let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
+        for method in &trait_decl.methods {
+=======
+        let mut methods: hashmap::IndexMap<DefId, TraitMethod> = hashmap::IndexMap::default();
+        for method in &trait_decl.methods {
+>>>>>>> origin/main
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
             let mut method_scope = scope.enter_inherited_type_param_scope();
             // The head's names were resolved above, once for every method.
@@ -2475,7 +2483,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let return_type =
                 call_type(return_type, lends, &method_scope.tysys.type_table.borrow());
             methods.insert(
-                method.name.clone(),
+                method_def,
                 TraitMethod {
                     sig: MethodSig {
                         def: method_def,
@@ -2516,11 +2524,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .body
                         .as_ref()
                         .map(|_| std::rc::Rc::new(method.clone())),
+<<<<<<< HEAD
                     is_reserved: method_scope
                         .tysys
                         .resolutions
                         .defs()
                         .is_reserved(method_def),
+||||||| 4a7292d0f48
+                    is_reserved: (method_scope.tysys.resolutions.defs())
+                        .is_reserved(method_scope.tysys.def_at(method.id)),
+=======
+                    is_reserved: (method_scope.tysys.resolutions.defs()).is_reserved(method_def),
+>>>>>>> origin/main
                 },
             );
         }

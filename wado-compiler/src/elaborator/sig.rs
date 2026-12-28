@@ -194,8 +194,9 @@ impl Signatures {
             .filter(|sig| !sig.params.is_empty() || !sig.own_params.is_empty())
             .filter_map(|sig| {
                 let block = sig.declaring_impl?;
-                let declaring = self.trait_sig(self.impl_trait(block)?)?;
-                let declared = declaring.method(defs.name(sig.def))?;
+                let trait_ = self.impl_trait(block)?;
+                let declaring = self.trait_sig(trait_)?;
+                let declared = declaring.method(defs.answered_method(trait_, sig.def)?)?;
                 Some(InheritedDecls {
                     method: sig.def,
                     module: declaring.module.clone(),
@@ -602,8 +603,8 @@ pub(crate) struct ReceivedSig {
 pub(crate) struct TraitSig {
     /// The declaring module, for the call sites that name the trait's owner.
     pub(crate) module: ModuleSource,
-    /// The trait's methods, in declaration order, by name.
-    pub(crate) methods: IndexMap<String, TraitMethod>,
+    /// The trait's methods, in declaration order.
+    pub(crate) methods: IndexMap<DefId, TraitMethod>,
 }
 
 /// One method of a `trait` declaration.
@@ -628,20 +629,9 @@ impl TraitMethod {
 }
 
 impl TraitSig {
-    /// The method named `name`, if the trait declares one.
-    pub(crate) fn method(&self, name: &str) -> Option<&TraitMethod> {
-        self.methods.get(name)
-    }
-
-    /// The methods this trait provides a default body for, in declaration
-    /// order.
-    pub(crate) fn default_methods(&self) -> impl Iterator<Item = (&str, &Rc<ast::Function>)> {
-        self.methods.iter().filter_map(|(name, method)| {
-            method
-                .default_body
-                .as_ref()
-                .map(|body| (name.as_str(), body))
-        })
+    /// The method `def`, if the trait declares it.
+    pub(crate) fn method(&self, def: DefId) -> Option<&TraitMethod> {
+        self.methods.get(&def)
     }
 }
 

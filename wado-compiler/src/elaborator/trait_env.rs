@@ -282,6 +282,16 @@ impl ImplHeader {
         self.trait_.is_some()
     }
 
+    /// The method the block writes for `method` of its trait.
+    pub(super) fn written_method(&self, method: DefId) -> Option<&ImplMethodHeader> {
+        self.answering_method(method).filter(|m| !m.is_reserved)
+    }
+
+    /// [`Self::written_method`], or the reservation of its name.
+    pub(super) fn answering_method(&self, method: DefId) -> Option<&ImplMethodHeader> {
+        self.methods.iter().find(|m| m.answers == Some(method))
+    }
+
     /// `None` for an inherent block, and for a trait position naming no
     /// declaration.
     pub(super) fn trait_def(&self) -> Option<DefId> {
@@ -378,6 +388,8 @@ pub(super) struct ImplMethodHeader {
     /// The method's own identity — the key into the canonical-signature
     /// digest, so a header lookup reaches the signature without the AST.
     pub(super) def: DefId,
+    /// [`DefTable::answered_method`] of the method.
+    pub(super) answers: Option<DefId>,
     pub(super) type_params: Vec<ast::GenericParam>,
     /// Where the method is written, so a whole-program check reporting on it
     /// needs no second walk of the module AST to find the span.
@@ -411,6 +423,7 @@ impl ImplMethodHeader {
     }
 }
 
+<<<<<<< HEAD
 /// Digest each of `methods` that answers a lookup on `owner`, the `trait` or
 /// `impl` block writing them. One producer, so the two cannot disagree about
 /// what a header says.
@@ -420,9 +433,28 @@ fn method_headers(
     methods: &[ast::Function],
 ) -> Vec<ImplMethodHeader> {
     (defs.answering_methods(owner, methods).into_iter())
+||||||| 4a7292d0f48
+/// Digest each method a `trait` or `impl` block declares. One producer, so the
+/// two cannot disagree about what a header says.
+fn method_headers(defs: &DefTable, methods: &[ast::Function]) -> Vec<ImplMethodHeader> {
+    methods
+        .iter()
+=======
+/// Digest each method a `trait` or `impl` block declares. One producer, so the
+/// two cannot disagree about what a header says. `trait_` is the trait itself,
+/// or the one the block implements.
+fn method_headers(
+    defs: &DefTable,
+    trait_: Option<DefId>,
+    methods: &[ast::Function],
+) -> Vec<ImplMethodHeader> {
+    methods
+        .iter()
+>>>>>>> origin/main
         .map(|m| ImplMethodHeader {
             name: m.name.clone(),
             def: defs.def_at(m.id),
+            answers: trait_.and_then(|trait_| defs.answered_method(trait_, defs.def_at(m.id))),
             type_params: m.type_params.clone(),
             span: m.span,
             name_span: m.name_span,
@@ -877,7 +909,13 @@ impl TraitEnv {
                             defaults: DeclaredDefaults::of(&trait_decl.type_params, resolutions),
                             type_params: trait_decl.type_params.clone(),
                             supertraits: trait_decl.supertraits.clone(),
+<<<<<<< HEAD
                             methods: method_headers(defs, trait_def, &trait_decl.methods),
+||||||| 4a7292d0f48
+                            methods: method_headers(defs, &trait_decl.methods),
+=======
+                            methods: method_headers(defs, Some(trait_def), &trait_decl.methods),
+>>>>>>> origin/main
                             assoc_types: trait_decl.associated_types.clone(),
                             is_affine: trait_decl.is_affine,
                             span: trait_decl.span,
@@ -925,7 +963,13 @@ impl TraitEnv {
                         target_id: written_type_arg(&impl_block.ty, resolutions),
                         ty: impl_block.ty.clone(),
                         type_params: impl_block.type_params.clone(),
+<<<<<<< HEAD
                         methods: method_headers(defs, impl_def, &impl_block.methods),
+||||||| 4a7292d0f48
+                        methods: method_headers(defs, &impl_block.methods),
+=======
+                        methods: method_headers(defs, trait_ref, &impl_block.methods),
+>>>>>>> origin/main
                         associated_types: impl_block.associated_types.clone(),
                         is_synthesize_request: impl_block.is_synthesize_request,
                         written_out: impl_block.written_out,
@@ -1292,28 +1336,39 @@ impl TraitEnv {
         self.trait_def(&fq.canonical()?)
     }
 
-    /// The template a call reaching `block` for `method` instantiates: the
-    /// block's own method, or the trait default it inherits.
-    pub(crate) fn method_template(&self, block: DefId, method: &str) -> Option<TemplateId> {
+    /// The template a call reaching `block` for the trait's `method`
+    /// instantiates: the block's own method, or the trait default it inherits.
+    pub(crate) fn method_template(&self, block: DefId, method: DefId) -> Option<TemplateId> {
         let header = &self.impl_headers[&block];
-        let def = if let Some(written) = ImplMethodHeader::declared(&header.methods, method) {
+        let def = if let Some(written) = header.written_method(method) {
             written.def
         } else {
             let trait_ = self.trait_decl_headers.get(&header.trait_def()?)?;
-            ImplMethodHeader::declared(&trait_.methods, method)
-                .filter(|m| m.has_body)?
-                .def
+            let declared = trait_.methods.iter().find(|m| m.def == method)?;
+            declared.has_body.then_some(method)?
         };
         Some(TemplateId::in_block(def, block))
     }
 
-    /// [`Self::method_template`] as the call `info` reaches it.
+    /// The template a call of `name` reaching `block` instantiates: the trait's
+    /// method of that name, as [`Self::method_template`] answers it, or one the
+    /// block declares beside its trait's.
+    pub(crate) fn named_template(&self, block: DefId, name: &str) -> Option<TemplateId> {
+        let trait_ = self.impl_headers[&block].trait_def();
+        if let Some(method) = trait_.and_then(|trait_| self.defs.declared_method(trait_, name)) {
+            return self.method_template(block, method);
+        }
+        let own = self.defs.declared_method(block, name)?;
+        Some(TemplateId::in_block(own, block))
+    }
+
+    /// [`Self::named_template`] as the call `info` reaches it.
     pub(crate) fn call_template(
         &self,
         block: DefId,
         info: &name::LocalMethodName,
     ) -> Option<TemplateId> {
-        self.method_template(block, info.declared_method_name())
+        self.named_template(block, info.declared_method_name())
             .map(|template| template.called_by(info))
     }
 
@@ -1330,7 +1385,7 @@ impl TraitEnv {
     ) -> Option<TemplateId> {
         self.answering(receiver, trait_, wanted, |block| {
             if reaches(block) {
-                self.method_template(block, method)
+                self.named_template(block, method)
             } else {
                 None
             }

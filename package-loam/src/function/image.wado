@@ -420,15 +420,17 @@ fn read_along(body: &mut FunctionBody, y: &String, axis: i32, at: &String, befor
 internal fn affine_grid(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let [theta, size] = [node.inputs[0], node.inputs[1]];
-    let spatial = decomposed.polys_of(1)?.len() - 2;
+    let extents = decomposed.polys_of(1)?;
+    let spatial = extents.len() - 2;
     if !(2 <= spatial <= 3) {
         return Result::Err(`${node.site()}: size holds ${spatial + 2} extents, and an image has 4 or 5`);
     }
     decomposed.ranked(0, 3)?;
+    decomposed.extent_is([0, 0], &extents[0])?;
     let aligned = decomposed.int_attr("align_corners")? != 0;
     body.computes_in(ElementKind::F32);
     // `[N, 1, ..., spatial]`, one column of theta against the whole grid.
-    let batch = body.binary(_::Gather, &size, &body.ints([0]));
+    let batch = body.extents(&theta, 0, Option::Some(1));
     let ones = body.ints(List::<i64>::filled(spatial, 1));
     let columns = body.cast(theta);
     let mut column = |at: i32| body.shaped(

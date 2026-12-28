@@ -691,6 +691,7 @@ impl DefTable {
             .or_else(|| self.member_of_kind(owner, DefKind::ReservedMethod, name))
     }
 
+<<<<<<< HEAD
     /// Those of `methods`, the ones `owner` writes, that
     /// [`Self::answering_method`] finds: neither a repeated method nor a name
     /// reserved beside the method, which no lookup reaches. A clause holder
@@ -708,6 +709,15 @@ impl DefTable {
                 self.answering_method(owner, self.name(method)) == Some(method)
             })
             .collect()
+||||||| 4a7292d0f48
+=======
+    /// The method of `trait_` that `method`, written or reserved in an impl of
+    /// it, answers for; a trait's own method answers for itself. `None` for a
+    /// helper the impl declares beside its trait's methods.
+    #[must_use]
+    pub fn answered_method(&self, trait_: DefId, method: DefId) -> Option<DefId> {
+        self.declared_method(trait_, self.name(method))
+>>>>>>> origin/main
     }
 
     fn member_of_kind(&self, owner: DefId, kind: DefKind, name: &str) -> Option<DefId> {
