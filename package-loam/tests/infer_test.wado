@@ -4080,6 +4080,28 @@ test "a SequenceMap reads sequences and tensors, the first a sequence, and gives
     assert nested == "T = SequenceMap: its body gives y, a seq(float), and must give tensors", nested;
 }
 
+test "a SequenceMap holds an operand the build knows to what its body declares" {
+    let known = holder_refusal(
+        "C = Constant <value = float {2.0}> ()" + " T = SequenceMap <body = each (float[?, 2] x, int64 k) => (float[?, 2] y) { y = Neg(x) }> (S, C)" + " Y = SequenceAt(T, P)",
+    );
+    assert known == "T = SequenceMap: its body declares k int64, and is given float", known;
+}
+
+test "the body of a SequenceMap takes no name of the graph around it, at any depth" {
+    let input = mapped_refusal("(float[?, 2] A) => (float[?, 2] y) { y = Neg(A) }", "S");
+    assert input == "T = SequenceMap: A is already defined in its graph", input;
+    let output = mapped_refusal("(float[?, 2] x) => (float[?, 2] B) { B = Neg(x) }", "S");
+    assert output == "T = SequenceMap: B is already defined in its graph", output;
+    let inner = "SequenceMap <body = inner (float[?, 2] A) => (float[?, 2] z) { z = Neg(A) }> (rows)";
+    let nested = mapped_refusal(
+        `(float[?, 2] x) => (float[?, 2] y) {
+            rows = SequenceConstruct(x) negated = ${inner} y = ConcatFromSequence <axis = 0> (negated)
+        }`,
+        "S",
+    );
+    assert nested == "T = SequenceMap: A is already defined in its graph", nested;
+}
+
 test "an error in the body of a SequenceMap names both" {
     let axis = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Softmax <axis = 5> (x) }", "S");
     assert axis.starts_with("T = SequenceMap: in its body, "), axis;

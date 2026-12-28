@@ -83,11 +83,13 @@ beside the roadmap and holds no item up.
      the graph declares of no rank, a map to tensors, and the operators on
      sequences over a sequence of maps. A length a `SequenceMap`'s body gives is
      lost where it is no number the build knows, so two outputs that share it
-     are not known to. A symbol that the declared type of a sequence names is not held to
-     the length the rest of the graph gives it. Every operator on a sequence
-     ends the program before it, though the build may know the tensor it picks.
-     An `Optional` with a `type` has no text form, so only a binary model
-     carries one.
+     are not known to. So are the elements of a shape computed around the body,
+     where they are lengths only the run knows. A body that computes nothing
+     over strings refuses to be given one. A symbol that the declared type of a
+     sequence names is not held to the length the rest of the graph gives it.
+     Every operator on a sequence ends the program before it, though the build
+     may know the tensor it picks. An `Optional` with a `type` has no text form,
+     so only a binary model carries one.
    - Strings: a tensor of strings the model holds, as a `Constant`, an
      initializer or a tensor attribute, and the operators that move elements
      without reading them, such as `Gather`, `Concat`, `Where` and `Reshape`,

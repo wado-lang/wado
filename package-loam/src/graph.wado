@@ -870,6 +870,22 @@ impl<N: Applied> Graph<N> {
     }
 }
 
+impl Graph<Node> {
+    /// The tensors the graph defines, and those the subgraphs of its nodes do.
+    pub fn names_defined(&self) -> List<String> {
+        let mut names = self.given();
+        for let node of &self.nodes {
+            names.extend(&node.outputs);
+            for let a of &node.attrs {
+                if let Some(g) = &a.graph {
+                    names.extend(&g.names_defined());
+                }
+            }
+        }
+        return names;
+    }
+}
+
 /// The tensors `nodes` read that neither `defined` nor an earlier node of them
 /// defines. `defined` gains each node's outputs.
 internal fn undefined_reads<N: Applied>(nodes: &List<N>, defined: &mut HashSet<String>) -> List<String> {

@@ -39,8 +39,15 @@ impl Serialize for Report;
 /// One stage of a pass: what the host computes first, and then the program it
 /// runs, if any.
 pub struct StageReport {
-    pub host: List<String>,
+    pub host: List<HostReport>,
     pub program: Option<ProgramReport>,
+}
+
+/// One operation of the host.
+pub struct HostReport {
+    pub computes: String,
+    /// The model it runs for each sample, where it runs one.
+    pub body: Option<Report>,
 }
 
 /// The program of a stage: what it returns, and a padding and rows of its own.
@@ -106,7 +113,7 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, stages, .. } = model;
+    let Model { graph, checked, sources, cache, stages, bodies, .. } = model;
     let mut r = Report {
         graph: graph.name,
         opset: graph.opsets.of_domain(""),
@@ -118,14 +125,22 @@ pub fn report(model: &Model) -> Report {
         r.rows = rows_text(graph, checked, *cache);
     }
     for let stage of stages {
-        r.stages.push(StageReport {
-            host: stage.host.into_iter().map(|o| `${o.results[0]} = ${o.op}`).collect(),
-            program: stage.program.map(&|p| ProgramReport {
-                makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
-                padding: padding(&p.graph, &p.checked),
-                rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
-            }),
-        });
+        r.stages.push(
+            StageReport {
+                host: stage.host
+                    .into_iter()
+                    .map(|o| HostReport {
+                        computes: `${o.results.join(", ")} = ${o.op}`,
+                        body: bodies.get(o.results[0]).map(&|body| report(&body)),
+                    })
+                    .collect(),
+                program: stage.program.map(&|p| ProgramReport {
+                    makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
+                    padding: padding(&p.graph, &p.checked),
+                    rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
+                }),
+            },
+        );
     }
     return r;
 }
@@ -143,33 +158,41 @@ fn rows_text(graph: &Graph<CoreNode>, checked: &Checked, cache: Option<HashMap<S
 
 /// `report` as text.
 pub fn render_dump(model: &Model) -> String {
-    let r = report(model);
     let mut w = CodeWriter::with_capacity(4096);
-    let opset = match r.opset {
-        Some(v) => `${v}`,
-        null => "current",
-    };
-    w.line(`graph ${r.graph} (opset ${opset})`);
     let mut tally = Tally {};
-    write_scope(&mut w, &r.scope, &mut tally);
-    write_lengths(&mut w, &r.padding, &r.rows);
-    for let [at, stage] of r.stages.into_iter().enumerate() {
-        w.line(`stage ${at}`);
-        w.indent();
-        for let computed of stage.host {
-            w.line(`on the host: ${computed}`);
-        }
-        if let Some(program) = &stage.program {
-            w.line(`makes ${program.makes.join(", ")}`);
-            write_lengths(&mut w, &program.padding, &program.rows);
-        }
-        w.dedent();
-    }
+    write_report(&mut w, &report(model), &mut tally);
     w.blank();
     w.line(
         `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.loops} loops`,
     );
     return w.to_string();
+}
+
+fn write_report(w: &mut CodeWriter, r: &Report, tally: &mut Tally) {
+    let opset = match r.opset {
+        Some(v) => `${v}`,
+        null => "current",
+    };
+    w.line(`graph ${r.graph} (opset ${opset})`);
+    write_scope(w, &r.scope, tally);
+    write_lengths(w, &r.padding, &r.rows);
+    for let [at, stage] of r.stages.into_iter().enumerate() {
+        w.line(`stage ${at}`);
+        w.indent();
+        for let operation of stage.host {
+            w.line(`on the host: ${operation.computes}`);
+            if let Some(body) = &operation.body {
+                w.indent();
+                write_report(w, body, tally);
+                w.dedent();
+            }
+        }
+        if let Some(program) = &stage.program {
+            w.line(`makes ${program.makes.join(", ")}`);
+            write_lengths(w, &program.padding, &program.rows);
+        }
+        w.dedent();
+    }
 }
 
 /// What each length read is padded to, and what the rows hold apart.

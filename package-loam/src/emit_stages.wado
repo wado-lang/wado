@@ -116,8 +116,18 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     for let [name, _] of parts.modules {
         minted.bind(name);
     }
-    for let at of 0..<stages.len() {
+    for let [at, stage] of stages.into_iter().enumerate() {
         minted.bind(passed_name(at));
+        for let [i, operation] of stage.host.into_iter().enumerate() {
+            if let Host(Mapped(_)) = operation.op {
+                let run = BodyRun { module: body_name(at, i) };
+                minted.bind(run.sample());
+                minted.bind(run.returned());
+                for let operand of 0..<operation.operands.len() {
+                    minted.bind(run.shared(operand));
+                }
+            }
+        }
     }
     let names = Names::of(named, &mut minted)?;
 
@@ -166,6 +176,28 @@ fn stage_name(at: i32) -> String {
 /// The module of the model that operation `index` of stage `at`'s host runs.
 fn body_name(at: i32, index: i32) -> String {
     return `body_${at}_${index}`;
+}
+
+/// The locals of the loop that runs the body `module` for each sample.
+struct BodyRun {
+    module: String,
+}
+
+impl BodyRun {
+    /// The sample's place in the sequences.
+    fn sample(&self) -> String {
+        return `${self.module}_sample`;
+    }
+
+    /// What the body returned for a sample.
+    fn returned(&self) -> String {
+        return `${self.module}_returned`;
+    }
+
+    /// The operand `index`, which every sample reads whole.
+    fn shared(&self, index: i32) -> String {
+        return `${self.module}_${index}`;
+    }
 }
 
 /// The local holding what stage `at` returned.
@@ -348,6 +380,7 @@ fn mapped_lines(
     names: &Names,
     module: [String, Names],
 ) -> List<String> {
+    let run = BodyRun { module: module.0 };
     let count = `(${held[operation.operands[0]]}).len()`;
     let mut lines: List<String> = [];
     let mut given: List<String> = ["backend"];
@@ -358,19 +391,22 @@ fn mapped_lines(
             if i > 0 {
                 lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
             }
-            given.push(`&renamed(&(${held[operand]})[sample])`);
+            given.push(`&renamed(&(${held[operand]})[${run.sample()}])`);
+        } else if is_holder {
+            given.push(held[operand]);
         } else {
-            given.push(if is_holder { held[operand] } else { `&renamed(${held[operand]})` });
+            lines.push(`let ${run.shared(i)} = renamed(${held[operand]});`);
+            given.push(`&${run.shared(i)}`);
         }
     }
     for let result of operation.results {
         lines.push(`let mut ${names.get(&result)}: ${host_type(checked, &result)} = [];`);
     }
-    lines.push(`for let sample of 0..<${count} {`);
-    lines.push(`    let given = ${call_of(&module.0, &given)};`);
+    lines.push(`for let ${run.sample()} of 0..<${count} {`);
+    lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
     let outputs = &mapping.body.outputs;
     for let [i, result] of operation.results.into_iter().enumerate() {
-        let returned = returned_of(&"given", outputs, &outputs[i].name, &module.1);
+        let returned = returned_of(&run.returned(), outputs, &outputs[i].name, &module.1);
         lines.push(`    ${names.get(&result)}.push(renamed(${returned}));`);
     }
     lines.push("}");

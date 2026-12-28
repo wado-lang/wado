@@ -37,24 +37,26 @@ internal fn sequence_map(node: &Node, scope: &Checked, around: &Graph<Node>) -> 
     for let name of given.outer_reads() {
         read.insert(name);
     }
-    fresh(node, &[], &read.into_iter().collect(), scope)?;
+    // "variable shadowing is not allowed", and a length goes by the name of the
+    // tensor it is of, at any depth.
+    fresh(node, &given.names_defined(), &read.into_iter().collect(), scope)?;
 
     let mut body = Graph { ..given, inputs: [] };
     let mut operands: List<String> = [];
     let mut take = |name: String, declared: Option<ValueInfo>| -> Result<(), InferError> {
-        let own = declared.map(&|vi| vi.name).unwrap_or(name);
+        let taken = match declared {
+            Some(vi) => sample(node, &name, &vi, scope)?,
+            null => whole(node, &name, scope)?,
+        };
         if let Some(k) = settled_constant(scope, &name) {
-            body.constants[own] = k;
+            body.constants[taken.name] = k;
             return Result::Ok(());
         }
         if declared matches { null } && let Some(weight) = around.initializers.into_iter().find(&|vi| vi.name == name) {
             body.initializers.push(weight);
             return Result::Ok(());
         }
-        body.inputs.push(match declared {
-            Some(vi) => sample(node, &name, &vi, scope)?,
-            null => ValueInfo { ..whole(node, &name, scope)?, name: own },
-        });
+        body.inputs.push(taken);
         operands.push(name);
         return Result::Ok(());
     };

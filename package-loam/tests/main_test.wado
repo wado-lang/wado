@@ -287,6 +287,13 @@ test "dump reports the axis whose rows each hold lengths of their own" {
     assert report.contains("\nrows: each its own, along BatchSize\n");
 }
 
+test "dump reports the body a SequenceMap runs, and the one in that" {
+    let report = loam(["dump", "--type", "onnxtext", "tests/conformance/mapped.onnxtext"]).unwrap();
+    assert report.contains("on the host: Longer, Marked, Same = Mapped\n"), report;
+    assert report.contains("    graph each (opset 20)\n"), report;
+    assert report.contains("    graph inner (opset 20)\n"), report;
+}
+
 test "dump reports as JSON, every node with its lowering" {
     let dir = scratch("dump-json");
     let json = on_graph("dump", &dir, ["--format", "json"]).unwrap();
