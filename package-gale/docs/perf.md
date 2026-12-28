@@ -956,10 +956,10 @@ Measured findings, `wado run … gen` (`cargo run` host):
   `TokenRefElement` 3.5%, `Alternative` 2.8% — prediction paying 10.1% of it and
   `lower` 7.0%. Two shapes:
 
-- `SllConfig.elements` / `SllReturn.elements` are now `&List<Element>`.
-  Prediction rebuilds a config per token per alternative (`SllConfig { ..*c, pos }`) and deep-copied the element list — every `String` of every
-  `RuleRefElement` — per rebuild. `push_return` / `build_prediction` hand the
-  reference out rather than copying the list.
+- Prediction rebuilds a config per token per alternative (`SllConfig { ..*c, pos }`) and deep-copied `SllConfig.elements` — every `String` of every
+  `RuleRefElement` — per rebuild. A stored `&List<Element>` stopped that. Wado
+  is dropping stored references, so the field is a plain `List<Element>` again,
+  and the optimizer is what removes the copy.
 - Five by-value `for` bindings became `for … of &…` (`lexer_elem_refs_rule`,
   `collect_literal_tokens`, `merge_grammars`, `sll_advance`,
   `try_expand_opaque`). A by-value binding deep-copies each element inside

@@ -23,7 +23,7 @@ use { Serialize, SerializeError } from "core:serde";
 use { Value, to_value } from "core:value";
 use { HashMap } from "core:collections";
 use { to_string } from "core:json";
-use { log_stderr } from "core:rt";
+use { debug_eprintln } from "core:rt";
 use { LenientFromStr, LenientParseError } from "core:prelude/traits.wado";
 use { Instant } from "core:temporal";
 use { SystemClock } from "wasi:clocks";
@@ -239,7 +239,7 @@ pub interface Log {
 
     fn event(event: Event) {
         if event.meta.level >= DEFAULT_LEVEL {
-            log_stderr(DEFAULT_SINK.render(&event));
+            debug_eprintln(DEFAULT_SINK.render(&event));
         }
     }
 }
@@ -527,10 +527,17 @@ impl Clock for WallClock {
 /// 2026-08-08T11:47:08.204Z INFO 42 handle_request: user logged in user_id=7 ip=127.0.0.1
 /// ```
 ///
+/// An event is one line whatever its message and fields hold, and a field's
+/// value never reads as another field. A control character is escaped as JSON
+/// escapes it. A string that is empty or holds a space, a `"` or an `=` is
+/// quoted, and a list or an object is written as JSON. Text from outside the
+/// program, such as a request header, belongs in a field rather than in the
+/// message.
+///
 /// Each part its configuration turns off is omitted; `location` appends
-/// ` at file:line`. Writes through the ambient `log_stderr`, so the sink needs
-/// no `Stderr` in its signature and installs in any world. `C` selects the
-/// timestamp: `TextSink<WallClock>` stamps, the default `TextSink` does not.
+/// ` at file:line`. Writes through the ambient `debug_eprintln`, so the sink
+/// needs no `Stderr` in its signature and installs in any world. `C` selects
+/// the timestamp: `TextSink<WallClock>` stamps, the default `TextSink` does not.
 pub struct TextSink<C: Clock = NoClock> {
     pub seq: bool = true,
     pub location: bool = false,
@@ -556,8 +563,8 @@ impl<C: Clock> TextSink<C> {
         if let Some(parent) = event.parent {
             line.push_str(` span=${parent}`);
         }
-        line.push_str(` ${event.meta.target}: ${event.message}`);
-        write_fields_text(&event.fields, &mut line);
+        line.push_str(" ");
+        write_event_text(event, &mut line);
         if self.location {
             line.push_str(` at ${event.meta.file}:${event.meta.line}`);
         }
@@ -601,7 +608,7 @@ impl<C: Clock> Log for TextSink<C> {
     }
 
     fn event(&mut self, event: Event) {
-        log_stderr(self.render(&event));
+        debug_eprintln(self.render(&event));
         resume ();
     }
 }
@@ -698,7 +705,7 @@ impl<C: Clock> Log for JsonSink<C> {
     }
 
     fn event(&mut self, event: Event) {
-        log_stderr(self.render(&event));
+        debug_eprintln(self.render(&event));
         resume ();
     }
 }
@@ -953,21 +960,72 @@ impl Log for Filter {
 
 // === Field rendering ===
 
-/// Append ` key=value` for each field of an object, matching `TextSink`'s line
-/// format. A non-object payload (a bare scalar, `Null`) contributes nothing:
-/// it has no key to write it under.
-internal fn write_fields_text(fields: &Value, out: &mut String) {
-    if let Object(map) = fields {
+/// Append `target: message`, then ` key=value` for each field: the text form of
+/// an event, always on one line whatever text the event carries. A non-object
+/// payload (a bare scalar, `Null`) contributes nothing: it has no key to write
+/// it under.
+internal fn write_event_text(event: &Event, out: &mut String) {
+    write_on_one_line(&event.meta.target, out);
+    out.push_str(": ");
+    write_on_one_line(&event.message, out);
+    if let Object(map) = &event.fields {
         for let [key, value] of map.entries() {
-            out.push_str(` ${key}=`);
+            out.push_str(" ");
+            write_word(key, out);
+            out.push_str("=");
             write_value_text(value, out);
         }
     }
 }
 
-/// Render a field value unquoted, the way a text log line reads: `ip=127.0.0.1`
-/// rather than `ip="127.0.0.1"`. Composites fall back to their JSON form, which
-/// keeps the line on one line.
+/// Whether a terminal or a line reader may take `c` for more than text: a
+/// control character (C0, DEL, C1), or a Unicode line or paragraph separator.
+fn breaks_line(c: char) -> bool {
+    return c matches { '\0'..<' ' | '\u{7F}'..='\u{9F}' | '\u{2028}'..='\u{2029}' };
+}
+
+/// The escapes are JSON's, so a quoted string and a composite, whose text is
+/// already JSON, both stay JSON a reader can decode.
+fn push_escaping_breaks(c: char, out: &mut String) {
+    if !breaks_line(c) {
+        out.push(c);
+        return;
+    }
+    match c {
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        '\t' => out.push_str("\\t"),
+        _ => out.push_str(`\\u${c as i32:04x}`),
+    }
+}
+
+fn write_on_one_line(text: &String, out: &mut String) {
+    for let c of text.chars() {
+        push_escaping_breaks(c, out);
+    }
+}
+
+/// Write `text` bare where a reader finds its end without help, and quoted
+/// otherwise, so one value never reads as two fields.
+fn write_word(text: &String, out: &mut String) {
+    let ambiguous = text.is_empty()
+        || text.chars().any(&|c| c == '"' || c == '=' || c.is_whitespace() || breaks_line(c));
+    if !ambiguous {
+        out.push_str(text);
+        return;
+    }
+    out.push('"');
+    for let c of text.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+        }
+        push_escaping_breaks(c, out);
+    }
+    out.push('"');
+}
+
+/// Render a field value the way a text log line reads: `ip=127.0.0.1` rather
+/// than `ip="127.0.0.1"`. Composites fall back to their JSON form.
 fn write_value_text(value: &Value, out: &mut String) {
     match value {
         _::Null => out.push_str("null"),
@@ -977,11 +1035,11 @@ fn write_value_text(value: &Value, out: &mut String) {
         Int128(n) => out.push_str(`${*n}`),
         UInt128(n) => out.push_str(`${*n}`),
         Float(f) => out.push_str(`${*f}`),
-        String(s) => out.push_str(s),
+        String(s) => write_word(s, out),
         _::Undefined => out.push_str("undefined"),
         _ => {
             match to_string(value) {
-                Ok(s) => out.push_str(&s),
+                Ok(s) => write_on_one_line(&s, out),
                 Err(e) => out.push_str(`<${e}>`),
             }
         },

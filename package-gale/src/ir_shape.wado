@@ -56,7 +56,7 @@ internal fn group_field_base_name(alts: &List<Alternative>) -> String {
 
 /// Only a `SimpleCst` group's alternatives reach here.
 internal fn group_case_name(alt: &Alternative) -> String {
-    let RuleRef(r) = &alt.elements[0] else {
+    let RuleRef(r) = alt.elements[0] else {
         unreachable();
     };
     return capitalized(&r.name);
@@ -71,7 +71,7 @@ internal fn is_single_alt_group(alts: &List<Alternative>) -> bool {
 /// all-or-none labeling). Drives the per-rule `<Rule>Alt` enum emission and
 /// the parser's `set_alt` stamping; unlabeled rules stay byte-identical.
 internal fn rule_alts_labeled(alts: &List<Alternative>) -> bool {
-    return !alts.is_empty() && alts.iter_ref().all(&|a: &Alternative| a.label matches { Some(_) });
+    return !alts.is_empty() && alts.into_iter().all(&|a: Alternative| a.label matches { Some(_) });
 }
 
 /// Every group except a `GroupClass::Transparent` one is storable: multi-alt
@@ -115,7 +115,7 @@ internal fn classify_group(alts: &List<Alternative>) -> GroupClass
 
 /// Whether any alternative of `alts` carries an action or a predicate.
 fn group_alts_have_actions(alts: &List<Alternative>) -> bool {
-    return alts.iter_ref().any(&|a: &Alternative| !a.actions.is_empty());
+    return alts.into_iter().any(&|a: Alternative| !a.actions.is_empty());
 }
 
 /// Count how many general groups are in an element list.
@@ -238,7 +238,7 @@ internal fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
         if alt.elements.len() != 1 {
             return false;
         }
-        let elem = &alt.elements[0];
+        let elem = alt.elements[0];
         if !elem matches { TokenRef(_) | Literal(_) } {
             return false;
         }
@@ -253,14 +253,14 @@ internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
     if !rule_alts_labeled(alts) {
         return (0..<alts.len()).into_iter().map(|i| `Alt${i}`).collect();
     }
-    let labels: List<String> = alts.iter_ref().map(|a: &Alternative| a.label.unwrap()).collect();
+    let labels: List<String> = alts.into_iter().map(|a: Alternative| a.label.unwrap()).collect();
     let mut names: List<String> = [];
     for let mut i = 0; i < labels.len(); i += 1 {
         let lab = labels[i];
-        if labels.iter_ref().filter(|l| *l == lab).count() == 1 {
+        if labels.into_iter().filter(|l| l == lab).count() == 1 {
             names.push(lab);
         } else {
-            let before = labels.iter_ref().take(i).filter(|l| *l == lab).count();
+            let before = labels.into_iter().take(i).filter(|l| l == lab).count();
             names.push(`${lab}${before}`);
         }
     }
@@ -271,10 +271,10 @@ internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
 /// Returns true only for exact terminal matches (TokenRef or Literal).
 /// Unwraps Labels to compare inner elements.
 internal fn elements_match(consumed: &Element, expected: &Element) -> bool {
-    let exp = &unwrap_label(expected);
+    let exp = unwrap_label(expected);
     return match consumed {
-        TokenRef(a) => *exp matches { TokenRef(b) && b.name == a.name },
-        Literal(a) => *exp matches { Literal(b) && b.text == a.text },
+        TokenRef(a) => exp matches { TokenRef(b) && b.name == a.name },
+        Literal(a) => exp matches { Literal(b) && b.text == a.text },
         RuleRef(_) | Group(_) | Repeat(_) | Label(_) | Wildcard(_) | Not(_) => false,
     };
 }

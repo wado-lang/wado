@@ -812,7 +812,7 @@ never translates it and `optimize` never walks it. On the Gale generator at
 
 | Functions after monomorphization | Pruned | `lower`, pruned / unpruned | `optimize`, pruned / unpruned |
 | -------------------------------: | -----: | -------------------------: | ----------------------------: |
-|                            27389 |  13787 |                       0.90 |                          0.93 |
+|                            24566 |  11628 |                       0.88 |                          0.95 |
 
 ```sh
 WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
@@ -824,36 +824,51 @@ switch skips `prune`: the unpruned arm is the same command on a build whose
 `prelower_reach::before_lower` leaves out its `prune(flat)` call.
 
 A root is a CM export, a `.wasm` asset's export, a compiler item, a per-type
-bridge, a global initializer, or an impl of `Eq`, `Ord` or `ReflectVariant`.
-Those three traits are the ones `lower` dispatches to from a node that names no
-callee: a match pattern, a wide-int literal comparison, a `builtin::variant_tag`
-marker. Every other call `lower` writes is spelled through a `CompilerItem`,
-which is a root already.
+bridge, a global initializer, or the `Eq` or `Ord` impl of `String`, `i128` or
+`u128`. `lower` calls those impls from a node that names no callee: a string
+literal pattern, a wide-int comparison. A pattern on any other type names its
+comparison in TIR.
 
-An impl is matched by the trait's declaration identity, not by its spelling,
-because an impl writes the trait with its own type arguments — `StrSlice`
-implements `Eq<String>`, which no spelling of `Eq` matches.
+A `builtin::variant_tag` marker names no callee either, since which reader it
+calls depends on the boxing `lower` plans. The walk keeps every reader of a
+type's tag, its `ReflectVariant` impls and its `$variant_tag$` bridges, once a
+reached body holds a marker on that type. A type is told by its head, so one
+instance's marker keeps the bridges of all of them.
+
+Every other call `lower` writes is spelled through a `CompilerItem`, which is a
+root already.
+
+An impl is matched by the declaration identity of its trait and of its receiver,
+not by the spelling of either.
 
 The root set has to be this narrow to be worth anything. Rooting every impl of
 every compiler-item trait prunes a small fraction of what this root set does,
 because `Inspect` alone is derived for every type and reaches most functions.
+Rooting the `Eq` and `Ord` impls and the tag readers of every type costs less,
+yet doubles what `lower` translates for a program of one `assert`.
 
 Enumerating the minters is not a fix for the class, since the next one added
 breaks it again. The net goes in `Interner::resolve`, where every minted call
-lands: a debug build asserts there that it never stubs a name the prune
-dropped, and the panic names the callee and what `is_root` owes it. A new minter then fails
-in CI on the first fixture that exercises it, rather than surfacing as an
-unresolved call at WIR build.
+lands: it asserts there, in every build, that it never stubs a name the prune
+dropped, and the panic names the callee. A new minter then fails in CI on the
+first fixture that exercises it, rather than surfacing as an unresolved call at
+WIR build.
 
 The two checks answer different questions and both are needed.
 `WADO_TRACE=prelower_reach` reports per compile how much of the TIR the walk
 reached, which is how to size a root set. Comparing the output bytes of every
 fixture compiled both ways is the correctness check: no fixture may differ, or
 fail in one arm alone. Some fixtures fail to compile under `--world test` either
-way, so compare the arms rather than count failures. A larger program can still
-differ in the serial of a `$Closure_N` name. `lower` hands those out in
-translation order, so a smaller population renumbers them; the code around them
-is the same.
+way, so compare the arms rather than count failures. Some differences are not
+defects, since the code each function holds is the same:
+
+- `lower` numbers `$Closure_N` and orders the `$value_copy$` helpers as it meets
+  them, so a smaller population renumbers the one and reorders the other.
+- At `-O0`, a function or a type only a pruned function names is gone from the
+  output.
+- At `-O0`, one unused type can appear. Every instance of a bodiless builtin such
+  as `array_clone` shares one declaration, which keeps alive the type arguments
+  of the first instance `lower` meets.
 
 ### Naming
 
@@ -1401,8 +1416,8 @@ shadowing assertion compares bare names across modules, calling `core:builtin`'s
 `unreachable` a shadow of `core:rt`'s. It reports the audit's own progress as a
 defect until it compares identities.
 
-`WADO_TRACE=prelower_reach` on `export fn run() {}` reports 1587 functions
-after monomorphization, 1226 of them bodied, of which the roots reach 335.
+`WADO_TRACE=prelower_reach` on `export fn run() {}` reports 1548 functions
+after monomorphization, 1183 of them bodied, of which the roots reach 198.
 
 ### An argument check is a lookup away from being skipped
 

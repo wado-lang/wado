@@ -111,15 +111,18 @@ internal fn predicate_condition_for(
         let name = pred_fn_name(facts.predicate_fn_id(a.source.action_id));
         return Option::Some(GateCond::calling(name, `${name}(p)`));
     }
-    let rules = &facts.rule_attrs();
-    let rule = &rules[site.rule_index];
+    let bindings = if site.before_alternatives {
+        unmatched_bindings(&facts.rule_attrs()[site.rule_index]);
+    } else {
+        site.bindings;
+    };
     return match translate_predicate(
         &settings.action_language,
-        rule,
-        rules,
+        &facts.rule_attrs()[site.rule_index],
+        &facts.rule_attrs(),
         &a.source.text,
         site.vals_in_scope,
-        &if site.before_alternatives { unmatched_bindings(rule) } else { site.bindings },
+        &bindings,
         &settings.grammar_name,
         &settings.action_members,
         handle,
@@ -154,7 +157,7 @@ internal fn actions_have_gate(
     site: &PredicateSite,
 ) -> bool {
     return settings.emit_actions
-        && edge_gates(actions).iter_ref().any(&|a| gate_condition_for(a, settings, facts, site) matches { Some(_) });
+        && edge_gates(actions).into_iter().any(&|a| gate_condition_for(&a, settings, facts, site) matches { Some(_) });
 }
 
 /// Whether a predicate met at a decision reaches the simulator as a verdict:
@@ -273,5 +276,5 @@ internal fn body_needs_no_translator<S: AsStrSlice>(text: S, settings: &GenSetti
 /// Join predicate conditions into one short-circuit `c0 && c1` guard, each
 /// parenthesized only where `&&` would bind to part of it.
 internal fn join_gate_conds(conds: &List<String>) -> String {
-    return conds.iter_ref().map(|c| and_operand(c)).collect().join(" && ");
+    return conds.into_iter().map(|c| and_operand(&c)).collect().join(" && ");
 }

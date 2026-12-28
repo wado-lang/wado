@@ -473,15 +473,18 @@ pub enum SigPosition {
 }
 
 /// The form of a call left ambiguous among a trait's argument lists, which
-/// decides what can settle it: only a call with a receiver can pin the trait.
+/// decides what can settle it.
 #[derive(Debug, Clone, Copy)]
 pub enum OverloadedCallForm {
     /// A method call or a subscript.
     Receiver,
     /// `Type::f(…)`, where the result type is the other way to select.
     Static,
-    /// `Type::f()`, where the result type is the only way to select.
+    /// `Type::f()`, where the result type is the other way to select.
     StaticNullary,
+    /// `Type::f()` whose impls all return one type, so only naming the trait's
+    /// arguments selects.
+    StaticNullaryOneResult,
 }
 
 /// A resource no other component can hold.
@@ -2472,6 +2475,14 @@ impl TypeError {
                     }
                     OverloadedCallForm::Static => "annotate an argument (e.g. '42 as i64') or the result".to_string(),
                     OverloadedCallForm::StaticNullary => "annotate the result (e.g. 'let v: i32 = …')".to_string(),
+                    OverloadedCallForm::StaticNullaryOneResult => {
+                        let first = traits.first().expect("ambiguity reported with no candidate traits");
+                        let open = first.strip_suffix('>').expect("impls of one trait differ in its arguments");
+                        format!(
+                            "name the trait's arguments, e.g. '{}, Self = …>::{method}()'",
+                            open.replacen('<', "::<", 1)
+                        )
+                    }
                 };
                 (
                     Code::AmbiguousCandidate,
@@ -5271,7 +5282,8 @@ impl<'a> TypeLookup<'a> {
     }
 }
 
-/// An impl a subscript may dispatch to, as a numeric literal key reads it.
+/// An impl a subscript may dispatch to, as an open key reads it.
+#[derive(Clone)]
 pub(super) struct KeyCandidate {
     /// The key it takes; `None` where it leaves the key to the subscript.
     pub(super) key: Option<TypeId>,

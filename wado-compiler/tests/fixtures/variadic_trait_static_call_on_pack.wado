@@ -1,0 +1,48 @@
+// `Trait::method(&tuple)` reaches the impl for `[..T]` at every arity, from a
+// body whose tuple is a pack too.
+
+trait Tag with () { fn tag(&self) -> String; }
+impl Tag for i32 { fn tag(&self) -> String { return "i"; } }
+impl Tag for String { fn tag(&self) -> String { return "s"; } }
+impl<..T: Tag> Tag for [..T] {
+    fn tag(&self) -> String {
+        let mut s = "(";
+        for let v of *self { s.push_str(v.tag()); }
+        s.push_str(")");
+        return s;
+    }
+}
+impl Tag for [String, String] { fn tag(&self) -> String { return "two strings"; } }
+
+trait Make with () { fn make() -> Self; }
+impl Make for i32 { fn make() -> Self { return 7; } }
+impl<..T: Make> Make for [..T] { fn make() -> Self { return [..T::make()]; } }
+
+fn alone<..F: Tag>(t: [..F]) -> String { return Tag::tag(&t); }
+fn beside<..F: Tag>(t: [..F]) -> String { return Tag::tag(&[1, ..t]); }
+
+test "a tuple" {
+    let none: [] = [];
+    assert Tag::tag(&none) == "()";
+    assert Tag::tag(&[1]) == "(i)";
+    assert Tag::tag(&[1, "a"]) == "(is)";
+}
+test "a pack alone" {
+    assert alone([]) == "()";
+    assert alone([1]) == "(i)";
+    assert alone([1, "a"]) == "(is)";
+    assert alone([[1, "a"]]) == "((is))";
+}
+test "a pack beside a scalar" {
+    assert beside([]) == "(i)";
+    assert beside([1, "a"]) == "(iis)";
+}
+test "a block written for the instance" {
+    assert Tag::tag(&["a", "b"]) == "two strings";
+    assert alone(["a", "b"]) == "two strings";
+}
+test "a static" {
+    let two = Make::<Self = [i32, i32]>::make();
+    assert two.0 + two.1 == 14;
+    assert Make::<Self = []>::make() == [];
+}

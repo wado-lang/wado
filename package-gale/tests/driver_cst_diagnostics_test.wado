@@ -13,14 +13,14 @@ test "diagnostic carries a 1-based line and 0-based column" {
     // `{"a": }` — after the colon a value is required but `}` is at column 6.
     let r = json::parse("{\"a\": }");
     assert !r.ok(), "expected a diagnostic";
-    let d = &r.diagnostics[0];
+    let d = r.diagnostics[0];
     assert d.line == 1;
     assert d.col == 6;
 }
 
 test "diagnostic reports the active rule chain" {
     let r = json::parse("{\"a\": }");
-    let d = &r.diagnostics[0];
+    let d = r.diagnostics[0];
     assert !d.rule_stack.is_empty(), "rule_stack empty";
     // Innermost rule first, start rule last.
     assert d.rule_stack[d.rule_stack.len() - 1] == "json";
@@ -35,7 +35,7 @@ test "diagnostic Display includes position and message" {
 
 test "line and column advance across newlines" {
     let r = json::parse("{\n  \"a\":\n}");
-    let d = &r.diagnostics[0];
+    let d = r.diagnostics[0];
     assert d.line == 3;
     assert d.col == 0;
 }
@@ -47,7 +47,7 @@ test "a valid parse reports no diagnostics" {
 
 test "a character no lexer rule matches is a LexError diagnostic" {
     let r = json::parse("{\"a\": 1 #}");
-    let d = &r.diagnostics[0];
+    let d = r.diagnostics[0];
     assert d.code matches { _::LexError };
     assert d.message == "token recognition error at: '#'";
     assert d.line == 1 && d.col == 8;
@@ -81,7 +81,7 @@ test "a later lex error neither takes the error budget nor jumps the order" {
 
 test "input ending inside a construct is an unterminated construct" {
     let r = json::parse("[1, 2");
-    let d = &r.diagnostics[r.diagnostics.len() - 1];
+    let d = r.diagnostics[r.diagnostics.len() - 1];
     assert d.code matches { _::UnterminatedConstruct };
     assert d.found == json::TokenKind::EOF;
     assert d.expected.len() == 1;

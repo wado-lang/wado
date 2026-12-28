@@ -50,7 +50,7 @@ const _: () = {
     shared_across_threads::<TypeTable>();
 };
 
-/// A stdio stream the ambient `log_std{out,err}` path may write.
+/// A stdio stream `debug_println` or `debug_eprintln` may write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AmbientStream {
     Stdout,

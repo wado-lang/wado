@@ -1,7 +1,7 @@
 // A reborrow through a cast that reinterprets a reference lends the reference
 // itself, so a write through it reaches the place.
 
-use { log_stdout } from "core:cli";
+use { debug_println } from "core:cli";
 
 type Meters = f64;
 
@@ -16,7 +16,7 @@ fn via(h: &mut Meters) {
 export fn run() {
     let mut m: Meters = 1.0;
     via(&mut m);
-    log_stdout(`${m}`);
+    debug_println(`${m}`);
 }
 
 __DATA__

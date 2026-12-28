@@ -84,7 +84,7 @@ An `interface` dispatches differently from a trait, but writes its members exact
 ```wado
 interface Log {
     fn emit(message: String) {
-        log_stderr(message);          // no handler installed: degrade, don't trap
+        debug_eprintln(message);      // no handler installed: degrade, don't trap
     }
 
     fn level() -> i32;                // no default: unhandled dispatch traps
@@ -484,17 +484,17 @@ An argument names an effect the way a `with` clause does, by the name the functi
 
 Only the declaration is waived, not the capability. A listed effect the host provides is imported wherever a call reaches the body, as a declared one would be, and a host that does not offer it refuses the component. A component boundary keeps the waiver: a call into an imported Wado library demands what the library's exports declare, and the consumer's component forwards the imports only `#[ambient]` code reaches. A Kiln generator's world has no clock, so a generator logging through `core:log`'s `TextSink<WallClock>` is refused.
 
-It is for what must work from any function: output, which `log_stdout` (`#[ambient(Stdout)]`) and `log_stderr` (`#[ambient(Stderr)]`) write, and effects no caller can tell apart from none, such as the seed `HashMap::new` reads. Whether a call whose result goes unused runs is [unspecified](./spec-overview.md#behavior-classes), so its output may never appear.
+It is for what must work from any function: debugging output, which `debug_println` (`#[ambient(Stdout)]`) and `debug_eprintln` (`#[ambient(Stderr)]`) write, logging through `core:log` (`#[ambient(Log)]`), and effects no caller can tell apart from none, such as the seed `HashMap::new` reads. Whether a call whose result goes unused runs is [unspecified](./spec-overview.md#behavior-classes), so its output may never appear.
 
-`log_stdout`, `log_stderr` and the message of a panic or a failed `assert` go to the host past every installed [handler](#handlers), those of `Stdout`, `Stderr` and `Stream<u8>` included.
+`debug_println` and `debug_eprintln` are for debugging. No [handler](#handlers) intercepts them, those of `Stdout`, `Stderr` and `Stream<u8>` included, nor the message of a panic or a failed `assert`: they go straight to the host. A program writes its output with `println` and its logs through [`core:log`](./stdlib-core-log.md), which its caller can handle.
 
 <!-- {"fixture":"spec_effects_ambient.wado"} -->
 
 ```wado
-use { log_stderr } from "core:cli";
+use { debug_eprintln } from "core:cli";
 
 fn compute(x: i32) -> i32 {
-    log_stderr(`computing ${x}`);   // no `with` needed
+    debug_eprintln(`computing ${x}`);   // no `with` needed
     return x * 2;
 }
 

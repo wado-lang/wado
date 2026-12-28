@@ -18,14 +18,9 @@ pub mod widen;
 pub mod worker_entries;
 
 use crate::compiler_host::Code;
-use crate::defs::DefId;
-use crate::elaborator::trait_env::{SynthesisedImpls, TraitEnv};
 use crate::module_source::ModuleSource;
 use crate::package::Package;
-use crate::tir;
-use crate::tir::ResolvedType;
 use crate::token::Span;
-use crate::type_table::TypeTable;
 
 /// A synthesis failure, at the declaration it concerns where one is known.
 #[derive(Debug)]
@@ -105,12 +100,6 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // requests later than `synthesize_traits`' snapshot (WEP 2026-06-25).
     traits::synthesize_defaults(&mut project);
 
-    // Snapshot the synthesis-layer impls (auto-derives + From/serde adapters)
-    // onto `TraitEnv` so subsequent phases query a single source of truth
-    // instead of rescanning TIR. The AST layer is preserved unchanged.
-    let synth_impls = collect_synthesised_impls(&project);
-    project.trait_env = TraitEnv::extend_with_synthesised(project.trait_env, synth_impls);
-
     // After traits synthesis, which generates the impls a hole renders
     // through, and before monomorphization, which resolves the calls.
     let trait_env = project.trait_env.clone();
@@ -141,62 +130,4 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
 
     let project = cm_binding::generate_adapters(project)?;
     Ok(project)
-}
-
-/// Collect every `(type_name, trait_name) -> ModuleSource` triple TIR carries,
-/// by walking `module.functions` — reify flattens impl-block methods into it.
-/// Each entry records whether the impl is concrete (no impl-level type params),
-/// which is how the monomorphizer picks the impl block's module over the
-/// receiver's. Per-module stubs are excluded via [`receiver_is_per_module_synth`].
-fn collect_synthesised_impls(project: &Package) -> SynthesisedImpls {
-    let mut impls = SynthesisedImpls::default();
-    let mut instantiations: Vec<(String, DefId, ModuleSource)> = Vec::new();
-    // Every impl TIR carries is recorded, user-written ones included. This
-    // layer answers "where is the code", and reify flattens a user impl's
-    // methods into `module.functions` exactly like a generated one — so
-    // excluding them would leave a mangled query with nothing to find.
-    for tir_module in project.tir_modules.values() {
-        let module_source = &tir_module.module_source;
-        let type_table = tir_module.type_table.borrow();
-        for func_rc in &tir_module.functions {
-            let func = func_rc.borrow();
-            if let Some(ref info) = func.method_info
-                && let Some(trait_) = info.trait_decl()
-            {
-                // Resolve the impl's receiver type from `self`'s declared
-                // type and skip per-module synthesis stubs (Fn dispatch
-                // stubs, opaque resource handles). Decision is made from
-                // the type itself rather than name heuristics.
-                if func
-                    .params
-                    .first()
-                    .is_some_and(|p| receiver_is_per_module_synth(p.type_id, &type_table))
-                {
-                    continue;
-                }
-                let is_concrete = func.impl_type_params.is_empty();
-                impls.record_impl(info.receiver(), trait_, module_source, is_concrete);
-                if info.struct_name() != info.base_struct_name() {
-                    instantiations.push((info.struct_name(), trait_, module_source.clone()));
-                }
-            }
-        }
-    }
-    for (mangled, trait_, module) in instantiations {
-        impls.record_instantiation(mangled, trait_, &module);
-    }
-    impls
-}
-
-/// Whether an impl on `receiver_type_id` is a *per-module* dispatch stub, to be
-/// kept out of the project-wide synthesis layer. Strips `&` / `&mut`:
-/// a function type and a generic resource instance are anonymous, each using
-/// module synthesising its own stub, so a project-wide entry would mis-route.
-/// Every other type names one defining module.
-fn receiver_is_per_module_synth(receiver_type_id: tir::TypeId, tt: &TypeTable) -> bool {
-    match tt.get(tt.peel_spelled_refs(receiver_type_id)) {
-        ResolvedType::Function { .. } => true,
-        ResolvedType::Resource { type_args, .. } => !type_args.is_empty(),
-        _ => false,
-    }
 }

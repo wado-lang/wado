@@ -1,7 +1,7 @@
 #![internal("./*.wado", "../tests/**", "../tools/**")]
 //! Settles a grammar's `ActionFacts` from its surface parser rules.
 
-use { Alternative, Element, ParserRule, push_alt_actions } from "./ir.wado";
+use { Alternative, Element, ParserRule, each_alt_action } from "./ir.wado";
 use { AltAction } from "./ir_vocab.wado";
 use { rule_is_left_recursive } from "./lr_util.wado";
 use { HashMap } from "core:collections";
@@ -15,29 +15,28 @@ internal fn action_facts(rules: &List<ParserRule>) -> ActionFacts {
 
 /// `rule_attrs_of` for each of `rules`, in their order.
 internal fn rule_attrs_table(rules: &List<ParserRule>) -> List<RuleAttrs> {
-    return rules.iter_ref().map(|r| rule_attrs_of(r)).collect();
+    return rules.into_iter().map(|r| rule_attrs_of(&r)).collect();
 }
 
 /// By action id, the id of the grammar's first predicate with the same text.
 /// Beside it, those first predicates themselves, in grammar order.
 fn predicate_fn_owners(parser_rules: &List<ParserRule>) -> [HashMap<i32, i32>, List<AltAction>] {
-    let mut actions: List<&AltAction> = [];
-    for let rule of parser_rules {
-        for let alt of &rule.alternatives {
-            push_alt_actions(alt, &mut actions);
-        }
-    }
     let mut by_text = HashMap::<String, i32>::new();
     let mut owner_of = HashMap::<i32, i32>::new();
     let mut owners: List<AltAction> = [];
-    for let a of &actions {
+    let mut own = |a: &AltAction| {
         if a.kind matches { _::Predicate } {
             let id = a.source.action_id;
             let owner = by_text.get_or_insert(a.source.text.trim().to_string(), id);
             if owner == id {
-                owners.push(**a);
+                owners.push(*a);
             }
             owner_of[id] = owner;
+        }
+    };
+    for let rule of parser_rules {
+        for let alt of &rule.alternatives {
+            each_alt_action(alt, &mut own);
         }
     }
     return [owner_of, owners];
@@ -52,13 +51,9 @@ fn rule_attrs_of(rule: &ParserRule) -> RuleAttrs {
             action_ids.push(src.action_id);
         }
     }
-    let mut actions: List<&AltAction> = [];
     for let alt of &rule.alternatives {
         push_alt_action_bodies(alt, &mut action_bodies);
-        push_alt_actions(alt, &mut actions);
-    }
-    for let a of &actions {
-        action_ids.push(a.source.action_id);
+        each_alt_action(alt, &mut |a| action_ids.push(a.source.action_id));
     }
     return RuleAttrs {
         name: rule.name,
@@ -70,7 +65,7 @@ fn rule_attrs_of(rule: &ParserRule) -> RuleAttrs {
         action_bodies,
         action_ids,
         alt_tokens: rule.alternatives
-            .iter_ref()
+            .into_iter()
             .map(|a| AltTokens { label: a.label, counts: token_counts(&a.elements) })
             .collect(),
     };

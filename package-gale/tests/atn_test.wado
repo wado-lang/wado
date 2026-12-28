@@ -30,7 +30,7 @@ use { assign_atn_call_sites, assign_atn_decisions } from "../src/ir.wado";
 /// or -1 if the rule has none.
 fn find_loop_entry(atn: &Atn, rule: i32) -> i32 {
     for let mut i = 0; i < atn.states.len(); i += 1 {
-        let st = &atn.states[i];
+        let st = atn.states[i];
         if st.kind == ATN_STAR_LOOP_ENTRY && st.rule == rule {
             return i;
         }
@@ -73,14 +73,14 @@ WS : ' ' -> channel(HIDDEN);
 /// EXIT before entering. Returns the state id, or -1.
 fn find_exit_first_decision(atn: &Atn) -> i32 {
     for let mut i = 0; i < atn.states.len(); i += 1 {
-        let st = &atn.states[i];
+        let st = atn.states[i];
         if st.kind != ATN_BLOCK_START || st.decision < 0 {
             continue;
         }
         if st.transitions.len() < 1 {
             continue;
         }
-        let first = &st.transitions[0];
+        let first = st.transitions[0];
         if first.kind != ATN_TR_EPSILON {
             continue;
         }
@@ -101,12 +101,12 @@ fn assert_sim_matches_atn(sim: &AtnSim, atn: &Atn) {
     assert sim.decision_state == atn.decision_state, "decision_state";
     assert sim.state_kind.len() == atn.states.len(), "state count";
     for let mut i = 0; i < atn.states.len(); i += 1 {
-        let st = &atn.states[i];
+        let st = atn.states[i];
         assert sim.state_kind[i] == st.kind;
         assert sim.state_tr_count[i] == st.transitions.len();
         let base = sim.state_tr_start[i];
         for let mut j = 0; j < st.transitions.len(); j += 1 {
-            let t = &st.transitions[j];
+            let t = st.transitions[j];
             assert sim.tr_kind[base + j] == t.kind;
             assert sim.tr_target[base + j] == t.target;
             assert sim.tr_label[base + j] == t.label;
@@ -136,8 +136,11 @@ test "a block of distinct terminals matches them by one set transition" {
     let g = parse(KEYWORD_G4).unwrap();
     let atn = build_atn(&g);
     assert atn.sets.len() == 2;
-    assert atn.sets.iter_ref().all(&|set| set.len() == 2 || set.len() == 3);
-    let sets = atn.states.iter_ref().map(|st| st.transitions.iter_ref().filter(|t| t.kind == ATN_TR_SET).count()).sum();
+    assert atn.sets.into_iter().all(&|set| set.len() == 2 || set.len() == 3);
+    let sets = atn.states
+        .into_iter()
+        .map(|st| st.transitions.into_iter().filter(|t| t.kind == ATN_TR_SET).count())
+        .sum();
     assert sets == Option::Some(2);
     assert_sim_matches_atn(&atn_decode(&atn_blob_bytes(&atn)), &atn);
 }
@@ -212,7 +215,7 @@ test "LR rule builds in rewritten loop-entry form" {
     // `expr` is the first parser rule.
     let entry = find_loop_entry(&atn, 0);
     assert entry >= 0, "LR rule should build a STAR_LOOP_ENTRY";
-    let st = &atn.states[entry];
+    let st = atn.states[entry];
     assert st.decision >= 0, "loop entry must be a decision";
     // Two precedence-guarded enter edges (one per LR alt), then the exit.
     assert st.transitions.len() == 3, "expected 3 loop-entry edges";
@@ -279,7 +282,7 @@ test "P4.2a: call sites map to distinct ATN return states (between shape)" {
     let mut g = parse(BETWEEN_G4).unwrap();
     assign_atn_call_sites(&mut g);
     let atn = build_atn(&g);
-    let csr = &atn.call_site_returns;
+    let csr = atn.call_site_returns;
     // Call-site numbering (depth-first over rules then alts):
     //   cs0 = stat -> expr
     //   cs1 = expr alt0 leading self-ref (LR prefix, stripped by the rewrite)
@@ -326,7 +329,7 @@ test "lr_loop_entry_decision selects the precedence loop entry, not an atom star
     let d = lr_loop_entry_decision(&atn, 0);
     assert d >= 0, "rule `e` has an LR loop entry";
     // The selected decision's state must carry the precedence enter edges.
-    let st = &atn.states[atn.decision_state[d]];
+    let st = atn.states[atn.decision_state[d]];
     let mut has_prec = false;
     for let mut j = 0; j < st.transitions.len(); j += 1 {
         if st.transitions[j].kind == ATN_TR_PRECEDENCE {
@@ -411,7 +414,7 @@ test "two ?? in a rule map to distinct ATN decisions" {
     let mut g = parse(TWO_QQ_G4).unwrap();
     assign_atn_decisions(&mut g);
     let atn = build_atn(&g);
-    let ds = &atn.decision_sites;
+    let ds = atn.decision_sites;
     // Sites: 0 = first `??` Repeat, 1 = its single-alt group (-1, no decision),
     // 2 = second `??` Repeat; the list stops at the highest recorded site (2).
     assert ds.len() == 3, "expected 3 decision sites";
@@ -424,7 +427,7 @@ test "two ?? in a rule map to distinct ATN decisions" {
 }
 
 fn assert_qq_exit_first(atn: &Atn, d: i32) {
-    let st = &atn.states[atn.decision_state[d]];
+    let st = atn.states[atn.decision_state[d]];
     assert st.kind == ATN_BLOCK_START, "?? decision is a BlockStart";
     assert atn.states[st.transitions[0].target].kind == ATN_BLOCK_END, "?? decision is exit-first";
 }
@@ -443,7 +446,7 @@ test "decision sites are recorded for a node inside an LR suffix" {
     let mut g = parse(LR_SUFFIX_QQ_G4).unwrap();
     assign_atn_decisions(&mut g);
     let atn = build_atn(&g);
-    let ds = &atn.decision_sites;
+    let ds = atn.decision_sites;
     // Site 0 is the `('x')??` Repeat in alt0's LR suffix.
     assert ds.len() >= 1, "expected at least one decision site";
     assert ds[0] >= 0, "LR-suffix decision must be recorded";

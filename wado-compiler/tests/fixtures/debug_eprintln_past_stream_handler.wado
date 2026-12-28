@@ -1,8 +1,8 @@
-// `log_stdout` and `log_stderr` reach the host past the handlers of the streams
-// they write with, as a panic's message does. `core:cli`'s own writing reaches
-// the handlers.
+// `debug_println` and `debug_eprintln` reach the host past the handlers of the
+// streams they write with, as a panic's message does. `core:cli`'s own writing
+// reaches the handlers.
 
-use { println, log_stdout, log_stderr, write_to_stream, Stdout } from "core:cli";
+use { println, debug_println, debug_eprintln, write_to_stream, Stdout } from "core:cli";
 
 struct MockStream {
     written: i32,
@@ -30,8 +30,8 @@ impl StreamWritable<u8> for MockStream {
 export fn run() with Stdout {
     let mut s = MockStream { written: 0, drops: 0 };
     with &mut s do {
-        log_stdout("to stdout");
-        log_stderr("to stderr");
+        debug_println("to stdout");
+        debug_eprintln("to stderr");
         assert s.written == 0 && s.drops == 0;
         let [rx, tx] = Stream::<u8>::new();
         write_to_stream(move tx, "caught", true);
