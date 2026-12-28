@@ -4,79 +4,109 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { refusal, reviewsBranch } from "./review-after-merge.mts";
 import { type HookPayload } from "./skill-invocation.mts";
 
-const CHECK = join(import.meta.dirname, "../../tools/merge-conflicts.sh");
+const HOOK = join(import.meta.dirname, "review-after-merge.mts");
 
-const review = (args?: unknown, skill = "code-review") =>
+// `topic` is checked out and conflicts with `main`; `other` does not.
+const root = mkdtempSync(join(tmpdir(), "review-after-merge-"));
+after(() => rmSync(root, { recursive: true }));
+
+function git(...args: string[]) {
+  const who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+  execFileSync("git", [...who, ...args], { cwd: root, stdio: "pipe" });
+}
+
+function commit(file: string, text: string) {
+  writeFileSync(join(root, file), text);
+  git("add", file);
+  git("commit", "-qm", text);
+}
+
+git("init", "-q", "-b", "main");
+git("remote", "add", "origin", root);
+commit("a.txt", "base");
+git("checkout", "-qb", "other");
+commit("b.txt", "other");
+git("checkout", "-qb", "topic", "main");
+commit("a.txt", "topic");
+git("checkout", "-q", "main");
+commit("a.txt", "main");
+git("fetch", "-q", "origin");
+git("remote", "set-head", "origin", "main");
+git("checkout", "-q", "topic");
+
+const called = (args?: unknown, skill = "code-review") =>
   ({
     hook_event_name: "PreToolUse",
     tool_name: "Skill",
     tool_input: { skill, args },
   }) as HookPayload;
+const typed = (prompt: string): HookPayload => ({ hook_event_name: "UserPromptSubmit", prompt });
 
-test("a review of the branch is checked", () => {
+/** What the hook prints for the call, parsed, or null when it prints nothing. */
+function run(payload: HookPayload) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [HOOK], {
+    cwd: root,
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+  });
+  assert.equal(status, 0, stderr);
+  return stdout === "" ? null : JSON.parse(stdout);
+}
+
+const CONFLICT = /conflicts with origin\/main[^]*a\.txt/;
+
+test("a review of the conflicting branch is refused", () => {
   for (const args of [
     undefined,
     "",
     "high",
     "high origin/main...HEAD",
-    "--fix HEAD~2",
+    "high origin/main...",
+    "high origin/main...@",
+    "high topic",
+    "--fix HEAD~1",
     "high --max-findings 5",
+    "high focus on the parser",
   ]) {
-    assert.ok(reviewsBranch(review(args)), String(args));
+    const output = run(called(args))?.hookSpecificOutput;
+    assert.equal(output?.permissionDecision, "deny", String(args));
+    assert.match(output.permissionDecisionReason, CONFLICT);
   }
 });
 
-test("a review of something else is not", () => {
-  for (const args of ["3275", "high some-branch", "wado-compiler/src/name.rs"]) {
-    assert.equal(reviewsBranch(review(args)), false, args);
+test("a review the user types is refused the same", () => {
+  for (const prompt of ["/code-review", "/code-review high origin/main...HEAD"]) {
+    const output = run(typed(prompt));
+    assert.equal(output?.decision, "block", prompt);
+    assert.match(output.reason, CONFLICT);
   }
-  assert.equal(reviewsBranch(review("high", "distill")), false);
-  assert.equal(reviewsBranch({ ...review("high"), hook_event_name: "PostToolUse" }), false);
 });
 
-test("only a check that passed lets the review start", () => {
-  assert.equal(refusal(0, "oid"), null);
-  assert.match(refusal(1, "oid\na.txt") ?? "", /conflicts with origin\/main[^]*a\.txt/);
-  assert.match(refusal(2, "no route") ?? "", /failed[^]*no route/);
-  assert.match(refusal(null, "ENOENT") ?? "", /failed/);
+test("a review of something else starts", () => {
+  for (const args of [
+    "3275",
+    "https://github.com/o/r/pull/12",
+    "high other",
+    "high origin/HEAD...other",
+  ]) {
+    assert.equal(run(called(args)), null, args);
+  }
+  assert.equal(run(typed("/code-review high other")), null);
+  assert.equal(run(called("high", "distill")), null);
+  assert.equal(run(typed("run /code-review high")), null);
+  assert.equal(run({ ...called("high"), hook_event_name: "PostToolUse" }), null);
 });
 
-test("the check reports a conflict, a clean merge and its own failure apart", () => {
-  const root = mkdtempSync(join(tmpdir(), "merge-conflicts-"));
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
-      cwd: root,
-      stdio: "pipe",
-    });
-  const commit = (text: string) => {
-    writeFileSync(join(root, "a.txt"), text);
-    git("add", "a.txt");
-    git("commit", "-qm", text);
-  };
-  const check = () => spawnSync(CHECK, { cwd: root, encoding: "utf8" });
-  try {
-    git("init", "-q", "-b", "main");
-    git("remote", "add", "origin", root);
-    commit("base");
-    git("checkout", "-qb", "topic");
-    commit("topic");
-    assert.equal(check().status, 0);
+test("a review waits for a check that failed, and starts once one passes", () => {
+  git("remote", "set-url", "origin", join(root, "absent"));
+  const failed = run(called("high"))?.hookSpecificOutput;
+  assert.match(failed?.permissionDecisionReason, /merge-conflicts\.sh failed/);
 
-    git("checkout", "-q", "main");
-    commit("main");
-    git("checkout", "-q", "topic");
-    const conflict = check();
-    assert.equal(conflict.status, 1);
-    assert.match(conflict.stdout, /^a\.txt$/m);
-
-    git("remote", "set-url", "origin", join(root, "absent"));
-    assert.equal(check().status, 2);
-  } finally {
-    rmSync(root, { recursive: true });
-  }
+  git("remote", "set-url", "origin", root);
+  git("checkout", "-q", "other");
+  assert.equal(run(called("high")), null);
 });

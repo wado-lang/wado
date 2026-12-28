@@ -1,5 +1,6 @@
 // A skill reaches a session two ways: the user types `/name` (UserPromptSubmit),
-// or the model calls it (PostToolUse > Skill). Both name the skill here.
+// or the model calls it (PreToolUse and PostToolUse > Skill). Both name the
+// skill here.
 
 export type HookPayload = {
   hook_event_name?: string;
@@ -10,30 +11,38 @@ export type HookPayload = {
   tool_input?: { skill?: string; args?: string };
 };
 
+export type Invocation = { skill: string; args: string };
+
 // A typed name runs to the end of its word, so `/distill/foo` names no skill.
-const TYPED = /^\s*\/([\w:.-]+)(?=\s|$)/;
+const TYPED = /^\s*\/([\w:.-]+)(?=\s|$)([^]*)/;
 
 // The payload is parsed JSON, so a declared field is a claim about its shape.
 // Anything but a string names no skill, and a plugin prefix is not part of one.
-const named = (value: unknown): string | null =>
-  typeof value === "string" ? value.replace(/^.*:/, "") : null;
+function invoked(skill: unknown, args: unknown): Invocation | null {
+  if (typeof skill !== "string") return null;
+  return { skill: skill.replace(/^.*:/, ""), args: typeof args === "string" ? args.trim() : "" };
+}
 
-export function invokesSkill(payload: HookPayload | null, skill: string): boolean {
+/** The skill a payload starts or has started, or null when it names none. */
+export function invocation(payload: HookPayload | null): Invocation | null {
   switch (payload?.hook_event_name) {
-    case "UserPromptSubmit":
-      return (
-        typeof payload.prompt === "string" && named(TYPED.exec(payload.prompt)?.[1]) === skill
-      );
+    case "UserPromptSubmit": {
+      if (typeof payload.prompt !== "string") return null;
+      const [, skill, args] = TYPED.exec(payload.prompt) ?? [];
+      return invoked(skill, args);
+    }
+    case "PreToolUse":
     case "PostToolUse":
-      return callsSkill(payload, skill);
+      if (payload.tool_name !== "Skill") return null;
+      return invoked(payload.tool_input?.skill, payload.tool_input?.args);
     default:
-      return false;
+      return null;
   }
 }
 
-/** Whether the model's tool call is `skill`, before it runs or after. */
-export function callsSkill(payload: HookPayload, skill: string): boolean {
-  return payload.tool_name === "Skill" && named(payload.tool_input?.skill) === skill;
+/** Whether the user typed `skill`, or the model's call of it has run. */
+export function invokesSkill(payload: HookPayload | null, skill: string): boolean {
+  return payload?.hook_event_name !== "PreToolUse" && invocation(payload)?.skill === skill;
 }
 
 export async function readPayload(): Promise<HookPayload> {

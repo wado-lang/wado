@@ -1,33 +1,42 @@
 #!/usr/bin/env -S mise x -- node
-// Denies a `code-review` of a branch that conflicts with origin/main. Resolving
-// a conflict changes the code, so that review reads code nobody will merge.
+// Refuses a `code-review` of a branch that conflicts with origin/main.
+// Resolving a conflict changes the code, so that review reads code nobody will
+// merge.
 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 import { denial } from "./shell-commands.mts";
-import { type HookPayload, callsSkill, readPayload } from "./skill-invocation.mts";
+import { invocation, readPayload } from "./skill-invocation.mts";
 
 const CHECK = join(import.meta.dirname, "../../tools/merge-conflicts.sh");
 
-const LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
+const PULL_REQUEST = /^#?\d+$|\/pull\/\d+/;
 
-/** Whether the call reviews the checked-out branch: it names HEAD, or nothing. */
-export function reviewsBranch(payload: HookPayload | null): boolean {
-  if (payload?.hook_event_name !== "PreToolUse" || !callsSkill(payload, "code-review")) {
-    return false;
-  }
-  const args = payload.tool_input?.args;
-  const words = typeof args === "string" ? args.split(/\s+/).filter(Boolean) : [];
-  const target = words.filter(
-    (word, i) =>
-      !word.startsWith("--") && !LEVELS.has(word) && words[i - 1] !== "--max-findings",
-  );
-  return target.length === 0 || target.some((word) => /\bHEAD\b/.test(word));
+const git = (...args: string[]) => spawnSync("git", args, { encoding: "utf8" });
+
+/** Whether `word` names a pull request, or a commit the checked-out branch does
+ * not hold. Of a range the later end counts, which is HEAD where left out. */
+function namesOther(word: string): boolean {
+  if (PULL_REQUEST.test(word)) return true;
+  const end = word.split(/\.{2,3}/).at(-1) || "HEAD";
+  const commit = git("rev-parse", "--verify", "--quiet", `${end}^{commit}`);
+  if (commit.status !== 0) return false;
+  return git("merge-base", "--is-ancestor", commit.stdout.trim(), "HEAD").status !== 0;
 }
 
-/** Why the review may not start, given how the conflict check ended. */
-export function refusal(status: number | null, output: string): string | null {
+/** Whether a review with these arguments reads something other than the
+ * checked-out branch. Words that name nothing leave it the target. */
+function reviewsOther(args: string): boolean {
+  return args
+    .split(/\s+/)
+    .filter((word, i, words) => !word.startsWith("-") && words[i - 1] !== "--max-findings")
+    .some(namesOther);
+}
+
+/** Why the review may not start, or null when nothing conflicts. */
+function refusal(): string | null {
+  const { status, stdout, stderr, error } = spawnSync(CHECK, { encoding: "utf8" });
   if (status === 0) return null;
   const why =
     status === 1
@@ -35,13 +44,15 @@ export function refusal(status: number | null, output: string): string | null {
         " and commit the resolution, then start the review."
       : "tools/merge-conflicts.sh failed, so whether this branch conflicts with origin/main is" +
         " unknown. Fix that, then start the review.";
-  return `${why}\n\n${output}`.trim();
+  return `${why}\n\n${error?.message ?? stdout + stderr}`.trim();
 }
 
-if (import.meta.main) {
-  if (reviewsBranch(await readPayload())) {
-    const { status, stdout, stderr, error } = spawnSync(CHECK, { encoding: "utf8" });
-    const reason = refusal(status, error ? error.message : stdout + stderr);
-    if (reason) process.stdout.write(denial(reason));
+const payload = await readPayload();
+const starting = payload.hook_event_name !== "PostToolUse" ? invocation(payload) : null;
+if (starting?.skill === "code-review" && !reviewsOther(starting.args)) {
+  const reason = refusal();
+  if (reason) {
+    const typed = payload.hook_event_name === "UserPromptSubmit";
+    process.stdout.write(typed ? JSON.stringify({ decision: "block", reason }) : denial(reason));
   }
 }
