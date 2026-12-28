@@ -182,11 +182,11 @@ internal fn scored(body: &mut FunctionBody, q: &Heads, k: &Heads, scale: Option<
 }
 
 /// Where each query of `q` stands among the keys, broadcast against its scores:
-/// after the `past`, the keys of a cache.
-internal fn query_positions(body: &mut FunctionBody, q: &Heads, past: &Option<String>) -> String {
+/// after the positions `before` counts, those of a cache.
+internal fn query_positions(body: &mut FunctionBody, q: &Heads, before: &Option<String>) -> String {
     let own = body.positions_along(&q.tensor, 2, 4);
-    return match past {
-        Some(cached) => body.binary(_::Add, &own, &body.extent(cached, 2)),
+    return match before {
+        Some(count) => body.binary(_::Add, &own, count),
         null => own,
     };
 }

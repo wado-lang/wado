@@ -195,19 +195,17 @@ beside the roadmap and holds no item up.
      the mean and the inverse deviation training reads.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
-   - `MatMulIntegerToFloat`, without a scale for each column of its first
-     operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
    - `Inverse`, only of matrices whose extent the build knows and is at most 64.
-   - `Attention` and `MultiHeadAttention`, without a buffer the past and the
-     present share, or a mask of `(3 * batch_size + 2)` or of rank 4;
-     `Attention` without `do_rotary`, and `MultiHeadAttention` without a bias
-     beside operands split by heads already. `QAttention`,
-     `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
-     are such attentions, lack the same.
+   - `Attention`, `QAttention` and `DecoderMaskedSelfAttention`, without
+     `do_rotary`: the documentation does not say which elements of a head it
+     turns together, and onnxruntime's CPU refuses it.
+   - `QAttention`, without a buffer the past and the present share, since no
+     operand says how much of it is past.
+   - `MultiHeadAttention`, without a bias beside a packed query or key.
    - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
    - `CausalConvWithState`, only over one axis: without the attributes of its
      extended path, or more than one state in its window over a sequence whose
