@@ -166,7 +166,6 @@ internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut Funct
     let window = decomposed.int_attr("local_window_size")?;
     let scale = decomposed.asked_scale()?;
     let softcap = decomposed.float_attr("softcap")?;
-    decomposed.attr("qk_norm_epsilon");
     let rotation = Rotation::asked(decomposed, [14, 15])?;
     let stored = [
         Stored::of(decomposed, 3, 19, "k")?,

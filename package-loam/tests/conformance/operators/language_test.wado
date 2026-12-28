@@ -169,6 +169,7 @@ test "GroupQueryAttention smooths its softmax, and gives its scores and their so
     agrees_on_cpu::<cases::GqaSmoothCase>();
     agrees_on_cpu::<cases::GqaNoPastCase>();
     agrees_on_cpu::<cases::GqaScoresCase>();
+    agrees_on_cpu::<cases::GqaCausalScoresCase>();
     agrees_on_cpu::<cases::GqaChancesCase>();
 }
 
@@ -176,7 +177,10 @@ test "GroupQueryAttention writes each row of a batch after its own past" {
     agrees_on_cpu::<cases::GqaRaggedCase>();
     agrees_on_cpu::<cases::GqaRaggedRotaryCase>();
     agrees_on_cpu::<cases::GqaRaggedInterleavedCase>();
+    agrees_on_cpu::<cases::GqaMaskedPastCase>();
+    agrees_on_cpu::<cases::GqaMaskedPastSmoothCase>();
     agrees_on_cpu::<cases::GqaQueryLengthsCase>();
+    agrees_on_cpu::<cases::GqaQueryLengthsBufferCase>();
 }
 
 test "GroupQueryAttention normalizes its queries and its keys" {

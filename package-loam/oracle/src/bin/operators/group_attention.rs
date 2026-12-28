@@ -83,15 +83,21 @@ fn counted(spec: Spec, lengths: [i64; 2]) -> Spec {
 }
 
 /// A chunk of `tokens` of which each batch entry holds `valid`, after the
-/// `cached` ones of a cache of `past`. The rows of padding, which the
-/// documentation leaves open, are 0. "For every valid row the result equals that
-/// of the same call with an unpadded chunk", which judges it an entry at a time:
-/// the onnxruntime the oracle runs takes no `query_seqlens`.
-fn chunked([tokens, past]: [i64; 2], valid: [i64; 2], cached: [i64; 2]) -> Spec {
+/// `cached` ones of a cache of `past`, each token at one of `positions` where
+/// they are given. The rows of padding, which the documentation leaves open, are
+/// 0. "For every valid row the result equals that of the same call with an
+/// unpadded chunk", which judges it an entry at a time: the onnxruntime the
+/// oracle runs takes no `query_seqlens`.
+fn chunked(
+    [tokens, past]: [i64; 2],
+    [valid, cached]: [[i64; 2]; 2],
+    positions: Option<[&[i64]; 2]>,
+) -> Spec {
     let attrs = [("do_rotary", i(1))];
     let hidden = HEADS[0] * WIDTH;
     let lengths = [0, 1].map(|b| cached[b] + valid[b]);
-    let mut all = turned(given(tokens, past, lengths), None);
+    let longest = ("T", int32(&[], &[lengths[0].max(lengths[1])]));
+    let mut all = turned(with(given(tokens, past, lengths), &[longest]), positions);
     let unpadded = grouped(&all, 0, &attrs).nodes[0].clone();
     all.push(("N", int32(&[BATCH], &valid)));
     let mut spec = counted(grouped(&all, 0, &attrs), lengths);
@@ -112,13 +118,17 @@ fn chunked([tokens, past]: [i64; 2], valid: [i64; 2], cached: [i64; 2]) -> Spec 
         let entry = b as i64;
         let named = |name: &str| format!("{name}{b}");
         let mut own = unpadded.clone();
-        for (at, count, axes) in [
+        let mut parts = vec![
             (0, valid[b], "Axes"),
             (1, valid[b], "Axes"),
             (2, valid[b], "Axes"),
             (3, cached[b], "CacheAxes"),
             (4, cached[b], "CacheAxes"),
-        ] {
+        ];
+        if positions.is_some() {
+            parts.push((9, valid[b], "Axes"));
+        }
+        for (at, count, axes) in parts {
             let whole = own.inputs[at].clone();
             let [from, to, cut] = ["From", "To", "Cut"].map(|n| named(&format!("{n}{at}")));
             inits.push((from.clone(), int64(&[2], &[entry, 0])));
@@ -188,6 +198,8 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
         attrs.push(("softcap", f(1.5)));
         add(&format!("Gqa{name}"), grouped(&biased, 3, &attrs));
     }
+    let scores = [("qk_output", i(1)), ("local_window_size", i(2))];
+    add("GqaCausalScores", grouped(&first, 3, &scores));
 
     // Each entry's cache ends where its own tokens do.
     let lengths = [3, 5];
@@ -201,7 +213,14 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
         );
     }
 
-    add("GqaQueryLengths", chunked([3, 4], [2, 3], [2, 3]));
+    // A cache that grows past the longest entry, and a buffer where the total is
+    // as long as the chunk, which is no first prompt for it.
+    add("GqaQueryLengths", chunked([3, 4], [[2, 3], [2, 3]], None));
+    let positions = [&[5, 6, 7][..], &[3, 1, 0]];
+    add(
+        "GqaQueryLengthsBuffer",
+        chunked([3, 8], [[1, 1], [2, 2]], Some(positions)),
+    );
 
     add("GqaNormalized", normalized());
 }

@@ -189,6 +189,102 @@ impl OperatorCase for GqaMaskedPaddingCase {
     }
 }
 
+use GqaMaskedPastGraph from "../GqaMaskedPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaMaskedPastCase {
+}
+
+impl OperatorCase for GqaMaskedPastCase {
+    fn oracle() -> String {
+        return #include_str("../GqaMaskedPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaMaskedPastGraph::Model::new(GqaMaskedPastGraph::Params::embedded(backend));
+        return Computed::floats(GqaMaskedPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.ints(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaMaskedPastGraph::Params::embedded(cpu);
+        let output = GqaMaskedPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.ints(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaMaskedPastSmoothGraph from "../GqaMaskedPastSmooth.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaMaskedPastSmoothCase {
+}
+
+impl OperatorCase for GqaMaskedPastSmoothCase {
+    fn oracle() -> String {
+        return #include_str("../GqaMaskedPastSmooth.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaMaskedPastSmoothGraph::Model::new(GqaMaskedPastSmoothGraph::Params::embedded(backend));
+        return Computed::floats(GqaMaskedPastSmoothGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.ints(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaMaskedPastSmoothGraph::Params::embedded(cpu);
+        let output = GqaMaskedPastSmoothGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.ints(5)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use GqaPastGraph from "../GqaPast.onnx"
     with {
         type: "onnx",
@@ -1733,6 +1829,48 @@ impl OperatorCase for GqaChancesCase {
     }
 }
 
+use GqaCausalScoresGraph from "../GqaCausalScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaCausalScoresCase {
+}
+
+impl OperatorCase for GqaCausalScoresCase {
+    fn oracle() -> String {
+        return #include_str("../GqaCausalScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaCausalScoresGraph::Model::new(GqaCausalScoresGraph::Params::embedded(backend));
+        return Computed::floats(GqaCausalScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaCausalScoresGraph::Params::embedded(cpu);
+        let output = GqaCausalScoresGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use GqaRaggedGraph from "../GqaRagged.onnx"
     with {
         type: "onnx",
@@ -1926,6 +2064,51 @@ impl OperatorCase for GqaQueryLengthsCase {
             &cpu.upload(&inputs.ints(7)),
             &params,
         );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaQueryLengthsBufferGraph from "../GqaQueryLengthsBuffer.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaQueryLengthsBufferCase {
+}
+
+impl OperatorCase for GqaQueryLengthsBufferCase {
+    fn oracle() -> String {
+        return #include_str("../GqaQueryLengthsBuffer.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaQueryLengthsBufferGraph::Model::new(GqaQueryLengthsBufferGraph::Params::embedded(backend));
+        return Computed::floats(GqaQueryLengthsBufferGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.ints(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaQueryLengthsBufferGraph::Params::embedded(cpu);
+        let output = GqaQueryLengthsBufferGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.ints(7)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

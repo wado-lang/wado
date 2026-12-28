@@ -3,10 +3,19 @@
 
 use { Node } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
+use { owe_equal } from "../poly.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
 use { first_row } from "./contrib_attention.wado";
 use { Heads } from "./heads.wado";
-use { MainCache, Reading, Rotation, normalized_heads, projected, reaching_back } from "./sparse_attention.wado";
+use {
+    CacheLength,
+    MainCache,
+    Reading,
+    Rotation,
+    normalized_heads,
+    projected,
+    reaching_back,
+} from "./sparse_attention.wado";
 
 /// Whether `node` asks for what the kernel does not compute: an operand or an
 /// output it has not, an attribute that is not the default, or no cache.
@@ -60,17 +69,18 @@ internal fn grouped_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
     decomposed.required(6)?;
 
     let [mut q, mut k, v] = projected(decomposed, body, 3)?;
-    decomposed.spans(5, 0, [0])?;
-    let last = body.cast_to(decomposed.required(5)?, ElementKind::I64);
-    let lengths = body.binary(_::Unsqueeze, &body.binary(_::Add, &last, &body.whole(1)), &body.ints([1]));
+    decomposed.required(5)?;
+    let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, 5)?, &body.whole(1));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
     let mut valid = sequence;
-    if node.has_operand(16) {
+    // "total_sequence_length is only an upper bound" beside `query_seqlens`, and
+    // "is not used to tell a first prompt from a later chunk".
+    let is_bound = node.has_operand(16);
+    if is_bound {
         if !is_causal || !node.has_operand(3) {
             return Result::Err(`${site}: query_seqlens needs a cache and a causal attention`);
         }
-        decomposed.spans(16, 0, [0])?;
-        valid = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[16], ElementKind::I64), &body.ints([1]));
+        valid = one_for_each_entry(decomposed, body, 16)?;
     }
     let first = first_row(body, &lengths, &valid);
     let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
@@ -92,7 +102,9 @@ internal fn grouped_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
             let given = node.inputs[9];
             let start = body.sliced(&body.sliced(&given, 0, 0, 1), 1, 0, 1);
             let counted = body.binary(_::Add, &start, &body.counted_to(0, &sequence));
-            positions = if node.has_operand(3) {
+            positions = if is_bound {
+                given;
+            } else if node.has_operand(3) {
                 let whole = body.shaped(&body.cast_to(node.inputs[6], ElementKind::I64), [body.ints([1])]);
                 // "total_sequence_length" is for "determining prompt vs token
                 // generation case".
@@ -104,8 +116,9 @@ internal fn grouped_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
         q = turn.applied(decomposed, body, &q, &positions)?;
         k = turn.applied(decomposed, body, &k, &positions)?;
     }
-    let keys = MainCache::of(decomposed, body, 3, &k, &first, [6, null])?;
-    let values = MainCache::of(decomposed, body, 4, &v, &first, [6, null])?;
+    let length = CacheLength { total: 6, is_bound };
+    let keys = MainCache::of(decomposed, body, 3, &k, &first, &length)?;
+    let values = MainCache::of(decomposed, body, 4, &v, &first, &length)?;
     body.outputs_after(&node, [keys.present, values.present]);
 
     let places = body.positions_along(&keys.rows, 2, 3);
@@ -136,11 +149,32 @@ internal fn grouped_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
     let scores = reading.scores(body, scale);
     let chances = reading.chances(body, &scores);
     if node.has_output(3) {
-        let given = if scores_given == 1 { scores } else { chances };
+        // onnxruntime gives 0 where a query does not read a key.
+        let given = if scores_given == 1 {
+            body.node(_::Where, [reading.reads, scores, body.constant(0.0)], []);
+        } else {
+            chances;
+        };
         body.output_to(_::CastLike, [given, node.inputs[0]], node.outputs[3]);
     }
     if node.has_output(0) {
         body.output(body.binary(_::CastLike, &reading.gathered(body, &chances), &node.inputs[0]), &node);
     }
     return Result::Ok(());
+}
+
+/// Operand `index`, a number for each batch entry whatever its rank, in i64 as
+/// `[batch, 1]`.
+fn one_for_each_entry(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
+    let site = decomposed.node.site();
+    let given = decomposed.node.inputs[index];
+    let held = decomposed.elements_along(index, 0..<decomposed.extents_of(index)?.len())?;
+    let entries = decomposed.extent_of(0, 0)?.poly();
+    let condition = `${given} must hold a number for each batch entry`;
+    owe_equal(&mut decomposed.owed, &site, &held, &entries, condition).map_err(&|reason| `${site}: ${reason}`)?;
+    let shape = body.joined([
+        body.extents(&decomposed.node.inputs[0], 0, Option::Some(1)),
+        body.ints([1]),
+    ]);
+    return Result::Ok(body.binary(_::Reshape, &body.cast_to(given, ElementKind::I64), &shape));
 }

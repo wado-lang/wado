@@ -689,9 +689,10 @@ internal fn stretched_operands(node: &Node, body: &List<BodyStep>) -> List<i32> 
 /// reads every attribute its forms declare, or refuses a value it does not
 /// compute, except those that change nothing it computes: `consumed_inputs`, a
 /// hint before opset 6; `Cast`'s `saturate` and `round_mode` and
-/// `QuantizeLinear`'s `saturate`, which only an f8 type reads, refused;
-/// `accuracy_level`, which only permits a coarser product; `GroupQueryAttention`'s norm epsilons and cache
-/// width, which only operands it refuses read; and a search's
+/// `QuantizeLinear`'s `saturate`, which only an f8 type reads, refused; what only
+/// an operand or an output the node leaves out reads, as `MaxPool`'s
+/// `storage_order`; `accuracy_level`, which only permits a coarser product;
+/// `GroupQueryAttention`'s cache width, of a quantized cache alone; and a search's
 /// `decoder_start_token_id`, which only a `model_type` it refuses reads.
 pub global LOWERED: List<OnnxOp> = lowered_operators();
 

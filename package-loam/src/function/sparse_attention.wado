@@ -126,8 +126,6 @@ internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut Fun
     if to_bf16 && decomposed.element_of(0)? != ElementKind::F16 {
         return Result::Err(`${site}: output_bf16 rounds the result of a float16 query alone`);
     }
-    // Its default is not documented, and only a norm reads it.
-    decomposed.attr("qk_norm_epsilon");
     let smooths = decomposed.int_attr("smooth_softmax")? != 0;
     let scale = decomposed.asked_scale()?;
     let rotation = Rotation::asked(decomposed, [11, 12])?;
@@ -153,8 +151,8 @@ internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut Fun
         q = turn.applied(decomposed, body, &q, &positions)?;
         k = turn.applied(decomposed, body, &k, &positions)?;
     }
-    let keys = MainCache::of(decomposed, body, 3, &k, &first, [10, Option::Some(18)])?;
-    let values = MainCache::of(decomposed, body, 4, &v, &first, [10, Option::Some(19)])?;
+    let keys = MainCache::of(decomposed, body, 3, &k, &first, &CacheLength { total: 10, scales: Option::Some(18) })?;
+    let values = MainCache::of(decomposed, body, 4, &v, &first, &CacheLength { total: 10, scales: Option::Some(19) })?;
     body.outputs_after(&node, [keys.present, values.present]);
     if !node.has_output(0) {
         return Result::Ok(());
@@ -240,6 +238,11 @@ internal fn normalized_heads(
     index: i32,
     own: Option<String>,
 ) -> Result<Heads, String> {
+    // The defaults are not all documented, and only a norm reads them.
+    decomposed.attr("qk_norm_epsilon");
+    if let Some(name) = own {
+        decomposed.attr(name);
+    }
     if !decomposed.node.has_operand(index) {
         return Result::Ok(heads);
     }
@@ -286,6 +289,17 @@ fn selected(decomposed: &mut Decomposed, body: &mut FunctionBody, q: &Heads, sou
     return Result::Ok(body.binary(_::Gather, &marks, &body.binary(_::Unsqueeze, &own, &body.ints([1]))));
 }
 
+/// Where a cache's operator states its length and how it is quantized.
+internal struct CacheLength {
+    /// The operand of `total_sequence_length`.
+    internal total: i32,
+    /// Whether that "is only an upper bound" of what an entry holds, and so does
+    /// not say whether the past is a buffer's or grows.
+    internal is_bound: bool = false,
+    /// The operand of an int8 cache's scales, where the operator has one.
+    internal scales: Option<i32> = null,
+}
+
 /// The keys or the values of a cache after this run's.
 internal struct MainCache {
     /// As the operator returns it.
@@ -295,22 +309,20 @@ internal struct MainCache {
 }
 
 impl MainCache {
-    /// Operand `index` with the rows of `heads` written from `first` on, beside
-    /// the operands of `total_sequence_length` and, where the operator has them,
-    /// of the scales of an int8 cache. A past the sequence follows is the rows
-    /// before it where `total_sequence_length` counts both, and one at least as
-    /// long as that is a buffer they lie in.
+    /// Operand `index` with the rows of `heads` written from `first` on. A past
+    /// the sequence follows is the rows before it where `total_sequence_length`
+    /// counts both, and one at least as long as that is a buffer they lie in.
     internal fn of(
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
         index: i32,
         heads: &Heads,
         first: &String,
-        beside: [i32, Option<i32>],
+        length: &CacheLength,
     ) -> Result<MainCache, String> {
         let node = decomposed.node;
         let site = node.site();
-        let [length, scales] = beside;
+        let { total: at, is_bound, scales } = *length;
         let has_past = node.has_operand(index);
         let is_whole = has_past && decomposed.element_of(index)? == ElementKind::I8;
         if is_whole != scales matches { Some(s) && node.has_operand(s) } {
@@ -326,7 +338,7 @@ impl MainCache {
             heads.tensor = quantized(body, &steps, null, ElementKind::I8);
         }
         // It is an int32, and every length fits one.
-        let stated = decomposed.polys_of(length)?[0];
+        let stated = decomposed.polys_of(at)?[0];
         let total = stated.presumed(&mut decomposed.owed).unwrap_or(stated);
         let mut held = Poly::constant(0);
         if has_past {
@@ -343,7 +355,7 @@ impl MainCache {
                 `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
             );
         }
-        if !is_buffer {
+        if !is_buffer && !is_bound {
             let condition = "total_sequence_length must be the past and the sequence";
             owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
         }
@@ -363,8 +375,8 @@ impl MainCache {
         if is_whole {
             rows = body.binary(_::Mul, &rows, &step);
         }
-        if is_buffer {
-            let until = body.shaped(&body.cast_to(node.inputs[length], ElementKind::I64), [body.ints([1])]);
+        if is_buffer || is_bound {
+            let until = body.shaped(&body.cast_to(node.inputs[at], ElementKind::I64), [body.ints([1])]);
             rows = body.node(_::Slice, [
                 rows,
                 body.ints([0]),
