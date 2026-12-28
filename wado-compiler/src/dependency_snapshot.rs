@@ -249,6 +249,10 @@ impl CompilerHost for BuildHost<'_> {
         }
     }
 
+    fn phase_starting(&self) {
+        self.host.phase_starting();
+    }
+
     fn save_internal_artifact(&self, file_stem: &str, bytes: &[u8]) -> Option<String> {
         self.host.save_internal_artifact(file_stem, bytes)
     }

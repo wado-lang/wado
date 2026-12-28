@@ -38,6 +38,7 @@ use crate::knobs::{
 };
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
+use crate::memory_gate::MemoryGate;
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
 use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
@@ -381,7 +382,7 @@ pub async fn try_compile(
     filename: &str,
     flags: &CompileFlags,
 ) -> Result<wado_compiler::CompileResult, wado_compiler::CompileFailure> {
-    try_compile_with_run_cache(filename, flags, None)
+    try_compile_with_run_cache(filename, flags, None, None)
         .await
         .map_err(|e| wado_compiler::CompileFailure {
             is_todo_module: e.is_todo_module,
@@ -391,10 +392,12 @@ pub async fn try_compile(
 /// `try_compile` with an optional [`RunCache`]. `wado test` passes one shared
 /// across every fixture, so the run resolves each generator once and reads one
 /// view of the tree; `None` keeps the per-host cache for single-file builds.
-pub async fn try_compile_with_run_cache(
+/// `memory` is what the compile shares with those running beside it.
+pub(crate) async fn try_compile_with_run_cache(
     filename: &str,
     flags: &CompileFlags,
     run_cache: Option<Arc<RunCache>>,
+    memory: Option<&Arc<MemoryGate>>,
 ) -> Result<wado_compiler::CompileResult, TryCompileError> {
     let path = Path::new(filename);
 
@@ -438,6 +441,10 @@ pub async fn try_compile_with_run_cache(
     let pipeline_outcome = maybe_run_pipeline(path, &host, flags.knobs.no_cache, manifest_pair)
         .await
         .map_err(|e| TryCompileError::reported(e.to_string()))?;
+    let host = match memory {
+        Some(gate) => host.placed_in(gate.enter()),
+        None => host,
+    };
 
     let knobs = &flags.knobs;
     // A run recording the profile reads none: it would depend on the file it
@@ -538,7 +545,7 @@ pub(crate) async fn compile_recording_reads(
     flags: &CompileFlags,
 ) -> Result<(wado_compiler::CompileResult, Option<Vec<Input>>), CliExit> {
     let scope = RunCache::new().scoped();
-    let result = try_compile_with_run_cache(filename, flags, Some(Arc::clone(&scope)))
+    let result = try_compile_with_run_cache(filename, flags, Some(Arc::clone(&scope)), None)
         .await
         .map_err(|_| CliExit::silent_failure(1))?;
     Ok((result, scope.reads()))

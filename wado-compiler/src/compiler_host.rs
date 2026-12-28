@@ -736,6 +736,11 @@ pub trait CompilerHost: Send + Sync {
     /// a list, send to an LSP client, etc.
     fn emit_diagnostic(&self, diagnostic: Diagnostic);
 
+    /// A phase or pass of the compile is about to start. The compile goes on
+    /// when this returns, so a host may hold it here, as one running several
+    /// compiles does while memory is short.
+    fn phase_starting(&self) {}
+
     /// Save bytes the compiler produced but cannot explain, under a name of
     /// the host's choosing carrying `file_stem`, and answer where they landed.
     /// The default keeps none: a host with no filesystem has nowhere to put
@@ -876,6 +881,7 @@ mod erased {
             integrity: Option<Integrity>,
         ) -> BoxFuture<'a, Result<Vec<u8>, SourceError>>;
         fn emit_diagnostic(&self, diagnostic: Diagnostic);
+        fn phase_starting(&self);
         fn save_internal_artifact(&self, file_stem: &str, bytes: &[u8]) -> Option<String>;
         fn run_generator<'a>(
             &'a self,
@@ -935,6 +941,9 @@ mod erased {
         }
         fn emit_diagnostic(&self, diagnostic: Diagnostic) {
             CompilerHost::emit_diagnostic(self, diagnostic);
+        }
+        fn phase_starting(&self) {
+            CompilerHost::phase_starting(self);
         }
         fn save_internal_artifact(&self, file_stem: &str, bytes: &[u8]) -> Option<String> {
             CompilerHost::save_internal_artifact(self, file_stem, bytes)
@@ -1029,6 +1038,9 @@ mod erased {
         }
         fn emit_diagnostic(&self, diagnostic: Diagnostic) {
             self.0.emit_diagnostic(diagnostic);
+        }
+        fn phase_starting(&self) {
+            self.0.phase_starting();
         }
         fn save_internal_artifact(&self, file_stem: &str, bytes: &[u8]) -> Option<String> {
             self.0.save_internal_artifact(file_stem, bytes)

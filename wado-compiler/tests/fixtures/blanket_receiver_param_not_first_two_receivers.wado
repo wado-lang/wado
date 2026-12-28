@@ -1,0 +1,66 @@
+// A blanket whose receiver parameter is not its first keeps one instance per
+// receiver, though each receiver here fixes the first parameter alike.
+
+trait Holder with () {
+    type Item;
+    fn id(&self) -> i32;
+    fn code() -> i32;
+}
+
+trait Shown with () {
+    fn shown(&self) -> i32;
+    fn made() -> i32;
+}
+
+impl<A, T: Holder<Item = A>> Shown for T {
+    fn shown(&self) -> i32 {
+        return self.id();
+    }
+
+    fn made() -> i32 {
+        return T::code();
+    }
+}
+
+struct One {}
+struct Two {}
+
+impl Holder for One {
+    type Item = i32;
+    fn id(&self) -> i32 { return 1; }
+    fn code() -> i32 { return 10; }
+}
+
+impl Holder for Two {
+    type Item = i32;
+    fn id(&self) -> i32 { return 2; }
+    fn code() -> i32 { return 20; }
+}
+
+fn shown_of<S: Shown>(s: &S) -> i32 {
+    return s.shown();
+}
+
+fn made_of<S: Shown>() -> i32 {
+    return S::made();
+}
+
+test "instance call" {
+    assert One {}.shown() == 1;
+    assert Two {}.shown() == 2;
+}
+
+test "instance call through a bound" {
+    assert shown_of(&One {}) == 1;
+    assert shown_of(&Two {}) == 2;
+}
+
+test "static call" {
+    assert One::made() == 10;
+    assert Two::made() == 20;
+}
+
+test "static call through a bound" {
+    assert made_of::<One>() == 10;
+    assert made_of::<Two>() == 20;
+}

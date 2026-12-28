@@ -152,8 +152,14 @@ export fn run() with (Dom, MonotonicClock) {
         report("held", `${mood()} still`);
     });
     input.add_event_listener("mood", |_event: Event| report("mood", mood()));
+    // This one ends in the exception the page raises: `input` is no child.
+    input.add_event_listener("raise", |_event: Event| {
+        div.remove_child(input);
+        report("raised", "nothing");
+    });
     let cheerful = Cheerful {};
     with Mood => &cheerful do {
+        input.dispatch_event(Event::new("raise"));
         input.dispatch_event(Event::new("hold"));
         report("dispatcher", mood());
     };

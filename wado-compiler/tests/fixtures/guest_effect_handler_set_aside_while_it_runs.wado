@@ -1,0 +1,31 @@
+// A handler's method runs with the handler set aside, also for the dependency
+// it calls: that dependency's effect reaches the next handler out, which here
+// is none, and not the handler whose method is running.
+use { debug_println } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Clk, Tag } from "./sub/wasm_import_cm_guest_effect_clock.wat" with { type: "wat" };
+
+struct Nested {}
+
+impl Tag for Nested {
+    fn tag(&self) -> u32 {
+        debug_println("tag");
+        resume stamp()
+    }
+}
+
+#[ambient(Tag, MonotonicClock)]
+#[allow(undeclared_effects)]
+fn stamp() -> u32 {
+    return Clk::stamp();
+}
+
+export fn run() {
+    let nested = Nested {};
+    with Tag => &nested do {
+        debug_println(`${stamp()}`);
+    }
+}
+
+__DATA__
+{"stdout": "tag\n", "trapped": true}

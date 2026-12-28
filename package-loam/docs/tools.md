@@ -14,6 +14,12 @@ its own or the node that makes the rows share them. The device compiler's
 fusion is decided when it runs, so no dump reports it. `--format json` prints the same for a test to
 read.
 
+A graph whose pass takes several stages ([design.md](./design.md#lengths-the-run-counts))
+becomes several files, so `loam gen` then takes `--output <file>` and writes the
+stages beside it: `--output a.wado` writes `a.stage_0.wado` too. `loam dump`
+lists what the host computes in each stage and what its program makes, with the
+padding and the rows of each program.
+
 ```sh
 wado run package-loam gen --type onnx --options options.json --checkpoint model.safetensors model.onnx
 wado run package-loam dump --type onnx --options options.json model.onnx

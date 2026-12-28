@@ -47,9 +47,23 @@ test "the graph carries its name" {
     assert mlp().name == "mlp";
 }
 
-test "the default domain's opset comes off the model's metadata" {
-    assert mlp().opset == Option::Some(10);
-    assert read("g (float[1] X) => (float[1] Y) { Y = Relu(X) }").unwrap().opset == null;
+test "each domain's opset comes off the model's metadata" {
+    assert mlp().opsets.of_domain("") == Option::Some(10);
+    let body = "g (float[1] X) => (float[1] Y) { Y = Relu(X) }";
+    assert read(body).unwrap().opsets.of_domain("") == null;
+    let g = read(`<ir_version: 8, opset_import: ["ai.onnx.ml" : 3, "ai.onnx" : 17]> ${body}`).unwrap();
+    assert g.opsets.of_domain("ai.onnx.ml") == Option::Some(3);
+    assert g.opsets.of_domain("") == Option::Some(17);
+}
+
+test "an operator is read at the opset of its own domain" {
+    let encoder = |version: i32| read(
+        `<ir_version: 8, opset_import: ["" : 21, "ai.onnx.ml" : ${version}]> g (int64[2] X) => (float[2] Y) {
+            Y = ai.onnx.ml.LabelEncoder <keys_int64s = [1], values_tensor = float[1] {0.5}> (X)
+        }`,
+    );
+    assert encoder(2).unwrap_err().reason == "Y = ai.onnx.ml.LabelEncoder: attribute values_tensor is not one ai.onnx.ml.LabelEncoder-2 takes";
+    assert encoder(4).unwrap().nodes.len() == 1;
 }
 
 test "a Concat before opset 4 without an axis reads as the axis 1 it defaulted to" {

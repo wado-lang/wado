@@ -21,14 +21,44 @@ use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtKi
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::nir_value_graph::builder::{FieldFacts, ParamField, Passed, Returned, field_owner};
+use crate::nir_visitor::reachable_exprs;
 use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
-/// Each function's [`Bindings`], `None` for a dead one or one with no body,
-/// kept across the runs of [`field_facts`] while its body stands.
+/// What each function says of fields, kept across the runs of [`field_facts`]
+/// while its body stands.
 #[derive(Default)]
-pub(super) struct BindingsMemo(BodyMemo<Option<Bindings>>);
+pub(super) struct BindingsMemo {
+    writes: BodyMemo<Writes>,
+    /// `None` for a dead function or one with no body.
+    bindings: BodyMemo<Option<Bindings>>,
+}
+
+/// The facts [`field_facts`] starts from: the fields some assignment writes.
+pub(super) fn field_writes(
+    project: &NirPackage,
+    type_table: &TypeTable,
+    exec: &Executor,
+    memo: &mut BindingsMemo,
+) -> FieldFacts {
+    let mut writes = Writes::default();
+    for g in &project.globals {
+        record_writes(g.init.slot_expr().body(), type_table, &mut writes);
+    }
+    let per_function = memo.writes.refresh(project, exec, |f| {
+        let mut writes = Writes::default();
+        if let Some(body) = &f.body {
+            record_writes(body, type_table, &mut writes);
+        }
+        writes
+    });
+    for of_function in per_function {
+        writes.written.extend(&of_function.written);
+        writes.nulled.extend(&of_function.nulled);
+    }
+    FieldFacts::new(writes.written, writes.nulled)
+}
 
 /// The facts over every function body and global initializer of `project`.
 pub(super) fn field_facts(
@@ -37,17 +67,8 @@ pub(super) fn field_facts(
     exec: &Executor,
     memo: &mut BindingsMemo,
 ) -> FieldFacts {
-    let mut writes = Writes::default();
-    for f in &project.functions {
-        if let Some(body) = &f.borrow().body {
-            record_writes(body, type_table, &mut writes);
-        }
-    }
-    for g in &project.globals {
-        record_writes(g.init.slot_expr().body(), type_table, &mut writes);
-    }
-    let mut facts = FieldFacts::new(writes.written, writes.nulled);
-    let bindings = memo.0.refresh(project, exec, |f| {
+    let mut facts = field_writes(project, type_table, exec, memo);
+    let bindings = memo.bindings.refresh(project, exec, |f| {
         (!f.is_dead).then(|| {
             let params = f.params.iter().map(|p| p.local_index);
             Some(Bindings::of(f.body.as_ref()?, params, &[]))
@@ -220,7 +241,7 @@ impl Passed {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Debug)]
 struct Writes {
     written: IndexSet<(TypeId, Option<u32>)>,
     nulled: IndexSet<(TypeId, u32)>,
@@ -228,8 +249,8 @@ struct Writes {
 
 /// Record every field an `Assign` in `body` writes, each keyed by its owner.
 fn record_writes(body: &Body, type_table: &TypeTable, writes: &mut Writes) {
-    for node in body.exprs.values() {
-        let ExprKind::Assign { target, value } = node.kind else {
+    for e in reachable_exprs(body) {
+        let ExprKind::Assign { target, value } = body.exprs[e].kind else {
             continue;
         };
         let target_node = &body.exprs[target];
@@ -678,5 +699,34 @@ fn held_fields(
             })
             .collect(),
         _ => unreachable!("`object` returns a struct literal or a summarized call"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::nir_arena::{BlockNode, ExprNode};
+    use crate::token::Span;
+
+    #[test]
+    fn an_orphaned_assignment_writes_no_field() {
+        let mut body = Body::empty();
+        let node = |kind| ExprNode {
+            kind,
+            type_id: TypeTable::UNIT,
+            span: Span::default(),
+        };
+        let target = body.exprs.push(node(ExprKind::Dead));
+        let value = Operand::Expr(target);
+        body.exprs.push(node(ExprKind::Assign { target, value }));
+        let root = body.blocks.push(BlockNode {
+            stmts: Vec::new(),
+            span: Span::default(),
+        });
+        body.set_root(root);
+        let mut writes = Writes::default();
+        record_writes(&body, &TypeTable::new(), &mut writes);
+        assert!(writes.written.is_empty());
     }
 }

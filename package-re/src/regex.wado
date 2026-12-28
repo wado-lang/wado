@@ -4,7 +4,7 @@ use { Node, each_child } from "./ast.wado";
 use { Hole, PatternError, Syntax, parse } from "./parse.wado";
 use { backtrack, fits } from "./backtrack.wado";
 use { Dfa, DfaScan, runs } from "./dfa.wado";
-use { Markers, Oracle } from "./oracle.wado";
+use { Markers, Oracle, trails } from "./oracle.wado";
 use { Cache, Goal, Within, search } from "./pike.wado";
 use { print } from "./print.wado";
 use { Direction, LookaroundPrograms, Program, compile, compile_lookarounds } from "./program.wado";
@@ -58,11 +58,17 @@ struct Lazy {
     forward: Option<Dfa>,
     /// `forward` for a match that must start where the search does.
     here: Option<Dfa>,
+    /// `forward` and `here` as they answer the lookarounds themselves.
+    trailing_forward: Option<Dfa>,
+    trailing_here: Option<Dfa>,
     reverse: Option<Dfa>,
     /// Whether the Pike VM answers alone: the program holds an assertion the
     /// DFA does not resolve, the pattern more lookarounds than it reads, or a
     /// DFA gave up.
     off: bool,
+    /// Whether a DFA can answer the lookarounds itself, and none that did gave
+    /// up.
+    trails: bool,
     /// What fills the oracle of each text.
     markers: Markers,
     /// What a pattern with no lookaround hands a DFA, so that a search of
@@ -78,6 +84,15 @@ impl Lazy {
         self.forward = null;
         self.here = null;
         self.reverse = null;
+        self.stop_trailing();
+    }
+
+    /// Leaves every later search to the DFAs that read an oracle, which hold
+    /// fewer states.
+    fn stop_trailing(&mut self) {
+        self.trails = false;
+        self.trailing_forward = null;
+        self.trailing_here = null;
     }
 }
 
@@ -133,9 +148,17 @@ fn read_lookarounds(
     slots: &mut List<i32>,
 ) {
     for let index of &program.marked {
+<<<<<<< HEAD
         let Some(reads) = lookarounds[*index].reads else {
             unreachable();
         };
+||||||| d21750a7ef3
+        let Some(reads) = &lookarounds[*index].reads else {
+            unreachable();
+        };
+=======
+        let reads = &lookarounds[*index].reads[0];
+>>>>>>> origin/main
         let at = slots[reads.from];
         if at < 0 {
             continue;
@@ -153,7 +176,7 @@ fn read_lookarounds(
 /// found one: `program` reads the body in its own direction.
 fn read_body(program: &Program, cache: &mut Cache, text: StrSlice, at: i32) -> List<i32> {
     let forward = program.direction == Direction::Forward;
-    if let Some(len) = program.match_len {
+    if let Some(len) = program.match_len() {
         let end = if forward { at + len } else { at - len };
         if fits(program, at, end) {
             return backtrack(program, cache, text, at, end);
@@ -172,12 +195,16 @@ internal fn build(pattern: StrSlice, syntax: Syntax, holes: List<Hole> = []) -> 
     collect_names(&tree, &mut names);
     let program = compile(&tree, groups, Direction::Forward)?;
     let lookarounds = compile_lookarounds(&tree, groups, &program)?;
+    let markers = Markers::new(&lookarounds);
     let lazy = Shared::new(Lazy {
         forward: null,
         here: null,
+        trailing_forward: null,
+        trailing_here: null,
         reverse: null,
         off: !runs(&program, lookarounds.len()),
-        markers: Markers::new(&lookarounds),
+        trails: trails(&program, &lookarounds, &markers),
+        markers,
         no_oracle: Oracle::new(),
     });
     return Ok(Regex { compiled: Shared::new(Compiled { program, lookarounds, names, tree }), lazy });
@@ -212,8 +239,50 @@ impl Regex {
     /// Where the scan from `start` of the DFA `starts` asks for ends, with the
     /// oracle of `text`. Once it gave up, the answer means nothing and
     /// `self.lazy.value.off` is set.
+<<<<<<< HEAD
     fn end_by_dfa(&self, text: StrSlice, oracle: &Oracle, start: i32, starts: Starts, earliest: bool) -> Option<i32> {
+||||||| d21750a7ef3
+    fn end_by_dfa(&self, text: StrSlice, oracle: &Oracle, start: i32, starts: Starts, earliest: bool) -> Option<i32> {
+        let lazy = &mut self.lazy.value;
+=======
+    fn end_by_dfa(&self, text: StrSlice, oracle: &mut Oracle, start: i32, starts: Starts, earliest: bool) -> Option<i32> {
+        let lazy = &mut self.lazy.value;
+        if lazy.trails && oracle.worth_trailing(text) {
+            let [end, gave_up] = match starts {
+                _::From => self.scan_forward(
+                    &mut lazy.trailing_forward,
+                    DfaScan::End,
+                    true,
+                    text,
+                    oracle,
+                    start,
+                    earliest,
+                ),
+                _::At => self.scan_forward(
+                    &mut lazy.trailing_here,
+                    DfaScan::EndHere,
+                    true,
+                    text,
+                    oracle,
+                    start,
+                    earliest,
+                ),
+            };
+            if !gave_up {
+                let reached = if let Some(end) = end {
+                    end;
+                } else {
+                    text.len();
+                };
+                oracle.trailed(&self.lookarounds, reached - start);
+                return end;
+            }
+            lazy.stop_trailing();
+        }
+        self.fill_all(text, oracle);
+>>>>>>> origin/main
         let [end, gave_up] = match starts {
+<<<<<<< HEAD
             _::From => self.compiled.value.scan_forward(
                 &mut self.lazy.value.forward,
                 DfaScan::End,
@@ -230,6 +299,13 @@ impl Regex {
                 start,
                 earliest,
             ),
+||||||| d21750a7ef3
+            _::From => self.scan_forward(&mut lazy.forward, DfaScan::End, text, oracle, start, earliest),
+            _::At => self.scan_forward(&mut lazy.here, DfaScan::EndHere, text, oracle, start, earliest),
+=======
+            _::From => self.scan_forward(&mut lazy.forward, DfaScan::End, false, text, oracle, start, earliest),
+            _::At => self.scan_forward(&mut lazy.here, DfaScan::EndHere, false, text, oracle, start, earliest),
+>>>>>>> origin/main
         };
         if gave_up {
             self.lazy.value.retire();
@@ -237,10 +313,76 @@ impl Regex {
         return end;
     }
 
+<<<<<<< HEAD
+||||||| d21750a7ef3
+    /// The answer of `dfa`, built to ask `scan` if no search has yet, and
+    /// whether it gave up.
+    fn scan_forward(
+        &self,
+        dfa: &mut Option<Dfa>,
+        scan: DfaScan,
+        text: StrSlice,
+        oracle: &Oracle,
+        start: i32,
+        earliest: bool,
+    ) -> [Option<i32>, bool] {
+        if *dfa matches { null } {
+            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds));
+        }
+        let Some(dfa) = dfa else {
+            unreachable();
+        };
+        let end = dfa.scan_forward(text, oracle, start, earliest);
+        return [end, dfa.gave_up];
+    }
+
+=======
+    /// Fills the whole of `oracle`, that of `text`, where the pattern holds a
+    /// lookaround.
+    fn fill_all(&self, text: StrSlice, oracle: &mut Oracle) {
+        if !self.lookarounds.is_empty() {
+            oracle.fill_all(&self.lookarounds, &mut self.lazy.value.markers, text);
+        }
+    }
+
+    /// The answer of `dfa`, built to ask `scan` and under `trailing` if no
+    /// search has yet, and whether it gave up.
+    fn scan_forward(
+        &self,
+        dfa: &mut Option<Dfa>,
+        scan: DfaScan,
+        trailing: bool,
+        text: StrSlice,
+        oracle: &Oracle,
+        start: i32,
+        earliest: bool,
+    ) -> [Option<i32>, bool] {
+        if *dfa matches { null } {
+            let ahead: Option<List<i32>> = if trailing { Some(self.lazy.value.markers.ahead()) } else { null };
+            *dfa = Some(Dfa::new(self.program, scan, &self.lookarounds, ahead));
+        }
+        let Some(dfa) = dfa else {
+            unreachable();
+        };
+        let end = dfa.scan_forward(text, oracle, start, earliest);
+        return [end, dfa.gave_up];
+    }
+
+>>>>>>> origin/main
     /// Where the match ending at `end` and starting leftmost, at or after
     /// `floor`, starts, by the reverse DFA and under `end_by_dfa`'s terms.
+<<<<<<< HEAD
     fn start_by_dfa(&self, text: StrSlice, oracle: &Oracle, floor: i32, end: i32) -> i32 {
         if self.lazy.value.reverse matches { null } {
+||||||| d21750a7ef3
+    fn start_by_dfa(&self, text: StrSlice, oracle: &Oracle, floor: i32, end: i32) -> i32 {
+        let lazy = &mut self.lazy.value;
+        if lazy.reverse matches { null } {
+=======
+    fn start_by_dfa(&self, text: StrSlice, oracle: &mut Oracle, floor: i32, end: i32) -> i32 {
+        let lazy = &mut self.lazy.value;
+        if lazy.reverse matches { null } {
+>>>>>>> origin/main
             // The forward program compiled, and this one is no larger.
             let program = compile(&self.tree(), self.compiled.value.names.len() - 1, Direction::Reverse).unwrap();
             self.lazy.value.reverse = Some(Dfa::new(program, DfaScan::Start, &self.compiled.value.lookarounds));
@@ -249,8 +391,18 @@ impl Regex {
             Some(dfa) => [dfa.scan_reverse(text, oracle, floor, end), dfa.gave_up],
             null => unreachable(),
         };
+<<<<<<< HEAD
         if gave_up {
             self.lazy.value.retire();
+||||||| d21750a7ef3
+        let start = dfa.scan_reverse(text, oracle, floor, end);
+        if dfa.gave_up {
+            lazy.retire();
+=======
+        let start = dfa.scan_reverse(text, oracle, &self.lookarounds, &mut lazy.markers, floor, end);
+        if dfa.gave_up {
+            lazy.retire();
+>>>>>>> origin/main
         }
         return start;
     }
@@ -259,8 +411,16 @@ impl Regex {
     /// `start`: every group's under `groups`, and otherwise at least the whole
     /// match's.
     fn slots(&self, cache: &mut Cache, text: StrSlice, start: i32, starts: Starts, groups: bool) -> Option<List<i32>> {
+<<<<<<< HEAD
         if !self.compiled.value.lookarounds.is_empty() && cache.oracle.is_empty() {
             cache.oracle = self.oracle_of(text);
+||||||| d21750a7ef3
+        if !self.lookarounds.is_empty() && cache.oracle.is_empty() {
+            cache.oracle = self.oracle_of(text);
+=======
+        if !self.lookarounds.is_empty() && cache.oracle.is_empty() {
+            cache.oracle = Oracle::unfilled(&self.lookarounds);
+>>>>>>> origin/main
         }
         let mut slots = self.slots_by_dfa(cache, text, start, starts, groups)?;
         if groups {
@@ -270,7 +430,7 @@ impl Regex {
     }
 
     /// `slots` before the groups inside the lookarounds are read, with the
-    /// oracle of `text` in `cache`.
+    /// oracle of `text` in `cache`, filled or not.
     fn slots_by_dfa(
         &self,
         cache: &mut Cache,
@@ -280,29 +440,48 @@ impl Regex {
         groups: bool,
     ) -> Option<List<i32>> {
         if self.scans(text) {
-            let end = self.end_by_dfa(text, &cache.oracle, start, starts, false);
+            let end = self.end_by_dfa(text, &mut cache.oracle, start, starts, false);
             if !self.lazy.value.off {
                 let Some(end) = end else {
                     return null;
                 };
                 let from = if starts == Starts::At {
                     start;
+<<<<<<< HEAD
                 } else if let Some(len) = self.compiled.value.program.match_len {
+||||||| d21750a7ef3
+                } else if let Some(len) = self.program.match_len {
+=======
+                } else if let Some(len) = self.program.match_len() {
+>>>>>>> origin/main
                     end - len;
                 } else {
-                    self.start_by_dfa(text, &cache.oracle, start, end);
+                    self.start_by_dfa(text, &mut cache.oracle, start, end);
                 };
                 if !self.lazy.value.off {
                     if !groups || self.compiled.value.program.captures == 2 {
                         return Some([from, end]);
                     }
+<<<<<<< HEAD
                     if fits(&self.compiled.value.program, from, end) {
                         return Some(backtrack(&self.compiled.value.program, cache, text, from, end));
+||||||| d21750a7ef3
+                    if fits(&self.program, from, end) {
+                        return Some(backtrack(&self.program, cache, text, from, end));
+=======
+                    if !self.lookarounds.is_empty() {
+                        let markers = &mut self.lazy.value.markers;
+                        cache.oracle.fill(&self.lookarounds, markers, text, from, end);
+                    }
+                    if fits(&self.program, from, end) {
+                        return Some(backtrack(&self.program, cache, text, from, end));
+>>>>>>> origin/main
                     }
                     return search(&self.compiled.value.program, cache, text, from, Within::Span(end), Goal::Groups);
                 }
             }
         }
+        self.fill_all(text, &mut cache.oracle);
         let within = match starts {
             _::From => Within::Text,
             _::At => Within::Span(text.len()),
@@ -310,31 +489,49 @@ impl Regex {
         return search(&self.compiled.value.program, cache, text, start, within, Goal::Groups);
     }
 
+<<<<<<< HEAD
     /// Where the pattern's lookarounds pass in `text`.
     fn oracle_of(&self, text: StrSlice) -> Oracle {
         return Oracle::of(&self.compiled.value.lookarounds, &mut self.lazy.value.markers, text);
     }
 
+||||||| d21750a7ef3
+    /// Where the pattern's lookarounds pass in `text`.
+    fn oracle_of(&self, text: StrSlice) -> Oracle {
+        return Oracle::of(&self.lookarounds, &mut self.lazy.value.markers, text);
+    }
+
+=======
+>>>>>>> origin/main
     /// Whether `text` holds a match.
     pub fn is_match<S: AsStrSlice>(&self, text: S) -> bool {
         let view = text.as_str_slice();
+<<<<<<< HEAD
         if self.compiled.value.lookarounds.is_empty() {
             if let Some(found) = self.matches_by_dfa(view, &self.lazy.value.no_oracle) {
+||||||| d21750a7ef3
+        if self.lookarounds.is_empty() {
+            if let Some(found) = self.matches_by_dfa(view, &self.lazy.value.no_oracle) {
+=======
+        if self.lookarounds.is_empty() {
+            if let Some(found) = self.matches_by_dfa(view, &mut self.lazy.value.no_oracle) {
+>>>>>>> origin/main
                 return found;
             }
             return self.matches_by_pike(view, &mut Cache::new());
         }
         let mut cache = Cache::new();
-        cache.oracle = self.oracle_of(view);
-        if let Some(found) = self.matches_by_dfa(view, &cache.oracle) {
+        cache.oracle = Oracle::unfilled(&self.lookarounds);
+        if let Some(found) = self.matches_by_dfa(view, &mut cache.oracle) {
             return found;
         }
+        self.fill_all(view, &mut cache.oracle);
         return self.matches_by_pike(view, &mut cache);
     }
 
     /// `is_match` by the forward DFA, with the oracle of `text`, or null
     /// where the Pike VM answers.
-    fn matches_by_dfa(&self, text: StrSlice, oracle: &Oracle) -> Option<bool> {
+    fn matches_by_dfa(&self, text: StrSlice, oracle: &mut Oracle) -> Option<bool> {
         if self.scans(text) {
             let end = self.end_by_dfa(text, oracle, 0, Starts::From, true);
             if !self.lazy.value.off {
@@ -368,6 +565,22 @@ impl Regex {
         contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
     {
         return self.one_match(text.as_str_slice(), start, Starts::At);
+    }
+
+    /// The longest match that starts at the byte offset `start`, as POSIX and
+    /// RE2's `longest_match` choose one, rather than the one ECMA-262 prefers.
+    /// It starts where `find_at`'s does, so the leftmost longest match is the
+    /// one at the start `find_from` answers.
+    pub fn longest_at<S: AsStrSlice>(&self, text: S, start: i32) -> Option<Match>
+        contract text.as_str_slice().is_char_boundary(start), "start must lie on a character boundary"
+    {
+        let view = text.as_str_slice();
+        let mut cache = Cache::new();
+        if !self.lookarounds.is_empty() {
+            cache.oracle = self.oracle_of(view);
+        }
+        let slots = search(&self.program, &mut cache, view, start, Within::Span(view.len()), Goal::Longest)?;
+        return Some(Match { text: view, start: slots[0], end: slots[1] });
     }
 
     fn one_match(&self, text: StrSlice, start: i32, starts: Starts) -> Option<Match> {
@@ -827,7 +1040,14 @@ test "the DFAs run a pattern of few lookarounds, and the Pike VM one of more" {
     let few = Regex::new(#"(?<!\d)\d{2}(?!\d)"#).unwrap();
     assert few.find_iter("a12b345 67").count() == 2;
     assert !few.lazy.value.off;
-    assert few.lazy.value.forward matches { Some(_) };
+    assert few.lazy.value.trailing_forward matches { Some(_) };
+    assert few.lazy.value.forward matches { null }, "it asks no table";
+
+    let by_table = Regex::new(#"(?<!\d)\d{2}(?!\d\d)"#).unwrap();
+    assert by_table.find_iter("a12b345 6789").count() == 2;
+    assert !by_table.lazy.value.off;
+    assert by_table.lazy.value.trailing_forward matches { null };
+    assert by_table.lazy.value.forward matches { Some(_) };
 
     let many = Regex::new(#"(?<=a)(?=b)(?!c)(?<!d)|x"#).unwrap();
     assert many.lazy.value.off;
@@ -853,6 +1073,10 @@ test "a lookaround whose DFA gives up is read by the oracle's own scan" {
     let text = String::try_from_utf8(bytes as ByteList).unwrap();
 
     let r = Regex::new(#"(?<=a[ab]{13})c"#).unwrap();
+    assert r.lazy.value.trails;
+    // One iterator runs across each change of engine, and one starts after.
+    assert r.find_iter(&text).count() == expected;
+    assert !r.lazy.value.trails;
     assert r.find_iter(&text).count() == expected;
     assert expected > 100;
     assert r.lazy.value.markers.each[0].off;

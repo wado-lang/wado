@@ -199,3 +199,39 @@ fn forwarding_chain_folds_per_program_not_per_link() {
     // and trip the convergence assert before this test could read the count.
     assert_iterations_hold(forwarding_chain_source, OptLevel::O2, Some(60), (5, 20));
 }
+
+/// `nir/compact` drops nodes nothing reaches, so what the other passes decide
+/// must not move with it: one that counted the orphans as size would take a
+/// small body for a large one.
+#[test]
+fn compacting_the_arenas_decides_nothing() {
+    let wasm_of = |source: &str, skip_passes: Vec<String>| {
+        let options = CompilerOptions {
+            opt_level: OptLevel::O3,
+            opt: wado_compiler::OptOverrides {
+                skip_passes,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        runtime()
+            .block_on(wado_compiler::compile_with_options(
+                source,
+                &in_memory_host(&[]),
+                Some("opt_loop_convergence.wado"),
+                options,
+            ))
+            .expect("compilation should succeed")
+            .wasm
+    };
+    for source in [SOURCE.to_string(), inspect_chain_source(16)] {
+        let compacted = wasm_of(&source, vec![]);
+        let kept = wasm_of(&source, vec!["nir/compact".to_string()]);
+        assert!(
+            compacted == kept,
+            "{} and {} bytes",
+            compacted.len(),
+            kept.len()
+        );
+    }
+}

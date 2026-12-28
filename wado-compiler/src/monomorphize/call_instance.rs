@@ -2,11 +2,11 @@
 //! rewrite looks up, keyed by the template the call recorded.
 
 use crate::elaborator::trait_env::{BlanketImpl, BlanketParamSource, BlanketReceiver};
-use crate::name::{FqTypeName, LocalMethodName};
+use crate::name::{FqTypeName, LocalMethodName, mangle_effect_args};
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, InstantiationKey, MonomorphInfo, ResolvedType, RowVar,
     TemplateId, TirExpr, TirExprKind, TirFunction, TypeArgMap, TypeId, canonicalize_row,
-    impl_args_in_slot_order, impl_slot_end, slots_from_impl_args,
+    impl_args_in_slot_order, impl_slot_end,
 };
 use crate::type_table::TypeTable;
 
@@ -147,32 +147,12 @@ impl Monomorphizer {
             .and_then(|id| templates.get(id))
             .expect("an instance names a registered template")
             .borrow();
-        if let Some(named) = named_at_trait_args(&template, &key.impl_type_args, type_table) {
-            let key = InstantiationKey {
-                impl_type_args: Vec::new(),
-                method_info: Some(named),
-                ..key.clone()
-            };
-            return self.method_instantiation_name_inner(&key, type_table, &[]);
+        let substitution = instance_substitution(&template, key, type_table)
+            .expect("an instance binds each of its impl's parameters");
+        match method_at_instance(&template, key, &substitution, type_table) {
+            Some(method) => mangle_effect_args(method.to_mangled_name(), &key.effect_args),
+            None => self.function_instantiation_name(key, type_table),
         }
-        // A key that leaves a parameter open, as a call in a template body
-        // may, keeps the trait as the impl writes it.
-        let key = match (
-            &template.method_info,
-            instance_substitution(&template, key, type_table),
-        ) {
-            (Some(info), Some(substitution)) => &InstantiationKey {
-                method_info: Some(trait_at_substitution(
-                    &template,
-                    info,
-                    &substitution,
-                    type_table,
-                )),
-                ..key.clone()
-            },
-            _ => key,
-        };
-        self.method_instantiation_name_inner(key, type_table, &template.impl_type_params)
     }
 
     /// The impl arguments `template` instantiates under at `site`, in the form
@@ -215,14 +195,12 @@ impl Monomorphizer {
             .flatten();
         let args = match function_position {
             Some(function) => Some(vec![function]),
-            None => self
-                .struct_info_for_method(
-                    receiver,
-                    type_table,
-                    &info.method_name,
-                    info.trait_name.as_ref(),
-                )
-                .map(|(_, args)| args),
+            None => self.receiver_args_for_method(
+                receiver,
+                type_table,
+                &info.method_name,
+                info.trait_name.as_ref(),
+            ),
         };
         // A block whose trait reference sets a slot is keyed by every slot
         // (`instantiate_function`), each as the solver binds it from the
@@ -325,43 +303,50 @@ impl Monomorphizer {
     }
 }
 
-/// `template` named at the instance `impl_type_args` key, one argument per
-/// slot, where its block's trait reference sets a parameter its target does
-/// not: by the receiver and the trait arguments the slots make. The receiver
-/// alone tells no two such instances apart (`i32^Shown<Host>::shown` and
-/// `i32^Shown<Guest>::shown`). `None` for any other block.
-pub(super) fn named_at_trait_args(
+/// The method `template` is, named at the instance `key` makes of it under
+/// `substitution`: what the instance is defined as, and what its calls name.
+/// The trait is named at the instance too (`W<T>^Mk<T>` at `T = i32` names
+/// `Mk<i32>`). `None` for a free function.
+pub(super) fn method_at_instance(
     template: &TirFunction,
-    impl_type_args: &[TypeId],
-    type_table: &mut TypeTable,
-) -> Option<LocalMethodName> {
-    let block = template.impl_origin?;
-    if !type_table.impl_trait_sets_params(block) {
-        return None;
-    }
-    let slots = slots_from_impl_args(block, impl_type_args);
-    let receiver = type_table.substitute_type_params(type_table.impl_target_whole(block), &slots);
-    let info = (template.method_info.as_ref()?).at_owner(&type_table.fq_type_name(receiver));
-    Some(trait_at_substitution(template, &info, &slots, type_table))
-}
-
-/// `info`, a method of `template`, named with its trait at the instance's
-/// `substitution` (`W<T>^Mk<T>` at `T = i32` names `Mk<i32>`), the one its
-/// body is built under. `info` itself for a method of no trait impl.
-pub(super) fn trait_at_substitution(
-    template: &TirFunction,
-    info: &LocalMethodName,
+    key: &InstantiationKey,
     substitution: &TypeArgMap,
     type_table: &mut TypeTable,
-) -> LocalMethodName {
-    let (Some(block), Some(_)) = (template.impl_origin, &info.trait_name) else {
-        return info.clone();
+) -> Option<LocalMethodName> {
+    let info = template.method_info.as_ref()?;
+    let names = |args: &[TypeId], type_table: &TypeTable| -> Vec<FqTypeName> {
+        args.iter().map(|&t| type_table.fq_type_name(t)).collect()
     };
-    let trait_args: Vec<FqTypeName> = (type_table.impl_trait_args_at(block, substitution))
-        .into_iter()
-        .map(|arg| type_table.fq_type_name(arg))
-        .collect();
-    info.with_trait_type_args(&trait_args)
+    let method_type_args = names(&key.method_type_args, type_table);
+    // No position of the target's own names a slot where the target is a
+    // parameter, or where the trait reference sets one: the instance goes by
+    // the type its target stands for.
+    let whole_target = template.impl_origin.and_then(|block| {
+        let target = type_table.impl_target_whole(block);
+        (type_table.impl_trait_sets_params(block)
+            || matches!(type_table.get(target), ResolvedType::TypeParam { .. }))
+        .then_some(target)
+    });
+    let info = match whole_target {
+        Some(target) => {
+            let receiver = type_table.substitute_type_params(target, substitution);
+            LocalMethodName {
+                method_type_args,
+                ..info.at_owner(&type_table.fq_type_name(receiver))
+            }
+        }
+        // A block with no parameters names its target in full (`impl W<u8>`).
+        None if key.impl_type_args.is_empty() => LocalMethodName {
+            method_type_args,
+            ..info.clone()
+        },
+        None => info.with_type_args(&names(&key.impl_type_args, type_table), &method_type_args),
+    };
+    let (Some(block), Some(_)) = (template.impl_origin, &info.trait_name) else {
+        return Some(info);
+    };
+    let trait_args = type_table.impl_trait_args_at(block, &key.impl_type_args, substitution);
+    Some(info.with_trait_type_args(&names(&trait_args, type_table)))
 }
 
 /// Whether an instance of `template` is keyed by the elements of the tuple its

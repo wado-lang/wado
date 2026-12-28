@@ -37,7 +37,7 @@ type "functype//./resource_move_in_while_let.wado/$test_0_a_binding_moved_in_a_l
 
 type "functype//./resource_move_in_while_let.wado/$test_0_a_binding_moved_in_a_loop_body_is_a_fresh_one_each_iteration$cold2" = fn();  // TypeId(14)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
+type "functype//core:prelude/array.wado/grown_capacity$dae[needed]" = fn(i32) -> i32;  // TypeId(15)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
 
@@ -222,10 +222,9 @@ condition: sift(&mut none, 1).is_empty()
     unreachable;
 }
 
-fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee $contract_arg_1(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
+fn "core:prelude/array.wado/grown_capacity$dae[needed]"(capacity) {
+    let a_3: i64;
+    return select i32(capacity > 4, local.tee capacity(builtin::i32_wrap_i64(select i64(a_3 < 2147483647_i64, local.tee a_3(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), 4);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -364,7 +363,7 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 fn "core:prelude/list.wado/core:prelude/list.wado/List<./resource_move_in_while_let.wado/Holder>::grow"(self) {
     let new_repr: ref null "Array<./resource_move_in_while_let.wado/Holder>";
     let $load_5: ref null "Array<./resource_move_in_while_let.wado/Holder>";
-    builtin::array_copy<ref null "./resource_move_in_while_let.wado//Holder">(local.tee new_repr(builtin::array_new<ref null "./resource_move_in_while_let.wado//Holder">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
+    builtin::array_copy<ref null "./resource_move_in_while_let.wado//Holder">(local.tee new_repr(builtin::array_new<ref null "./resource_move_in_while_let.wado//Holder">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

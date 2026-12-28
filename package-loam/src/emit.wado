@@ -48,7 +48,7 @@ use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
-use { kind_of_dtype } from "./element.wado";
+use { TEXT_DTYPE, kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
@@ -106,6 +106,28 @@ pub fn emit(
     decode: Option<Decode> = null,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
+    return emit_naming(graph, checked, runtime, placement, decode, cache).map(&|module| module.0);
+}
+
+/// The module of one stage of a pass, which pairs no output with an input as a
+/// cache, and the identifiers it gives the graph's tensors.
+internal fn emit_stage(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+) -> Result<[String, Names], EmitError> {
+    return emit_naming(graph, checked, runtime, _::Unplaced, null, Option::Some({} as HashMap<String, String>));
+}
+
+/// `emit`, and the identifiers the module gives the graph's tensors.
+fn emit_naming(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+    placement: Placement,
+    decode: Option<Decode>,
+    cache: Option<HashMap<String, String>>,
+) -> Result<[String, Names], EmitError> {
     for let vi of &graph.initializers {
         assert vi.data matches { Some(_) } || placement.places(&vi.name), "the placement must place every weight the graph leaves to `load`";
     }
@@ -114,7 +136,9 @@ pub fn emit(
         Ok(rows) => rows,
         Err(_) => null,
     };
-    return prepared.written(graph, checked, runtime, &placement, decode, &prepared.built(graph, checked, rows)?);
+    let built = prepared.built(graph, checked, rows)?;
+    let source = prepared.written(graph, checked, runtime, &placement, decode, &built)?;
+    return Result::Ok([source, prepared.names]);
 }
 
 /// Where each row of a batch holds lengths of its own in what `emit` writes,
@@ -171,7 +195,7 @@ impl Prepared {
             builtin::cold_path();
             return Result::Err(EmitError::NoOutput);
         }
-        refuse_unmapped_dtype(graph)?;
+        refuse_unmapped_dtype(graph, false)?;
         let mut axes = axis_names(graph, checked);
         // Stage 0 minted the axes' names past the module's own, and every
         // other name is minted past both.
@@ -185,7 +209,13 @@ impl Prepared {
         }
         let literals = graph_literals(graph, checked);
         let crossing = Crossing::of(graph, cache_pairs(graph, cache)?);
-        let carriers = symbol_carriers(graph, &checked.shapes, &crossing.cached);
+        // A cache `compute` holds is at a capacity, so a length is read off one
+        // only where no other input carries it.
+        let mut by_cache: List<List<String>> = [[], []];
+        for let vi of &graph.inputs {
+            by_cache[crossing.cached.contains(vi.name) as i32].push(vi.name);
+        }
+        let carriers = symbol_carriers(&by_cache, &checked.shapes);
         let names = Names::of(named_tensors(graph, checked, &literals.spelled, &carriers), &mut minted)?;
         let kept = kept_literals(&literals, checked);
         let grown = grown_lengths(checked, &crossing, &carriers)?;
@@ -248,11 +278,7 @@ impl Prepared {
         w.line("//! Each axis is a marker type, so two tensors that share an axis");
         w.line("//! share the type that names it.");
         w.blank();
-        w.begin("use");
-        for let name of RUNTIME_NAMES {
-            w.line(`${name},`);
-        }
-        w.end_with(wado` from "${*runtime}";`);
+        import_runtime(&mut w, runtime);
         w.blank();
         let fixed = boundary_extents(graph, &checked.shapes);
         for let axis of &self.axes {
@@ -303,6 +329,15 @@ impl Prepared {
     }
 }
 
+/// The `use` of every runtime name a generated module may spell.
+internal fn import_runtime(w: &mut CodeWriter, runtime: &String) {
+    w.begin("use");
+    for let name of RUNTIME_NAMES {
+        w.line(`${name},`);
+    }
+    w.end_with(wado` from "${*runtime}";`);
+}
+
 /// The length of each axis that every input, output and weight naming it fixes
 /// to one, which the caller then writes as the axis's `EXTENT` rather than a
 /// number. A weight's extents are its checkpoint header's, read at build time.
@@ -334,7 +369,7 @@ fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) ->
 /// with `present.<rest>`. A past no present pairs with stays an input, as a
 /// decoder's encoder keys or `past_sequence_length` do, and a present no past
 /// pairs with stays an output.
-fn cache_pairs(
+internal fn cache_pairs(
     graph: &Graph<CoreNode>,
     named: &Option<HashMap<String, String>>,
 ) -> Result<List<[String, String]>, EmitError> {
@@ -370,10 +405,16 @@ fn cache_pairs(
 }
 
 /// Stops the build at a boundary tensor of an element type no kernel reaches.
-fn refuse_unmapped_dtype(graph: &Graph<CoreNode>) -> Result<(), EmitError> {
-    for let declared of [&graph.inputs, &graph.initializers, &graph.outputs] {
+/// `takes_texts` says whether a pass may take and return strings: one the host
+/// computes part of may.
+internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, takes_texts: bool) -> Result<(), EmitError> {
+    for let [declared, may_be_texts] of [
+        [&graph.inputs, takes_texts],
+        [&graph.initializers, false],
+        [&graph.outputs, takes_texts],
+    ] {
         for let vi of *declared {
-            if kind_of_dtype(&vi.dtype) matches { null } {
+            if kind_of_dtype(&vi.dtype) matches { null } && !(may_be_texts && vi.dtype == TEXT_DTYPE) {
                 builtin::cold_path();
                 return Result::Err(EmitError::Dtype(UnmappedDtype {
                     tensor: vi.name,
@@ -1225,11 +1266,11 @@ fn prepared_entry(
     let mut nonnegative = HashSet::<String>::new();
     for let { grown: g, .. } of grown {
         let past = symbols.spell(&Poly::symbol(&g.symbol))?;
-        let held_extent = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
+        let positions = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
         if nonnegative.insert(g.symbol) {
             lines.push(wado`refuse(unmet(${past}, "${g.symbol} must not be negative"));`);
         }
-        lines.push(wado`refuse(unmet(${held_extent} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
+        lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
     let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, lengths)?;
     // The cache was computed before the pass this call begins.
@@ -1318,7 +1359,13 @@ fn prepared_entry(
 /// is there.
 fn entry_lines(context: &EntryContext, symbols: &Symbols, lines: &List<String>) -> List<String> {
     let Prepared { names, crossing, .. } = context.prepared;
+<<<<<<< HEAD
     let mut all = input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached).host;
+||||||| d21750a7ef3
+    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached).host;
+=======
+    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached, held_extent).host;
+>>>>>>> origin/main
     all.extend(&symbols.bindings());
     all.extend(lines);
     return all;
@@ -2467,7 +2514,13 @@ fn emit_entry(
     }
     let passed_type = if several { `${PASSED}<${BACKEND_PARAM}>` } else { prepared_type(checked, &returned[0]) };
     entry.add_param({ name: "weights", type: `&${PARAMS_TYPE}` }).set_return_type(passed_type).add_effect("_");
+<<<<<<< HEAD
     let checks = input_checks(graph, &shapes, &names, &crossing.cached);
+||||||| d21750a7ef3
+    let checks = input_checks(graph, shapes, names, &crossing.cached);
+=======
+    let checks = input_checks(graph, shapes, names, &crossing.cached, held_extent);
+>>>>>>> origin/main
     let mut owed: List<String> = [];
     // A tensor each row's lengths computed holds as many rows as each length.
     if symbols.uses(&SLOTS) {
@@ -2479,10 +2532,7 @@ fn emit_entry(
         }
     }
     for let spelled of checks.spelled {
-        let SpelledAxis { tensor, axis, extent, length } = spelled;
-        owed.push(
-            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?}));`,
-        );
+        owed.push(spelled.check(&mut symbols)?);
     }
     owed.extend(&owed_checks(checked, &mut symbols)?);
     entry.emit(
@@ -2492,10 +2542,7 @@ fn emit_entry(
                 let ident = names.get(&past);
                 w.line(`let ${ident} = &cache.${ident};`);
             }
-            for let line of checks.held {
-                w.line(&line);
-            }
-            for let lines of [symbols.bindings(), owed, body] as List<List<String>> {
+            for let lines of [checks.held, checks.agreements, symbols.bindings(), owed, body] as List<List<String>> {
                 for let line of lines {
                     w.line(&line);
                 }
@@ -2623,9 +2670,14 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols) -> Result<List<String>,
         if symbols.reads_lengths(&c.slack) {
             continue;
         }
-        lines.push(wado`refuse(unmet(${symbols.spell(&c.slack)?}, "${c.reason}"));`);
+        lines.push(check_of(c, symbols)?);
     }
     return Result::Ok(lines);
+}
+
+/// The check that stops a run where the lengths it is given do not meet `c`.
+internal fn check_of(c: &Condition, symbols: &mut Symbols) -> Result<String, EmitError> {
+    return Result::Ok(wado`refuse(unmet(${symbols.spell(&c.slack)?}, "${c.reason}"));`);
 }
 
 /// Each input among `inputs` some `If` in `graph` branches on, in the order
@@ -2744,6 +2796,7 @@ fn scope_body(
             },
             Computed(op) => body.push(computed_call(operation, &op, checked, names, exprs, symbols)?),
             Attention(options) => body.extend(&attention_call(operation, &options, checked, names, exprs, symbols)?),
+            _::Cut => unreachable(),
         }
     }
     return Result::Ok(body);
@@ -3161,7 +3214,7 @@ fn indented(lines: List<String>) -> List<String> {
 }
 
 /// The struct `compute` returns a graph's several outputs in, one field each.
-fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
+internal fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
     let mut outputs = StructSpec::new(OUTPUTS, Vis::Pub);
     if has_cache {
         outputs.add_generic(HOLDS_BOUND);
@@ -3334,38 +3387,56 @@ fn host_literal(checked: &Checked, tensor: &String, data: String, extents: Strin
 }
 
 /// An input axis whose length the graph spells as arithmetic over symbols,
-/// which `build` checks once it has bound them.
-struct SpelledAxis {
+/// which a run checks once it has bound them.
+internal struct SpelledAxis {
     tensor: String,
     axis: String,
-    /// The axis's extent as `build` reads it off the input.
+    /// The axis's extent as the run reads it off the input.
     extent: String,
-    length: Poly,
+    internal length: Poly,
+}
+
+impl SpelledAxis {
+    /// The check of it, which reads what `symbols` binds.
+    internal fn check(&self, symbols: &mut Symbols) -> Result<String, EmitError> {
+        let { tensor, axis, extent, length } = self;
+        return Result::Ok(
+            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(length)?}));`,
+        );
+    }
 }
 
 /// The checks that stop a pass naming the axis an input disagrees on, before
 /// any operation reads the input.
-struct InputChecks {
+internal struct InputChecks {
     /// What `build` checks of the inputs the backend holds: their extents.
     held: List<String>,
     /// What `compute` checks of the inputs on the host before it uploads them:
     /// their extents, and that the data fills them. A past the cache holds is
     /// on the backend already, so only `build` checks it.
-    host: List<String>,
-    /// The axes whose length is arithmetic over symbols, for `build` to check
-    /// once it has bound them.
-    spelled: List<SpelledAxis>,
+    internal host: List<String>,
+    /// That the axes of one symbol are of one length.
+    internal agreements: List<String>,
+    /// The axes whose length is arithmetic over symbols.
+    internal spelled: List<SpelledAxis>,
 }
 
-fn input_checks(
+/// The extent of axis `axis` of `input`, which the backend holds.
+fn held_extent(input: &String, axis: i32) -> String {
+    return `backend.extents_of(${*input})[${axis}]`;
+}
+
+/// The checks of `graph`'s inputs, given how a run reads the extent of an
+/// input's axis off the input's identifier.
+internal fn input_checks(
     graph: &Graph<CoreNode>,
     shapes: &HashMap<String, Shape>,
     names: &Names,
     cached: &HashSet<String>,
+    extent_of: fn(&String, i32) -> String,
 ) -> InputChecks {
-    let mut checks = InputChecks { held: [], host: [], spelled: [] };
+    let mut checks = InputChecks { held: [], host: [], agreements: [], spelled: [] };
     let mut first_seen = HashMap::<String, String>::new();
-    let mut agreements: List<String> = [];
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
         let shape = shapes.get(vi.name).unwrap();
@@ -3373,7 +3444,7 @@ fn input_checks(
         let mut stated: List<i32> = [];
         for let [i, axis] of shape.axes.into_iter().enumerate() {
             axes.push(wado`"${axis.name}"`);
-            let extent = `backend.extents_of(${ident})[${i}]`;
+            let extent = extent_of(&ident, i);
             let Symbolic(length) = axis.extent else {
                 stated.push(axis.static_extent());
                 continue;
@@ -3384,7 +3455,7 @@ fn input_checks(
                 continue;
             };
             if let Some(first) = first_seen.get(symbol) {
-                agreements.push(
+                checks.agreements.push(
                     wado`refuse(axis_mismatch("${symbol}", "${vi.name}", "${axis.name}", ${extent}, ${first}));`,
                 );
             } else {
@@ -3397,14 +3468,13 @@ fn input_checks(
             checks.host.push(`refuse(input_mismatch(${ident}, ${described}));`);
         }
     }
-    checks.held.extend(&agreements);
     return checks;
 }
 
 /// A tensor's type, as the axis marker types name it.
-fn tensor_type(checked: &Checked, tensor: &String) -> String {
+internal fn tensor_type(checked: &Checked, tensor: &String) -> String {
     let shape = checked.shapes.get(*tensor).unwrap();
-    return `Tensor<${checked.elements[*tensor]}, [${axis_list(&shape)}]>`;
+    return `Tensor<${checked.element_type(tensor)}, [${axis_list(&shape)}]>`;
 }
 
 /// Every axis name the checked graph uses, in the order stage 0 gave each
@@ -3429,7 +3499,7 @@ fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: 
 
 /// A merged axis is spelled with its parts' markers, so the parts are what the
 /// module declares.
-fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
+internal fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
     for let axis of *axes {
         if !axis.parts.is_empty() {
             push_markers(names, seen, &axis.parts);

@@ -22,7 +22,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::{self, PlaceRef};
 use crate::lower::plan::value_copy::points_to::PointsTo;
 use crate::lower::plan::{LowerPlan, closure, value_copy};
-use crate::name::{MethodName, minted_name};
+use crate::name::{LocalMethodName, minted_name};
 use crate::synthesis::common::builtin_call;
 use crate::tir::reinterpret;
 use crate::tir_place::strip_casts;
@@ -32,7 +32,7 @@ use crate::compiler_item::{CompilerItem, SeqField};
 use crate::lower::plan::boxing::BoxPlan;
 use crate::lower::plan::string;
 use crate::lower::wide_int_literal::literal_from_repr;
-use crate::lower::{bare_asserts, cold_paths, wide_arith, wide_int_literal};
+use crate::lower::{cold_paths, wide_arith, wide_int_literal};
 use crate::name::{self, FunctionId, closure_capture_field, variant_tag_helper_name};
 use crate::nir::{
     FuncCell, FuncId, FuncRef, NirEnum, NirEnumCase, NirField, NirFlags, NirFlagsMember,
@@ -98,10 +98,6 @@ pub fn translate(
             pattern.lower_function(&mut func_rc.borrow_mut(), &type_table);
         }
     }
-    // Lower the `assert_failed` marker before string planning, so a bare-asserts
-    // build never collects the dropped diagnostic literals into the data section
-    // (and a default build routes the marker back to a plain `panic`).
-    bare_asserts::lower(&flat, flat.codegen_flags.bare_asserts);
     let strings = string::plan(&flat);
     // After the last rewrite of a body, which would move the arguments it keys.
     let struct_fields_map = struct_fields(&flat.structs);
@@ -113,6 +109,7 @@ pub fn translate(
         type_table,
         interner: _,
         resource_wrappers: _,
+        handler_slots: _,
         functions,
         structs,
         enums,
@@ -345,11 +342,7 @@ impl Interner {
         #[cfg(debug_assertions)]
         if !func_ref.module_source.is_builtin() && !func_ref.module_source.is_binding() {
             let name = &func_ref.name;
-            let same_name = |k: &FunctionId| match k {
-                FunctionId::Free(f) => f.name == *name,
-                FunctionId::Method(_) => false,
-            };
-            if let Some(defined) = self.ids.keys().find(|k| same_name(k)) {
+            if let Some(defined) = self.ids.keys().find(|k| k.name == *name) {
                 self.shadowed
                     .push(format!("{key:?} vs defined {defined:?}"));
             }
@@ -819,7 +812,6 @@ impl Translator<'_> {
             locals: Tracked::new(locals),
             address_taken_locals: func.address_taken_locals.clone(),
             is_cm_binding: func.is_cm_binding,
-            is_dispatch_wrapper: func.is_dispatch_wrapper,
             is_cm_export: func.is_cm_export,
             inline_hint: convert_inline_hint(func.inline_hint),
             compiler_item: func.compiler_item,
@@ -864,7 +856,6 @@ impl Translator<'_> {
             locals: Vec::new(),
             prefer_fixed_string_repr: false,
             param_name: global.param.as_ref().map(|p| p.name.clone()),
-            role: global.role,
         }
     }
 
@@ -1497,7 +1488,8 @@ impl FunctionTranslator<'_, '_> {
         if !call.marks().in_place {
             return None;
         }
-        let [list, index, value] = args.iter().map(|a| &a.expr).collect::<Vec<_>>()[..] else {
+        // Dropping an affine element may take the handler context after them.
+        let [list, index, value, ..] = args.iter().map(|a| &a.expr).collect::<Vec<_>>()[..] else {
             unreachable!("`index_assign` takes a list, an index and a value")
         };
         let element = self
@@ -2751,6 +2743,9 @@ impl FunctionTranslator<'_, '_> {
             TirExprKind::WithHandler { .. } => unreachable!(
                 "TirExprKind::WithHandler should be desugared by synthesis::effect_dispatch before lower::translate runs"
             ),
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("synthesis::handler_context expands every context")
+            }
         }
     }
 
@@ -2881,7 +2876,7 @@ impl FunctionTranslator<'_, '_> {
                     tir::ResolvedType::Variant { type_args, .. } if !type_args.is_empty() => {
                         variant_tag_helper_name(&tt.mangle_type_arg_solved(variant_ty))
                     }
-                    _ => MethodName::format_local(
+                    _ => LocalMethodName::format_local(
                         &tt.fq_type_name(variant_ty),
                         Some(&items.trait_fq(CompilerItem::ReflectVariant)),
                         items.method_name(CompilerItem::ReflectVariantDiscriminant),
@@ -3490,7 +3485,6 @@ fn convert_monomorph_info(info: &MonomorphInfo) -> nir::MonomorphInfo {
         generic_name: info.generic_name.clone(),
         impl_type_args: info.impl_type_args.clone(),
         method_type_args: info.method_type_args.clone(),
-        is_blanket: info.is_blanket,
     }
 }
 

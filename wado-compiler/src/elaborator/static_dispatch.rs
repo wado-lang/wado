@@ -58,7 +58,6 @@ use crate::elaborator::synth::ArgSource;
 use crate::elaborator::types::ImplMemberKind;
 use crate::name::FqTypeName;
 use crate::name::LocalMethodName;
-use crate::name::MethodName;
 use crate::name::RefKind;
 use crate::name::unalias_namespace_member;
 use crate::tir::FunctionRef;
@@ -619,7 +618,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     generic_name: mangled_name.clone(),
                     impl_type_args: vec![],
                     method_type_args,
-                    is_blanket: false,
                 })
             };
 
@@ -1331,7 +1329,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let declaration = resolution.declaration;
         let trait_name_opt = selected.as_ref().and_then(|r| r.trait_name.clone());
 
-        let mangled_func_name = MethodName::format_local(
+        let mangled_func_name = LocalMethodName::format_local(
             &mangled_struct_name,
             trait_name_opt.as_ref(),
             &static_call.method,
@@ -1404,8 +1402,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `Wrapper` to find and mints a shape head under the wrong module.
         let receiver_name = mangled_struct_name.head_only();
 
-        let generic_name =
-            MethodName::format_local(&receiver_name, trait_name_opt.as_ref(), &static_call.method);
+        let generic_name = LocalMethodName::format_local(
+            &receiver_name,
+            trait_name_opt.as_ref(),
+            &static_call.method,
+        );
         let (block, template) = match &selected {
             Some(r) => (
                 self.tysys.block_of(r),
@@ -1464,10 +1465,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::ERROR;
         }
 
-        // A concrete block hosts its own function; a generic one's instance is
-        // materialised in the receiver's module (`FuncInstState::impl_module`).
-        // Naming the receiver's for both minted an extern stub beside a
-        // definition of that name, where the two modules differ.
+        // A concrete block hosts its own function, and naming the receiver's
+        // module for it would mint an extern stub beside the definition where
+        // the two differ. Any other call names the receiver's until
+        // monomorphization points it at the instance.
         let func_ref = FunctionRef {
             module_source: self
                 .tysys
@@ -1539,7 +1540,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .to_string();
         let qualified_struct_name = self.qualified_receiver_name(&struct_name, receiver_type);
         let mangled_func_name_owned =
-            MethodName::format_local(&qualified_struct_name, None, method_name);
+            LocalMethodName::format_local(&qualified_struct_name, None, method_name);
         let mangled_func_name = mangled_func_name_owned.as_str();
         // A newtype inheriting the static dispatches to the link of its chain
         // that owns it.
@@ -1554,7 +1555,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (actual_struct_name, actual_struct_fq, actual_mangled_name) = match owner {
             Some((newtype, link)) => {
                 let (link_name, link_fq) = self.link_receiver_names(link);
-                let mangled = MethodName::format_local(&link_fq, None, method_name);
+                let mangled = LocalMethodName::format_local(&link_fq, None, method_name);
                 let link_args = self
                     .tysys
                     .type_table
@@ -1647,7 +1648,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let concrete_head = self.tysys.concrete_impl_head_of(Some(&method_ref));
         let final_mangled_name = if concrete_head.is_some() || method_ref.trait_name.is_some() {
             let receiver = concrete_head.as_ref().unwrap_or(&actual_struct_fq);
-            MethodName::format_local(receiver, method_ref.trait_name.as_ref(), method_name)
+            LocalMethodName::format_local(receiver, method_ref.trait_name.as_ref(), method_name)
         } else {
             actual_mangled_name
         };

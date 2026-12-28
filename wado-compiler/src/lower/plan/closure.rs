@@ -10,9 +10,9 @@ use crate::lexer::WILDCARD;
 use crate::ast::Visibility;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FqTraitName, FqTypeName, LocalMethodName, MethodName, closure_call_method_info,
+    CONTEXT_LOCAL, FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info,
     closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
-    functor_specialization_suffix, is_fn_type_name, mangle_local_method,
+    functor_specialization_suffix, mangle_local_method,
 };
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, LetStorage,
@@ -120,7 +120,11 @@ fn format_closure_signature(
     return_type: TypeId,
     type_table: &TypeTable,
 ) -> String {
-    let param_names: Vec<String> = params.iter().map(|p| type_table.name(p.type_id)).collect();
+    let param_names: Vec<String> = type_table
+        .written_params(params, |p| p.type_id)
+        .iter()
+        .map(|p| type_table.name(p.type_id))
+        .collect();
     let ret_name = type_table.name(return_type);
     format!("|{}| -> {}", param_names.join(", "), ret_name)
 }
@@ -798,7 +802,6 @@ impl ClosureLowerer {
                     .map(|i| i + 1)
                     .collect(),
                 is_cm_binding: false,
-                is_dispatch_wrapper: false,
                 is_cm_export: false,
                 inline_hint: InlineHint::Auto,
                 compiler_item: None,
@@ -967,7 +970,7 @@ impl ClosureLowerer {
             module_source: self.module_source.clone(),
             def_id: None,
             is_async: false,
-            name: MethodName::format_local(
+            name: LocalMethodName::format_local(
                 &FqTypeName::shape(&self.module_source, struct_name),
                 Some(trait_name),
                 method_name,
@@ -1025,7 +1028,6 @@ impl ClosureLowerer {
             ],
             address_taken_locals: IndexSet::default(),
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
@@ -1235,7 +1237,6 @@ impl ClosureLowerer {
             locals: new_locals,
             address_taken_locals: callee.address_taken_locals.clone(),
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: callee.inline_hint,
             compiler_item: callee.compiler_item,
@@ -1348,7 +1349,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             let func_name = name.clone();
             let func_module = ModuleSource::clone(func_module);
 
-            let closure_params: Vec<TirLocal> = sig
+            let mut closure_params: Vec<TirLocal> = sig
                 .params
                 .iter()
                 .enumerate()
@@ -1413,6 +1414,18 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 span,
             );
 
+            // Every function value takes the handler context, also where the
+            // function it calls needs none.
+            if let Some(context) = self.type_table.context()
+                && closure_params.last().map(|p| p.type_id) != Some(context)
+            {
+                closure_params.push(TirLocal {
+                    name: CONTEXT_LOCAL.to_string(),
+                    type_id: context,
+                    is_mut: false,
+                    span,
+                });
+            }
             let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
             let func_type = self
                 .type_table
@@ -1845,9 +1858,8 @@ fn fn_inspect_method<'f>(
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
     let inspect = type_table.compiler_items().trait_def(CompilerItem::Inspect);
-    (is_fn_type_name(&info.base_struct_name())
-        && info.trait_decl().is_some_and(|t| Some(t) == inspect))
-    .then_some(info)
+    (info.receiver().is_function() && info.trait_decl().is_some_and(|t| Some(t) == inspect))
+        .then_some(info)
 }
 
 /// Walk through `Ref` / `MutRef` wrappers to find an inner `Local` and

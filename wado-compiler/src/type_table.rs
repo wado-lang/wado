@@ -156,6 +156,9 @@ pub struct TypeTable {
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
+    /// The handler context every function type takes last, once
+    /// [`Self::pass_context`] gives it one.
+    context: Option<TypeId>,
     /// The `&mut T` cell a slot holds a value in, for the types
     /// [`Self::boxes_slot`] names, keyed by the type.
     slot_boxes: IndexMap<TypeId, TypeId>,
@@ -320,29 +323,6 @@ impl TypeTable {
     /// The primitive a `flags` type lowers to, whose methods it inherits.
     pub const FLAGS_BASE_NAME: &'static str = "u32";
 
-    /// The `(base name, struct type args)` a generic container (an instance of a
-    /// generic declaration or the raw GC array `Array<T>`, whose methods live in
-    /// `impl Array<T>`)
-    /// dispatches under. A trait-method call site
-    /// (`synthesis::template::method_name_for_type`) and the monomorphizer's
-    /// `struct_info_for_method` must agree on this, or a call mangles to a
-    /// name no impl was registered under. `None` for every other type (their
-    /// dispatch name is derived differently).
-    pub fn generic_dispatch_components(&self, type_id: TypeId) -> Option<(String, Vec<TypeId>)> {
-        if let Some((def, type_args)) = self.instance_parts(type_id) {
-            let name = if self.is_tuple(type_id) {
-                TUPLE_TYPE_NAME
-            } else {
-                self.decl_name(def)
-            };
-            return Some((name.to_string(), type_args.to_vec()));
-        }
-        match self.get(type_id) {
-            ResolvedType::BuiltinArray(elem) => Some((ARRAY_TYPE_NAME.to_string(), vec![*elem])),
-            _ => None,
-        }
-    }
-
     pub fn new() -> Self {
         let mut table = Self {
             types: TypeMap::default(),
@@ -372,6 +352,7 @@ impl TypeTable {
             solver: None,
             member_answers: IndexMap::default(),
             cells_erased: false,
+            context: None,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
             type_by_symbol: IndexMap::default(),
@@ -489,11 +470,15 @@ impl TypeTable {
                 params,
                 return_type,
                 effects: _,
-            } => ResolvedType::Function {
-                params: self.erase_types(params),
-                return_type: self.erase_type(*return_type),
-                effects: Vec::new(),
-            },
+            } => {
+                let mut erased = self.erase_types(self.written_params(params, |&param| param));
+                erased.extend(self.context);
+                ResolvedType::Function {
+                    params: erased,
+                    return_type: self.erase_type(*return_type),
+                    effects: Vec::new(),
+                }
+            }
             // These name no other type.
             ResolvedType::Primitive(_)
             | ResolvedType::Unit
@@ -5508,6 +5493,31 @@ impl TypeTable {
         self.erase_all();
     }
 
+    /// Give every function type a last parameter of type `context`, the handler
+    /// context. No name of a function type shows it.
+    pub fn pass_context(&mut self, context: TypeId) {
+        assert!(self.cells_erased, "cells are erased first");
+        self.context = Some(context);
+        self.erasures = TypeMap::default();
+        self.erase_all();
+    }
+
+    /// The handler context's type, once every function value takes one.
+    #[must_use]
+    pub fn context(&self) -> Option<TypeId> {
+        self.context
+    }
+
+    /// `params` of a function type or a closure as the source wrote them,
+    /// without the handler context.
+    #[must_use]
+    pub fn written_params<'a, P>(&self, params: &'a [P], ty: impl Fn(&P) -> TypeId) -> &'a [P] {
+        match params {
+            [written @ .., last] if Some(ty(last)) == self.context => written,
+            _ => params,
+        }
+    }
+
     fn erase_all(&mut self) {
         let ids: Vec<TypeId> = self.types.ids().collect();
         for id in ids {
@@ -6523,7 +6533,11 @@ impl TypeTable {
                 return_type,
                 effects,
             } => {
-                let param_names: Vec<String> = params.iter().map(|p| render(*p)).collect();
+                let param_names: Vec<String> = self
+                    .written_params(params, |&param| param)
+                    .iter()
+                    .map(|p| render(*p))
+                    .collect();
                 // A variable shows as what it is solved to so far. One not
                 // solved yet is nothing the source wrote, so nothing to show.
                 let effect_names: Vec<String> =
@@ -6738,7 +6752,10 @@ impl TypeTable {
             panic!("fq_fn_name expects a function type");
         };
         FqTypeName::function(
-            params.iter().map(|&p| name_of(p)).collect(),
+            self.written_params(params, |&param| param)
+                .iter()
+                .map(|&p| name_of(p))
+                .collect(),
             name_of(*return_type),
             effects.clone(),
         )
@@ -6893,7 +6910,7 @@ impl TypeTable {
                 return_type,
                 effects,
             } => FqTypeName::function(
-                args_of(params),
+                args_of(self.written_params(params, |&param| param)),
                 name_of(*return_type),
                 match spelling {
                     TypeSpelling::Full => effects.clone(),
@@ -7190,13 +7207,23 @@ impl TypeTable {
         }
     }
 
-    /// The arguments impl block `def`'s trait reference writes, at `slots`.
-    pub fn impl_trait_args_at(&mut self, def: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
+    /// The arguments impl block `def`'s trait reference writes, at `slots` and
+    /// the effect rows a receiver with `receiver_args` binds.
+    pub fn impl_trait_args_at(
+        &mut self,
+        def: DefId,
+        receiver_args: &[TypeId],
+        slots: &TypeArgMap,
+    ) -> Vec<TypeId> {
+        let rows = self.impl_effect_binding(def, receiver_args);
         self.impl_target(def)
             .trait_args
             .clone()
             .into_iter()
-            .map(|arg| self.substitute_type_params(arg, slots))
+            .map(|arg| {
+                let arg = self.substitute_type_params(arg, slots);
+                self.substitute_effect_rows(arg, &rows)
+            })
             .collect()
     }
 

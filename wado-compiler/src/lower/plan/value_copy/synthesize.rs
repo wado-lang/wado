@@ -203,7 +203,6 @@ fn generate_copy_function(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -540,7 +539,6 @@ fn wrap_copy_value(expr: TirExpr, type_id: TypeId, span: Span) -> TirExpr {
             generic_name: "copy_value".to_string(),
             impl_type_args: vec![type_id],
             method_type_args: vec![],
-            is_blanket: false,
         }),
         method_info: None,
     };
@@ -582,7 +580,6 @@ fn build_array_clone(
             generic_name: name.to_string(),
             impl_type_args: vec![elem_type],
             method_type_args: vec![],
-            is_blanket: false,
         }),
         method_info: None,
     };

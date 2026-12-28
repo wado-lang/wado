@@ -889,6 +889,10 @@ impl<H: CompilerHost> CompilerHost for Overlay<'_, H> {
         self.inner.emit_diagnostic(diagnostic);
     }
 
+    fn phase_starting(&self) {
+        self.inner.phase_starting();
+    }
+
     fn dependency_index(&self) -> wado_compiler::DependencyIndex {
         self.inner.dependency_index()
     }

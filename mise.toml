@@ -416,9 +416,7 @@ set -xe -o pipefail
 # package-gale and the stdlib are excluded: `test-gale` and `test-stdlib`
 # cover them. benchmark/* test blocks need
 # no `--dir`: their file reads sit in `export fn run()`, which the test world
-# never calls. Same batch-compilation shape as `test-gale`, whose comment
-# explains the purge and what holding the pages costs in RSS.
-export MIMALLOC_PURGE_DELAY=-1
+# never calls.
 extra_args=(--exclude 'package-gale/**' --exclude 'wado-compiler/**')
 if [ -n "${CI:-}" ]; then
     extra_args+=(--format tap)
@@ -438,7 +436,8 @@ set -xe -o pipefail
 # The level is spelled without its dash so mise does not read it as a flag of
 # its own. `wado-compiler` is the stdlib package; its [test] filters pick the
 # `lib/` modules and the `*_test.wado` siblings holding the prelude's. Same
-# batch-compilation shape as `test-gale`, whose comment explains the purge.
+# batch-compilation shape as `test-gale`, whose comment explains
+# `--retain-memory`.
 level="${1:-O2}"
 shift || true
 case "${level}" in
@@ -448,8 +447,7 @@ case "${level}" in
         exit 1
         ;;
 esac
-export MIMALLOC_PURGE_DELAY=-1
-extra_args=()
+extra_args=(--retain-memory)
 if [ -n "${CI:-}" ]; then
     extra_args+=(--format tap)
 fi
@@ -613,9 +611,9 @@ shift || true
 # is the per-file heap that costs, not the threads. Batch compilation only:
 # `wado serve` is long-running, and reclaiming after a spike is what the purge
 # is for. The standing fix is the allocation volume itself — ~31% of a
-# compile's CPU is in the allocator.
-export MIMALLOC_PURGE_DELAY=-1
-extra_args=()
+# compile's CPU is in the allocator. `wado test` alone would hand the pages back
+# on such a runner, since it cannot tell that no file here is large.
+extra_args=(--retain-memory)
 if [ -n "${CI:-}" ]; then
     extra_args+=(--format tap)
 fi

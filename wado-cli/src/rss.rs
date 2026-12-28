@@ -68,6 +68,12 @@ pub(crate) fn summary_line() -> Option<String> {
     RssSample::read().map(|s| format!("rss:     peak {} MiB", to_mib(s.peak)))
 }
 
+/// Whether `more` bytes on top of what the process holds now stay within
+/// `limit`. Where procfs cannot be read, nothing says they would not.
+pub(crate) fn has_room(more: u64, limit: u64) -> bool {
+    RssSample::read().is_none_or(|now| now.current + more <= limit)
+}
+
 /// The memory this process may hold: its share of the machine's, or the tightest
 /// cgroup v2 `memory.max` on its path where that is less.
 pub(crate) fn memory_limit() -> Option<u64> {

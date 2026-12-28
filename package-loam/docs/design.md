@@ -45,8 +45,8 @@ place.
   every operation with no default arm, so a core operation added stops the
   build of Loam itself until every analysis has decided what it does.
 
-The core set grows only where an operator cannot be written in it: a `sort`
-for `TopK`, for one. Each such operation is implemented by every backend, as
+The core set grows only where an operator cannot be written in it, as `TopK`
+cannot without a `sort`. Each such operation is implemented by every backend, as
 the roadmap requires of every item.
 
 Whether the type-level axes that stage 0 names (Axis Identity Is a Type) carry
@@ -197,6 +197,43 @@ axis keeps the WEP's signature.
 
 `compute` retains the cache before it begins. A caller that drives `build`
 itself calls `retain_fields(&mut backend, &cache)` there.
+
+## Lengths the Run Counts
+
+`NonZero`, `Compress`, `Unique`, `NonMaxSuppression` and their like return a
+tensor as long as a value they compute. A device compiles a program for extents
+it is given, so Loam ends the program there and starts another.
+
+The operator puts the elements it keeps first, in a tensor as long as they could
+ever be, and counts them. The core operation `Kept` cuts that tensor to the
+count. The length it leaves is a symbol of its own, so two tensors cut by two
+counts are of two axes. A condition between the two is checked where a stage
+reads both, as one between two inputs is.
+
+`Kept` is one of the host operations, `HostOp`, which no device computes.
+`stages.wado` cuts the graph at them. A stage is the host operations whose
+operands are held, and then a program of every device operation that can run
+after them, so cuts that do not read one another share a stage. A cut no output
+reads is dropped, by its elements and by its length alike, and the pass then
+stays one program. The generator writes a module for each program, and an entry
+module whose `compute` runs the stages in order: it computes the host operations
+over what the programs before returned, and hands the results on. A stage's
+program is kept by the extents it is given, as any pass's is, so a run that
+counts what an earlier one did compiles nothing.
+
+The operators on strings are host operations too, since no device holds a
+string. A program may still read how long a tensor of strings is, so it takes a
+bool tensor of the same extents in its place, `outline`. A function over strings
+or labels computes over their places in a list: a `CategoryMapper` turns a string
+into a place ahead of the body, or a place into a string after it. Their patterns
+are RE2's, which `re2.wado` writes in the syntax `wado-lang:re` matches at build
+time.
+
+The other way is a buffer of the longest length and a count beside it, carried
+through every operation after. It keeps one program, but each kernel then
+computes over elements nobody kept, and each reduction, product and softmax
+needs a mask. A stage boundary costs one read of the device instead, and leaves
+every other operation as it is.
 
 ## Weight Sources
 

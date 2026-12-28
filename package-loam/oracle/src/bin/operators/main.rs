@@ -27,26 +27,37 @@ mod algebra;
 mod attention;
 mod block_format;
 mod block_product;
+mod classical;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod definition;
+mod dynamic_sparse_attention;
 mod experts;
 mod fused_activation;
 mod gate;
 mod image;
 mod indexing;
+mod kept;
 mod layout;
 mod linear_attention;
 mod low_rank;
 mod normalization;
 mod packed;
+mod packed_indexer;
 mod packed_weight;
+mod paged_attention;
 mod quantization;
 mod recurrence;
 mod reduction;
 mod region;
 mod signal;
+mod sparse_attention;
+mod sparse_indexer;
+mod support_vector;
+mod texts;
 mod tokens;
+mod tree;
 mod window;
 
 use std::fmt::Write;
@@ -60,8 +71,9 @@ use loam_oracle::model::{
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
+use ort::memory::MemoryInfo;
 use ort::session::builder::GraphOptimizationLevel;
-use ort::value::{DynValue, Tensor, TensorElementType};
+use ort::value::{DynValue, Tensor, TensorElementType, TensorValueType};
 
 /// A graph input or initializer: its element type, its dims, and its elements,
 /// which a float input takes from `halves` where it names none.
@@ -142,6 +154,9 @@ fn integers(ty: i32, dims: &[i64], values: &[i64]) -> T {
         values: Some(Elements::Int(values.to_vec())),
     }
 }
+fn int32(dims: &[i64], values: &[i64]) -> T {
+    integers(INT32, dims, values)
+}
 fn int64(dims: &[i64], values: &[i64]) -> T {
     integers(INT64, dims, values)
 }
@@ -175,7 +190,12 @@ struct Oracle {
     nodes: Option<Vec<Node>>,
     opset: Option<i64>,
     out: Option<i32>,
+    /// The float inputs onnxruntime writes in place, each with the output it
+    /// becomes.
+    in_place: InPlace,
 }
+
+type InPlace = Vec<(&'static str, &'static str)>;
 
 /// A case computes `Y`. `inputs` are fed and `inits` are initializers.
 #[derive(Clone)]
@@ -199,6 +219,9 @@ struct Spec {
     /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
     /// not hold every one.
     budget: Option<&'static str>,
+    /// Whether the run counts how long a tensor of the case is, so that Loam's
+    /// module takes a program for each stage and has no `build`.
+    is_counted: bool,
 }
 
 /// A backend whose tests this writes. `CpuBackend`'s are written by hand.
@@ -300,7 +323,12 @@ impl Spec {
             summed_within: None,
             rounding_decides: false,
             budget: None,
+            is_counted: false,
         }
+    }
+    fn counted(mut self) -> Spec {
+        self.is_counted = true;
+        self
     }
     fn inits(mut self, inits: &[(&str, T)]) -> Spec {
         self.inits = named(inits);
@@ -316,6 +344,11 @@ impl Spec {
     }
     fn microsoft(mut self) -> Spec {
         self.domains = vec![("com.microsoft", 1)];
+        self
+    }
+    /// Of `ai.onnx.ml`, at `version`.
+    fn learned(mut self, version: i64) -> Spec {
+        self.domains = vec![("ai.onnx.ml", version)];
         self
     }
     fn exact(mut self, definition: Definition) -> Spec {
@@ -412,10 +445,11 @@ impl Spec {
 /// subtracts exactly. An integer output is held exactly whatever this says.
 fn rounds_nothing(node: &Node) -> bool {
     match node.op.as_str() {
-        "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
-        | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "EyeLike" | "OneHot" | "Trilu"
-        | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
-        | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
+        "Abs" | "And" | "BitCast" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr"
+        | "BitwiseXor" | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "Compress"
+        | "EyeLike" | "OneHot" | "RemovePadding" | "TopK" | "Trilu" | "Unique" | "Clip"
+        | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout" | "Equal"
+        | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
         | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
         | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"
@@ -736,6 +770,17 @@ struct Gqa {
     output: usize,
 }
 
+/// `f` of the angle that turns each pair of a head at each position.
+fn turns([positions, pairs]: [i64; 2], f: fn(f64) -> f64) -> T {
+    let mut values = Vec::new();
+    for p in 0..positions {
+        for i in 0..pairs {
+            values.push(f(p as f64 / 10f64.powf(i as f64 / pairs as f64)));
+        }
+    }
+    floats(&[positions, pairs], &values)
+}
+
 fn gqa(g: Gqa) -> Spec {
     let Gqa {
         s,
@@ -750,16 +795,6 @@ fn gqa(g: Gqa) -> Spec {
         output,
     } = g;
     let total = past + s;
-    let cache = |f: fn(f64) -> f64| {
-        let half = dim / 2;
-        let mut values = Vec::new();
-        for p in 0..8 {
-            for i in 0..half {
-                values.push(f(f64::from(p) / 10f64.powf(i as f64 / half as f64)));
-            }
-        }
-        floats(&[8, half], &values)
-    };
     let v: Vec<f64> = halves(count(&[s, kv, dim])).iter().map(|v| -v).collect();
     let mut inputs = vec![
         ("Q", float(&[1, s, heads * dim])),
@@ -781,8 +816,8 @@ fn gqa(g: Gqa) -> Spec {
         operands.push(name);
     };
     if rotary {
-        inits.push(("C", cache(f64::cos)));
-        inits.push(("N", cache(f64::sin)));
+        inits.push(("C", turns([8, dim / 2], f64::cos)));
+        inits.push(("N", turns([8, dim / 2], f64::sin)));
         at(7, "C");
         at(8, "N");
     }
@@ -1510,7 +1545,10 @@ fn without(mut c: Spec, names: &[&str]) -> Spec {
 
 /// The cases of operators of one kind, which one test file of each backend runs.
 /// The memory a file takes to compile grows faster than its cases do: 2 GiB at
-/// 150 of them, and 4 at 300. So a family holds `MOST` at the most.
+/// 150 of them, and 4 at 300. So a family holds `MOST` at the most. That is for
+/// a case of a few nodes. An operator whose body is hundreds of them needs a
+/// family of far fewer cases: 22 of `packed_indexer` take 9 GiB. `wado test`
+/// prints the peak of a file.
 struct Family {
     name: &'static str,
     cases: Vec<(String, Spec)>,
@@ -1546,6 +1584,7 @@ fn families() -> Vec<Family> {
             block_product::cases(&mut add);
             experts::cases(&mut add);
         }),
+        Family::new("classical", |mut add| classical::cases(&mut add)),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("gate", |mut add| {
@@ -1557,6 +1596,7 @@ fn families() -> Vec<Family> {
             image::cases(&mut add);
             region::cases(&mut add);
         }),
+        Family::new("kept", |mut add| kept::cases(&mut add)),
         Family::new("language", |mut add| language(&mut add)),
         Family::new("layout", |mut add| {
             layouts(&mut add);
@@ -1573,7 +1613,11 @@ fn families() -> Vec<Family> {
             normalization::cases(&mut add);
         }),
         Family::new("packed", |mut add| packed::cases(&mut add)),
+        Family::new("packed_indexer", |mut add| packed_indexer::cases(&mut add)),
         Family::new("packed_weight", |mut add| packed_weight::cases(&mut add)),
+        Family::new("paged_attention", |mut add| {
+            paged_attention::cases(&mut add);
+        }),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
@@ -1584,7 +1628,13 @@ fn families() -> Vec<Family> {
             reduction::cases(&mut add);
         }),
         Family::new("signal", |mut add| signal::cases(&mut add)),
+        Family::new("sparse_attention", |mut add| {
+            sparse_attention::cases(&mut add);
+        }),
+        Family::new("support_vector", |mut add| support_vector::cases(&mut add)),
+        Family::new("texts", |mut add| texts::cases(&mut add)),
         Family::new("tokens", |mut add| tokens::cases(&mut add)),
+        Family::new("tree", |mut add| tree::cases(&mut add)),
         Family::new("window", |mut add| window::cases(&mut add)),
     ]
 }
@@ -3878,8 +3928,16 @@ fn feed(ty: i32, dims: &[i64], values: &Elements) -> DynValue {
     value.expect("onnxruntime must hold the feed")
 }
 
-/// The model of case `name` over `spec`'s graph.
-fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out: i32) -> Vec<u8> {
+/// The model of case `name` over `spec`'s graph, computing `outputs`, each of an
+/// element type.
+fn model(
+    name: &str,
+    spec: &Spec,
+    nodes: &[Node],
+    inits: &Named,
+    opset: i64,
+    outputs: &[(&str, i32)],
+) -> Vec<u8> {
     let initializers = inits
         .iter()
         .map(|(i, t)| {
@@ -3905,7 +3963,10 @@ fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out
             nodes,
             initializers,
             inputs,
-            outputs: vec![value_info("Y", out, None)],
+            outputs: outputs
+                .iter()
+                .map(|(output, ty)| value_info(output, *ty, None))
+                .collect(),
         },
         opset,
         &spec.domains,
@@ -3913,19 +3974,46 @@ fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out
 }
 
 /// What onnxruntime computes for `Y` from the model `bytes` over `feeds`, once it
-/// has optimized the graph to `level`.
+/// has optimized the graph to `level`. Each output of `in_place` takes the buffer
+/// of its input.
 fn run(
     environment: &Environment,
     level: GraphOptimizationLevel,
     bytes: &[u8],
     feeds: Vec<(String, DynValue)>,
+    in_place: &InPlace,
 ) -> Values {
     let mut session = single_threaded(environment)
         .with_optimization_level(level)
         .expect("onnxruntime must take the level")
         .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
-    let outputs = session.run(feeds).expect("onnxruntime must run the case");
+    let mut binding = session
+        .create_binding()
+        .expect("onnxruntime must bind the case");
+    binding
+        .bind_output_to_device("Y", &MemoryInfo::default())
+        .expect("onnxruntime must hold the output");
+    for (input, value) in feeds {
+        let Some((_, output)) = in_place.iter().find(|(written, _)| *written == input) else {
+            binding
+                .bind_input(input, &value)
+                .expect("onnxruntime must take the feed");
+            continue;
+        };
+        // Only a tensor onnxruntime allocated may be an output.
+        let shared = value
+            .downcast::<TensorValueType<f32>>()
+            .expect("a float input")
+            .clone();
+        binding
+            .bind_input(input, &shared)
+            .and_then(|()| binding.bind_output(*output, shared))
+            .expect("onnxruntime must write the feed in place");
+    }
+    let outputs = session
+        .run_binding(&binding)
+        .expect("onnxruntime must run the case");
     let y = &outputs["Y"];
     let (shape, data) = match y.dtype().tensor_type() {
         Some(TensorElementType::Float32) => {
@@ -3955,7 +4043,7 @@ fn run(
 }
 
 fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &Spec) {
-    let written = model(name, c, &c.nodes, &c.inits, c.opset, c.out);
+    let written = model(name, c, &c.nodes, &c.inits, c.opset, &[("Y", c.out)]);
     files.write(&format!("{name}.onnx"), &written);
     let mut lines = String::new();
     let mut feeds = Vec::new();
@@ -3977,18 +4065,18 @@ fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &
     } else if let Some(oracle) = &c.oracle {
         let nodes = oracle.nodes.as_ref().unwrap_or(&c.nodes);
         let inits = oracle.inits.as_ref().unwrap_or(&c.inits);
-        let bytes = model(
-            name,
-            c,
-            nodes,
-            inits,
-            oracle.opset.unwrap_or(c.opset),
-            oracle.out.unwrap_or(c.out),
-        );
+        let mut outputs = vec![("Y", oracle.out.unwrap_or(c.out))];
+        for (_, output) in oracle.in_place.iter().filter(|(_, output)| *output != "Y") {
+            outputs.push((output, FLOAT));
+        }
+        let opset = oracle.opset.unwrap_or(c.opset);
+        let bytes = model(name, c, nodes, inits, opset, &outputs);
         // Optimized, the graph may become the operator it stands in for.
-        run(environment, GraphOptimizationLevel::Disable, &bytes, feeds)
+        let level = GraphOptimizationLevel::Disable;
+        run(environment, level, &bytes, feeds, &oracle.in_place)
     } else {
-        run(environment, GraphOptimizationLevel::All, &written, feeds)
+        let level = GraphOptimizationLevel::All;
+        run(environment, level, &written, feeds, &Vec::new())
     };
     write_line(&mut lines, "output", c.out, &y.dims, &y.data);
     files.write(&format!("{name}.txt"), lines);
@@ -4049,6 +4137,16 @@ use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
             }
             None => format!("{name}Graph::Model::new({name}Graph::Params::embedded(backend))"),
         };
+        let output = held_as(c.out);
+        let built = if c.is_counted {
+            format!("        return {name}Case::computed(cpu, inputs);")
+        } else {
+            format!(
+                "        let params = {name}Graph::Params::embedded(cpu);
+        let output = {name}Graph::build(cpu, {uploaded}&params);
+        return Computed::{output}(cpu.download(&output));"
+            )
+        };
         write!(
             out,
             "
@@ -4071,14 +4169,11 @@ impl OperatorCase for {name}Case {{
     }}
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{
-        let params = {name}Graph::Params::embedded(cpu);
-        let output = {name}Graph::build(cpu, {uploaded}&params);
-        return Computed::{output}(cpu.download(&output));
+{built}
     }}
 }}
 ",
             exact = c.rounds_nothing(),
-            output = held_as(c.out),
         )
         .expect("a String takes any write");
     }

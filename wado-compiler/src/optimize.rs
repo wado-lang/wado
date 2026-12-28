@@ -16,10 +16,12 @@ mod census;
 mod clone_forward;
 mod closure_devirt;
 mod cold_outline;
+mod compact;
 mod condition_implication;
 mod const_branch_prune;
 mod const_folding;
 mod const_object_globalization;
+mod construction;
 mod container_sroa;
 mod copy_elision;
 mod copy_prop;
@@ -94,6 +96,7 @@ use crate::type_table::TypeTable;
 #[cfg(debug_assertions)]
 use cranelift_entity::EntityRef;
 
+use compact::Compaction;
 use const_branch_prune::prune_constant_branches;
 use const_folding::{fold_constants, fold_constants_all};
 use const_object_globalization::globalize_const_objects;
@@ -102,9 +105,9 @@ use copy_elision::elide_value_copies;
 use copy_prop::propagate_copies;
 use dae::eliminate_dead_arguments;
 use dce::{
-    Initializers, ReachabilityCache, analyze_dce, drop_self_feeding_globals, filter_bytes_literals,
-    filter_string_literals, remove_unreachable_closure_functors, remove_unreachable_functions,
-    remove_unreachable_globals, remove_unreachable_types, unhoist_unobserved_globals,
+    Initializers, ReachabilityCache, analyze_dce, filter_bytes_literals, filter_string_literals,
+    remove_unreachable_closure_functors, remove_unreachable_functions, remove_unreachable_globals,
+    remove_unreachable_types, unhoist_unobserved_globals,
 };
 use drve::eliminate_dead_return_values;
 use field_scalarize::scalarize_hot_fields;
@@ -426,9 +429,6 @@ fn run_dce(
                     // has a reason to refuse.
                     summaries = summarize(project, exec).0;
                 }
-                if drop_self_feeding_globals(project, &summaries, exec) {
-                    summaries = summarize(project, exec).0;
-                }
                 let analysis = analyze_dce(project, descriptors, exec);
                 // Clearing an unreachable function's body leaves its entry
                 // describing the body it had, which no surviving body calls.
@@ -662,7 +662,7 @@ fn audit_assign_types(project: &NirPackage, pass: &str) {
         let Some(body) = &func.body else {
             continue;
         };
-        for (e, node) in body.exprs.iter() {
+        for (e, node) in body.exprs.iter_with_orphans() {
             assert!(
                 !matches!(node.kind, ExprKind::Assign { .. }) || node.type_id == TypeTable::UNIT,
                 "[NIR] {pass}: assignment {e:?} of `{}` must be typed `()`",
@@ -945,6 +945,13 @@ fn run_optimization_passes(
     // functions still held, which is when a hold can no longer pay.
     let mut inline_holds = inline::InlineHolds::default();
     let mut inline_scans = inline::InlineScans::default();
+    let mut compaction = Compaction::default();
+    let compact = |project: &mut NirPackage, compaction: &mut Compaction| {
+        run_pass("nir/compact", project, profiler, |p| {
+            compaction.sweep(&p.functions, exec);
+            false
+        });
+    };
     // The walks behind the reachable set `nir/inline` and
     // `nir/param_specialize` read their call sites over.
     let mut reachability = ReachabilityCache::default();
@@ -1111,6 +1118,10 @@ fn run_optimization_passes(
                     &mut mod_ref_summaries,
                 )
             });
+            // Where the arenas run furthest past their live trees: `inline`
+            // copied whole bodies in, and the peephole orphaned most of what
+            // they hold.
+            compact(project, &mut compaction);
             gated!(
                 "nir/let_block_flatten",
                 GatedPass::LetBlockFlatten,
@@ -1174,6 +1185,7 @@ fn run_optimization_passes(
             gated!("nir/licm", GatedPass::Licm, |p, g| {
                 apply_licm(p, g, &mut heap_effects)
             });
+            compact(project, &mut compaction);
         });
         compiler_trace!(
             "opt_loop",

@@ -37,15 +37,16 @@ beside the roadmap and holds no item up.
    and every oracle holds Loam to it.
 2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
    and `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. `TopK` and
-   `MaxPool`'s indices are not given yet. Finished when a node of any operator
-   produces each output its definition gives.
+   function of them gives each output its definition names. `MaxPool`'s indices
+   are not given yet. Finished when a node of any operator produces each output
+   its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i8`, `i64`, `i32` or `bool` (see Element types and precision). Any other type
-   stops the build naming it. Finished when each operator computes over every
-   type onnxruntime computes it over but `double` (see Later): every integer
-   width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
-   Element types and precision) says how a block format's type is carried.
+   `i8`, `i64`, `i32` or `bool` (see Element types and precision), or as strings
+   that the host alone computes over. Any other type stops the build naming it.
+   Finished when each operator computes over every type onnxruntime computes it
+   over but `double` (see Later): every integer width, the f8 and 4-bit types,
+   and strings. Quantization beyond int4 (see Element types and precision) says
+   how a block format's type is carried.
 4. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when the operator tests hold each of its operators to
@@ -56,12 +57,11 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Indexing and layout: `TopK`, `NonZero`, `Compress`, `Unique`, `Pack` and
+   - Indexing and layout: `Pack` and
      `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
      whose length only the run knows, and `CenterCropPad` where a symbolic length
-     decides whether it crops or pads. Loam refuses the last three.
-   - Convolution, pooling and images: `NonMaxSuppression`, `ImageDecoder`,
-     `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
+     decides whether it crops or pads. Loam refuses all three.
+   - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last three.
@@ -79,19 +79,37 @@ beside the roadmap and holds no item up.
      which ONNX states no default. Loam refuses the last three.
    - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
-     `OptionalGetElement`, over the value types they need.
-   - Strings: `StringConcat`, `StringNormalizer`, `StringSplit`,
-     `RegexFullMatch` and `TfIdfVectorizer`.
+     `OptionalGetElement`, over the value types they need. Those types live on
+     the CPU alone, as do strings and maps, and never reach a device.
+   - Strings: a tensor of strings the model holds, as a `Constant`, an
+     initializer or a tensor attribute, and the operators that move elements
+     without reading them, such as `Identity`, `Gather`, `Concat`, `Where` and
+     `Reshape`, over strings. Loam refuses both. It also refuses a
+     `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
+     whose pool holds an n-gram twice, gives two of them one place in the
+     output, or holds so many items that an int64 cannot number their n-grams.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
-     `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
-     rather than by their values.
+     `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
      prime, in less memory than the square of that length.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
-5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
-   the operator tests hold each to onnxruntime at every opset version the
-   operator has.
+5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
+   onnxruntime at every opset version the operator has. Not lowered:
+   `CastMap`, `DictVectorizer` and `ZipMap`, which take or give maps.
+
+   These Loam lowers in part:
+   - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
+     `default_tensor` holds.
+   - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
+     list fails the run.
+   - The models, without the double tensors an attribute may hold, and only of a
+     number of features the build knows.
+   - The classifiers, without `PROBIT` where two labels share one score, which
+     the documentation does not define.
+   - `SVMClassifier` without support vectors, of one `rho` for all its labels,
+     and without the probabilities of `prob_a` and `prob_b`.
+   - `SVMRegressor`, without a `post_transform` where `one_class` is set.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
@@ -122,7 +140,27 @@ beside the roadmap and holds no item up.
    - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
      find a repeat, and with `append_indices` every one of a query with every
      one of its base, so its memory grows with the product of the two widths.
+   - `DynamicSparseAttention`, only where the build can tell a cache the sequence
+     follows from a buffer that holds it, by a `total_sequence_length` it knows,
+     symbolic or not, and without the validation of `committed_length` and
+     `validation_status`. The documentation states no default for
+     `qk_norm_epsilon`, `attention_mode` or `selected_kv_source`, so a node that
+     reads one gives it.
+   - `PagedAttention`, without a cache of int4 or of a 4- or 8-bit float, and
+     without relative positions beside a rotation, a softcap, the norm of the
+     queries and the keys or a `LATENT` cache, whose order the documentation
+     does not state. `SparsePagedAttention`, only of the two modes
+     `DynamicSparseAttention` has: the documentation does not say whether an
+     entry both in the window and selected counts once. Both only where the node
+     names the caches they return, since a graph of Loam changes no operand. They
+     score each token against every slot of the cache, those of other requests
+     too, so their memory grows with the product of the two.
+   - `SparseAttentionIndexer` and `PackedSparseAttentionIndexer`, only under the
+     policy `qsa`: of `csa` the documentation does not say at which position a
+     compressed entry turns. The packed one, without its IndexShare interface.
    - `PackedMultiHeadAttention`, without a bias beside a packed query.
+   - `Tokenizer`, of no string: the documentation gives `[0]` tokens of the
+     shape `[0]`, a rank less than any other output, and Loam `[0, 0]`.
    - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
      its `dtype` given, and without its `GELU`: the documentation says neither
      what an absent `dtype` means nor which of the two forms that is.
@@ -188,9 +226,13 @@ beside the roadmap and holds no item up.
    memory, which a graph of Loam has not.
 
    The onnxruntime the oracle runs has no CPU kernel of `GatedDeltaNet`,
-   `GatedDeltaNetMixer` or `GatedDeltaNetStateReplay`, so the cases judge them
-   by a definition written from the documentation. It does not say what
-   `qk_l2_norm` makes of a head of zeros, which Loam leaves zeros.
+   `GatedDeltaNetMixer`, `GatedDeltaNetStateReplay`, `DynamicSparseAttention`,
+   `SparseAttentionIndexer`, `PagedAttention`, `SparsePagedAttention` or
+   `PackedSparseAttentionIndexer`, so the cases judge them by a definition
+   written from the documentation. It does not say what `qk_l2_norm` makes of a
+   head of zeros, which Loam leaves zeros, nor which row of a buffer
+   `DynamicSparseAttention` starts an entry shorter than the longest at. Loam
+   ends its new rows at the entry's own length, as a `GroupQueryAttention` does.
 
    `GatherPacked`, `MatMulPacked`, `MoEPacked` and `PackedAttentionProjection`
    read the formats of `docs/PackedWeightFormats.md`, without `IQ1_S`,
@@ -209,18 +251,31 @@ beside the roadmap and holds no item up.
      the shapes alone.
 
    Finished when the operator tests hold every operator of onnxruntime's
-   `docs/ContribOperators.md` to onnxruntime in each form it documents.
+   `docs/ContribOperators.md` to onnxruntime in each form it documents, save
+   the operators of training and those that hand a graph to one vendor's runtime,
+   such as `EPContext` and `Snpe`, which are out of scope.
 7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
    run computes stops the build as well. So does a `Range` whose delta has a
-   sign the build cannot tell, since that decides which way it counts, and an
-   operator whose output's extent is a value, as `NonZero`'s is. This is tier
-   3, dynamic dispatch: speculative decoding and early exit are data-dependent
-   too, and no bucketing covers them. Closing this needs the escalation
-   boundary drawn as a decidability question, as Gale's is, rather than as a
-   heuristic. Finished when such a
-   graph builds and runs, its shapes checked where the run computes them.
+   sign the build cannot tell, since that decides which way it counts. Closing
+   this needs the escalation boundary drawn as a decidability question, as
+   Gale's is, rather than as a heuristic.
+
+   An output as long as a value the pass computes, as `NonZero`'s is, builds
+   ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)), with
+   these gaps:
+   - A tensor one stage hands another goes through the host, though the device
+     that runs both holds it.
+   - Each stage compiles in the weights it reads, so one that two stages read
+     is held twice, and a weight left in a file stops the build.
+   - A `decode` option or a past paired with a present stops the build, and the
+     module has no `build` that writes its pass into a graph of the caller's.
+   - An operator that counts in the branch of an `If` or the body of a `Scan`
+     stops the build.
+
+   Finished when such a graph builds and runs, its shapes checked where the run
+   computes them.
 8. Every model file. Finished when each of these builds:
    - ONNX local functions. The textual format lets a model carry its own
      function definitions and call them as operators, and the grammar covers
@@ -452,8 +507,8 @@ JSON, so its probe has to parse one to report an extent.
 
 ### WebGPU
 
-The WebGPU backend runs `convolution`, `reduce_window`, a running fold and a
-`scatter` that folds on the CPU, each downloading its operands. So does a
+The WebGPU backend runs `convolution`, `reduce_window`, a running fold, a `sort`
+and a `scatter` that folds on the CPU, each downloading its operands. So does a
 kernel over an element type other than a float or `bool`, a product with more
 batch elements or tiles than one dispatch dimension holds, and an elementwise
 kernel, a row kernel or a product whose output outgrows one binding. A model

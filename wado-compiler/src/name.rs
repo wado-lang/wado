@@ -160,10 +160,7 @@ const UNCHECKED_TWIN_SUFFIX: &str = "$unchecked";
 /// call checking it. It lives in the function's module, so the module is left
 /// out of it.
 pub fn contract_report_name(function: &FunctionId, ordinal: u32) -> String {
-    match function {
-        FunctionId::Free(free) => format!("{}$contract_report{ordinal}", free.name),
-        FunctionId::Method(method) => format!("{method}$contract_report{ordinal}"),
-    }
+    format!("{}$contract_report{ordinal}", function.name)
 }
 
 /// The `core:builtin` intrinsic heading each `contract` clause of a function,
@@ -1026,7 +1023,7 @@ pub fn closure_inspect_wrapper_name(module: &ModuleSource, global_id: usize) -> 
 /// The mangled name of closure functor `functor_id`'s `$call`.
 #[must_use]
 pub fn closure_call_name(module: &ModuleSource, functor_id: u32) -> String {
-    MethodName::format_local(
+    LocalMethodName::format_local(
         &closure_functor_type(module, functor_id),
         None,
         CLOSURE_CALL_METHOD,
@@ -1452,30 +1449,43 @@ pub fn dispatch_struct_name(label: &str) -> String {
     format!("$Dispatch_{label}")
 }
 
-/// Build the per-instantiation effect-dispatch global name.
-///
-/// Examples:
-/// - `dispatch_global_name("./c.wado/Counter")` → `"$effect_./c.wado/Counter"`
-pub fn dispatch_global_name(label: &str) -> String {
-    format!("$effect_{label}")
+/// The struct of the installed handlers, one field per effect.
+pub const CONTEXT_STRUCT: &str = "$Context";
+
+/// The parameter or local holding a `&$Context`.
+pub const CONTEXT_LOCAL: &str = "$context";
+
+/// The global holding the context of the web import being called, and null
+/// outside of one.
+pub const WEB_CALL_GLOBAL: &str = "$web_call";
+
+/// The global holding the context of the dependency's function being called, and
+/// null outside of one.
+pub const DEPENDENCY_CALL_GLOBAL: &str = "$dependency_call";
+
+/// The struct of one wait during which a dependency may call back, with the
+/// context the task waits in.
+pub const WAIT_STRUCT: &str = "$Wait";
+
+/// The global holding the latest `$Wait`, and null outside of one.
+pub const WAITS_GLOBAL: &str = "$waits";
+
+/// Whether the entry module's global `name` holds the contexts of the calls and
+/// waits during which the host may call back.
+pub fn is_host_call_global(name: &str) -> bool {
+    [WEB_CALL_GLOBAL, DEPENDENCY_CALL_GLOBAL, WAITS_GLOBAL].contains(&name)
 }
 
-/// The function that calls the suspending `import` with the effect-dispatch
-/// globals saved and emptied.
-pub fn suspension_wrapper_name(import: &str) -> String {
-    format!("$suspend/{import}")
-}
+/// The function ending a `$Wait`.
+pub const LEAVE_WAIT: &str = "$leave_wait";
 
-/// The function that calls the web `import` and puts the caller's
-/// effect-dispatch globals back.
-pub fn host_call_wrapper_name(import: &str) -> String {
-    format!("$host_call/{import}")
-}
+/// The function answering with the context a listener starts in.
+pub const WEB_CONTEXT: &str = "$web_context";
 
-/// The function the host calls `callback` through, which empties the
-/// effect-dispatch globals as it ends.
-pub fn callback_wrapper_name(callback: &str) -> String {
-    format!("$callback/{callback}")
+/// The function answering with the context a dependency's call to the handler
+/// `slot` holds starts in.
+pub fn dependency_context_name(slot: u32) -> String {
+    format!("$dependency_context__{slot}")
 }
 
 /// Build the per-operation effect-dispatch wrapper function name.
@@ -1643,7 +1653,7 @@ mod tests {
         let mut interner = ModuleSourceInterner::new();
         let entry = interner.entry_point("main.wado");
         let named = |module: &ModuleSource, name: &str| {
-            let mangled = FreeFunctionName::new(module.clone(), name.to_string()).to_string();
+            let mangled = FunctionId::new(module.clone(), name.to_string()).to_string();
             diagnostic_function_name(&mangled, module, None)
         };
         assert_eq!(named(&entry, "run"), "run");

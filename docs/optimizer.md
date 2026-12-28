@@ -290,6 +290,12 @@ Replace a call to a small, non-recursive function with its body. `#[inline]`,
 cold path is not inlined unless the body is no bigger than the call.
 `wado dump --inline-decisions <name>` shows each decision and its reason.
 
+#### `compact`
+
+Free the nodes the round's rewrites dropped, in each body that holds a quarter
+more nodes than its live tree. It runs after the `peephole` that follows
+`inline`, and again at the end of the round.
+
 #### `let_block_flatten`
 
 Hoist the statements out of a block a statement evaluates first: a binding's
@@ -692,7 +698,6 @@ Architectural work is tracked in
 - [ ] Cross-block copy propagation.
 - [ ] Sinking a pure definition into the branch that uses it.
 - [ ] Forwarding a local bound to a global read.
-- [ ] Devirtualizing effect dispatch.
 - [ ] Specializing in `param_specialize` only where a constant decides a branch.
 - [ ] Compile-time evaluation through a `&mut` held in a struct field.
 - [ ] Argument promotion: passing a by-reference parameter's fields by value.

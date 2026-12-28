@@ -13,6 +13,7 @@ use crate::nir::{FuncId, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
     ArmData, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
 };
+use crate::nir_visitor::reachable_exprs;
 use crate::tir::{ObjectTypes, ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
@@ -2360,13 +2361,13 @@ fn writes_of_block(
     rc
 }
 
-/// Every field index some `Assign` in `body` writes, over the whole arena: a
-/// field nothing replaces is one a recorded pointee outlives. Coarse by index
-/// rather than by type, which errs toward recording nothing.
+/// Every field index some `Assign` in `body` writes: a field nothing replaces
+/// is one a recorded pointee outlives. Coarse by index rather than by type,
+/// which errs toward recording nothing.
 fn assigned_field_indices(body: &Body) -> IndexSet<u32> {
     let mut set = IndexSet::default();
-    for (_, node) in &body.exprs {
-        if let ExprKind::Assign { target, .. } = &node.kind
+    for e in reachable_exprs(body) {
+        if let ExprKind::Assign { target, .. } = &body.exprs[e].kind
             && let ExprKind::FieldAccess { field_index, .. } = &body.exprs[*target].kind
         {
             set.insert(*field_index);

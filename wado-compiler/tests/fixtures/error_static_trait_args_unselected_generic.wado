@@ -1,0 +1,16 @@
+// A static call on a generic receiver that two impls of one trait answer at
+// different trait arguments is reported, as one on a plain receiver is.
+struct W<T> { v: T }
+trait Mk<A> with () { fn mk() -> i32; }
+impl<T> Mk<Array<T>> for W<T> { fn mk() -> i32 { return 1; } }
+impl<T> Mk<List<T>> for W<List<T>> { fn mk() -> i32 { return 2; } }
+
+fn made<T>() -> i32 { return W::<List<T>>::mk(); }
+
+test {
+    assert W::<i32>::mk() == 1;
+    assert W::<List<i32>>::mk() == 2;
+}
+
+__DATA__
+{"compile_error":":8:30: analysis error: ambiguous call to 'mk': the arguments do not select between 'Mk<Array<T>>' and 'Mk<List<T>>'; name the trait's arguments, e.g. 'Mk::<Array<T>, Self = …>::mk()'; 12:12: ambiguous call to 'mk': the arguments do not select between 'Mk<Array<T>>' and 'Mk<List<T>>'; name the trait's arguments, e.g. 'Mk::<Array<T>, Self = …>::mk()'"}

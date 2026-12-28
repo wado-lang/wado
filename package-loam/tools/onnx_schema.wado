@@ -562,6 +562,36 @@ global DEFAULTS: List<[String, String, String]> = [
     // onnxruntime's CPU kernel refuses a SwiGLU without it, as it does one
     // whose `swiglu_fusion` is not 1: "Please set swiglu_fusion=1."
     ["com.microsoft.QMoE", "swiglu_fusion", "0"],
+    // "Must be 1." Unstated of the rest: what each switches on is off where it is
+    // absent, and a rotation covers a head from its first channel.
+    ["com.microsoft.DynamicSparseAttention", "is_causal", "1"],
+    ["com.microsoft.DynamicSparseAttention", "auxiliary_kv_shared", "0"],
+    ["com.microsoft.DynamicSparseAttention", "do_rotary", "0"],
+    ["com.microsoft.DynamicSparseAttention", "output_bf16", "0"],
+    ["com.microsoft.DynamicSparseAttention", "rotary_interleaved", "0"],
+    ["com.microsoft.DynamicSparseAttention", "rotary_offset", "0"],
+    ["com.microsoft.DynamicSparseAttention", "smooth_softmax", "0"],
+    // "Default value is 'NONE'", "'SEPARATE' (the default)" and "'' (the
+    // default)", in the text of the attribute.
+    ["com.microsoft.PagedAttention", "k_quant_type", "NONE"],
+    ["com.microsoft.PagedAttention", "v_quant_type", "NONE"],
+    ["com.microsoft.PagedAttention", "kv_cache_layout", "SEPARATE"],
+    ["com.microsoft.PagedAttention", "k_cache_dtype", ""],
+    ["com.microsoft.PagedAttention", "v_cache_dtype", ""],
+    // Unstated. It reads "the PagedAttention main K/V cache", so an attribute
+    // the two share has the default of the other. "Version 1 supports only
+    // 'contiguous'", and what `auxiliary_kv_shared` switches on is off.
+    ["com.microsoft.SparsePagedAttention", "auxiliary_cache_layout", "contiguous"],
+    ["com.microsoft.SparsePagedAttention", "auxiliary_kv_shared", "0"],
+    ["com.microsoft.SparsePagedAttention", "do_rotary", "0"],
+    ["com.microsoft.SparsePagedAttention", "is_causal", "1"],
+    ["com.microsoft.SparsePagedAttention", "k_quant_type", "NONE"],
+    ["com.microsoft.SparsePagedAttention", "v_quant_type", "NONE"],
+    ["com.microsoft.SparsePagedAttention", "local_window_size", "-1"],
+    ["com.microsoft.SparsePagedAttention", "qk_norm_epsilon", "1e-6"],
+    ["com.microsoft.SparsePagedAttention", "rotary_interleaved", "0"],
+    ["com.microsoft.SparsePagedAttention", "rotary_offset", "0"],
+    ["com.microsoft.SparsePagedAttention", "softcap", "0"],
 ];
 
 /// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's

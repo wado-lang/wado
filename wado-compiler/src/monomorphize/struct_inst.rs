@@ -68,7 +68,6 @@ impl Monomorphizer {
                 generic_name: generic.name.clone(),
                 impl_type_args: key.impl_type_args.clone(),
                 method_type_args: key.method_type_args.clone(),
-                is_blanket: false,
             }),
             fields,
             span: generic.span,

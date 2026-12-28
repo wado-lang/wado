@@ -71,10 +71,22 @@ pub fn fold<Op>(
         _::Select => selected(&x, &operands[1], &operands[2])?,
         _::Expand => expand(&x, &operands[1])?,
         Concat(axis) => Option::Some(concat(&operands, axis)?),
+<<<<<<< HEAD
         Gather(axis) => gather(&x, &operands[1], axis)?,
         Slice(cuts) => slice(&x, &cuts),
         Unary(kind) => exactly(kind, &x),
         Binary(_) | BitCast(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+||||||| d21750a7ef3
+        Gather(axis) => gather(x, &operands[1], axis)?,
+        Slice(cuts) => slice(x, &cuts),
+        Unary(kind) => exactly(kind, x),
+        Binary(_) | BitCast(_) | Scatter(_) | Running(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+=======
+        Gather(axis) => gather(x, &operands[1], axis)?,
+        Slice(cuts) => slice(x, &cuts),
+        Unary(kind) => exactly(kind, x),
+        Binary(_) | BitCast(_) | Scatter(_) | Running(_) | ArgSort(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+>>>>>>> origin/main
     };
     return Result::Ok(found.map(&|k| in_width(k, operation)));
 }

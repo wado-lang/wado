@@ -14,7 +14,9 @@ use crate::component_model::wado_primitive_name_to_cm;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTypeName, MethodName, default_holder_name, display_generic_name, global_name};
+use crate::name::{
+    FqTypeName, LocalMethodName, default_holder_name, display_generic_name, global_name,
+};
 use crate::resolve::Resolution;
 use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
@@ -1709,12 +1711,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let receiver =
                 frame_scope.receiver_name_of_impl(&impl_block.ty, &impl_block.type_params);
             let method_names = MethodNames {
-                display: MethodName::format_local(
+                display: LocalMethodName::format_local(
                     &FqTypeName::binder(&frame_scope.get_type_name(&impl_block.ty)),
                     None,
                     &method.name,
                 ),
-                mangled: MethodName::format_local(&receiver, trait_name.as_ref(), &method.name),
+                mangled: LocalMethodName::format_local(
+                    &receiver,
+                    trait_name.as_ref(),
+                    &method.name,
+                ),
             };
             let types = &mut frame_scope.sem.types;
             types.method_names.insert(method.id, method_names);
@@ -3278,11 +3284,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // name alone is not an identity. `display_name` below stays bare: it is
         // what diagnostics show, not what the registry keys on.
         let qualified_struct_name = scope.receiver_name_of_impl(impl_type, impl_declared_params);
-        let mangled_name = MethodName::format_local(&qualified_struct_name, trait_name, &func.name);
+        let mangled_name =
+            LocalMethodName::format_local(&qualified_struct_name, trait_name, &func.name);
 
         // Diagnostics show the written name, not the registry key.
         let display_name =
-            MethodName::format_local(&FqTypeName::binder(struct_name), None, &func.name);
+            LocalMethodName::format_local(&FqTypeName::binder(struct_name), None, &func.name);
 
         // Publish the mangled + display
         // names for reify to read straight off `MethodNames` instead of

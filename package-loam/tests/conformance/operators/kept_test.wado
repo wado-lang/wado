@@ -1,0 +1,212 @@
+//! The family's cases on `CpuBackend`, against onnxruntime or a definition
+//! written from the documentation. A case Loam does not match yet is a `#[TODO]`
+//! test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/kept.wado";
+
+test "NonZero" {
+    agrees_on_cpu::<cases::NonZeroCase>();
+}
+
+test "NonZero of a list, whose -0.0 is zero" {
+    agrees_on_cpu::<cases::NonZeroListCase>();
+}
+
+test "NonZero of three axes" {
+    agrees_on_cpu::<cases::NonZeroBlockCase>();
+}
+
+test "NonZero finds none" {
+    agrees_on_cpu::<cases::NonZeroNoneCase>();
+}
+
+test "NonZero of a scalar has no row" {
+    agrees_on_cpu::<cases::NonZeroScalarCase>();
+}
+
+test "NonZero of int64" {
+    agrees_on_cpu::<cases::NonZeroInt64Case>();
+}
+
+test "NonZero of bool" {
+    agrees_on_cpu::<cases::NonZeroBoolCase>();
+}
+
+test "NonZero of an initializer is counted by the build" {
+    agrees_on_cpu::<cases::NonZeroKnownCase>();
+}
+
+test "Compress along the first axis" {
+    agrees_on_cpu::<cases::CompressCase>();
+}
+
+test "Compress along a middle axis" {
+    agrees_on_cpu::<cases::CompressMiddleCase>();
+}
+
+test "Compress along an axis counted from the end" {
+    agrees_on_cpu::<cases::CompressLastCase>();
+}
+
+test "Compress discards the slices past a short condition" {
+    agrees_on_cpu::<cases::CompressShortCase>();
+}
+
+test "Compress keeps none" {
+    agrees_on_cpu::<cases::CompressNoneCase>();
+}
+
+test "Compress keeps all" {
+    agrees_on_cpu::<cases::CompressAllCase>();
+}
+
+test "Compress flattens where it is given no axis" {
+    agrees_on_cpu::<cases::CompressFlattenedCase>();
+}
+
+test "Compress by an initializer is counted by the build" {
+    agrees_on_cpu::<cases::CompressKnownCase>();
+}
+
+test "Compress of halves" {
+    agrees_on_cpu::<cases::CompressKnownHalfCase>();
+}
+
+test "Unique sorts" {
+    agrees_on_cpu::<cases::UniqueCase>();
+    agrees_on_cpu::<cases::UniquePlacesCase>();
+    agrees_on_cpu::<cases::UniqueInverseCase>();
+    agrees_on_cpu::<cases::UniqueCountsCase>();
+}
+
+test "Unique keeps the order of first occurrence" {
+    agrees_on_cpu::<cases::UniqueInOrderCase>();
+    agrees_on_cpu::<cases::UniqueInOrderPlacesCase>();
+    agrees_on_cpu::<cases::UniqueInOrderInverseCase>();
+    agrees_on_cpu::<cases::UniqueInOrderCountsCase>();
+}
+
+test "Unique sorts rows" {
+    agrees_on_cpu::<cases::UniqueRowsCase>();
+    agrees_on_cpu::<cases::UniqueRowsPlacesCase>();
+    agrees_on_cpu::<cases::UniqueRowsInverseCase>();
+    agrees_on_cpu::<cases::UniqueRowsCountsCase>();
+}
+
+test "Unique keeps the order rows first occur in" {
+    agrees_on_cpu::<cases::UniqueRowsInOrderCase>();
+    agrees_on_cpu::<cases::UniqueRowsInOrderPlacesCase>();
+    agrees_on_cpu::<cases::UniqueRowsInOrderInverseCase>();
+    agrees_on_cpu::<cases::UniqueRowsInOrderCountsCase>();
+}
+
+test "Unique sorts columns" {
+    agrees_on_cpu::<cases::UniqueColumnsCase>();
+    agrees_on_cpu::<cases::UniqueColumnsPlacesCase>();
+    agrees_on_cpu::<cases::UniqueColumnsInverseCase>();
+    agrees_on_cpu::<cases::UniqueColumnsCountsCase>();
+}
+
+test "Unique flattens where it is given no axis" {
+    agrees_on_cpu::<cases::UniqueTableCase>();
+}
+
+test "Unique along the one axis of a list" {
+    agrees_on_cpu::<cases::UniqueListAxisCase>();
+}
+
+test "Unique of slices of two axes" {
+    agrees_on_cpu::<cases::UniqueBlocksCase>();
+}
+
+test "onnxruntime's Unique" {
+    agrees_on_cpu::<cases::ContribUniqueCase>();
+    agrees_on_cpu::<cases::ContribUniqueInverseCase>();
+    agrees_on_cpu::<cases::ContribUniqueCountsCase>();
+}
+
+test "a pass counts among what it counted" {
+    agrees_on_cpu::<cases::CompressTwiceCase>();
+}
+
+test "a pass reads two lengths it counted" {
+    agrees_on_cpu::<cases::CountedExtentsCase>();
+}
+
+test "what is kept meets a weight and an input" {
+    agrees_on_cpu::<cases::CompressWeighedCase>();
+}
+
+test "NonMaxSuppression" {
+    agrees_on_cpu::<cases::NonMaxSuppressionCase>();
+}
+
+test "NonMaxSuppression stops at the most boxes" {
+    agrees_on_cpu::<cases::NonMaxSuppressionMostCase>();
+}
+
+test "NonMaxSuppression leaves out a low score" {
+    agrees_on_cpu::<cases::NonMaxSuppressionScoredCase>();
+}
+
+test "NonMaxSuppression by its default thresholds" {
+    agrees_on_cpu::<cases::NonMaxSuppressionDefaultsCase>();
+}
+
+test "NonMaxSuppression selects no box by default" {
+    agrees_on_cpu::<cases::NonMaxSuppressionNoneCase>();
+}
+
+test "NonMaxSuppression keeps an overlap of exactly the threshold" {
+    agrees_on_cpu::<cases::NonMaxSuppressionExactlyCase>();
+}
+
+test "NonMaxSuppression reads any diagonal pair of corners" {
+    agrees_on_cpu::<cases::NonMaxSuppressionFlippedCase>();
+}
+
+test "NonMaxSuppression reads centers and sizes" {
+    agrees_on_cpu::<cases::NonMaxSuppressionCenteredCase>();
+}
+
+test "NonMaxSuppression of batches and classes" {
+    agrees_on_cpu::<cases::NonMaxSuppressionBatchesCase>();
+}
+
+test "DynamicTimeWarping" {
+    agrees_on_cpu::<cases::DynamicTimeWarpingCase>();
+}
+
+test "DynamicTimeWarping of more rows than columns" {
+    agrees_on_cpu::<cases::DynamicTimeWarpingTallCase>();
+}
+
+test "DynamicTimeWarping of a batch of one" {
+    agrees_on_cpu::<cases::DynamicTimeWarpingBatchCase>();
+}
+
+test "DynamicTimeWarping chooses between equal paths" {
+    agrees_on_cpu::<cases::DynamicTimeWarpingTiesCase>();
+    agrees_on_cpu::<cases::DynamicTimeWarpingFlatCase>();
+    agrees_on_cpu::<cases::DynamicTimeWarpingAroundCase>();
+}
+
+test "DynamicTimeWarping takes the lowest cost of all paths" {
+    agrees_on_cpu::<cases::DynamicTimeWarpingFlatTallCase>();
+}
+
+test "DynamicTimeWarping of one point, and of one row" {
+    agrees_on_cpu::<cases::DynamicTimeWarpingOneCase>();
+    agrees_on_cpu::<cases::DynamicTimeWarpingRowCase>();
+}
+
+test "RemovePadding" {
+    agrees_on_cpu::<cases::RemovePaddingCase>();
+}
+
+test "RemovePadding lists where each token was" {
+    agrees_on_cpu::<cases::RemovePaddingOffsetsCase>();
+    agrees_on_cpu::<cases::RemovePaddingEndsCase>();
+    agrees_on_cpu::<cases::RemovePaddingLongestCase>();
+}

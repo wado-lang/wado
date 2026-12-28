@@ -199,10 +199,10 @@ test "each axis's name says where it came from" {
 }
 
 test "an operator with no shape rule stops the build naming it" {
-    let indices = `agraph (int64[2, 3] X) => (int64[2, 3] Y) {
-        Y = NonZero(X)
+    let drawn = `agraph (float[2, 3] X) => (float[2, 3] Y) {
+        Y = Bernoulli(X)
     }`;
-    assert refused(indices) == "NonZero: no shape rule for this operator";
+    assert refused(drawn) == "Bernoulli: no shape rule for this operator";
 }
 
 test "an unknown dimension's length is a symbol of where it was declared" {
@@ -1153,6 +1153,37 @@ test "a gather owes that its indices fit the axes they do not index" {
     assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
 }
 
+test "a TopK keeps every axis but the one it ranks, along which it owes K elements" {
+    let source = |k: String| `<ir_version: 8, opset_import: ["" : 24]> g (float[B, S, 4] X, float[T] Z) => (float[?, ?, ?] Y)
+        <int64[1] Three = {3}> {
+        T = Shape(Z)
+        Y, I = TopK <axis = 1, sorted = 0> (X, ${k})
+    }`;
+    assert y_axes(source("Three")) == Result::Ok("B=B,Y1=3,X2=4");
+    assert owed_by(source("Three")) == ["Y = TopK: K must be at most axis 1 of X (S - 3 >= 0)"] as List<String>;
+    assert y_axes(source("T")) == Result::Ok("B=B,Y1=T,X2=4");
+    assert owed_by(source("T")).len() == 2;
+}
+
+test "a TopK its operands do not fit stops the build" {
+    for let [node, reason] of [
+        ["TopK(X, N)", "operand N is computed at run time, and the build reads it"],
+        ["TopK(X, None)", "K must be positive, and it is not"],
+        ["TopK(X, Four)", "K must be at most axis 1 of X, and it is not"],
+        ["TopK <axis = 0> (X, Three)", "K must be at most axis 0 of X, and it is not"],
+        ["TopK(X, Two)", "K holds 2 counts, and the operator reads one"],
+        ["TopK <axis = 2> (X, Three)", "axis 2 is outside rank 2"],
+        ["TopK(B, Three)", "B is bool"],
+    ] as List<[String, String]> {
+        let source = `<ir_version: 8, opset_import: ["" : 19]> g (float[2, 3] X, bool[2, 3] B, int64[1] N) => (float[?, ?] Y)
+            <int64[1] None = {0}, int64[1] Three = {3}, int64[1] Four = {4}, int64[2] Two = {1, 1}> {
+            Y, I = ${node}
+        }`;
+        let refusal = y_axes(source).unwrap_err();
+        assert refusal.contains(&reason), node;
+    }
+}
+
 test "a Pad by a count the run knows owes that it removes nothing" {
     for let mode of ["constant", "wrap"] {
         let owed = owed_by(
@@ -1521,7 +1552,7 @@ test "an output declared as an element other than the one computed stops the bui
     let source = `g (int64[4] M) => (float[4] Y) {
         Y = Identity(M)
     }`;
-    assert y_axes(source).unwrap_err() == "Y: declared float and computed in i64";
+    assert y_axes(source).unwrap_err() == "Y: declared float and computed in int64";
 }
 
 test "a Reshape to the Shape of a symbolic tensor keeps its axes" {
@@ -3668,4 +3699,548 @@ test "a GatedDeltaNet takes tokens its batch divides" {
         "g (float[B, S, 20] X, float[B, S, 4] D, float[B, 4, 3, 2] P) => (float[?, ?, ?] Y) <int64[2] R = {-1, 20}, int64[2] G = {-1, 4}> { Q = Reshape (X, R) E = Reshape (D, G) Y = com.microsoft.GatedDeltaNet (Q, \"\", \"\", \"\", E, E, P) }",
     );
     assert axes matches { Ok(_) }, `${axes:?}`;
+}
+
+/// Why a `SparseAttention` of 4 tokens over a cache of 32 is refused: 4 heads of
+/// 8 in the query, 2 in the key.
+fn sparse_attention(attrs: String, layouts: i32, operands: String) -> String {
+    return refused(
+        `g (float[1, 4, 32] Q, float[1, 4, 16] K, float[1, 2, 32, 8] P, float[1, 2, 40, 8] L, float[33, 4] W, int32[${layouts}, 3] R, int32[${layouts}, 2] C) => (float[?, ?, ?] Y) <int32 T = {4}, int32[1] N = {4}> { Y, NK, NV = com.microsoft.SparseAttention <num_heads = 4, kv_num_heads = 2, sparse_block_size = 16, ${attrs}> (${operands}, R, C, T, N, W, W) }`,
+    );
+}
+
+test "a SparseAttention refuses heads, layouts and a cache that do not go together" {
+    let half = sparse_attention("scale = 0.5", 1, "Q, K, \"\", P, P");
+    assert half == "Y = com.microsoft.SparseAttention: is given one of key and value, which go together", half;
+    let layouts = sparse_attention("scale = 0.5", 3, "Q, K, K, P, P");
+    assert layouts == "Y = com.microsoft.SparseAttention: 3 layouts do not divide the 4 heads", layouts;
+    let long = sparse_attention("scale = 0.5", 1, "Q, K, K, L, L");
+    assert long == "Y = com.microsoft.SparseAttention: the 40 keys of the cache must lie in 2 blocks of 16, and it is not", long;
+    let turned = sparse_attention("do_rotary = 1", 1, "Q, Q, K, P, P");
+    assert turned == "Y = com.microsoft.SparseAttention: axis 2 of Q must be 16, and it is not", turned;
+}
+
+/// Why a `DynamicSparseAttention` of 2 tokens after 3 is refused: 2 heads of 8,
+/// which one key head serves.
+fn dynamic_sparse_attention(outputs: String, attrs: String, operands: String, total: i32, more: String) -> String {
+    return refused(
+        `g (float[1, 2, 16] Q, float[1, 2, 8] K, float[1, 1, 3, 8] P, float[8] W, float[9, 2] C, int32[2, 1] I, int32[2] M, int8[1, 1, 3, 8] B) => (float[?, ?, ?] Y) <int32[1] N = {4}, int32 T = {${total}}> { ${outputs} = com.microsoft.DynamicSparseAttention <num_heads = 2, kv_num_heads = 1, ${attrs}> (Q, K, K, ${operands}, I, M, N, T${more}) }`,
+    );
+}
+
+test "a DynamicSparseAttention refuses a mode that does not read its source" {
+    let of = |attrs: String| dynamic_sparse_attention("Y", attrs, "P, P, \"\", \"\"", 5, "");
+    let apart = of("attention_mode = \"selected_only\", selected_kv_source = \"auxiliary\"");
+    assert apart == "Y = com.microsoft.DynamicSparseAttention: attention_mode selected_only does not read the selected_kv_source auxiliary", apart;
+    let local = "attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\"";
+    let bare = of(`${local}, local_window_size = 0`);
+    assert bare == "Y = com.microsoft.DynamicSparseAttention: local_window_size 0 is not positive", bare;
+    let missing = of(`${local}, local_window_size = 2`);
+    assert missing == "Y = com.microsoft.DynamicSparseAttention: is given no operand 5, which it needs", missing;
+}
+
+test "a DynamicSparseAttention refuses operands that do not go together" {
+    let main = "attention_mode = \"selected_only\", selected_kv_source = \"main\"";
+    let of = |attrs: String, past: String, total: i32, more: String| dynamic_sparse_attention(
+        "Y",
+        `${main}, ${attrs}`,
+        `${past}, "", ""`,
+        total,
+        more,
+    );
+    let unit = "scale = 0.5";
+    let total = of(unit, "P, P", 6, "");
+    assert total == "Y = com.microsoft.DynamicSparseAttention: total_sequence_length must be the past and the sequence, and it is not", total;
+    let whole = of(unit, "B, B", 5, "");
+    assert whole == "Y = com.microsoft.DynamicSparseAttention: an int8 cache and its scales go together", whole;
+    let offset = of("do_rotary = 1, rotary_offset = 4", "P, P", 5, ", C, C");
+    assert offset == "Y = com.microsoft.DynamicSparseAttention: rotary_offset 4 is no multiple of 8", offset;
+    let long = of("do_rotary = 1, rotary_offset = 8", "P, P", 5, ", C, C");
+    assert long == "Y = com.microsoft.DynamicSparseAttention: turns 4 elements from 8 of a head of 8", long;
+    let single = of("output_bf16 = 1", "P, P", 5, "");
+    assert single == "Y = com.microsoft.DynamicSparseAttention: output_bf16 rounds the result of a float16 query alone", single;
+    let norm = of(unit, "P, P", 5, ", \"\", \"\", \"\", W");
+    assert norm.contains("qk_norm_epsilon"), norm;
+    let status = dynamic_sparse_attention("Y, K2, V2, S", main, "P, P, \"\", \"\"", 5, "");
+    assert status == "Y = com.microsoft.DynamicSparseAttention: the validation of committed_length and validation_status is not compiled", status;
+}
+
+test "a SparseAttentionIndexer refuses the policy csa, and what only it reads" {
+    let of = |attrs: String, more: String| refused(
+        `g (float[1, 2, 8] Q, float[1, 2, 4] K, float[4] W, float[9, 4] C, float[9, 6] L, float[1, 3, 4] P, int64[1, 4] M) => (int32[?, ?, ?] Y) { Y, N = com.microsoft.SparseAttentionIndexer <compress_ratio = 2, ${attrs}> (Q, K, W, W, ${more}) }`,
+    );
+    let csa = of("policy_mode = \"csa\", index_topk = 2", "C, C, \"\", P");
+    assert csa == "Y = com.microsoft.SparseAttentionIndexer: policy_mode csa is not compiled: its documentation does not say which position turns an entry", csa;
+    let qsa = "policy_mode = \"qsa\", token_budget = 4";
+    let both = of(`${qsa}, index_topk = 2`, "C, C, \"\", P");
+    assert both == "Y = com.microsoft.SparseAttentionIndexer: index_topk is only for policy_mode csa", both;
+    let gate = of(qsa, "C, C, \"\", P, K");
+    assert gate == "Y = com.microsoft.SparseAttentionIndexer: operand K is only for policy_mode csa", gate;
+    let odd = of("policy_mode = \"qsa\", token_budget = 5", "C, C, \"\", P");
+    assert odd == "Y = com.microsoft.SparseAttentionIndexer: compress_ratio 2 does not divide token_budget 5", odd;
+    let wide = of(qsa, "L, L, \"\", P");
+    assert wide == "Y = com.microsoft.SparseAttentionIndexer: turns 6 elements of a head of 4", wide;
+    let short = of(qsa, "C, C, M, P");
+    assert short == "Y = com.microsoft.SparseAttentionIndexer: axis 1 of M must be 5, and it is not", short;
+}
+
+/// The axes of a `DynamicSparseAttention` of S tokens for `rows` lists of
+/// entries, over a cache of `held` whose total is `total`.
+fn over_cache(rows: String, held: String, total: String) -> Result<String, String> {
+    return y_axes(
+        `g (float[B, S, 16] Q, float[B, S, 8] K, float[B, 1, ${held}, 8] P, int32[${rows}, M] I, int32[${rows}] C, int32[B] N) => (float[?, ?, ?] Y) { A = Shape <start = 1, end = 2> (Q) D = Shape <start = 2, end = 3> (P) G = Add (A, D) F = Constant <value_int = 5> () Z = Cast <to = 6> (${total}) Y = com.microsoft.DynamicSparseAttention <num_heads = 2, kv_num_heads = 1, attention_mode = "selected_only", selected_kv_source = "main"> (Q, K, K, P, P, "", "", I, C, N, Z) }`,
+    );
+}
+
+test "a DynamicSparseAttention takes lists of entries on an axis of their own" {
+    let axes = over_cache("R", "P", "G");
+    assert axes matches { Ok(_) }, `${axes:?}`;
+}
+
+test "a DynamicSparseAttention appends to a cache or writes into it as the build can tell" {
+    let buffered = over_cache("R", "8", "F");
+    assert buffered matches { Ok(_) }, `${buffered:?}`;
+    let either = `${over_cache("R", "L", "F").unwrap_err()}`;
+    assert either == "Y = com.microsoft.DynamicSparseAttention: the build cannot tell whether P is a buffer that holds the 5 of total_sequence_length, or the L keys before the sequence; `dims` can bind the axes", either;
+}
+
+/// The operands of a `PagedAttention` of N tokens of 3 requests, 4 heads of 8 in
+/// the query and 2 in the key, over B blocks of 16.
+global PAGED_OPERANDS: String = "float16[N, 32] Q, float16[N, 16] K, float16[B, 16, 2, 8] KC, float16[B, 16, 1, 8] LC, int8[B, 16, 2, 8] IC, int32[4] O, int32[3] P, int32[3, G] T, float16[N, 8] D, float16[N, 24] R24, float[2, 64] DT, float16[8] W";
+
+/// The axes of `Y`, which a node `op` of `attrs` over `operands` names among
+/// its `outputs`, or the node `after` it.
+fn over_pages(
+    op: String,
+    outputs: String,
+    attrs: String,
+    operands: String,
+    after: String = "",
+) -> Result<String, String> {
+    return y_axes(
+        `g (${PAGED_OPERANDS}, int32[N, M] I, int32[N] L, float16[3, A, 1, 8] AK, int32[3] AL) => (float16[?, ?] Y) { ${outputs} = com.microsoft.${op} <num_heads = 4, ${attrs}> (${operands}) ${after} }`,
+    );
+}
+
+test "what a PagedAttention computes is added to a row of its tokens" {
+    let plain = over_pages(
+        "PagedAttention",
+        "A, NK, NV",
+        "kv_num_heads = 2",
+        "Q, K, K, KC, KC, O, P, T",
+        "Y = Add (A, Q)",
+    );
+    assert plain matches { Ok(_) }, `${plain:?}`;
+    let latent = over_pages(
+        "PagedAttention",
+        "A, NK",
+        "kv_num_heads = 1, kv_cache_layout = \"LATENT\", v_head_size = 6, scale = 0.5",
+        "Q, D, \"\", LC, \"\", O, P, T",
+        "Y = Add (A, R24)",
+    );
+    assert latent matches { Ok(_) }, `${latent:?}`;
+    let sparse = over_pages(
+        "SparsePagedAttention",
+        "A, NK, NV",
+        "kv_num_heads = 2, attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\", auxiliary_kv_shared = 1",
+        "Q, K, K, KC, KC, O, P, T, \"\", I, L, AK, \"\", AL",
+        "Y = Add (A, Q)",
+    );
+    assert sparse matches { Ok(_) }, `${sparse:?}`;
+}
+
+test "a PagedAttention refuses a cache and operands that do not go together" {
+    let of = |outputs: String, attrs: String, operands: String| -> String {
+        let refusal = over_pages("PagedAttention", outputs, attrs, operands).unwrap_err();
+        return refusal.trim_prefix("Y = com.microsoft.PagedAttention: ").to_string();
+    };
+    let every = "Y, NK, NV";
+    let two = "kv_num_heads = 2";
+    let plain = "Q, K, K, KC, KC, O, P, T";
+    let lost = of("Y, NK", two, plain);
+    assert lost == "names no value_cache_out, and the cache it stores would be lost", lost;
+    let layout = of(every, `${two}, kv_cache_layout = "BOTH"`, plain);
+    assert layout == "kv_cache_layout BOTH is neither SEPARATE nor LATENT", layout;
+    let split = of("Y, NK", "kv_num_heads = 2, kv_cache_layout = \"LATENT\"", "Q, D, \"\", LC, \"\", O, P, T");
+    assert split == "a LATENT cache holds one head, and no value apart from it", split;
+    let wide = of(every, `${two}, v_head_size = 6`, plain);
+    assert wide == "v_head_size 6 needs a LATENT cache, heads of 8 that hold it, and a scale", wide;
+    let int8 = of(every, two, "Q, K, K, IC, IC, O, P, T");
+    assert int8 == "an int8 cache, its k_quant_type and its k_scale go together", int8;
+    let packed = of(every, `${two}, k_cache_dtype = "int4"`, plain);
+    assert packed == "k_cache_dtype is int4, and the cache holds float16", packed;
+    let norm = of(every, two, `${plain}, "", "", "", "", W`);
+    assert norm == "is given one of q_norm_weight and k_norm_weight", norm;
+    let clip = of(every, `${two}, qk_clip = 1.0`, plain);
+    assert clip == "qk_clip, rel_clip, v_rms_norm and log_scale_alpha need a rel_query", clip;
+    let relative = `${plain}, "", "", "", "", "", "", "", "", "", D, DT`;
+    let capped = of(every, `${two}, softcap = 1.0`, relative);
+    assert capped == "relative positions beside a rotation, a softcap or a norm are not compiled", capped;
+    let warm = of(every, `${two}, log_scale_alpha = 1.0`, relative);
+    assert warm == "is given no operand 22, which it needs", warm;
+}
+
+test "a SparsePagedAttention refuses a mode that does not read its source" {
+    let of = |attrs: String| -> String {
+        let operands = "Q, K, K, KC, KC, O, P, T, \"\", I, L";
+        let refusal = over_pages("SparsePagedAttention", "Y, NK, NV", `kv_num_heads = 2, ${attrs}`, operands);
+        return refusal.unwrap_err().trim_prefix("Y = com.microsoft.SparsePagedAttention: ").to_string();
+    };
+    let apart = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"main\"");
+    assert apart == "attention_mode local_plus_selected does not read the selected_kv_source main", apart;
+    let missing = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\"");
+    assert missing == "is given no operand 11, which it needs", missing;
+}
+
+/// A `PackedSparseAttentionIndexer` of N tokens of 3 requests, blocks of 2 and a
+/// state of 5.
+fn packed_indexer(outputs: String, attrs: String, more: String) -> Result<String, String> {
+    return y_axes(
+        `g (float[N, 8] Q, float[N, 4] K, float[4] W, float[9, 4] C, int32[4] O, int32[3] P, float[3, 5, 4] S, float[3, 3, 4] B, int32[3, 2] L) => (int32[?, ?] Y) { ${outputs} = com.microsoft.PackedSparseAttentionIndexer <policy_mode = "qsa", compress_ratio = 2, token_budget = 4, ${attrs}> (Q, K, W, W, C, C, O, P, "", "", "", "", S, B, "", L${more}) }`,
+    );
+}
+
+test "a PackedSparseAttentionIndexer lists as many entries for each token as its budget holds" {
+    let axes = packed_indexer("Y, A, D, E, \"\", F", "state_capacity = 5", "");
+    assert axes == Result::Ok("N=N,Y1=5"), `${axes:?}`;
+}
+
+test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexShare read" {
+    let of = |outputs: String, attrs: String, more: String| -> String {
+        let refusal = packed_indexer(outputs, attrs, more).unwrap_err();
+        return refusal.trim_prefix("Y = com.microsoft.PackedSparseAttentionIndexer: ").to_string();
+    };
+    let every = "Y, A, D, E, \"\", F";
+    let gate = of("Y, A, D, E, G, F", "state_capacity = 5", "");
+    assert gate == "output G is only for policy_mode csa", gate;
+    let short = of(every, "state_capacity = 6", "");
+    assert short == "axis 1 of S must be 6, and it is not", short;
+    let shared = of(every, "state_capacity = 5, max_output_entries = 8", "");
+    assert shared == "max_output_entries of the IndexShare interface is not compiled", shared;
+    let empty = of(`${every}, U`, "state_capacity = 5", "");
+    assert empty == "names state_update, which a state_update_capacity of 0 leaves empty", empty;
+    let captured = of(`${every}, U`, "state_capacity = 5, state_update_capacity = 2", "");
+    assert captured == "is given no operand 16, which it needs", captured;
+    let many = of(every, "state_capacity = 5, state_update_capacity = 9", "");
+    assert many == "state_update_capacity 9 is not in [0, 8]", many;
+}
+
+/// Why `op` of a matrix of 3 features refuses `attrs`.
+fn classical_refusal(op: String, attrs: String) -> String {
+    return refusal_at(op, 4, attrs);
+}
+
+/// Why `call` of a string list `S`, a string matrix `M` of 2 rows and an int64
+/// list `I` is refused.
+fn text_refusal(call: String) -> String {
+    let source = `<ir_version: 8, opset_import: ["" : 20, "ai.onnx.ml" : 4, "com.microsoft" : 1]>
+        g (string[C] S, string[2, C] M, int64[C] I) => (string[?] Y) { Y = ${call} }`;
+    return y_axes(source).unwrap_err();
+}
+
+test "an operator refuses the strings it does not read, and numbers for the ones it does" {
+    let device = text_refusal("Concat <axis = 0> (S, S)");
+    assert device == "Y = Concat: S holds strings, and a device computes the operator", device;
+    let numbers = text_refusal("StringConcat(S, I)");
+    assert numbers == "Y = StringConcat: operand I is int64, and the operator reads string", numbers;
+    let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
+    assert keys.contains("default_int64 is given, and A holds no string"), keys;
+}
+
+test "a CategoryMapper refuses the default of the other direction" {
+    let cats = `cats_strings = ["a"], cats_int64s = [1]`;
+    let way = text_refusal(`ai.onnx.ml.CategoryMapper <${cats}, default_int64 = 3> (I)`);
+    assert way == "Y = ai.onnx.ml.CategoryMapper: default_int64 is given, and I holds no string", way;
+    let short = text_refusal(`ai.onnx.ml.CategoryMapper <cats_strings = ["a"], cats_int64s = [1, 2]> (I)`);
+    assert short == "Y = ai.onnx.ml.CategoryMapper: cats_strings holds 1 and cats_int64s 2", short;
+}
+
+test "a StringNormalizer refuses more than one row and what it cannot read" {
+    let rows = text_refusal("StringNormalizer(M)");
+    assert rows == "Y = StringNormalizer: axis 0 of M must be 1, and it is not", rows;
+    let action = text_refusal("StringNormalizer <case_change_action = \"TITLE\"> (S)");
+    assert action.contains("case_change_action is TITLE, and not LOWER, UPPER or NONE"), action;
+    let locale = text_refusal("StringNormalizer <locale = \"no locale\"> (S)");
+    assert locale.contains("locale is no locale, which names no locale"), locale;
+}
+
+test "a pattern RE2 does not support is refused" {
+    let ahead = text_refusal("RegexFullMatch <pattern = \"(?=a)\"> (S)");
+    assert ahead.contains("Y = RegexFullMatch: pattern: "), ahead;
+}
+
+test "a StringSplit refuses a negative maxsplit" {
+    let most = y_axes(`<ir_version: 8, opset_import: ["" : 20]>
+        g (string[C] S) => (string[C, ?] Y) { Y, N = StringSplit <maxsplit = -1> (S) }`).unwrap_err();
+    assert most.contains("maxsplit is -1, which counts no splits"), most;
+}
+
+test "a Tokenizer refuses what says no token" {
+    let of = |attrs: String| text_refusal(
+        `com.microsoft.Tokenizer <mark = 0, pad_value = "", ${attrs}> (S)`,
+    )
+        .trim_prefix("Y = com.microsoft.Tokenizer: ")
+        .to_string();
+    let both = of("mincharnum = 1, tokenexp = \"a\", separators = [\" \"]");
+    assert both == "is given both tokenexp and separators", both;
+    let neither = of("mincharnum = 1");
+    assert neither == "is given neither tokenexp nor separators", neither;
+    let empty = of("mincharnum = 1, separators = [\" \", \"\"]");
+    assert empty == "separators holds an empty string among others", empty;
+    let short = of("mincharnum = 0, tokenexp = \"a\"");
+    assert short.contains("mincharnum is 0, and a token holds a character"), short;
+}
+
+test "a TfIdfVectorizer refuses a pool that does not say where each n-gram counts" {
+    let of = |attrs: String| text_refusal(
+        `TfIdfVectorizer <min_gram_length = 1, max_gram_length = 2, max_skip_count = 0, ${attrs}> (I)`,
+    )
+        .trim_prefix("Y = TfIdfVectorizer: ")
+        .to_string();
+    let pool = "pool_int64s = [1, 2, 1, 2]";
+    let split = of(`mode = "TF", ${pool}, ngram_counts = [0, 1], ngram_indexes = [0, 1]`);
+    assert split == "the 2-grams of the pool are from 1 to 4", split;
+    let few = of(`mode = "TF", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1]`);
+    assert few == "2 ngram_indexes for 3 n-grams", few;
+    let shared = of(`mode = "TF", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1, 1]`);
+    assert shared == "ngram_indexes holds 1, which is taken or not in [0, 16777216)", shared;
+    let twice = of(`mode = "TF", pool_int64s = [1, 1, 1, 2], ngram_counts = [0, 2], ngram_indexes = [0, 1, 2]`);
+    assert twice == "the pool holds an n-gram twice", twice;
+    let mode = of(`mode = "tf", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1, 2]`);
+    assert mode == "mode tf is not TF, IDF or TFIDF", mode;
+    let weights = of(`mode = "IDF", ${pool}, ngram_counts = [0, 2], ngram_indexes = [0, 1, 2], weights = [1.0]`);
+    assert weights == "1 weights for 3 n-grams", weights;
+}
+
+test "the operators of ai.onnx.ml refuse a list that does not fit the features" {
+    let widths = classical_refusal("FeatureVectorizer", "inputdimensions = [2]");
+    assert widths == "axis 1 of A must be 2, and it is not", widths;
+    let inputs = classical_refusal("FeatureVectorizer", "inputdimensions = [3, 3]");
+    assert inputs == "inputdimensions gives 2 sizes for 1 inputs", inputs;
+    let values = classical_refusal("Imputer", "imputed_value_floats = [1.0, 2.0]");
+    assert values == "axis 1 of A must be 2, and it is not", values;
+    let empty = classical_refusal("Imputer", "imputed_value_floats = []");
+    assert empty == "imputed_value_floats holds 0 values rather than one", empty;
+    let pairs = classical_refusal("Scaler", "offset = [1.0], scale = [1.0, 2.0, 3.0]");
+    assert pairs == "1 offsets and 3 scales", pairs;
+    let keys = classical_refusal("LabelEncoder", "keys_floats = [1.0, 2.0], values_floats = [1.0]");
+    assert keys == "2 keys and 1 values", keys;
+}
+
+test "a linear model refuses coefficients its models do not share" {
+    let uneven = classical_refusal("LinearRegressor", "coefficients = [1.0, 1.0, 1.0, 1.0], targets = 3");
+    assert uneven == "4 coefficients do not share 3 targets", uneven;
+    let narrow = classical_refusal("LinearRegressor", "coefficients = [1.0, 1.0]");
+    assert narrow == "axis 1 of A must be 2, and it is not", narrow;
+    let shifts = classical_refusal("LinearRegressor", "coefficients = [1.0, 1.0, 1.0], intercepts = [1.0, 2.0]");
+    assert shifts == "2 intercepts for 1 models", shifts;
+    let of = |more: String| classical_refusal("LinearClassifier", `coefficients = [1.0, 1.0, 1.0], ${more}`);
+    let labels = of("classlabels_ints = [1, 2, 3]");
+    assert labels == "1 sets of coefficients for 3 labels", labels;
+    let probit = of("classlabels_ints = [1, 2], post_transform = \"PROBIT\"");
+    assert probit == "PROBIT of one score for two labels is not documented", probit;
+    for let classes of ["[1]", "[1, 2]"] {
+        let transform = of(`classlabels_ints = ${classes}, post_transform = "TANH"`);
+        assert transform == "post_transform TANH is not NONE, SOFTMAX, LOGISTIC, SOFTMAX_ZERO or PROBIT", transform;
+    }
+}
+
+test "the operators of ai.onnx.ml refuse a mode they do not compile" {
+    let norm = classical_refusal("Normalizer", "norm = \"L3\"");
+    assert norm == "norm L3 is not MAX, L1 or L2", norm;
+    let zeros = classical_refusal("OneHotEncoder", "cats_int64s = [1], zeros = 0");
+    assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
+}
+
+/// As `classical_refusal`, of `version` of `ai.onnx.ml` rather than 4.
+fn refusal_at(op: String, version: i32, attrs: String) -> String {
+    let outputs = if op.ends_with("Classifier") { "Y, Z" } else { "Y" };
+    let refusal = y_axes(
+        `<ir_version: 8, opset_import: ["" : 17, "ai.onnx.ml" : ${version}]> g (float[2, 3] A) => (float[?, ?] Y) {
+            ${outputs} = ai.onnx.ml.${op} <${attrs}> (A)
+        }`,
+    );
+    return refusal.unwrap_err().trim_prefix(`Y = ai.onnx.ml.${op}: `).to_string();
+}
+
+test "a tree listed a node at a time is refused where its nodes make no tree" {
+    let of = |mode: String, feature: i32, yes: i32, voter: i32, more: String| refusal_at(
+        "TreeEnsembleRegressor",
+        3,
+        `nodes_treeids = [0, 0, 0], nodes_nodeids = [0, 1, 2], nodes_featureids = [${feature}, 0, 0],
+        nodes_modes = ["${mode}", "LEAF", "LEAF"], nodes_values = [0.5, 0.0, 0.0],
+        nodes_truenodeids = [${yes}, 0, 0], nodes_falsenodeids = [2, 0, 0],
+        target_treeids = [0], target_nodeids = [${voter}], target_ids = [0], target_weights = [1.0], ${more}`,
+    );
+    let mode = of("BRANCH_MEMBER", 0, 1, 1, "n_targets = 1");
+    assert mode == "the mode BRANCH_MEMBER of a node is not one of the operator's", mode;
+    let feature = of("BRANCH_LEQ", 3, 1, 1, "n_targets = 1");
+    assert feature == "the feature 3 of a node must be below 3, and it is not", feature;
+    let missing = of("BRANCH_LEQ", 0, 7, 1, "n_targets = 1");
+    assert missing == "tree 0 has no node 7", missing;
+    let looped = refusal_at(
+        "TreeEnsembleRegressor",
+        3,
+        "nodes_treeids = [0], nodes_nodeids = [0], nodes_featureids = [0], nodes_modes = [\"BRANCH_LEQ\"],
+        nodes_values = [0.5], nodes_truenodeids = [0], nodes_falsenodeids = [0], n_targets = 1,
+        target_treeids = [], target_nodeids = [], target_ids = [], target_weights = []",
+    );
+    assert looped == "tree 0 has no root", looped;
+    let apart = of("BRANCH_LEQ", 0, 2, 1, "n_targets = 1");
+    assert apart == "tree 0 has two roots", apart;
+    let voter = of("BRANCH_LEQ", 0, 1, 0, "n_targets = 1");
+    assert voter == "node 0 of tree 0 votes, and is no leaf", voter;
+    let base = of("BRANCH_LEQ", 0, 1, 1, "n_targets = 1, base_values = [1.0, 2.0]");
+    assert base == "2 base_values for 1 targets", base;
+    let aggregate = of("BRANCH_LEQ", 0, 1, 1, "n_targets = 1, aggregate_function = \"MEDIAN\"");
+    assert aggregate == "aggregate_function MEDIAN is not AVERAGE, SUM, MIN or MAX", aggregate;
+}
+
+test "TreeEnsembleClassifier refuses a vote for none of its labels" {
+    let of = |labels: String| refusal_at(
+        "TreeEnsembleClassifier",
+        3,
+        `nodes_treeids = [0], nodes_nodeids = [0], nodes_featureids = [0], nodes_modes = ["LEAF"], nodes_values = [0.0],
+        nodes_truenodeids = [0], nodes_falsenodeids = [0], class_treeids = [0], class_nodeids = [0], class_ids = [2],
+        class_weights = [1.0], ${labels}`,
+    );
+    let strings = of("classlabels_strings = [\"a\", \"b\"]");
+    assert strings == "a leaf votes for target 2 of 2", strings;
+    let vote = of("classlabels_int64s = [4, 6]");
+    assert vote == "a leaf votes for target 2 of 2", vote;
+}
+
+test "TreeEnsemble refuses a number that names nothing" {
+    let of = |mode: i32, yes: i32, is_leaf: i32, more: String| refusal_at(
+        "TreeEnsemble",
+        5,
+        `n_targets = 1, tree_roots = [0], nodes_modes = uint8[1] {${mode}}, nodes_featureids = [0],
+        nodes_splits = float[1] {0.5}, nodes_truenodeids = [${yes}], nodes_trueleafs = [${is_leaf}],
+        nodes_falsenodeids = [0], nodes_falseleafs = [1], leaf_targetids = [0], leaf_weights = float[1] {1.0} ${more}`,
+    );
+    let mode = of(7, 0, 1, "");
+    assert mode == "the mode 7 of a node is not in [0, 6]", mode;
+    let sets = of(6, 0, 1, "");
+    assert sets == "membership_values lists fewer sets than nodes test", sets;
+    let leaf = of(0, 3, 1, "");
+    assert leaf == "a tree has no leaf 3", leaf;
+    let node = of(0, 3, 0, "");
+    assert node == "a tree has no node 3", node;
+    let looped = of(0, 0, 0, "");
+    assert looped == "a tree leads back to a node it has passed", looped;
+    let aggregate = of(0, 0, 1, ", aggregate_function = 4");
+    assert aggregate == "aggregate_function 4 is not in [0, 3]", aggregate;
+    let transform = of(0, 0, 1, ", post_transform = 5");
+    assert transform == "post_transform 5 is not in [0, 4]", transform;
+}
+
+test "SVMRegressor refuses what its attributes disagree on" {
+    let of = |more: String| classical_refusal("SVMRegressor", `coefficients = [1.0, 1.0, 1.0], ${more}`);
+    let rho = of("rho = [0.5, 0.5]");
+    assert rho == "rho holds 2 numbers rather than 1", rho;
+    let linear = of("rho = [0.5], kernel_type = \"RBF\"");
+    assert linear == "the kernel RBF is given no support vectors", linear;
+    let supports = of("rho = [0.5], n_supports = 2, support_vectors = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]");
+    assert supports == "3 coefficients for 2 support vectors", supports;
+    let vectors = of("rho = [0.5], n_supports = 3, support_vectors = [1.0, 1.0]");
+    assert vectors == "2 numbers are not 3 vectors", vectors;
+    let nine = "rho = [0.5], n_supports = 3, support_vectors = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]";
+    let params = of(`${nine}, kernel_type = "RBF", kernel_params = [1.0]`);
+    assert params == "kernel_params holds 1 numbers rather than 3", params;
+    let kernel = of(`${nine}, kernel_type = "COSINE", kernel_params = [1.0, 0.0, 2.0]`);
+    assert kernel == "kernel_type COSINE is not LINEAR, POLY, RBF or SIGMOID", kernel;
+    let anomaly = of("rho = [0.5], one_class = 1, post_transform = \"LOGISTIC\"");
+    assert anomaly == "a one-class machine is given a post_transform", anomaly;
+}
+
+test "SVMClassifier refuses what its attributes disagree on" {
+    let of = |more: String| classical_refusal("SVMClassifier", more);
+    let linear = "classlabels_ints = [4, 6], coefficients = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0], rho = [0.5]";
+    let odds = of(`${linear}, prob_a = [1.0], prob_b = [1.0]`);
+    assert odds == "prob_a is given to a machine without support vectors", odds;
+    let machines = "classlabels_ints = [4, 6], coefficients = [1.0, 1.0], rho = [0.5], support_vectors = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]";
+    let counts = of(`${machines}, vectors_per_class = [2]`);
+    assert counts == "vectors_per_class counts for 1 classes of 2", counts;
+    let negative = of(`${machines}, vectors_per_class = [3, -1]`);
+    assert negative == "a class has -1 support vectors", negative;
+    let weights = of(`${machines}, vectors_per_class = [2, 1]`);
+    assert weights == "2 coefficients for 3 support vectors of 2 classes", weights;
+    let pairs = of(`${machines}, vectors_per_class = [1, 1], prob_a = [1.0], prob_b = [1.0, 2.0]`);
+    assert pairs == "2 probability coefficients for 1 machines", pairs;
+    let probit = of(`${machines}, vectors_per_class = [1, 1], post_transform = "PROBIT"`);
+    assert probit == "PROBIT of one score for two labels is not documented", probit;
+}
+
+/// How many numbers `op` of `ai.onnx.ml` 5, of a matrix of one feature, writes
+/// into the graph under `attrs`, and how many operations.
+fn written_by(op: String, outputs: String, attrs: String) -> [i32, i32] {
+    let { graph, checked, .. } = infer(
+        read(
+            `<ir_version: 8, opset_import: ["" : 17, "ai.onnx.ml" : 5]> g (float[2, 1] A) => (float[?, ?] Y) {
+                ${outputs} = ai.onnx.ml.${op} <${attrs}> (A)
+            }`,
+        ).unwrap(),
+    ).unwrap();
+    let numbers = checked.known.values().map(|known| match &known.elements {
+        Floats(v) => v.len(),
+        Ints(v) => v.len(),
+        _ => 0,
+    }).fold(0, &|sum, len| sum + len);
+    return [numbers, graph.nodes.len()];
+}
+
+/// `count` numbers that `of` gives, as a list of ONNX's text.
+fn listing(count: i32, of: &fn(i32) -> i32) -> String {
+    let mut numbers: List<String> = [];
+    for let i of 0..<count {
+        numbers.push(`${of(i)}`);
+    }
+    return numbers.join(", ");
+}
+
+test "an ensemble writes as many numbers as it lists, not its leaves by its targets" {
+    // Trees of one node, each leaf of which votes for a target of its own.
+    let trees = 64;
+    let same = |value: i32| listing(trees, &|_i| value);
+    let [numbers, _] = written_by("TreeEnsemble", "Y", `
+        n_targets = ${2 * trees}, tree_roots = [${listing(trees, &|i| i)}], nodes_modes = uint8[${trees}] {${same(0)}},
+        nodes_featureids = [${same(0)}], nodes_splits = float[${trees}] {${same(1)}},
+        nodes_truenodeids = [${listing(trees, &|i| 2 * i)}], nodes_trueleafs = [${same(1)}],
+        nodes_falsenodeids = [${listing(trees, &|i| 2 * i + 1)}], nodes_falseleafs = [${same(1)}],
+        leaf_targetids = [${listing(2 * trees, &|i| i)}], leaf_weights = float[${2 * trees}] {${listing(
+        2 * trees,
+        &|i| i,
+    )}}`);
+    assert numbers < 40 * trees, `${numbers}`;
+}
+
+test "a node of a tree searches its members rather than tests one after another" {
+    let members = 100;
+    let [_, operations] = written_by(
+        "TreeEnsemble",
+        "Y",
+        `
+        n_targets = 1, tree_roots = [0], nodes_modes = uint8[1] {6}, nodes_featureids = [0], nodes_splits = float[1] {0.0},
+        nodes_truenodeids = [0], nodes_trueleafs = [1], nodes_falsenodeids = [1], nodes_falseleafs = [1],
+        leaf_targetids = [0, 0], leaf_weights = float[2] {1.0, 2.0},
+        membership_values = float[${members}] {${listing(members, &|i| 3 * i)}}`,
+    );
+    assert operations < 2 * members, `${operations}`;
+}
+
+test "a classifier writes no table of its classes by its machines" {
+    let classes = 12;
+    let pairs = classes * (classes - 1) / 2;
+    let [numbers, _] = written_by("SVMClassifier", "Z, Y", `
+        classlabels_ints = [${listing(classes, &|i| i)}], vectors_per_class = [${listing(classes, &|_i| 1)}],
+        support_vectors = [${listing(classes, &|i| i)}], coefficients = [${listing(2 * pairs, &|i| i)}],
+        rho = [${listing(pairs, &|i| i)}], prob_a = [${listing(pairs, &|i| i)}], prob_b = [${listing(pairs, &|i| i)}]`);
+    assert numbers < 30 * classes * classes, `${numbers}`;
+}
+
+test "the operators of ai.onnx.ml keep a scalar one" {
+    let of = |op: String, attrs: String| y_axes(`g (float X) => (float Y) { Y = ai.onnx.ml.${op} <${attrs}> (X) }`);
+    assert of("LabelEncoder", "keys_floats = [nan, 0.5], values_floats = [1.0, 2.0]") == Result::Ok("");
+    assert of("Imputer", "imputed_value_floats = [1.0]") == Result::Ok("");
+    assert of("Scaler", "offset = [1.0], scale = [2.0]") == Result::Ok("");
 }

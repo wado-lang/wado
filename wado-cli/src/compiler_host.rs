@@ -21,6 +21,7 @@ use crate::args::DEFAULT_LOG_LEVEL;
 use crate::cache::BuildOwner;
 use crate::dep_component::Acquisition;
 use crate::manifest::ProjectManifest;
+use crate::memory_gate::Place;
 use crate::remote;
 use crate::rss::RssSample;
 use crate::run_cache::RunCache;
@@ -87,6 +88,10 @@ pub struct FilesystemCompilerHost {
     /// what the compile would have. Shared with every host
     /// rebased from this one, through which a generator compiles.
     walk_failures: Arc<Mutex<Vec<String>>>,
+    /// Where the compile stands among those it shares memory with. A host
+    /// rebased from this one has none: the files using a generator wait on its
+    /// compile.
+    place: Option<Place>,
 }
 
 /// The package at `root` as a host based at `base` reads it: its index spells
@@ -237,6 +242,7 @@ impl FilesystemCompilerHost {
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
             walk_failures: Arc::default(),
+            place: None,
         }
     }
 
@@ -550,7 +556,15 @@ impl FilesystemCompilerHost {
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
             walk_failures: Arc::clone(&self.walk_failures),
+            place: None,
         }
+    }
+
+    /// Stop the compile at the start of a phase where `place` says to.
+    #[must_use]
+    pub(crate) fn placed_in(mut self, place: Place) -> Self {
+        self.place = Some(place);
+        self
     }
 
     /// Why each remote read through this host, or one rebased from it, failed,
@@ -772,6 +786,12 @@ impl CompilerHost for FilesystemCompilerHost {
             eprintln!("{formatted}");
         }
         self.inner.collect_diagnostic(diagnostic);
+    }
+
+    fn phase_starting(&self) {
+        if let Some(place) = &self.place {
+            place.wait_for_room();
+        }
     }
 
     fn dependency_index(&self) -> wado_compiler::DependencyIndex {

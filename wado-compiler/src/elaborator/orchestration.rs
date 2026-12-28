@@ -1727,12 +1727,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             // Continue the snapshot's table: an `ImplSig` cached there
             // carries `DefId`s, and they only read back as the same
             // declarations if the identities are the same ones.
-            let seed = snapshot_state.map(|s| s.tysys.resolutions.defs().as_ref());
-            let defs = std::sync::Arc::new(DefTable::build_seeded(seed, modules, symbols));
+            let seed = snapshot_state.map(|s| s.tysys.resolutions.as_ref());
+            let defs = std::sync::Arc::new(DefTable::build_seeded(
+                seed.map(|r| r.defs().as_ref()),
+                modules,
+                symbols,
+            ));
             // The type table renders a nominal type's head out of the
             // declaration it carries, so it reads the same identities.
             type_table.borrow_mut().attach_defs(defs.clone());
-            Rc::new(Resolutions::build(modules, symbols, defs))
+            Rc::new(Resolutions::build_seeded(
+                seed.map(|r| (r, &served)),
+                modules,
+                symbols,
+                defs,
+            ))
         };
         for redeclaration in resolutions.redeclarations() {
             let _ = logger.error_in(&redeclaration.module, redeclaration);

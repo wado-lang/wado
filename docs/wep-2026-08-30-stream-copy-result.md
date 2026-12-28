@@ -155,8 +155,7 @@ than trusting that everything else was parameterized above it.
 
 `impl Stream<T>` is the first inherent impl on a generic resource, and the
 receiver-naming path did not know the shape: `base_type_name`,
-`impl_receiver_key`, `fq_base_type_name`, `generic_dispatch_components` and
-`get_struct_name_from_type` each enumerated `GenericInstance` and stopped there.
+`impl_receiver_key`, `fq_base_type_name` and `get_struct_name_from_type` each enumerated `GenericInstance` and stopped there.
 An impl header and the calls to it then mangled under two different heads, so
 the methods and their call sites never met and monomorphize minted no instance.
 A generic resource is declared like the rest, and each of those answers now says

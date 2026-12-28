@@ -62,28 +62,6 @@ use super::solver_bridge::SolverBridge;
 use super::types::TypeError;
 use crate::trait_solver::{CoherenceError, ImplId};
 
-/// Pick a `ModuleSource` from the AST and synthesised candidate lists: a
-/// `prefer` hint wins wherever it appears, else the first AST entry, else the
-/// first synthesised one. AST-first is load-bearing — where a type has both a
-/// written `impl` and generated code, the written block is the answer — and the
-/// union keeps one layer from masking the other on a shared key.
-fn pick_module_union<'a>(
-    ast: Option<&'a Vec<ModuleSource>>,
-    syn: Option<&'a Vec<ModuleSource>>,
-    prefer: Option<&ModuleSource>,
-) -> Option<&'a ModuleSource> {
-    let in_list = |list: Option<&'a Vec<ModuleSource>>, hint: &ModuleSource| {
-        list.and_then(|l| l.iter().find(|m| *m == hint))
-    };
-    if let Some(hint) = prefer
-        && let Some(m) = in_list(ast, hint).or_else(|| in_list(syn, hint))
-    {
-        return Some(m);
-    }
-    ast.and_then(|l| l.first())
-        .or_else(|| syn.and_then(|l| l.first()))
-}
-
 /// Identity of an impl's target type. A named type keys by the declaration it
 /// names, so two modules' same-named structs — and one type reached under an
 /// alias — are the same key exactly when they are the same declaration. A
@@ -710,90 +688,9 @@ pub(super) type ImplMethodIndex = IndexMap<ImplTargetKey, Vec<ImplMethodEntry>>;
 pub(super) type ResourceStaticMethodIndex =
     IndexMap<ImplTargetKey, Vec<(String, ModuleSource, DefId, usize)>>;
 
-/// `(receiver spelling, trait)` → the modules holding that `impl` block, one
-/// per module declaring a receiver under that spelling.
-pub(crate) type TraitImplModuleIndex = IndexMap<(String, DefId), Vec<ModuleSource>>;
-
-/// Where each `impl <trait> for <type>` lives, keyed by the receiver's
-/// mangled head (`mod/Widget`), which picks out one declaration.
-#[derive(Debug, Default, Clone)]
-pub struct ImplModuleIndex {
-    by_mangled: TraitImplModuleIndex,
-}
-
-impl ImplModuleIndex {
-    fn get(&self, receiver: ImplReceiver<'_>, trait_: DefId) -> Option<&Vec<ModuleSource>> {
-        match receiver {
-            ImplReceiver::Of(r) => self.by_mangled.get(&(r.head_key().into_string(), trait_)),
-            ImplReceiver::Instantiated(m) => self
-                .by_mangled
-                .get(&(m.as_mangled_str().to_string(), trait_)),
-        }
-    }
-
-    /// Record `module` under `receiver`'s mangled head.
-    pub fn record(&mut self, receiver: &name::Receiver, trait_: DefId, module: &ModuleSource) {
-        push_module(
-            &mut self.by_mangled,
-            receiver.head_key().into_string(),
-            trait_,
-            module,
-        );
-    }
-
-    /// Record an impl on a generic head under its *instantiated* mangled
-    /// receiver (`List<…/Token>`), distinct from the bare head. Mangled-only:
-    /// the declaration namespace has no spelling for an instantiation.
-    pub fn record_instantiated(&mut self, mangled: String, trait_: DefId, module: &ModuleSource) {
-        push_module(&mut self.by_mangled, mangled, trait_, module);
-    }
-}
-
-fn push_module(
-    map: &mut TraitImplModuleIndex,
-    receiver: String,
-    trait_: DefId,
-    module: &ModuleSource,
-) {
-    let modules = map.entry((receiver, trait_)).or_default();
-    if !modules.contains(module) {
-        modules.push(module.clone());
-    }
-}
-
-/// The module each non-blanket `impl` block lives in; `concrete_only` keeps just
-/// the parameterless ones, whose substituted calls go to their own module.
-fn index_impl_modules(
-    impl_headers: &IndexMap<DefId, ImplHeader>,
-    defs: &DefTable,
-    concrete_only: bool,
-) -> ImplModuleIndex {
-    let mut out = ImplModuleIndex::default();
-    for header in impl_headers.values() {
-        // A bodiless derive hosts no code; its generated body registers itself
-        // where synthesis lands it.
-        if header.is_synthesize_request {
-            continue;
-        }
-        if matches!(header.target, ImplTargetKey::TypeParam { .. }) {
-            continue;
-        }
-        if concrete_only && !header.is_concrete() {
-            continue;
-        }
-        let Some(trait_) = header.trait_def() else {
-            continue;
-        };
-        out.record(&header.target.receiver(defs), trait_, &header.module);
-    }
-    out
-}
-
 /// Immutable global knowledge base for trait resolution: pre-built indices over
 /// trait impls, declarations, and blanket impls, built once before resolution
-/// and shared by `Arc` across every module elaborator. Intentionally not
-/// `Clone` — the only mutation is [`Self::extend_with_synthesised`], which moves
-/// out of a uniquely-owned `Arc`, so sharing errors instead of deep-cloning.
+/// and shared by `Arc` across every module elaborator and the phases after.
 #[derive(Debug)]
 pub struct TraitEnv {
     /// Type name → impl blocks that implement traits for that type.
@@ -861,68 +758,6 @@ pub struct TraitEnv {
     /// A resource declaration's receiver-less methods, by receiver. Its
     /// instance methods answer from the declaration itself.
     pub(super) resource_static_method_index: ResourceStaticMethodIndex,
-    /// Where every non-blanket AST-level `impl` block lives, in both receiver
-    /// namespaces. Built from the impl headers' resolved identities, so an
-    /// entry names the declaration the header meant rather than the head it
-    /// wrote.
-    trait_impl_modules: ImplModuleIndex,
-    /// The concrete-only subset of [`Self::trait_impl_modules`] — impl blocks
-    /// with no type parameters. See [`Self::concrete_impl_module_for`].
-    concrete_trait_impl_modules: ImplModuleIndex,
-    /// Layer added in the synthesis phase: auto-derived / generated impls
-    /// (`Eq`, `Ord`, `Inspect`, `Display`, `From`, serde adapters, …) that
-    /// were not present in the AST. `None` until `extend_with_synthesised`
-    /// runs (e.g. on the LSP path, which never reaches synthesis). Once
-    /// populated, the field is itself immutable; later phases either query
-    /// it or replace the whole `TraitEnv` with a further-extended copy.
-    pub(crate) synthesised: Option<SynthesisedImpls>,
-}
-
-/// Trait impls produced by the synthesis phase but not present in the AST.
-/// Populated by [`TraitEnv::extend_with_synthesised`].
-#[derive(Debug, Default, Clone)]
-pub struct SynthesisedImpls {
-    /// Where each synthesized non-blanket trait impl lives (auto-derives plus
-    /// the impls produced by `serde_synth`). Same shape as the
-    /// AST layer and consulted through the same [`TraitEnv::impl_module_for`].
-    /// Includes both concrete (e.g. auto-derived `Inspect for Wrapper`) and
-    /// generic synthesised impls.
-    pub trait_impl_modules: ImplModuleIndex,
-    /// Concrete-only subset (no impl-block type parameters). See
-    /// [`TraitEnv::concrete_impl_module_for`] for why mono needs to
-    /// distinguish concrete impls from generic ones.
-    pub concrete_trait_impl_modules: ImplModuleIndex,
-}
-
-impl SynthesisedImpls {
-    /// Record that `impl <trait_name> for <type_name>` has been synthesized
-    /// in `module`. `is_concrete` indicates whether the impl has no
-    /// generic type parameters, so it can be added to the concrete-only
-    /// view. Each `module` is recorded at most once per key; iteration
-    /// order matches insertion order so callers can rely on a stable
-    /// "first registered" fallback when no `type_module` hint is supplied.
-    pub fn record_impl(
-        &mut self,
-        receiver: &name::Receiver,
-        trait_: DefId,
-        module: &ModuleSource,
-        is_concrete: bool,
-    ) {
-        if is_concrete {
-            self.concrete_trait_impl_modules
-                .record(receiver, trait_, module);
-        }
-        self.trait_impl_modules.record(receiver, trait_, module);
-    }
-
-    /// Record a concrete impl on a generic head (`impl Tag for List<Token>`)
-    /// under its instantiated receiver, apart from the shared head (#1348).
-    pub fn record_instantiation(&mut self, mangled: String, trait_: DefId, module: &ModuleSource) {
-        self.concrete_trait_impl_modules
-            .record_instantiated(mangled.clone(), trait_, module);
-        self.trait_impl_modules
-            .record_instantiated(mangled, trait_, module);
-    }
 }
 
 impl TraitEnv {
@@ -1164,8 +999,6 @@ impl TraitEnv {
             let key = resolutions.bound_decl(bound)?;
             decl_index.contains(&key).then_some(key)
         };
-        let trait_impl_modules = index_impl_modules(&impl_headers, defs, false);
-        let concrete_trait_impl_modules = index_impl_modules(&impl_headers, defs, true);
 
         let variadic_targets = check_variadic_impl_targets(&impl_headers);
         let (supertrait_closures, cycles) =
@@ -1192,9 +1025,6 @@ impl TraitEnv {
             blanket_impls,
             impl_method_index,
             resource_static_method_index,
-            trait_impl_modules,
-            concrete_trait_impl_modules,
-            synthesised: None,
         });
         violations.extend(variadic_targets);
         violations.extend(cycles);
@@ -1408,22 +1238,6 @@ impl TraitEnv {
         )
     }
 
-    /// The module defining `impl <trait_> for <receiver>`; `None` for a blanket
-    /// impl and a receiver no concrete impl represents.
-    pub(crate) fn impl_module_for(
-        &self,
-        receiver: ImplReceiver<'_>,
-        trait_: DefId,
-        type_module: Option<&ModuleSource>,
-    ) -> Option<&ModuleSource> {
-        let ast = self.trait_impl_modules.get(receiver, trait_);
-        let syn = self
-            .synthesised
-            .as_ref()
-            .and_then(|s| s.trait_impl_modules.get(receiver, trait_));
-        pick_module_union(ast, syn, type_module)
-    }
-
     /// Every impl entry whose target *head* matches `receiver`, across all
     /// declaring modules. The keyed lookups are exact; this is the widened
     /// form for callers that cannot canonicalise — monomorphize and synthesis
@@ -1443,17 +1257,6 @@ impl TraitEnv {
     /// to iterate the widened match more than once.
     pub(crate) fn entries_by_receiver_vec(&self, receiver: &name::Receiver) -> Vec<DefId> {
         self.entries_by_receiver(receiver).collect()
-    }
-
-    /// Whether any impl on `receiver` implements `trait_` with methods.
-    pub(crate) fn has_any_methodful_impl_by_receiver(
-        &self,
-        receiver: &name::Receiver,
-        trait_: DefId,
-    ) -> bool {
-        self.methodful_impls_by_receiver(receiver, trait_)
-            .next()
-            .is_some()
     }
 
     /// Every impl on `receiver` that implements `trait_` with methods.
@@ -1650,67 +1453,6 @@ impl TraitEnv {
             .unwrap_or_default()
     }
 
-    /// The module that wrote impl block `block`.
-    pub(crate) fn impl_block_module(&self, block: DefId) -> &ModuleSource {
-        &self.impl_headers[&block].module
-    }
-
-    /// [`Self::impl_module_for`] restricted to fully concrete blocks: only
-    /// their function lives in the block's module, a generic one's in the receiver's.
-    pub(crate) fn concrete_impl_module_for(
-        &self,
-        receiver: ImplReceiver<'_>,
-        trait_: DefId,
-        type_module: Option<&ModuleSource>,
-    ) -> Option<&ModuleSource> {
-        let ast = self.concrete_trait_impl_modules.get(receiver, trait_);
-        let syn = self
-            .synthesised
-            .as_ref()
-            .and_then(|s| s.concrete_trait_impl_modules.get(receiver, trait_));
-        pick_module_union(ast, syn, type_module)
-    }
-
-    /// The module of the concrete impl behind `info`: keyed by its
-    /// instantiation, then by the bare head an impl may be written on.
-    pub(crate) fn concrete_impl_module_of(
-        &self,
-        info: &name::LocalMethodName,
-        type_module: Option<&ModuleSource>,
-    ) -> Option<&ModuleSource> {
-        self.impl_module_of(info, type_module, Self::concrete_impl_module_for)
-    }
-
-    /// [`Self::concrete_impl_module_of`], generic impls included.
-    pub(crate) fn any_impl_module_of(
-        &self,
-        info: &name::LocalMethodName,
-        type_module: Option<&ModuleSource>,
-    ) -> Option<&ModuleSource> {
-        self.impl_module_of(info, type_module, Self::impl_module_for)
-    }
-
-    fn impl_module_of<'a>(
-        &'a self,
-        info: &name::LocalMethodName,
-        type_module: Option<&ModuleSource>,
-        lookup: impl Fn(
-            &'a Self,
-            ImplReceiver<'_>,
-            DefId,
-            Option<&ModuleSource>,
-        ) -> Option<&'a ModuleSource>,
-    ) -> Option<&'a ModuleSource> {
-        let trait_ = info.trait_decl()?;
-        lookup(
-            self,
-            ImplReceiver::Instantiated(&info.mangled_struct_name()),
-            trait_,
-            type_module,
-        )
-        .or_else(|| lookup(self, ImplReceiver::Of(info.receiver()), trait_, type_module))
-    }
-
     /// The digested declaration `key` identifies, or `None` when it names no
     /// trait.
     pub(super) fn decl_header_of(&self, key: &DefId) -> Option<&TraitDeclHeader> {
@@ -1833,29 +1575,6 @@ impl TraitEnv {
                 })
             })
     }
-
-    /// Produce a new `TraitEnv` carrying the synthesis-layer impls — every
-    /// `(type_name, trait_name) -> ModuleSource` found in TIR once synthesis has
-    /// added its auto-derived impls. Called once per pipeline run; calling again
-    /// replaces the layer. `prev` must be the unique owner: extension moves out
-    /// of the `Arc`, swaps a field and re-wraps, so a shared `Arc` panics.
-    pub fn extend_with_synthesised(prev: Arc<Self>, synth_impls: SynthesisedImpls) -> Arc<Self> {
-        let Ok(mut env) = Arc::try_unwrap(prev) else {
-            panic!("extend_with_synthesised: TraitEnv Arc must be uniquely owned")
-        };
-        env.synthesised = Some(synth_impls);
-        Arc::new(env)
-    }
-}
-
-/// The receiver an impl-module query asks about, in the mangled namespace that
-/// picks out one declaration (WEP 2026-08-12).
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum ImplReceiver<'a> {
-    /// The receiver itself.
-    Of(&'a name::Receiver),
-    /// A receiver with its type arguments applied (`List<…/Token>`).
-    Instantiated(&'a name::MangledName),
 }
 
 /// The impl header's target, from the site the header wrote.

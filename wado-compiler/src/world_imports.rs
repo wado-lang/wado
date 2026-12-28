@@ -17,7 +17,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
 use crate::monomorphize::Instantiated;
-use crate::name::{FreeFunctionName, global_init_target};
+use crate::name::{FunctionId, global_init_target};
 use crate::nir_package::AmbientStream;
 use crate::prelower_reach::{Callee, callees, function_key};
 use crate::tir::{DeclarationLookup, TemplateId, TirExpr, TirExprKind, TirFunction};
@@ -202,7 +202,7 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
 /// A function of the package, or a template, which has left it.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Node {
-    Function(FreeFunctionName),
+    Function(FunctionId),
     Template(TemplateId),
 }
 
