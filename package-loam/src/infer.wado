@@ -958,27 +958,7 @@ fn checked_inline(
     let origin = node.origin();
     let mut core: List<CoreNode<CoreOp>> = [];
     for let [name, k] of graph.constants.entries() {
-<<<<<<< HEAD
-        let constant = CoreNode {
-            op: CoreOp::Constant(k),
-            operands: [],
-            results: [name],
-            origin,
-        };
-        interpret(&constant, scope)?;
-        core.push(constant);
-||||||| 309fb7e07ad
-        let constant = CoreNode {
-            op: CoreOp::Constant(*k),
-            operands: [],
-            results: [*name],
-            origin,
-        };
-        interpret(&constant, scope)?;
-        core.push(constant);
-=======
-        core.push(held_constant(*name, *k, &origin, scope)?);
->>>>>>> origin/main
+        core.push(held_constant(name, k, &origin, scope)?);
     }
     let [x, y] = [graph.inputs[0], graph.outputs[0]];
     let handed = Node {
