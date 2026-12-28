@@ -26,7 +26,7 @@ use super::options_check::{CanonicalOptions, clause_error};
 
 /// Default output-directory prefix for inline invocations: each clause lands
 /// under `build/kiln/<synthetic_id>` unless it declares its own `output_dir`.
-const DEFAULT_INLINE_OUTPUT_DIR_PREFIX: &str = "build/kiln";
+pub const DEFAULT_INLINE_OUTPUT_DIR_PREFIX: &str = "build/kiln";
 
 /// Where the clause named `synthetic_id` writes when it declares no
 /// `output_dir`.
@@ -147,7 +147,10 @@ pub type ExportedFiles<'a> = &'a dyn Fn(&str, &str, &str) -> Result<ExportedInpu
 /// the driver to type once the generator is known.
 ///
 /// Every module in `modules` is of `package`: what a clause names, it names
-/// from that package's root.
+/// from that package's root. `manifest_dir` is where the manifest root lies,
+/// absolute: a path leaving the package's root through a `..` is named through
+/// the directories it holds. It is read only where `package` is not the
+/// build's own.
 ///
 /// Returns what lowered alongside the diagnostics, so one malformed clause
 /// costs its own invocation and no other. A batch build refuses to proceed on
@@ -156,7 +159,8 @@ pub fn collect_inline_invocations<'a, I>(
     modules: I,
     exported: ExportedFiles<'_>,
     manifest_root: &str,
-    package: ClausePackage<'_>,
+    manifest_dir: &str,
+    package: &ClausePackage,
 ) -> (Vec<Invocation>, Vec<Diagnostic>)
 where
     I: IntoIterator<Item = (&'a str, &'a Module)>,
@@ -173,6 +177,7 @@ where
             let clause = Clause {
                 module_path,
                 manifest_root,
+                manifest_dir,
                 package,
                 use_decl,
                 exported,
@@ -277,12 +282,13 @@ pub fn located_apart_message(
 }
 
 /// One generated import: the module declaring it, the manifest root its paths
-/// are read from, the package whose root they are named from, the `use`, and
-/// how a `"<package>/<file>"` path resolves.
+/// are read from and where that lies, the package whose root they are named
+/// from, the `use`, and how a `"<package>/<file>"` path resolves.
 struct Clause<'a> {
     module_path: &'a str,
     manifest_root: &'a str,
-    package: ClausePackage<'a>,
+    manifest_dir: &'a str,
+    package: &'a ClausePackage,
     use_decl: &'a UseDecl,
     exported: ExportedFiles<'a>,
 }
@@ -427,15 +433,17 @@ fn lower_inline(
     // `from` is the same path resolved relative to the declaring file.
     let from = resolve_source(clause, &use_decl.source, "from", &mut located, &mut errors);
     let source = InvocationPath::literal(&use_decl.source);
-    let integrity = lower_pin(
-        attrs
-            .entries
-            .get(ImportAttributes::INTEGRITY)
-            .map(|e| &e.value),
-        &from,
-        ImportAttributes::INTEGRITY,
-        &mut |message| errors.push(use_error(module_path, use_decl, message)),
-    );
+    let integrity = from.as_ref().and_then(|from| {
+        lower_pin(
+            attrs
+                .entries
+                .get(ImportAttributes::INTEGRITY)
+                .map(|e| &e.value),
+            from,
+            ImportAttributes::INTEGRITY,
+            &mut |message| errors.push(use_error(module_path, use_decl, message)),
+        )
+    });
     let inputs = match attr_value(cfg, "inputs") {
         None => Vec::new(),
         Some(AttrValue::Array(items)) => items
@@ -474,14 +482,14 @@ fn lower_inline(
             ));
             None
         }
-        Some(AttrValue::String(s)) => Some(resolve_or_reject(
+        Some(AttrValue::String(s)) => resolve_or_reject(
             module_path,
             s,
             manifest_root,
             "generator.output_dir",
             use_decl,
             &mut errors,
-        )),
+        ),
         Some(other) => {
             errors.push(use_error(
                 module_path,
@@ -499,6 +507,7 @@ fn lower_inline(
         return Err(errors);
     }
     let module = module.expect("module was validated above");
+    let from = from.expect("a rejected `from` is an error");
 
     let invoked_as = match &module {
         GeneratorModule::LocalPath(path) => clause.named(path).as_str().to_string(),
@@ -512,7 +521,7 @@ fn lower_inline(
         &inputs,
         None,
         &written_options,
-        clause.package.name,
+        &clause.package.name,
     );
     let synthetic_id = format!("kiln-{}", &digest[..16]);
 
@@ -525,7 +534,7 @@ fn lower_inline(
             synthetic_id,
         }],
         invoked_as,
-        package: clause.package.name.to_string(),
+        package: clause.package.name.clone(),
         module,
         use_type,
         from,
@@ -605,7 +614,7 @@ fn lower_input(
             return None;
         }
     };
-    let path = resolve_source(clause, path, field, located, errors);
+    let path = resolve_source(clause, path, field, located, errors)?;
     let integrity = lower_pin(pin, &path, &format!("{field}.integrity"), &mut |message| {
         errors.push(use_error(module_path, use_decl, message));
     });
@@ -621,14 +630,14 @@ fn lower_input(
 /// or a `./` / `../` path relative to the declaring file. A reference and a
 /// local path are recorded in `located` with where each lies. The two never
 /// share a name: a folded local path starts with `./`, `../` or a root, and a
-/// reference with its package.
+/// reference with its package. `None` for a path rejected in `errors`.
 fn resolve_source(
     clause: &Clause<'_>,
     raw: &str,
     field: &str,
     located: &mut IndexMap<InvocationPath, String>,
     errors: &mut Vec<Diagnostic>,
-) -> InvocationPath {
+) -> Option<InvocationPath> {
     let Clause {
         module_path,
         manifest_root,
@@ -645,7 +654,7 @@ fn resolve_source(
             Ok(ExportedInput { reference, path }) => {
                 let reference = InvocationPath(reference);
                 place(&reference, from_manifest_root(manifest_root, &path).0);
-                reference
+                Some(reference)
             }
             Err(reason) => {
                 errors.push(use_error(
@@ -653,7 +662,7 @@ fn resolve_source(
                     use_decl,
                     format!("kiln: `{field}`: {reason}"),
                 ));
-                InvocationPath(raw.to_string())
+                None
             }
         };
     }
@@ -664,31 +673,33 @@ fn resolve_source(
                 use_decl,
                 format!("kiln: `{field}` {reason}, got `{raw}`"),
             ));
+            return None;
         }
-        return InvocationPath(raw.to_string());
+        return Some(InvocationPath(raw.to_string()));
     }
     if is_remote(module_path) && is_cwd_relative(raw) {
         let resolved = resolve_module_path(module_path, raw).expect("a URL base joins as a URL");
-        return InvocationPath(resolved);
+        return Some(InvocationPath(resolved));
     }
-    let local = resolve_or_reject(module_path, raw, manifest_root, field, use_decl, errors);
+    let local = resolve_or_reject(module_path, raw, manifest_root, field, use_decl, errors)?;
     let named = clause.named(&local);
     place(&named, local.as_str().to_string());
-    named
+    Some(named)
 }
 
 impl Clause<'_> {
-    /// `path`, which lies where the walk's root spells it, named from the root
+    /// `path`, which lies where the build's root spells it, named from the root
     /// of the clause's package.
     fn named(&self, path: &InvocationPath) -> InvocationPath {
-        let ClausePackage {
-            root, manifest_dir, ..
-        } = self.package;
+        let root = &self.package.root;
         if root.is_empty() {
             return path.clone();
         }
-        assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
-        let manifest_dir = WadoPath::parse(manifest_dir).expect("checked where read");
+        assert!(
+            !self.manifest_dir.is_empty(),
+            "a package root needs its anchor"
+        );
+        let manifest_dir = WadoPath::parse(self.manifest_dir).expect("checked where read");
         let anchored = |path: &str| {
             manifest_dir
                 .join(path)
@@ -743,9 +754,8 @@ fn from_manifest_root(manifest_root: &str, path: &str) -> InvocationPath {
 /// Resolve a `from` / `inputs` / `output_dir` path, enforcing the Wado path
 /// convention: a path relative to the declaring file must be written with a
 /// `./` or `../` prefix (matching local module imports). A bare path is
-/// rejected — it is reserved for a future manifest-root sigil. On rejection an
-/// error diagnostic is pushed and the raw path is returned as a placeholder
-/// (the caller bails because the diagnostics list is non-empty).
+/// rejected — it is reserved for a future manifest-root sigil. `None` for a
+/// path rejected in `errors`.
 fn resolve_or_reject(
     module_path: &str,
     raw: &str,
@@ -753,17 +763,17 @@ fn resolve_or_reject(
     field: &str,
     use_decl: &UseDecl,
     errors: &mut Vec<Diagnostic>,
-) -> InvocationPath {
+) -> Option<InvocationPath> {
     let message = if is_cwd_relative(raw) {
         match resolve_decl_relative(module_path, raw, manifest_root) {
-            Ok(path) => return path,
+            Ok(path) => return Some(path),
             Err(reason) => format!("kiln: `{field}`: `{raw}`: {reason}"),
         }
     } else {
         format!("kiln: `{field}` must be a relative path starting with `./` or `../`, got `{raw}`")
     };
     errors.push(use_error(module_path, use_decl, message));
-    InvocationPath(raw.to_string())
+    None
 }
 
 /// Read an optional string field (`version` / `registry`) from the inline
@@ -901,8 +911,8 @@ fn identity_key(inv: &Invocation) -> String {
 /// content, as a local file's digest does. The synthetic id leaves out the
 /// output directory, since by default the directory is named for it. Two
 /// packages name their files alike, so the [`ClausePackage::name`] of a package
-/// other than the walk's keeps their clauses apart; the walk's own adds
-/// nothing, and its clauses keep the ids they had.
+/// other than the build's keeps their clauses apart; the build's own adds
+/// nothing.
 fn clause_digest(
     module: &str,
     use_type: Option<&str>,
@@ -960,34 +970,36 @@ mod tests {
         Span::new(0, 0, 1, 1)
     }
 
-    /// The clauses of the walk's own package.
+    /// The clauses of the build's own package.
     fn collect_inline_invocations<'a>(
         modules: impl IntoIterator<Item = (&'a str, &'a Module)>,
         exported: ExportedFiles<'_>,
         manifest_root: &str,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
-        collect_in_package(modules, exported, manifest_root, ClausePackage::OWN)
+        collect_in_package(
+            modules,
+            exported,
+            manifest_root,
+            "",
+            &ClausePackage::default(),
+        )
     }
 
     /// A clause of another package names its files and a path generator from
-    /// that package's root, and reads them where the walk's root spells them.
+    /// that package's root, and reads them where the build's root spells them.
     /// Its id follows the package's name, not where the package lies, and a
-    /// clause naming the same files in the walk's own package is another.
+    /// clause naming the same files in the build's own package is another.
     #[test]
     fn a_clause_of_another_package_names_from_its_root() {
         let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
         let module = module_with_use("./schema.idl", attrs.clone());
         let at = |root: &str, decl: &str| {
-            let package = ClausePackage {
-                root,
-                manifest_dir: "/r/app",
-                name: "acme:lib@0.1.0",
-            };
             expect_ok(collect_in_package(
                 [(decl, &module)],
                 &no_exports,
                 "",
-                package,
+                "/r/app",
+                &ClausePackage::new(root.to_string(), Some("acme:lib@0.1.0".to_string())),
             ))
         };
         let theirs = at("../lib", "../lib/src/lib.wado");
@@ -1026,21 +1038,35 @@ mod tests {
     fn a_clause_reaching_out_of_its_package_names_from_its_root() {
         let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
         let module = module_with_use("../../app/src/schema.idl", attrs);
-        let package = ClausePackage {
-            root: "../lib",
-            manifest_dir: "/r/app",
-            name: "acme:lib@0.1.0",
-        };
         let collected = expect_ok(collect_in_package(
             [("/r/lib/src/lib.wado", &module)],
             &no_exports,
             "/r/app",
-            package,
+            "/r/app",
+            &ClausePackage::new("../lib".to_string(), Some("acme:lib@0.1.0".to_string())),
         ));
         assert_eq!(collected[0].from.as_str(), "../app/src/schema.idl");
         assert_eq!(
             collected[0].read_path(&collected[0].from),
             "./src/schema.idl"
+        );
+    }
+
+    /// `C:bad` joins to no root, the clause's package's included.
+    #[test]
+    fn a_drive_relative_from_is_an_error_in_another_package() {
+        let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
+        let module = module_with_use("C:bad", attrs);
+        let errs = expect_errors(collect_in_package(
+            [("../lib/src/lib.wado", &module)],
+            &no_exports,
+            "",
+            "/r/app",
+            &ClausePackage::new("../lib".to_string(), Some("acme:lib@0.1.0".to_string())),
+        ));
+        assert!(
+            errs.iter()
+                .any(|d| d.message.contains("`from` must be a relative path"))
         );
     }
 

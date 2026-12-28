@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use wado_compiler::hashmap::IndexSet;
 use wado_compiler::kiln::inline::default_output_dir;
 use wado_compiler::kiln::{
-    DEFAULT_GENERATION_ROUNDS, GeneratorModule, Invocation, InvocationIndex, InvocationPath,
-    generator_identity, primary_from, remap_decl_files,
+    ClausePackage, DEFAULT_GENERATION_ROUNDS, GeneratorModule, Invocation, InvocationIndex,
+    InvocationPath, generator_identity, primary_from, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
@@ -101,6 +101,7 @@ async fn run(
             entry.identity,
             entry.key,
             root,
+            &ClausePackage::default(),
             &mut IndexSet::default(),
             index,
             &walk.dependency_index(),

@@ -248,11 +248,8 @@ fn another_packages_clause_reads_the_consumers_build() {
             [("dep/lib.wado", &lib)],
             &|_, _, _| unreachable!("the clause names a local file"),
             "",
-            ClausePackage {
-                root: "dep",
-                manifest_dir: "/r",
-                name: "acme:dep@0.0.0",
-            },
+            "/r",
+            &ClausePackage::new("dep".to_string(), Some("acme:dep@0.0.0".to_string())),
         );
         let out_dir = format!("build/kiln/{}", invocations[0].decl_site().synthetic_id);
         write_artifact(
