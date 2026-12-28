@@ -545,7 +545,7 @@ impl<'a> Emitter<'a> {
             }
             // Interfaces referenced by this interface's function signatures.
             for info in infos.iter().filter(|i| i.path == fq) {
-                for func in component_imports(registry, &info.functions) {
+                for func in component_imports(registry, info.functions) {
                     for (_, _, ty) in &func.params {
                         collect_named_type_sources(ty, registry, &mut work);
                     }
@@ -680,7 +680,7 @@ impl<'a> Emitter<'a> {
         let mut resource_funcs: BTreeMap<String, Vec<ResourceFunc>> = BTreeMap::new();
         let mut free_funcs: Vec<StandaloneFunc> = Vec::new();
         for info in infos.iter().filter(|i| i.path == fq) {
-            for func in one_per_cm_name(component_imports(registry, &info.functions)) {
+            for func in one_per_cm_name(component_imports(registry, info.functions)) {
                 if let Some((kind, resource, member)) = parse_resource_func(&func.wasi_func_name) {
                     let rf = self.build_resource_func(func, kind, member, fq, &mut uses)?;
                     resource_funcs

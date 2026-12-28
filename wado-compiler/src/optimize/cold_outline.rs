@@ -99,11 +99,11 @@ struct Region {
     return_type: TypeId,
 }
 
-/// Whether a function's calling convention is an ordinary call. [Glue](NirFunction::is_glue)
-/// and an async frame are not: `task return` leaves through the frame the
-/// region would no longer be in.
+/// Whether a function's calling convention is an ordinary call. An
+/// [ABI bridge](NirFunction::is_abi_bridge) and an async frame are not: `task
+/// return` leaves through the frame the region would no longer be in.
 fn is_splittable(func: &NirFunction) -> bool {
-    !func.is_glue() && !func.is_async
+    !func.is_abi_bridge() && !func.is_async
 }
 
 /// How many direct calls name each function, by store position: what `inline`

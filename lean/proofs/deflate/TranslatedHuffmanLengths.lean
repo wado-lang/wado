@@ -106,7 +106,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
     (hf : IntsHold fl (fun x => Int32.ofNat (f x)) M) (hSM : S ≤ M) (hfb : ∀ x, x < S → f x < 2 ^ 31)
     (hS : S < 2 ^ 28) (hm1 : 1 ≤ m) (hm : m ≤ 15) (hSm : S ≤ 2 ^ m) (hSm' : S * 2 ^ m < 2 ^ 30)
     (hused : ∃ x, x < S ∧ 0 < f x) (F : Nat) (hF : S * 2 ^ m + 2 * S + m + 3 < F) (H : Mem → Prop) :
-    ∃ ll L, Yields F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H ∧
+    ∃ ll L, Returns F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H ∧
       LensHold ll L S ∧ (∀ x, x < S → (0 < f x ↔ 1 ≤ L x) ∧ L x ≤ m) ∧
       (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) ∧
       ((usedTo f S).length = 1 → ∀ x, x < S → 0 < f x → L x = 1) := by
@@ -114,7 +114,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
     (∀ x, x < S → (0 < f x ↔ 1 ≤ L x) ∧ L x ≤ m) ∧
     (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) ∧
     ((usedTo f S).length = 1 → ∀ x, x < S → 0 < f x → L x = 1)
-  suffices hs : ∃ ll, R ll ∧ Yields F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H by
+  suffices hs : ∃ ll, R ll ∧ Returns F («core:deflate/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H by
     obtain ⟨ll, ⟨L, h1, h2, h3, h4⟩, hy⟩ := hs
     exact ⟨ll, L, hy, h1, h2, h3, h4⟩
   have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<[i32,i32,i32]>>::from» #[] =
@@ -147,16 +147,16 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
         refine ⟨_, hnext lv' h1 h2, ?_⟩
         simp only [hpos, decide_true, ↓reduceIte, i32_add]
         rw [show (Int32.ofNat 0, Int32.ofNat (f i), Int32.ofNat i) = leafRow f i from rfl, epush]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
       · rw [show usedTo f i = usedTo f (i + 1) by rw [usedTo_succ]; simp [hpos]] at hlv
         refine ⟨_, hnext lv hlv hsz, ?_⟩
         simp only [hpos, decide_false, Bool.false_eq_true, ↓reduceIte, i32_add]
-        exact Yields.pure _ _ _
+        exact Returns.pure _ _ _
     · have hiS' : i = S := by omega
       subst hiS'
       refine ⟨.done 0 (lv, Int32.ofNat i), Or.inr ⟨0, _, rfl, hlv, hsz⟩, ?_⟩
       simp only [i32_lt i i (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e', lv, i'⟩ ⟨hlv, hsz⟩
     have hsy := syms_leaves f S
     obtain ⟨hn, σ, hσ, hσS, hσi, hσs⟩ := syms_facts f S hS _ hsy
@@ -188,7 +188,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
       · obtain ⟨p, hp, hpx⟩ := hσ1 x hx hfx
         obtain rfl : p = 0 := by omega
         simp [upd, hpx]
-      · simp only [pure_bind]; exact Yields.pure _ _ _
+      · simp only [pure_bind]; exact Returns.pure _ _ _
     · have hn2 : 2 ≤ (usedTo f S).length := by omega
       simp only [i32_beq (usedTo f S).length 1 (by omega) (by omega), h1, decide_false, Bool.false_eq_true,
         ↓reduceIte]
@@ -233,7 +233,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
       have hin : ∀ x, x < S → (0 < f x ↔ ∃ k, k < (usedTo f S).length ∧ τ k = x) := fun x hx =>
         ⟨fun hfx => by obtain ⟨k, hk, e⟩ := hτs x hx hfx; exact ⟨k, by omega, e⟩,
           fun ⟨k, hk, e⟩ => e ▸ (hτS k (by omega)).2⟩
-      refine ⟨_, ⟨L, hll', fun x hx => ?_, fun _ => ?_, fun h1' => absurd h1' h1⟩, Yields.pure _ _ _⟩
+      refine ⟨_, ⟨L, hll', fun x hx => ?_, fun _ => ?_, fun h1' => absurd h1' h1⟩, Returns.pure _ _ _⟩
       · by_cases hfx : 0 < f x
         · obtain ⟨k, hk, e⟩ := (hin x hx).mp hfx
           have := hle k hk; rw [e] at this

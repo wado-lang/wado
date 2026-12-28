@@ -9,7 +9,7 @@
 //! A function value is a location: a closure's holds what it captured. A call
 //! through a value is bound, as the solve finds them, to the functions it can
 //! name: a closure's `$call`, which takes the closure as `self`, or a `FuncRef`
-//! target. Effect handlers are already globals, closures and indirect calls
+//! target. Effect handlers are already records, closures and indirect calls
 //! here, so their dispatch resolves the same way.
 //!
 //! What only code the analysis cannot see reaches merges into one escape node:
@@ -561,6 +561,10 @@ struct Carried {
     edges: Edges,
 }
 
+/// The fewest nodes [`Graph::substitute`] pays for itself over: a smaller graph,
+/// as one function's is, solves in less than finding what to merge takes.
+const SUBSTITUTED_NODES: usize = 512;
+
 #[derive(Default)]
 pub(super) struct Graph {
     /// Each set holds locations by their index in `locations`: about one node
@@ -1082,8 +1086,21 @@ impl Graph {
     }
 
     pub(super) fn solve(&mut self) {
+        if self.pts.len() >= SUBSTITUTED_NODES {
+            self.solve_substituted();
+        } else {
+            self.number_locations_in_node_order();
+            self.propagate();
+        }
+    }
+
+    fn solve_substituted(&mut self) {
         self.number_locations_in_node_order();
         self.substitute();
+        self.propagate();
+    }
+
+    fn propagate(&mut self) {
         while let Some(node) = self.work.pop() {
             if self.find(node) != node {
                 continue;
@@ -2072,7 +2089,7 @@ mod tests {
         g.copy(z, a);
         g.load(q, z);
         g.add(q, b);
-        g.solve();
+        g.solve_substituted();
         let root = g.find(b);
         for node in [z, a] {
             assert_eq!(g.find(node), root);
@@ -2100,7 +2117,7 @@ mod tests {
             g.copy(t, node);
         }
         g.load(s, f);
-        g.solve();
+        g.solve_substituted();
         assert_eq!(g.find(x), g.find(y));
         for node in [z, f] {
             assert_ne!(g.find(node), g.find(x));
@@ -2117,7 +2134,7 @@ mod tests {
         let [s, n, l] = [(); 3].map(|()| g.node());
         g.add(s, l);
         g.copy(s, n);
-        g.solve();
+        g.solve_substituted();
         assert_eq!(g.find(n), g.find(s));
     }
 }

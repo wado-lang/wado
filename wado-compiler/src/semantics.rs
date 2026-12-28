@@ -47,7 +47,8 @@ use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, sna
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
 use crate::tir::{
-    EffectRows, FunctionRef, ResolvedType, TemplateId, TirFunction, TirModule, TypeId,
+    EffectRows, FunctionRef, ResolvedType, StructDef, TemplateId, TirFunction, TirModule,
+    TirStruct, TypeId,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
@@ -523,6 +524,17 @@ impl Semantics {
     /// same routing, so a shadowed entry no query returns is left out, and a
     /// node several walks reached appears once, with the first walk's value.
     fn iter_live<V>(&self, fact: Fact<V>) -> impl Iterator<Item = (AstId, &V)> {
+        self.iter_live_at(fact, |_| true)
+    }
+
+    /// [`Self::iter_live`] over the nodes `at` holds of, asked before the
+    /// routing, which costs more.
+    fn iter_live_at<V>(
+        &self,
+        fact: Fact<V>,
+        at: impl Fn(AstId) -> bool,
+    ) -> impl Iterator<Item = (AstId, &V)> {
+        let at = Rc::new(at);
         let mut seen: IndexSet<AstId> = IndexSet::default();
         self.state
             .as_ref()
@@ -530,8 +542,9 @@ impl Semantics {
             .flat_map(|state| state.module_semantics.values().enumerate())
             .flat_map(move |(home, sem)| {
                 let home = position(home);
+                let at = Rc::clone(&at);
                 fact.entries(sem).filter(move |(id, _)| {
-                    self.fact_home(fact, *id).map(|(at, _)| at) == Some(home)
+                    at(*id) && self.fact_home(fact, *id).map(|(home, _)| home) == Some(home)
                 })
             })
             .filter(move |(id, _)| seen.insert(*id))
@@ -586,6 +599,16 @@ impl Semantics {
     /// are all recorded here.
     pub fn iter_references(&self) -> impl Iterator<Item = (AstId, AstId)> {
         self.iter_live(ModuleSemantics::REFERENCES)
+            .map(|(use_id, def_id)| (use_id, *def_id))
+    }
+
+    /// [`Self::iter_references`], of the use sites `modules` write.
+    pub(crate) fn iter_references_in(
+        &self,
+        modules: &IndexSet<ModuleSource>,
+    ) -> impl Iterator<Item = (AstId, AstId)> {
+        let written = |id| self.module_of_id(id).is_some_and(|m| modules.contains(m));
+        self.iter_live_at(ModuleSemantics::REFERENCES, written)
             .map(|(use_id, def_id)| (use_id, *def_id))
     }
 
@@ -900,6 +923,13 @@ impl Semantics {
         }
     }
 
+    /// The struct `def` declares, or `None` where no loaded module's TIR does.
+    pub(crate) fn declared_struct(&self, def: StructDef) -> Option<&TirStruct> {
+        self.tir_modules
+            .get(self.types.struct_head_module(def))?
+            .struct_of(def)
+    }
+
     /// Every function reify made of the module `source`, `module` in
     /// `tir_modules`, emitted or not.
     pub(crate) fn reified_functions<'s>(
@@ -920,13 +950,7 @@ impl Semantics {
         if let Some(def) = func.template.as_ref().and_then(TemplateId::def) {
             return Some(def);
         }
-        let method = func.method_info.as_ref()?;
-        let trait_ = method.trait_name.as_ref()?.canonical()?;
-        let defs = self.types.defs();
-        defs.members(trait_)
-            .iter()
-            .copied()
-            .find(|&member| defs.name(member) == method.declared_method_name())
+        self.types.implemented_method(func.method_info.as_ref()?)
     }
 
     /// Whether the method call at `id` takes its receiver as `&mut self`, in
@@ -1910,10 +1934,8 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         (analyzer.into_symbols(), ok)
     };
     if analyze_ok {
-        for item in (load_result.modules.values_mut()).flat_map(|module| &mut module.items) {
-            if let Item::Impl(block) = item {
-                block.spell_out_bare_packs();
-            }
+        for module in load_result.modules.values_mut() {
+            module.items.spell_out_bare_packs();
         }
         write_out_markers(&mut load_result.modules, &symbols);
     }

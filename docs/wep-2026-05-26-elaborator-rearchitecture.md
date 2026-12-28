@@ -807,8 +807,15 @@ never pass through `Semantics`. It retires only from diagnostic emission.
 `liveness` answers source-level reachability. `prelower_reach` asks the same
 question again over the monomorphized TIR, which holds a different population.
 It walks from the roots and drops every function no root reaches, so `lower`
-never translates it and `optimize` never walks it. On the Gale generator at
-`-O1`, timed against the same compile with `prune` skipped (three runs each):
+never translates it and `optimize` never walks it.
+
+It drops them in two steps, because `lower::check` reads bodies too. The prune
+before that check also roots every function of a module the compile judges
+whole, reached or not, so the check still reports on them. The one after it
+drops those.
+
+On the Gale generator at `-O1`, timed against the same compile with `prune`
+skipped (three runs each):
 
 | Functions after monomorphization | Pruned | `lower`, pruned / unpruned | `optimize`, pruned / unpruned |
 | -------------------------------: | -----: | -------------------------: | ----------------------------: |
@@ -821,7 +828,7 @@ WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
 
 The trace gives the counts and the `lower` and `optimize` spans the times. No
 switch skips `prune`: the unpruned arm is the same command on a build whose
-`prelower_reach::before_lower` leaves out its `prune(flat)` call.
+`prelower_reach::before_check` and `before_lower` leave out their `prune` calls.
 
 A root is a CM export, a `.wasm` asset's export, a compiler item, a per-type
 bridge, a global initializer, or the `Eq` or `Ord` impl of `String`, `i128` or

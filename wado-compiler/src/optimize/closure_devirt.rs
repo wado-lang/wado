@@ -11,17 +11,14 @@ use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::nir::{CallParamSource, FuncId};
 use crate::nir_arena::{
-    ArenaCallArg, BlockId, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind,
+    ArenaCallArg, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind,
 };
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_package::NirPackage;
 use crate::nir_visitor::exprs_under;
 
-use super::arena_query::{is_addressed, is_pure_nontrapping_operand_typed, strip_refs};
-
-/// How far a callee walk follows bindings, references, blocks and fields, so a
-/// long chain costs a fixed amount. Well past what the adaptor shapes need.
-const MAX_DEPTH: u32 = 12;
+use super::arena_query::{is_pure_nontrapping_operand_typed, strip_refs};
+use super::construction::Construction;
 
 /// One functor's `$call`: the callee to name, and per parameter `dae` left it,
 /// where its value comes from and whether it writes the caller's storage.
@@ -46,13 +43,17 @@ impl CallTarget {
     }
 }
 
-pub(super) struct ClosureDevirtRule {
+pub(super) struct ClosureDevirtRule<'a> {
     targets: IndexMap<(ModuleSource, u32), CallTarget>,
+    construction: Construction<'a>,
 }
 
 /// Index every functor's `$call` under what a `ClosureToCanonical` carries:
 /// its module and functor id.
-pub(super) fn build_closure_devirt(project: &NirPackage) -> ClosureDevirtRule {
+pub(super) fn build_closure_devirt<'a>(
+    project: &NirPackage,
+    construction: Construction<'a>,
+) -> ClosureDevirtRule<'a> {
     let mut targets: IndexMap<(ModuleSource, u32), CallTarget> = IndexMap::default();
     for functor in &project.closure_functors {
         let func = functor.call_method.borrow();
@@ -72,111 +73,10 @@ pub(super) fn build_closure_devirt(project: &NirPackage) -> ClosureDevirtRule {
             },
         );
     }
-    ClosureDevirtRule { targets }
-}
-
-/// The expression the operand denotes, past the references around it and the
-/// blocks that only yield it, and the budget left for resolving that further.
-// A step is charged for the landing expression as well as each block hop, so
-// the budget handed back is one an exhausted walk has already refused.
-fn past_transparent(engine: &Engine, op: Operand, depth: u32) -> Option<(ExprId, u32)> {
-    let mut left = depth.checked_sub(1)?;
-    let mut expr = strip_refs(engine.body, op.as_expr()?);
-    while let Some(yielded) = engine.body.block_yield(expr) {
-        left = left.checked_sub(1)?;
-        expr = strip_refs(engine.body, yielded.as_expr()?);
+    ClosureDevirtRule {
+        targets,
+        construction,
     }
-    Some((expr, left))
-}
-
-/// The `ClosureToCanonical` the operand's value was built by, following the
-/// bindings, references, blocks and struct fields between the two.
-fn resolve_canonical(engine: &mut Engine, op: Operand, depth: u32) -> Option<ExprId> {
-    let (expr, depth) = past_transparent(engine, op, depth)?;
-    match &engine.body.exprs[expr].kind {
-        ExprKind::ClosureToCanonical { .. } => Some(expr),
-        ExprKind::Cast { expr: inner, .. } => {
-            let inner = *inner;
-            resolve_canonical(engine, inner, depth)
-        }
-        ExprKind::Local { index, .. } => {
-            let index = *index;
-            let value = binding_value(engine, index)?;
-            resolve_canonical(engine, value, depth)
-        }
-        ExprKind::FieldAccess {
-            expr: base,
-            field_index,
-            ..
-        } => {
-            let (base, field_index) = (*base, *field_index);
-            let field = struct_literal_field(engine, base, field_index, depth)?;
-            resolve_canonical(engine, field, depth)
-        }
-        _ => None,
-    }
-}
-
-/// The struct literal the operand's value was built by, when nothing on the
-/// way could have written the field since.
-fn resolve_struct_literal(engine: &mut Engine, op: Operand, depth: u32) -> Option<ExprId> {
-    let (expr, depth) = past_transparent(engine, op, depth)?;
-    match &engine.body.exprs[expr].kind {
-        ExprKind::StructLiteral { .. } => Some(expr),
-        ExprKind::Local { index, .. } => {
-            let index = *index;
-            if !field_read_only_local(engine, index) {
-                return None;
-            }
-            let value = binding_value(engine, index)?;
-            resolve_struct_literal(engine, value, depth)
-        }
-        _ => None,
-    }
-}
-
-/// The value bound to `local`, when the body binds it exactly once.
-fn binding_value(engine: &mut Engine, local: u32) -> Option<Operand> {
-    if !engine.local_has_one_version(local) {
-        return None;
-    }
-    let stmt = engine.local_def(local)?;
-    let StmtKind::Let { value, .. } = &engine.body.stmts[stmt].kind else {
-        return None;
-    };
-    *value
-}
-
-/// The operand `base.field_index` reads, when `base` names a fresh struct
-/// literal nothing can write through.
-fn struct_literal_field(
-    engine: &mut Engine,
-    base: Operand,
-    field_index: u32,
-    depth: u32,
-) -> Option<Operand> {
-    let literal = resolve_struct_literal(engine, base, depth)?;
-    let ExprKind::StructLiteral { fields, .. } = &engine.body.exprs[literal].kind else {
-        return None;
-    };
-    fields.get(field_index as usize).map(|f| f.value)
-}
-
-/// Whether every mention of `local` is a plain field read: nothing writes
-/// through it, references a field of it, or hands it to a callee.
-fn field_read_only_local(engine: &mut Engine, local: u32) -> bool {
-    if engine.promoted_read_count(local) > 0 || engine.body_address_taken().contains(&local) {
-        return false;
-    }
-    let reads: Vec<ExprId> = engine.local_reads(local).collect();
-    reads.iter().all(|&read| {
-        let Some(NodeRef::Expr(access)) = engine.parent_of(NodeRef::Expr(read)) else {
-            return false;
-        };
-        matches!(engine.body.exprs[access].kind, ExprKind::FieldAccess { .. })
-            && !engine.is_assign_target(access)
-            && !is_addressed(engine, access)
-    })
 }
 
 /// Every enclosing block of `node`, innermost first, each with the index of
@@ -233,32 +133,65 @@ fn functor_local(engine: &mut Engine, canonical: ExprId) -> Option<(u32, String)
     Some((index, name))
 }
 
-/// Every `let x = ClosureToCanonical { … }` among `stmts` whose functor is not
-/// a local yet, as its position, the wrapper, and the functor.
+/// Every `ClosureToCanonical { … }` a `let` among `stmts` binds, or builds a
+/// struct or a case holding, whose functor is not a local yet, as the `let`'s
+/// position, the wrapper, and the functor.
 fn unparked_wrappers(engine: &Engine, stmts: &[StmtId]) -> Vec<(usize, ExprId, ExprId)> {
-    stmts
-        .iter()
-        .enumerate()
-        .filter_map(|(at, &stmt)| {
-            let StmtKind::Let {
-                value: Some(value), ..
-            } = &engine.body.stmts[stmt].kind
-            else {
-                return None;
-            };
-            let canonical = value.as_expr()?;
-            let ExprKind::ClosureToCanonical { functor, .. } = &engine.body.exprs[canonical].kind
-            else {
-                return None;
-            };
-            let functor = functor.as_expr()?;
-            (!matches!(engine.body.exprs[functor].kind, ExprKind::Local { .. }))
-                .then_some((at, canonical, functor))
-        })
-        .collect()
+    let mut found = Vec::new();
+    for (at, &stmt) in stmts.iter().enumerate() {
+        let StmtKind::Let {
+            value: Some(value), ..
+        } = engine.body.stmts[stmt].kind
+        else {
+            continue;
+        };
+        let mut wrappers = Vec::new();
+        built_wrappers(engine.body, value, &mut wrappers);
+        // Parking runs a functor ahead of whatever the value builds before it.
+        let movable = || {
+            wrappers
+                .first()
+                .map(|&(canonical, _)| Operand::Expr(canonical))
+                == Some(value)
+                || is_pure_nontrapping_operand_typed(engine.body, value, Some(engine.type_table()))
+        };
+        if !wrappers.is_empty() && movable() {
+            found.extend(
+                wrappers
+                    .into_iter()
+                    .map(|(canonical, functor)| (at, canonical, functor)),
+            );
+        }
+    }
+    found
 }
 
-impl ClosureDevirtRule {
+/// The wrappers the literal `op` is made of, each with its functor, those with
+/// a local for one left out.
+fn built_wrappers(body: &Body, op: Operand, found: &mut Vec<(ExprId, ExprId)>) {
+    let Some(expr) = op.as_expr() else {
+        return;
+    };
+    let expr = strip_refs(body, expr);
+    match &body.exprs[expr].kind {
+        ExprKind::ClosureToCanonical { functor, .. } => {
+            if let Some(functor) = functor.as_expr()
+                && !matches!(body.exprs[functor].kind, ExprKind::Local { .. })
+            {
+                found.push((expr, functor));
+            }
+        }
+        ExprKind::StructLiteral { fields, .. } => {
+            for field in fields {
+                built_wrappers(body, field.value, found);
+            }
+        }
+        ExprKind::VariantConstruct { payload, .. } => built_wrappers(body, *payload, found),
+        _ => {}
+    }
+}
+
+impl ClosureDevirtRule<'_> {
     /// The `$call` this canonical wrapper dispatches `args` to, when every
     /// argument `dae` dropped from it can go unevaluated.
     fn target(&self, engine: &Engine, canonical: ExprId, args: &[Operand]) -> Option<&CallTarget> {
@@ -299,7 +232,7 @@ impl ClosureDevirtRule {
         if !is_pure_nontrapping_operand_typed(engine.body, callee, Some(engine.type_table())) {
             return None;
         }
-        let canonical = resolve_canonical(engine, callee, MAX_DEPTH)?;
+        let canonical = self.construction.canonical(engine, callee)?;
         let ExprKind::IndirectCall { args, .. } = &engine.body.exprs[call].kind else {
             unreachable!("matched an IndirectCall above");
         };
@@ -332,7 +265,7 @@ impl ClosureDevirtRule {
     }
 }
 
-impl Rule for ClosureDevirtRule {
+impl Rule for ClosureDevirtRule<'_> {
     /// `f(args)` where `f`'s value came from one functor → `$call(f, args)`,
     /// less what `dae` dropped from `$call`.
     fn apply_expr(&self, engine: &mut Engine, id: ExprId) -> bool {

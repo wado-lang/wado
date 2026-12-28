@@ -25,15 +25,15 @@ theorem packBits_word (r : List Bool) (hr : 32 ≤ r.length) :
 /-- `bi_reverse code n` written as `n` bits least significant first is `code`'s
 low `n` bits most significant first, as a Huffman code is packed. -/
 theorem bi_reverse_ok (F : Nat) (hF : 32 < F) (c n : Nat) (hc : c < 2 ^ 32) (hn1 : 1 ≤ n) (hn : n ≤ 32) :
-    Yields F («core:deflate/bi_reverse» (UInt32.ofNat c) (Int32.ofNat n)) (UInt32.ofNat (bitsVal (msbBits c n))) := by
+    Returns F («core:deflate/bi_reverse» (UInt32.ofNat c) (Int32.ofNat n)) (UInt32.ofNat (bitsVal (msbBits c n))) := by
   have hlt : ∀ i, bitsVal (msbBits c i) < 2 ^ i := fun i => by
     simpa only [msbBits_length] using bitsVal_lt (msbBits c i)
   have hp : ∀ i j, i ≤ j → 2 ^ i ≤ 2 ^ j := fun i j h => Nat.pow_le_pow_right (by omega) h
   rw [«core:deflate/bi_reverse», «core:deflate/bi_reverse$loop_1».eq_unfold]
-  refine Yields.bind (loop_exits _ _
+  refine Returns.bind (loop_exits _ _
     (fun i => (UInt32.ofNat (2 * bitsVal (msbBits c i)), UInt32.ofNat (c / 2 ^ i), Int32.ofNat (n - i)))
     (n - 1) F (UInt32.ofNat (bitsVal (msbBits c n)), UInt32.ofNat (c / 2 ^ n), Int32.ofNat 0)
-    (by simp [bitsVal, msbBits]) (by omega) ?_ ?_) (Yields.pure F _ _)
+    (by simp [bitsVal, msbBits]) (by omega) ?_ ?_) (Returns.pure F _ _)
   · intro i hi
     have hb := Nat.mod_lt (c / 2 ^ i) (show 0 < 2 by omega)
     have h1 := hlt (i + 1)
@@ -45,7 +45,7 @@ theorem bi_reverse_ok (F : Nat) (hF : 32 < F) (c n : Nat) (hc : c < 2 ^ 32) (hn1
       u32_shr _ 1 hd (by omega), i32_sub (n - i) 1 (by omega), i32_le (n - i - 1) 0 (by omega) (by omega),
       u32_shl _ 1 (by omega), Nat.div_div_eq_div_mul, ← Nat.pow_succ, Nat.succ_eq_add_one, Nat.pow_one]
     simp only [show ¬ n - i - 1 ≤ 0 by omega, decide_false, ↓reduceIte, Bool.false_eq_true]
-    refine Yields.pure_of_eq ?_
+    refine Returns.pure_of_eq ?_
     rw [msbBits_succ, show n - (i + 1) = n - i - 1 by omega, Nat.mul_comm _ 2]
   · have hb := Nat.mod_lt (c / 2 ^ (n - 1)) (show 0 < 2 by omega)
     have h1 := hlt n
@@ -59,7 +59,7 @@ theorem bi_reverse_ok (F : Nat) (hF : 32 < F) (c n : Nat) (hc : c < 2 ^ 32) (hn1
       u32_shr _ 1 hd (by omega), i32_sub (m + 1 - m) 1 (by omega), i32_le (m + 1 - m - 1) 0 (by omega) (by omega),
       Nat.div_div_eq_div_mul, ← Nat.pow_succ, Nat.succ_eq_add_one, Nat.pow_one]
     simp only [show m + 1 - m - 1 = 0 by omega, Nat.le_refl, decide_true, ↓reduceIte, msbBits_succ]
-    exact Yields.pure F _ _
+    exact Returns.pure F _ _
 
 /-! ## `BitWriter` -/
 
@@ -73,7 +73,7 @@ def Holds (w : BW) (bs : List Bool) : Prop :=
 
 theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (v count : Nat)
     (hv : v < 2 ^ count) (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 31) :
-    ∃ w', Yields F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count)) ((), w') ∧
+    ∃ w', Returns F («core:deflate/core:deflate/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count)) ((), w') ∧
       Holds w' (bs ++ lsbBits v count) := by
   obtain ⟨full, rest, rfl, ha, hr, hbits, hbuf, hout⟩ := h
   obtain ⟨out, buf, bits⟩ := w
@@ -99,10 +99,10 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
       full, r', rfl, ha, by omega, by rw [hl], rfl, hout⟩
     rw [«core:deflate/core:deflate/BitWriter::write_bits», «core:deflate/core:deflate/BitWriter::write_bits$loop_1».eq_unfold]
     simp only [hor, i32_add]
-    refine Yields.bind (loop_yields _ _ (fun _ => ⟨out, UInt64.ofNat (bitsVal r'), Int32.ofNat (rest.length + count)⟩)
-      0 F rfl (by omega) (fun i hi => by omega) ?_) (Yields.pure F _ _)
+    refine Returns.bind (loop_returns _ _ (fun _ => ⟨out, UInt64.ofNat (bitsVal r'), Int32.ofNat (rest.length + count)⟩)
+      0 F rfl (by omega) (fun i hi => by omega) ?_) (Returns.pure F _ _)
     wado_step
-    exact Yields.pure F _ _
+    exact Returns.pure F _ _
   · have hfull : (packBits full).size + 4 < 2 ^ 28 := by
       rw [packBits_size]; simp only [List.length_append] at hs; omega
     obtain ⟨l', yl, hl'⟩ := push_le32_ok F hF out (packBits full) (UInt32.ofNat (bitsVal r')) hout hfull
@@ -110,16 +110,16 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
       full ++ r'.take 32, r'.drop 32, by rw [List.append_assoc, List.take_append_drop], ?_, ?_, ?_, ?_, ?_⟩
     · rw [«core:deflate/core:deflate/BitWriter::write_bits», «core:deflate/core:deflate/BitWriter::write_bits$loop_1».eq_unfold]
       simp only [hor, i32_add]
-      refine Yields.bind (loop_yields _ _
+      refine Returns.bind (loop_returns _ _
         (fun i => if i = 0 then ⟨out, UInt64.ofNat (bitsVal r'), Int32.ofNat (rest.length + count)⟩
           else ⟨l', UInt64.ofNat (bitsVal r' / 2 ^ 32), Int32.ofNat (rest.length + count - 32)⟩)
-        1 F rfl (by omega) (fun i hi => ?_) ?_) (Yields.pure F _ _)
+        1 F rfl (by omega) (fun i hi => ?_) ?_) (Returns.pure F _ _)
       · obtain rfl : i = 0 := by omega
         wado_step [cast_u64_u32]
-        refine Yields.bind yl (Yields.pure_of_eq ?_)
+        refine Returns.bind yl (Returns.pure_of_eq ?_)
         simp only [u64_shr _ 32 hX (by omega)]
       · wado_step
-        exact Yields.pure F _ _
+        exact Returns.pure F _ _
     · simp only [List.length_append, List.length_take]; omega
     · simp only [List.length_drop]; omega
     · simp only [List.length_drop, hl]
@@ -138,7 +138,7 @@ def Flushed (full rest : List Bool) (i : Nat) (s : BW) : Prop :=
 /-- `flush` writes the bits a writer holds, the last byte padded with zero bits,
 and leaves it empty. -/
 theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length < 2 ^ 31) :
-    ∃ w', Yields F («core:deflate/core:deflate/BitWriter::flush» w) ((), w') ∧
+    ∃ w', Returns F («core:deflate/core:deflate/BitWriter::flush» w) ((), w') ∧
       w'.bits = Int32.ofNat 0 ∧ w'.buf = UInt64.ofNat 0 ∧ Filled w'.output (packBits bs) := by
   obtain ⟨full, rest, rfl, ha, hr, hbits, hbuf, hout⟩ := h
   have hB : bitsVal rest < 2 ^ 64 :=
@@ -158,7 +158,7 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
     have := Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (show 0 < 2 by omega) (show rest.length % 8 ≤ 8 by omega))
     simpa using this
   obtain ⟨⟨u, w'⟩, ⟨hzb, hzu, hzo⟩, hy⟩ : ∃ b : Unit × BW, (b.2.bits = Int32.ofNat 0 ∧ b.2.buf = UInt64.ofNat 0 ∧
-      Filled b.2.output (packBits (full ++ rest))) ∧ Yields F («core:deflate/core:deflate/BitWriter::flush» w) b := by
+      Filled b.2.output (packBits (full ++ rest))) ∧ Returns F («core:deflate/core:deflate/BitWriter::flush» w) b := by
     rw [«core:deflate/core:deflate/BitWriter::flush», «core:deflate/core:deflate/BitWriter::flush$loop_1».eq_unfold]
     refine loop_bind_ex _ _ _ (Flushed full rest) (rest.length / 8) F (by omega) ?_ ?_
       ⟨by simp [hbits], by simp [hbuf], by simpa using hout⟩ _ ?_
@@ -179,7 +179,7 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
         simp only at hsb hsu yl
         subst hsb hsu
         wado_step [u64_and_255 _ (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hB), cast_u64_u8, yl]
-        refine Yields.pure_of_eq ?_
+        refine Returns.pure_of_eq ?_
         rw [u64_shr _ 8 (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hB) (by omega), Nat.div_div_eq_div_mul,
           ← Nat.pow_add, show 8 * i + 8 = 8 * (i + 1) by omega, show rest.length - 8 * i - 8 = rest.length - 8 * (i + 1)
             by omega]
@@ -188,7 +188,7 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
       simp only at hsb
       subst hsb
       wado_step
-      exact Yields.pure F _ _
+      exact Returns.pure F _ _
     · intro z ⟨hzb, hzu, hzo⟩
       obtain ⟨o, b, t⟩ := z
       simp only at hzb hzu hzo
@@ -202,7 +202,7 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
           exact hzo
         · simp only [hk, h0]
           wado_step
-          exact Yields.pure F _ _
+          exact Returns.pure F _ _
       · obtain ⟨l', yl, hl'⟩ :=
           push_ok o _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * (rest.length / 8)))) hzo (hfs _ (by omega))
         refine ⟨((), ⟨l', UInt64.ofNat 0, Int32.ofNat 0⟩), ⟨rfl, rfl, ?_⟩, ?_⟩
@@ -214,26 +214,26 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
         · simp only [hk]
           wado_step [u64_and_255 _ (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hB), cast_u64_u8,
             Nat.mod_eq_of_lt h8, yl]
-          exact Yields.pure F _ _
+          exact Returns.pure F _ _
   exact ⟨w', hy, hzb, hzu, hzo⟩
 
 /-- After `flush`, the writer holds the bits padded to a whole byte, as
 `align_runs` skips them. -/
 theorem flush_holds (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length < 2 ^ 31) :
-    ∃ w', Yields F («core:deflate/core:deflate/BitWriter::flush» w) ((), w') ∧ Holds w' (bs ++ padBits bs.length) := by
+    ∃ w', Returns F («core:deflate/core:deflate/BitWriter::flush» w) ((), w') ∧ Holds w' (bs ++ padBits bs.length) := by
   obtain ⟨w', hy, hb, hu, ho⟩ := flush_ok F hF w bs h hs
   refine ⟨w', hy, bs ++ padBits bs.length, [], by simp, ?_, by simp, by simpa using hb, by simpa [bitsVal] using hu,
     ?_⟩
   · simp only [padBits, List.length_append, List.length_replicate]; omega
   · rw [padBits, packBits_pad _ _ (by omega)]; exact ho
 
-theorem new_ok (F : Nat) : ∃ w, Yields F «core:deflate/core:deflate/BitWriter::new» w ∧ Holds w [] := by
+theorem new_ok (F : Nat) : ∃ w, Returns F «core:deflate/core:deflate/BitWriter::new» w ∧ Holds w [] := by
   refine ⟨⟨⟨#[], Int32.ofNat 0⟩, UInt64.ofNat 0, Int32.ofNat 0⟩, ?_, [], [], rfl, rfl, by simp, rfl, rfl,
     ⟨⟨⟨rfl, by simp [packBits_size], fun k hk => by simp [packBits_size] at hk⟩, by simp [packBits_size]⟩, by simp⟩⟩
   rw [«core:deflate/core:deflate/BitWriter::new»]
   wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»,
     Builtin.array_len]
-  exact Yields.pure F _ _
+  exact Returns.pure F _ _
 
 theorem bool_u32 (b : Bool) : (Wado.ofBool b : UInt32) = UInt32.ofNat b.toNat := by cases b <;> rfl
 
@@ -241,7 +241,7 @@ theorem bool_u32 (b : Bool) : (Wado.ofBool b : UInt32) = UInt32.ofNat b.toNat :=
 length in the 8 above, as `enc_pack_ok` states `enc_pack` builds it. -/
 theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (v len : Nat)
     (hv : v < 2 ^ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 31) :
-    ∃ w', Yields F («core:deflate/core:deflate/BitWriter::write_code» w (Int32.ofNat (v + 65536 * len))) ((), w') ∧
+    ∃ w', Returns F («core:deflate/core:deflate/BitWriter::write_code» w (Int32.ofNat (v + 65536 * len))) ((), w') ∧
       Holds w' (bs ++ lsbBits v len) := by
   have hv16 : v < 65536 := Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (n := 2) (by omega) hl)
   obtain ⟨w', hy, hw⟩ := write_bits_ok F hF w bs h v len hv (by omega) hs
@@ -256,34 +256,34 @@ theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
     congr 2; omega
   rw [«core:deflate/core:deflate/BitWriter::write_code»]
   wado_step [hlow, hlen, cast_i32_u32 v (by omega)]
-  exact Yields.bind hy (Yields.pure F _ _)
+  exact Returns.bind hy (Returns.pure F _ _)
 
 /-- `enc_pack` of a code and its length is the entry `write_code_ok` takes. -/
 theorem enc_pack_ok (F : Nat) (v len : Nat) (hv : v < 65536) (hl : len < 256) :
-    Yields F («core:deflate/enc_pack» (Int32.ofNat v) (Int32.ofNat len)) (Int32.ofNat (v + 65536 * len)) := by
+    Returns F («core:deflate/enc_pack» (Int32.ofNat v) (Int32.ofNat len)) (Int32.ofNat (v + 65536 * len)) := by
   have hlow := i32_and_low v 16 (by omega)
   have h255 := i32_and_low len 8 (by omega)
   simp only [Nat.reducePow, Nat.reduceSub, Nat.mod_eq_of_lt hv, Nat.mod_eq_of_lt hl] at hlow h255
   rw [«core:deflate/enc_pack»]
   simp only [i32_lit, hlow, h255, i32_shl len 16 (by omega),
     i32_or_add v len 16 (by omega), Nat.reducePow]
-  exact Yields.pure_of_eq (by congr 2; omega)
+  exact Returns.pure_of_eq (by congr 2; omega)
 
 /-- A Huffman code as `gen_huffman_codes` stores it, `enc_pack` of
 `bi_reverse`, then written by `write_code`: the code's bits most significant
 first. -/
 theorem write_huffman_ok (F : Nat) (hF : 32 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (c len : Nat)
     (hc : c < 2 ^ 32) (h1 : 1 ≤ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 31) :
-    ∃ e w', Yields F (do
+    ∃ e w', Returns F (do
         let r ← «core:deflate/bi_reverse» (UInt32.ofNat c) (Int32.ofNat len)
         «core:deflate/enc_pack» (Wado.cast r : Int32) (Int32.ofNat len)) e ∧
-      Yields F («core:deflate/core:deflate/BitWriter::write_code» w e) ((), w') ∧ Holds w' (bs ++ msbBits c len) := by
+      Returns F («core:deflate/core:deflate/BitWriter::write_code» w e) ((), w') ∧ Holds w' (bs ++ msbBits c len) := by
   have hv : bitsVal (msbBits c len) < 2 ^ len := by simpa only [msbBits_length] using bitsVal_lt (msbBits c len)
   have hv16 : bitsVal (msbBits c len) < 65536 :=
     Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (show 0 < 2 by omega) hl)
   obtain ⟨w', hy, hw⟩ := write_code_ok F (by omega) w bs h _ len hv hl hs
   rw [lsbBits_msbBits] at hw
-  refine ⟨_, w', Yields.bind (bi_reverse_ok F hF c len hc h1 (by omega)) ?_, hy, hw⟩
+  refine ⟨_, w', Returns.bind (bi_reverse_ok F hF c len hc h1 (by omega)) ?_, hy, hw⟩
   rw [cast_u32_i32]
   exact enc_pack_ok F _ len hv16 (by omega)
 
