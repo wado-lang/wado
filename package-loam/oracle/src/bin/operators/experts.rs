@@ -6,8 +6,7 @@ use loam_oracle::model::{Attr, BOOL, Node, UINT8, node};
 use super::block_product::greatest;
 use super::contrib_attention::small;
 use super::{
-    Oracle, Spec, T, bytes, count, defined, f, float, floats, i, int64, integers, ints, named, one,
-    s, to,
+    Spec, T, bytes, count, defined, f, float, floats, i, int64, integers, ints, named, one, s, to,
 };
 
 const EXPERTS: i64 = 4;
@@ -451,14 +450,7 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
 /// Weighs the picks of `by_nodes` by the sigmoid of their logits, "renormalized"
 /// and times 2.5, in place of a softmax.
 fn weigh_by_sigmoid(spec: &mut Spec) {
-    let Some(Oracle {
-        inits: Some(inits),
-        nodes: Some(nodes),
-        ..
-    }) = &mut spec.oracle
-    else {
-        panic!("a mixture runs its definition");
-    };
+    let (inits, nodes) = spec.definition();
     let at = nodes
         .iter()
         .position(|n| n.op == "Softmax")

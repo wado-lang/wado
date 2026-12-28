@@ -194,10 +194,10 @@ beside the roadmap and holds no item up.
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `QMoE`, without a weight of 4- or 8-bit floats, a prepacked one, a sparse
      mixer, or a bias of its router, which the documentation does not say is
-     added to the logits or to their sigmoid. It skips the experts a
-     token does not pick only as a SwiGLU of interleaved gate and up rows over
-     weights of 2, 4 or 8 bits in blocks, weighed by its router: any other form
-     runs every expert on every token.
+     added to the logits or to their sigmoid. It skips the experts a token does
+     not pick only as a SwiGLU of interleaved gate and up rows over weights of
+     2, 4 or 8 bits in blocks, weighed by the softmax of its router: any other
+     form runs every expert on every token.
    - `Inverse`, only of matrices whose extent the build knows and is at most 64.
    - `Attention`, `QAttention` and `DecoderMaskedSelfAttention`, without
      `do_rotary`: the documentation does not say which elements of a head it

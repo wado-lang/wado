@@ -165,14 +165,7 @@ fn windowed_as_given(past: &[i64]) -> Spec {
     spec.inputs.push(("HELD".to_string(), int64(&[1], &[2])));
     spec.nodes.insert(0, first.clone());
     spec.inits.extend(bounds.clone());
-    let Some(Oracle {
-        inits: Some(inits),
-        nodes: Some(nodes),
-        ..
-    }) = &mut spec.oracle
-    else {
-        panic!("a windowed case runs its definition");
-    };
+    let (inits, nodes) = spec.definition();
     inits.extend(bounds);
     nodes.insert(0, first);
     spec.counted()

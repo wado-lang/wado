@@ -320,14 +320,7 @@ fn sharing(mut spec: Spec, checked: usize) -> Spec {
     let used = if checked == 2 { 2 } else { 1 };
     spec.inputs.extend(named(&carriers[..used]));
 
-    let Some(Oracle {
-        inits: Some(inits),
-        nodes: Some(nodes),
-        ..
-    }) = &mut spec.oracle
-    else {
-        panic!("a convolution runs its definition");
-    };
+    let (inits, nodes) = spec.definition();
     let axis = i64::try_from(checked).expect("an output").max(1);
     inits.extend(named(&[
         ("FIRST", int64(&[1], &[0])),
