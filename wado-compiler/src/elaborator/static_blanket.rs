@@ -464,7 +464,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let func_ref = FunctionRef {
             module_source: blanket_module,
             name: method_info.to_mangled_name(),
-            template: self.tysys.trait_env.method_template(blanket_def, method),
+            template: self.tysys.trait_env.named_template(blanket_def, method),
             monomorph_info: Some(MonomorphInfo {
                 generic_name: template_name,
                 impl_type_args,

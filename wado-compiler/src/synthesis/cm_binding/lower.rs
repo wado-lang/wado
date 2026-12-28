@@ -618,7 +618,7 @@ pub(super) fn list_element(
                 .clone()
                 .with_args(vec![FqTypeName::builtin("i32")]),
         ),
-        "index".to_string(),
+        names.index_method.clone(),
     );
     let lent_type = ctx.type_table.borrow_mut().make_ref(elem_type_id);
     let lent = TirExpr::new(
