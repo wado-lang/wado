@@ -149,3 +149,13 @@ test "WhisperBeamSearch goes on from the tokens it is given" {
 test "WhisperBeamSearch divides the log chances by its temperature" {
     agrees_on_cpu::<cases::WhisperBeamSearchCoolCase>();
 }
+
+test "BeamSearch gives the score of every token at every step" {
+    agrees_on_cpu::<cases::BeamSearchEveryScoreCase>();
+    agrees_on_cpu::<cases::BeamSearchEveryScoreShortCase>();
+}
+
+test "BeamSearch that stops early gives the scores of the steps it ran" {
+    agrees_on_cpu::<cases::BeamSearchEveryScoreEarlyCase>();
+    agrees_on_cpu::<cases::BeamSearchEveryScoreStoppedCase>();
+}

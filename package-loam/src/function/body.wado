@@ -2,7 +2,7 @@
 //! writer reads it, and the nodes written so far.
 
 use { HashMap } from "core:collections";
-use { TextOp } from "../core.wado";
+use { TextOp, is_block } from "../core.wado";
 use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
@@ -313,6 +313,15 @@ impl Decomposed {
             return Result::Err(`${self.node.site()}: ${name} ${count} is not positive`);
         }
         return Result::Ok(count);
+    }
+
+    /// The attribute `block_size`, how many codes of a weight share a scale.
+    internal fn block_attr(&mut self) -> Result<i64, String> {
+        let block = self.int_attr("block_size")?;
+        if !is_block(block) {
+            return Result::Err(`${self.node.site()}: block_size ${block} is not a power of 2 from 16`);
+        }
+        return Result::Ok(block);
     }
 
     /// The `p` of a pool's norm, a float before opset 2.

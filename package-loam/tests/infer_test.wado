@@ -643,7 +643,21 @@ test "GatherBlockQuantized of a table without rows stops the build" {
 
 test "GatherBlockQuantized gathers a packed table's rows only" {
     let e = y_axes(quantized_gather(", quantize_axis = 0")).unwrap_err();
-    assert e == "Y = com.microsoft.GatherBlockQuantized: attribute quantize_axis is 0, and a packed table is quantized along its rows";
+    assert e == "Y = com.microsoft.GatherBlockQuantized: a table of bytes is gathered along its first axis and quantized along its last of two or more, not along 0 and 0 of 2", e;
+}
+
+test "GatherBlockQuantized takes a table of more than two axes" {
+    let source = `g (int64[1, T] I) => (float[1, T, 3, 40] Y) <uint8[5, 3, 20] D, float[5, 3, 2] S, uint8[5, 3, 1] Z> {
+        Y = com.microsoft.GatherBlockQuantized<bits = 4, block_size = 32, quantize_axis = 2>(D, I, S, Z)
+    }`;
+    let axes = y_axes(source).unwrap();
+    assert axes.contains("=1,") && axes.contains("=3,") && axes.ends_with("=40"), axes;
+
+    let short = `g (int64[1, T] I) => (float[1, T, 3, 40] Y) <uint8[5, 3, 20] D, float[5, 1, 2] S> {
+        Y = com.microsoft.GatherBlockQuantized<bits = 4, block_size = 32, quantize_axis = 2>(D, I, S)
+    }`;
+    let e = y_axes(short).unwrap_err();
+    assert e == "Y = com.microsoft.GatherBlockQuantized: axis 1 of S must be axis 1 of D, and it is not", e;
 }
 
 test "Concat sums the axis it joins, on an axis of its own" {
@@ -3419,8 +3433,6 @@ test "a search refuses a decoder, a model and operands it does not lower" {
         "Y",
     );
     assert layers == "Y = com.microsoft.GreedySearch: init_decoder has 2 layers, and its decoder 1", layers;
-    let scores = searched("BeamSearch", whole, ", L, N, One, P", "Y, S, T");
-    assert scores == "Y = com.microsoft.BeamSearch: gives the scores of every token of every step, which is not lowered", scores;
     let started = searched("BeamSearch", whole, `, L, N, One, P, "", "", "", "", X`, "Y");
     assert started == "Y = com.microsoft.BeamSearch: decoder_input_ids is given, which only a decoder with an encoder reads", started;
 }
