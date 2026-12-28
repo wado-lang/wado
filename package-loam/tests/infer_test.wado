@@ -3947,6 +3947,58 @@ test "an operator refuses the strings it does not read, and numbers for the ones
     assert keys.contains("default_int64 is given, and A holds no string"), keys;
 }
 
+/// Why the graph of the nodes `body`, which gives `Y`, is refused over the maps
+/// `M` from int64 to float, `T` from string to float and `I` from int64 to
+/// int64, the sequence `S`, and the tensors `X` of float (2, 3) and `D` of int64
+/// (2, 3).
+fn map_refusal(body: String) -> String {
+    let source = `<ir_version: 8, opset_import: ["" : 18, "ai.onnx.ml" : 1]>
+        g (map(int64, float) M, map(string, float) T, map(int64, int64) I, seq(float[2]) S, float[2, 3] X, int64[2, 3] D) => (float[] Y) { ${body} }`;
+    return y_axes(source).unwrap_err();
+}
+
+test "an operator on maps refuses what is no map it reads" {
+    let relu = map_refusal("Y = Relu(M)");
+    assert relu == "Y = Relu: M is map(int64, float), and the operator reads a tensor", relu;
+    let tensor = map_refusal("Y = ai.onnx.ml.CastMap(X)");
+    assert tensor == "Y = ai.onnx.ml.CastMap: X is no map", tensor;
+    let sequence = map_refusal("Y = ai.onnx.ml.DictVectorizer <int64_vocabulary = [1]> (S)");
+    assert sequence == "Y = ai.onnx.ml.DictVectorizer: S is no map", sequence;
+    let keyed = map_refusal("Y = ai.onnx.ml.CastMap(T)");
+    assert keyed.contains("reads a map from int64 to float or string, and T is one from string to float"), keyed;
+    let valued = map_refusal("Y = ai.onnx.ml.CastMap(I)");
+    assert valued.contains("I is one from int64 to int64"), valued;
+    let declared = y_axes("g (map(int64, float[2]) M) => (float[] Y) { Y = ai.onnx.ml.CastMap(M) }").unwrap_err();
+    assert declared == "M maps to tensors, and only a map to single elements is supported", declared;
+}
+
+test "the keys of a map come from one attribute of their type" {
+    let neither = map_refusal("Z = ai.onnx.ml.ZipMap(X) Y = Relu(X)");
+    assert neither.contains("is given neither classlabels_int64s nor classlabels_strings"), neither;
+    let both = map_refusal(#`Y = ai.onnx.ml.DictVectorizer <int64_vocabulary = [1], string_vocabulary = ["a"]> (M)`#);
+    assert both.contains("is given both int64_vocabulary and string_vocabulary"), both;
+    let other = map_refusal(#`Y = ai.onnx.ml.DictVectorizer <string_vocabulary = ["a"]> (M)`#);
+    assert other.contains("M has int64 keys, and the vocabulary is of string"), other;
+}
+
+test "ZipMap refuses rows that are not float or not as long as its keys" {
+    let of = |x: String| map_refusal(`Z = ai.onnx.ml.ZipMap <classlabels_int64s = [1, 2]> (${x}) Y = Relu(X)`);
+    let short = of("X");
+    assert short == "Z = ai.onnx.ml.ZipMap: X has 3 columns for 2 keys", short;
+    let kind = of("D");
+    assert kind == "Z = ai.onnx.ml.ZipMap: D is int64, and the operator reads float", kind;
+}
+
+test "CastMap refuses a form, an element type or a length it does not define" {
+    let of = |attrs: String| map_refusal(`Y = ai.onnx.ml.CastMap <${attrs}> (M)`);
+    let form = of(#`map_form = "PACKED"`#);
+    assert form.contains("is PACKED, and not DENSE or SPARSE"), form;
+    let to = of(#`cast_to = "TO_DOUBLE"`#);
+    assert to.contains("is TO_DOUBLE, and not TO_FLOAT, TO_STRING or TO_INT64"), to;
+    let length = of(#`map_form = "SPARSE", max_map = 0`#);
+    assert length.contains("is 0, which is no length"), length;
+}
+
 /// Why the graph of the nodes `body`, which gives `Y`, is refused over the
 /// sequence `S` of float (?, 2), the optional `O` of float (2), the tensors `A`
 /// of float (3, 2), `B` of float (2) and `I` of int64 (3, 2), and the positions
@@ -3994,6 +4046,66 @@ test "a ConcatFromSequence takes an axis of what it joins" {
     assert along.contains("axis"), along;
     let stacked = holder_refusal("Y = ConcatFromSequence <axis = 3, new_axis = 1> (S)");
     assert stacked.contains("axis"), stacked;
+}
+
+/// Why a `SequenceMap` of `operands` is refused, whose body is written `body`.
+fn mapped_refusal(body: String, operands: String) -> String {
+    return holder_refusal(`T = SequenceMap <body = each ${body}> (${operands}) Y = SequenceAt(T, P)`);
+}
+
+test "a SequenceMap refuses a body of another count of inputs or outputs" {
+    let inputs = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Neg(x) }", "S, B");
+    assert inputs == "T = SequenceMap: has 2 inputs, and its body 1", inputs;
+    let outputs = mapped_refusal("(float[?, 2] x) => (float[?, 2] y, float[?, 2] z) { y = Neg(x) z = Abs(x) }", "S");
+    assert outputs == "T = SequenceMap: has 1 outputs, and its body 2", outputs;
+}
+
+test "a SequenceMap refuses a body that declares another type or shape than it is given" {
+    let of = |x: String| mapped_refusal(`(${x} x) => (float[?, ?] y) { y = Neg(x) }`, "S");
+    let dtype = of("int64[?, 2]");
+    assert dtype == "T = SequenceMap: its body declares x int64, and is given float", dtype;
+    let rank = of("float[2]");
+    assert rank == "T = SequenceMap: its body declares x of rank 1, and is given rank 2", rank;
+    let extent = of("float[?, 3]");
+    assert extent == "T = SequenceMap: its body declares 3 along axis 1 of x, and is given 2", extent;
+}
+
+test "a SequenceMap reads sequences and tensors, the first a sequence, and gives tensors" {
+    let negated = "(float[?, 2] x) => (float[?, 2] y) { y = Neg(x) }";
+    let first = mapped_refusal(negated, "A");
+    assert first == "T = SequenceMap: A is no sequence", first;
+    let optional = mapped_refusal("(float[?, 2] x, float[2] o) => (float[?, 2] y) { y = Add(x, o) }", "S, O");
+    assert optional == "T = SequenceMap: O is optional(float), and the operator reads a tensor or a sequence", optional;
+    let nested = mapped_refusal("(float[?, 2] x) => (seq(float[?, 2]) y) { y = SequenceConstruct(x) }", "S");
+    assert nested == "T = SequenceMap: its body gives y, a seq(float), and must give tensors", nested;
+}
+
+test "a SequenceMap holds an operand the build knows to what its body declares" {
+    let known = holder_refusal(
+        "C = Constant <value = float {2.0}> ()" + " T = SequenceMap <body = each (float[?, 2] x, int64 k) => (float[?, 2] y) { y = Neg(x) }> (S, C)" + " Y = SequenceAt(T, P)",
+    );
+    assert known == "T = SequenceMap: its body declares k int64, and is given float", known;
+}
+
+test "the body of a SequenceMap takes no name of the graph around it, at any depth" {
+    let input = mapped_refusal("(float[?, 2] A) => (float[?, 2] y) { y = Neg(A) }", "S");
+    assert input == "T = SequenceMap: A is already defined in its graph", input;
+    let output = mapped_refusal("(float[?, 2] x) => (float[?, 2] B) { B = Neg(x) }", "S");
+    assert output == "T = SequenceMap: B is already defined in its graph", output;
+    let inner = "SequenceMap <body = inner (float[?, 2] A) => (float[?, 2] z) { z = Neg(A) }> (rows)";
+    let nested = mapped_refusal(
+        `(float[?, 2] x) => (float[?, 2] y) {
+            rows = SequenceConstruct(x) negated = ${inner} y = ConcatFromSequence <axis = 0> (negated)
+        }`,
+        "S",
+    );
+    assert nested == "T = SequenceMap: A is already defined in its graph", nested;
+}
+
+test "an error in the body of a SequenceMap names both" {
+    let axis = mapped_refusal("(float[?, 2] x) => (float[?, 2] y) { y = Softmax <axis = 5> (x) }", "S");
+    assert axis.starts_with("T = SequenceMap: in its body, "), axis;
+    assert axis.contains("y = Softmax"), axis;
 }
 
 test "a sequence of an element type no tensor is held in is refused" {

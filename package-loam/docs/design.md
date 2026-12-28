@@ -248,6 +248,14 @@ A holder has no shape in the checked graph, so an operator on tensors cannot
 read one for a tensor. `holder_ops.wado` names the operators that read them, and
 the build refuses one given to any other.
 
+A map is held as a sequence is, a `Holder` of single elements by int64 or string
+keys, and `map_ops.wado` names what computes over one.
+
+The samples of a `SequenceMap` differ in their lengths, so no one program
+computes them all. Its body is a model of its own, compiled as the graph is, and
+the host runs it once for each sample. What the body reads around it is an input
+of that model, or a constant or a weight of its own where the build knows it.
+
 ## Weight Sources
 
 [WEP: Loam § The Graph Is the Schema, the Checkpoint Is Data](../../docs/wep-2026-09-20-loam.md#the-graph-is-the-schema-the-checkpoint-is-data)

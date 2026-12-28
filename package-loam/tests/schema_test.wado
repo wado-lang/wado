@@ -464,6 +464,7 @@ global READ: HashMap<String, List<String>> = {
     SequenceInsert: [],
     SequenceErase: [],
     SequenceLength: [],
+    SequenceMap: ["body"],
     SplitToSequence: ["axis", "keepdims"],
     ConcatFromSequence: ["axis", "new_axis"],
     Optional: ["type"],
@@ -480,7 +481,10 @@ global READ: HashMap<String, List<String>> = {
     "com.microsoft.Tokenizer": ["mark", "mincharnum", "pad_value", "separators", "tokenexp"],
     "ai.onnx.ml.ArrayFeatureExtractor": [],
     "ai.onnx.ml.Binarizer": ["threshold"],
+    "ai.onnx.ml.CastMap": ["cast_to", "map_form", "max_map"],
     "ai.onnx.ml.CategoryMapper": ["cats_int64s", "cats_strings", "default_int64", "default_string"],
+    "ai.onnx.ml.DictVectorizer": ["int64_vocabulary", "string_vocabulary"],
+    "ai.onnx.ml.ZipMap": ["classlabels_int64s", "classlabels_strings"],
     "ai.onnx.ml.FeatureVectorizer": ["inputdimensions"],
     "ai.onnx.ml.Imputer": [
         "imputed_value_floats", "imputed_value_int64s", "replaced_value_float", "replaced_value_int64",
@@ -536,6 +540,8 @@ test "a default is the description's where the heading rounds it or gives none" 
 }
 
 test "every attribute a lowered operator's forms declare is one its lowering reads" {
+    let unlisted = LOWERED.into_iter().map(|op| op.name()).filter(|name| !READ.contains_key(name)).collect();
+    assert unlisted.is_empty();
     assert READ.len() == LOWERED.len();
     for let op of LOWERED {
         for let a of declared_attributes(op) {

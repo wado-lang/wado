@@ -1,0 +1,31 @@
+# Maps in and out, read by their keys, and a program over what each gives.
+<ir_version: 10, opset_import: [ "" : 20, "ai.onnx.ml" : 5 ]>
+maps (
+    map(int64, float) Scores,
+    map(int64, string) Written,
+    map(string, float) Counts,
+    float[N, 3] X
+) => (
+    float[1, D] Dense,
+    int64[1, 4] Placed,
+    string[1, S] Spelled,
+    float[1, W] Parsed,
+    float[1, 3] Counted,
+    seq(map(string, float)) Named,
+    seq(map(int64, float)) Row,
+    map(int64, float) Same
+)
+{
+    Values = ai.onnx.ml.CastMap<cast_to = "TO_FLOAT", map_form = "DENSE">(Scores)
+    Dense = Add(Values, Values)
+    Placed = ai.onnx.ml.CastMap<cast_to = "TO_INT64", map_form = "SPARSE", max_map = 4>(Scores)
+    Spelled = ai.onnx.ml.CastMap<cast_to = "TO_STRING">(Scores)
+    Parsed = ai.onnx.ml.CastMap<cast_to = "TO_FLOAT">(Written)
+    Counted = ai.onnx.ml.DictVectorizer<string_vocabulary = ["a", "b", "c"]>(Counts)
+    Doubled = Add(X, X)
+    Named = ai.onnx.ml.ZipMap<classlabels_strings = ["a", "b", "a"]>(Doubled)
+    Axes = Constant<value_ints = [0]>()
+    Summed = ReduceSum<keepdims = 0>(Doubled, Axes)
+    Row = ai.onnx.ml.ZipMap<classlabels_int64s = [7, -1, 0]>(Summed)
+    Same = Identity(Scores)
+}

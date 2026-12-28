@@ -7,6 +7,14 @@ use { Element, Tensor, element_count } from "./tensor.wado";
 pub struct Each {
 }
 
+/// Stops the run where the sequence `name` holds `held` samples, and the one it
+/// is read beside `count`.
+pub fn expect_samples(name: String, held: i32, count: i32) {
+    if held != count {
+        panic(`${name} holds ${held} samples, and is read beside ${count}`);
+    }
+}
+
 /// The position a scalar holds.
 pub fn position_of<I: Element>(t: &Tensor<I, []>) -> i64 {
     return t.data[0].cast_to::<i64>();
