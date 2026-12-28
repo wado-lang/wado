@@ -1037,6 +1037,8 @@ test {
 }
 ```
 
+A struct declares each field name once.
+
 In a struct's field types, `Self` names the struct being declared, so
 `next: Option<Self>` says what `next: Option<Node>` says. This holds for a
 struct declared in a function body too. Inside an `impl` or `trait` method, a
@@ -1667,7 +1669,8 @@ test "a `_` inside a type argument" {
 Wado splits what Rust's `enum` covers into three kinds, as the Component Model
 does. An `enum` has cases with no payload, a `variant` has cases that may carry
 one, and a `flags` type is a set of bits. Each crosses a component boundary as
-the Component Model type of the same name.
+the Component Model type of the same name. Each declares a case or a bit's name
+once.
 
 Each case of an `enum` or a `variant` has a discriminant: its position in
 declaration order, counting from 0. No syntax assigns one, so reordering the

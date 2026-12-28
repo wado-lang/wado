@@ -1320,8 +1320,17 @@ Wado has no function overloading. A module declares a free function name once
 ([Calls](./spec-functions.md#calls)), a type an inherent method name once
 ([Several Impl Blocks](./spec-functions.md#several-impl-blocks),
 [Specific Impls Win](#specific-impls-win)), and a trait declaration a method
-name once. Arity never tells two apart; default arguments cover optional
-parameters.
+name once, as an impl of it does. Arity never tells two apart; default arguments
+cover optional parameters:
+
+<!-- {"fixture":"spec_traits_method_duplicate.wado"} -->
+
+```wado
+trait Area {
+    fn area(&self) -> i32 { return 1; }
+    fn area(&self, scale: i32) -> i32 { return scale; }   // ERROR: duplicate definition 'Area::area'
+}
+```
 
 The one overload set is one trait implemented for one type at several argument
 lists. Each impl is legal, and the call's arguments choose between them:

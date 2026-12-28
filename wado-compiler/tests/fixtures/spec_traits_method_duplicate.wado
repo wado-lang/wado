@@ -1,0 +1,9 @@
+// A trait declares a method name once: arity never tells two apart.
+
+trait Area {
+    fn area(&self) -> i32 { return 1; }
+    fn area(&self, scale: i32) -> i32 { return scale; }   // ERROR: duplicate definition 'Area::area'
+}
+
+__DATA__
+{"compile_error": ":5:8: analysis error: duplicate definition 'Area::area' (first defined at 4:8)"}
