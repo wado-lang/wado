@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use crate::call_args::CallArgs;
 use crate::compiler_item::SeqField;
-use crate::flat_package::FlatPackage;
+use crate::flat_package::{FlatPackage, ListedStructs};
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::tir::{
@@ -44,6 +44,7 @@ pub fn synthesize_helpers(
     // anything in a `wasi:` module, which would orphan helpers for types
     // declared in WASI interfaces (e.g. `wasi:http/types`).
     let helper_module = project.entry_module_source.clone();
+    let structs = project.listed_structs();
     let mut new_funcs: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
 
     // Worklist over the transitive closure of types that need a
@@ -56,7 +57,7 @@ pub fn synthesize_helpers(
     let mut generated_names: IndexSet<String> = IndexSet::default();
     let copies_owned = !pass_dump::decides("lower/value_copy/owned");
     while let Some(type_id) = worklist.pop() {
-        let (func, key) = generate_copy_function(type_id, project, &type_table_rc, &helper_module);
+        let (func, key) = generate_copy_function(type_id, &structs, &type_table_rc, &helper_module);
         if let Some(ref body) = func.body {
             let tt = type_table_rc.borrow();
             let mut sub = Collector {
@@ -130,7 +131,7 @@ fn dummy_span() -> Span {
 /// one derivation of that key.
 fn generate_copy_function(
     type_id: TypeId,
-    project: &FlatPackage,
+    structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
     helper_module: &ModuleSource,
 ) -> (TirFunction, String) {
@@ -154,7 +155,7 @@ fn generate_copy_function(
         type_id,
         &resolved,
         &v_local,
-        project,
+        structs,
         type_table,
         span,
         &mut extra_locals,
@@ -221,7 +222,7 @@ fn build_copy_body(
     type_id: TypeId,
     resolved: &ResolvedType,
     v_local: &TirExpr,
-    project: &FlatPackage,
+    structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
     extra_locals: &mut Vec<TirLocal>,
@@ -237,7 +238,7 @@ fn build_copy_body(
     if let Some(cases) = variant_cases_concrete(resolved, type_table) {
         return build_variant_copy_body(type_id, &cases, v_local, type_table, span, extra_locals);
     }
-    let return_expr = build_copy_return_expr(type_id, resolved, v_local, project, type_table, span);
+    let return_expr = build_copy_return_expr(type_id, resolved, v_local, structs, type_table, span);
     if let Some(expr) = return_expr {
         return single_return_block(expr, span);
     }
@@ -367,7 +368,7 @@ fn build_copy_return_expr(
     type_id: TypeId,
     resolved: &ResolvedType,
     v_local: &TirExpr,
-    project: &FlatPackage,
+    structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> Option<TirExpr> {
@@ -393,7 +394,7 @@ fn build_copy_return_expr(
     };
     // An unlisted instance lowers to `AbstractRef(Struct)`, which WIR-build
     // rejects in a `StructLiteral`.
-    let struct_def = project.listed_struct(def, type_args)?;
+    let struct_def = structs.get(&(def, type_args.as_slice()))?;
     let right_size_backing = type_table.borrow().is_seq_container(type_id);
     Some(build_struct_copy(
         type_id,
