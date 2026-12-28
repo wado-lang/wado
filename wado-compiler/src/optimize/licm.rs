@@ -31,10 +31,10 @@ use crate::nir::NirLocal;
 use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
 use crate::optimize::arena_query::{
-    PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
-    operand_local, stmt_diverges, storage_root,
+    PureShape, body_contains_loop, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand,
+    local_available_at, operand_local, stmt_diverges, storage_root,
 };
-use crate::optimize::condition_implication::eliminate_at_root;
+use crate::optimize::condition_implication::{eliminate_at_root, may_hold_checks};
 use crate::optimize::heap_effect::{
     Effect, FrameParam, HeapEffects, HeapEffectsCache, LazyHeapFrame,
 };
@@ -245,7 +245,11 @@ pub fn apply_licm(
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
+        let Some(body) = &func.body else {
+            return false;
+        };
+        let has_checks = may_hold_checks(body);
+        if !has_checks && !body_contains_loop(body) {
             return false;
         }
         let params = FrameParam::of(&func.params);
@@ -272,7 +276,7 @@ pub fn apply_licm(
         // cond-impl runs after licm here — the same
         // document order as the standalone passes — so it still sees the hoisted
         // body.
-        let cond_changed = eliminate_at_root(&mut engine);
+        let cond_changed = has_checks && eliminate_at_root(&mut engine);
         if licm_changed || cond_changed {
             compiler_trace!(
                 "opt_loop",
