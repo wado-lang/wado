@@ -34,22 +34,20 @@ core modules itself, puts `package-web/glue/*.js` (copied beside it as
 plain transpile would.
 `mise run test-web-glue` runs two such programs against jsdom.
 
-The shim writes stdout from a worker that is torn down once the event loop
-empties, so lines still queued when `run()` resolves are lost, and a runner that
-calls `process.exit` on that promise loses more. Hold the loop open for a
-second after `run()` resolves. The lines of one run can also arrive out of
-order.
+`run()` can resolve before the shim has written all of stdout. Await
+`_shutdown()` from the shim's `cli` module before the process exits.
 
 A program that reads files needs a preopen. Set it before importing the
 transpiled module, mapping the guest's `.` to a host directory as
 `wado run --dir <dir>::.` does:
 
 ```js
+import { _shutdown } from "@bytecodealliance/preview3-shim/cli";
 import { _setPreopens } from "@bytecodealliance/preview3-shim/filesystem";
 _setPreopens({ ".": "/abs/host/dir" });
 const m = await import("./out/prog.js");
 await m.run.run();
-await new Promise((r) => setTimeout(r, 1000));
+await _shutdown();
 ```
 
 Import the shim the output links to through its `node_modules` symlink. A
@@ -65,15 +63,17 @@ mise run jco-hello-released             # compile + transpile + run hello on Nod
 mise run jco-bench <program.wado> [runs] # compile -f no-wide-arithmetic, transpile, self-time
 ```
 
-### Released jco status (verified at 1.30.0)
+### Released jco status (verified at 1.44.0)
 
-| Capability                | Status                                                                                                                                               |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transpile (GC component)  | ✅ works, `wasi:http/service` included                                                                                                               |
-| JSPI                      | ✅ native (Node 26 no flag; Node 24 needs the flag)                                                                                                  |
-| Wide-arithmetic component | ❌ `transpile` rejects it (`wide arithmetic support is not enabled`); even if forced, V8 rejects the opcode at runtime → use `-f no-wide-arithmetic` |
-| Stdout via stream         | ✅ jco's own shim delivers it, if the runner holds the event loop open after `run()` resolves                                                        |
-| Filesystem read stream    | ✅ reads through a preopen set with `_setPreopens` (zlib benchmark verified)                                                                         |
+| Capability                | Status                                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transpile (GC component)  | ✅ works, `wasi:http/service` included                                                                                                                                                            |
+| JSPI                      | ✅ native (Node 26 no flag; Node 24 needs the flag)                                                                                                                                               |
+| Wide-arithmetic component | ❌ jco transpiles it, and V8 rejects the opcode → use `-f no-wide-arithmetic`                                                                                                                     |
+| Stdout via stream         | ✅ jco's own shim delivers it; `cli._shutdown()` waits for the last of it                                                                                                                         |
+| Filesystem read stream    | ✅ reads through a preopen set with `_setPreopens` (zlib benchmark verified)                                                                                                                      |
+| Reusing an instance       | ✅ one instance of `example/http_bin.wado` answers calls in turn and ten at once                                                                                                                  |
+| Synchronous library       | ✅ a call skips the task machinery where the component holds no async function, stream or future (`perfSyncFastPath`); the transpile result's `syncFastPathBlocker` says why one does not qualify |
 
 ## wide-arithmetic (`-f no-wide-arithmetic`)
 
@@ -136,14 +136,6 @@ The other filesystem benchmarks (json-{twitter,canada,catalog}, sqlite-parse,
 syntax-highlight, cbor) load their data the same way, outside the timed loop,
 but have not been run on Node yet.
 
-## Known blockers
-
-### Reusing an instance (jco)
-
-An instance serves a couple of calls, then the next suspends on a stream read
-whose host injection is never driven (`JCO_DEBUG=1` ends at
-`[StreamEnd#copy()] blocked`). `cloudflare-worker/` builds one per request.
-
 ## Debugging jco runtime errors
 
 Transpiled output is one large JS file. Useful canonical-builtin → JS mappings:
@@ -164,7 +156,8 @@ Transpiled output is one large JS file. Useful canonical-builtin → JS mappings
   ```js
   process.on('unhandledRejection', e => { console.error('UNHANDLED:', e); process.exit(1); });
   ```
-- **`JCO_DEBUG=1 node run.mjs`** — verbose trace of every instruction/trampoline.
+- **`JCO_DEBUG=1 node run.mjs`** — verbose trace of every instruction/trampoline,
+  from output transpiled with `runtimeProfile: "debug"`; the default leaves it out.
   A trailing `[ComponentAsyncState#suspendTask()]` with no progress = a
   rendezvous deadlock.
 - **Inject logging** by string-replacing a function header in the transpiled JS.
@@ -172,11 +165,11 @@ Transpiled output is one large JS file. Useful canonical-builtin → JS mappings
 
 ### Common error patterns
 
-| Error                                                                                     | Likely cause                                                                                     |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `invalid numeric opcode: 0xfc16`, or `wide arithmetic support is not enabled` (transpile) | Wide-arithmetic — recompile with `-f no-wide-arithmetic`                                         |
-| `WebAssembly.Suspending is not a constructor`                                             | Node < 24, or Node 22 picked up outside the repo (use Node 26)                                   |
-| `FutureReadableEnd is not defined`                                                        | Future-end classes not injected (run via `transpile-released.mjs`)                               |
-| stdout empty or missing lines                                                             | The runner exits or empties the event loop before the shim's worker flushes (wait after `run()`) |
-| Bare `unreachable` from a program that reads files                                        | No preopen set (`_setPreopens`), or a path outside it; the panic message is lost with the exit   |
-| Hang / timeout                                                                            | JSPI Suspending missing on a trampoline, or a stream rendezvous deadlock                         |
+| Error                                                                                     | Likely cause                                                                                   |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `invalid numeric opcode: 0xfc16`, or `wide arithmetic support is not enabled` (transpile) | Wide-arithmetic — recompile with `-f no-wide-arithmetic`                                       |
+| `WebAssembly.Suspending is not a constructor`                                             | Node < 24, or Node 22 picked up outside the repo (use Node 26)                                 |
+| `FutureReadableEnd is not defined`                                                        | Future-end classes not injected (run via `transpile-released.mjs`)                             |
+| stdout empty or missing lines                                                             | The runner exits before the shim has written it all (await the shim's `cli._shutdown()`)       |
+| Bare `unreachable` from a program that reads files                                        | No preopen set (`_setPreopens`), or a path outside it; the panic message is lost with the exit |
+| Hang / timeout                                                                            | JSPI Suspending missing on a trampoline, or a stream rendezvous deadlock                       |

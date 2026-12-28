@@ -71,6 +71,8 @@ await build({
   format: "esm",
   platform: "browser",
   outfile,
+  // `transpileBytes` reads it unguarded, and a browser has no `process`.
+  define: { "process.env.JCO_DEBUG": "undefined" },
   plugins: [nodeStubPlugin],
   logLevel: "info",
 });
