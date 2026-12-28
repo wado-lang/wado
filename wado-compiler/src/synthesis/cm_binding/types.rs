@@ -52,6 +52,8 @@ pub struct CmStdlibNames {
     /// The `Index` trait the list adapters call through, as the declaration
     /// the registry records — never a spelling a user trait could share.
     pub index: FqTraitName,
+    /// The name of its one method.
+    pub index_method: String,
     /// `List`'s head, likewise the declaration the registry records.
     pub array_fq: FqTypeName,
     /// `List::len`, the declaration a list adapter's length call instantiates.
@@ -83,6 +85,7 @@ impl CmStdlibNames {
             err_name: err_name.to_string(),
             err_index,
             index: items.trait_fq(CompilerItem::Index),
+            index_method: items.trait_method_name(CompilerItem::Index).to_string(),
             array_fq: type_table.compiler_struct_fq_name(CompilerItem::List),
             list_len: items.require_template(CompilerItem::ListLen),
             list_index: items.require_template(CompilerItem::ListIndex),

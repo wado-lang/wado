@@ -2276,7 +2276,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 this.index_key_type(receiver, class, KeyedAccess::Read)
                     .and_then(|key| this.subscript_trait(CompilerItem::Index, key))
                     .is_some_and(|required| {
-                        this.receiver_waits(receiver, "index", index.span, Some(&required))
+                        let method = this.tysys.trait_method_name(CompilerItem::Index);
+                        this.receiver_waits(receiver, &method, index.span, Some(&required))
                     })
             },
             |this, receiver, ctx| this.resolve_index_of(index, receiver, ctx, access, &key_class),
@@ -2426,10 +2427,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let base_type_id = self.tysys.index_subject(receiver, access.routes());
         let find = |this: &mut Self, base: TypeId, item: CompilerItem| {
-            let method = this.tysys.operator_method_name(item);
             let lookup = this.tysys.newtype_base_lookup(base);
             this.index_lookup_or_newtype_base(base, lookup, |s, t| {
-                s.find_indexing_trait_impl(t, item, &method, Some(index_type))
+                s.find_indexing_trait_impl(t, item, Some(index_type))
             })
             .map(|(info, _)| info)
         };
@@ -2450,8 +2450,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.report_not_indexable(receiver, span);
         };
         debug_assert_key_matches(info.index_type, index_type);
-        let method = self.tysys.operator_method_name(route);
-        let function_ref = self.indexing_function_ref(&info, &method, span);
+        let function_ref = self.indexing_function_ref(&info, span);
         let return_type = self.tysys.lent_element(route, info.output_type);
         self.record_operator_dispatch(
             id,
@@ -5481,7 +5480,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let tt = self.tysys.type_table.borrow();
             Some(tt.compiler_items().trait_method_def(CompilerItem::From))
         } else {
-            impl_def.and_then(|def| self.tysys.answering_method(def, "from"))
+            impl_def.and_then(|def| self.tysys.answering_item_method(def, CompilerItem::From))
         };
         self.sem.types.from_call_facts.insert(
             qm_id,

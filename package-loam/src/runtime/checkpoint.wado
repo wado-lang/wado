@@ -78,8 +78,11 @@ impl WeightSource for HashMap<String, ByteList> {
     }
 }
 
-fn given(files: &HashMap<String, ByteList>, file: &String) -> Result<&ByteList, LoadError> {
-    return files.get_ref_str(file).ok_or(LoadError { reason: `${*file}: not given` });
+fn given(files: &HashMap<String, ByteList>, file: &String) -> Result<ByteSlice, LoadError> {
+    if !files.contains_key_str(file) {
+        return Result::Err(LoadError { reason: `${*file}: not given` });
+    }
+    return Result::Ok(files[*file].as_byte_slice());
 }
 
 /// Why the weights do not load: a file the source cannot read, or a checkpoint
@@ -119,18 +122,18 @@ impl Deserialize for Header {
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut entries = HashMap::<String, HeaderEntry>::new();
-        while let Some(key) = map.next_key::<String>()? {
+        while let Some(key) = map.next_key::<String>(d)? {
             if key == METADATA_KEY {
-                let _ = map.next_value::<IgnoredAny>()?;
+                let _ = map.next_value::<IgnoredAny>(d)?;
                 continue;
             }
-            let entry = map.next_value::<HeaderEntry>()?;
+            let entry = map.next_value::<HeaderEntry>(d)?;
             if !entries.try_insert(key, entry) {
                 report_duplicate_field(on_duplicate, &key)?;
                 entries[key] = entry;
             }
         }
-        map.end()?;
+        map.end(d)?;
         return Result::Ok(Header { entries });
     }
 }
@@ -235,7 +238,7 @@ impl Checkpoint {
                 ));
             }
         }
-        let offsets = &entry.data_offsets;
+        let offsets = entry.data_offsets;
         let held = if offsets.len() == 2 { offsets[1] - offsets[0] } else { -1 };
         let needed = e.elements as i64 * e.width as i64;
         if held != needed {
@@ -246,7 +249,7 @@ impl Checkpoint {
             );
         }
         if offsets[0] < 0 || offsets[1] > (i32::MAX - self.data_start) as i64 {
-            return Result::Err(fail(`the checkpoint's offsets ${*offsets} fall outside what a module can address`));
+            return Result::Err(fail(`the checkpoint's offsets ${offsets} fall outside what a module can address`));
         }
         return Result::Ok([self.data_start + offsets[0] as i32, self.data_start + offsets[1] as i32]);
     }

@@ -171,11 +171,11 @@ fn read_holder(
 
 /// The value `name` of type `ty`: a tensor, a sequence, an optional or a map.
 fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
-    let Some(ty) = ty else {
+    let Some(ty) = *ty else {
         return Result::Err(`${name}: a value with no type`);
     };
     let tensor = match &ty.value {
-        Some(TensorType(tensor)) => tensor,
+        Some(TensorType(tensor)) => *tensor,
         Some(SequenceType(sequence)) => {
             return read_holder("seq", &sequence.elem_type, name);
         },
@@ -232,7 +232,7 @@ fn external_location(t: &onnx::TensorProto, name: &String) -> Result<String, Str
 /// `t`'s bytes out of the file its `external_data` names, among `files`.
 fn external_bytes(t: &onnx::TensorProto, name: &String, files: &HashMap<String, ByteList>) -> Result<ByteList, String> {
     let location = external_location(t, name)?;
-    let Some(file) = files.get_ref_str(&location) else {
+    let Some(file) = files.get_str(&location) else {
         return Result::Err(`${*name}: external data in ${location}, which the reader was not given`);
     };
     let offset = external_number(t, name, "offset")?.unwrap_or(0);
@@ -425,7 +425,7 @@ pub fn read_with_external<S: AsByteSlice>(bytes: S, files: &HashMap<String, Byte
 pub fn external_locations<S: AsByteSlice>(bytes: S) -> Result<List<String>, ReadError> {
     let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| ReadError { reason: `${e}` })?;
     let mut locations: List<String> = [];
-    let Some(graph) = &model.graph else {
+    let Some(graph) = model.graph else {
         return Result::Ok(locations);
     };
     for let t of graph.initializer {
@@ -495,10 +495,10 @@ fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Re
 
 fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
     let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| `${e}`)?;
-    let Some(graph) = &model.graph else {
+    let Some(graph) = model.graph else {
         return Result::Err("a model without a graph");
     };
-    let written = read_graph(graph, files)?;
+    let written = read_graph(&graph, files)?;
     let imports: List<[String, i64]> = model.opset_import
         .into_iter()
         .map(|o| [

@@ -295,11 +295,11 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 /// indexing."
 fn by_place(decomposed: &mut Decomposed, body: &mut FunctionBody, classes: &List<String>) -> Result<(), String> {
     let node = decomposed.node;
-    let x = &node.inputs[0];
+    let x = node.inputs[0];
     let y = if decomposed.is_integer_operand(0) {
-        body.spelled(x, classes, decomposed.string_attr("default_string")?);
+        body.spelled(&x, classes, decomposed.string_attr("default_string")?);
     } else {
-        body.numbered(x, classes, &ordinals(classes.len()), decomposed.int_attr("default_int64")?);
+        body.numbered(&x, classes, &ordinals(classes.len()), decomposed.int_attr("default_int64")?);
     };
     body.output(y, &node);
     return Result::Ok(());

@@ -691,6 +691,14 @@ impl DefTable {
             .or_else(|| self.member_of_kind(owner, DefKind::ReservedMethod, name))
     }
 
+    /// The method of `trait_` that `method`, written or reserved in an impl of
+    /// it, answers for; a trait's own method answers for itself. `None` for a
+    /// helper the impl declares beside its trait's methods.
+    #[must_use]
+    pub fn answered_method(&self, trait_: DefId, method: DefId) -> Option<DefId> {
+        self.declared_method(trait_, self.name(method))
+    }
+
     fn member_of_kind(&self, owner: DefId, kind: DefKind, name: &str) -> Option<DefId> {
         self.members(owner)
             .iter()

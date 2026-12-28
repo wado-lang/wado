@@ -79,13 +79,11 @@ fn list_view_ref(
         .list_view_ref_element(view_ref)
         .expect("a conversion is typed as the `&ListView<T>` it meets");
     let view = tt.make_list_view(element);
-    let list_arg = tt.compiler_trait_fq(CompilerItem::ListArg);
     let lowered = trait_call_on_type(
         value,
         answering,
-        &list_arg,
+        CompilerItem::ListArg,
         &[element],
-        "lowered",
         view,
         vec![],
         false,

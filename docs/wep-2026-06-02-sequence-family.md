@@ -165,6 +165,11 @@ which
 forbids. `IntoIterator` / `into_iter` are exempt: they are the `for-of`
 desugaring hook, and `for-of` marks the axis in syntax already.
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#iterators-and-slices-are-values):
+> no iterator yields a reference, so only `SliceValueIter`, `SliceWindows` and
+> `SliceChunks` remain, and a map's or a set's walk gives values.
+
 ### Map and set traversals
 
 `TreeMap` and `TreeSet` carry the same axis, since a caller reading either has

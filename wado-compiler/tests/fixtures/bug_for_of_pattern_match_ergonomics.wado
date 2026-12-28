@@ -73,15 +73,6 @@ test "a reference below the top of the pattern" {
     assert m + *px + *py == 13;
 }
 
-test "enumerate over references" {
-    let ps: List<P> = [P { x: 1, y: 2 }, P { x: 3, y: 4 }];
-    let mut s = 0;
-    for let [i, { x, y }] of ps.iter_ref().enumerate() {
-        s += i * 100 + *x * 10 + *y;
-    }
-    assert s == 146;
-}
-
 test "match and if let through a reference" {
     let p = P { x: 1, y: 2 };
     let r = &p;

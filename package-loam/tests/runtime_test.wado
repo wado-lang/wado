@@ -46,7 +46,7 @@ fn tensor<Axes>(extents: List<i32>, data: List<f32>) -> Tensor<f32, Axes> {
 
 /// `t` as an operand of an expression over `Axes`, which it is stretched to.
 fn read<Axes, In>(t: &Tensor<f32, In>) -> Read<Axes> {
-    return Read { data: &t.data, extents: t.extents };
+    return Read { data: t.data.as_slice(), extents: t.extents };
 }
 
 test "an expression reads its operands and folds its constants in order" {
@@ -55,13 +55,19 @@ test "an expression reads its operands and folds its constants in order" {
     let e = shifted.binary(BinaryOp::Mul, &operand(1));
     let x: List<f32> = [5.0, 1.0];
     let y: List<f32> = [4.0, 4.0];
-    assert e.over(2, &[&x, &y]) == [12.0, 0.0] as List<f32>;
+    assert e.over(2, &[
+        x.as_slice(),
+        y.as_slice(),
+    ]) == [12.0, 0.0] as List<f32>;
     let z: List<f32> = [4.0, 2.0];
-    assert constant(1.0).binary(BinaryOp::Div, &operand(0)).over(2, &[&z]) == [0.25, 0.5] as List<f32>;
+    assert constant(1.0).binary(BinaryOp::Div, &operand(0)).over(2, &[z.as_slice()]) == [0.25, 0.5] as List<f32>;
     // One element stands for every element, and a constant alone fills them.
     let w: List<f32> = [5.0, 3.0];
     let two: List<f32> = [2.0];
-    assert e.over(2, &[&w, &two]) == [6.0, 2.0] as List<f32>;
+    assert e.over(2, &[
+        w.as_slice(),
+        two.as_slice(),
+    ]) == [6.0, 2.0] as List<f32>;
     assert constant(7.0).over(3, &[]) == [7.0, 7.0, 7.0] as List<f32>;
 }
 
@@ -70,13 +76,22 @@ test "an expression reads any number of operands" {
     let y: List<f32> = [10.0, 20.0];
     let z: List<f32> = [100.0, 200.0];
     let e = operand(0).binary(BinaryOp::Add, &operand(1)).binary(BinaryOp::Mul, &operand(2));
-    assert e.over(2, &[&x, &y, &z]) == [1100.0, 4400.0] as List<f32>;
+    assert e.over(2, &[
+        x.as_slice(),
+        y.as_slice(),
+        z.as_slice(),
+    ]) == [1100.0, 4400.0] as List<f32>;
 }
 
 test "maximum and minimum are NaN where either operand is, and a comparison is 1.0 where it holds" {
     let x: List<f32> = [1.0, f32::NAN, 3.0];
     let y: List<f32> = [2.0, 0.0, 3.0];
-    let at = |op: BinaryOp| operand(0).binary(op, &operand(1)).over(3, &[&x, &y]);
+    let at = |op: BinaryOp| operand(0)
+        .binary(op, &operand(1))
+        .over(3, &[
+            x.as_slice(),
+            y.as_slice(),
+        ]);
     assert at(BinaryOp::Maximum)[0] == 2.0 && at(BinaryOp::Maximum)[1].is_nan();
     assert at(BinaryOp::Minimum)[0] == 1.0 && at(BinaryOp::Minimum)[1].is_nan();
     assert at(BinaryOp::Lt) == [1.0, 0.0, 0.0] as List<f32>;
@@ -93,7 +108,7 @@ test "a step two operators both read is computed once" {
     // x, x * x, -(x * x), and their sum: the square is not repeated.
     assert e.steps.len() == 4;
     let x: List<f32> = [3.0];
-    assert e.over(1, &[&x]) == [0.0] as List<f32>;
+    assert e.over(1, &[x.as_slice()]) == [0.0] as List<f32>;
     // A constant is one only by its bits: 0.0 and -0.0 stay two steps.
     let zeros = constant(0.0).binary(BinaryOp::Add, &constant(-0.0));
     assert zeros.steps.len() == 3;
@@ -116,7 +131,11 @@ test "a select picks the second operand where the first is not zero" {
     let c: List<f32> = [1.0, 0.0, 2.0];
     let a: List<f32> = [10.0, 20.0, 30.0];
     let b: List<f32> = [-1.0];
-    assert e.over(3, &[&c, &a, &b]) == [10.0, -1.0, 30.0] as List<f32>;
+    assert e.over(3, &[
+        c.as_slice(),
+        a.as_slice(),
+        b.as_slice(),
+    ]) == [10.0, -1.0, 30.0] as List<f32>;
 }
 
 test "a row kernel folds each row to its mean and to its softmax, summing in order" {
@@ -185,7 +204,7 @@ test "a row kernel iterates its own extents, which its operands may each read pe
     let per_row: List<f32> = [1.0, 2.0, 3.0];
     let reads = [
         Read::<[Row, Col]> {
-            data: &per_row,
+            data: per_row.as_slice(),
             extents: [3, 1],
         },
     ] as List<Read<[Row, Col]>>;
@@ -412,7 +431,7 @@ test "an operand followed by extent-1 axes repeats along the axes after it and b
     let c = fused::<[Batch, Row, Col]>(&[
         read(&a),
         Read {
-            data: &b.data,
+            data: b.data.as_slice(),
             extents: [2, 1],
         },
     ], &sum(), [2, 2, 2]);
@@ -504,11 +523,11 @@ test "folded_windows folds each window's elements, the padding never" {
         1.0, -2.0, 3.0, -4.0, 5.0, -6.0, 7.0, -8.0, 9.0,
     ]);
 
-    let corners = &window([2, 2], [2, 2], [1, 1, 1, 1], [2, 2]);
-    let greatest = folded_windows::<Batch, Inner, [Row, Col], [Row, Col]>(&x, corners, _::Max);
+    let corners = window([2, 2], [2, 2], [1, 1, 1, 1], [2, 2]);
+    let greatest = folded_windows::<Batch, Inner, [Row, Col], [Row, Col]>(&x, &corners, _::Max);
     assert greatest.extents == [1, 1, 2, 2] as List<i32>;
     assert greatest.data == [1.0, 3.0, 7.0, 9.0] as List<f32>;
-    let sums = folded_windows::<Batch, Inner, [Row, Col], [Row, Col]>(&x, corners, _::Sum);
+    let sums = folded_windows::<Batch, Inner, [Row, Col], [Row, Col]>(&x, &corners, _::Sum);
     assert sums.data == [1.0, 1.0, 3.0, 0.0] as List<f32>;
 }
 

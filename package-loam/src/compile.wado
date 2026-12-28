@@ -113,10 +113,10 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
-        core = rewritten(core, path, |g, c| keep_last(g, c, output, *axis).map(&|_| true))?;
+        core = rewritten(core, path, |g, c| keep_last(g, c, &output, axis).map(&|_| true))?;
     }
     for let [output, axis] of options.arg_max.entries() {
-        core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(&|_| true))?;
+        core = rewritten(core, path, |g, c| take_arg_max(g, c, &output, axis).map(&|_| true))?;
     }
     return Result::Ok(Model { ..cut(core, path)?, decode: options.decode, cache: options.cache });
 }
@@ -264,12 +264,12 @@ pub fn generate_model(
 
 /// `generate_model` for a pass of one stage.
 fn generate_pass(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
-    let graph = &model.graph;
-    let shapes = &model.checked.shapes;
+    let graph = model.graph;
+    let shapes = model.checked.shapes;
     // Emitting first refuses an element type no tensor holds, which the checks
     // below take as given.
     let emit_with = |weights_from: Placement| emit(
-        graph,
+        &graph,
         &model.checked,
         runtime,
         weights_from,
@@ -296,15 +296,15 @@ fn generate_pass(model: &Model, path: &String, weights: Weights, runtime: &Strin
         File(file) => {
             let generated = emit_with(Placement::File(file_name_of(&file.path)))?;
             let checkpoint = header_of(file.header).map_err(&|e| at(&file.path, &e))?;
-            check_checkpoint(graph, shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
+            check_checkpoint(&graph, &shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
             Result::Ok(generated);
         },
         Shards(sharded) => {
             let index_path = sharded.index_path;
             let index = read_index(&text_of(&index_path, sharded.index)?).map_err(&|e| at(&index_path, &e))?;
-            let placed = placement(graph, &index).map_err(&|e| at(&index_path, &e))?;
+            let placed = placement(&graph, &index).map_err(&|e| at(&index_path, &e))?;
             let generated = emit_with(Placement::Shards(placed))?;
-            check_shards(graph, shapes, &index_path, &index, &placed, sharded.shards).map_err(
+            check_shards(&graph, &shapes, &index_path, &index, &placed, sharded.shards).map_err(
                 &|r| at(&r.path, &r.reason),
             )?;
             Result::Ok(generated);
