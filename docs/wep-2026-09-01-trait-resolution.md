@@ -605,8 +605,8 @@ The growth that took:
   reachable by substitution, rather than one opaque spelling.
 - An interface no impl names is still a trait, one no type implements.
 - A type that failed to resolve holds what every type holds.
-- A bound on a type declaration's arguments is checked once the solver is built,
-  since any module's impl may answer it.
+- A bound on a type declaration's arguments is checked once every declaration
+  is resolved, since any module's impl may answer it.
 - A supertrait clause writing `Self` is read with `Self` bound to the subject.
 
 The bodies the solver's answer owes are what synthesis emits: `owed` closes a
@@ -661,13 +661,14 @@ changes, for lowering, which cannot intern a type (`member_answers`). A
 signature names one before the declarations it would need are resolved
 (`Self::Item` in `impl W<K>`), so a round ahead of the declaration passes
 resolves every type, trait and impl header into a copy of the table and builds
-a solver from it, which answers until the full one replaces it. A header may
+the solver from it, which reads nothing else of the program. A header may
 itself name what another impl binds (`impl Takes<Self::Item> for Bar`). The
 first round has no solver to ask, so such a part stands as a projection, or is
-refused where the trait in hand declares no such name. Further rounds ask the
-solver of the round before, until a round finds no fault or settles none. One
-lowering builds every solver, from the type table. An impl's header cannot name
-what that impl itself binds.
+refused where the trait in hand declares no such name. Where it met one, further
+rounds ask the solver of the round before, until a round's solver states what
+the one before did. The rounds have a fixed limit, since two bindings naming
+each other may grow in each. One lowering builds every solver, from the type
+table. An impl's header cannot name what that impl itself binds.
 
 A newtype's identity includes its base, so its base is one type wherever it is
 read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps

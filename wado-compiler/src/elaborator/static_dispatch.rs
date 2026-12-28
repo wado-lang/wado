@@ -1839,7 +1839,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .any(|entry| this.declaration_reaches(entry.method_id, &args))
         };
         required_trait.is_none() && inherent(self)
-            || self.tysys.built_solver().is_some_and(|bridge| {
+            || self.tysys.selection_solver().is_some_and(|bridge| {
                 bridge.may_answer(
                     &self.tysys,
                     &self.annotate_ctx,
