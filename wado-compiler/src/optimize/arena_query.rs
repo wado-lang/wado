@@ -581,6 +581,25 @@ pub(super) fn contains_loop(body: &Body, node: NodeRef) -> bool {
         .is_some()
 }
 
+/// Whether the arena holds a `loop`, live or orphaned. A superset of the live
+/// ones, so `false` lets a pass over loops skip the body.
+pub(super) fn body_contains_loop(body: &Body) -> bool {
+    body.stmts
+        .iter_with_orphans()
+        .any(|(_, s)| matches!(s.kind, StmtKind::Loop { .. }))
+}
+
+/// [`body_contains_loop`], for an `if` in either position.
+pub(super) fn body_contains_if(body: &Body) -> bool {
+    body.stmts
+        .iter_with_orphans()
+        .any(|(_, s)| matches!(s.kind, StmtKind::If { .. }))
+        || body
+            .exprs
+            .iter_with_orphans()
+            .any(|(_, e)| matches!(e.kind, ExprKind::If { .. }))
+}
+
 /// Whether `node` is a `loop` statement.
 pub(super) fn is_loop(body: &Body, node: NodeRef) -> bool {
     matches!(node, NodeRef::Stmt(s) if matches!(body.stmts[s].kind, StmtKind::Loop { .. }))
@@ -657,7 +676,7 @@ pub(crate) struct MarkerBuiltins([(Option<FuncId>, Mark); Mark::ALL.len()]);
 
 impl MarkerBuiltins {
     pub(crate) fn of(project: &NirPackage) -> Self {
-        Self(Mark::ALL.map(|mark| (project.builtin_func_id(mark.builtin()), mark)))
+        Self(Mark::ALL.map(|mark| (project.intrinsic_func_id(mark.intrinsic()), mark)))
     }
 
     /// The builtins of a program that names no marker.
@@ -1437,7 +1456,9 @@ pub(super) fn operand_values_may_trap(body: &Body, node: NodeRef) -> bool {
 /// a generic struct instance (a cell / `List` / user generic). `Option` is the
 /// one nullable type, and it is read via `VariantPayload`, never `FieldAccess`;
 /// its null niche is a WIR representation, chosen after the NIR optimizer has
-/// run.
+/// run. An affine place a move emptied holds null too. Each read of one stands
+/// behind an `is_moved` test, so only what takes a read out of its branch asks
+/// about that, as `licm` does.
 /// Provable only with a type table.
 pub(super) fn field_receiver_nonnull(
     body: &Body,

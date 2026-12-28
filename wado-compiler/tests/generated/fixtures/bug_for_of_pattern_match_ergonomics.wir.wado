@@ -8,18 +8,18 @@ struct ./bug_for_of_pattern_match_ergonomics.wado//P {  // TypeId(0)
 }
 
 struct ./bug_for_of_pattern_match_ergonomics.wado//Line {  // TypeId(1)
-    mut a: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
-    mut b: ref "tuple//[i32, i32]",
+    a: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
+    b: ref "tuple//[i32, i32]",
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(2)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut sign_plus: bool,
-    mut alternate: bool,
-    mut zero_pad: bool,
-    mut width: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    sign_plus: bool,
+    alternate: bool,
+    zero_pad: bool,
+    width: i32,
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
@@ -28,9 +28,9 @@ struct core:prelude/string.wado//String {  // TypeId(3)
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(4)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(5)
@@ -40,8 +40,8 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 array Array<u8> (mut u8);  // TypeId(7)
 
 struct tuple//[i32, i32] {  // TypeId(8)
-    mut 0: i32,
-    mut 1: i32,
+    0: i32,
+    1: i32,
 }
 
 array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(9)
@@ -51,22 +51,22 @@ array Array<./bug_for_of_pattern_match_ergonomics.wado/P> (mut ref "./bug_for_of
 array Array<./bug_for_of_pattern_match_ergonomics.wado/Line> (mut ref "./bug_for_of_pattern_match_ergonomics.wado//Line");  // TypeId(11)
 
 struct tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(12)
-    mut 0: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
-    mut 1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
+    0: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
+    1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
 }
 
 array Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]> (mut ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]");  // TypeId(13)
 
 struct tuple//[i32, &./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(14)
-    mut 0: i32,
-    mut 1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
+    0: i32,
+    1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
 }
 
 array Array<[i32,&./bug_for_of_pattern_match_ergonomics.wado/P]> (mut ref "tuple//[i32, &./bug_for_of_pattern_match_ergonomics.wado/P]");  // TypeId(15)
 
 struct tuple//[i32, ./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(16)
-    mut 0: i32,
-    mut 1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
+    0: i32,
+    1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(17)
@@ -233,19 +233,20 @@ global global:./bug_for_of_pattern_match_ergonomics.wado::$const_obj_1: ref "Arr
 global global:./bug_for_of_pattern_match_ergonomics.wado::$const_obj_2: ref "Array<./bug_for_of_pattern_match_ergonomics.wado/P>" = array.new_fixed<ref "./bug_for_of_pattern_match_ergonomics.wado//P">(struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 });
 global global:./bug_for_of_pattern_match_ergonomics.wado::$const_obj_3: ref "Array<./bug_for_of_pattern_match_ergonomics.wado/Line>" = array.new_fixed<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(struct.new "./bug_for_of_pattern_match_ergonomics.wado//Line" { a: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, b: struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 } });
 global mut global:./bug_for_of_pattern_match_ergonomics.wado::$const_obj_4: ref null "core:prelude/string.wado//String" = ref.null none;
+global global:core:builtin::$shared$tuple//[i32, i32]$0: ref "tuple//[i32, i32]" = struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 };
 
 fn "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_list_mutates_in_place"() {
     let $index_2: i32;
     let a: ref "./bug_for_of_pattern_match_ergonomics.wado//P";
     let b: ref "./bug_for_of_pattern_match_ergonomics.wado//P";
-    let $sroa_ts_repr_50: ref "Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]>";
+    let elements: ref "Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]>";
     let $match_23: ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]";
-    $sroa_ts_repr_50 = array.new_fixed<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(struct.new "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]" { 0: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, 1: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 3, y: 4 } });
+    elements = array.new_fixed<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(struct.new "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]" { 0: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, 1: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 3, y: 4 } });
     $index_2 = 0;
     b0: block {
         l1: loop {
             break_if b0 $index_2 >= 1;
-            a = local.tee $match_23(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">($sroa_ts_repr_50, $index_2)).0;
+            a = local.tee $match_23(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(elements, $index_2)).0;
             b = $match_23.1;
             a.x = a.x + 10;
             b.y = b.y + 20;
@@ -253,12 +254,12 @@ fn "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_l
             continue l1;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">($sroa_ts_repr_50, 0).0.x) != 11) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(elements, 0).0.x) != 11) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_list_mutates_in_place$cold1"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">($sroa_ts_repr_50, 0).1.y) != 24) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]">(elements, 0).1.y) != 24) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_list_mutates_in_place$cold0"($index_2);
         unreachable;
@@ -267,23 +268,23 @@ fn "./bug_for_of_pattern_match_ergonomics.wado/$test_4_tuple_pattern_over__mut_l
 
 fn "./bug_for_of_pattern_match_ergonomics.wado/$test_5_nested_pattern_over__mut_list_mutates_in_place"() {
     let $index_2: i32;
-    let $sroa_ls_repr_49: ref "Array<./bug_for_of_pattern_match_ergonomics.wado/Line>";
-    $sroa_ls_repr_49 = array.new_fixed<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(struct.new "./bug_for_of_pattern_match_ergonomics.wado//Line" { a: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, b: struct.new "tuple//[i32, i32]" { 0: 3, 1: 4 } });
+    let elements: ref "Array<./bug_for_of_pattern_match_ergonomics.wado/Line>";
+    elements = array.new_fixed<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(struct.new "./bug_for_of_pattern_match_ergonomics.wado//Line" { a: struct.new "./bug_for_of_pattern_match_ergonomics.wado//P" { x: 1, y: 2 }, b: global:core:builtin::$shared$tuple//[i32, i32]$0 });
     $index_2 = 0;
     b4: block {
         l5: loop {
             break_if b4 $index_2 >= 1;
-            builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">($sroa_ls_repr_49, $index_2).a.x = 7;
+            builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(elements, $index_2).a.x = 7;
             $index_2 = $index_2 + 1;
             continue l5;
         };
     };
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">($sroa_ls_repr_49, 0).a.x) != 7) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(elements, 0).a.x) != 7) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_5_nested_pattern_over__mut_list_mutates_in_place$cold1"($index_2);
         unreachable;
     }
-    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">($sroa_ls_repr_49, 0).a.y) != 2) {
+    if @unlikely(local.tee $index_2(builtin::array_get_value<ref "./bug_for_of_pattern_match_ergonomics.wado//Line">(elements, 0).a.y) != 2) {
         cold_path;
         "./bug_for_of_pattern_match_ergonomics.wado/$test_5_nested_pattern_over__mut_list_mutates_in_place$cold0"($index_2);
         unreachable;

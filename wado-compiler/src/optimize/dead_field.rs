@@ -32,6 +32,7 @@ use cranelift_entity::EntityRef;
 use crate::compiler_item::CompilerItem;
 use crate::const_eval::Value;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::nir::{FuncId, NirLocal, StructInstance, struct_instance};
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, BlockId, BlockNode, Body, ExprId, ExprKind, ExprNode, NodeRef,
@@ -411,7 +412,7 @@ struct FieldSlot(Option<FuncId>);
 
 impl FieldSlot {
     fn of_package(project: &NirPackage) -> Self {
-        Self(project.builtin_func_id("field_slot"))
+        Self(project.intrinsic_func_id(Intrinsic::FieldSlot))
     }
 
     /// The holder and the field index of a call to `field_slot`.

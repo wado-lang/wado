@@ -16,6 +16,7 @@ use cranelift_entity::EntityRef;
 use crate::ast::AstIdSpace;
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ParseModules};
 use crate::nir::{FuncId, FunctionKind, FunctionRef, NirFunction, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind};
@@ -202,13 +203,15 @@ impl Collector<'_> {
         match func.intrinsic() {
             // `array_clone(&agg.repr)` copies a `List<T>` / `String` backing
             // array; recover the owning aggregate type from the argument.
-            Some("array_clone" | "array_clone_prefix" | "array_clone_shallow") => args
+            Some(
+                Intrinsic::ArrayClone | Intrinsic::ArrayClonePrefix | Intrinsic::ArrayCloneShallow,
+            ) => args
                 .first()
                 .and_then(|a| a.expr.as_expr())
                 .map(|e| clone_source_type(body, e)),
             // `copy_value(v)` deep-copies a value directly, so the call's result
             // type is the copied type.
-            Some("copy_value") => Some(node.type_id),
+            Some(Intrinsic::CopyValue) => Some(node.type_id),
             _ => None,
         }
     }

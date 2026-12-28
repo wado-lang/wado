@@ -1759,7 +1759,9 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I31GetS(o) => self.emit_unary(f, o, Instruction::I31GetS),
             WirInstr::I31GetU(o) => self.emit_unary(f, o, Instruction::I31GetU),
             WirInstr::ExternInternalize(o) => self.emit_unary(f, o, Instruction::AnyConvertExtern),
-            WirInstr::ExternExternalize(o) => self.emit_unary(f, o, Instruction::ExternConvertAny),
+            WirInstr::ExternExternalize { expr, .. } => {
+                self.emit_unary(f, expr, Instruction::ExternConvertAny);
+            }
 
             // Select
             WirInstr::Select {

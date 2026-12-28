@@ -8,18 +8,18 @@ struct core:prelude//$BackedHandle {  // TypeId(0)
 }
 
 struct ./extern_handle_mut_place.wado//Tag {  // TypeId(1)
-    mut name: ref "core:prelude/string.wado//String",
+    name: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/format.wado//Formatter {  // TypeId(2)
-    mut fill: char,
-    mut align: "core:prelude/format.wado//enum:Alignment",
-    mut sign_plus: bool,
-    mut alternate: bool,
-    mut zero_pad: bool,
-    mut width: i32,
+    fill: char,
+    align: "core:prelude/format.wado//enum:Alignment",
+    sign_plus: bool,
+    alternate: bool,
+    zero_pad: bool,
+    width: i32,
     mut indent: i32,
-    mut buf: ref "core:prelude/string.wado//String",
+    buf: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
@@ -28,15 +28,15 @@ struct core:prelude/string.wado//String {  // TypeId(3)
 }
 
 struct core:prelude/string.wado//StrCharIter {  // TypeId(4)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+    repr: ref Array<u8>,
+    used: i32,
     mut byte_index: i32,
 }
 
 struct core:prelude/string.wado//StrSlice {  // TypeId(5)
-    mut repr: ref Array<u8>,
-    mut start: i32,
-    mut end: i32,
+    repr: ref Array<u8>,
+    start: i32,
+    end: i32,
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
@@ -46,7 +46,7 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 array Array<u8> (mut u8);  // TypeId(8)
 
 struct core:prelude//$Cell<extern> {  // TypeId(9)
-    mut value: ref extern,
+    value: ref extern,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(10)
@@ -298,7 +298,7 @@ fn "./extern_handle_mut_place.wado/$cm_export__$test_1_take_empties_the_place"()
             $eq_other_Some_3_25 = ref.as_non_null($v_2);
             if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)) {
                 if ref.test "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)) -> i32 {
-                    ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)).value);
+                    ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_self_Some_2_24)), ref.cast "core:prelude//$BackedHandle"(extern.internalize($eq_other_Some_3_25)));
                 } else {
                     0;
                 }
@@ -366,7 +366,7 @@ fn "./extern_handle_mut_place.wado/$cm_export__$test_2_a_replaced_handle_is_stor
     if @unlikely($inline_handle_eq_5: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(before_18)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(before_18)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(before_18)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)));
             } else {
                 0;
             }
@@ -384,7 +384,7 @@ fn "./extern_handle_mut_place.wado/$cm_export__$test_2_a_replaced_handle_is_stor
     if @unlikely($inline_handle_eq_6: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_1)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_1)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_1)));
             } else {
                 0;
             }
@@ -404,7 +404,7 @@ fn "./extern_handle_mut_place.wado/$cm_export__$test_2_a_replaced_handle_is_stor
     if @unlikely($inline_handle_eq_8: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)));
             } else {
                 0;
             }
@@ -442,7 +442,7 @@ fn "./extern_handle_mut_place.wado/$cm_export__$test_3_a_two_case_variant_over_a
     if @unlikely($inline_handle_eq_4: block -> bool {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize(node)) {
             if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_0)) -> i32 {
-                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)).value);
+                ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(node)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_0)));
             } else {
                 0;
             }
@@ -786,7 +786,7 @@ fn "core:rt/handle_identical"(a, b) {
             return $inline_handle_eq_0: block -> bool {
                 if ref.test "core:prelude//$BackedHandle"(extern.internalize(a_2)) {
                     if ref.test "core:prelude//$BackedHandle"(extern.internalize(b_3)) -> i32 {
-                        ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_2)).value, ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_3)).value);
+                        ref.eq(ref.cast "core:prelude//$BackedHandle"(extern.internalize(a_2)), ref.cast "core:prelude//$BackedHandle"(extern.internalize(b_3)));
                     } else {
                         0;
                     }
