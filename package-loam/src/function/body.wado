@@ -855,13 +855,6 @@ impl FunctionBody {
         ], []);
     }
 
-    /// The elements of `x` along `axis` from position `bounds.0` up to
-    /// `bounds.1` by `step`, each bound a number the run may compute.
-    internal fn stepped(&mut self, x: &String, axis: i32, bounds: [String, String], step: i64) -> String {
-        let positions = self.node(_::Range, [bounds.0, bounds.1, self.whole(step)], []);
-        return self.node(_::Gather, [*x, positions], [int_holder("axis", axis as i64)]);
-    }
-
     /// `y` with `counts[0]` elements of `value` before it along `axis` and
     /// `counts[1]` after it, a negative count removing as many of its own.
     internal fn resized(&mut self, y: &String, axis: i32, counts: [i64, i64], value: &String) -> String {

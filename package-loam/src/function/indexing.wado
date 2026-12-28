@@ -3,7 +3,7 @@
 use { axis_indices } from "../fold.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, ordinals } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
 
 /// `GatherElements`, "out[i][j][k] = input[i][index[i][j][k]][k] if axis = 1":
 /// each element's position in the data flattened, gathered from it.
@@ -103,7 +103,8 @@ internal fn slice_between(decomposed: &mut Decomposed, body: &mut FunctionBody) 
             let floored = body.binary(_::Max, &body.from_start(&within, &extent), &body.whole(floors[b]));
             held.push(body.binary(_::Min, &floored, &last));
         }
-        y = body.stepped(&y, axis, [held[0], held[1]], steps[i]);
+        let positions = body.node(_::Range, [held[0], held[1], body.whole(steps[i])], []);
+        y = body.node(_::Gather, [y, positions], [int_holder("axis", axis as i64)]);
     }
     body.output(y, &node);
     return Result::Ok(());
