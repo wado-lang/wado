@@ -67,7 +67,7 @@ theorem extend_eq (fmt : Fmt) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : N
   | Zlib =>
     simp only [«core:deflate/extend_checksum»]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes mem F)]
-    have had := TranslatedAdler32.unchecked_yields (placed s out)
+    have had := TranslatedAdler32.unchecked_returns (placed s out)
       { ptr := bytes.block.ptr, len := bytes.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some bytes }
       P 1 0 s out.size F hp (by decide) (by decide) hs hF2 { mem with cells := mem.cells.push 0 }
       ⟨hh, by simp⟩
@@ -83,7 +83,7 @@ theorem extend_eq (fmt : Fmt) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : N
   | Gzip =>
     simp only [«core:deflate/extend_checksum»]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes mem F)]
-    have hcrc := TranslatedCrc32.unchecked_yields (placed s out)
+    have hcrc := TranslatedCrc32.unchecked_returns (placed s out)
       { ptr := bytes.block.ptr, len := bytes.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some bytes }
       P s out.size F (initChk .Gzip) hp hs hF1 { mem with cells := mem.cells.push 0 } ⟨hh, by simp⟩
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hcrc]
@@ -409,7 +409,7 @@ variable {input : Input} {data : ByteArray} {Pi F : Nat}
 theorem take_u16 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
     (ht : t + 2 ≤ data.size) (hds : data.size < 2 ^ 31) :
-    Yields F («core:deflate/core:deflate/InflateStream::take_field<u16>» z input)
+    Returns F («core:deflate/core:deflate/InflateStream::take_field<u16>» z input)
       (.Ok (UInt16.ofNat (lev data t 2)), skip z 2) (Holds Pi data 0 data.size) := by
   have e : «core:linear/core:linear/LinearArray<u8>::load_at<u16>» input (Int32.ofNat t) =
       Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
@@ -417,7 +417,7 @@ theorem take_u16 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
       «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u16>», «core:linear/core:linear/LinearArray<u8>::len»,
       Builtin.size_of, hil, hpi, show Bits.width UInt16 = 2 from rfl]
   intro mem hm
-  have hl := load_yields (α := UInt16) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
+  have hl := load_returns (α := UInt16) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
   wado_step [«core:deflate/core:deflate/InflateStream::take_field<u16>», Builtin.size_of, hn, he,
     show Bits.width UInt16 = 2 from rfl, skip]
   rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
@@ -426,7 +426,7 @@ theorem take_u16 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
 theorem take_u32 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
     (ht : t + 4 ≤ data.size) (hds : data.size < 2 ^ 31) :
-    Yields F («core:deflate/core:deflate/InflateStream::take_field<u32>» z input)
+    Returns F («core:deflate/core:deflate/InflateStream::take_field<u32>» z input)
       (.Ok (UInt32.ofNat (lev data t 4)), skip z 4) (Holds Pi data 0 data.size) := by
   have e : «core:linear/core:linear/LinearArray<u8>::load_at<u32>» input (Int32.ofNat t) =
       Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
@@ -434,7 +434,7 @@ theorem take_u32 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
       «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u32>», «core:linear/core:linear/LinearArray<u8>::len»,
       Builtin.size_of, hil, hpi, show Bits.width UInt32 = 4 from rfl]
   intro mem hm
-  have hl := load_yields (α := UInt32) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
+  have hl := load_returns (α := UInt32) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
   wado_step [«core:deflate/core:deflate/InflateStream::take_field<u32>», Builtin.size_of, hn, he,
     show Bits.width UInt32 = 4 from rfl, skip]
   rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
@@ -443,7 +443,7 @@ theorem take_u32 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
 theorem take_u64 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
     (ht : t + 8 ≤ data.size) (hds : data.size < 2 ^ 31) :
-    Yields F («core:deflate/core:deflate/InflateStream::take_field<u64>» z input)
+    Returns F («core:deflate/core:deflate/InflateStream::take_field<u64>» z input)
       (.Ok (UInt64.ofNat (lev data t 8)), skip z 8) (Holds Pi data 0 data.size) := by
   have e : «core:linear/core:linear/LinearArray<u8>::load_at<u64>» input (Int32.ofNat t) =
       Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
@@ -451,7 +451,7 @@ theorem take_u64 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
       «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u64>», «core:linear/core:linear/LinearArray<u8>::len»,
       Builtin.size_of, hil, hpi, show Bits.width UInt64 = 8 from rfl]
   intro mem hm
-  have hl := load_yields (α := UInt64) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
+  have hl := load_returns (α := UInt64) Pi t data 0 data.size F (Nat.zero_le _) ht (by decide) mem hm
   wado_step [«core:deflate/core:deflate/InflateStream::take_field<u64>», Builtin.size_of, hn, he,
     show Bits.width UInt64 = 8 from rfl, skip]
   rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
@@ -701,7 +701,7 @@ theorem read_header_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : 
     (hil : input.len = Int32.ofNat data.size) (z : IS) {t : Nat} (hf : z.format = .Zlib)
     (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size) (ht : t + 2 ≤ data.size)
     (hds : data.size < 2 ^ 31) (hw : z.window = 32768) :
-    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
+    ∃ r, Returns F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
       (HdrOk data[t]!.toNat data[t + 1]!.toNat →
         r = (.Ok .Body, zlibOpened z (2 ^ (data[t]!.toNat / 16 + 8)))) ∧
       (¬ HdrOk data[t]!.toNat data[t + 1]!.toNat → ∃ e, r = (.Err e, skip z 2) ∧ e ≠ .TruncatedDeflateData) := by
@@ -749,7 +749,7 @@ theorem check_trailer_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi 
     (hil : input.len = Int32.ofNat data.size) (z : IS) {q : Nat} (hf : z.format = .Zlib)
     (hn : z.state.next = Int32.ofNat q) (he : z.state.«end» = Int32.ofNat data.size) (hq : q ≤ data.size)
     (hds : data.size < 2 ^ 31) :
-    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::check_trailer» z input) r (Holds Pi data 0 data.size) ∧
+    ∃ r, Returns F («core:deflate/core:deflate/InflateStream::check_trailer» z input) r (Holds Pi data 0 data.size) ∧
       (q + 4 ≤ data.size →
         r = (if z.checksum != UInt32.ofNat (u32v data q) then .Err .Adler32Mismatch else .Ok, skip z 4)) ∧
       (data.size < q + 4 → r = (.Err .TruncatedDeflateData, z)) := by
@@ -968,7 +968,7 @@ theorem decode_whole_zlib (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
             refine (loopN_step' (P := fun m => m = mem) (S' := fun _ _ => False) (by omega) ?_
               fun _ _ h => h.elim) mem rfl
             rw [parts_trailer input Z2 default hpt]
-            refine Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ?_)
+            refine Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ?_)
             subst hm
             refine ⟨rfl, ?_⟩
             dsimp only
@@ -985,7 +985,7 @@ theorem decode_whole_zlib (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
             refine (loopN_step' (P := fun m => m = mem)
               (S' := fun s' m => s' = ({ skip Z2 4 with part := .End }, default) ∧ m = mem) (by omega) ?_ ?_) mem rfl
             · rw [parts_trailer input Z2 default hpt]
-              exact Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ⟨rfl, hm⟩)
+              exact Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ⟨rfl, hm⟩)
             · rintro _ m ⟨rfl, rfl⟩
               refine loop_end (P := fun x => x = m) (by omega) rfl ?_ m rfl
               rintro _ rfl
@@ -1002,7 +1002,7 @@ theorem decode_whole_zlib (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
           refine (loopN_step' (P := fun m => m = mem) (S' := fun _ _ => False) (by omega) ?_
             fun _ _ h => h.elim) mem rfl
           rw [parts_trailer input Z2 default hpt]
-          refine Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ?_)
+          refine Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ?_)
           subst hm
           refine ⟨rfl, ?_⟩
           dsimp only
@@ -1018,13 +1018,13 @@ theorem decode_whole_zlib (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
     refine loopN_step' (by omega) (S' := fun s' mem => s' = ({ zlibOpened (startAt z t data.size) w with
       part := .Body }, default) ∧ OutG base s pre (blks Pi mi Q) E (Kept data Pi Q st) bytes .empty mem) ?_ ?_
     · rw [parts_header input (startAt z t data.size) default hpart]
-      exact Reaches.bind_yields hy hP (reaches_pure fun mem hm => ⟨rfl, hm⟩)
+      exact Reaches.bind_returns hy hP (reaches_pure fun mem hm => ⟨rfl, hm⟩)
     · rintro _ mem ⟨rfl, hm⟩
       exact hz1 _ rfl mem hm
   · obtain ⟨e, rfl, hne⟩ := hbad hh
     refine loopN_step' (S' := fun _ _ => False) (by omega) ?_ fun _ _ h => h.elim
     rw [parts_header input (startAt z t data.size) default hpart]
-    refine Reaches.bind_yields hy hP (reaches_pure fun mem hm => ?_)
+    refine Reaches.bind_returns hy hP (reaches_pure fun mem hm => ?_)
     refine ⟨rfl, fun h => absurd h hne, fun e' he' => ?_⟩
     obtain rfl := he' hne
     refine ⟨fun r hr => absurd hr (zlibAt_bad data t (by omega) hh r), _, bytes, .empty, o.window, _, _, _, _, _,

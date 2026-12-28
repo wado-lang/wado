@@ -44,6 +44,8 @@ pub struct GuestCallbackPlan {
     pub interface_fq: String,
     pub core_func_name: String,
     pub post_return_core_name: Option<String>,
+    /// [`GuestCallback::slot`].
+    pub slot: u32,
 }
 
 impl ComponentPlan {
@@ -250,6 +252,7 @@ pub fn build_component_plan(
                 interface_fq: callback.interface_fq.clone(),
                 core_func_name: export_binding_names[key].clone(),
                 post_return_core_name: post_return_binding_names.get(key).cloned(),
+                slot: callback.slot,
             }
         })
         .collect();

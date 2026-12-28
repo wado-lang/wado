@@ -1,0 +1,28 @@
+use { println, Stdout } from "core:cli";
+
+// A static name a trait reserves declares no effects for the instance method
+// of the same name: a call through a bound still requires the method's own.
+
+trait Emit with () {
+    #[unavailable("write `x.emit()`")]
+    fn emit();
+
+    fn emit(&self) with Stdout {
+        println("emitted");
+    }
+}
+
+struct L {}
+
+impl Emit for L {}
+
+fn via<T: Emit>(t: &T) {
+    t.emit();
+}
+
+export fn run() {
+    via(&L {});
+}
+
+__DATA__
+{"compile_error": "missing effect 'Stdout' required by 'emit'"}

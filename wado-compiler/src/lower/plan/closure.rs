@@ -10,8 +10,8 @@ use crate::lexer::WILDCARD;
 use crate::ast::Visibility;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info, closure_call_name,
-    closure_capture_field, closure_functor_struct_name, discarded_param_name,
+    CONTEXT_LOCAL, FqTraitName, FqTypeName, LocalMethodName, closure_call_method_info,
+    closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
     functor_specialization_suffix, mangle_local_method,
 };
 use crate::tir::{
@@ -120,7 +120,11 @@ fn format_closure_signature(
     return_type: TypeId,
     type_table: &TypeTable,
 ) -> String {
-    let param_names: Vec<String> = params.iter().map(|p| type_table.name(p.type_id)).collect();
+    let param_names: Vec<String> = type_table
+        .written_params(params, |p| p.type_id)
+        .iter()
+        .map(|p| type_table.name(p.type_id))
+        .collect();
     let ret_name = type_table.name(return_type);
     format!("|{}| -> {}", param_names.join(", "), ret_name)
 }
@@ -439,6 +443,11 @@ impl ClosureLowerer {
                 )
             })
             .collect();
+        let functor_of_struct: IndexMap<TypeId, u32> = self
+            .functor_infos
+            .iter()
+            .map(|f| (f.struct_type_id, f.id))
+            .collect();
 
         for func_rc in &lowered_funcs {
             let mut func = func_rc.borrow_mut();
@@ -457,7 +466,7 @@ impl ClosureLowerer {
                 self.local_to_closure.clear();
                 self.functor_param_locals.clear();
                 let mut tt = flat.type_table.borrow_mut();
-                self.seed_local_to_closure_from_params(&param_locals, &tt);
+                self.seed_local_to_closure_from_params(&param_locals, &functor_of_struct, &tt);
                 ClosureCallSiteLowerer {
                     local_to_closure: &mut self.local_to_closure,
                     specializable: &self.specializable,
@@ -531,17 +540,14 @@ impl ClosureLowerer {
     fn seed_local_to_closure_from_params(
         &mut self,
         param_locals: &[(u32, TypeId)],
+        functor_of_struct: &IndexMap<TypeId, u32>,
         type_table: &TypeTable,
     ) {
         for (local_index, type_id) in param_locals {
             let bare = type_table.peel_spelled_refs(*type_id);
-            for (idx, functor) in self.functor_infos.iter().enumerate() {
-                if functor.struct_type_id == bare {
-                    let closure_id = u32::try_from(idx).expect("functor id fits in u32");
-                    self.local_to_closure.insert(*local_index, closure_id);
-                    self.functor_param_locals.insert(*local_index);
-                    break;
-                }
+            if let Some(closure_id) = functor_of_struct.get(&bare) {
+                self.local_to_closure.insert(*local_index, *closure_id);
+                self.functor_param_locals.insert(*local_index);
             }
         }
     }
@@ -798,7 +804,6 @@ impl ClosureLowerer {
                     .map(|i| i + 1)
                     .collect(),
                 is_cm_binding: false,
-                is_dispatch_wrapper: false,
                 is_cm_export: false,
                 inline_hint: InlineHint::Auto,
                 compiler_item: None,
@@ -1025,7 +1030,6 @@ impl ClosureLowerer {
             ],
             address_taken_locals: IndexSet::default(),
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
@@ -1235,7 +1239,6 @@ impl ClosureLowerer {
             locals: new_locals,
             address_taken_locals: callee.address_taken_locals.clone(),
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: callee.inline_hint,
             compiler_item: callee.compiler_item,
@@ -1348,7 +1351,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             let func_name = name.clone();
             let func_module = ModuleSource::clone(func_module);
 
-            let closure_params: Vec<TirLocal> = sig
+            let mut closure_params: Vec<TirLocal> = sig
                 .params
                 .iter()
                 .enumerate()
@@ -1413,6 +1416,18 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 span,
             );
 
+            // Every function value takes the handler context, also where the
+            // function it calls needs none.
+            if let Some(context) = self.type_table.context()
+                && closure_params.last().map(|p| p.type_id) != Some(context)
+            {
+                closure_params.push(TirLocal {
+                    name: CONTEXT_LOCAL.to_string(),
+                    type_id: context,
+                    is_mut: false,
+                    span,
+                });
+            }
             let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
             let func_type = self
                 .type_table
@@ -1844,9 +1859,9 @@ fn fn_inspect_method<'f>(
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    let inspect = type_table.compiler_items().trait_def(CompilerItem::Inspect);
-    (info.receiver().is_function() && info.trait_decl().is_some_and(|t| Some(t) == inspect))
-        .then_some(info)
+    (info.receiver().is_function()
+        && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
+    .then_some(info)
 }
 
 /// Walk through `Ref` / `MutRef` wrappers to find an inner `Local` and
