@@ -67,8 +67,9 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
-   - Images: `ImageDecoder` over an animated WebP, over a JPEG in arithmetic
-     codes, of 12-bit samples, of the colors CMYK, or that states its height
+   - Images: `ImageDecoder` over an animated WebP, over a JPEG that is lossless,
+     hierarchical or in arithmetic codes, of 12-bit samples, of the colors CMYK,
+     or that states its height
      after its first scan, over a TIFF that is compressed as a facsimile or a
      JPEG, of the colors CMYK, YCbCr or L\*a\*b\*, or of samples that are floats,
      signed or of another depth than 1, 2, 4, 8 or 16 bits, and over a JPEG 2000

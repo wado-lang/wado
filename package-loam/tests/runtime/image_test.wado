@@ -729,6 +729,22 @@ test "a JPEG in arithmetic codes is not decoded yet" {
 }
 
 #[expect_trap]
+test "a JPEG that conditions its arithmetic codes before its frame is not decoded yet" {
+    decoded(&jpeg({
+        components: [1],
+        before: segment(0xCC, &b"\x00\x10"),
+    }));
+}
+
+#[expect_trap]
+test "a hierarchical JPEG is not decoded yet" {
+    decoded(&jpeg({
+        components: [1],
+        before: segment(0xDE, &b"\x08\x00\x08\x00\x08\x01\x01\x11\x00"),
+    }));
+}
+
+#[expect_trap]
 test "a JPEG of the colors CMYK is not decoded yet" {
     decoded(&jpeg({
         components: [1, 2, 3, 4],
