@@ -25,6 +25,7 @@ use { Graph } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS, module_names } from "./idents.wado";
 use { Checked } from "./infer.wado";
 use { Condition } from "./poly.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use { Stage, literals_on_host, open_shapes, owed_between } from "./stages.wado";
 
 /// The source of a generated module: its entry's, and that of each other file,
@@ -664,6 +665,10 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
     let operand = |index: i32| held[operation.operands[index]];
     return match op {
         Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})`,
+        Ranged(element) => {
+            let of = if element == ElementKind::I64 { "ranged_i64" } else { "ranged_f32" };
+            `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;
+        },
         Texts(text) => text_call(&text, operand),
         Holders(on) => holder_call(operation, &on, checked, held),
         Maps(on) => map_call(&on, &operand(0)),

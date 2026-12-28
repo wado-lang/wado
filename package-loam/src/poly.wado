@@ -222,6 +222,28 @@ impl Derivation {
         };
     }
 
+    /// The value over its operands' at `lengths`, as `Poly::at` takes them.
+    fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
+        let mut operands: List<Poly> = [];
+        for let o of &self.operands {
+            operands.push(Poly::constant(o.at(lengths)?));
+        }
+        let a = operands[0];
+        let value = match self.op {
+            _::Min => Poly::min_of(&a, &operands[1], &self.origin),
+            _::Max => Poly::max_of(&a, &operands[1], &self.origin),
+            _::CeilDiv | _::FloorDiv => {
+                if operands[1].as_constant().unwrap() <= 0 {
+                    return null;
+                }
+                Poly::quotient(self.op, &a, &operands[1], &self.origin);
+            },
+            _::FromEnd => Poly::from_end(&a, &operands[1], &self.origin)?,
+            _::Wrap32 => Poly::wrapped32(&a, &self.origin),
+        };
+        return value.as_constant();
+    }
+
     /// A lower and an upper bound on the value, over every input.
     fn range(&self) -> [i128, i128] {
         let [low, high] = self.operands[0].bounds();
@@ -748,6 +770,25 @@ impl Poly {
             }
         }
         return i64::MIN as i128 <= low && high <= i64::MAX as i128;
+    }
+
+    /// The value where each input symbol is what `lengths` holds, or `None`
+    /// where it holds no value of one, one divides by no positive number, or the
+    /// value leaves `i64`.
+    pub fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
+        let mut sum = Poly::constant(0);
+        for let t of &self.terms {
+            let mut product = Poly::constant(t.coefficient);
+            for let s of &t.symbols {
+                let factor = match s.derivation {
+                    Some(d) => d.at(lengths)?,
+                    null => lengths.get(s.name)?,
+                };
+                product = product.try_mul(&Poly::constant(factor))?;
+            }
+            sum = sum.try_add(&product)?;
+        }
+        return sum.as_constant();
     }
 
     /// `terms` summed into canonical form, or `None` where a sum leaves `i64`.

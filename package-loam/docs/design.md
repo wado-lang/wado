@@ -210,6 +210,12 @@ count. The length it leaves is a symbol of its own, so two tensors cut by two
 counts are of two axes. A condition between the two is checked where a stage
 reads both, as one between two inputs is.
 
+A length may also be a number the graph is given or computes, as a search's
+`max_length` is. `Range` is what makes one of it: over a bound only the run
+knows, the host computes it, and its one axis is a counted length. So a function
+that needs a length reads the extent of a `Range` up to it, which folds to the
+number where the build knows it.
+
 `Kept` is one of the host operations, `HostOp`, which no device computes.
 `stages.wado` cuts the graph at them. A stage is the host operations whose
 operands are held, and then a program of every device operation that can run
@@ -262,6 +268,12 @@ build looks for the lengths that every run keeps, and leaves the others open.
 Where the build knows the count, each run keeps every length, and the body needs
 no step of the host, the loop is a `Scan` over the numbers of its runs, which a
 device runs whole.
+
+`GreedySearch` and `BeamSearch` are functions whose bodies hold such a loop.
+The decoder the model gives reads the prompt once ahead of the loop and one
+token in each run. Its nodes are the model's own, so a body holds nodes of two
+kinds: the core ones the function writes, and those of a graph of the model's,
+which are expanded in turn.
 
 ## Weight Sources
 

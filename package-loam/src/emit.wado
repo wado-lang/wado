@@ -1877,8 +1877,64 @@ fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLength>) -> R
     return Result::Ok(true);
 }
 
-/// `least_extents`: the extents `recorded` takes where each length an input
-/// carries is 1, as `compute` pads them to their capacities.
+/// How often `least_lengths` raises a length by 1, past which it leaves what
+/// the graph still owes to the lengths it has.
+global RAISES: i32 = 4096;
+
+/// The least lengths, found by raising each from 1, that keep every extent of
+/// `checked` from being negative and meet what it owes of its inputs.
+fn least_lengths(checked: &Checked, carriers: &List<Carrier>) -> HashMap<String, i64> {
+    let mut lengths: HashMap<String, i64> = HashMap::new();
+    for let c of *carriers {
+        lengths[c.solved.symbol] = 1;
+    }
+    let mut needed: List<Poly> = [];
+    let mut listed: HashSet<String> = HashSet::new();
+    let mut need = |p: &Poly| if p.as_constant() matches { null } && listed.insert(`${*p}`) {
+        needed.push(*p);
+    };
+    for let owed of scopes_owed(checked) {
+        for let condition of owed {
+            need(&condition.slack);
+        }
+    }
+    for let shape of checked.shapes.values() {
+        for let axis of shape.axes {
+            need(&axis.extent.poly());
+        }
+    }
+    for let _ of 0..<RAISES {
+        let Some(symbol) = too_short(&needed, &lengths) else {
+            break;
+        };
+        lengths[symbol] += 1;
+    }
+    return lengths;
+}
+
+/// A symbol whose rise from its length in `lengths` raises one of `needed` that
+/// is negative there, or `None` where no symbol's does.
+fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<String> {
+    for let p of needed {
+        let Some(value) = p.at(lengths) else {
+            continue;
+        };
+        if value >= 0 {
+            continue;
+        }
+        for let symbol of p.symbols() {
+            let mut raised = *lengths;
+            raised[symbol] += 1;
+            if p.at(&raised) matches { Some(v) && v > value } {
+                return Option::Some(symbol);
+            }
+        }
+    }
+    return null;
+}
+
+/// `least_extents`: the extents `recorded` takes at the least lengths the
+/// graph admits, as `compute` pads them to their capacities.
 fn emit_least_extents(
     w: &mut CodeWriter,
     checked: &Checked,
@@ -1889,7 +1945,7 @@ fn emit_least_extents(
     arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
-    let mut symbols = Symbols::at_one(carriers, names, checked.counts);
+    let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers));
     symbols.derive_owed(grown);
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &EntryLengths::Given)?;
@@ -1910,7 +1966,7 @@ fn emit_least_extents(
     w.blank();
     FnSpec::new(LEAST_EXTENTS)
         .set_doc(
-            "The extents `recorded` takes where each length an input carries is 1, as\n`compute` pads them to their capacities.",
+            "The extents `recorded` takes at the least lengths the graph admits, as\n`compute` pads them to their capacities.",
         )
         .set_return_type("List<List<i32>>")
         .emit(w, &mut |w| {

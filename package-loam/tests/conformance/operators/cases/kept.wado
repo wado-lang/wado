@@ -231,6 +231,234 @@ impl OperatorCase for NonZeroKnownCase {
     }
 }
 
+use RangeGraph from "../Range.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RangeCase {
+}
+
+impl OperatorCase for RangeCase {
+    fn oracle() -> String {
+        return #include_str("../Range.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RangeGraph::Model::new(RangeGraph::Params::embedded(backend));
+        return Computed::ints(RangeGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RangeCase::computed(cpu, inputs);
+    }
+}
+
+use RangeDownGraph from "../RangeDown.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RangeDownCase {
+}
+
+impl OperatorCase for RangeDownCase {
+    fn oracle() -> String {
+        return #include_str("../RangeDown.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RangeDownGraph::Model::new(RangeDownGraph::Params::embedded(backend));
+        return Computed::ints(RangeDownGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RangeDownCase::computed(cpu, inputs);
+    }
+}
+
+use RangeNoneGraph from "../RangeNone.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RangeNoneCase {
+}
+
+impl OperatorCase for RangeNoneCase {
+    fn oracle() -> String {
+        return #include_str("../RangeNone.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RangeNoneGraph::Model::new(RangeNoneGraph::Params::embedded(backend));
+        return Computed::ints(RangeNoneGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RangeNoneCase::computed(cpu, inputs);
+    }
+}
+
+use RangeFloatGraph from "../RangeFloat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RangeFloatCase {
+}
+
+impl OperatorCase for RangeFloatCase {
+    fn oracle() -> String {
+        return #include_str("../RangeFloat.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RangeFloatGraph::Model::new(RangeFloatGraph::Params::embedded(backend));
+        return Computed::floats(RangeFloatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RangeFloatCase::computed(cpu, inputs);
+    }
+}
+
+use RangeInt32Graph from "../RangeInt32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RangeInt32Case {
+}
+
+impl OperatorCase for RangeInt32Case {
+    fn oracle() -> String {
+        return #include_str("../RangeInt32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RangeInt32Graph::Model::new(RangeInt32Graph::Params::embedded(backend));
+        return Computed::ints(RangeInt32Graph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RangeInt32Case::computed(cpu, inputs);
+    }
+}
+
+use RangeReadGraph from "../RangeRead.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RangeReadCase {
+}
+
+impl OperatorCase for RangeReadCase {
+    fn oracle() -> String {
+        return #include_str("../RangeRead.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RangeReadGraph::Model::new(RangeReadGraph::Params::embedded(backend));
+        return Computed::ints(RangeReadGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return RangeReadCase::computed(cpu, inputs);
+    }
+}
+
+use OneHotFedGraph from "../OneHotFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OneHotFedCase {
+}
+
+impl OperatorCase for OneHotFedCase {
+    fn oracle() -> String {
+        return #include_str("../OneHotFed.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OneHotFedGraph::Model::new(OneHotFedGraph::Params::embedded(backend));
+        return Computed::floats(OneHotFedGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OneHotFedCase::computed(cpu, inputs);
+    }
+}
+
 use CompressGraph from "../Compress.onnx"
     with {
         type: "onnx",
