@@ -71,7 +71,7 @@ fn lengths(add: &mut impl FnMut(&str, Spec)) {
     let fed = |op: &str, a: T, b: &[i64], attrs: Attrs| {
         Spec::new(&[("A", a), ("B", list(b))], one(op, &["A", "B"], attrs)).counted()
     };
-    add("ExpandFed", fed("Expand", float(&[3, 1]), &[2, 1, 4], &[]));
+    add("ExpandFed", fed("Expand", float(&[3, 1]), &[2, 3, 4], &[]));
     add(
         "ReshapeFed",
         fed("Reshape", float(&[2, 6]), &[3, 2, 2], &[]),

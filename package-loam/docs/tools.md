@@ -91,7 +91,8 @@ settles them. The oracle groups them in families of like operators, each with
 files of its own, since the memory a file takes to compile grows faster than its
 cases do. `loam-oracle-operators` also writes `operators/cases/<family>.wado`,
 which holds the family's imports. `operators/<family>_test.wado` runs
-`CpuBackend`, is written by hand, and gives each case a title.
+`CpuBackend`, is written by hand, and gives each case a title. The task fails,
+naming the cases that file leaves out, once it has written the rest.
 `semantics_test.wado` is written by hand too, its imports included.
 
 The task writes the devices' tests too, `operators/<family>_pjrt_test.wado` and
