@@ -4,7 +4,7 @@ use onnx from "../src/onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { HashMap } from "core:collections";
-use { Elements, Graph, Known, Node, ReadError, WeightRange } from "../src/graph.wado";
+use { Elements, Form, Graph, Known, Node, ReadError, WeightRange } from "../src/graph.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use {
     external_locations,
@@ -619,6 +619,69 @@ test "a value the subset cannot type names itself" {
     };
 
     assert read(grog::encode(&model)) matches { Err(e) && e.reason == "X: a value with no type" };
+}
+
+/// The type of a float tensor of 2 elements.
+fn float_pair() -> onnx::TypeProto {
+    let dim = dimension(DimValue(2));
+    let tensor = onnx::TypeProtoTensor {
+        elem_type: typed(Float),
+        shape: Option::Some(onnx::TensorShapeProto {
+            dim: [dim],
+        }),
+    };
+    return onnx::TypeProto { value: Option::Some(TensorType(tensor)) };
+}
+
+test "a sequence, an optional and the type an attribute holds are read as the text spells them" {
+    let list = onnx::TypeProto {
+        value: Option::Some(SequenceType(onnx::TypeProtoSequence { elem_type: Option::Some(float_pair()) })),
+    };
+    let maybe = onnx::TypeProto {
+        value: Option::Some(OptionalType(onnx::TypeProtoOptional { elem_type: Option::Some(list) })),
+    };
+    let model = onnx::ModelProto {
+        opset_import: [
+            onnx::OperatorSetIdProto {
+                domain: Option::Some(""),
+                version: Option::Some(18),
+            },
+        ],
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("g"),
+            input: [
+                onnx::ValueInfoProto {
+                    name: Option::Some("S"),
+                    type: Option::Some(list),
+                },
+                onnx::ValueInfoProto {
+                    name: Option::Some("O"),
+                    type: Option::Some(maybe),
+                },
+            ],
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("Optional"),
+                    output: ["Y"],
+                    attribute: [
+                        onnx::AttributeProto {
+                            name: Option::Some("type"),
+                            type: Option::Some(onnx::AttributeProtoAttributeType::TypeProto),
+                            tp: Option::Some(list),
+                        },
+                    ],
+                },
+            ],
+        }),
+    };
+    let graph = graph_of(grog::encode(&model));
+    let text = read_text(
+        &`<ir_version: 8, opset_import: ["" : 18]>
+        g (seq(float[2]) S, optional(seq(float[2])) O) => () { Y = Identity(S) }`,
+    ).unwrap();
+    assert graph.inputs == text.inputs;
+    let held = graph.nodes[0].attr("type").unwrap().type.unwrap();
+    assert held.form == Form::Sequence && held.dtype == "float" && held.rank == text.inputs[0].rank, `${held:?}`;
 }
 
 test "an element type outside the mapping names itself" {

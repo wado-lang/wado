@@ -52,7 +52,11 @@ pub fn unused_variable_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnos
     let candidates: IndexSet<AstId> = binders.iter().flat_map(|b| b.ids.iter().copied()).collect();
     let mut reads = IndexSet::default();
     let mut written = IndexSet::default();
-    for (site, target) in sem.iter_references() {
+    // Only the module that binds a name reads or writes it.
+    let reported = (lints.modules(&sem.modules))
+        .map(|(src, _)| src.clone())
+        .collect();
+    for (site, target) in sem.iter_references_in(&reported) {
         if !candidates.contains(&target) {
             continue;
         }

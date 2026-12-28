@@ -1,7 +1,8 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See The Core IR in `docs/design.md`.
 
-use { Applied, Graph, Known, Located, Origin } from "./graph.wado";
+use { Named, TEXT_DTYPE } from "./element.wado";
+use { Applied, Form, Graph, Known, Located, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -47,6 +48,90 @@ pub variant HostOp {
     /// The first elements of the first operand along the axis, as many as the
     /// second, an i64 scalar, counts.
     Kept(i32),
+    Texts(TextOp),
+    Holders(HolderOp),
+}
+
+impl HostOp {
+    /// The axes of the result that are as long as the operation counts, lengths
+    /// only the run knows.
+    pub fn counted_axes(&self) -> List<i32> {
+        return match self {
+            Kept(axis) => [*axis],
+            Texts(op) => match op.counted_axis() {
+                Some(axis) => [axis],
+                null => [],
+            },
+            Holders(op) => op.counted_axes(),
+        };
+    }
+}
+
+/// An operation on what holds tensors: a sequence of them, or an optional. Each
+/// that gives a tensor out of one lists the axes the build knows no length of.
+pub variant HolderOp {
+    /// The sequence of the operands.
+    Listed,
+    /// A holder of nothing, or an optional without a value.
+    Empty(Holder),
+    /// The first operand as a sequence of pieces along the axis, each as long
+    /// as the second operand says, or of 1 without one.
+    Pieces(i32),
+    /// The operand's slices along the axis, which each drops.
+    Slices(i32),
+    /// The first operand, a sequence, with the second in it, at the position
+    /// the third holds or else at the end.
+    Inserted,
+    /// The first operand, a sequence, without the tensor at the position the
+    /// second holds, or else without its last.
+    Erased,
+    /// The tensor of the first operand, a sequence, at the position the second
+    /// holds.
+    At(List<i32>),
+    /// How many tensors a sequence holds.
+    Count,
+    /// A sequence's tensors joined along an axis.
+    Joined(Joining),
+    /// An optional of the operand.
+    Present,
+    /// Whether an optional holds a value.
+    IsPresent,
+    /// The value an optional holds.
+    Value(List<i32>),
+    /// The operand as it is.
+    Same,
+}
+
+/// How a sequence's tensors join.
+pub struct Joining {
+    pub axis: i32,
+    /// Whether the axis is new rather than one of the tensors'.
+    pub is_new: bool,
+    pub counted: List<i32>,
+}
+
+impl HolderOp {
+    fn counted_axes(&self) -> List<i32> {
+        return match self {
+            At(counted) | Value(counted) => *counted,
+            Joined(joining) => joining.counted,
+            _::Listed | Empty(_) | Pieces(_) | Slices(_) | _::Inserted | _::Erased | _::Count | _::Present | _::IsPresent | _::Same => [],
+        };
+    }
+}
+
+/// What holds tensors, as the build knows it.
+pub struct Holder {
+    pub form: Form,
+    /// ONNX's name for the element of the tensors.
+    pub dtype: String,
+    /// The extents the tensors share, `None` along an axis where they may
+    /// differ. `None` at all where the build knows of no tensor in it.
+    pub extents: Option<List<Option<Extent>>> = null,
+}
+
+/// An operation on tensors of strings.
+pub variant TextOp {
     /// Each text of the first operand before that of the second, broadcast as
     /// `Binary` is.
     Join,
@@ -99,12 +184,10 @@ pub struct Tokenizing {
     pub rows: TokenRows,
 }
 
-impl HostOp {
-    /// The axis of the result that is as long as the operation counts, a length
-    /// only the run knows.
-    pub fn counted_axis(&self) -> Option<i32> {
+impl TextOp {
+    /// The axis of the result that is as long as the operation counts.
+    fn counted_axis(&self) -> Option<i32> {
         return match self {
-            Kept(axis) => Option::Some(*axis),
             // Without a word to stop, every text stays.
             Normalize(n) => if n.stop.is_empty() { null } else { Option::Some(n.axis) },
             Split(s) => Option::Some(s.axis),
@@ -114,37 +197,43 @@ impl HostOp {
     }
 
     /// What each operand holds.
-    pub fn reads(&self) -> HostElement {
+    pub fn reads(&self) -> TextElement {
         return match self {
-            Kept(_) => HostElement::AnyNumber,
-            Spell(_) => HostElement::Of(ElementKind::I64),
-            _::Join | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) => HostElement::Text,
+            Spell(_) => TextElement::Of(ElementKind::I64),
+            _::Join | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) => TextElement::Text,
         };
     }
 
     /// What the result holds.
-    pub fn gives(&self) -> HostElement {
+    pub fn gives(&self) -> TextElement {
         return match self {
-            Kept(_) => HostElement::AnyNumber,
-            Number(_) | SplitCount(_) => HostElement::Of(ElementKind::I64),
-            Match(_) => HostElement::Of(ElementKind::Bool),
-            _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) => HostElement::Text,
+            Number(_) | SplitCount(_) => TextElement::Of(ElementKind::I64),
+            Match(_) => TextElement::Of(ElementKind::Bool),
+            _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) => TextElement::Text,
         };
     }
 }
 
-/// The element of a tensor a host operation reads or gives.
-pub variant HostElement {
-    /// Any a kernel holds. A result's is its first operand's.
-    AnyNumber,
+/// The element of a tensor an operation on strings reads or gives.
+pub variant TextElement {
     Of(ElementKind),
     Text,
 }
 
-/// The symbol of the length a host operation counts, whose result is `tensor`.
-/// No two tensors share a name, so no two of these lengths do.
-pub fn counted_length(tensor: &String) -> String {
-    return `counted(${*tensor})`;
+impl TextElement {
+    /// ONNX's name for it.
+    pub fn dtype(&self) -> String {
+        return match self {
+            Of(element) => element.dtype(),
+            _::Text => TEXT_DTYPE,
+        };
+    }
+}
+
+/// The symbol of the length a host operation counts along `axis` of its result
+/// `tensor`. No two tensors share a name, so no two of these lengths do.
+pub fn counted_length(tensor: &String, axis: i32) -> String {
+    return `counted(${*tensor}[${axis}])`;
 }
 
 /// A core operation the run computes: what is left of a `CoreOp` once stage 0
@@ -612,8 +701,37 @@ impl Display for RunOp {
 
 impl Display for HostOp {
     fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Kept(_) => f.write_str("Kept"),
+            Texts(op) => op.fmt(f),
+            Holders(op) => op.fmt(f),
+        }
+    }
+}
+
+impl Display for HolderOp {
+    fn fmt(&self, f: &mut Formatter) {
         f.write_str(match self {
-            Kept(_) => "Kept",
+            _::Listed => "Listed",
+            Empty(_) => "Empty",
+            Pieces(_) => "Pieces",
+            Slices(_) => "Slices",
+            _::Inserted => "Inserted",
+            _::Erased => "Erased",
+            At(_) => "At",
+            _::Count => "Count",
+            Joined(_) => "Joined",
+            _::Present => "Present",
+            _::IsPresent => "IsPresent",
+            Value(_) => "Value",
+            _::Same => "Same",
+        });
+    }
+}
+
+impl Display for TextOp {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
             _::Join => "Join",
             Number(_) => "Number",
             Spell(_) => "Spell",

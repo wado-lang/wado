@@ -61,8 +61,8 @@ tensorConstant : type quotableId? EQ? tensorValues ;
 tensorValues   : LBRACE (tensorElem (COMMA tensorElem)*)? RBRACE ;
 tensorElem     : INT | FLOAT | STRING | ID ;
 
-// `ID (` is `seq(T)` or `map(K, V)`; the generator decides which and rejects
-// the rest. Nothing else in a type position is followed by `(`.
+// `ID (` is `seq(T)`, `optional(T)` or `map(K, V)`; the reader decides which and
+// refuses the rest, a map too. Nothing else in a type position is followed by `(`.
 type       : ID LPAREN type (COMMA type)? RPAREN | tensorType ;
 tensorType : ID (LBRACK dims? RBRACK)? ;
 dims       : dim (COMMA dim)* ;
