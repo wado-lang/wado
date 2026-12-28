@@ -157,7 +157,7 @@ internal fn dequantize_packed(decomposed: &mut Decomposed, body: &mut FunctionBo
     let site = node.site();
     let identifier = decomposed.string_attr("format")?;
     let Some(format) = BlockFormat::identified(identifier) else {
-        return Result::Err(`${site}: format ${identifier} is not compiled`);
+        return Result::Err(`${site}: format ${identifier} is not one ONNX defines`);
     };
     let to = float_attr_element(decomposed, "output_dtype")?;
     let shape = decomposed.ints_attr("shape")?;

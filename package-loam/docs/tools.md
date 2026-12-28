@@ -41,6 +41,10 @@ defaults, and how many operands and outputs it takes. The task reads ONNX's
 `docs/ContribOperators.md`, which it fetches at the commit it pins.
 `tools/onnx_schema.wado` writes both files.
 
+The task also regenerates `assets/codebooks/`, the tables the IQ formats of
+`DequantizePacked` read, and their license, from ONNX's
+`docs/DequantizePacked.md`. `tools/onnx_codebooks.wado` writes them.
+
 The reader stops at an operator `OnnxOp` lacks. It checks each node of an
 operator Loam lowers against its form at the model's opset, and stops at an
 attribute, an operand or an output the form does not take. A node read as a decomposition also stops the read where it carries

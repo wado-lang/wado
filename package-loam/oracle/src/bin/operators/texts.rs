@@ -236,15 +236,16 @@ fn labels(add: &mut impl FnMut(&str, Spec)) {
     ];
     add("LabelEncoderTextTensors", respelled(&listed));
 
-    let one_hot = vec![node(
-        "ai.onnx.ml.OneHotEncoder",
-        &["S0"],
-        &["Y"],
-        &[("cats_strings", strs(&["dog", "", "cat"]))],
-    )];
+    let one_hot = |attrs: Attrs, fed: &[&str]| {
+        let nodes = vec![node("ai.onnx.ml.OneHotEncoder", &["S0"], &["Y"], attrs)];
+        let count = i64::try_from(fed.len()).unwrap();
+        over(&[(&[count], fed)], nodes).out(FLOAT)
+    };
+    let listed = [("cats_strings", strs(&["dog", "", "cat"])), ("zeros", i(0))];
+    add("OneHotEncoderTexts", one_hot(&listed[..1], &words));
     add(
-        "OneHotEncoderTexts",
-        over(&[(&[5], &words)], one_hot).out(FLOAT),
+        "OneHotEncoderTextsStrict",
+        one_hot(&listed, &["cat", "dog", "cat", ""]),
     );
 
     let x = floats(&[4, 2], &[1.0, 0.0, 0.0, 1.0, -1.0, -1.0, 2.0, 1.0]);

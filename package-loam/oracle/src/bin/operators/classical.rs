@@ -320,6 +320,12 @@ fn encoders(add: &mut impl FnMut(&str, Spec), whole: &T) {
         "OneHotEncoderFloat",
         learned("OneHotEncoder", &a(&row), &categories),
     );
+    let listed = [categories[0].clone(), ("zeros", i(0))];
+    let row = floats(&[2, 2], &[5.5, 0.0, 3.0, 5.0]);
+    add(
+        "OneHotEncoderStrict",
+        learned("OneHotEncoder", &a(&row), &listed).counted(),
+    );
 }
 
 fn models(add: &mut impl FnMut(&str, Spec), whole: &T) {

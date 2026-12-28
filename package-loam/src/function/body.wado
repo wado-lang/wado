@@ -94,6 +94,17 @@ impl Decomposed {
         return Result::Ok(self.node.inputs[index]);
     }
 
+    /// Refused where the node gives any of `operands`, each at its index and of
+    /// its documented name, which the body does not read.
+    internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
+        for let [index, name] of operands {
+            if self.node.has_operand(index) {
+                return Result::Err(`${self.node.site()}: ${name} is not compiled`);
+            }
+        }
+        return Result::Ok(());
+    }
+
     /// Operand `index`'s element, which the body must be written for.
     internal fn element_of(&self, index: i32) -> Result<ElementKind, String> {
         let input = self.node.inputs[index];

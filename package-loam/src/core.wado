@@ -252,6 +252,9 @@ pub variant TextOp {
     /// Whether each text of the first operand is that of the second, broadcast
     /// as `Binary` is.
     Equal,
+    /// Where each element stands among the keys. One that is none of them ends
+    /// the run.
+    Place(MapKeys),
     /// The number the table gives each text.
     Number(TextTable),
     /// The text the table gives each number.
@@ -321,7 +324,7 @@ impl TextOp {
             Normalize(n) => if n.stop.is_empty() { null } else { Option::Some(n.axis) },
             Split(s) => Option::Some(s.axis),
             Tokenize(t) => Option::Some(t.axis),
-            Held(_) | _::Join | _::Equal | Number(_) | Spell(_) | SplitCount(_) | Match(_) | _::At | _::Rank | Hash(_) | Write(_) | Read(_) => null,
+            Held(_) | _::Join | _::Equal | Place(_) | Number(_) | Spell(_) | SplitCount(_) | Match(_) | _::At | _::Rank | Hash(_) | Write(_) | Read(_) => null,
         };
     }
 
@@ -329,17 +332,17 @@ impl TextOp {
     pub fn reads(&self, index: i32) -> TextElement {
         return match self {
             Held(_) => unreachable(),
-            Spell(_) => TextElement::Of(ElementKind::I64),
+            Spell(_) | Place(Numbers(_)) => TextElement::Of(ElementKind::I64),
             _::At && index == 0 => TextElement::Of(ElementKind::I64),
             Write(from) => TextElement::Of(*from),
-            _::Join | _::Equal | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) | _::At | _::Rank | Hash(_) | Read(_) => TextElement::Text,
+            _::Join | _::Equal | Place(Texts(_)) | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) | _::At | _::Rank | Hash(_) | Read(_) => TextElement::Text,
         };
     }
 
     /// What the result holds.
     pub fn gives(&self) -> TextElement {
         return match self {
-            Number(_) | SplitCount(_) | _::Rank | Hash(_) => TextElement::Of(ElementKind::I64),
+            Place(_) | Number(_) | SplitCount(_) | _::Rank | Hash(_) => TextElement::Of(ElementKind::I64),
             _::Equal | Match(_) => TextElement::Of(ElementKind::Bool),
             Read(to) => TextElement::Of(*to),
             Held(_) | _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) | _::At | Write(_) => TextElement::Text,
@@ -891,6 +894,7 @@ impl Display for TextOp {
             Held(_) => "Held",
             _::Join => "Join",
             _::Equal => "Equal",
+            Place(_) => "Place",
             Number(_) => "Number",
             Spell(_) => "Spell",
             Normalize(_) => "Normalize",

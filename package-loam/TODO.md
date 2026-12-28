@@ -71,9 +71,8 @@ beside the roadmap and holds no item up.
      whose height or width only the run knows, and `CausalConvWithState` over a sequence of no samples.
      Loam refuses the last two. `MaxPool`'s indices list every element of every
      window, so their memory grows with the kernel.
-   - Quantization: `DequantizePacked` of the formats that read a codebook,
-     `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
-     into a double, which it refuses. A `DequantizeLinear` with a `block_size`
+   - Quantization: `DequantizePacked` into a double, which Loam refuses. A
+     `DequantizeLinear` with a `block_size`
      before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
@@ -122,8 +121,6 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
-   - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
-     list fails the run.
    - The models, without the double tensors an attribute may hold, and only of a
      number of features the build knows.
    - The classifiers, without `PROBIT` where two labels share one score, which
@@ -227,14 +224,20 @@ beside the roadmap and holds no item up.
      on CUDA alone.
    - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
      defaults the documentation does not state.
-   - `BeamSearch` and `GreedySearch`, only over a decoder alone, `model_type`
-     0, and `BeamSearch` only without a `logits_processor` and without its
-     output `scores`, the scores of every step. The host runs the loop over the
-     tokens, so the cache of each layer crosses to the device and back for each
+   - `GreedySearch`, only over a decoder alone, `model_type` 0, as onnxruntime
+     runs it. The host runs the loop over the tokens of this and of the searches
+     below, so the cache of each layer crosses to the device and back for each
      token.
-   - `Sampling`, which draws random numbers, and `WhisperBeamSearch`, whose
-     decoder reads an encoder's output, as those of a `BeamSearch` of another
-     `model_type` do. Loam lowers neither.
+   - `BeamSearch` and `WhisperBeamSearch`, only without a `logits_processor` and
+     without the output `scores`, the scores of every step. A decoder behind an
+     encoder must read one token at a time, and one of `WhisperBeamSearch` not
+     the encoder's last states: onnxruntime gives it zeros.
+     `WhisperBeamSearch` is lowered only without an `attention_mask`, without
+     the scores of its attention (`decoder_output_cross_qk`,
+     `cross_qk_layer_head`, `extra_decoding_ids` and the output `cross_qk`) and
+     without `non_speech_probs`, of which the documentation does not say which
+     token's scores they come from.
+   - `Sampling`, which draws random numbers. Loam does not lower it.
    - The operators over a tensor no tensor of Loam holds, none of which it
      lowers: `SparseToDenseMatMul` over a sparse one and
      `MatMulBlockQuantizedFp8Weight` over a float 8.

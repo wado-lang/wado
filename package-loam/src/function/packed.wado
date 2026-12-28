@@ -285,17 +285,13 @@ internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionB
     for let name of ["delta_layout", "delta_offset", "group_size"] as List<String> {
         decomposed.attr(name);
     }
-    for let [index, name] of [
+    decomposed.refused([
         [5, "capture_count"],
         [6, "kernel_delta"],
         [7, "previous_mask"],
         [9, "base_final_state"],
         [10, "base_state_update"],
-    ] as List<[i32, String]> {
-        if node.has_operand(index) {
-            return Result::Err(`${site}: ${name} is not compiled`);
-        }
-    }
+    ])?;
     if node.has_output(2) {
         return Result::Err(`${site}: names state_update, which no capture fills`);
     }

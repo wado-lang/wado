@@ -54,7 +54,7 @@ use {
     summed,
 } from "./function/elementwise.wado";
 use { flex_attention } from "./function/flex_attention.wado";
-use { beam_search, greedy_search } from "./function/searches.wado";
+use { beam_search, greedy_search, whisper_beam_search } from "./function/searches.wado";
 use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
 use {
     cast_of_texts,
@@ -674,6 +674,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftMamba2Verify, needed: 10, stretched: [], write: mamba2_verify },
     Function { op: _::ComMicrosoftGreedySearch, needed: 2, stretched: [], write: greedy_search },
     Function { op: _::ComMicrosoftBeamSearch, needed: 2, stretched: [], write: beam_search },
+    Function { op: _::ComMicrosoftWhisperBeamSearch, needed: 2, stretched: [], write: whisper_beam_search },
 ];
 
 /// The core operators, as functions of each other, over what their kernels do not

@@ -3,10 +3,10 @@
 use loam_oracle::model::{Attr, Dim, FLOAT, INT32, INT64, node, value_info};
 
 use super::recurrence::region;
-use super::{Spec, T, floats, i, int64, integers, ints, named, to};
+use super::{Spec, T, encoded_searches, floats, i, int64, integers, ints, named, to};
 
 /// How many tokens the decoder scores.
-const VOCABULARY: i64 = 6;
+pub(super) const VOCABULARY: i64 = 6;
 
 /// The token that ends a sequence, and the one that fills what is left of it.
 const END: i64 = 5;
@@ -15,6 +15,7 @@ const PAD: i64 = 0;
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     greedy_searches(add);
     beam_searches(add);
+    encoded_searches::cases(add);
 }
 
 /// A decoder as onnxruntime reads GPT-2's, of one layer of one head whose key
@@ -100,29 +101,29 @@ fn drawn(seed: i64) -> T {
 }
 
 /// `values`, int32 as the operators take their operands.
-fn whole(dims: &[i64], values: &[i64]) -> T {
+pub(super) fn whole(dims: &[i64], values: &[i64]) -> T {
     integers(INT32, dims, values)
 }
 
 /// A search `op` for two prompts, over the tables `seed` draws, from the
 /// operands `rest` after the prompt, held as `held`. Its output `at` is `out`.
-struct Asked<'a> {
-    op: &'a str,
-    seed: i64,
-    prompt: [i64; 6],
-    rest: &'a str,
-    held: &'a [(&'static str, T)],
-    attrs: &'a [(&'static str, Attr)],
-    at: usize,
+pub(super) struct Asked<'a> {
+    pub(super) op: &'a str,
+    pub(super) seed: i64,
+    pub(super) prompt: [i64; 6],
+    pub(super) rest: &'a str,
+    pub(super) held: &'a [(&'static str, T)],
+    pub(super) attrs: &'a [(&'static str, Attr)],
+    pub(super) at: usize,
 }
 
 impl Asked<'_> {
-    fn spec(&self) -> Spec {
-        let mut attrs = vec![
-            ("decoder", decoder("decoder", "Add")),
-            ("eos_token_id", i(END)),
-            ("pad_token_id", i(PAD)),
-        ];
+    pub(super) fn spec(&self) -> Spec {
+        let mut attrs = Vec::new();
+        if !self.attrs.iter().any(|(name, _)| *name == "decoder") {
+            attrs.push(("decoder", decoder("decoder", "Add")));
+        }
+        attrs.extend([("eos_token_id", i(END)), ("pad_token_id", i(PAD))]);
         attrs.extend(self.attrs.iter().cloned());
         let operands: Vec<&str> = std::iter::once("ids")
             .chain(self.rest.split(' ').map(|x| if x == "_" { "" } else { x }))
@@ -156,7 +157,7 @@ impl Asked<'_> {
 }
 
 /// Two prompts, the second of which starts by padding.
-const PROMPTS: [i64; 6] = [1, 2, 4, PAD, 3, 1];
+pub(super) const PROMPTS: [i64; 6] = [1, 2, 4, PAD, 3, 1];
 
 /// `spec` whose counts `most`, `beams` and `returned` the run is given, each as
 /// an input of its own.

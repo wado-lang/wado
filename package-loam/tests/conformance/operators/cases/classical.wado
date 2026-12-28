@@ -602,6 +602,34 @@ impl OperatorCase for OneHotEncoderFloatCase {
     }
 }
 
+use OneHotEncoderStrictGraph from "../OneHotEncoderStrict.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct OneHotEncoderStrictCase {
+}
+
+impl OperatorCase for OneHotEncoderStrictCase {
+    fn oracle() -> String {
+        return #include_str("../OneHotEncoderStrict.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = OneHotEncoderStrictGraph::Model::new(OneHotEncoderStrictGraph::Params::embedded(backend));
+        return Computed::floats(OneHotEncoderStrictGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return OneHotEncoderStrictCase::computed(cpu, inputs);
+    }
+}
+
 use NormalizerMAXGraph from "../NormalizerMAX.onnx"
     with {
         type: "onnx",
