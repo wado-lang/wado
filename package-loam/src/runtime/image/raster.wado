@@ -1,32 +1,55 @@
 //! An image as every format decodes to it, and how the formats store numbers.
 
+/// More pixels than an image has, so a header that states more is damaged. The
+/// bytes of this many still count within an i32 at 8 a pixel, the most a format
+/// stores.
+global MOST_PIXELS: i64 = (1 << 28) - 1;
+
+/// A width and a height a decoder may compute with, which `of` alone makes.
+pub struct Area {
+    width: i32,
+    height: i32,
+}
+
+impl Area {
+    /// The area a file states, or null where it holds no pixel or more than
+    /// `MOST_PIXELS`.
+    internal fn of(width: i64, height: i64) -> Option<Area> {
+        if !(1 <= width <= MOST_PIXELS) || !(1 <= height <= MOST_PIXELS / width) {
+            return null;
+        }
+        return Option::Some(Area { width: width as i32, height: height as i32 });
+    }
+
+    internal fn width(&self) -> i32 {
+        return self.width;
+    }
+
+    internal fn height(&self) -> i32 {
+        return self.height;
+    }
+
+    internal fn pixels(&self) -> i32 {
+        return self.width * self.height;
+    }
+}
+
 /// An image of 8-bit samples: rows from the top, each from the left.
 pub struct Raster {
-    pub width: i32,
-    pub height: i32,
+    pub area: Area,
     /// One sample a pixel, its gray, or three: red, green and blue.
     pub channels: i32,
     pub samples: ByteList,
 }
 
 impl Raster {
-    /// An image with every sample 0, or null where it would hold no pixel or
-    /// more samples than a list can.
-    internal fn black(width: i64, height: i64, channels: i32) -> Option<Raster> {
-        let most = i32::MAX as i64;
-        if !(1 <= width <= most) || !(1 <= height <= most) || width * height > most / channels as i64 {
-            return null;
-        }
-        return Option::Some(Raster {
-            width: width as i32,
-            height: height as i32,
-            channels,
-            samples: ByteList::filled((width * height) as i32 * channels, 0),
-        });
+    /// An image with every sample 0.
+    internal fn black(area: Area, channels: i32) -> Raster {
+        return Raster { area, channels, samples: ByteList::filled(area.pixels() * channels, 0) };
     }
 
     internal fn put(&mut self, x: i32, y: i32, channel: i32, sample: u8) {
-        self.samples[(y * self.width + x) * self.channels + channel] = sample;
+        self.samples[(y * self.area.width + x) * self.channels + channel] = sample;
     }
 }
 

@@ -30,49 +30,86 @@ pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Ten
     };
     return Tensor {
         data: samples_in(&raster, format),
-        extents: [raster.height, raster.width, format.channels()],
+        extents: [
+            raster.area.height(),
+            raster.area.width(),
+            format.channels(),
+        ],
     };
 }
 
-/// A format `ImageDecoder` reads that this file does not, by the bytes a file
-/// of it begins with.
+/// A format `ImageDecoder` reads that this file does not, by the bytes that
+/// mark a file of it, each where it stands.
 struct Unwritten {
     format: String,
-    start: ByteList,
+    marks: List<[i32, ByteList]>,
 }
 
 global UNWRITTEN: List<Unwritten> = [
-    Unwritten { format: "JPEG", start: b"\xff\xd8\xff" },
-    Unwritten { format: "JPEG 2000", start: b"\x00\x00\x00\x0cjP  \r\n\x87\n" },
-    Unwritten { format: "JPEG 2000", start: b"\xff\x4f\xff\x51" },
-    Unwritten { format: "TIFF", start: b"II*\x00" },
-    Unwritten { format: "TIFF", start: b"MM\x00*" },
-    Unwritten { format: "WebP", start: b"RIFF" },
+    Unwritten {
+        format: "JPEG",
+        marks: [
+            [0, b"\xff\xd8\xff"],
+        ],
+    },
+    Unwritten {
+        format: "JPEG 2000",
+        marks: [
+            [0, b"\x00\x00\x00\x0cjP  \r\n\x87\n"],
+        ],
+    },
+    Unwritten {
+        format: "JPEG 2000",
+        marks: [
+            [0, b"\xff\x4f\xff\x51"],
+        ],
+    },
+    Unwritten {
+        format: "TIFF",
+        marks: [
+            [0, b"II*\x00"],
+        ],
+    },
+    Unwritten {
+        format: "TIFF",
+        marks: [
+            [0, b"MM\x00*"],
+        ],
+    },
+    Unwritten {
+        format: "WebP",
+        marks: [
+            [0, b"RIFF"],
+            [8, b"WEBP"],
+        ],
+    },
 ];
 
 fn decode_image(file: &ByteSlice) -> Option<Raster> {
-    let starts = |start: &ByteList| {
-        return file.len() >= start.len() && file.slice(0, start.len()) == start.as_byte_slice();
-    };
-    if starts(&PNG_SIGNATURE) {
+    if is_marked(file, 0, &PNG_SIGNATURE) {
         return decode_png(file);
     }
-    if file.len() >= 2 && file[0] == b'B' && file[1] == b'M' {
+    if is_marked(file, 0, &b"BM") {
         return decode_bmp(file);
     }
     if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
         return decode_netpbm(file);
     }
     for let u of &UNWRITTEN {
-        if starts(&u.start) {
+        if u.marks.into_iter().all(&|m| is_marked(file, m.0, &m.1)) {
             panic(`the image is ${u.format}, which Loam does not decode yet`);
         }
     }
     return null;
 }
 
+fn is_marked(file: &ByteSlice, at: i32, mark: &ByteList) -> bool {
+    let end = at + mark.len();
+    return file.len() >= end && file.slice(at, end) == mark.as_byte_slice();
+}
+
 fn samples_in(raster: &Raster, format: PixelFormat) -> List<u8> {
-    let pixels = raster.width * raster.height;
+    let pixels = raster.area.pixels();
     let mut samples = List::<u8>::with_capacity(pixels * format.channels());
     for let pixel of 0..<pixels {
         let color = |channel: i32| if raster.channels == 1 {

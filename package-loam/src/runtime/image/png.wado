@@ -3,7 +3,7 @@
 //! ancillary chunk: "Ancillary chunks may be ignored by a decoder."
 
 use { Format, crc32, crc32_init, decode } from "core:deflate";
-use { ByteOrder, Raster, packed_number, to_sample } from "./raster.wado";
+use { Area, ByteOrder, Raster, packed_number, to_sample } from "./raster.wado";
 
 internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
@@ -31,11 +31,11 @@ internal fn decode_png(bytes: &ByteSlice) -> Option<Raster> {
         return null;
     }
     let is_gray = header.color matches { _::Gray | _::GrayAlpha };
-    let mut raster = Raster::black(header.width, header.height, if is_gray { 1 } else { 3 })?;
+    let mut raster = Raster::black(header.area, if is_gray { 1 } else { 3 });
     let mut at = 0;
     for let pass of &passes {
-        let stride = header.line_bytes(pass.width) as i32;
-        for let row of 0..<pass.height as i32 {
+        let stride = header.line_bytes(pass.width);
+        for let row of 0..<pass.height {
             reconstruct(&mut lines, at, stride, header.pixel_bytes(), row == 0)?;
             let line = lines.as_byte_slice().slice(at + 1, at + 1 + stride);
             draw(&mut raster, &header, &chunks.palette, pass, row, &line)?;
@@ -118,8 +118,7 @@ enum ColorType {
 }
 
 struct PngHeader {
-    width: i64,
-    height: i64,
+    area: Area,
     /// Bits a sample, or a place in the palette.
     depth: i32,
     color: ColorType,
@@ -153,8 +152,7 @@ impl PngHeader {
             return null;
         }
         return Option::Some(PngHeader {
-            width: big_endian(data, 0, 4),
-            height: big_endian(data, 4, 4),
+            area: Area::of(big_endian(data, 0, 4), big_endian(data, 4, 4))?,
             depth,
             color,
             is_interlaced: data[12] == 1,
@@ -171,8 +169,8 @@ impl PngHeader {
         };
     }
 
-    fn line_bytes(&self, width: i64) -> i64 {
-        return (width * (self.channels() * self.depth) as i64).div_ceil(8);
+    fn line_bytes(&self, width: i32) -> i32 {
+        return (width as i64 * (self.channels() * self.depth) as i64).div_ceil(8) as i32;
     }
 
     /// How far back a filter finds the pixel before: "or the byte immediately
@@ -206,14 +204,14 @@ struct Pass {
     y: i32,
     across: i32,
     down: i32,
-    width: i64,
-    height: i64,
+    width: i32,
+    height: i32,
 }
 
 impl Pass {
     fn of(header: &PngHeader, x: i32, y: i32, across: i32, down: i32) -> Pass {
-        let width = (header.width - x as i64).div_ceil(across as i64);
-        let height = (header.height - y as i64).div_ceil(down as i64);
+        let width = (header.area.width() - x).div_ceil(across);
+        let height = (header.area.height() - y).div_ceil(down);
         // A pass of no column has no scanline either: "No filter type bytes are
         // present in an empty pass."
         return Pass { x, y, across, down, width, height: if width == 0 { 0 } else { height } };
@@ -221,7 +219,7 @@ impl Pass {
 
     /// How many bytes its scanlines take, each after its filter type.
     fn bytes(&self, header: &PngHeader) -> i64 {
-        return (1 + header.line_bytes(self.width)) * self.height;
+        return (1 + header.line_bytes(self.width)) as i64 * self.height as i64;
     }
 }
 
@@ -283,7 +281,7 @@ fn draw(
 ) -> Option<()> {
     let y = pass.y + row * pass.down;
     let most = (1 << header.depth) as i64 - 1;
-    for let i of 0..<pass.width as i32 {
+    for let i of 0..<pass.width {
         let x = pass.x + i * pass.across;
         if header.color == ColorType::Indexed {
             let color = packed_number(line, 0, i, header.depth) * 3;

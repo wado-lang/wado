@@ -95,6 +95,43 @@ test "a format that is not decoded yet ends the run" {
     decoded(&b"\xff\xd8\xff\xe0");
 }
 
+#[expect_trap]
+test "a WebP is not decoded yet" {
+    decoded(&b"RIFF\x04\x00\x00\x00WEBP");
+}
+
+test "a RIFF file of another kind holds no image" {
+    assert is_empty(&b"RIFF\x04\x00\x00\x00WAVEfmt ");
+}
+
+test "a header of more pixels than any image has holds none" {
+    // Extents whose product passes a 64-bit integer, or 32 bits of it.
+    for let size of [
+        [4294967293, 3221225472],
+        [2147483647, 2147483647],
+        [30000, 30000],
+    ] as List<[u32, u32]> {
+        assert is_empty(&png({ size, depth: 8, color: 0 }, &b"\x00\x07"));
+    }
+    // 8 bytes a pixel pass an i32 one pixel past the most an image has.
+    assert is_empty(&png({
+        size: [268435456, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x07"));
+    assert is_empty(&png({
+        size: [268435455, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x07"));
+    // A run-length bitmap that draws nothing need not hold its pixels.
+    assert is_empty(&bmp([26000, 26000], 8, 1, &table(256), &b"\x00\x01"));
+    // A raw bitmap of 900 million pixels, which it does hold.
+    let mut pbm: ByteList = b"P4 30000 30000\n";
+    pbm.extend(&ByteList::filled(3750 * 30000, 0));
+    assert is_empty(&pbm);
+}
+
 // Netpbm
 
 test "the plain examples of the Netpbm pages" {
