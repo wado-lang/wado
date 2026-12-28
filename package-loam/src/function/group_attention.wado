@@ -15,7 +15,7 @@ use {
     CodeForm,
     MainCache,
     WindowedCache,
-    first_row,
+    new_rows,
     is_buffer,
 } from "./cache.wado";
 use { Heads, split, split_beside } from "./heads.wado";
@@ -107,8 +107,7 @@ internal fn grouped_attention(decomposed: &mut Decomposed, body: &mut FunctionBo
         }
         valid = one_for_each_entry(decomposed, body, 16)?;
     }
-    let first = first_row(body, &lengths, &valid);
-    let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
+    let [first, own] = new_rows(body, &lengths, &valid, &sequence);
 
     body.computes_in(ElementKind::F32);
     q = normalized_heads(decomposed, body, q, 14, Option::Some("q_norm_epsilon"))?;
@@ -238,8 +237,7 @@ internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
 
     let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, 3)?, &body.whole(1));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
-    let first = first_row(body, &lengths, &sequence);
-    let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
+    let [first, own] = new_rows(body, &lengths, &sequence, &sequence);
     body.computes_in(ElementKind::F32);
     let new = CacheRows::of(decomposed, body, 2, &k, &null)?;
     let cache = MainCache::of(decomposed, body, 2, &new, &first, &CacheLength { total: 4 })?;

@@ -4,7 +4,7 @@
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { CacheLength, CacheRows, CacheScales, CodeForm, MainCache, first_row } from "./cache.wado";
+use { CacheLength, CacheRows, CacheScales, CodeForm, MainCache, new_rows } from "./cache.wado";
 use { beside } from "./contrib_attention.wado";
 use {
     Heads,
@@ -59,8 +59,7 @@ internal fn sparse_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     single(decomposed, body, 7)?;
     let lengths = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[8], ElementKind::I64), &body.ints([1]));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
-    let first = first_row(body, &lengths, &sequence);
-    let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
+    let [first, own] = new_rows(body, &lengths, &sequence, &sequence);
     body.computes_in(ElementKind::F32);
     let mut turned = q;
     if rotates {
@@ -137,8 +136,8 @@ internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut Fun
     decomposed.spans(9, 0, [0])?;
     let lengths = body.binary(_::Add, &body.cast_to(node.inputs[9], ElementKind::I64), &body.whole(1));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
-    let first = first_row(body, &body.binary(_::Unsqueeze, &lengths, &body.ints([1])), &sequence);
-    let own = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
+    let until = body.binary(_::Unsqueeze, &lengths, &body.ints([1]));
+    let [first, own] = new_rows(body, &until, &sequence, &sequence);
 
     body.computes_in(ElementKind::F32);
     q = normalized_heads(decomposed, body, q, 14, null)?;

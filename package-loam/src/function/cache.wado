@@ -227,9 +227,7 @@ internal struct MainCache {
 
 impl MainCache {
     /// Operand `index` with `new` written from `first` on, and `rows` up to
-    /// `total_sequence_length`. A past the sequence follows is the rows before it
-    /// where that counts both, and one at least as long as it is a buffer they lie
-    /// in.
+    /// `total_sequence_length`.
     internal fn of(
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
@@ -376,12 +374,13 @@ fn resident(body: &mut FunctionBody, tokens: &String, capacity: i64, window: i64
     return body.binary(_::Sub, tokens, &body.binary(_::Mul, &stride, &steps));
 }
 
-/// The row from which `sequence` new rows of a batch entry fill its cache up to
-/// row `until`: "the new rows in 'key' are written at rows [seqlens_k + 1 -
-/// sequence_length, seqlens_k + 1) of each batch entry", and a first prompt's
-/// "from row 0".
-internal fn first_row(body: &mut FunctionBody, until: &String, sequence: &String) -> String {
+/// The row from which the first `valid` of `sequence` new rows of a batch entry
+/// fill its cache up to row `until`, and the row of each of the `sequence`: "the
+/// new rows in 'key' are written at rows [seqlens_k + 1 - sequence_length,
+/// seqlens_k + 1) of each batch entry", and a first prompt's "from row 0".
+internal fn new_rows(body: &mut FunctionBody, until: &String, valid: &String, sequence: &String) -> [String, String] {
     let zero = body.whole(0);
-    let before = body.binary(_::Sub, until, sequence);
-    return body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
+    let before = body.binary(_::Sub, until, valid);
+    let first = body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
+    return [first, body.binary(_::Add, &first, &body.counted_to(0, sequence))];
 }
