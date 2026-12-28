@@ -1856,6 +1856,13 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::WithHandler { .. } => {
             unreachable!("effect dispatch desugars `with` ahead of drop elaboration")
         }
+        TirExprKind::ContextSlot { .. } => {}
+        TirExprKind::WithContext { installs, body } => {
+            for install in installs {
+                elab_expr(&mut install.record, true, cx);
+            }
+            elab_block(body, cx.yields(type_id), cx);
+        }
 
         TirExprKind::StructLiteral { fields, .. } => {
             let owns_fields = !cx.affine_types.is_template(type_id);
@@ -2501,6 +2508,7 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
             | TirExprKind::ArrayLiteral { .. }
             | TirExprKind::VariantConstruct { .. }
             | TirExprKind::LabeledBlock { .. }
+            | TirExprKind::WithContext { .. }
             | TirExprKind::If { .. }
             | TirExprKind::Match { .. }
             | TirExprKind::Convert { .. }

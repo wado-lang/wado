@@ -395,7 +395,6 @@ pub fn is_ctfe_runnable(func: &NirFunction) -> bool {
     func.effects.is_empty()
         && func.body.is_some()
         && !func.is_cm_binding
-        && !func.is_dispatch_wrapper
         && !func.is_cm_export
         && !func.is_async
         && func.task_return_type.is_none()
