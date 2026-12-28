@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::call_args::CallArgs;
-use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
@@ -98,7 +98,6 @@ pub fn lower(flat: &mut FlatPackage) {
     let marked = std::mem::take(&mut flat.marked_calls);
     let mut reporting = IndexSet::default();
     let type_table = flat.type_table.borrow();
-    let items = type_table.compiler_items();
     for func_rc in &flat.functions {
         let mut func = func_rc.borrow_mut();
         let Some(mut body) = func.body.take() else {
@@ -107,7 +106,6 @@ pub fn lower(flat: &mut FlatPackage) {
         let mut expander = Expander {
             contracts: &contracts,
             type_table: &type_table,
-            items,
             trait_env: &flat.trait_env,
             func: &mut func,
             site: None,
@@ -215,13 +213,8 @@ fn share_reports(flat: &mut FlatPackage) -> IndexSet<(ModuleSource, String)> {
     if flat.codegen_flags.bare_asserts {
         return IndexSet::default();
     }
-    let assert_failed = {
-        let type_table = flat.type_table.borrow();
-        let (module, name) = type_table
-            .compiler_items()
-            .require_function(CompilerItem::AssertFailed);
-        (module.clone(), name.to_string())
-    };
+    let assert_failed =
+        (flat.type_table.borrow().compiler_items()).require_template(CompilerItem::AssertFailed);
     let mut reports = Vec::new();
     for func_rc in &flat.functions {
         let mut func = func_rc.borrow_mut();
@@ -256,7 +249,7 @@ fn share_reports(flat: &mut FlatPackage) -> IndexSet<(ModuleSource, String)> {
 /// failure block reports `$contract_site` through `assert_failed`, to test
 /// the bare condition and call a report made of the rest.
 struct ReportFailures<'a> {
-    assert_failed: &'a (ModuleSource, String),
+    assert_failed: &'a TemplateId,
     /// The function whose clauses fail, its body taken out.
     func: &'a TirFunction,
     reports: &'a mut Vec<TirFunction>,
@@ -285,11 +278,7 @@ impl ReportFailures<'_> {
             else {
                 return false;
             };
-            let reports = then_block.stmts.iter().any(|stmt| {
-                matches!(&stmt.kind, TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
-                    if func.module_source == self.assert_failed.0 && func.name == self.assert_failed.1)
-            });
-            reports
+            then_block.calls(self.assert_failed)
                 && find_site(then_block).is_some()
                 && matches!(
                     block.stmts[at - 1].kind,
@@ -668,7 +657,6 @@ fn is_intrinsic_call(expr: &TirExpr, intrinsic: &str) -> bool {
 struct Expander<'a> {
     contracts: &'a IndexMap<FunctionId, Contract>,
     type_table: &'a TypeTable,
-    items: &'a CompilerItems,
     trait_env: &'a TraitEnv,
     func: &'a mut TirFunction,
     /// The position a clause copied here reports: the call's, where the copy
@@ -885,11 +873,11 @@ impl Expander<'_> {
     fn bind_ahead(&mut self, arg: &mut CallArg, param_type: TypeId, mut sink: Sink<'_>) -> TirExpr {
         let borrowed = matches!(
             &arg.expr.kind,
-            TirExprKind::Unary { op: TirUnaryOp::Ref | TirUnaryOp::MutRef, expr } if is_source_place(expr, self.items)
+            TirExprKind::Unary { op: TirUnaryOp::Ref | TirUnaryOp::MutRef, expr } if is_source_place(expr, self.type_table)
         );
         let in_place = matches!(sink, Sink::InPlace);
         let kept = borrowed
-            || is_source_place(&arg.expr, self.items)
+            || is_source_place(&arg.expr, self.type_table)
                 && (!in_place || RefKind::from_resolved(self.type_table.get(param_type)).is_some());
         if !kept {
             return self.bind_passed(arg, param_type, sink);

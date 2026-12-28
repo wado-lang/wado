@@ -99,10 +99,10 @@ structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:def
 
 /-- `stored_length` from `pos` reads LEN from the next byte boundary, where the
 input has it and NLEN, and NLEN is its complement. -/
-theorem length_yields {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi : Nat}
+theorem length_returns {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi : Nat}
     (hpi : input.block.ptr = Int32.ofNat Pi) (he : st.«end» = Int32.ofNat data.size) (pos b F : Nat)
     (hf : Fits data pos b) (hb : b < 40) (hF : 8 < F) :
-    Yields F («core:deflate/stored_length» (seek st data pos b) input)
+    Returns F («core:deflate/stored_length» (seek st data pos b) input)
       (if data.size * 8 < (pos + 7) / 8 * 8 + 32 then
         (.Err .TruncatedDeflateData, seek st data ((pos + 7) / 8 * 8) (data.size * 8 - (pos + 7) / 8 * 8))
       else if lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 65535 then
@@ -111,28 +111,28 @@ theorem length_yields {st : TranslatedInflateBits.State} {input : Input} {data :
       (Holds Pi data 0 data.size) := by
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
   simp only [«core:deflate/stored_length»]
-  refine Yields.bind (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
+  refine Returns.bind (drop_to_byte_boundary_returns st data pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
   obtain ⟨p, hp⟩ : ∃ p, p = (pos + 7) / 8 * 8 := ⟨_, rfl⟩
   rw [← hp]
   have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
-  refine Yields.bind (need_bits_checked_yields st data input Pi p _ 32 F hpi hfit he (by decide) hF) ?_
+  refine Returns.bind (need_bits_checked_returns st data input Pi p _ 32 F hpi hfit he (by decide) hF) ?_
   by_cases h1 : data.size * 8 < p + 32
   · simp only [show ¬ p + 32 ≤ data.size * 8 by omega, h1, ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   simp only [show p + 32 ≤ data.size * 8 by omega, h1, ↓reduceIte,
     show b - b % 8 + 8 * ((32 - (b - b % 8) + 7) / 8) = 32 by omega, i32_lit]
-  refine Yields.bind (take_bits_yields st data p 32 16 F _ ⟨hs31, by omega, by omega, by omega⟩ (by omega)
+  refine Returns.bind (take_bits_returns st data p 32 16 F _ ⟨hs31, by omega, by omega, by omega⟩ (by omega)
     (by omega)) ?_
-  refine Yields.bind (take_bits_yields st data (p + 16) 16 16 F _
+  refine Returns.bind (take_bits_returns st data (p + 16) 16 16 F _
     ⟨hs31, by omega, by omega, by omega⟩ (by omega) (by omega)) ?_
   simp (disch := omega) only [seek_bits, i32_beq, show 16 - 16 = 0 from rfl, decide_true, Bool.not_true,
     Bool.false_eq_true, ↓reduceIte, nlen_ne _ _ (lsb_lt data p 16) (lsb_lt data (p + 16) 16),
     show p + 16 + 16 = p + 32 by omega]
   by_cases h2 : lsb data (p + 16) 16 ≠ lsb data p 16 ^^^ 65535
   · simp only [h2, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · simp only [h2, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
 
 /-- `inflate_stored` appends the `L` input bytes from a byte boundary `p`,
 where the input has them and they fit in `max`. -/
@@ -182,9 +182,9 @@ theorem stored_reaches {st : TranslatedInflateBits.State} {input : Input} {o : �
 theorem stored_full (st : TranslatedInflateBits.State) (input : Input) (o : «core:deflate/Output») (n mx L F : Nat)
     (H : Mem → Prop) (hl : o.len = Int32.ofNat n) (hm : o.max = Int32.ofNat mx) (hn : n ≤ mx) (hmx : mx < 2 ^ 31)
     (hL : L < 2 ^ 31) (hfull : mx < n + L) :
-    Yields F («core:deflate/inflate_stored» st input o (Int32.ofNat L)) (.Err .OutputExceedsMax, st, o) H := by
+    Returns F («core:deflate/inflate_stored» st input o (Int32.ofNat L)) (.Err .OutputExceedsMax, st, o) H := by
   simp (disch := omega) only [«core:deflate/inflate_stored», hm, hl, i32_sub, gt_iff_lt, i32_lt,
     show mx - n < L by omega, decide_true, ↓reduceIte]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 end TranslatedInflateStored

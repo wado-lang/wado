@@ -19,8 +19,8 @@ optimizer did, not at whether the program is correct.
 A compilation judges every function and global of its entry module, called or
 not, and what that module reaches. Monomorphization roots every body of the
 entry module, liveness emits it without counting that as a use, so `dead_code`
-still reports it, and the sub-passes of lowering that can refuse a program run
-ahead of the prune.
+still reports it, and the prune ahead of the sub-passes of lowering that can
+refuse a program keeps each of them.
 
 A compilation for the `test` world judges every module it loads from the entry's
 package as it does the entry module. Every file `wado test` discovers is an

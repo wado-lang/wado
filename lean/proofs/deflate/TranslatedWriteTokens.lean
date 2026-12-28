@@ -64,8 +64,8 @@ theorem tree_code {β : Type} (tr : Ints) (L : Nat → Nat) (S s : Nat) (htr : I
     (hc : HasCode (lensArr L S) s) (w : BW) (bs : List Bool) (h : Holds w bs)
     (hs : (bs ++ codeBits (lensArr L S) s).length < 2 ^ 31)
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) (k : Unit × BW → M β) (R : β → Prop)
-    (hk : ∀ w', Holds w' (bs ++ codeBits (lensArr L S) s) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
-    ∃ b, R b ∧ Yields F
+    (hk : ∀ w', Holds w' (bs ++ codeBits (lensArr L S) s) → ∃ b, R b ∧ Returns F (k ((), w')) b H) :
+    ∃ b, R b ∧ Returns F
       («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
         tr (Int32.ofNat s) >>= fun c => «core:deflate/core:deflate/BitWriter::write_code» w c >>= k) b H := by
   obtain ⟨hsS, hl1, hl15⟩ := hc
@@ -81,17 +81,17 @@ theorem tree_code {β : Type} (tr : Ints) (L : Nat → Nat) (S s : Nat) (htr : I
   obtain ⟨b, hb, hk'⟩ := hk w' (by rw [codeBits, lensArr_get L S s hsS]; exact hw)
   refine ⟨b, hb, ?_⟩
   simp only [ints_get tr _ S htr s hsS, pure_bind, treeCode, show ¬ L s = 0 by omega, ↓reduceIte]
-  exact Yields.bind (hy.mono fun _ _ => trivial) hk'
+  exact Returns.bind (hy.mono fun _ _ => trivial) hk'
 
 /-- The extra bits of a row, written only where the row has some: its base
 read from a global table, and the value's offset above it. -/
 theorem extra_bits {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (hn : n < 2 ^ 30)
-    (hg : ∀ F H, Yields (F + 1) g (column rows n Row.low) H) (c : Nat) (hc : c < n) (op : Int32 → UInt32)
+    (hg : ∀ F H, Returns (F + 1) g (column rows n Row.low) H) (c : Nat) (hc : c < n) (op : Int32 → UInt32)
     (w : BW) (bs : List Bool) (h : Holds w bs) (v e : Nat) (hop : op (Int32.ofNat (rowAt rows c).low) = UInt32.ofNat v)
     (hv : v < 2 ^ e) (he : e ≤ 13) (hs : bs.length + e < 2 ^ 31) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
     (K : Unit × BW → M β) (R : β → Prop)
-    (hK : ∀ w', Holds w' (bs ++ lsbBits v e) → ∃ b, R b ∧ Yields F (K ((), w')) b H) :
-    ∃ b, R b ∧ Yields F (if decide (Int32.ofNat e > Int32.ofNat 0) = true then
+    (hK : ∀ w', Holds w' (bs ++ lsbBits v e) → ∃ b, R b ∧ Returns F (K ((), w')) b H) :
+    ∃ b, R b ∧ Returns F (if decide (Int32.ofNat e > Int32.ofNat 0) = true then
       (g >>= fun t =>
         «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index»
           t (Int32.ofNat c) >>= fun b =>
@@ -107,7 +107,7 @@ theorem extra_bits {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (hn
     obtain ⟨w', hy, hw⟩ := write_bits_ok F hF w bs h v e hv (by omega) (by omega)
     obtain ⟨b, hb, hk'⟩ := hK w' hw
     rw [hop]
-    exact ⟨b, hb, Yields.bind (hy.mono fun _ _ => trivial) hk'⟩
+    exact ⟨b, hb, Returns.bind (hy.mono fun _ _ => trivial) hk'⟩
 
 theorem length_rows_facts : ∀ r ∈ lengthRows, 3 ≤ r.low ∧ r.extra ≤ 13 := by decide
 theorem distance_rows_facts : ∀ r ∈ distanceRows, r.extra ≤ 13 := by decide
@@ -118,10 +118,10 @@ theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints
     (len dist : Nat) (hok : TokenOk (lensArr LL SL) (lensArr DL SD) W (.copy len dist))
     (hs : (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)).length < 2 ^ 31)
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:deflate/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
+    ∃ w', Returns F («core:deflate/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
       ⟨distTab, 512⟩) ((), w') H ∧ Holds w' (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) := by
   suffices hs' : ∃ r : Unit × BW, Holds r.2 (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) ∧
-      Yields F («core:deflate/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
+      Returns F («core:deflate/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
         ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs'
     exact ⟨w', hy, hr⟩
@@ -165,7 +165,7 @@ theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints
   refine extra_bits _ distanceRows 30 (by decide) dist_base _ hrd30 _ w4 _ hw4 _
     (rowAt distanceRows (rowOf distanceRows dist)).extra ?_ hdfit hdr
     (by simp only [List.length_append, lsbBits_length]; omega) F hF H _ _
-    fun w5 hw5 => ⟨((), w5), ?_, Yields.pure _ _ _⟩
+    fun w5 hw5 => ⟨((), w5), ?_, Returns.pure _ _ _⟩
   · generalize (rowAt distanceRows (rowOf distanceRows dist)).low = lo at hdlow
     simp only [i32_sub dist lo hdlow, cast_i32_u32 (dist - lo) (by omega)]
   · simpa [List.append_assoc] using hw5
@@ -179,7 +179,7 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
     (hok : ∀ t ∈ ts, TokenOk (lensArr LL SL) (lensArr DL SD) W t) (h256 : HasCode (lensArr LL SL) 256)
     (hbits : bs.length + (blockData (lensArr LL SL) (lensArr DL SD) ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
-    ∃ w', Yields F («core:deflate/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
+    ∃ w', Returns F («core:deflate/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       ((), w') H ∧ Holds w' (bs ++ blockData (lensArr LL SL) (lensArr DL SD) ts) := by
   let tb := tokenBits (lensArr LL SL) (lensArr DL SD)
   have hall : (bs ++ ts.flatMap tb).length + (codeBits (lensArr LL SL) 256).length < 2 ^ 31 := by
@@ -193,7 +193,7 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
   let μ : BW × Int32 → Nat := fun s => ts.length - s.2.toBitVec.toNat
   let Q : Nat × (BW × Int32) → Prop := fun r => Holds r.2.1 (bs ++ ts.flatMap tb)
   suffices hs : ∃ r : Unit × BW, Holds r.2 (bs ++ blockData (lensArr LL SL) (lensArr DL SD) ts) ∧
-      Yields F («core:deflate/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
+      Returns F («core:deflate/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
   simp only [«core:deflate/write_tokens», «core:deflate/write_tokens$loop_1».eq_unfold]
@@ -221,7 +221,7 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
         rw [hcb] at hb1
         refine tree_code lt LL SL b.toNat hlt hoki w1 _ hw1
           (by have := hall; simp only [List.length_append] at hb1 this ⊢; omega) F (by omega) H _ _
-          fun w' hw' => ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, rfl, by omega, ?_⟩, hmeas⟩, Yields.pure _ _ _⟩
+          fun w' hw' => ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, rfl, by omega, ?_⟩, hmeas⟩, Returns.pure _ _ _⟩
         simpa [htake, ht, tb, tokenBits] using hw'
       | copy len dist =>
         rw [ht] at hoki hb1
@@ -236,17 +236,17 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
         obtain ⟨w2, hy, hw2⟩ := write_match_ok w1 _ hw1 lt dt LL DL SL SD W hlt hdt len dist hoki
           (by have := hall; simp only [tb, List.length_append] at hb1 this ⊢; omega) F (by omega) H
         exact ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, rfl, by omega, by simpa [htake, ht, tb, List.append_assoc] using hw2⟩,
-          hmeas⟩, Yields.bind hy (Yields.pure _ _ _)⟩
+          hmeas⟩, Returns.bind hy (Returns.pure _ _ _)⟩
     · have hie : i = ts.length := by omega
       subst hie
       refine ⟨.done 0 (w1, Int32.ofNat ts.length), Or.inr ⟨0, _, rfl, by simpa using hw1⟩, ?_⟩
       simp only [i32_lt ts.length ts.length (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false,
         ↓reduceIte]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
   · rintro ⟨e, w1, i⟩ hw1
     simp only [i32_lit]
     refine tree_code lt LL SL 256 hlt h256 w1 _ hw1 (by simp only [List.length_append] at hall ⊢; omega) F
-      (by omega) H _ _ fun w' hw' => ⟨((), w'), ?_, Yields.pure _ _ _⟩
+      (by omega) H _ _ fun w' hw' => ⟨((), w'), ?_, Returns.pure _ _ _⟩
     simpa [blockData, tb] using hw'
 
 end TranslatedWriteTokens

@@ -76,7 +76,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     ⟨bs3, bins3, fr3, h3, hfr3⟩, hl3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
   have hadl : «core:deflate/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
     rw [TranslatedAdler32.spec_eq_G, hsz]
-    exact TranslatedAdler32.checked_yields (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl
+    exact TranslatedAdler32.checked_returns (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl
       (by omega) (by omega) (by decide) (by decide) (by omega) m2 (by rwa [Nat.zero_add])
   simp only [«core:deflate/zlib_compress», «core:deflate/adler32_init», pure_bind,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu]
@@ -111,7 +111,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     ⟨bs3, bins3, fr3, h3, hfr3⟩, hl3⟩ := lowered_deflated mem0 mem F hfirst input x hin hx h hroom k hk strategy hF
   have hcrc : «core:deflate/crc32» 0 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.crc32 (bytesOf x), m2) := by
     rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl, hbs]
-    exact TranslatedCrc32.checked_yields (bytesOf x) view P 0 x.length (x.length + 16) F 0 hp hl
+    exact TranslatedCrc32.checked_returns (bytesOf x) view P 0 x.length (x.length + 16) F 0 hp hl
       (by omega) (by omega) (by omega) m2 (by rwa [Nat.zero_add])
   simp only [«core:deflate/gzip_compress», «core:deflate/crc32_init», pure_bind,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu]
@@ -148,8 +148,8 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     simp only [Nat.zero_add] at e1'
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, e1']
     simp only [pure_bind]
-    refine Yields.bind (H := fun _ => True) y2 ?_ m4 trivial
-    exact Yields.bind y3 (Yields.pure F _ _)
+    refine Returns.bind (H := fun _ => True) y2 ?_ m4 trivial
+    exact Returns.bind y3 (Returns.pure F _ _)
   · simp only [ByteArray.size_append, leBytes, byteRun_size]
     omega
   · have := Zlib.ContainerWrite.gzipAt_whole _ hw bks hne hok x hex

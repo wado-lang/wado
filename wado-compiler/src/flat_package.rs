@@ -18,7 +18,7 @@ use crate::loader::WasmAsset;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::FunctionId;
 use crate::pgo::HeatMap;
-use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
+use crate::synthesis::effect_dispatch::{HandlerSlots, ResourceWrapperIndex};
 use crate::tir::{
     BuiltinDeclarations, StructDef, TirEnum, TirFlags, TirFunction, TirGlobal, TirStruct, TirTest,
     TirVariantDecl, TypeId,
@@ -49,6 +49,10 @@ pub struct FlatPackage {
     /// The effect-dispatch wrappers a resource `#[cm]` call routes through,
     /// for the calls that were still generic when the early pass ran.
     pub resource_wrappers: ResourceWrapperIndex,
+
+    /// The slots of the handler context, which `synthesis::handler_context`
+    /// lays out.
+    pub handler_slots: HandlerSlots,
 
     /// All functions from all modules. Each `TirFunction` carries its own `module_source`.
     pub functions: Vec<Rc<RefCell<TirFunction>>>,
@@ -125,6 +129,9 @@ pub struct FlatPackage {
     pub pruned: IndexSet<FunctionId>,
 }
 
+/// The listed structs, each under the declaration and type arguments it lowers.
+pub type ListedStructs<'a> = IndexMap<(StructDef, &'a [TypeId]), &'a TirStruct>;
+
 impl FlatPackage {
     /// Check if the project targets the synthetic test world.
     pub fn is_test_world(&self) -> bool {
@@ -134,6 +141,14 @@ impl FlatPackage {
     /// The listed struct `def` instantiated with `type_args` lowers as.
     pub fn listed_struct(&self, def: StructDef, type_args: &[TypeId]) -> Option<&TirStruct> {
         self.structs.iter().find(|s| s.represents(def, type_args))
+    }
+
+    /// [`Self::listed_struct`] for every struct, for a caller asking of many.
+    pub fn listed_structs(&self) -> ListedStructs<'_> {
+        self.structs
+            .iter()
+            .map(|s| ((s.def, s.type_args.as_slice()), s))
+            .collect()
     }
 
     /// Erase newtypes and `flags`, and rewrite every type the functions,
@@ -153,6 +168,14 @@ impl FlatPackage {
         cells::read_through_references(self);
         let table = Rc::clone(&self.type_table);
         table.borrow_mut().erase_cells();
+        self.rewrite_erased(&mut table.borrow_mut());
+    }
+
+    /// Give every function type a last parameter of type `context`, as
+    /// [`Self::erase_newtypes_and_flags`] rewrites the rest.
+    pub fn pass_context(&mut self, context: TypeId) {
+        let table = Rc::clone(&self.type_table);
+        table.borrow_mut().pass_context(context);
         self.rewrite_erased(&mut table.borrow_mut());
     }
 

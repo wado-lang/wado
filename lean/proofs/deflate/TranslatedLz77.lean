@@ -142,7 +142,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   have hP := h.block hb
   cases h2 : strategy == «core:deflate/Strategy».HuffmanOnly
   case true =>
-    obtain ⟨l, hex, (hy : Yields F («core:deflate/literal_tokens» _ 0 _) _ _)⟩ :=
+    obtain ⟨l, hex, (hy : Returns F («core:deflate/literal_tokens» _ 0 _) _ _)⟩ :=
       literal_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL
     obtain ⟨m1, bs1, bins1, hdrop, h1, -, hk1⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, ⟨bs1, bins1, fr, h1, by omega⟩, hk1⟩
@@ -153,7 +153,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     rfl
   cases h3 : strategy == «core:deflate/Strategy».Rle
   case true =>
-    obtain ⟨l, hex, (hy : Yields F («core:deflate/rle_tokens» _ 0 _) _ _)⟩ :=
+    obtain ⟨l, hex, (hy : Returns F («core:deflate/rle_tokens» _ 0 _) _ _)⟩ :=
       rle_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL (by omega)
     obtain ⟨m1, bs1, bins1, hdrop, h1, -, hk1⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, ⟨bs1, bins1, fr, h1, by omega⟩, hk1⟩

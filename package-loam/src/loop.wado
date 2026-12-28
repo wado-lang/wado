@@ -135,7 +135,7 @@ impl Scan {
         let { given, node, .. } = *self;
         let numbers = `${node.name()}/numbers`;
         let mut operands = node.inputs[2..<node.inputs.len()].to_list();
-        if operands.into_iter().any(&|x| !scope.shapes.contains_key(x)) {
+        if operands.into_iter().any(&|x| !scope.shapes.contains_key(x) && !scope.known.contains_key(x)) {
             return null;
         }
         operands.push(numbers);
