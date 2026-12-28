@@ -44,17 +44,17 @@ theorem clL_size (data : ByteArray) (p k : Nat) (la0 : Array UInt16) (i : Nat) :
   | zero => rfl
   | succ i ih => simp only [clL, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, Array.size_set!] at ih ⊢; exact ih
 
-theorem cl_pass_returns (st : State) (data : ByteArray) (p b k : Nat) (la0 : Array UInt16) (F : Nat) (H : Mem → Prop)
+theorem cl_pass_returns (st : State) (data : ByteArray) (a p b k : Nat) (la0 : Array UInt16) (F : Nat) (H : Mem → Prop)
     (hl : st.lens = { repr := la0, used := Int32.ofNat 320 }) (hla : la0.size = 320)
-    (hf : Fits data p b) (hk : k ≤ 19) (hkb : 3 * k ≤ b) (hF : 19 < F) :
-    Returns F (Wado.loop (seek st data p b, (0 : Int32)) (clPass (Int32.ofNat k)))
-      (0, (seek { st with lens := { repr := clL data p k la0 19, used := Int32.ofNat 320 } } data (p + 3 * k) (b - 3 * k),
-        Int32.ofNat 19)) H := by
+    (hf : FitsIn data a p b) (hk : k ≤ 19) (hkb : 3 * k ≤ b) (hF : 19 < F) :
+    Returns F (Wado.loop (seekIn st data a p b, (0 : Int32)) (clPass (Int32.ofNat k)))
+      (0, (seekIn { st with lens := { repr := clL data p k la0 19, used := Int32.ofNat 320 } } data a (p + 3 * k)
+        (b - 3 * k), Int32.ofNat 19)) H := by
   have hb64 := hf.2.2.2
   have e : ∀ j, j = min 19 k → p + 3 * k = p + 3 * j ∧ b - 3 * k = b - 3 * j := fun j hj => by omega
   rw [(e _ rfl).1, (e _ rfl).2]
-  refine loop_returns _ _ (fun i => (seek { st with lens := { repr := clL data p k la0 i, used := Int32.ofNat 320 } } data
-    (p + 3 * min i k) (b - 3 * min i k), Int32.ofNat i)) 19 F ?_ hF ?_ ?_
+  refine loop_returns _ _ (fun i => (seekIn { st with lens := { repr := clL data p k la0 i, used := Int32.ofNat 320 } }
+    data a (p + 3 * min i k) (b - 3 * min i k), Int32.ofNat i)) 19 F ?_ hF ?_ ?_
   · simp only [Nat.zero_min, Nat.mul_zero, Nat.add_zero, Nat.sub_zero, clL, List.range_zero, List.foldl_nil, ← hl]
     rfl
   · intro i hi
@@ -67,19 +67,20 @@ theorem cl_pass_returns (st : State) (data : ByteArray) (p b k : Nat) (la0 : Arr
     have hk31 : k < 2 ^ 31 := by omega
     by_cases hik : i < k
     · simp only [i32_lt i k (by omega) hk31, hik, decide_true, ↓reduceIte]
-      refine Returns.bind (take_bits_returns _ data (p + 3 * min i k) (b - 3 * min i k) 3 F H
+      refine Returns.bind (take_bits_in_returns _ data a (p + 3 * min i k) (b - 3 * min i k) 3 F H
         ⟨hf.1, by have := hf.2.1; omega, by have := hf.2.2.1; omega, by omega⟩ (by omega) (by omega)) ?_
       have hl8 := lsb_lt data (p + 3 * min i k) 3
       simp only [cast_i32_u16 _ (show lsb data (p + 3 * min i k) 3 < 2 ^ 16 by omega)]
       refine Returns.bind (set_returns _ 320 (by rw [clL_size, hla]) (by decide) _ F (by omega) _ H) ?_
       apply Returns.pure_of_eq
       simp only [i32_add, clL, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, hik, ↓reduceIte,
-        seek, show min i k = i by omega, show min (i + 1) k = i + 1 by omega, Nat.mul_add, Nat.add_assoc, Nat.sub_sub]
+        seekIn, seek, show min i k = i by omega, show min (i + 1) k = i + 1 by omega, Nat.mul_add, Nat.add_assoc,
+        Nat.sub_sub]
     · simp only [i32_lt i k (by omega) hk31, hik, decide_false, Bool.false_eq_true, ↓reduceIte]
       refine Returns.bind (set_returns _ 320 (by rw [clL_size, hla]) (by decide) _ F (by omega) _ H) ?_
       apply Returns.pure_of_eq
       simp only [i32_add, clL, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, hik, ↓reduceIte,
-        seek, show min i k = k by omega, show min (i + 1) k = k by omega]
+        seekIn, seek, show min i k = k by omega, show min (i + 1) k = k by omega]
   · simp only [clPass, i32_lit, i32_lt 19 19 (by decide) (by decide), Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
     exact Returns.pure _ _ _
@@ -282,11 +283,11 @@ theorem fillL_succ (la : Array UInt16) (h : Nat) (v : UInt16) (i : Nat) :
     · simp only [c, show h ≤ k ∧ k < h + (i + 1) by omega, and_self, ↓reduceIte]
     · simp only [c, show ¬ (h ≤ k ∧ k < h + (i + 1)) by omega, ↓reduceIte]
 
-theorem rep_loop_returns (st0 : State) (data : ByteArray) (pos b : Nat) (la : Array UInt16) (h : Nat) (v : UInt16)
+theorem rep_loop_returns (st0 : State) (data : ByteArray) (a pos b : Nat) (la : Array UInt16) (h : Nat) (v : UInt16)
     (r F : Nat) (H : Mem → Prop) (hla : la.size = 320) (hr : h + r ≤ 320) (hF : r < F) :
-    Returns F (Wado.loop (seek (stL st0 la) data pos b, Int32.ofNat h, (0 : Int32)) (repPass v (Int32.ofNat r)))
-      (0, (seek (stL st0 (fillL la h v r)) data pos b, Int32.ofNat (h + r), Int32.ofNat r)) H := by
-  refine loop_returns _ _ (fun i => (seek (stL st0 (fillL la h v i)) data pos b, Int32.ofNat (h + i), Int32.ofNat i))
+    Returns F (Wado.loop (seekIn (stL st0 la) data a pos b, Int32.ofNat h, (0 : Int32)) (repPass v (Int32.ofNat r)))
+      (0, (seekIn (stL st0 (fillL la h v r)) data a pos b, Int32.ofNat (h + r), Int32.ofNat r)) H := by
+  refine loop_returns _ _ (fun i => (seekIn (stL st0 (fillL la h v i)) data a pos b, Int32.ofNat (h + i), Int32.ofNat i))
     r F (by simp [fillL_zero]) hF ?_ ?_
   · intro i hi
     simp only [repPass, i32_lt i r (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
@@ -302,20 +303,22 @@ theorem rep_loop_returns (st0 : State) (data : ByteArray) (pos b : Nat) (la : Ar
 def nb (b L : Nat) : Nat := b + 8 * ((L - b + 7) / 8) - L
 
 
-/-- What the length loop needs of its surroundings: the input, and a decoder of
-the code length code that `decode` follows, `E` giving each symbol's entry. -/
-structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P total R : Nat) (dec : Dec Nat)
+/-- What the length loop needs of its surroundings: the piece of the input from
+byte `a`, and a decoder of the code length code that `decode` follows, `E`
+giving each symbol's entry. -/
+structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a P total R : Nat) (dec : Dec Nat)
     (E : Nat → Nat) (F : Nat) (H : Mem → Prop) : Prop where
   hp : input.block.ptr = Int32.ofNat P
-  he : st0.«end» = Int32.ofNat data.size
-  hH : ∀ mem, H mem → Holds P data 0 data.size mem
+  he : st0.«end» = Int32.ofNat (data.size - a)
+  hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem
   ht : total ≤ 320
   hF : 256 < F
-  dec_returns : ∀ (la : Array UInt16) pos b out, Fits data pos b →
-    Returns F («core:deflate/core:deflate/InflateState::decode» (seek (stL st0 la) data pos b) input 0 (Int32.ofNat R))
+  dec_returns : ∀ (la : Array UInt16) pos b out, FitsIn data a pos b → 8 * a ≤ pos + b →
+    Returns F («core:deflate/core:deflate/InflateState::decode» (seekIn (stL st0 la) data a pos b) input 0
+        (Int32.ofNat R))
       (match dec ⟨data, w⟩ ⟨pos, out⟩ with
-       | .ok s st' => (.Ok (Int32.ofNat (E s)), seek (stL st0 la) data st'.pos (nb b (st'.pos - pos)))
-       | .error _ _ => (.Err .TruncatedDeflateData, seek (stL st0 la) data pos (data.size * 8 - pos))) H
+       | .ok s st' => (.Ok (Int32.ofNat (E s)), seekIn (stL st0 la) data a st'.pos (nb b (st'.pos - pos)))
+       | .error _ _ => (.Err .TruncatedDeflateData, seekIn (stL st0 la) data a pos (data.size * 8 - pos))) H
   dec_sound : ∀ pos out s st', dec ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
     st'.out = out ∧ pos < st'.pos ∧ st'.pos ≤ data.size * 8 ∧ s < 19
   val : ∀ pos out s st', dec ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
@@ -323,26 +326,27 @@ structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P 
 
 /-- Where a pass of the loop starts: `acc` read so far, as the first lengths,
 and the spec's answer `Rs` that of reading on from `pos` with fuel to spare. -/
-def LInv (st0 : State) (data : ByteArray) (w total : Nat) (out : ByteArray) (dec : Dec Nat)
+def LInv (st0 : State) (data : ByteArray) (a w total : Nat) (out : ByteArray) (dec : Dec Nat)
     (Rs : Zlib.Result (Array Nat)) (n : Nat) : State × Int32 × Unit' → Prop
-  | (state, hv, _) => ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat) (f : Nat), n = data.size * 8 - pos ∧ state = seek (stL st0 la) data pos b ∧
-    Fits data pos b ∧ b < 8 ∧ la.size = 320 ∧ hv = Int32.ofNat acc.size ∧ acc.size ≤ total ∧
+  | (state, hv, _) => ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat) (f : Nat), n = data.size * 8 - pos ∧
+    state = seekIn (stL st0 la) data a pos b ∧ FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ la.size = 320 ∧
+    hv = Int32.ofNat acc.size ∧ acc.size ≤ total ∧
     (∀ k, k < acc.size → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ data.size * 8 - pos < f ∧
     Rs = readLens dec total f acc ⟨data, w⟩ ⟨pos, out⟩
 
 /-- Where the loop leaves: with an error the spec reports too, or with the
 `total` lengths the spec reads. -/
-def LOut (st0 : State) (data : ByteArray) (total : Nat) (out : ByteArray)
+def LOut (st0 : State) (data : ByteArray) (a total : Nat) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) : Nat × (State × Int32 × Unit') → Prop
   | (e, (state, _, ret)) => (e = 1 ∧ (∃ err, ret = .Err err) ∧ state.codes = st0.codes ∧
       state.«$moved» = st0.«$moved» ∧ ∃ err st, Rs = .error err st) ∨
-    (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seek (stL st0 la) data pos b ∧
-      Fits data pos b ∧ b < 8 ∧ la.size = 320 ∧
+    (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seekIn (stL st0 la) data a pos b ∧
+      FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ la.size = 320 ∧
       acc.size = total ∧ (∀ k, k < total → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ Rs = .ok acc ⟨pos, out⟩)
 
 
-theorem nb_fits (data : ByteArray) (pos b pos1 : Nat) (hf : Fits data pos b) (hp : pos ≤ pos1)
-    (hle : pos1 ≤ data.size * 8) : Fits data pos1 (nb b (pos1 - pos)) := by
+theorem nb_fits (data : ByteArray) (a pos b pos1 : Nat) (hf : FitsIn data a pos b) (hp : pos ≤ pos1)
+    (hle : pos1 ≤ data.size * 8) : FitsIn data a pos1 (nb b (pos1 - pos)) := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
   refine ⟨h1, ?_, ?_, ?_⟩ <;> simp only [nb] <;> omega
 
@@ -373,8 +377,8 @@ theorem mn_i32 (sym : Nat) (h1 : 16 ≤ sym) (h2 : sym < 19) :
 theorem ext_le (sym : Nat) : 2 ≤ ext sym ∧ ext sym ≤ 7 ∧ mn sym ≤ 11 := by
   simp only [ext, mn]; split <;> (try split) <;> (try split) <;> omega
 
-theorem seek_stL_lens (st0 : State) (la : Array UInt16) (data : ByteArray) (pos b : Nat) :
-    (seek (stL st0 la) data pos b).lens = { repr := la, used := Int32.ofNat 320 } := rfl
+theorem seekIn_stL_lens (st0 : State) (la : Array UInt16) (data : ByteArray) (a pos b : Nat) :
+    (seekIn (stL st0 la) data a pos b).lens = { repr := la, used := Int32.ofNat 320 } := rfl
 
 theorem app_get! (acc : Array Nat) (r x k : Nat) (hk : k < acc.size + r) :
     (acc ++ Array.replicate r x)[k]! = if k < acc.size then acc[k]! else x := by
@@ -383,37 +387,37 @@ theorem app_get! (acc : Array Nat) (r x k : Nat) (hk : k < acc.size + r) :
   · rw [getElem!_pos acc k (by omega)]
   · simp
 
-theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P total R : Nat} {dec : Dec Nat}
-    {E : Nat → Nat} {F : Nat} {H : Mem → Prop} (c : LensCtx st0 data w input P total R dec E F H) (out : ByteArray)
+theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a P total R : Nat} {dec : Dec Nat}
+    {E : Nat → Nat} {F : Nat} {H : Mem → Prop} (c : LensCtx st0 data w input a P total R dec E F H) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) (n : Nat) (s : State × Int32 × Unit')
-    (hI : LInv st0 data w total out dec Rs n s) :
+    (hI : LInv st0 data a w total out dec Rs n s) :
     ∃ r, Returns F (lensPass input (Int32.ofNat total) (Int32.ofNat R) s) r H ∧
       (match r with
-       | .next s' => ∃ n', n' < n ∧ LInv st0 data w total out dec Rs n' s'
-       | .done e z => LOut st0 data total out Rs (e, z)) := by
+       | .next s' => ∃ n', n' < n ∧ LInv st0 data a w total out dec Rs n' s'
+       | .done e z => LOut st0 data a total out Rs (e, z)) := by
   obtain ⟨state, hv, ret⟩ := s
-  obtain ⟨pos, b, la, acc, f, rfl, rfl, hf, hb8, hla, rfl, hat, hpre, hfuel, hRs⟩ := hI
+  obtain ⟨pos, b, la, acc, f, rfl, rfl, hf, hlo, hb8, hla, rfl, hat, hpre, hfuel, hRs⟩ := hI
   obtain ⟨f, rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
   have ht := c.ht
   have hF := c.hF
   have ht31 : total < 2 ^ 31 := by omega
   by_cases hdone : acc.size = total
-  · refine ⟨.done 0 (seek (stL st0 la) data pos b, Int32.ofNat acc.size, ret), ?_, ?_⟩
+  · refine ⟨.done 0 (seekIn (stL st0 la) data a pos b, Int32.ofNat acc.size, ret), ?_, ?_⟩
     · simp only [lensPass, hdone, i32_lt total total ht31 ht31, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
       exact Returns.pure _ _ _
-    · refine .inr ⟨rfl, pos, b, la, acc, rfl, hf, hb8, hla, hdone, fun k hk => hpre k (by omega), ?_⟩
+    · refine .inr ⟨rfl, pos, b, la, acc, rfl, hf, hlo, hb8, hla, hdone, fun k hk => hpre k (by omega), ?_⟩
       rw [hRs, readLens]
       simp only [show acc.size ≥ total by omega, ↓reduceIte]
       rfl
   have hlt : acc.size < total := by omega
   rw [readLens_step dec total f acc _ _ hlt] at hRs
-  have hdec := c.dec_returns la pos b out hf
+  have hdec := c.dec_returns la pos b out hf hlo
   simp only [lensPass, i32_lt acc.size total (by omega) ht31, hlt, decide_true, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte]
   rcases hd : dec ⟨data, w⟩ ⟨pos, out⟩ with ⟨sym, st1⟩ | ⟨e, st1⟩
   rotate_left
   · rw [hd] at hdec hRs
-    refine ⟨.done 1 (seek (stL st0 la) data pos (data.size * 8 - pos), Int32.ofNat acc.size,
+    refine ⟨.done 1 (seekIn (stL st0 la) data a pos (data.size * 8 - pos), Int32.ofNat acc.size,
       .Err .TruncatedDeflateData), Returns.bind hdec (Returns.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, e, _, hRs⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
@@ -421,10 +425,11 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   obtain ⟨pos1, out1⟩ := st1
   dsimp only at hout hpp hple hdec hRs
   subst hout
-  have hf1 := nb_fits data pos b pos1 hf (by omega) hple
+  have hf1 := nb_fits data a pos b pos1 hf (by omega) hple
+  have hlo1 : 8 * a ≤ pos1 + nb b (pos1 - pos) := by simp only [nb]; omega
   by_cases h16 : sym < 16
   · simp only [h16, ↓reduceIte, show ¬ acc.size + 1 > total by omega] at hRs
-    refine ⟨.next (seek (stL st0 (la.set! acc.size (UInt16.ofNat sym))) data pos1 (nb b (pos1 - pos)),
+    refine ⟨.next (seekIn (stL st0 (la.set! acc.size (UInt16.ofNat sym))) data a pos1 (nb b (pos1 - pos)),
       Int32.ofNat (acc.size + 1), ret), ?_, ?_⟩
     · refine Returns.bind hdec ?_
       dsimp only
@@ -436,7 +441,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
       simp only [i32_add]
       rfl
     · refine ⟨data.size * 8 - pos1, by omega, pos1, nb b (pos1 - pos), la.set! acc.size (UInt16.ofNat sym),
-        acc.push sym, f, rfl, rfl, hf1, by simp only [nb]; omega, by simp [hla], by simp, by simp; omega,
+        acc.push sym, f, rfl, rfl, hf1, hlo1, by simp only [nb]; omega, by simp [hla], by simp, by simp; omega,
         fun k hk => ?_, by omega, hRs⟩
       rw [Array.size_push] at hk
       rw [set!_get! _ _ _ _ (by omega)]
@@ -454,17 +459,18 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   simp only [i32_lt sym 16 (by omega) (by decide), h16, decide_false, Bool.false_eq_true, ↓reduceIte,
     i32_beq sym 16 (by omega) (by decide), i32_beq acc.size 0 (by omega) (by decide)]
   have hx := ext_le sym
-  have hN := Returns.mono (need_bits_checked_returns (stL st0 la) data input P pos1 (nb b (pos1 - pos)) (ext sym) F c.hp
-    hf1 c.he (by omega) (by have := c.hF; omega)) c.hH
+  have hN := Returns.mono (need_bits_checked_in_returns (stL st0 la) data input P a pos1 (nb b (pos1 - pos)) (ext sym) F
+    c.hp hf1 hlo1 c.he (by omega) (by have := c.hF; omega)) c.hH
   simp only [Returns.bind_iff hN]
   by_cases htr : pos1 + ext sym ≤ data.size * 8
   · simp only [htr, ↓reduceIte]
     obtain ⟨b2, hb2⟩ : ∃ b2, b2 = nb b (pos1 - pos) + 8 * ((ext sym - nb b (pos1 - pos) + 7) / 8) := ⟨_, rfl⟩
     rw [← hb2]
-    have hf2 : Fits data pos1 b2 := by
+    have hf2 : FitsIn data a pos1 b2 := by
       obtain ⟨h1, h2, h3, h4⟩ := hf1
       exact ⟨h1, by omega, by omega, by omega⟩
-    have hT := take_bits_returns (stL st0 la) data pos1 b2 (ext sym) F H hf2 (by omega) (by omega)
+    have hlo2 : 8 * a ≤ pos1 + ext sym + (b2 - ext sym) := by omega
+    have hT := take_bits_in_returns (stL st0 la) data a pos1 b2 (ext sym) F H hf2 (by omega) (by omega)
     simp only [Returns.bind_iff hT]
     rw [bits_run data w (ext sym) ⟨pos1, out1⟩ htr] at hRs
     dsimp only at hRs
@@ -490,13 +496,13 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     simp only [ho, decide_false, Bool.false_eq_true, ↓reduceIte] at hRs ⊢
     have hr320 : acc.size + (mn sym + x) ≤ 320 := by omega
     have key : ∀ v : UInt16, v.toNat = (if sym = 16 then acc[acc.size - 1]! else 0) →
-        ∃ n', n' < data.size * 8 - pos ∧ LInv st0 data w total out1 dec Rs n'
-          (seek (stL st0 (fillL la acc.size v (mn sym + x))) data (pos1 + ext sym) (b2 - ext sym),
+        ∃ n', n' < data.size * 8 - pos ∧ LInv st0 data a w total out1 dec Rs n'
+          (seekIn (stL st0 (fillL la acc.size v (mn sym + x))) data a (pos1 + ext sym) (b2 - ext sym),
            Int32.ofNat (acc.size + (mn sym + x)), ret) := by
       intro v hv
       refine ⟨data.size * 8 - (pos1 + ext sym), by omega, pos1 + ext sym, b2 - ext sym,
         fillL la acc.size v (mn sym + x),
-        acc ++ Array.replicate (mn sym + x) (if sym = 16 then acc[acc.size - 1]! else 0), f, rfl, rfl, ?_,
+        acc ++ Array.replicate (mn sym + x) (if sym = 16 then acc[acc.size - 1]! else 0), f, rfl, rfl, ?_, hlo2,
         by simp only [nb] at hb2; omega, by rw [fillL_size, hla], by simp, by simp; omega, fun k hk => ?_, by omega,
         hRs⟩
       · obtain ⟨h1, h2, h3, h4⟩ := hf2
@@ -514,13 +520,13 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     by_cases e : sym = 16
     · have hpe := hpre (acc.size - 1) (by omega)
       simp only [show decide (sym = 16) = true from decide_eq_true e, ↓reduceIte]
-      refine ⟨_, Returns.bind ?_ (Returns.bind (rep_loop_returns st0 data (pos1 + ext sym) (b2 - ext sym) la acc.size
+      refine ⟨_, Returns.bind ?_ (Returns.bind (rep_loop_returns st0 data a (pos1 + ext sym) (b2 - ext sym) la acc.size
         la[acc.size - 1]! (mn sym + x) F H hla hr320 (by omega)) (Returns.pure _ _ _)), key _ ?_⟩
-      · simp only [seek_stL_lens, i32_sub acc.size 1 (by omega)]
+      · simp only [seekIn_stL_lens, i32_sub acc.size 1 (by omega)]
         exact get_returns la 320 hla (by decide) _ F (by omega) H
       · simp only [e, ↓reduceIte]; exact hpe.1
     · simp only [show decide (sym = 16) = false from decide_eq_false e, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨_, Returns.bind (Returns.pure _ _ _) (Returns.bind (rep_loop_returns st0 data (pos1 + ext sym)
+      refine ⟨_, Returns.bind (Returns.pure _ _ _) (Returns.bind (rep_loop_returns st0 data a (pos1 + ext sym)
         (b2 - ext sym) la acc.size 0 (mn sym + x) F H hla hr320 (by omega)) (Returns.pure _ _ _)), key 0 ?_⟩
       simp only [e, ↓reduceIte]; rfl
   · simp only [htr, ↓reduceIte]
@@ -531,14 +537,14 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     · simp only [hz, ↓reduceIte, bits_trunc data w (ext sym) ⟨pos1, out1⟩ hple (by dsimp only; omega)] at hRs
       exact ⟨_, _, hRs⟩
 
-theorem lens_loop {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P total R : Nat} {dec : Dec Nat}
-    {E : Nat → Nat} {F : Nat} {H : Mem → Prop} (c : LensCtx st0 data w input P total R dec E F H) (out : ByteArray)
+theorem lens_loop {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a P total R : Nat} {dec : Dec Nat}
+    {E : Nat → Nat} {F : Nat} {H : Mem → Prop} (c : LensCtx st0 data w input a P total R dec E F H) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) (n : Nat) (s : State × Int32 × Unit')
-    (hI : LInv st0 data w total out dec Rs n s) (hn : n < F) :
+    (hI : LInv st0 data a w total out dec Rs n s) (hn : n < F) :
     Reaches F (Wado.loop s (lensPass input (Int32.ofNat total) (Int32.ofNat R))) H
-      (fun r mem => LOut st0 data total out Rs r ∧ H mem) := by
+      (fun r mem => LOut st0 data a total out Rs r ∧ H mem) := by
   refine (loop_measure (lensPass input (Int32.ofNat total) (Int32.ofNat R))
-    (fun n s mem => LInv st0 data w total out dec Rs n s ∧ H mem) (fun r mem => LOut st0 data total out Rs r ∧ H mem)
+    (fun n s mem => LInv st0 data a w total out dec Rs n s ∧ H mem) (fun r mem => LOut st0 data a total out Rs r ∧ H mem)
     F (fun n s mem hm => ?_) n s hn).mono (fun mem hm => ⟨hI, hm⟩) (fun _ _ h => h)
   obtain ⟨r, hy, hr⟩ := lens_pass c out Rs n s hm.1
   refine ⟨r, mem, hy mem hm.2, ?_⟩
@@ -553,48 +559,51 @@ open TranslatedInflateTable TranslatedInflateDecode TranslatedInflateTableEdge
 
 /-- With no code at all, every entry is `invalid`, which `decode` takes as a
 one-bit code: it returns `invalid` wherever a bit is left. -/
-theorem decode_empty_returns (st : State) (data : ByteArray) (input : Input) (P Q ts pos b F : Nat)
+theorem decode_empty_returns (st : State) (data : ByteArray) (input : Input) (P Q a ts pos b F : Nat)
     (f : Nat → Option Nat) (H : Mem → Prop)
-    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q f mem)
+    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧ Words Q f mem)
     (hf0 : f ts = some invalid) (hf1 : f (ts + 1) = some invalid)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
-    (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
-    Returns F («core:deflate/core:deflate/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts) (Int32.ofNat 1))
-      (if pos + 1 ≤ data.size * 8 then (.Ok (Int32.ofNat invalid), seek st data (pos + 1) (nb b 1))
-       else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos))) H := by
+    (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + b) (hf : FitsIn data a pos b) (hF : 8 < F) :
+    Returns F («core:deflate/core:deflate/InflateState::decode» (seekIn st data a pos b) input (Int32.ofNat ts)
+        (Int32.ofNat 1))
+      (if pos + 1 ≤ data.size * 8 then (.Ok (Int32.ofNat invalid), seekIn st data a (pos + 1) (nb b 1))
+       else (.Err .TruncatedDeflateData, seekIn st data a pos (data.size * 8 - pos))) H := by
   simp only [«core:deflate/core:deflate/InflateState::decode»]
-  have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
-  have hlook : ∀ m, Fits data pos m → Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
+  have hHi : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem :=
+    fun mem hm => (hH mem hm).1
+  have hlook : ∀ m, FitsIn data a pos m → Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat invalid, Int32.ofNat 1) H := fun m hm => by
     have hv : f (ts + lsb data pos m % 2 ^ 1) = some (pack 64 1 0) := by
       rcases Nat.mod_two_eq_zero_or_one (lsb data pos m) with h | h <;> simp only [Nat.pow_one, h, Nat.add_zero] <;>
         assumption
     exact decode_entry_root st.codes Q ts 1 _ F f H (fun mem hm => (hH mem hm).2) hq (by decide)
       (lsb_lt_pow data pos m 64 hm.2.2.2) 64 1 0 hv (.inr (by decide)) (by decide) (by decide) (by decide)
-  have pass := fun m ret (hm : Fits data pos m) =>
-    decode_pass st data input P ts 1 pos m F H hHi hp he hF ret invalid 1 hm (Nat.le_refl _) (by decide) (hlook m hm)
+  have pass := fun m ret (hm : FitsIn data a pos m) (hlm : 8 * a ≤ pos + m) =>
+    decode_pass_in st data input P a ts 1 pos m F H hHi hp he hlm hF ret invalid 1 hm (Nat.le_refl _) (by decide)
+      (hlook m hm)
   obtain ⟨hs31, ha, hw, hb⟩ := hf
   by_cases hb1 : 1 ≤ b
-  · have := pass b default ⟨hs31, ha, hw, hb⟩
+  · have := pass b default ⟨hs31, ha, hw, hb⟩ hlo
     simp only [hb1, ↓reduceIte] at this
     simp only [show pos + 1 ≤ data.size * 8 by omega, ↓reduceIte, nb, show b + 8 * ((1 - b + 7) / 8) - 1 = b - 1 by omega]
-    exact Returns.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos b, default)) 0 F 1 _ rfl (by omega)
+    exact Returns.bind (loop_leaves (H := H) _ _ (fun _ => (seekIn st data a pos b, default)) 0 F 1 _ rfl (by omega)
       (fun i h => absurd h (Nat.not_lt_zero _)) this) (Returns.pure _ _ _)
   have hb0 : b = 0 := by omega
   subst hb0
   by_cases hin : pos + 1 ≤ data.size * 8
-  · have h0 := pass 0 default ⟨hs31, ha, hw, hb⟩
-    have h8 := pass 8 default ⟨hs31, by omega, by omega, by omega⟩
+  · have h0 := pass 0 default ⟨hs31, ha, hw, hb⟩ hlo
+    have h8 := pass 8 default ⟨hs31, by omega, by omega, by omega⟩ (by omega)
     simp only [show ¬ (1 ≤ 0) by omega, ↓reduceIte, show pos + (0 + 1) ≤ data.size * 8 by omega] at h0
     simp only [show 1 ≤ 8 by omega, ↓reduceIte] at h8
     simp only [hin, ↓reduceIte, nb]
-    exact Returns.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (8 * i), default)) 1 F 1 _ rfl (by omega)
-      (fun i h => by obtain rfl : i = 0 := by omega
-                     exact h0) h8) (Returns.pure _ _ _)
-  · have h0 := pass 0 default ⟨hs31, ha, hw, hb⟩
+    exact Returns.bind (loop_leaves (H := H) _ _ (fun i => (seekIn st data a pos (8 * i), default)) 1 F 1 _ rfl
+      (by omega) (fun i h => by obtain rfl : i = 0 := by omega
+                                exact h0) h8) (Returns.pure _ _ _)
+  · have h0 := pass 0 default ⟨hs31, ha, hw, hb⟩ hlo
     simp only [show ¬ (1 ≤ 0) by omega, ↓reduceIte, show ¬ pos + (0 + 1) ≤ data.size * 8 by omega] at h0
     simp only [hin, ↓reduceIte]
-    exact Returns.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos 0, default)) 0 F 1 _ rfl (by omega)
+    exact Returns.bind (loop_leaves (H := H) _ _ (fun _ => (seekIn st data a pos 0, default)) 0 F 1 _ rfl (by omega)
       (fun i h => absurd h (Nat.not_lt_zero _)) h0) (Returns.pure _ _ _)
 
 theorem code_val_returns (o b v F : Nat) (H : Mem → Prop) (ho : o < 256) (hb : b < 256) (hv : v < 32768) :
@@ -605,20 +614,21 @@ theorem code_val_returns (o b v F : Nat) (H : Mem → Prop) (ho : o < 256) (hb :
 open TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTablePre in
 /-- A complete code length code: `decode` follows the spec's. -/
 theorem lens_ctx_complete {wa0 : Array UInt16} {lc : Array UInt16} (h : Complete 0 7 lc 0 19 wa0)
-    (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P Q total F : Nat) (H : Mem → Prop)
+    (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a P Q total F : Nat) (H : Mem → Prop)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st0.codes.block.ptr = Int32.ofNat Q)
-    (he : st0.«end» = Int32.ofNat data.size)
-    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q (tabOf 0 7 0 lc 0 19 wa0) mem)
+    (he : st0.«end» = Int32.ofNat (data.size - a))
+    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+      Words Q (tabOf 0 7 0 lc 0 19 wa0) mem)
     (ht : total ≤ 320) (hF : 256 < F) :
-    LensCtx st0 data w input P total (rootOf 7 (cntOf lc 0 19)) (Huffman.ofLengths (lensOf lc 0 19)).decode
+    LensCtx st0 data w input a P total (rootOf 7 (cntOf lc 0 19)) (Huffman.ofLengths (lensOf lc 0 19)).decode
       (fun s => decEnt 0 (rootOf 7 (cntOf lc 0 19)) (lensOf lc 0 19)[s]! s) F H where
   hp := hp
   he := he
   hH := fun mem hm => (hH mem hm).1
   ht := ht
   hF := hF
-  dec_returns la pos b out hf := by
-    have := decode_returns h (stL st0 la) data input P Q 0 pos b F w out H hH hp hq he hf (by omega)
+  dec_returns la pos b out hf hlo := by
+    have := decode_in_returns h (stL st0 la) data input P Q a 0 pos b F w out H hH hp hq he hlo hf (by omega)
     cases hr : (Huffman.ofLengths (lensOf lc 0 19)).decode ⟨data, w⟩ ⟨pos, out⟩ with
     | error e _ => rw [hr] at this; exact this
     | ok s st' =>
@@ -642,20 +652,20 @@ symbol 0. -/
 def dec0 : Dec Nat := fun env s =>
   if s.pos + 1 ≤ env.input.size * 8 then .ok 0 { s with pos := s.pos + 1 } else .error .truncated s
 
-theorem lens_ctx_empty (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P Q total F : Nat)
+theorem lens_ctx_empty (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a P Q total F : Nat)
     (f : Nat → Option Nat) (H : Mem → Prop)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st0.codes.block.ptr = Int32.ofNat Q)
-    (he : st0.«end» = Int32.ofNat data.size)
-    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q f mem)
+    (he : st0.«end» = Int32.ofNat (data.size - a))
+    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧ Words Q f mem)
     (hf0 : f 0 = some invalid) (hf1 : f 1 = some invalid) (ht : total ≤ 320) (hF : 256 < F) :
-    LensCtx st0 data w input P total 1 dec0 (fun _ => invalid) F H where
+    LensCtx st0 data w input a P total 1 dec0 (fun _ => invalid) F H where
   hp := hp
   he := he
   hH := fun mem hm => (hH mem hm).1
   ht := ht
   hF := hF
-  dec_returns la pos b out hf := by
-    have := decode_empty_returns (stL st0 la) data input P Q 0 pos b F f H hH hf0 hf1 hp hq he hf (by omega)
+  dec_returns la pos b out hf hlo := by
+    have := decode_empty_returns (stL st0 la) data input P Q a 0 pos b F f H hH hf0 hf1 hp hq he hlo hf (by omega)
     by_cases hin : pos + 1 ≤ data.size * 8
     · simp only [hin, ↓reduceIte] at this
       simp only [dec0, hin, ↓reduceIte, Nat.add_sub_cancel_left]
