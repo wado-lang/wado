@@ -1531,6 +1531,334 @@ impl OperatorCase for ContribRotaryHalfCase {
     }
 }
 
+use FlexAttentionGraph from "../FlexAttention.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionCase {
+}
+
+impl OperatorCase for FlexAttentionCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttention.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionGraph::Model::new(FlexAttentionGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionGraph::Params::embedded(cpu);
+        let output = FlexAttentionGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionScaledGraph from "../FlexAttentionScaled.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionScaledCase {
+}
+
+impl OperatorCase for FlexAttentionScaledCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionScaled.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionScaledGraph::Model::new(FlexAttentionScaledGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionScaledGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionScaledGraph::Params::embedded(cpu);
+        let output = FlexAttentionScaledGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionGroupedGraph from "../FlexAttentionGrouped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionGroupedCase {
+}
+
+impl OperatorCase for FlexAttentionGroupedCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionGrouped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionGroupedGraph::Model::new(FlexAttentionGroupedGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionGroupedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionGroupedGraph::Params::embedded(cpu);
+        let output = FlexAttentionGroupedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionScoresGraph from "../FlexAttentionScores.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionScoresCase {
+}
+
+impl OperatorCase for FlexAttentionScoresCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionScores.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionScoresGraph::Model::new(FlexAttentionScoresGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionScoresGraph::Params::embedded(cpu);
+        let output = FlexAttentionScoresGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionProbsGraph from "../FlexAttentionProbs.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionProbsCase {
+}
+
+impl OperatorCase for FlexAttentionProbsCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionProbs.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionProbsGraph::Model::new(FlexAttentionProbsGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionProbsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionProbsGraph::Params::embedded(cpu);
+        let output = FlexAttentionProbsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionBothGraph from "../FlexAttentionBoth.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionBothCase {
+}
+
+impl OperatorCase for FlexAttentionBothCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionBoth.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionBothGraph::Model::new(FlexAttentionBothGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionBothGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionBothGraph::Params::embedded(cpu);
+        let output = FlexAttentionBothGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionHalfGraph from "../FlexAttentionHalf.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionHalfCase {
+}
+
+impl OperatorCase for FlexAttentionHalfCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionHalf.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionHalfGraph::Model::new(FlexAttentionHalfGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionHalfGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionHalfGraph::Params::embedded(cpu);
+        let output = FlexAttentionHalfGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use FlexAttentionPrecisionGraph from "../FlexAttentionPrecision.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FlexAttentionPrecisionCase {
+}
+
+impl OperatorCase for FlexAttentionPrecisionCase {
+    fn oracle() -> String {
+        return #include_str("../FlexAttentionPrecision.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = FlexAttentionPrecisionGraph::Model::new(FlexAttentionPrecisionGraph::Params::embedded(backend));
+        return Computed::floats(FlexAttentionPrecisionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FlexAttentionPrecisionGraph::Params::embedded(cpu);
+        let output = FlexAttentionPrecisionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use ContribAttentionGraph from "../ContribAttention.onnx"
     with {
         type: "onnx",

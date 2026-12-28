@@ -4,9 +4,11 @@
 
 use std::slice::from_ref;
 
-use loam_oracle::model::{Attr, BOOL, INT32, Node, UINT8, node};
+use loam_oracle::model::{Attr, BFLOAT16, BOOL, FLOAT, FLOAT16, INT32, Node, UINT8, node};
 
-use super::{Spec, T, bytes, f, float, floats, i, int64, integers, ints, one, s, scales, to};
+use super::{
+    Spec, T, bytes, f, float, floats, held_in, i, int64, integers, ints, one, s, scales, to,
+};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     four_bit_floats(add);
@@ -14,6 +16,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     fused(add);
     routed(add);
     latent(add);
+    fp4_weights(add);
 }
 
 /// `MatMulBnb4` by a weight of `n` rows of `k`, whose codes are of the type
@@ -568,4 +571,103 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         ];
         add(&format!("LatentAttention{name}"), case.by(&inits, nodes));
     }
+}
+
+/// The float of `code` in E4M3.
+fn e4m3(code: u8) -> f64 {
+    let exponent = i32::from(code >> 3 & 15);
+    let mantissa = f64::from(code & 7);
+    let size = if exponent == 0 {
+        mantissa / 8.0 * 2f64.powi(-6)
+    } else {
+        (1.0 + mantissa / 8.0) * 2f64.powi(exponent - 7)
+    };
+    if code < 128 { size } else { -size }
+}
+
+/// `MatMulBlockQuantizedFp4Weight` by a weight of `n` rows of `k` codes, in
+/// blocks of `block`, over floats held in `element`. onnxruntime computes it on
+/// CUDA alone, so it runs the product by the weight the documentation gives.
+fn fp4(a: T, [k, n, block]: [i64; 3], element: i32, bias: bool, attrs: &[(&str, Attr)]) -> Spec {
+    const E2M1: [f64; 8] = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
+    // Of either sign, the least and the largest exponent, and no exponent.
+    const SCALES: [u8; 7] = [0x38, 0xba, 0x03, 0x45, 0x0c, 0xb0, 0x41];
+    let packed = bytes(&[n, k / 2], 5);
+    let codes = packed.values.clone().expect("the codes are given");
+    let blocks = (k + block - 1) / block;
+    let scales: Vec<u8> = (0..(n * blocks) as usize)
+        .map(|at| SCALES[at % 7])
+        .collect();
+    let mut weight = vec![0.0; (k * n) as usize];
+    for row in 0..n {
+        for column in 0..k {
+            let byte = codes.ints()[(row * (k / 2) + column / 2) as usize];
+            let code = (byte >> (4 * (column % 2)) & 15) as usize;
+            let given = if code < 8 {
+                E2M1[code]
+            } else {
+                -E2M1[code - 8]
+            };
+            let scale = e4m3(scales[(row * blocks + column / block) as usize]);
+            weight[(column * n + row) as usize] = given * 0.375 * scale;
+        }
+    }
+    let mut inputs = vec![("A", a)];
+    let mut operands = vec!["A", "B", "L", "T"];
+    if bias {
+        inputs.push(("C", float(&[n])));
+        operands.extend(["U", "C"]);
+    }
+    let spelled: Vec<i64> = scales.iter().map(|code| i64::from(*code)).collect();
+    let case = Spec::new(
+        &inputs,
+        one(
+            "com.microsoft.MatMulBlockQuantizedFp4Weight",
+            &operands,
+            attrs,
+        ),
+    )
+    .inits(&[
+        ("B", packed),
+        ("L", integers(UINT8, &[n, blocks], &spelled)),
+        ("T", floats(&[], &[0.375])),
+        ("U", floats(&[], &[7.0])),
+    ])
+    .microsoft();
+    let mut nodes = vec![
+        node("Cast", &["W"], &["WN"], &[to(element)]),
+        node("Cast", &["WN"], &["WW"], &[to(FLOAT)]),
+        node("MatMul", &["WA", "WW"], &["P"], &[]),
+    ];
+    let mut last = "P";
+    if bias {
+        nodes.push(node("Add", &["P", "WC"], &["Q"], &[]));
+        last = "Q";
+    }
+    nodes.push(node("Cast", &[last], &["R"], &[to(element)]));
+    nodes.push(node("Cast", &["R"], &["Y"], &[to(FLOAT)]));
+    held_in(
+        case,
+        |_| element,
+        &[("W", floats(&[k, n], &weight))],
+        &nodes,
+    )
+}
+
+fn fp4_weights(add: &mut impl FnMut(&str, Spec)) {
+    let blocks_of_4 = [("block_size", i(4))];
+    // The last block of a row holds two of its ten codes.
+    let sizes = [10, 3, 4];
+    add(
+        "Fp4Weight",
+        fp4(float(&[2, 10]), sizes, FLOAT16, false, &blocks_of_4),
+    );
+    add(
+        "Fp4WeightBias",
+        fp4(float(&[2, 2, 10]), sizes, BFLOAT16, true, &blocks_of_4),
+    );
+    add(
+        "Fp4WeightDefaultBlock",
+        fp4(float(&[1, 20]), [20, 2, 16], FLOAT16, false, &[]),
+    );
 }

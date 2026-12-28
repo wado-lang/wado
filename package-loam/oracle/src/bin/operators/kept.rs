@@ -14,6 +14,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     boxes(add);
     paths(add);
     paddings(add);
+    bifurcations(add);
 }
 
 /// `NonZero` of every rank a coordinate is read at.
@@ -468,4 +469,83 @@ fn paddings(add: &mut impl FnMut(&str, Spec)) {
             part(output).by(&known, one("Identity", &["K"], &[])),
         );
     }
+}
+
+/// Output `output` of `BifurcationDetector` after `current`, whose predicted
+/// tokens follow the place `from` of the source.
+fn bifurcated(
+    source: &[i64],
+    current: &[i64],
+    predicted: Option<(i64, &[i64])>,
+    output: usize,
+    attrs: Attrs,
+) -> Spec {
+    let list = |v: &[i64]| int64(&[v.len() as i64], v);
+    let from = predicted.map_or(0, |(from, _)| from);
+    let mut inputs = vec![
+        ("A", list(source)),
+        ("C", list(current)),
+        ("F", list(&[from])),
+    ];
+    if let Some((_, tokens)) = predicted {
+        inputs.push(("P", list(tokens)));
+    }
+    let names: Vec<&str> = inputs.iter().map(|(n, _)| *n).collect();
+    let outputs = [["Y", "Z"], ["Z", "Y"]][output];
+    let op = "com.microsoft.BifurcationDetector";
+    let case = Spec::new(&inputs, vec![node(op, &names, &outputs, attrs)])
+        .microsoft()
+        .out(INT64);
+    // Only the predicted tokens it keeps are counted.
+    if predicted.is_some() {
+        case.counted()
+    } else {
+        case
+    }
+}
+
+fn bifurcations(add: &mut impl FnMut(&str, Spec)) {
+    let source = [10, 11, 12, 13, 14, 15, 12, 17];
+    let whole = [10, 11, 12, 13, 14, 15, 12, 17, 99];
+    let mut parted = whole;
+    parted[3] = 50;
+    let tokens = |predicted: &[i64], from: i64| {
+        bifurcated(&source, &[1, 2], Some((from, predicted)), 0, &[])
+    };
+    add("Bifurcation", tokens(&parted, 0));
+    add("BifurcationWhole", tokens(&whole, 0));
+    add("BifurcationFrom", tokens(&[15, 13, 17, 99], 5));
+    add("BifurcationAtOnce", tokens(&[16, 12, 17, 99], 5));
+    add("BifurcationEnd", tokens(&[16], 8));
+    add(
+        "BifurcationNoSource",
+        bifurcated(&[], &[1], Some((0, &[4])), 0, &[]),
+    );
+    add(
+        "BifurcationUnpredicted",
+        bifurcated(&source, &[1, 2], None, 0, &[]),
+    );
+    // The predicted 13 is kept, and the source holds it once.
+    add(
+        "BifurcationMatch",
+        bifurcated(&source, &[1], Some((5, &[15, 13, 17, 99])), 1, &[]),
+    );
+    let sizes = |least: i64, most: i64| [("min_ngram_size", i(least)), ("max_ngram_size", i(most))];
+    let again = [1, 2, 3, 4, 9, 2, 3, 4];
+    let mut found = |name: &str, source: &[i64], last: &[i64], attrs: Attrs| {
+        add(
+            &format!("Bifurcation{name}"),
+            bifurcated(source, last, None, 1, attrs),
+        );
+    };
+    // 12 is in the source twice, and after 15 once.
+    found("Longer", &source, &[15, 12], &sizes(1, 3));
+    found("Shorter", &source, &[15, 12], &sizes(1, 1));
+    found("Least", &source, &[9, 13], &sizes(2, 3));
+    found("Missing", &source, &[1, 2], &sizes(1, 3));
+    found("Most", &again, &[1, 2, 3, 4], &sizes(4, 4));
+    // Three tokens find two matches, and four, past the default, would find one.
+    found("DefaultMost", &again, &[1, 2, 3, 4], &[]);
+    found("Defaults", &source, &[14], &[]);
+    found("NoTokens", &source, &[], &sizes(1, 2));
 }

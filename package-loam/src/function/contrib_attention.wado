@@ -327,7 +327,7 @@ internal fn latent_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     // The kernel's call spells the positions by the cache it writes, so the body
     // names one whether the node does or not.
     let present = if node.has_output(1) && !ragged { node.outputs[1] } else { `${body.prefix}/Present` };
-    body.nodes.push(Node {
+    body.push(Node {
         op: _::ComMicrosoftGroupQueryAttention,
         outputs: [attended, present],
         inputs,
