@@ -244,7 +244,8 @@ lasts, so a handler stored there does not outlive its `with`.
 - A dispatch allocates a context for the handler's method, because the method
   sees the next handler out. A dispatcher skips this where no installed handler
   of that operation needs a context. Where the compiler can tell that
-  no handler is further out, the record is a constant and is built once.
+  no handler of any effect is further out, the context is a constant, which
+  `-O1` and above build once.
 - A program with a handler has one more parameter in every function value.
 
 In return, a caller's context is visible to the optimizer. With the empty
