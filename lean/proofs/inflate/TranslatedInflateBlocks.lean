@@ -485,12 +485,15 @@ theorem codes_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Zli
       Kept data Pi Q (setTabs st la wr lb dO db) m := fun m h => ⟨h.1, fun e => hfx e m h.2.1 h.2.2⟩
   have hcc := capOk_stage hR hn hp hc
   rw [hspec] at hcc
-  refine Reaches.bind (codes_runs cc L.oq ⟨hFc, L.hmem, L.hF⟩ pos' b' (data.size * 8 - pos' + 1) bytes out hf hb hs
-    (Nat.lt_succ_self _) hcc (by have := L.hFd; omega)) ?_
+  rw [← seekIn_zero]
+  refine Reaches.bind (codes_runs cc L.oq ⟨hFc, L.hmem, L.hF⟩ pos' b' (data.size * 8 - pos' + 1) bytes out hf
+    (Nat.zero_le _) hb hs (Nat.lt_succ_self _) hcc (by have := L.hFd; omega)) ?_
   rintro ⟨r, st', o'⟩ mem hq
   cases r with
   | Ok =>
-    obtain ⟨pos'', out'', hok, hs'', b'', bytes'', hf'', hb'', rfl, rfl, hO⟩ := hq
+    obtain ⟨pos'', out'', hok, hs'', b'', bytes'', hf'', -, hb'', hst, rfl, hO⟩ := hq
+    rw [seekIn_zero] at hst
+    subst hst
     exact ok_tail hR hn hp hfin (by rw [hspec]; exact hok) hB hf'' hb'' hs'' mem (OutG.imp hO (hK mem))
   | Err e =>
     obtain ⟨he, bytes'', out'', ⟨hc, hm, rfl⟩, hO⟩ := hq

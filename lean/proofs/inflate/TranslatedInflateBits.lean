@@ -123,6 +123,9 @@ theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st da
 @[simp] theorem seekIn_next (st : State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).next = Int32.ofNat ((pos + b) / 8 - a) := rfl
 
+@[simp] theorem seekIn_end (st : State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).«end» = st.«end» := rfl
+
 theorem drop_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
     (hf : FitsIn data a pos b) (hn : n ≤ b) (hn64 : n < 64) :
     Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seekIn st data a pos b) (Int32.ofNat n))

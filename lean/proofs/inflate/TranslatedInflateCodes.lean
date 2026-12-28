@@ -145,12 +145,6 @@ theorem Codes.whole {st : TranslatedInflateBits.State} {input : Input} {data : B
     Codes st input data 0 Pi Q lt dt Fr :=
   ⟨hlc, hdc, hq, hlo, hlb, hdo, hdb, by simpa only [ByteArray.extract_zero_size] using hW, hpi, he⟩
 
-/-- What `Codes` over all the input holds in memory. -/
-theorem Codes.hW0 {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr : Mem → Prop} (cc : Codes st input data 0 Pi Q lt dt Fr) :
-    ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem := by
-  simpa only [ByteArray.extract_zero_size] using cc.hW
-
 /-- The output `o` and its array of `cap` bytes at `P`, with `max` far enough
 below `i32::MAX` for a symbol's room past it. -/
 structure Outp (o : Output) (P cap s mx w : Nat) (Fr : Mem → Prop) : Prop where
@@ -181,11 +175,11 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o :
     «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>» × TranslatedInflateBits.State × Output →
     Mem → Prop
   | .ok false ⟨pos', out'⟩, r, mem =>
-    (s + out'.size ≤ mx → ∃ b', FitsIn data a pos' b' ∧ b' < 8 ∧
+    (s + out'.size ≤ mx → ∃ b', FitsIn data a pos' b' ∧ 8 * a ≤ pos' + b' ∧ b' < 8 ∧
       r = (.Ok false, seekIn st data a pos' b', outAt o (s + out'.size)) ∧ Outs P cap s out' Fr mem) ∧
     (mx < s + out'.size → r.1 = .Err .OutputExceedsMax ∧ Kept st (outAt o (s + out.size)) r.2 ∧
       Outs P cap s out Fr mem)
-  | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ b', FitsIn data a pos' b' ∧ b' < 8 ∧
+  | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ b', FitsIn data a pos' b' ∧ 8 * a ≤ pos' + b' ∧ b' < 8 ∧
       r = (.Ok true, seekIn st data a pos' b', outAt o (s + out.size)) ∧ Outs P cap s out Fr mem
   | .error _ _, r, mem => ∃ e, r.1 = .Err e ∧ Kept st (outAt o (s + out.size)) r.2 ∧ Outs P cap s out Fr mem
 
@@ -287,7 +281,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
           rfl oc.hm hroom hmx31 (by omega) hlit
         refine Reaches.bind_runs hr ?_
         simp only
-        refine Reaches.of_runs (Runs.pure _ _ _) fun mem hm => ⟨fun _ => ⟨b1, hf1, hb1, ?_, ?_⟩, fun h => ?_⟩
+        refine Reaches.of_runs (Runs.pure _ _ _) fun mem hm => ⟨fun _ => ⟨b1, hf1, hlo1, hb1, ?_, ?_⟩, fun h => ?_⟩
         · simp only [ByteArray.size_push, ← Nat.add_assoc]; rfl
         · exact hm
         · simp only [ByteArray.size_push] at h; omega
@@ -301,7 +295,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       simp only [show (symEnt 1 256).1 = 96 by decide +kernel, show (Int32.ofNat 96 == Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 96 &&& Int32.ofNat 32 != Int32.ofNat 0) = true by decide, Bool.false_eq_true, ↓reduceIte]
       rw [symbol_end lt.huff dt.huff ⟨data, w⟩ _ _ hd]
-      exact Reaches.of_runs (Runs.pure _ _ _) fun mem hm => ⟨rfl, b1, hf1, hb1, rfl, hm⟩
+      exact Reaches.of_runs (Runs.pure _ _ _) fun mem hm => ⟨rfl, b1, hf1, hlo1, hb1, rfl, hm⟩
     by_cases hbad : 286 ≤ v
     · rw [symbol_bad lt.huff dt.huff ⟨data, w⟩ _ _ v hd hbad]
       have hop : (symEnt 1 v).1 = 64 ∨ (symEnt 1 v).1 = 204 := by
@@ -440,7 +434,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
               (by omega) (by omega) oc.hw31 (by omega) hmx31 (by omega) oc.hcap31 (by omega)
             refine Reaches.bind_runs hr ?_
             refine Reaches.of_runs (Runs.pure _ _ _) fun mem hm =>
-              ⟨fun _ => ⟨b5 - drow.extra, ?_, by omega, ?_, hm⟩, fun h => ?_⟩
+              ⟨fun _ => ⟨b5 - drow.extra, ?_, by omega, by omega, ?_, hm⟩, fun h => ?_⟩
             · obtain ⟨h1, h2, h3, h4⟩ := hf5; exact ⟨h1, by omega, by omega, by omega⟩
             · simp only [copied_size, ← Nat.add_assoc]; rfl
             · simp only [copied_size] at h; omega
