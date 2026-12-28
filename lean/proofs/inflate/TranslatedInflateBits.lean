@@ -88,15 +88,48 @@ def Fits (data : ByteArray) (pos b : Nat) : Prop :=
 theorem lsb_lt_pow (data : ByteArray) (pos b m : Nat) (hb : b ≤ m) : lsb data pos b < 2 ^ m :=
   Nat.lt_of_lt_of_le (lsb_lt data pos b) (Nat.pow_le_pow_right (by decide) hb)
 
+/-! ## A piece of the input
+
+`InflateStream::update` decodes each piece of its input from a buffer of its
+own, `data.extract a data.size`: what was left unread before it, then the piece,
+where `data` is all the input it has been given. The bit buffer keeps the bits
+it held across pieces, and a rewind to a symbol's start keeps bits pulled from
+bytes before `a`. So the buffer's position is one in the whole input, and only
+`next` counts from the piece. Decoding all the input at once is the piece from
+`a = 0`. -/
+
+/-- `st` with its buffer holding the `b` bits of `data` from bit `pos`, and
+`next` counted from byte `a`, where the piece decoded from starts. -/
+def seekIn (st : State) (data : ByteArray) (a pos b : Nat) : State :=
+  { seek st data pos b with next := Int32.ofNat ((pos + b) / 8 - a) }
+
+theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st data 0 pos b = seek st data pos b := by
+  simp [seekIn, seek]
+
+@[simp] theorem seekIn_codes (st : State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).codes = st.codes := rfl
+
+@[simp] theorem seekIn_hold (st : State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).hold = UInt64.ofNat (lsb data pos b) := rfl
+
+@[simp] theorem seekIn_bits (st : State) (data : ByteArray) (a pos b : Nat) :
+    (seekIn st data a pos b).bits = Int32.ofNat b := rfl
+
+theorem drop_bits_in_returns (st : State) (data : ByteArray) (a pos b n F : Nat) (H : Mem → Prop)
+    (hf : Fits data pos b) (hn : n ≤ b) (hn64 : n < 64) :
+    Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seekIn st data a pos b) (Int32.ofNat n))
+      ((), seekIn st data a (pos + n) (b - n)) H := by
+  obtain ⟨hs, -, -, hb⟩ := hf
+  simp only [«core:deflate/core:deflate/InflateState::drop_bits», seekIn, seek, cast_i32_u64 n (by omega),
+    u64_shr _ _ (lsb_lt_pow data pos b 64 hb) hn64, lsb_div data pos n b hn, i32_sub b n hn,
+    show pos + n + (b - n) = pos + b by omega]
+  exact Returns.pure _ _ _
+
 theorem drop_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) (hn : n ≤ b) (hn64 : n < 64) :
     Returns F («core:deflate/core:deflate/InflateState::drop_bits» (seek st data pos b) (Int32.ofNat n))
       ((), seek st data (pos + n) (b - n)) H := by
-  obtain ⟨hs, -, -, hb⟩ := hf
-  simp only [«core:deflate/core:deflate/InflateState::drop_bits», seek, cast_i32_u64 n (by omega),
-    u64_shr _ _ (lsb_lt_pow data pos b 64 hb) hn64, lsb_div data pos n b hn, i32_sub b n hn,
-    show pos + n + (b - n) = pos + b by omega]
-  exact Returns.pure _ _ _
+  simpa only [seekIn_zero] using drop_bits_in_returns st data 0 pos b n F H hf hn hn64
 
 theorem take_bits_returns (st : State) (data : ByteArray) (pos b n F : Nat) (H : Mem → Prop)
     (hf : Fits data pos b) (hn : n ≤ b) (hn31 : n < 31) :
@@ -125,22 +158,7 @@ theorem pull_hold (data : ByteArray) (pos c : Nat) (hc : c ≤ 56) (ha : (pos + 
           _ = 2 ^ 64 := by decide),
     lsb_add, hb8, Nat.add_comm]
 
-/-! ## Pulling bytes from a piece of the input
-
-`InflateStream::update` decodes each piece of its input from a buffer of its
-own, `data.extract a e`: what was left unread before it, then the piece. The bit
-buffer keeps the bits it held across pieces, and a rewind to a symbol's start
-keeps bits pulled from bytes before `a`. So the buffer's position is one in the
-whole input, and only `next` counts from the piece. Decoding all the input at
-once is the piece from `a = 0` to its end. -/
-
-/-- `st` with its buffer holding the `b` bits of `data` from bit `pos`, and
-`next` counted from byte `a`, where the piece decoded from starts. -/
-def seekIn (st : State) (data : ByteArray) (a pos b : Nat) : State :=
-  { seek st data pos b with next := Int32.ofNat ((pos + b) / 8 - a) }
-
-theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st data 0 pos b = seek st data pos b := by
-  simp [seekIn, seek]
+/-! ## Pulling bytes from a piece of the input -/
 
 /-- The piece's next byte, pulled into a buffer that ends on its boundary, is
 the input's next eight bits, whether or not the bits held come from the piece. -/
@@ -219,6 +237,19 @@ theorem need_bits_returns (st : State) (data : ByteArray) (input : Input) (P pos
   simp only [seekIn_zero, ByteArray.extract_zero_size] at h
   exact h
 
+theorem need_bits_checked_in_returns (st : State) (data : ByteArray) (input : Input) (P a e pos b n F : Nat)
+    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : data.size < 2 ^ 31)
+    (ha : (pos + b) % 8 = 0) (hlo : 8 * a ≤ pos + b) (hw : pos + b ≤ e * 8) (hb : b ≤ 64)
+    (he : st.«end» = Int32.ofNat (e - a)) (hn : n ≤ 57) (hF : 8 < F) :
+    Returns F («core:deflate/core:deflate/InflateState::need_bits» (seekIn st data a pos b) input (Int32.ofNat n))
+      (if pos + n ≤ e * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
+       else (.Err .TruncatedDeflateData, seekIn st data a pos (e * 8 - pos)))
+      (Holds P (data.extract a e) 0 (data.extract a e).size) := by
+  simp (disch := omega) only [«core:deflate/core:deflate/InflateState::need_bits», i32_lit, i32_le, hn,
+    decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  refine Returns.bind (need_bits_in_returns st data input P a e pos b n F hp he' hs ha hlo hw hb he hn hF) ?_
+  split <;> exact Returns.pure _ _ _
+
 theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input) (P pos b n F : Nat)
     (hp : input.block.ptr = Int32.ofNat P) (hf : Fits data pos b)
     (he : st.«end» = Int32.ofNat data.size) (hn : n ≤ 57) (hF : 8 < F) :
@@ -226,10 +257,11 @@ theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
-  simp (disch := omega) only [«core:deflate/core:deflate/InflateState::need_bits», i32_lit, i32_le, hn,
-    decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  refine Returns.bind (need_bits_returns st data input P pos b n F hp hf he hn hF) ?_
-  split <;> exact Returns.pure _ _ _
+  obtain ⟨hs, ha, hw, hb⟩ := hf
+  have h := need_bits_checked_in_returns st data input P 0 data.size pos b n F hp (Nat.le_refl _) hs ha (by omega)
+    hw hb (by rw [he, Nat.sub_zero]) hn hF
+  simp only [seekIn_zero, ByteArray.extract_zero_size] at h
+  exact h
 
 /-- Dropping to a byte boundary moves the position as a stored block's start
 does (RFC 1951 section 3.2.4). -/
