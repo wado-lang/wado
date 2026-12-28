@@ -113,13 +113,7 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-<<<<<<< HEAD
-    let Model { graph, checked, sources, cache, stages, .. } = *model;
-||||||| 0198adfcbb0
-    let Model { graph, checked, sources, cache, stages, .. } = model;
-=======
-    let Model { graph, checked, sources, cache, stages, bodies, .. } = model;
->>>>>>> origin/main
+    let Model { graph, checked, sources, cache, stages, bodies, .. } = *model;
     let mut r = Report {
         graph: graph.name,
         opset: graph.opsets.of_domain(""),
@@ -130,28 +124,7 @@ pub fn report(model: &Model) -> Report {
         r.padding = padding(&graph, &checked);
         r.rows = rows_text(&graph, &checked, cache);
     }
-<<<<<<< HEAD
     for let stage of &stages {
-        r.stages.push(StageReport {
-            host: stage.host.into_iter().map(|o| `${o.results[0]} = ${o.op}`).collect(),
-            program: stage.program.map(&|p| ProgramReport {
-                makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
-                padding: padding(&p.graph, &p.checked),
-                rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
-            }),
-        });
-||||||| 0198adfcbb0
-    for let stage of stages {
-        r.stages.push(StageReport {
-            host: stage.host.into_iter().map(|o| `${o.results[0]} = ${o.op}`).collect(),
-            program: stage.program.map(&|p| ProgramReport {
-                makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
-                padding: padding(&p.graph, &p.checked),
-                rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
-            }),
-        });
-=======
-    for let stage of stages {
         r.stages.push(
             StageReport {
                 host: stage.host
@@ -168,7 +141,6 @@ pub fn report(model: &Model) -> Report {
                 }),
             },
         );
->>>>>>> origin/main
     }
     return r;
 }

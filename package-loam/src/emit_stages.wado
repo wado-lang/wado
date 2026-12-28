@@ -66,36 +66,17 @@ pub fn emit_stages(model: &Model, runtime: &String, stem: &String) -> Result<Gen
 
 /// The modules of `model`, and the identifiers the entry gives its tensors.
 fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generated, Names], EmitError> {
-    let { graph, checked, stages, .. } = model;
+    let { graph, checked, stages, .. } = *model;
     if stages.is_empty() {
-        let [entry, names] = emit_stage(graph, checked, runtime)?;
+        let [entry, names] = emit_stage(&graph, &checked, runtime)?;
         return Result::Ok([
             Generated { entry },
             names,
         ]);
     }
-    refuse_unmapped_dtype(graph, true)?;
+    refuse_unmapped_dtype(&graph, true)?;
     let mut parts = Parts {};
     for let [at, stage] of stages.into_iter().enumerate() {
-<<<<<<< HEAD
-        let Some(program) = stage.program else {
-            inner.push(null);
-            continue;
-        };
-        let [source, names] = emit_stage(&program.graph, &program.checked, runtime)?;
-        others.push([`${*stem}.${stage_name(at)}.wado`, source]);
-        inner.push(Option::Some(names));
-        programs.push(at);
-||||||| 0198adfcbb0
-        let Some(program) = &stage.program else {
-            inner.push(null);
-            continue;
-        };
-        let [source, names] = emit_stage(&program.graph, &program.checked, runtime)?;
-        others.push([`${*stem}.${stage_name(at)}.wado`, source]);
-        inner.push(Option::Some(names));
-        programs.push(at);
-=======
         for let [i, operation] of stage.host.into_iter().enumerate() {
             if let Some(body) = model.bodies.get(operation.results[0]) {
                 let name = body_name(at, i);
@@ -107,13 +88,12 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
             let [entry, names] = emit_stage(&program.graph, &program.checked, runtime)?;
             parts.add(stage_name(at), stem, &Generated { entry }, names);
         }
->>>>>>> origin/main
     }
 
     let returned: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
     let mut named: List<String> = graph.inputs.into_iter().map(|vi| vi.name).collect();
     named.extend(&returned);
-    named.extend(&literals_on_host(graph, stages));
+    named.extend(&literals_on_host(&graph, &stages));
     for let stage of stages {
         for let operation of stage.host {
             named.extend(&operation.results);
@@ -126,7 +106,7 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
             push_markers(&mut axes, &mut seen, &shape.axes);
         }
     }
-    for let c of length_carriers(graph, checked, stages) {
+    for let c of length_carriers(&graph, &checked, &stages) {
         named.push(symbol_key(&c.solved.symbol));
     }
     let mut minted = module_names();
@@ -166,9 +146,9 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     }
     emit_held(&mut w, &parts.modules.into_iter().map(|m| m.0).collect());
     if returned.len() > 1 {
-        emit_outputs(&mut w, &returned, false, checked, &names);
+        emit_outputs(&mut w, &returned, false, &checked, &names);
     }
-    emit_run(&mut w, graph, checked, stages, &names, &parts.names)?;
+    emit_run(&mut w, &graph, &checked, &stages, &names, &parts.names)?;
     return Result::Ok([
         Generated { entry: w.to_string(), others: parts.files },
         names,
@@ -424,9 +404,9 @@ fn mapped_lines(
     }
     lines.push(`for let ${run.sample()} of 0..<${count} {`);
     lines.push(`    let ${run.returned()} = ${call_of(&module.0, &given)};`);
-    let outputs = &mapping.body.outputs;
+    let outputs = mapping.body.outputs;
     for let [i, result] of operation.results.into_iter().enumerate() {
-        let returned = returned_of(&run.returned(), outputs, &outputs[i].name, &module.1);
+        let returned = returned_of(&run.returned(), &outputs, &outputs[i].name, &module.1);
         lines.push(`    ${names.get(&result)}.push(renamed(${returned}));`);
     }
     lines.push("}");

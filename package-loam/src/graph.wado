@@ -908,7 +908,7 @@ impl Graph<Node> {
         };
         let mut constants: HashMap<String, Known> = HashMap::new();
         for let [name, k] of self.constants.entries() {
-            constants[names.get(*name).unwrap_or(*name)] = *k;
+            constants[names.get(name).unwrap_or(name)] = k;
         }
         let nodes = self.nodes
             .into_iter()
@@ -934,7 +934,7 @@ impl Graph<Node> {
             in_place: self.in_place.map(&|held| {
                 let mut ranges: HashMap<String, WeightRange> = HashMap::new();
                 for let [name, range] of held.ranges.entries() {
-                    ranges[names.get(*name).unwrap_or(*name)] = *range;
+                    ranges[names.get(name).unwrap_or(name)] = range;
                 }
                 return InPlace { ..held, ranges };
             }),
