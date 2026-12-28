@@ -19,7 +19,8 @@ use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName, MarkerBridge, RefKind};
 use crate::synthesis::common::{
-    int_literal, locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
+    alloc_named_local, assign, expr_stmt, int_literal, let_mut_stmt, let_taken_stmt, local_ref,
+    locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
 };
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
@@ -175,6 +176,15 @@ struct HoleFmtArm {
     spec: Option<TemplateFormatSpec>,
 }
 
+/// The formatter a hole with a specifier renders through, by its locals.
+#[derive(Clone, Copy)]
+struct OwnFormatter<'a> {
+    spec: &'a TemplateFormatSpec,
+    /// The caller's text, which it writes on.
+    buf: u32,
+    own: u32,
+}
+
 /// Build one shape's `$hole_fmt` helper: `t` is local 0, `index` local 1 and
 /// `f` local 2; arm `k` renders hole `k`.
 fn build_hole_fmt_helper(
@@ -183,19 +193,44 @@ fn build_hole_fmt_helper(
     span: Span,
     ctx: &TemplateCtx,
 ) -> TirFunction {
-    let (ref_struct_type, formatter_type, mut_ref_formatter, mut_ref_string, helper_name) = {
+    let (ref_struct_type, formatter_type, mut_ref_formatter, string_type, helper_name) = {
         let mut table = ctx.tt.borrow_mut();
-        let formatter_def = table.require_compiler_item_def(CompilerItem::Formatter);
-        let formatter_type = table.make_struct(StructDef::Decl(formatter_def));
-        let string_type = table.make_compiler_struct(CompilerItem::String);
+        let formatter_type = table.make_compiler_struct(CompilerItem::Formatter);
         (
             table.make_ref(struct_type),
             formatter_type,
             table.make_mut_ref(formatter_type),
-            table.make_mut_ref(string_type),
+            table.make_compiler_struct(CompilerItem::String),
             MarkerBridge::HoleFmt.shape_name(&table.mangle_type_arg_for_generic(struct_type)),
         )
     };
+    let param = |name: &str, type_id: TypeId, local_index: u32| TirParam {
+        name: name.to_string(),
+        type_id,
+        local_index,
+        is_mut: false,
+        span,
+    };
+    let params = vec![
+        param("t", ref_struct_type, 0),
+        param("index", TypeTable::I32, 1),
+        param("f", mut_ref_formatter, 2),
+    ];
+    let mut locals = locals_from_params(&params);
+    let mut next_local = locals.len() as u32;
+    let mut alloc = |name: &str, type_id, is_mut| {
+        let name = Some(name.to_string());
+        alloc_named_local(&mut next_local, &mut locals, name, type_id, is_mut)
+    };
+    let own_formatters: Vec<Option<OwnFormatter>> = holes
+        .iter()
+        .map(|hole| {
+            let spec = hole.spec.as_ref().filter(|s| s.needs_formatter_fields())?;
+            let buf = alloc("buf", string_type, false);
+            let own = alloc("own", formatter_type, true);
+            Some(OwnFormatter { spec, buf, own })
+        })
+        .collect();
     let local = |index: u32, name: &str, type_id: TypeId| {
         TirExpr::new(
             TirExprKind::Local {
@@ -207,14 +242,12 @@ fn build_hole_fmt_helper(
         )
     };
     let f_local = || local(2, "f", mut_ref_formatter);
-    // The caller's buffer, which a spec-carrying `Formatter` literal is built
-    // over.
-    let f_buf = || {
+    let buf_of = |formatter: TirExpr| {
         field_access(
-            f_local(),
+            formatter,
             FormatterField::Buf.index(),
             FormatterField::Buf.field_name(),
-            mut_ref_string,
+            string_type,
             span,
             &ctx.tt.borrow(),
         )
@@ -240,14 +273,6 @@ fn build_hole_fmt_helper(
                 .spec
                 .as_ref()
                 .map_or(FormatKind::Display, |spec| spec.kind);
-            let formatter = match hole.spec.as_ref().filter(|s| s.needs_formatter_fields()) {
-                Some(spec) => mut_ref_expr(
-                    build_formatter_literal(&f_buf, formatter_type, spec, ctx.tt, ctx.names, span),
-                    mut_ref_formatter,
-                    span,
-                ),
-                None => f_local(),
-            };
             let (dispatch, value) = {
                 let tt = ctx.tt.borrow();
                 let dispatch =
@@ -257,7 +282,30 @@ fn build_hole_fmt_helper(
                     deref_to_depth(field, tt.reference_path(dispatch).0.len(), &tt),
                 )
             };
-            let stmts = trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
+            let render = |formatter| trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
+            let stmts = match own_formatters[index as usize] {
+                None => render(f_local()),
+                // Nothing reaches `f` while the hole renders, so `own` writes on
+                // the very text `f` holds rather than on a copy.
+                Some(OwnFormatter { spec, buf, own }) => {
+                    let literal = build_formatter_literal(
+                        &local_ref(buf, "buf", string_type),
+                        formatter_type,
+                        spec,
+                        ctx.tt,
+                        ctx.names,
+                        span,
+                    );
+                    let own_local = || local_ref(own, "own", formatter_type);
+                    let mut stmts = vec![
+                        let_taken_stmt("buf", buf, string_type, buf_of(f_local())),
+                        let_mut_stmt("own", own, formatter_type, literal),
+                    ];
+                    stmts.extend(render(mut_ref_expr(own_local(), mut_ref_formatter, span)));
+                    stmts.push(expr_stmt(assign(buf_of(f_local()), buf_of(own_local()))));
+                    stmts
+                }
+            };
             TirExpr::new(
                 TirExprKind::Block(TirBlock::new(stmts, span)),
                 TypeTable::UNIT,
@@ -268,19 +316,6 @@ fn build_hole_fmt_helper(
         span,
     );
     let body = TirBlock::new(vec![TirStmt::new(TirStmtKind::Expr(dispatch), span)], span);
-    let param = |name: &str, type_id: TypeId, local_index: u32| TirParam {
-        name: name.to_string(),
-        type_id,
-        local_index,
-        is_mut: false,
-        span,
-    };
-    let params = vec![
-        param("t", ref_struct_type, 0),
-        param("index", TypeTable::I32, 1),
-        param("f", mut_ref_formatter, 2),
-    ];
-    let locals = locals_from_params(&params);
     make_synthetic_free_function(helper_name, params, TypeTable::UNIT, body, locals)
 }
 
@@ -293,9 +328,9 @@ struct TemplateCtx<'a> {
 }
 
 /// The full `Formatter { … }` literal a field-setting specifier asks for,
-/// over the `&mut String` `buf_mut_ref` yields.
+/// writing on `buf`.
 fn build_formatter_literal(
-    buf_mut_ref: &dyn Fn() -> TirExpr,
+    buf: &TirExpr,
     formatter_type: TypeId,
     spec: &TemplateFormatSpec,
     tt: &Rc<RefCell<TypeTable>>,
@@ -355,7 +390,7 @@ fn build_formatter_literal(
                     span,
                 ),
                 FormatterField::Indent => int_literal(0, span),
-                FormatterField::Buf => buf_mut_ref(),
+                FormatterField::Buf => buf.clone(),
             };
             TirStructField {
                 name: field.field_name().to_string(),
@@ -439,16 +474,12 @@ fn trait_fmt_call(
     span: Span,
     ctx: &TemplateCtx,
 ) -> Vec<TirStmt> {
-    let (trait_fq, method) = {
+    let (trait_name, method) = {
         let tt = ctx.tt.borrow();
         let items = tt.compiler_items();
         let item = kind.trait_item();
-        (
-            items.trait_fq(item),
-            items.trait_method_name(item).to_string(),
-        )
+        (&items.trait_fq(item), items.trait_method_def(item))
     };
-    let (trait_name, method_name) = (&trait_fq, method.as_str());
     let target = peel_transparent_newtype(type_id, kind, trait_name, ctx);
     let (val, type_id) = if target == type_id {
         (val, type_id)
@@ -461,7 +492,7 @@ fn trait_fmt_call(
         monomorph_info,
         impl_module,
         template,
-    } = method_call_info_for_type(type_id, trait_name, method_name, ctx);
+    } = method_call_info_for_type(type_id, trait_name, method, ctx);
     let mangled = local_name.to_mangled_name();
 
     let ref_type = ctx.tt.borrow_mut().make_ref(type_id);
@@ -503,10 +534,11 @@ struct MethodCallInfo {
 fn method_call_info_for_type(
     type_id: TypeId,
     trait_name: &FqTraitName,
-    method_name: &str,
+    method: DefId,
     ctx: &TemplateCtx,
 ) -> MethodCallInfo {
     let tt = ctx.tt;
+    let method_name = ctx.trait_env.defs.name(method);
     let resolved = tt.borrow().get(type_id).clone();
     match resolved {
         // An impl written on the reference answers before the blanket does.
@@ -534,7 +566,7 @@ fn method_call_info_for_type(
                 template: trait_method_template(
                     ctx.trait_env,
                     trait_name,
-                    method_name,
+                    method,
                     type_id,
                     &tt.borrow(),
                 ),
@@ -542,7 +574,7 @@ fn method_call_info_for_type(
         }
         _ => {
             let local_name = method_name_for_type(type_id, trait_name, method_name, ctx.tt);
-            if let Some(info) = blanket_method_call_info(&local_name, type_id, method_name, ctx) {
+            if let Some(info) = blanket_method_call_info(&local_name, type_id, method, ctx) {
                 return info;
             }
             let tt = tt.borrow();
@@ -606,12 +638,12 @@ pub(crate) fn ref_blanket_instance(
 pub(crate) fn trait_method_template(
     trait_env: &TraitEnv,
     trait_name: &FqTraitName,
-    method: &str,
+    method: DefId,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     let (_, body) = answering_instance(trait_name, receiver, tt)?;
-    instance_template(trait_env, body, method, tt)
+    instance_template(body, tt, |block| trait_env.method_template(block, method))
 }
 
 /// The link of `receiver`'s newtype chain whose answer to `trait_name` a call
@@ -641,16 +673,15 @@ fn answering_instance(
     }
 }
 
-/// The template `method` instantiates from `body`; `None` where the compiler
-/// supplies it.
+/// The template a call instantiates from `body`, `of_block` finding it in a
+/// written block; `None` where the compiler supplies it.
 fn instance_template(
-    trait_env: &TraitEnv,
     body: InstanceBody,
-    method: &str,
     tt: &TypeTable,
+    of_block: impl FnOnce(DefId) -> Option<TemplateId>,
 ) -> Option<TemplateId> {
     match body {
-        InstanceBody::Block(block) => trait_env.method_template(block, method),
+        InstanceBody::Block(block) => of_block(block),
         InstanceBody::Supplied => None,
         InstanceBody::EqFromCmp(block) => Some(PairedEq::in_block(block, tt).template()),
     }
@@ -695,8 +726,11 @@ pub(crate) fn trait_call_template(
     }
     let trait_name = info.trait_name.as_ref()?;
     let answer = answering_instance(trait_name, receiver, tt);
-    let written = answer
-        .and_then(|(_, body)| instance_template(trait_env, body, info.declared_method_name(), tt));
+    let written = answer.and_then(|(_, body)| {
+        instance_template(body, tt, |block| {
+            trait_env.named_template(block, info.declared_method_name())
+        })
+    });
     if let Some(template) = written {
         return Some(template.called_by(info));
     }
@@ -968,9 +1002,10 @@ pub(crate) fn blanket_dispatch_for(
     trait_env: &TraitEnv,
     type_id: TypeId,
     trait_name: &FqTraitName,
-    method_name: &str,
+    method: DefId,
     tt: &mut TypeTable,
 ) -> Option<(MonomorphInfo, ModuleSource, TemplateId)> {
+    let method_name = trait_env.defs.name(method);
     let (blanket, link) = value_blanket_link(trait_env, trait_name, type_id, tt)?;
     if link != type_id {
         return None;
@@ -984,7 +1019,7 @@ pub(crate) fn blanket_dispatch_for(
     .to_mangled_name();
     let impl_type_args = blanket_impl_args(trait_env, blanket, type_id, &[], tt)?;
     let template = trait_env
-        .method_template(blanket.def, method_name)
+        .method_template(blanket.def, method)
         .unwrap_or_else(|| panic!("a blanket of `{trait_name}` provides no `{method_name}`"));
     Some((
         MonomorphInfo {
@@ -1052,7 +1087,7 @@ pub(crate) fn blanket_settled_slots(
 fn blanket_method_call_info(
     local_name: &LocalMethodName,
     type_id: TypeId,
-    method_name: &str,
+    method: DefId,
     ctx: &TemplateCtx,
 ) -> Option<MethodCallInfo> {
     let trait_name = local_name.trait_name.as_ref()?;
@@ -1060,7 +1095,7 @@ fn blanket_method_call_info(
         ctx.trait_env,
         type_id,
         trait_name,
-        method_name,
+        method,
         &mut ctx.tt.borrow_mut(),
     )?;
     Some(MethodCallInfo {

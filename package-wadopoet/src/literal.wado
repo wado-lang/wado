@@ -183,7 +183,10 @@ pub fn wado<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
         // cannot answer for the rest of the template. The template is malformed.
         assert !ctx matches { Ctx::StrEscape | Ctx::ChrEscape | Ctx::TplEscape }, "a `wado` hole cannot follow a dangling backslash";
         let at = out.len();
-        h.fmt(&t, &mut Formatter::new(&mut out));
+        // One per hole, so that no `fmt` changes the spec of the next.
+        let mut f = Formatter::new(out);
+        h.fmt(&t, &mut f);
+        out = f.buf;
         if let Some(quote) = hole_quote(ctx) {
             escape_in_place(&mut out, at, quote);
         } else if is_comment(ctx) {

@@ -10,8 +10,8 @@ struct Holder<T> {
 export fn run() with Stdout {
     let xs: List<i32> = [1, 2, 3];
     let ys: List<String> = ["a"];
-    let h = Holder { v: xs.iter_ref().next() };
-    println(`${xs.iter_ref().next():?} ${ys.iter_ref().next():?} ${h:?}`);
+    let h = Holder { v: Option::Some(&xs[0]) };
+    println(`${Option::Some(&xs[0]):?} ${Option::Some(&ys[0]):?} ${h:?}`);
 }
 
 __DATA__

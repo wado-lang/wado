@@ -25,12 +25,12 @@ use {
 pub fn read<S: AsStrSlice>(source: S) -> Result<ProtoFile, String> {
     let result = protobuf::parse(source);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         return Result::Err(`${d.line}:${d.col}: ${d.message}`);
     }
     let mut reader = Reader {
-        s: &result.cst,
-        toks: &result.tokens,
+        s: result.cst,
+        toks: result.tokens,
         starts: protobuf::line_starts(&result.tokens.src),
         messages: [],
         enums: [],
@@ -39,8 +39,8 @@ pub fn read<S: AsStrSlice>(source: S) -> Result<ProtoFile, String> {
 }
 
 struct Reader {
-    s: &protobuf::CstStore,
-    toks: &protobuf::TokenStream,
+    s: protobuf::CstStore,
+    toks: protobuf::TokenStream,
     starts: List<i32>,
     messages: List<MessageDecl>,
     enums: List<EnumDecl>,

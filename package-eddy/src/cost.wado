@@ -108,14 +108,14 @@ pub fn cost_summary(spent: &List<[String, Usage]>) -> String {
     let [mut total, mut all_priced] = [0.0, true];
     let mut shares: List<String> = [];
     for let [model, usage] of by_model.entries() {
-        match cost_usd(model, usage) {
+        match cost_usd(&model, &usage) {
             Some(cost) => {
                 total += cost;
-                shares.push(`${*model} $${cost:.4}`);
+                shares.push(`${model} $${cost:.4}`);
             },
             null => {
                 all_priced = false;
-                shares.push(`${*model} unpriced`);
+                shares.push(`${model} unpriced`);
             },
         }
     }

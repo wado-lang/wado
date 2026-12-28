@@ -12,7 +12,7 @@ use {
 fn keys_of(map: &HashMap<String, i32>) -> List<String> {
     let mut out: List<String> = [];
     for let k of map.keys() {
-        out.push(*k);
+        out.push(k);
     }
     return out;
 }
@@ -64,8 +64,8 @@ test "compaction keeps the survivors in order" {
     }
     let mut got: List<i32> = [];
     for let [k, v] of map.entries() {
-        assert *v == *k * 2;
-        got.push(*k);
+        assert v == k * 2;
+        got.push(k);
     }
     assert got == expected;
     assert map.len() == expected.len();
@@ -160,8 +160,6 @@ test "text lookups find, miss, and skip a removed key" {
     }
     let text = "xxkey7yy".as_str_slice();
     assert map.get_str(text.slice(2, 6)) == Some([7]);
-    assert map.get_ref_str(text.slice(2, 6)) matches { Some(v) && v.len() == 1 };
-    assert map.get_ref_str("nope") matches { null };
     assert map.remove("key3");
     assert !map.contains_key_str("key3");
     assert map.get_str("key99") == null;
@@ -171,8 +169,7 @@ test "a value is referenced and mutated in place through its key" {
     let mut map = HashMap::<String, List<i32>>::new();
     map["a"] = [];
     map["a"].push(1);
-    let r = &map["a"];
-    assert r.len() == 1;
+    assert map["a"].len() == 1;
     let mut vs: List<i32> = [];
     for let v of map.values() {
         vs.push(v[0]);
@@ -187,9 +184,9 @@ test "reading a missing key panics" {
 }
 
 #[expect_trap]
-test "`&map[key]` on a missing key panics" {
+test "a missing key's value is not lent" {
     let map = HashMap::<String, List<i32>>::new();
-    let _ = &map["missing"];
+    let _ = map["missing"].len();
 }
 
 #[expect_trap]
@@ -393,9 +390,8 @@ test "a map or a set passes on what its entries and its shape fail with" {
     let mut set = HashSet::<Unwritable>::new();
     set.insert(Unwritable { n: 1 });
     assert refused(&set);
-    let mut out = String::new();
-    assert HashMap::<String, i32>::new().serialize(&mut TextKeySerializer { out: &mut out }) matches { _::Err };
-    assert HashSet::<i32>::new().serialize(&mut TextKeySerializer { out: &mut out }) matches { _::Err };
+    assert HashMap::<String, i32>::new().serialize(&mut TextKeySerializer {}) matches { _::Err };
+    assert HashSet::<i32>::new().serialize(&mut TextKeySerializer {}) matches { _::Err };
 
     assert from_string::<HashMap<String, i32>>("[]") matches { Err(e) && e.kind == DeserializeErrorKind::MalformedInput };
     assert from_string::<HashMap<i32, i32>>(`{"x":1}`) matches { _::Err };
@@ -530,7 +526,7 @@ test "reserve keeps the entries, their order and the removals" {
     map["k3"] = 33;
     map.reserve(1);  // the room is there already
     map.reserve(0);
-    let values = map.values().iter_value().collect();
+    let values = map.values().collect();
     assert values == [0, 1, 2, 4, 5, 6, 7, 8, 9, 33];
 }
 
@@ -557,4 +553,22 @@ test "reserve refuses more entries than a table can index" {
     let mut map = HashMap::<i32, i32>::new();
     map[1] = 1;
     map.reserve(i32::MAX);
+}
+
+test "a walk skips what its body removes" {
+    let mut map = HashMap::<String, String>::new();
+    for let i of 0..<8 {
+        map[`k${i}`] = `v${i}`;
+    }
+    let mut seen: List<String> = [];
+    for let [k, v] of map.entries() {
+        map.remove("k1");
+        seen.push(`${k}=${v}`);
+    }
+    assert seen.join(" ") == "k0=v0 k2=v2 k3=v3 k4=v4 k5=v5 k6=v6 k7=v7";
+    for let v of map.values() {
+        map.clear();
+        assert v == "v0";
+    }
+    assert map.is_empty();
 }

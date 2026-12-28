@@ -12,14 +12,14 @@ fn mark(step: i32, value: String) -> String {
 }
 
 fn count<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
-    let mut out = "";
+    let mut f = Formatter::new();
     let mut n = 0;
     for let h of ReflectTemplate::<T>::members() {
-        h.fmt(&t, &mut Formatter::new(&mut out));
-        out.push_str(&"|");
+        h.fmt(&t, &mut f);
+        f.write_str(&"|");
         n += 1;
     }
-    return `${n}:${out}`;
+    return `${n}:${f.buf}`;
 }
 
 struct Box {

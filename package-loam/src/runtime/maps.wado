@@ -108,7 +108,7 @@ impl MapValue for String {
 
 /// The values of `x` as one row, in the order of their keys.
 pub fn map_values<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>) -> Tensor<T, Out> {
-    let keys = x.keys().map(|key| *key).collect().sorted();
+    let keys = x.keys().collect().sorted();
     return Tensor {
         data: keys.into_iter().map(|key| x[key].cast_value::<T>()).collect(),
         extents: [1, keys.len()],
@@ -120,11 +120,11 @@ pub fn map_values<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>) -> Tensor
 pub fn map_placed<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>, length: i32) -> Tensor<T, Out> {
     let mut data = List::<T>::filled(length, T::missing());
     for let [key, value] of x.entries() {
-        if *key < 0 {
-            panic(`the key ${*key} of a map is no place in its row`);
+        if key < 0 {
+            panic(`the key ${key} of a map is no place in its row`);
         }
-        if *key < length as i64 {
-            data[*key as i32] = value.cast_value::<T>();
+        if key < length as i64 {
+            data[key as i32] = value.cast_value::<T>();
         }
     }
     return Tensor {

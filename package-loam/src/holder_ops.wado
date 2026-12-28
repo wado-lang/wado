@@ -162,14 +162,14 @@ internal variant Given {
 
 /// What `op`, `operation`'s, gives over the operands `scope` holds.
 internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked) -> Result<Given, InferError> {
-    let site = &operation.origin;
+    let site = operation.origin;
     // One tensor of `h`, an axis the host counts of any extent.
     let taken = |h: &Holder| h.extents.unwrap().into_iter().map(|e| e.unwrap_or(Extent::Static(1))).collect() as List<Extent>;
     let given = match op {
         _::Listed => {
             let mut all = tensor_as_held(operation, 0, scope)?;
             for let i of 1..<operation.operands.len() {
-                all = both(site, &all, &tensor_as_held(operation, i, scope)?)?;
+                all = both(&site, &all, &tensor_as_held(operation, i, scope)?)?;
             }
             Given::Holder(all);
         },
@@ -190,7 +190,7 @@ internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked)
         },
         _::Inserted => {
             position_held(operation, 2, scope)?;
-            Given::Holder(both(site, &held_at(operation, 0, scope), &tensor_as_held(operation, 1, scope)?)?);
+            Given::Holder(both(&site, &held_at(operation, 0, scope), &tensor_as_held(operation, 1, scope)?)?);
         },
         _::Erased => {
             position_held(operation, 1, scope)?;
@@ -212,7 +212,7 @@ internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked)
         },
         _::Present => match scope.holders.get(operation.operands[0]) {
             Some(h) => {
-                let form = h.form.held_in(&"optional").map_err(&|reason| refusal(site, reason))?;
+                let form = h.form.held_in(&"optional").map_err(&|reason| refusal(&site, reason))?;
                 Given::Holder(Holder { ..h, form });
             },
             null => Given::Holder(Holder { ..tensor_as_held(operation, 0, scope)?, form: Form::Optional }),

@@ -2359,7 +2359,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let sig = self
             .tysys
             .trait_sig_of(&trait_decl)
-            .and_then(|s| s.method(&func.name))
+            .and_then(|s| s.method(self.tysys.def_at(func.id)))
             .expect("a body is one of its trait's recorded methods")
             .sig
             .decl
@@ -2463,7 +2463,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Read here for what the clauses owe and report; every reader takes
         // them from `supertrait_clauses`.
         scope.resolve_bounds(&trait_decl.supertraits);
-        let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
+        let mut methods: hashmap::IndexMap<DefId, TraitMethod> = hashmap::IndexMap::default();
         for method in &trait_decl.methods {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
             let mut method_scope = scope.enter_inherited_type_param_scope();
@@ -2501,12 +2501,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let mut type_params = decl_slots.clone();
             type_params.extend(method_slots);
 
-            let method_def = method_scope.tysys.def_at(method.id);
             let lends = method.written_lend();
             let return_type =
                 call_type(return_type, lends, &method_scope.tysys.type_table.borrow());
             methods.insert(
-                method.name.clone(),
+                method_def,
                 TraitMethod {
                     sig: MethodSig {
                         def: method_def,
@@ -2547,8 +2546,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .body
                         .as_ref()
                         .map(|_| std::rc::Rc::new(method.clone())),
-                    is_reserved: (method_scope.tysys.resolutions.defs())
-                        .is_reserved(method_scope.tysys.def_at(method.id)),
+                    is_reserved: (method_scope.tysys.resolutions.defs()).is_reserved(method_def),
                 },
             );
         }

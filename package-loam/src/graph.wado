@@ -719,7 +719,7 @@ internal fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Optio
     let Some(values) = declared.default else {
         return null;
     };
-    return Option::Some(default_holder(declared, values));
+    return Option::Some(default_holder(&declared, values));
 }
 
 /// The attribute that holds `declared`'s default `values`.
@@ -756,7 +756,7 @@ impl ReadAtBuild {
     /// `Identity` is reached once what reads its output has been.
     fn add(&mut self, nodes: &List<Node>) {
         for let back of 1..=nodes.len() {
-            let n = &nodes[nodes.len() - back];
+            let n = nodes[nodes.len() - back];
             let hands_on = n.op matches { _::Identity } && n.has_operand(0) && n.has_output(0);
             if hands_on && self.shaping.contains(n.outputs[0]) {
                 self.shaping.insert(n.inputs[0]);
@@ -893,7 +893,7 @@ impl<N> Graph<N> {
             }
         }
         for let [name, _] of self.constants.entries() {
-            names.push(*name);
+            names.push(name);
         }
         return names;
     }
@@ -955,7 +955,7 @@ impl Graph<Node> {
         };
         let mut constants: HashMap<String, Known> = HashMap::new();
         for let [name, k] of self.constants.entries() {
-            constants[names.get(*name).unwrap_or(*name)] = *k;
+            constants[names.get(name).unwrap_or(name)] = k;
         }
         let nodes = self.nodes
             .into_iter()
@@ -981,7 +981,7 @@ impl Graph<Node> {
             in_place: self.in_place.map(&|held| {
                 let mut ranges: HashMap<String, WeightRange> = HashMap::new();
                 for let [name, range] of held.ranges.entries() {
-                    ranges[names.get(*name).unwrap_or(*name)] = *range;
+                    ranges[names.get(name).unwrap_or(name)] = range;
                 }
                 return InPlace { ..held, ranges };
             }),
@@ -1061,7 +1061,7 @@ pub fn parameters(
     constants: &HashMap<String, Known>,
     texts: &List<Node>,
 ) -> List<ValueInfo> {
-    let mut named: List<String> = constants.keys().map(|name| *name).collect();
+    let mut named: List<String> = constants.keys().collect();
     for let vi of *initializers {
         named.push(vi.name);
     }

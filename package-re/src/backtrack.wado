@@ -2,15 +2,17 @@
 //! threads one at a time, the preferred first, and never enters a state at a
 //! position twice, so it takes time linear in the span as the Pike VM does. It
 //! holds one set of slots where the Pike VM copies one for each thread, and
-//! pays for that with a bit for each state at each position, which is why it
-//! reads short spans only.
+//! pays for that with a bit for each state at each position, which is why the
+//! spans it reads are bounded.
 
 use { Cache } from "./pike.wado";
 use { Direction, Program } from "./program.wado";
 
 /// How many bits a search may mark: the program's states times the span's
-/// positions. The Pike VM reads what would take more.
-global MAX_VISITED_BITS: i32 = 1 << 18;
+/// positions. The Pike VM reads what would take more. It is many times slower
+/// at any length, so this bounds memory alone: the bits, and the stack, which
+/// may hold some entries for each position.
+global MAX_VISITED_BITS: i32 = 1 << 22;
 
 /// Whether `backtrack` reads the span between `start` and `end`.
 internal fn fits(program: &Program, start: i32, end: i32) -> bool {
