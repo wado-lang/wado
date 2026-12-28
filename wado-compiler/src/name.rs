@@ -1455,23 +1455,37 @@ pub const CONTEXT_STRUCT: &str = "$Context";
 /// The parameter or local holding a `&$Context`.
 pub const CONTEXT_LOCAL: &str = "$context";
 
-/// The struct of one call or wait during which the host may call back, with the
-/// context it was made in.
-pub const HOST_CALL_STRUCT: &str = "$HostCall";
+/// The global holding the context of the web import being called, and null
+/// outside of one.
+pub const WEB_CALL_GLOBAL: &str = "$web_call";
 
-/// The global holding the latest `$HostCall`, and null outside of one.
-pub const HOST_CALLS_GLOBAL: &str = "$host_calls";
+/// The global holding the context of the dependency's function being called, and
+/// null outside of one.
+pub const DEPENDENCY_CALL_GLOBAL: &str = "$dependency_call";
 
-/// The function ending a `$HostCall`.
-pub const LEAVE_HOST_CALL: &str = "$leave_host_call";
+/// The struct of one wait during which a dependency may call back, with the
+/// context the task waits in.
+pub const WAIT_STRUCT: &str = "$Wait";
 
-/// The function answering with the context a callback of the host's starts in:
-/// one where the handler `slot` holds is installed, or the latest call's.
-pub fn host_context_name(slot: Option<u32>) -> String {
-    match slot {
-        Some(slot) => format!("$host_context__{slot}"),
-        None => "$host_context".to_string(),
-    }
+/// The global holding the latest `$Wait`, and null outside of one.
+pub const WAITS_GLOBAL: &str = "$waits";
+
+/// Whether the entry module's global `name` holds the contexts of the calls and
+/// waits during which the host may call back.
+pub fn is_host_call_global(name: &str) -> bool {
+    [WEB_CALL_GLOBAL, DEPENDENCY_CALL_GLOBAL, WAITS_GLOBAL].contains(&name)
+}
+
+/// The function ending a `$Wait`.
+pub const LEAVE_WAIT: &str = "$leave_wait";
+
+/// The function answering with the context a listener starts in.
+pub const WEB_CONTEXT: &str = "$web_context";
+
+/// The function answering with the context a dependency's call to the handler
+/// `slot` holds starts in.
+pub fn dependency_context_name(slot: u32) -> String {
+    format!("$dependency_context__{slot}")
 }
 
 /// Build the per-operation effect-dispatch wrapper function name.

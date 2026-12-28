@@ -21,11 +21,12 @@ use crate::name::{
 };
 use crate::prelower_reach::{function_key, minted_callee};
 use crate::reflect_marker::bridge_callee;
+use crate::synthesis::cm_binding::callback_func_name;
 use crate::synthesis::common::{
     block, expr_stmt, let_stmt, local_ref, option_none, ref_expr, struct_literal, synth_param,
     synth_span, synthetic_record,
 };
-use crate::synthesis::host_calls::HostCalls;
+use crate::synthesis::host_calls::{Crossing, Entry, HostCalls};
 use crate::tir::{
     CallArg, ContextInstall, DeclarationLookup, FunctionKind, FunctionRef, StructDef, TirBlock,
     TirExpr, TirExprKind, TirFunction, TirLocal, TypeId, field_access,
@@ -49,10 +50,10 @@ pub fn pass_handlers(flat: &mut FlatPackage) {
     let mut needs = Needs::solve(flat, &live, &crossings);
     let context = Context::mint(flat, &live);
     needs.follow_types(&mut flat.type_table.borrow_mut());
-    let sought: IndexSet<Option<u32>> = (needs.entries.iter())
-        .map(|&entry| context.sought(entry))
-        .collect();
-    let host_calls = (!sought.is_empty()).then(|| HostCalls::mint(flat, &context, &sought));
+    let host_calls = (!needs.entries.is_empty()).then(|| {
+        let waits = crossings.answers_while_waiting;
+        HostCalls::mint(flat, &context, &needs.entries, waits)
+    });
     let table = flat.type_table.borrow();
     let writer = Writer {
         flat,
@@ -117,16 +118,6 @@ impl TirMutVisitor for Dissolver {
         }
         self.walk_expr(expr);
     }
-}
-
-/// How a raw call lets the host call the program back.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Crossing {
-    /// The page may run a listener before a web import returns.
-    Web,
-    /// A dependency may call a handler of the program before it returns, or
-    /// while the task waits for it.
-    Dependency,
 }
 
 /// The calls during which the host may call the program back.
@@ -227,18 +218,16 @@ impl Crossings {
             }
             _ => false,
         };
-        (waits && self.answers_while_waiting).then_some(Crossing::Dependency)
+        (waits && self.answers_while_waiting).then_some(Crossing::Wait)
     }
 }
 
 /// Who calls a function, where no Wado code does.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum HostEntry {
-    /// A closure's callback, which a web import may run before it returns.
-    Web,
-    /// A dependency's entry to the handler this slot holds.
-    Dependency(u32),
-    /// Anything the host calls on its own account, and a global's initializer.
+    /// The host, which may do so during a call or a wait of the program's.
+    During(Entry),
+    /// The host on its own account, and a global's initializer.
     Alone,
 }
 
@@ -250,11 +239,11 @@ fn host_entry(flat: &FlatPackage, func: &TirFunction) -> Option<HostEntry> {
             .find(|callback| callback.core_func_name == func.name)
     };
     if is_cm_callback_func_name(&func.name) {
-        Some(HostEntry::Web)
+        Some(HostEntry::During(Entry::Web))
     } else if func.is_cm_export
         && let Some(callback) = answered()
     {
-        Some(HostEntry::Dependency(callback.slot))
+        Some(HostEntry::During(Entry::Dependency(callback.slot)))
     } else if func.is_cm_export
         || (func.is_export && flat.wasm_module_sources.contains_key(&func.module_source))
         || global_init_target(&func.name).is_some()
@@ -278,7 +267,7 @@ enum Node {
 struct Needs {
     nodes: IndexSet<Node>,
     /// The entries that need the context of the call during which they run.
-    entries: IndexSet<HostEntry>,
+    entries: IndexSet<Entry>,
 }
 
 impl Needs {
@@ -292,7 +281,7 @@ impl Needs {
             callers: IndexMap::default(),
             crossing: Vec::new(),
         };
-        let mut entries: Vec<(HostEntry, Node)> = Vec::new();
+        let mut entries: Vec<(Entry, Node)> = Vec::new();
         let mut work: Vec<Node> = Vec::new();
         // What `lower` calls with no context: none performs a handled effect,
         // though one may wait, as a panic does to report itself.
@@ -301,7 +290,9 @@ impl Needs {
             let func = func.borrow();
             let key = function_key(&func);
             let node = Node::Function(key.clone());
-            entries.extend(host_entry(flat, &func).map(|entry| (entry, node.clone())));
+            if let Some(HostEntry::During(entry)) = host_entry(flat, &func) {
+                entries.push((entry, node.clone()));
+            }
             if dispatched_slot(flat, &key).is_some_and(|slot| live.contains(&slot)) {
                 work.push(node.clone());
             }
@@ -331,7 +322,7 @@ impl Needs {
             performs = false;
             let needing = entries
                 .iter()
-                .filter(|(entry, node)| *entry != HostEntry::Alone && needs.nodes.contains(node));
+                .filter(|(_, node)| needs.nodes.contains(node));
             needs.entries = needing.map(|(entry, _)| *entry).collect();
             work.extend(
                 crossing
@@ -372,11 +363,9 @@ impl Needs {
     /// Whether `crossing` leaves its context to the host: only for an entry
     /// that reads it.
     fn crossing(&self, crossing: Crossing) -> bool {
-        self.entries.iter().any(|entry| match entry {
-            HostEntry::Web => crossing == Crossing::Web,
-            HostEntry::Dependency(_) => crossing == Crossing::Dependency,
-            HostEntry::Alone => unreachable!("it starts with the empty context"),
-        })
+        self.entries
+            .iter()
+            .any(|entry| entry.enters_during(crossing))
     }
 
     /// Whether the call `func` names reaches a function that needs it, through
@@ -431,10 +420,25 @@ impl TirRefVisitor for Edges<'_> {
         }
         match &expr.kind {
             TirExprKind::Call {
-                func, type_args, ..
+                func,
+                type_args,
+                args,
             } => {
                 for callee in callees(self.table, func, type_args) {
                     self.runs(Node::Function(callee));
+                }
+                // The callback names one of the closure types it serves, and
+                // the host may hand it a closure of any.
+                if func.is_builtin_named("closure_as_extern")
+                    && let ty = args[0].expr.type_id
+                    && !self.table.is_never(ty)
+                {
+                    let callback = Node::Function(FunctionId::from_module_source(
+                        &self.flat.entry_module_source,
+                        &callback_func_name(self.table, ty),
+                    ));
+                    let value = Node::Value(function_type(self.table, ty));
+                    self.callers.entry(value).or_default().push(callback);
                 }
             }
             TirExprKind::IndirectCall { callee, .. } => {
@@ -544,16 +548,6 @@ impl Context {
         ))
     }
 
-    /// The slot by which the context of a call during which `entry` runs is
-    /// found, or `None` where the latest call's is the one.
-    fn sought(&self, entry: HostEntry) -> Option<u32> {
-        match entry {
-            HostEntry::Dependency(slot) => self.fields.contains_key(&slot).then_some(slot),
-            HostEntry::Web => None,
-            HostEntry::Alone => unreachable!("it runs during no call of the program's"),
-        }
-    }
-
     fn param(&self) -> TirLocal {
         TirLocal {
             name: CONTEXT_LOCAL.to_string(),
@@ -638,11 +632,11 @@ impl Writer<'_> {
         let mut start = None;
         match entry {
             None if needed => frame.current = Current::Held(position),
-            Some(entry @ (HostEntry::Web | HostEntry::Dependency(_))) if needed => {
+            Some(HostEntry::During(entry)) if needed => {
                 let ty = self.context.ty;
                 let local = frame.add(CONTEXT_LOCAL, ty);
                 frame.current = Current::Held(local);
-                let found = self.host_calls().start(self.context.sought(entry));
+                let found = self.host_calls().start(entry);
                 start = Some(let_stmt(CONTEXT_LOCAL, local, ty, found));
             }
             _ => {}
@@ -751,11 +745,12 @@ impl BodyWriter<'_, '_> {
 
     /// Leave the context to the host's entries for as long as the call `expr`
     /// lasts.
-    fn cross(&mut self, expr: &mut TirExpr) {
+    fn cross(&mut self, expr: &mut TirExpr, crossing: Crossing) {
         let given = self.read();
         let Self { shared, frame } = self;
         let add = |name: &str, ty| frame.add(name, ty);
-        let (enter, leave) = shared.host_calls().around(given, shared.table, add);
+        let host_calls = shared.host_calls();
+        let (enter, leave) = host_calls.around(crossing, given, shared.table, add);
         let mut stmts = Vec::from(enter);
         let (ty, span) = (expr.type_id, expr.span);
         let call = expr.take();
@@ -833,8 +828,10 @@ impl TirMutVisitor for BodyWriter<'_, '_> {
             _ => {}
         }
         let crossed = shared.crossings.of_call(shared.flat, &expr.kind);
-        if crossed.is_some_and(|crossing| shared.needs.crossing(crossing)) {
-            self.cross(expr);
+        if let Some(crossing) = crossed
+            && shared.needs.crossing(crossing)
+        {
+            self.cross(expr, crossing);
         }
     }
 }

@@ -83,33 +83,42 @@ another.
 Dropping a resource that a dependency defines is one as well, since its
 destructor may call a handler.
 
-The host cannot carry the context across, so one global does, and only here. It
-heads a chain of the calls during which the host may call back:
+The host cannot carry the context across, so globals do, and only here. One
+holds the context of the web import being called, and one that of the
+dependency's function being called:
 
-- Such a call adds itself to the chain with its caller's context, and leaves the
-  chain when it returns.
-- The function through which the host enters takes a context from the chain, and
-  passes it on as an argument.
+- Such a call sets its global to its caller's context, and puts back what it
+  found when it returns.
+- The function through which the host enters reads the global of its kind, and
+  passes the context on as an argument. Outside of any such call it begins with
+  an empty one.
 
-A web import returns before its caller can wait, so these calls nest, and the
-latest one is the one that called back. An import that suspends therefore leaves
-the chain alone. A listener that waits hands control back to the dispatch that
-ran it, and the listeners after it still find the dispatcher's context. Threads
-that run in parallel need one such chain each.
+These calls return before their caller can wait, so they nest, and the innermost
+is the one that called back. That holds even where its context has no handler
+for the operation: a handler's method runs with its own set aside, and so does a
+dependency that the method calls. An import that suspends leaves the globals
+alone. A listener that waits hands control back to the dispatch that ran it, and
+the listeners after it still find the dispatcher's context. Threads that run in
+parallel need globals of their own.
 
 One wait is part of the call. A dependency whose `async` function the program
 calls may call a handler of the program while the program waits, and
 [the handler installed around the call answers](./spec-modules.md#wasm-module-and-component-imports).
-In a program with such a dependency, a wait therefore joins the chain too. Its
-other tasks are unaffected, since each has its own context as an argument.
+In a program with such a dependency, a wait therefore leaves its context behind
+too. Its other tasks are unaffected, since each has its own context as an
+argument.
 
-Waits of different tasks overlap instead of nesting. A wait that ends before a
-later one is emptied, so that no callback finds the handler of a task that has
-moved on, and leaves the chain with the later one. A dependency's call takes the
-latest context in the chain that holds a handler for it, so a wait of a task
-with no such handler hides nothing. The call is not told apart by task beyond
-that: with two tasks waiting that both hold one, it may reach the handler of the
-wrong task.
+Waits of different tasks overlap instead of nesting, so a third global heads a
+chain of them. A wait that ends before a later one is emptied, so that no
+callback finds the handler of a task that has moved on, and leaves the chain
+with the later one. A dependency that calls outside of any call of its functions
+takes the latest context in the chain that holds a handler for it, so a wait of
+a task with no such handler hides nothing.
+
+The call is not told apart by task beyond that. With two tasks waiting that both
+hold a handler, it may reach the one of the wrong task. An `async` handler whose
+method waits for a dependency counts as such a task: with no handler further
+out, that dependency's call may reach the handler itself.
 
 ### The records
 
@@ -192,7 +201,7 @@ What each body starts with follows from who calls it:
 | A function that needs the context, and every closure       | The parameter |
 | An export's adapter, a test, a worker's `respond`          | Empty         |
 | A global's initializer                                     | Empty         |
-| A callback's export, a dispatcher's entry for a dependency | The chain's   |
+| A callback's export, a dispatcher's entry for a dependency | A global's    |
 
 A dispatcher that also answers a dependency's import has two callers, the
 program and the host. The host gets an entry function of its own, whose
@@ -217,11 +226,11 @@ NIR holds no trace of a handler. A context is a struct, a parameter and a field
 read, a dispatcher is a function, and an operation is a call of a closure. No
 optimizer pass makes an exception for any of them.
 
-One global remains where the host may call back, and NIR treats it like any
-other. The store before an import call survives because the optimizer takes an
-import for one that may read any global. In TIR the value-copy analysis has to
-know this global: a call in the chain holds a context only while it lasts, so a
-handler stored there does not outlive its `with`.
+The globals through which the host calls back remain, and NIR treats them like
+any other. The store before an import call survives because the optimizer takes
+an import for one that may read any global. In TIR the value-copy analysis has
+to know these globals: a call or a wait holds its context there only while it
+lasts, so a handler stored there does not outlive its `with`.
 
 ### Cost
 

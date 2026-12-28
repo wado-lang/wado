@@ -39,21 +39,15 @@ pub(super) struct HostCalls {
 /// the entry module.
 pub(super) fn synthesize_callback_exports(project: &mut Package, callbacks: &Callbacks) {
     let type_table = entry_type_table(project);
-    let mut shapes: IndexSet<String> = IndexSet::default();
+    let mut names: IndexSet<String> = IndexSet::default();
     for &(closure, extern_object) in callbacks {
-        let (params, result, shape) = {
+        let (params, result, name) = {
             let type_table = type_table.borrow();
-            let (params, result) = type_table
-                .function_signature(closure)
-                .expect("an import takes a callback as a closure");
-            let word = |ty: TypeId| value_word(&type_table, ty);
-            let shape = callback_export_name(
-                params.iter().map(|&param| word(param)),
-                (result != TypeTable::UNIT).then(|| word(result)),
-            );
-            (params.to_vec(), result, shape)
+            let (params, result) = callback_signature(&type_table, closure);
+            let name = callback_func_name(&type_table, closure);
+            (params.to_vec(), result, name)
         };
-        if !shapes.insert(shape.clone()) {
+        if !names.insert(name.clone()) {
             continue;
         }
         let mut tir_params = vec![synth_param("closure", 0, extern_object)];
@@ -84,7 +78,7 @@ pub(super) fn synthesize_callback_exports(project: &mut Package, callbacks: &Cal
         };
         let locals = locals_from_params(&tir_params);
         let function = make_binding_function(
-            cm_callback_func_name(&shape),
+            name,
             tir_params,
             result,
             block(vec![body]),
@@ -145,6 +139,23 @@ fn export_to_host(project: &mut Package, function: Rc<RefCell<TirFunction>>) {
         .expect("entry module should exist")
         .functions
         .push(function);
+}
+
+/// The function through which the host calls a closure of type `closure` back.
+/// Closures whose arguments and results cross as the same words share one.
+pub(in crate::synthesis) fn callback_func_name(type_table: &TypeTable, closure: TypeId) -> String {
+    let (params, result) = callback_signature(type_table, closure);
+    let word = |ty: TypeId| value_word(type_table, ty);
+    cm_callback_func_name(&callback_export_name(
+        params.iter().map(|&param| word(param)),
+        (result != TypeTable::UNIT).then(|| word(result)),
+    ))
+}
+
+fn callback_signature(type_table: &TypeTable, closure: TypeId) -> (&[TypeId], TypeId) {
+    type_table
+        .function_signature(closure)
+        .expect("an import takes a callback as a closure")
 }
 
 /// What the export's name calls a closure argument or result of type `ty`.

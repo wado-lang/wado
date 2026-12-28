@@ -119,9 +119,9 @@ struct ./effect_handler_dependency_answered_past_other_waits.wado//$Context {  /
     mut ./sub/wasm_import_cm_guest_effect_async.wat/Tag: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_async.wat/Tag",
 }
 
-struct ./effect_handler_dependency_answered_past_other_waits.wado//$HostCall {  // TypeId(21)
+struct ./effect_handler_dependency_answered_past_other_waits.wado//$Wait {  // TypeId(21)
     mut context: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Context",
-    mut outer: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall",
+    mut outer: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait",
 }
 
 struct ./effect_handler_dependency_answered_past_other_waits.wado//$Closure_0 {}  // TypeId(22)
@@ -491,7 +491,7 @@ type "functype//./effect_handler_dependency_answered_past_other_waits.wado/$cm_e
 
 type "functype//./effect_handler_dependency_answered_past_other_waits.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>" = fn(i32, ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>") -> ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>";  // TypeId(106)
 
-type "functype//./effect_handler_dependency_answered_past_other_waits.wado/$leave_host_call" = fn(ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall");  // TypeId(107)
+type "functype//./effect_handler_dependency_answered_past_other_waits.wado/$leave_wait" = fn(ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait");  // TypeId(107)
 
 type "functype//./effect_handler_dependency_answered_past_other_waits.wado/$initialize_modules$cold0" = fn();  // TypeId(108)
 
@@ -692,7 +692,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/subtask-cancel from "wasi/subtask-cancel";
 
 global mut global:core:prelude/async.wado::DELIVERED: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>" = ref.null none;
-global mut global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" = ref.null none;
+global mut global:./effect_handler_dependency_answered_past_other_waits.wado::$dependency_call: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Context" = ref.null none;
+global mut global:./effect_handler_dependency_answered_past_other_waits.wado::$waits: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" = ref.null none;
 global mut global:./effect_handler_dependency_answered_past_other_waits.wado::$modules_initialized: bool = 0;
 global global:./effect_handler_dependency_answered_past_other_waits.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
 global global:./effect_handler_dependency_answered_past_other_waits.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(47, 110, 97, 109, 101, 100);
@@ -734,27 +735,23 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_binding__wasi
 fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_binding__test:late-dependencyad7eb22cf7c9ec33/late@0.1.0#stamp"($context) with Late {
     let $answer: i32;
     let $async_outptr: i32;
-    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
-    let $host_call_5: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let outer: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Context";
     $async_outptr = "mem/realloc"(0, 0, 4, 4);
-    $answer = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call_5(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls }); $answer = "wasi/$test:late-dependencyad7eb22cf7c9ec33/late@0.1.0#stamp"($async_outptr); $host_call_5.context = ref.null none; $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls; b2: block {
-        l3: loop {
-            break_if b2 ref.is_null($at);
-            break_if b2 ref.is_null($at.context) == 0;
-            $at = $at.outer;
-            continue l3;
-        };
-    }; global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = $at; $answer >>u 4;
+    outer = global:./effect_handler_dependency_answered_past_other_waits.wado::$dependency_call;
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$dependency_call = $context;
+    $answer = "wasi/$test:late-dependencyad7eb22cf7c9ec33/late@0.1.0#stamp"($async_outptr);
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$dependency_call = outer;
+    $answer = $answer >>u 4;
     $subtask = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0;
     if $answer != 0 {
         $subtask = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: $answer, backing: ref.null eq } };
     }
-    return struct.new "core:prelude/async.wado//AsyncCall<u32>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_1: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
+    return struct.new "core:prelude/async.wado//AsyncCall<u32>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_0: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
         if $answer == 0 {
-            break $inline_cm_call_set_1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
+            break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
         }
-        break $inline_cm_call_set_1: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
+        break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
     } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 4, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$2, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$3 }, promise: ref.null noextern };
 }
 
@@ -845,9 +842,9 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_task_entry__h
             }
             i = 0;
             $licm_repr_235 = $eq_self_Some_2.repr;
-            b14: block {
-                l15: loop {
-                    break_if b14 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
+            b12: block {
+                l13: loop {
+                    break_if b12 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                     if builtin::array_get_value<u8>($licm_repr_235, i) != builtin::array_get_value<u8>(global:./effect_handler_dependency_answered_past_other_waits.wado::$const_obj_1, i) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
@@ -861,17 +858,17 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_task_entry__h
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
                     i = i + 1;
-                    continue l15;
+                    continue l13;
                 };
             };
-            b20: block {
-                l21: loop {
-                    break_if b20 i >= a_end;
+            b18: block {
+                l19: loop {
+                    break_if b18 i >= a_end;
                     if builtin::array_get_value<u8>($licm_repr_235, i) != builtin::array_get_value<u8>(global:./effect_handler_dependency_answered_past_other_waits.wado::$const_obj_1, i) {
                         break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
                     }
                     i = i + 1;
-                    continue l21;
+                    continue l19;
                 };
             };
             break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 1;
@@ -880,9 +877,9 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_task_entry__h
     } {
         $context_187 = struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Context" { ./sub/wasm_import_cm_guest_effect_async.wat/Tag: struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_async.wat/Tag" { op_tag: struct.new "canonical//CanonicalClosure_1" { env: struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Closure_2" { $capture_0: global:core:builtin::$shared$./effect_handler_dependency_answered_past_other_waits.wado//Named$8 }, func: ref.func "closure/./effect_handler_dependency_answered_past_other_waits.wado/$closure_wrapper_2" } } };
         a_end = 0;
-        b23: block {
-            l24: loop {
-                break_if b23 a_end >= 10;
+        b21: block {
+            l22: loop {
+                break_if b21 a_end >= 10;
                 a_end = a_end + 1;
                 if @unlikely(local.tee i("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>::wait"("./effect_handler_dependency_answered_past_other_waits.wado/$cm_binding__test:late-dependencyad7eb22cf7c9ec33/late@0.1.0#stamp"($context_187), $context_187)) != 42) {
                     cold_path;
@@ -891,17 +888,17 @@ condition: Late::stamp().wait() == 42
 Late::stamp().wait(): "), used: 152 }, "core:rt/core:rt/inspect_slot_value<u32>"(i), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $eq_self_Some_2.used, $context_187);
                     unreachable;
                 }
-                continue l24;
+                continue l22;
             };
         };
     } else {
         a_end = 0;
-        b26: block {
-            l27: loop {
-                break_if b26 a_end >= 60;
+        b24: block {
+            l25: loop {
+                break_if b24 a_end >= 60;
                 a_end = a_end + 1;
                 "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>::wait"("./effect_handler_dependency_answered_past_other_waits.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for"(1000000_i64), $context);
-                continue l27;
+                continue l25;
             };
         };
     }
@@ -934,9 +931,9 @@ Late::stamp().wait(): "), used: 152 }, "core:rt/core:rt/inspect_slot_value<u32>"
 }
 
 fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_export__test:late/tag@0.1.0#tag"() {
-    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $context_3: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Context";
+    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     let $context_2: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Context";
-    let $context_4: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Context";
     let $match_scrut_0: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_async.wat/Tag";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $indirect_call_2: ref null "canonical//CanonicalClosure_1";
@@ -945,21 +942,24 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_export__test:
         cold_path;
         "./effect_handler_dependency_answered_past_other_waits.wado/$initialize_modules$cold0"();
     };
-    $context_2 = $inline__host_context__0_1: block -> ref "./effect_handler_dependency_answered_past_other_waits.wado//$Context" {
-        $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls;
-        l33: loop {
-            if ref.is_null($at) {
-                break $inline__host_context__0_1: struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Context" { ./sub/wasm_import_cm_guest_effect_async.wat/Tag: ref.null none };
-            }
-            if ref.is_null(local.tee $context_4($at.context)) == 0 {
-                if ref.is_null($context_4../sub/wasm_import_cm_guest_effect_async.wat/Tag) == 0 {
-                    break $inline__host_context__0_1: ref.as_non_null($context_4);
+    $context_2 = $inline__dependency_context__0_1: block -> ref "./effect_handler_dependency_answered_past_other_waits.wado//$Context" {
+        if ref.is_null(local.tee $context_3(global:./effect_handler_dependency_answered_past_other_waits.wado::$dependency_call)) == 0 {
+            break $inline__dependency_context__0_1: ref.as_non_null($context_3);
+        }
+        $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$waits;
+        b32: block {
+            l33: loop {
+                break_if b32 ref.is_null($at);
+                if ref.is_null(local.tee $context_3($at.context)) == 0 {
+                    if ref.is_null($context_3../sub/wasm_import_cm_guest_effect_async.wat/Tag) == 0 {
+                        break $inline__dependency_context__0_1: ref.as_non_null($context_3);
+                    }
                 }
-            }
-            $at = $at.outer;
-            continue l33;
+                $at = $at.outer;
+                continue l33;
+            };
         };
-        unreachable;
+        break $inline__dependency_context__0_1: struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Context" { ./sub/wasm_import_cm_guest_effect_async.wat/Tag: ref.null none };
     };
     return $inline__effect_dispatch____sub_wasm_import_cm_guest_effect_async_wat_Tag__tag_2: block -> u32 {
         if @likely(ref.is_null(local.tee $match_scrut_0($context_2../sub/wasm_import_cm_guest_effect_async.wat/Tag)) == 0) {
@@ -1212,19 +1212,19 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/$cm_future_write_
     return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$10;
 }
 
-fn "./effect_handler_dependency_answered_past_other_waits.wado/$leave_host_call"($host_call) {
-    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
-    $host_call.context = ref.null none;
-    $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls;
-    b108: block {
-        l109: loop {
-            break_if b108 ref.is_null($at);
-            break_if b108 ref.is_null($at.context) == 0;
+fn "./effect_handler_dependency_answered_past_other_waits.wado/$leave_wait"($wait) {
+    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
+    $wait.context = ref.null none;
+    $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$waits;
+    b107: block {
+        l108: loop {
+            break_if b107 ref.is_null($at);
+            break_if b107 ref.is_null($at.context) == 0;
             $at = $at.outer;
-            continue l109;
+            continue l108;
         };
     };
-    global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = $at;
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = $at;
 }
 
 fn "./effect_handler_dependency_answered_past_other_waits.wado/$initialize_modules$cold0"() {
@@ -1271,9 +1271,9 @@ fn "core:prelude/async.wado/drop_resolved"(subtask, $context) {
         }
         handle = subtask.value;
         at_24 = 0;
-        b115: block {
-            l116: loop {
-                break_if b115 at_24 >= global:core:prelude/async.wado::DELIVERED.used;
+        b114: block {
+            l115: loop {
+                break_if b114 at_24 >= global:core:prelude/async.wado::DELIVERED.used;
                 self_30 = global:core:prelude/async.wado::DELIVERED;
                 if @unlikely(at_24 >=u local.tee self_36(global:core:prelude/async.wado::DELIVERED.used)) {
                     cold_path;
@@ -1294,7 +1294,7 @@ fn "core:prelude/async.wado/drop_resolved"(subtask, $context) {
                     break $fused_$inline_delivered_at_sroa_return__0;
                 }
                 at_24 = at_24 + 1;
-                continue l116;
+                continue l115;
             };
         };
         break $fused_$inline_delivered_at_sroa_return__0;
@@ -1313,15 +1313,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-    b121: block {
-        l122: loop {
-            break_if b121 (digit_count - offset) < 2;
+    b120: block {
+        l121: loop {
+            break_if b120 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l122;
+            continue l121;
         };
     };
     if digit_count > offset {
@@ -1445,12 +1445,12 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
-    b152: block {
-        l153: loop {
-            break_if b152 ((end < len) & (seen < char_count)) == 0;
+    b151: block {
+        l152: loop {
+            break_if b151 ((end < len) & (seen < char_count)) == 0;
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
-            continue l153;
+            continue l152;
         };
     };
     if end > len {
@@ -1465,9 +1465,9 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let w: i64;
     i = 0;
     $licm_arith_7 = len - 8;
-    b155: block {
-        l156: loop {
-            break_if b155 i > $licm_arith_7;
+    b154: block {
+        l155: loop {
+            break_if b154 i > $licm_arith_7;
             builtin::array_set<u8>(arr, i, builtin::i32_wrap_i64(local.tee w(builtin::load_i64(ptr + i))));
             builtin::array_set<u8>(arr, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
             builtin::array_set<u8>(arr, i + 2, builtin::i32_wrap_i64(w >> 16_i64));
@@ -1477,15 +1477,15 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
             builtin::array_set<u8>(arr, i + 6, builtin::i32_wrap_i64(w >> 48_i64));
             builtin::array_set<u8>(arr, i + 7, builtin::i32_wrap_i64(w >> 56_i64));
             i = i + 8;
-            continue l156;
+            continue l155;
         };
     };
-    b157: block {
-        l158: loop {
-            break_if b157 i >= len;
+    b156: block {
+        l157: loop {
+            break_if b156 i >= len;
             builtin::array_set<u8>(arr, i, builtin::load_u8(ptr + i));
             i = i + 1;
-            continue l158;
+            continue l157;
         };
     };
 }
@@ -1496,35 +1496,35 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b159: block {
-        l160: loop {
-            break_if b159 i > $licm_arith_9;
+    b158: block {
+        l159: loop {
+            break_if b158 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, local.tee at_5(src_start + i))), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15)));
             i = i + 16;
-            continue l160;
+            continue l159;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, local.tee $licm_arith_9(src_start + i))) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64));
         i = i + 8;
     }
-    b162: block {
-        l163: loop {
-            break_if b162 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b161: block {
+        l162: loop {
+            break_if b161 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l163;
+            continue l162;
         };
     };
-    b164: block {
-        l165: loop {
-            break_if b164 i >= len;
+    b163: block {
+        l164: loop {
+            break_if b163 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l165;
+            continue l164;
         };
     };
 }
@@ -1540,12 +1540,12 @@ fn "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used, $context) {
     let $sroa_$pattern_temp_0_0_16: i32;
     let tx: i32;
     let $cm_pair_7: i64;
-    let $host_call: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $wait: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     $sroa_$pattern_temp_0_0_16 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     tx = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls });
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits });
     $sroa_$pattern_temp_0_0_16 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_16);
-    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_host_call"($host_call);
+    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_wait"($wait);
     drop("core:rt/cm_stream_write_raw_all_u8"(tx, "core:rt/line_bytes"($mv$message$repr, $mv$message$used), $mv$message$used + 1, $context));
     "wasi/stream-drop-writable"(tx);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_16);
@@ -1587,7 +1587,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end, $co
     }
     ptr_4 = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
-    l167: loop {
+    l166: loop {
         delivered_7 = local.tee count_15($inline_cm_stream_write_once_3: block -> i32 {
             if local.tee count_15("wasi/stream-write"(handle, ptr_4 + taken, select i32(count_15 < 268435455, local.tee count_15($mv$data$end - taken), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_3: count_15;
@@ -1598,7 +1598,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end, $co
             drop("mem/realloc"(ptr_4, $mv$data$end, 1, 0));
             return count_15;
         }
-        continue l167;
+        continue l166;
     };
 }
 
@@ -1734,35 +1734,35 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b191: block {
-        l192: loop {
-            break_if b191 i > $licm_arith_9;
+    b190: block {
+        l191: loop {
+            break_if b190 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-            continue l192;
+            continue l191;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-    b194: block {
-        l195: loop {
-            break_if b194 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b193: block {
+        l194: loop {
+            break_if b193 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l195;
+            continue l194;
         };
     };
-    b196: block {
-        l197: loop {
-            break_if b196 i >= len;
+    b195: block {
+        l196: loop {
+            break_if b195 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l197;
+            continue l196;
         };
     };
 }
@@ -1795,15 +1795,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
-    b201: block {
-        l202: loop {
+    b200: block {
+        l201: loop {
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b201;
+                break b200;
             }
-            continue l202;
+            continue l201;
         };
     };
     return n;
@@ -1918,9 +1918,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>::wait"(self, $
             $load_51 = subtask.value;
             $inline_delivered_state_sroa_return__0: block {
                 at_83 = 0;
-                b212: block {
-                    l213: loop {
-                        break_if b212 at_83 >= global:core:prelude/async.wado::DELIVERED.used;
+                b211: block {
+                    l212: loop {
+                        break_if b211 at_83 >= global:core:prelude/async.wado::DELIVERED.used;
                         self_89 = global:core:prelude/async.wado::DELIVERED;
                         if @unlikely(at_83 >=u local.tee self_95(global:core:prelude/async.wado::DELIVERED.used)) {
                             cold_path;
@@ -1938,7 +1938,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>::wait"(self, $
                             break $inline_delivered_state_sroa_return__0;
                         }
                         at_83 = at_83 + 1;
-                        continue l213;
+                        continue l212;
                     };
                 };
                 self_95 = 0;
@@ -1977,7 +1977,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>::wait"(self, $
         } else {
             0;
         }));
-        global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls };
+        global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits };
         unreachable;
     } else {
     }
@@ -2031,9 +2031,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>::wait"(self, 
             $load_52 = subtask.value;
             $inline_delivered_state_sroa_return__0: block {
                 at_84 = 0;
-                b230: block {
-                    l231: loop {
-                        break_if b230 at_84 >= global:core:prelude/async.wado::DELIVERED.used;
+                b229: block {
+                    l230: loop {
+                        break_if b229 at_84 >= global:core:prelude/async.wado::DELIVERED.used;
                         self_90 = global:core:prelude/async.wado::DELIVERED;
                         if @unlikely(at_84 >=u local.tee self_96(global:core:prelude/async.wado::DELIVERED.used)) {
                             cold_path;
@@ -2051,7 +2051,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>::wait"(self, 
                             break $inline_delivered_state_sroa_return__0;
                         }
                         at_84 = at_84 + 1;
-                        continue l231;
+                        continue l230;
                     };
                 };
                 self_96 = 0;
@@ -2090,7 +2090,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>::wait"(self, 
         } else {
             0;
         }));
-        global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls };
+        global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits };
         unreachable;
     } else {
     }
@@ -2132,17 +2132,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 }
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$5de0176b851e2503,()>::fmt"(self, t, f, $context) {
-    let $host_call: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
-    global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls });
+    let $wait: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits });
     "core:prelude/option.wado/$hole_fmt$core:prelude/option.wado/$tmpl$5de0176b851e2503"(t, 1, f);
-    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_host_call"($host_call);
+    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_wait"($wait);
 }
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$5de0176b851e2503,core:prelude/string.wado/String>::fmt"(self, t, f, $context) {
-    let $host_call: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
-    global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls });
+    let $wait: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits });
     "core:prelude/option.wado/$hole_fmt$core:prelude/option.wado/$tmpl$5de0176b851e2503"(t, 0, f);
-    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_host_call"($host_call);
+    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_wait"($wait);
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<core:prelude/async.wado/Resolution>>::from"(elements) {
@@ -2300,14 +2300,14 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>^core:prelude/
     let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>";
     let $slot_box_8: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>";
     let buffer: ref null "core:prelude/async.wado//ResultBuffer";
-    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     let $load_25: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>";
     let $load_27: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>";
     let self_59: ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>";
     let $slot_box_22: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>";
     let $slot_box_32: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>";
     let $drop_v_12: ref null "core:prelude/async.wado//ArgBuffer";
-    let $host_call_14: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $wait_14: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     let $indirect_call_15: ref null "canonical//CanonicalClosure_2";
     let $indirect_call_33: ref null "canonical//CanonicalClosure_0";
     returned = 1;
@@ -2329,9 +2329,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>^core:prelude/
         returned = subtask.value;
         returned = $fused_$inline_delivered_state_sroa_return__0: block -> "core:prelude/async.wado//enum:CallState" {
             at_53 = 0;
-            b270: block {
-                l271: loop {
-                    break_if b270 at_53 >= global:core:prelude/async.wado::DELIVERED.used;
+            b269: block {
+                l270: loop {
+                    break_if b269 at_53 >= global:core:prelude/async.wado::DELIVERED.used;
                     self_59 = global:core:prelude/async.wado::DELIVERED;
                     if @unlikely(at_53 >=u local.tee self_65(global:core:prelude/async.wado::DELIVERED.used)) {
                         cold_path;
@@ -2347,25 +2347,25 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<u32>^core:prelude/
                         break $fused_$inline_delivered_state_sroa_return__0: builtin::array_get_value<ref "core:prelude/async.wado//Resolution">(self_59.repr, at_53).state;
                     }
                     at_53 = at_53 + 1;
-                    continue l271;
+                    continue l270;
                 };
             };
             "wasi/waitable-join"(returned, 0);
-            global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call_14(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls });
+            global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait_14(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits });
             returned = "wasi/subtask-cancel"(if @unlikely(ref.is_null(subtask.backing) == 0) {
                 unreachable;
             }; subtask.value);
-            $host_call_14.context = ref.null none;
-            $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls;
-            b276: block {
-                l277: loop {
-                    break_if b276 ref.is_null($at);
-                    break_if b276 ref.is_null($at.context) == 0;
+            $wait_14.context = ref.null none;
+            $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$waits;
+            b275: block {
+                l276: loop {
+                    break_if b275 ref.is_null($at);
+                    break_if b275 ref.is_null($at.context) == 0;
                     $at = $at.outer;
-                    continue l277;
+                    continue l276;
                 };
             };
-            global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = $at;
+            global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = $at;
             if returned == 0 -> "core:prelude/async.wado//enum:CallState" {
                 0;
             } else if returned == 1 -> "core:prelude/async.wado//enum:CallState" {
@@ -2505,7 +2505,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/t
     let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>";
     let $slot_box_8: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>";
     let buffer: ref null "core:prelude/async.wado//ResultBuffer";
-    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     let $load_24: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>";
     let $load_26: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>";
     let self_58: ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>";
@@ -2513,7 +2513,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/t
     let $slot_box_22: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>";
     let $slot_box_32: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>";
     let $drop_v_11: ref null "core:prelude/async.wado//ArgBuffer";
-    let $host_call_13: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $wait_13: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     returned = 1;
     if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"(local.tee $match_scrut_0((if ref.is_null(local.tee $slot_box_1(self.subtask)) -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" {
         ref.null none;
@@ -2533,9 +2533,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/t
         returned = subtask.value;
         returned = $fused_$inline_delivered_state_sroa_return__0: block -> "core:prelude/async.wado//enum:CallState" {
             at_52 = 0;
-            b314: block {
-                l315: loop {
-                    break_if b314 at_52 >= global:core:prelude/async.wado::DELIVERED.used;
+            b313: block {
+                l314: loop {
+                    break_if b313 at_52 >= global:core:prelude/async.wado::DELIVERED.used;
                     self_58 = global:core:prelude/async.wado::DELIVERED;
                     if @unlikely(at_52 >=u local.tee self_64(global:core:prelude/async.wado::DELIVERED.used)) {
                         cold_path;
@@ -2551,25 +2551,25 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>^core:prelude/t
                         break $fused_$inline_delivered_state_sroa_return__0: builtin::array_get_value<ref "core:prelude/async.wado//Resolution">(self_58.repr, at_52).state;
                     }
                     at_52 = at_52 + 1;
-                    continue l315;
+                    continue l314;
                 };
             };
             "wasi/waitable-join"(returned, 0);
-            global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call_13(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls });
+            global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait_13(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits });
             returned = "wasi/subtask-cancel"(if @unlikely(ref.is_null(subtask.backing) == 0) {
                 unreachable;
             }; subtask.value);
-            $host_call_13.context = ref.null none;
-            $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls;
-            b320: block {
-                l321: loop {
-                    break_if b320 ref.is_null($at);
-                    break_if b320 ref.is_null($at.context) == 0;
+            $wait_13.context = ref.null none;
+            $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$waits;
+            b319: block {
+                l320: loop {
+                    break_if b319 ref.is_null($at);
+                    break_if b319 ref.is_null($at.context) == 0;
                     $at = $at.outer;
-                    continue l321;
+                    continue l320;
                 };
             };
-            global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = $at;
+            global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = $at;
             if returned == 0 -> "core:prelude/async.wado//enum:CallState" {
                 0;
             } else if returned == 1 -> "core:prelude/async.wado//enum:CallState" {
@@ -2713,12 +2713,12 @@ fn "./effect_handler_dependency_answered_past_other_waits.wado/./effect_handler_
 
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id, $context) {
     let record: i32;
-    let $host_call: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $wait: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     "wasi/waitable-join"(id, self);
     record = "mem/realloc"(0, 0, 4, 8);
-    global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls });
+    global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits });
     drop("wasi/waitable-set-wait"(self, record));
-    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_host_call"($host_call);
+    "./effect_handler_dependency_answered_past_other_waits.wado/$leave_wait"($wait);
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -2729,9 +2729,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[
     let out_ptr: i32;
     let $licm_arith_8: i32;
     let $answer: i32;
-    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $at: ref null "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     let $mv_event_1: ref "core:prelude/async.wado//ReadyEvent";
-    let $host_call_13: ref "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall";
+    let $wait_13: ref "./effect_handler_dependency_answered_past_other_waits.wado//$Wait";
     "wasi/waitable-join"(id, if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
     }; self.value);
@@ -2739,21 +2739,21 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[
         unreachable;
     }
     $licm_arith_8 = self.value;
-    b356: block {
-        l357: loop {
-            break_if b356 out_ptr = "mem/realloc"(0, 0, 4, 8); global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = local.tee $host_call_13(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$HostCall" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls }); $answer = "wasi/waitable-set-wait"($licm_arith_8, out_ptr); $host_call_13.context = ref.null none; $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls; b358: block {
-                l359: loop {
-                    break_if b358 ref.is_null($at);
-                    break_if b358 ref.is_null($at.context) == 0;
+    b355: block {
+        l356: loop {
+            break_if b355 out_ptr = "mem/realloc"(0, 0, 4, 8); global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = local.tee $wait_13(struct.new "./effect_handler_dependency_answered_past_other_waits.wado//$Wait" { context: $context, outer: global:./effect_handler_dependency_answered_past_other_waits.wado::$waits }); $answer = "wasi/waitable-set-wait"($licm_arith_8, out_ptr); $wait_13.context = ref.null none; $at = global:./effect_handler_dependency_answered_past_other_waits.wado::$waits; b357: block {
+                l358: loop {
+                    break_if b357 ref.is_null($at);
+                    break_if b357 ref.is_null($at.context) == 0;
                     $at = $at.outer;
-                    continue l359;
+                    continue l358;
                 };
-            }; global:./effect_handler_dependency_answered_past_other_waits.wado::$host_calls = $at; (if ref.test "core:prelude/async.wado//ReadyEvent::Call"(local.tee $mv_event_1(multivalue_bind [$mv_event_1] = "core:rt/cm_wait_event"($answer, out_ptr); $mv_event_1)) -> bool {
+            }; global:./effect_handler_dependency_answered_past_other_waits.wado::$waits = $at; (if ref.test "core:prelude/async.wado//ReadyEvent::Call"(local.tee $mv_event_1(multivalue_bind [$mv_event_1] = "core:rt/cm_wait_event"($answer, out_ptr); $mv_event_1)) -> bool {
                 (0 | (local.tee out_ptr(ref.cast "core:prelude/async.wado//ReadyEvent::Call"($mv_event_1).payload_0) == 0)) | (out_ptr == 1);
             } else {
                 0;
             }) == 0;
-            continue l357;
+            continue l356;
         };
     };
     "wasi/waitable-join"(id, 0);
@@ -2770,12 +2770,12 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b361: block {
-        l362: loop {
-            break_if b361 i >= n;
+    b360: block {
+        l361: loop {
+            break_if b360 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l362;
+            continue l361;
         };
     };
 }

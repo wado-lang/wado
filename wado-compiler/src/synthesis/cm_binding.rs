@@ -45,6 +45,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
+pub(super) use callback_export::callback_func_name;
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
     ExportBindingEnv, ExportReturnStrategy, synthesize_export_binding, synthesize_post_return,
