@@ -31,7 +31,6 @@ use {
 } from "./function/classical.wado";
 use {
     decoder_attention,
-    latent_attention,
     multi_head_attention,
     projected_attention,
     quantized_attention,
@@ -66,7 +65,7 @@ use {
     moved_texts,
     unique_texts,
 } from "./function/texts.wado";
-use { grouped_attention, is_past_kernel } from "./function/group_attention.wado";
+use { grouped_attention, is_past_kernel, latent_attention } from "./function/group_attention.wado";
 use {
     bias_add,
     bias_softmax,
@@ -753,8 +752,7 @@ internal fn stretched_operands(node: &Node, body: &List<BodyStep>) -> List<i32> 
 /// hint before opset 6; `Cast`'s `saturate` and `round_mode` and
 /// `QuantizeLinear`'s `saturate`, which only an f8 type reads, refused; what only
 /// an operand or an output the node leaves out reads, as `MaxPool`'s
-/// `storage_order`; `accuracy_level`, which only permits a coarser product;
-/// `GroupQueryAttention`'s cache width, of a quantized cache alone; and a search's
+/// `storage_order`; `accuracy_level`, which only permits a coarser product; and a search's
 /// `decoder_start_token_id`, which only a `model_type` it refuses reads.
 pub global LOWERED: List<OnnxOp> = lowered_operators();
 

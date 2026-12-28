@@ -1,15 +1,15 @@
 //! The cases of `GroupQueryAttention` past the kernel a backend has for it.
 
-use loam_oracle::model::{Attr, INT32};
+use loam_oracle::model::{Attr, FLOAT, INT8, INT32, UINT8};
 
 use super::definition::{Given, apart, placed, with};
-use super::{Spec, T, count, f, floats, i, int32, int64, node, to, turns};
+use super::{Spec, T, count, f, floated, floats, i, int32, int64, integers, node, s, to, turns};
 
 const GROUPED: &str = "com.microsoft.GroupQueryAttention";
 
 /// The operands by the names the cases give them, in the operator's order.
 const ORDER: [&str; 17] = [
-    "Q", "K", "V", "PK", "PV", "L", "T", "COS", "SIN", "P", "B", "H", "", "", "QN", "KN", "N",
+    "Q", "K", "V", "PK", "PV", "L", "T", "COS", "SIN", "P", "B", "H", "KS", "VS", "QN", "KN", "N",
 ];
 
 /// The heads of the queries and of the keys, the batch, and the elements of a
@@ -20,17 +20,18 @@ const WIDTH: i64 = 16;
 
 /// `tokens` tokens after a cache of `past`, which `lengths` of each batch entry
 /// hold.
-fn given(tokens: i64, past: i64, lengths: [i64; 2]) -> Given {
-    let row = |heads: i64, from: usize| apart(&[BATCH, tokens, heads * WIDTH], from);
+fn given<const N: usize>(tokens: i64, past: i64, lengths: [i64; N]) -> Given {
+    let batch = N as i64;
+    let row = |heads: i64, from: usize| apart(&[batch, tokens, heads * WIDTH], from);
     let mut all = vec![
         ("Q", row(HEADS[0], 0)),
         ("K", row(HEADS[1], 1)),
         ("V", row(HEADS[1], 2)),
-        ("L", int32(&[BATCH], &lengths.map(|n| n - 1))),
+        ("L", int32(&[batch], &lengths.map(|n| n - 1))),
         ("T", int32(&[], &[past + tokens])),
     ];
     if past > 0 {
-        let held = |from: usize| apart(&[BATCH, HEADS[1], past, WIDTH], from);
+        let held = |from: usize| apart(&[batch, HEADS[1], past, WIDTH], from);
         all.extend([("PK", held(3)), ("PV", held(4))]);
     }
     all
@@ -44,6 +45,11 @@ fn grouped(given: &Given, at: usize, attrs: &[(&'static str, Attr)]) -> Spec {
     let mut spec = placed(GROUPED, &ORDER, given, [at, 3], &all);
     while spec.nodes[0].inputs.last().is_some_and(String::is_empty) {
         spec.nodes[0].inputs.pop();
+    }
+    let is_whole = |(name, t): &(&str, T)| *name == "PK" && t.ty != FLOAT;
+    if [1, 2].contains(&at) && given.iter().any(is_whole) {
+        spec.nodes[0].outputs[at] = "M".to_string();
+        spec.nodes = floated(spec.nodes);
     }
     spec
 }
@@ -164,8 +170,8 @@ fn chunked(
     spec.by(&inits, nodes)
 }
 
-fn bias(tokens: i64, total: i64) -> T {
-    let dims = [BATCH, 1, tokens, total];
+fn bias(batch: i64, tokens: i64, total: i64) -> T {
+    let dims = [batch, 1, tokens, total];
     let values: Vec<f64> = (0..count(&dims))
         .map(|i| ((i * 5) % 7) as f64 / 4.0 - 0.75)
         .collect();
@@ -190,7 +196,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let first = given(4, 0, [4, 4]);
     let smooth = [("smooth_softmax", i(1))];
     add("GqaSmooth", grouped(&first, 0, &smooth));
-    let biased = with(first.clone(), &[("B", bias(4, 4))]);
+    let biased = with(first.clone(), &[("B", bias(BATCH, 4, 4))]);
     let capped = [("softcap", f(1.5)), ("local_window_size", i(3))];
     add("GqaNoPast", grouped(&biased, 0, &capped));
     for (name, stage) in [("Scores", 1), ("Chances", 2)] {
@@ -205,6 +211,10 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let lengths = [3, 5];
     let ragged = given(1, 4, lengths);
     add("GqaRagged", counted(grouped(&ragged, 0, &[]), lengths));
+    add(
+        "GqaRaggedBidirectional",
+        counted(grouped(&ragged, 0, &[("causal", i(0))]), lengths),
+    );
     let turned_ragged = turned(ragged.clone(), None);
     for (name, attrs) in [("Rotary", &rotary[..]), ("Interleaved", &interleaved[..])] {
         add(
@@ -223,6 +233,100 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     );
 
     add("GqaNormalized", normalized());
+    quantized(add);
+    sliding(add);
+}
+
+/// `given` with a cache of `past` rows of int8, or of int4 in a uint8.
+fn whole(given: Given, past: i64, ty: i32) -> Given {
+    let batch = given[0].1.dims[0];
+    let (width, least) = if ty == UINT8 {
+        (WIDTH / 2, 0)
+    } else {
+        (WIDTH, -128)
+    };
+    let dims = [batch, HEADS[1], past, width];
+    let held = |from: i64| {
+        let values: Vec<i64> = (0..count(&dims) as i64)
+            .map(|at| (at * 37 + from) % 256 + least)
+            .collect();
+        integers(ty, &dims, &values)
+    };
+    with(given, &[("PK", held(0)), ("PV", held(5))])
+}
+
+/// The scales of both caches, one for each or one for each element of a head,
+/// and the attributes that say so.
+fn scaled(given: Given, bits: i64, by_channel: bool) -> (Given, Vec<(&'static str, Attr)>) {
+    let (dims, kind) = if by_channel {
+        (vec![1, HEADS[1], 1, WIDTH], "PER_CHANNEL")
+    } else {
+        (vec![1], "PER_TENSOR")
+    };
+    // An int4 reaches a 16th as far as an int8.
+    let unit = if bits == 4 { 64.0 } else { 1024.0 };
+    let steps = |from: usize| {
+        let values: Vec<f64> = (0..count(&dims))
+            .map(|at| (at + from) as f64 / unit)
+            .collect();
+        floats(&dims, &values)
+    };
+    let attrs = vec![
+        ("kv_cache_bit_width", i(bits)),
+        ("k_quant_type", s(kind)),
+        ("v_quant_type", s(kind)),
+    ];
+    (with(given, &[("KS", steps(1)), ("VS", steps(3))]), attrs)
+}
+
+/// A cache that holds its rows in 8 bits or in 4.
+fn quantized(add: &mut impl FnMut(&str, Spec)) {
+    for (name, bits, ty) in [("Int8", 8, INT8), ("Int4", 4, UINT8)] {
+        // One that grows, and a buffer the new row fills: onnxruntime writes 0 in
+        // the rows past it, which no query reads.
+        let next = whole(given(1, 4, [5, 5]), 4, ty);
+        let (next, attrs) = scaled(next, bits, false);
+        add(&format!("Gqa{name}"), grouped(&next, 0, &attrs));
+        add(&format!("Gqa{name}PresentKey"), grouped(&next, 1, &attrs));
+        let held = with(given(1, 5, [5, 5]), &[("T", int32(&[], &[5]))]);
+        let (held, attrs) = scaled(whole(held, 5, ty), bits, true);
+        add(&format!("Gqa{name}ByChannel"), grouped(&held, 0, &attrs));
+        add(
+            &format!("Gqa{name}ByChannelPresentValue"),
+            grouped(&held, 2, &attrs),
+        );
+    }
+}
+
+/// A cache of 4 rows that keeps a window of 3, and so drops 2 rows at a time.
+fn sliding(add: &mut impl FnMut(&str, Spec)) {
+    let attrs = [
+        ("sliding_window_cache", i(1)),
+        ("local_window_size", i(3)),
+        ("do_rotary", i(1)),
+    ];
+    let after = |tokens: i64, lengths: [i64; 2]| {
+        let longest = [("T", int32(&[], &[lengths[0].max(lengths[1])]))];
+        turned(with(given(tokens, 4, lengths), &longest), None)
+    };
+    // The present is asked where every row of it holds a token: the others "are
+    // unspecified".
+    add("GqaSliding", grouped(&after(1, [3, 7]), 0, &attrs));
+    let full = after(1, [6, 8]);
+    add(
+        "GqaSlidingPresentKey",
+        counted(grouped(&full, 1, &attrs), [6, 8]),
+    );
+    add("GqaSlidingPrompt", grouped(&after(4, [4, 4]), 0, &attrs));
+    // A chunk longer than the cache, after the 3 tokens it holds.
+    let total = [("T", int32(&[], &[8])), ("B", bias(1, 5, 8))];
+    let chunk = turned(with(given(5, 4, [8]), &total), None);
+    add("GqaSlidingChunk", grouped(&chunk, 0, &attrs));
+    add("GqaSlidingChunkPresentKey", grouped(&chunk, 1, &attrs));
+    let (codes, scales) = scaled(whole(chunk, 4, INT8), 8, true);
+    let both = [&attrs[..], &scales].concat();
+    add("GqaSlidingInt8", grouped(&codes, 0, &both));
+    add("GqaSlidingInt8PresentValue", grouped(&codes, 2, &both));
 }
 
 /// The queries and the keys normalized by weights of their own, which

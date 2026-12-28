@@ -473,6 +473,19 @@ internal struct Moments {
     internal inverse: String,
 }
 
+impl Moments {
+    /// The tensor these are of, standardized, scaled by `by.0` and shifted by
+    /// `by.1`, where there is one.
+    internal fn standardized(&self, body: &mut FunctionBody, by: [String, Option<String>]) -> String {
+        let y = body.binary(_::Mul, &body.binary(_::Mul, &self.centered, &self.inverse), &by.0);
+        return if let Some(shift) = by.1 {
+            body.binary(_::Add, &y, &shift);
+        } else {
+            y;
+        };
+    }
+}
+
 internal fn int_holder(name: String, value: i64) -> Attr {
     return Attr {
         name,

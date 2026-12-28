@@ -381,8 +381,17 @@ test "a GroupQueryAttention refuses what its definition does not give" {
     );
     let site = "Y = com.microsoft.GroupQueryAttention";
     assert refused("", "P, P, L, T", ", S") == `${site}: names output_qk, which qk_output 0 does not give`;
-    assert refused(", sliding_window_cache = 1", "P, P, L, T", "") == `${site}: a windowed cache (sliding_window_cache) is not supported`;
-    assert refused(`, k_quant_type = "PER_TENSOR"`, "P, P, L, T", "") == `${site}: a quantized cache (k_quant_type) is not supported`;
+    assert refused(", sliding_window_cache = 1", "P, P, L, T", "") == `${site}: sliding_window_cache needs a cache and a local_window_size above 0`;
+    assert refused(", sliding_window_cache = 1, local_window_size = 4", "P, P, L, T", "") == `${site}: a windowed cache of 3 rows does not hold a window of 4`;
+    assert refused(", sliding_window_cache = 1, local_window_size = 2, qk_output = 1", "P, P, L, T", ", S") == `${site}: output_qk of a windowed cache is not compiled: the documentation does not say which position each of its columns is`;
+    assert refused(`, k_quant_type = "PER_TENSOR"`, "P, P, L, T", "") == `${site}: k_quant_type and k_scale do not go together`;
+    let quantized = |width: i32| refused(
+        `, k_quant_type = "PER_CHANNEL", v_quant_type = "PER_CHANNEL", kv_cache_bit_width = ${width}`,
+        `P, P, L, T, "", "", "", "", "", W, W`,
+        "",
+    );
+    assert quantized(2) == `${site}: kv_cache_bit_width 2 of a quantized cache is neither 4 nor 8`;
+    assert quantized(8) == `${site}: a cache of f32 and its quantization do not go together`;
     assert refused(", smooth_softmax = 1, causal = 0, local_window_size = 2", "P, P, L, T", "") == `${site}: local_window_size 2 is no window of a causal attention`;
     assert refused("", `P, "", L, T`, "") == `${site}: is given one of past_key and past_value, which go together`;
     assert refused("", `P, P, L, T, "", "", "", "", "", "", "", W`, "") == `${site}: is given one of q_norm_weight and k_norm_weight, which go together`;
@@ -952,13 +961,6 @@ test "a reduction axis outside the operand stops the build" {
 test "a function short of the operands its body reads stops the build" {
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: reads 1 operand and was given 0";
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
-}
-
-test "a SkipSimplifiedLayerNormalization naming a training's output stops the build" {
-    let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Y, float[2] M) {
-        Y, M = com.microsoft.SkipSimplifiedLayerNormalization(X, S, G)
-    }`;
-    assert refused(source) == "Y = com.microsoft.SkipSimplifiedLayerNormalization: names a mean or an inverse deviation, which only training reads";
 }
 
 test "a skip or a bias broadcasts to the input, and not the input to it" {
@@ -3911,7 +3913,7 @@ test "a BitCast keeps the width of an element" {
     assert unheld == "Y = BitCast: `to` is element type 21, which no kernel holds", unheld;
 }
 
-test "Pack and Unpack take one spelling of a code, over an axis the build knows" {
+test "Pack and Unpack take one spelling of a code" {
     let packed = |attrs: String| refused(`g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <${attrs}> (X) }`);
     let both = packed("bits = 2, radix = 3, group_size = 5");
     assert both == "Y = Pack: is given either bits, or both radix and group_size", both;
@@ -3919,8 +3921,6 @@ test "Pack and Unpack take one spelling of a code, over an axis the build knows"
     assert alone == "Y = Pack: is given either bits, or both radix and group_size", alone;
     let large = packed("radix = 2, group_size = 63");
     assert large == "Y = Pack: 2 to the power of 63 is more than i64 holds", large;
-    let run = packed("bits = 2, axis = 0");
-    assert run == "Y = Pack: only the run knows axis 0 of X, and the build reads it", run;
 
     let axes = y_axes("g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <radix = 3, group_size = 5> (X) }");
     assert axes == Result::Ok("B=B,N=2"), `${axes:?}`;
@@ -4146,7 +4146,7 @@ test "a DynamicSparseAttention refuses operands that do not go together" {
     let total = of(unit, "P, P", 6, "");
     assert total == "Y = com.microsoft.DynamicSparseAttention: total_sequence_length must be the past and the sequence, and it is not", total;
     let whole = of(unit, "B, B", 5, "");
-    assert whole == "Y = com.microsoft.DynamicSparseAttention: an int8 cache and its scales go together", whole;
+    assert whole == "Y = com.microsoft.DynamicSparseAttention: a cache of i8 and its quantization do not go together", whole;
     let offset = of("do_rotary = 1, rotary_offset = 4", "P, P", 5, ", C, C");
     assert offset == "Y = com.microsoft.DynamicSparseAttention: rotary_offset 4 is no multiple of 8", offset;
     let long = of("do_rotary = 1, rotary_offset = 8", "P, P", 5, ", C, C");
@@ -4260,7 +4260,7 @@ test "a PagedAttention refuses a cache and operands that do not go together" {
     let wide = of(every, `${two}, v_head_size = 6`, plain);
     assert wide == "v_head_size 6 needs a LATENT cache, heads of 8 that hold it, and a scale", wide;
     let int8 = of(every, two, "Q, K, K, IC, IC, O, P, T");
-    assert int8 == "an int8 cache, its k_quant_type and its k_scale go together", int8;
+    assert int8 == "a cache of i8 and its quantization do not go together", int8;
     let packed = of(every, `${two}, k_cache_dtype = "int4"`, plain);
     assert packed == "k_cache_dtype is int4, and the cache holds float16", packed;
     let norm = of(every, two, `${plain}, "", "", "", "", W`);
