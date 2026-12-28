@@ -10,6 +10,7 @@ use std::ops::ControlFlow;
 use crate::compiler_trace;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::name::{LICM_HOIST, is_licm_hoist, minted_what};
 use crate::nir::{FuncId, FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
@@ -240,7 +241,7 @@ pub fn apply_licm(
     let type_table = project.type_table.borrow();
     let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
-    let is_moved = project.builtin_func_id("is_moved");
+    let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();

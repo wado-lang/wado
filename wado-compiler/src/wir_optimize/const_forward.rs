@@ -104,7 +104,7 @@ fn yielded_locals(value: &WirInstr, out: &mut IndexSet<WirLocalId>) {
         | WirInstr::RefCast { expr: inner, .. }
         | WirInstr::BlackBox(inner)
         | WirInstr::ExternInternalize(inner)
-        | WirInstr::ExternExternalize(inner) => yielded_locals(inner, out),
+        | WirInstr::ExternExternalize { expr: inner, .. } => yielded_locals(inner, out),
         WirInstr::Select {
             if_true, if_false, ..
         } => {
