@@ -734,6 +734,8 @@ Types implementing this trait can be iterated over using `for-of` loops.
 
 #### `fn next(&mut self) -> Option<Self::Item>`
 
+`#[compiler_item("iterator_next")]`
+
 Advances the iterator and returns the next value.
 Returns None when iteration is complete.
 
@@ -1062,6 +1064,8 @@ included. `for let x of &xs` lends each in turn through `Index`, and
 `for let x of &mut xs` through `IndexMut`.
 
 #### `fn len(&self) -> i32`
+
+`#[compiler_item("indexed_len")]`
 
 #### `fn is_empty(&self) -> bool`
 

@@ -11,7 +11,7 @@ use crate::attribute::COMPILER_ITEM;
 use crate::defs::DefId;
 use crate::hashmap;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName};
+use crate::name::{FqTraitName, FqTypeName, LocalMethodName};
 use crate::tir::TemplateId;
 
 /// The two fields of the `List` / `String` sequence containers, which share a
@@ -551,6 +551,10 @@ pub enum CompilerItem {
     HashMapEntries,
     /// `HashMap::new` — the empty map a `map<K, V>` lift fills.
     HashMapNew,
+    /// `Iterator::next` — the call each turn of a for-of makes.
+    IteratorNext,
+    /// `Indexed::len` — what a for-of over a borrowed sequence counts to.
+    IndexedLen,
     /// `ReflectStruct::members` — the per-field member tuple.
     ReflectStructMembers,
     /// `ReflectStruct::from_fields` — assemble a struct from its field-value tuple.
@@ -1020,6 +1024,8 @@ impl CompilerItem {
         Self::HashMapLen,
         Self::HashMapEntries,
         Self::HashMapNew,
+        Self::IteratorNext,
+        Self::IndexedLen,
         Self::ReflectStructMembers,
         Self::ReflectStructFromFields,
         Self::ReflectStructDefaultSlot,
@@ -1347,6 +1353,8 @@ impl CompilerItem {
             Self::HashMapLen => "hash_map_len",
             Self::HashMapEntries => "hash_map_entries",
             Self::HashMapNew => "hash_map_new",
+            Self::IteratorNext => "iterator_next",
+            Self::IndexedLen => "indexed_len",
             Self::ReflectStructMembers => "reflect_struct_members",
             Self::ReflectStructFromFields => "reflect_struct_from_fields",
             Self::ReflectStructDefaultSlot => "reflect_struct_default_slot",
@@ -1635,6 +1643,8 @@ impl CompilerItem {
             | Self::ReflectDeclName
             | Self::ReflectWireNamePolicy
             | Self::ReflectDoc
+            | Self::IteratorNext
+            | Self::IndexedLen
             | Self::ReflectStructMembers
             | Self::ReflectStructFromFields
             | Self::ReflectStructDefaultSlot
@@ -2032,6 +2042,8 @@ impl CompilerItem {
             | Self::HashMapLen
             | Self::HashMapEntries
             | Self::HashMapNew
+            | Self::IteratorNext
+            | Self::IndexedLen
             | Self::ReflectStructMembers
             | Self::ReflectStructFromFields
             | Self::ReflectStructDefaultSlot
@@ -2683,6 +2695,15 @@ impl CompilerItems {
     /// type has to be reached for by spelling its name.
     pub fn decl(&self, item: CompilerItem) -> Option<AstId> {
         self.get(item)?.decl()
+    }
+
+    /// The one method of the trait `item`, called on `receiver`.
+    pub fn trait_method_on(&self, item: CompilerItem, receiver: FqTypeName) -> LocalMethodName {
+        LocalMethodName::new(
+            receiver,
+            Some(self.trait_fq(item)),
+            self.trait_method_name(item).to_string(),
+        )
     }
 
     /// Resolved method name of a **single-method** trait — `"fmt"` for

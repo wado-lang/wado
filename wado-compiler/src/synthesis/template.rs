@@ -474,16 +474,12 @@ fn trait_fmt_call(
     span: Span,
     ctx: &TemplateCtx,
 ) -> Vec<TirStmt> {
-    let (trait_fq, method) = {
+    let (trait_name, method) = {
         let tt = ctx.tt.borrow();
         let items = tt.compiler_items();
         let item = kind.trait_item();
-        (
-            items.trait_fq(item),
-            items.trait_method_name(item).to_string(),
-        )
+        (&items.trait_fq(item), items.trait_method_def(item))
     };
-    let (trait_name, method_name) = (&trait_fq, method.as_str());
     let target = peel_transparent_newtype(type_id, kind, trait_name, ctx);
     let (val, type_id) = if target == type_id {
         (val, type_id)
@@ -496,7 +492,7 @@ fn trait_fmt_call(
         monomorph_info,
         impl_module,
         template,
-    } = method_call_info_for_type(type_id, trait_name, method_name, ctx);
+    } = method_call_info_for_type(type_id, trait_name, method, ctx);
     let mangled = local_name.to_mangled_name();
 
     let ref_type = ctx.tt.borrow_mut().make_ref(type_id);
@@ -538,10 +534,11 @@ struct MethodCallInfo {
 fn method_call_info_for_type(
     type_id: TypeId,
     trait_name: &FqTraitName,
-    method_name: &str,
+    method: DefId,
     ctx: &TemplateCtx,
 ) -> MethodCallInfo {
     let tt = ctx.tt;
+    let method_name = ctx.trait_env.defs.name(method);
     let resolved = tt.borrow().get(type_id).clone();
     match resolved {
         // An impl written on the reference answers before the blanket does.
@@ -569,7 +566,7 @@ fn method_call_info_for_type(
                 template: trait_method_template(
                     ctx.trait_env,
                     trait_name,
-                    method_name,
+                    method,
                     type_id,
                     &tt.borrow(),
                 ),
@@ -577,7 +574,7 @@ fn method_call_info_for_type(
         }
         _ => {
             let local_name = method_name_for_type(type_id, trait_name, method_name, ctx.tt);
-            if let Some(info) = blanket_method_call_info(&local_name, type_id, method_name, ctx) {
+            if let Some(info) = blanket_method_call_info(&local_name, type_id, method, ctx) {
                 return info;
             }
             let tt = tt.borrow();
@@ -641,12 +638,12 @@ pub(crate) fn ref_blanket_instance(
 pub(crate) fn trait_method_template(
     trait_env: &TraitEnv,
     trait_name: &FqTraitName,
-    method: &str,
+    method: DefId,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     let (_, body) = answering_instance(trait_name, receiver, tt)?;
-    instance_template(trait_env, body, method, tt)
+    instance_template(body, tt, |block| trait_env.method_template(block, method))
 }
 
 /// The link of `receiver`'s newtype chain whose answer to `trait_name` a call
@@ -676,16 +673,15 @@ fn answering_instance(
     }
 }
 
-/// The template `method` instantiates from `body`; `None` where the compiler
-/// supplies it.
+/// The template a call instantiates from `body`, `of_block` finding it in a
+/// written block; `None` where the compiler supplies it.
 fn instance_template(
-    trait_env: &TraitEnv,
     body: InstanceBody,
-    method: &str,
     tt: &TypeTable,
+    of_block: impl FnOnce(DefId) -> Option<TemplateId>,
 ) -> Option<TemplateId> {
     match body {
-        InstanceBody::Block(block) => trait_env.method_template(block, method),
+        InstanceBody::Block(block) => of_block(block),
         InstanceBody::Supplied => None,
         InstanceBody::EqFromCmp(block) => Some(PairedEq::in_block(block, tt).template()),
     }
@@ -730,8 +726,11 @@ pub(crate) fn trait_call_template(
     }
     let trait_name = info.trait_name.as_ref()?;
     let answer = answering_instance(trait_name, receiver, tt);
-    let written = answer
-        .and_then(|(_, body)| instance_template(trait_env, body, info.declared_method_name(), tt));
+    let written = answer.and_then(|(_, body)| {
+        instance_template(body, tt, |block| {
+            trait_env.named_template(block, info.declared_method_name())
+        })
+    });
     if let Some(template) = written {
         return Some(template.called_by(info));
     }
@@ -1003,9 +1002,10 @@ pub(crate) fn blanket_dispatch_for(
     trait_env: &TraitEnv,
     type_id: TypeId,
     trait_name: &FqTraitName,
-    method_name: &str,
+    method: DefId,
     tt: &mut TypeTable,
 ) -> Option<(MonomorphInfo, ModuleSource, TemplateId)> {
+    let method_name = trait_env.defs.name(method);
     let (blanket, link) = value_blanket_link(trait_env, trait_name, type_id, tt)?;
     if link != type_id {
         return None;
@@ -1019,7 +1019,7 @@ pub(crate) fn blanket_dispatch_for(
     .to_mangled_name();
     let impl_type_args = blanket_impl_args(trait_env, blanket, type_id, &[], tt)?;
     let template = trait_env
-        .method_template(blanket.def, method_name)
+        .method_template(blanket.def, method)
         .unwrap_or_else(|| panic!("a blanket of `{trait_name}` provides no `{method_name}`"));
     Some((
         MonomorphInfo {
@@ -1087,7 +1087,7 @@ pub(crate) fn blanket_settled_slots(
 fn blanket_method_call_info(
     local_name: &LocalMethodName,
     type_id: TypeId,
-    method_name: &str,
+    method: DefId,
     ctx: &TemplateCtx,
 ) -> Option<MethodCallInfo> {
     let trait_name = local_name.trait_name.as_ref()?;
@@ -1095,7 +1095,7 @@ fn blanket_method_call_info(
         ctx.trait_env,
         type_id,
         trait_name,
-        method_name,
+        method,
         &mut ctx.tt.borrow_mut(),
     )?;
     Some(MethodCallInfo {

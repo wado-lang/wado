@@ -19,6 +19,7 @@ pub affine trait Iterator with _ {
 
     /// Advances the iterator and returns the next value.
     /// Returns None when iteration is complete.
+    #[compiler_item("iterator_next")]
     fn next(&mut self) -> Option<Self::Item>;
 ```
 
@@ -278,6 +279,7 @@ Three prelude traits carry the shared methods of the
 
 ```wado
 pub affine trait Indexed: Index<i32> with () {
+    #[compiler_item("indexed_len")]
     fn len(&self) -> i32;
 
     fn is_empty(&self) -> bool {
