@@ -874,24 +874,14 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
     let body = if node.is_core {
         null;
     } else {
-<<<<<<< HEAD
         function_body(
-            node,
+            &node,
             opsets.of(node.op),
             &scope.elements,
             &scope.texts,
             &scope.known,
             &extents,
         ).map_err(&|e| InferError::Decomposition(e))?;
-||||||| cfe64691890
-        function_body(node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
-            &|e| InferError::Decomposition(e),
-        )?;
-=======
-        function_body(&node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
-            &|e| InferError::Decomposition(e),
-        )?;
->>>>>>> origin/main
     };
     let stretched = match &body {
         Some(b) => stretched_operands(&node, &b.steps),
@@ -1226,21 +1216,13 @@ fn holding<L: Located>(site: &L, tensor: &String, dtype: String, scope: &Checked
 
 /// The shape of what `op`, `operation`'s, gives, before the axis it counts.
 fn text_result(operation: &CoreNode<CoreOp>, op: &TextOp, scope: &mut Checked) -> Result<Shape, InferError> {
-<<<<<<< HEAD
-    let site = &operation.origin;
+    let site = operation.origin;
     for let [i, operand] of operation.operands.into_iter().enumerate() {
-        holding(site, &operand, op.reads(i).dtype(), scope)?;
+        holding(&site, &operand, op.reads(i).dtype(), scope)?;
     }
     if let Held({ extents, .. }) = op {
         return static_shape(&operation.results[0], extents, &mut scope.axes);
     }
-||||||| cfe64691890
-    let site = &operation.origin;
-    holding(site, &operation.operands, op.reads().dtype(), scope)?;
-=======
-    let site = operation.origin;
-    holding(&site, &operation.operands, op.reads().dtype(), scope)?;
->>>>>>> origin/main
     let shape = scope.shapes[operation.operands[0]];
     if !op matches { _::Join | _::Equal } {
         return Result::Ok(shape);
