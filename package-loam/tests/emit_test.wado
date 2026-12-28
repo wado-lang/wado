@@ -17,15 +17,15 @@ fn generate(source: String) -> Result<String, EmitError> {
     return emit(&graph, &checked, &RUNTIME, CHECKPOINT);
 }
 
-test "a length the run would compute past i64 for some input stops the build" {
-    // No one input bounds any two of the lengths together.
+test "a length no larger than a computed tensor's count is computed in i64" {
+    // No one input bounds any two of the lengths together, and `T` holds the
+    // three.
     let source = `g (float[N, 1, 1] X, float[M, 1] Z, float[K] W) => (float[?] Y) <int64[1] Flat = {-1}> {
         S = Add(X, Z)
         T = Add(S, W)
         Y = Reshape(T, Flat)
     }`;
-    let e = generate(source).unwrap_err();
-    assert `${e}` == "K * M * N: the run computes this in i64, and some input carries it past";
+    assert generate(source) matches { Ok(_) };
 }
 
 test "a length no larger than an input's count is computed in i64" {
