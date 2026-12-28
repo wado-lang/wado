@@ -934,7 +934,7 @@ impl TirRefVisitor for AffineProbe<'_> {
         }
         let moves = matches!(&expr.kind, TirExprKind::Call { func, args, .. }
         if func.intrinsic().is_some_and(|intrinsic| {
-            MovingBuiltin::of(intrinsic,args.first().map(|arg| &arg.expr), self.affine_types).is_some()
+            MovingBuiltin::of(intrinsic, args.first().map(|arg| &arg.expr), self.affine_types).is_some()
         }));
         if moves || self.affine_types.carried_by(expr.type_id) {
             self.found = true;

@@ -3617,7 +3617,7 @@ pub struct DeclarationLookup<'a> {
     pub generic_name: Option<&'a str>,
 }
 
-impl<'a> DeclarationLookup<'a> {
+impl DeclarationLookup<'_> {
     /// The `core:builtin` intrinsic this is, plain or monomorphized. A function
     /// declared anywhere else may share the name, a wasm-asset export included.
     pub fn intrinsic(self) -> Option<Intrinsic> {

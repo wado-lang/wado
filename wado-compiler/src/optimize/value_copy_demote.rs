@@ -51,7 +51,7 @@ pub fn demote_value_copies(
     let array_clone_shallow_id = project.intern_intrinsic(Intrinsic::ArrayCloneShallow);
     // Callee identity by `func_id` (descriptor table built once from the records,
     // borrow-safe, indexed by `func_id.index()` == store position). A call site's
-    // identity (builtin name, wrapper membership, callee key) is read through its
+    // identity (its intrinsic, wrapper membership, callee key) is read through its
     // stamped `func_id`, not the call node's `FunctionRef`. Built after the
     // `array_clone_shallow` intern so it includes that stub; the later synthesis
     // (Phase 2a) appends shallow twins, but no recognizer reads those by id.

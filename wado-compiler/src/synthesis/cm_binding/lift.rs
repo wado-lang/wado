@@ -201,24 +201,8 @@ fn synthesize_lift_inner(
         Type::Named(named) => {
             let named_name = named.name.as_str();
             if item == Some(CompilerItem::String) {
-                let ptr_local = alloc_local(next_local, locals, TypeTable::I32);
-                stmts.push(let_stmt(
-                    "$str_ptr",
-                    ptr_local,
-                    TypeTable::I32,
-                    builtin_call(Intrinsic::I32Load, vec![addr.clone()], TypeTable::I32),
-                ));
-                let len_local = alloc_local(next_local, locals, TypeTable::I32);
-                stmts.push(let_stmt(
-                    "$str_len",
-                    len_local,
-                    TypeTable::I32,
-                    builtin_call(
-                        Intrinsic::I32Load,
-                        vec![binary_add(addr, i32_const(4))],
-                        TypeTable::I32,
-                    ),
-                ));
+                let [ptr_local, len_local] =
+                    load_ptr_len(&addr, ["$str_ptr", "$str_len"], next_local, stmts, locals);
                 let string_type_id = ctx
                     .type_table
                     .borrow_mut()
@@ -640,6 +624,24 @@ fn synthesize_lift_wasi_enum(
     local_ref(result_local, "$eresult", enum_type)
 }
 
+/// Read the pointer and the length stored at `addr` into fresh `i32` locals
+/// called `names`, answering their indices.
+fn load_ptr_len(
+    addr: &TirExpr,
+    names: [&str; 2],
+    next_local: &mut u32,
+    stmts: &mut Vec<TirStmt>,
+    locals: &mut Vec<TirLocal>,
+) -> [u32; 2] {
+    let words = [addr.clone(), binary_add(addr.clone(), i32_const(4))];
+    let [ptr, len] = words.map(|at| builtin_call(Intrinsic::I32Load, vec![at], TypeTable::I32));
+    [(names[0], ptr), (names[1], len)].map(|(name, word)| {
+        let local = alloc_local(next_local, locals, TypeTable::I32);
+        stmts.push(let_stmt(name, local, TypeTable::I32, word));
+        local
+    })
+}
+
 /// The `(ptr, count)` pair a CM `list` — and the `map` that despecializes to
 /// one — stores at its address, with the stride its elements sit at.
 struct CmBuffer {
@@ -659,24 +661,7 @@ impl CmBuffer {
         stmts: &mut Vec<TirStmt>,
         locals: &mut Vec<TirLocal>,
     ) -> Self {
-        let base = alloc_local(next_local, locals, TypeTable::I32);
-        stmts.push(let_stmt(
-            "$base",
-            base,
-            TypeTable::I32,
-            builtin_call(Intrinsic::I32Load, vec![addr.clone()], TypeTable::I32),
-        ));
-        let count = alloc_local(next_local, locals, TypeTable::I32);
-        stmts.push(let_stmt(
-            "$count",
-            count,
-            TypeTable::I32,
-            builtin_call(
-                Intrinsic::I32Load,
-                vec![binary_add(addr.clone(), i32_const(4))],
-                TypeTable::I32,
-            ),
-        ));
+        let [base, count] = load_ptr_len(addr, ["$base", "$count"], next_local, stmts, locals);
         Self {
             base,
             count,
