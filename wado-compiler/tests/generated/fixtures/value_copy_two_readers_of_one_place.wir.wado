@@ -46,14 +46,14 @@ fn "./value_copy_two_readers_of_one_place.wado/$cm_export__$test_0_two_reads_of_
 }
 
 fn "./value_copy_two_readers_of_one_place.wado/$cm_export__$test_1_a_whole_local_move_alongside_a_place_move"() {
-    let $sroa_b_repr_17: ref Array<i32>;
+    let $sroa_a_repr_17: ref Array<i32>;
     let $sroa_write_back_19: ref "core:prelude/list.wado//List<i32>";
-    if @unlikely(2 >= builtin::array_len(local.tee $sroa_b_repr_17(array.new_fixed<i32>(1, 2)))) {
+    if @unlikely(2 >= builtin::array_len(local.tee $sroa_a_repr_17(array.new_fixed<i32>(1, 2)))) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_19(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_b_repr_17, used: 2 }));
-        $sroa_b_repr_17 = $sroa_write_back_19.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_19(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_a_repr_17, used: 2 }));
+        $sroa_a_repr_17 = $sroa_write_back_19.repr;
     }
-    builtin::array_set<i32>($sroa_b_repr_17, 2, 3);
+    builtin::array_set<i32>($sroa_a_repr_17, 2, 3);
     "wasi/task-return"(0);
 }
 

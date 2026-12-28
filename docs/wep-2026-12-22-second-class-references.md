@@ -463,10 +463,9 @@ examples there quote fixtures that compile.
   or is one, and the specification says what a slice shares.
 - [x] Gale holds no stored or returned reference, and is no slower for it. It
   goes first because it spends the most time in copies.
-- [ ] The rest of the corpus holds none either, one package at a time. Each is
-  benchmarked before and after, and what became slower picks the next elision to
-  improve. The iterators that yield a `&`, those of `iter_ref()` and of a map,
-  go once nothing uses them.
+- [x] The rest of the corpus holds none either, and no iterator yields a `&`. A
+  walk over a map gives values. What holds the borrows of a host's binding, such
+  as `core:linear`'s `ListView`, keeps them until a reference is no type.
 - [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
   of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
   `lost_write` are gone.

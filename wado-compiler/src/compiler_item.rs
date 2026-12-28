@@ -11,7 +11,7 @@ use crate::attribute::COMPILER_ITEM;
 use crate::defs::DefId;
 use crate::hashmap;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName};
+use crate::name::{FqTraitName, FqTypeName, LocalMethodName};
 use crate::tir::TemplateId;
 
 /// The two fields of the `List` / `String` sequence containers, which share a
@@ -551,6 +551,10 @@ pub enum CompilerItem {
     HashMapEntries,
     /// `HashMap::new` — the empty map a `map<K, V>` lift fills.
     HashMapNew,
+    /// `Iterator::next` — the call each turn of a for-of makes.
+    IteratorNext,
+    /// `Indexed::len` — what a for-of over a borrowed sequence counts to.
+    IndexedLen,
     /// `ReflectStruct::members` — the per-field member tuple.
     ReflectStructMembers,
     /// `ReflectStruct::from_fields` — assemble a struct from its field-value tuple.
@@ -728,8 +732,6 @@ pub enum CompilerItem {
     // ── Named by synthesis ───────────────────────────────────────────
     // Reached by a call the compiler mints, which no source-level
     // analysis can see, so each is a root of the liveness graph.
-    /// `Formatter::new` — template expansion builds the formatter through it.
-    FormatterNew,
     /// `Formatter::internal_write_literal` — the only call a synthesized
     /// closure-functor `Inspect` body makes.
     FormatterWriteLiteral,
@@ -1022,6 +1024,8 @@ impl CompilerItem {
         Self::HashMapLen,
         Self::HashMapEntries,
         Self::HashMapNew,
+        Self::IteratorNext,
+        Self::IndexedLen,
         Self::ReflectStructMembers,
         Self::ReflectStructFromFields,
         Self::ReflectStructDefaultSlot,
@@ -1090,7 +1094,6 @@ impl CompilerItem {
         Self::DeserializeVariantDisc,
         Self::DeserializeVariantPayload,
         Self::DeserializeVariantEnd,
-        Self::FormatterNew,
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
         Self::AssertFailed,
@@ -1350,6 +1353,8 @@ impl CompilerItem {
             Self::HashMapLen => "hash_map_len",
             Self::HashMapEntries => "hash_map_entries",
             Self::HashMapNew => "hash_map_new",
+            Self::IteratorNext => "iterator_next",
+            Self::IndexedLen => "indexed_len",
             Self::ReflectStructMembers => "reflect_struct_members",
             Self::ReflectStructFromFields => "reflect_struct_from_fields",
             Self::ReflectStructDefaultSlot => "reflect_struct_default_slot",
@@ -1358,7 +1363,6 @@ impl CompilerItem {
             Self::ReflectTemplateTail => "reflect_template_tail",
             Self::ReflectTemplateRawTail => "reflect_template_raw_tail",
             Self::ReflectTemplateHashes => "reflect_template_hashes",
-            Self::FormatterNew => "formatter_new",
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
@@ -1639,6 +1643,8 @@ impl CompilerItem {
             | Self::ReflectDeclName
             | Self::ReflectWireNamePolicy
             | Self::ReflectDoc
+            | Self::IteratorNext
+            | Self::IndexedLen
             | Self::ReflectStructMembers
             | Self::ReflectStructFromFields
             | Self::ReflectStructDefaultSlot
@@ -1647,7 +1653,6 @@ impl CompilerItem {
             | Self::ReflectTemplateTail
             | Self::ReflectTemplateRawTail
             | Self::ReflectTemplateHashes
-            | Self::FormatterNew
             | Self::FormatterWriteLiteral
             | Self::FormatterWriteStr
             | Self::ReflectVariantDiscriminant
@@ -1861,9 +1866,7 @@ impl CompilerItem {
     /// `#[compiler_item("option")]` on a trait.
     pub fn expected_kind(self) -> CompilerItemKind {
         match self {
-            Self::FormatterNew | Self::FormatterWriteLiteral | Self::FormatterWriteStr => {
-                CompilerItemKind::Method
-            }
+            Self::FormatterWriteLiteral | Self::FormatterWriteStr => CompilerItemKind::Method,
             Self::AssertFailed
             | Self::AssertSlot
             | Self::InspectSlot
@@ -2039,6 +2042,8 @@ impl CompilerItem {
             | Self::HashMapLen
             | Self::HashMapEntries
             | Self::HashMapNew
+            | Self::IteratorNext
+            | Self::IndexedLen
             | Self::ReflectStructMembers
             | Self::ReflectStructFromFields
             | Self::ReflectStructDefaultSlot
@@ -2690,6 +2695,15 @@ impl CompilerItems {
     /// type has to be reached for by spelling its name.
     pub fn decl(&self, item: CompilerItem) -> Option<AstId> {
         self.get(item)?.decl()
+    }
+
+    /// The one method of the trait `item`, called on `receiver`.
+    pub fn trait_method_on(&self, item: CompilerItem, receiver: FqTypeName) -> LocalMethodName {
+        LocalMethodName::new(
+            receiver,
+            Some(self.trait_fq(item)),
+            self.trait_method_name(item).to_string(),
+        )
     }
 
     /// Resolved method name of a **single-method** trait — `"fmt"` for

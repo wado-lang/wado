@@ -549,7 +549,7 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
     let typed = if let Some(index) = of_scores.next() {
         body.binary(_::CastLike, &scores_kept, &node.inputs[index]);
     } else {
-        let logits = &decoders.decoder.outputs[0];
+        let logits = decoders.decoder.outputs[0];
         let element = kind_of_dtype(&logits.dtype).ok_or(
             `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
         )?;

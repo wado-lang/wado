@@ -26,13 +26,13 @@ impl Landmark {
     internal fn of(program: &Program) -> Landmark
         contract program.direction == Direction::Forward
     {
-        let insts = &program.insts;
+        let insts = program.insts;
         let mut best = Landmark::none();
         let mut best_rarity = 0;
         let mut tries = 0;
         let mut pc = 0;
         while pc < insts.len() && tries < MAX_TRIES {
-            let bytes = literal_at(insts, pc);
+            let bytes = literal_at(&insts, pc);
             if bytes.is_empty() {
                 pc += 1;
                 continue;
@@ -45,7 +45,7 @@ impl Landmark {
             }
             if rarity(bytes[probe]) > best_rarity {
                 tries += 1;
-                if let Some(ahead) = bytes_ahead(insts, pc) {
+                if let Some(ahead) = bytes_ahead(&insts, pc) {
                     best_rarity = rarity(bytes[probe]);
                     best = Landmark { bytes, probe, ahead };
                 }

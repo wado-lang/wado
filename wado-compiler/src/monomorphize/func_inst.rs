@@ -2446,9 +2446,7 @@ impl Monomorphizer {
         let link = type_table.link_at_impl_target(block, referent);
         let at_bound = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
         let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
-        let template = trait_env
-            .method_template(block, named.declared_method_name())?
-            .called_by(&named);
+        let template = trait_env.call_template(block, &named)?;
         Some((named, template))
     }
 
@@ -2647,15 +2645,14 @@ impl Monomorphizer {
             return;
         }
 
-        let new_func_name = new_info.to_mangled_name();
-        if new_func_name == method_func.name {
-            // A slot the trait reference sets shows in no name, only in the
-            // arguments the call recorded.
-            if let Some(mi) = &mut method_func.monomorph_info {
-                for arg in &mut mi.impl_type_args {
-                    *arg = self.substitute_type(*arg, substitution, type_table);
-                }
+        // A slot the trait reference sets shows in no name, only in the
+        // arguments the call recorded.
+        if let Some(mi) = &mut method_func.monomorph_info {
+            for arg in &mut mi.impl_type_args {
+                *arg = self.substitute_type(*arg, substitution, type_table);
             }
+        }
+        if new_info.to_mangled_name() == method_func.name {
             return;
         }
         self.resolve_generic_dispatch(
@@ -3358,8 +3355,6 @@ fn try_lower_comparison(
         .impl_home(left.type_id)
         .expect("a struct or a variant is declared in a module");
     let base_struct_name = type_table.fq_base_type_name(left.type_id);
-    let eq_trait = type_table.compiler_trait_fq(CompilerItem::Eq);
-    let ord_trait = type_table.compiler_trait_fq(CompilerItem::Ord);
 
     let make_ref = |e: &TirExpr, tt: &mut TypeTable| -> TirExpr {
         let ref_type = tt.intern(ResolvedType::Ref(e.type_id));
@@ -3373,11 +3368,11 @@ fn try_lower_comparison(
         )
     };
 
-    // `left.method(&right)` for the trait method `name` of `trait_fq`.
-    let operator_call = |trait_fq, name: &str, tt: &mut TypeTable| -> TirExprKind {
+    // `left.method(&right)` for the method of the trait `item`.
+    let operator_call = |item: CompilerItem, tt: &mut TypeTable| -> TirExprKind {
         let receiver = make_ref(left, tt);
         let arg_ref = make_ref(right, tt);
-        let method_info = LocalMethodName::new(base_struct_name, Some(trait_fq), name.to_string())
+        let method_info = (tt.compiler_items().trait_method_on(item, base_struct_name))
             .with_struct_type_args(&impl_type_args);
         let template =
             trait_call_template(trait_env, &method_info, left.type_id, &operand_module, tt)
@@ -3397,7 +3392,7 @@ fn try_lower_comparison(
     };
 
     if matches!(op, TirBinaryOp::Eq | TirBinaryOp::NotEq) {
-        let method_call = operator_call(eq_trait, "eq", type_table);
+        let method_call = operator_call(CompilerItem::Eq, type_table);
         if op == TirBinaryOp::NotEq {
             return Some(TirExprKind::Unary {
                 op: TirUnaryOp::Not,
@@ -3416,7 +3411,7 @@ fn try_lower_comparison(
             .expect("`Ordering` is a registered compiler item");
         let ordering_type_id = type_table.intern(ResolvedType::Enum { def: ordering_def });
         let cmp_call = TirExpr::new(
-            operator_call(ord_trait, "cmp", type_table),
+            operator_call(CompilerItem::Ord, type_table),
             ordering_type_id,
             span,
         );

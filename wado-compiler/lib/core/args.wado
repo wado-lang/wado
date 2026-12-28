@@ -302,15 +302,13 @@ impl ArgvDeserializer {
     }
 }
 
-pub affine struct ArgvStructAccess {
-    de: &mut ArgvDeserializer,
+pub struct ArgvStructAccess {
     /// How many positional fields have been returned so far (the rank passed to
     /// `FieldSchema::positional_at`).
     pos_rank: i32,
 }
 
-pub affine struct ArgvSeqAccess {
-    de: &mut ArgvDeserializer,
+pub struct ArgvSeqAccess {
     /// True for a repeatable `--option` list (values pre-gathered in `vals`);
     /// false for a variadic positional (consumes the bare-token run on demand).
     is_option_list: bool,
@@ -321,43 +319,42 @@ pub affine struct ArgvSeqAccess {
     cursor: i32,
 }
 
-pub affine struct ArgvVariantAccess {
-    de: &mut ArgvDeserializer,
+pub struct ArgvVariantAccess {
     /// The leading bare token selecting the case (externally tagged).
     tag: String,
 }
 
-impl DeserializeStruct for ArgvStructAccess {
-    fn next_field<S: FieldSchema>(&mut self) -> Result<Option<i32>, DeserializeError> {
+impl DeserializeStruct<ArgvDeserializer> for ArgvStructAccess {
+    fn next_field<S: FieldSchema>(&mut self, de: &mut ArgvDeserializer) -> Result<Option<i32>, DeserializeError> {
         loop {
-            self.de.skip_consumed();
-            if self.de.pos >= self.de.tokens.len() {
+            de.skip_consumed();
+            if de.pos >= de.tokens.len() {
                 return Result::Ok(null);
             }
-            let tok = self.de.tokens[self.de.pos];
-            if !self.de.after_dd && tok.starts_with("--") {
+            let tok = de.tokens[de.pos];
+            if !de.after_dd && tok.starts_with("--") {
                 if tok == "--" {
-                    self.de.after_dd = true;
-                    self.de.pos += 1;
+                    de.after_dd = true;
+                    de.pos += 1;
                     continue;
                 }
-                self.de.pos += 1;
+                de.pos += 1;
                 let lo = vouched ArgvDeserializer::split_long(&tok);
                 if lo.raw == "" {
-                    return Result::Err(self.de.record(
+                    return Result::Err(de.record(
                         ArgsErrorKind::UnknownOption,
                         DeserializeErrorKind::Custom,
                         `malformed option: ${tok}`,
                     ));
                 }
                 if let Some(idx) = S::lookup(lo.folded.as_bytes()) {
-                    self.de.cur_is_option = true;
-                    self.de.cur_inline = lo.inline;
-                    self.de.cur_name = lo.folded;
-                    self.de.cur_written = lo.raw;
+                    de.cur_is_option = true;
+                    de.cur_inline = lo.inline;
+                    de.cur_name = lo.folded;
+                    de.cur_written = lo.raw;
                     return Result::Ok(Option::Some(idx));
                 }
-                return Result::Err(self.de.record(
+                return Result::Err(de.record(
                     ArgsErrorKind::UnknownOption,
                     DeserializeErrorKind::Custom,
                     `unknown option --${lo.raw}`,
@@ -366,10 +363,10 @@ impl DeserializeStruct for ArgvStructAccess {
             let rank = self.pos_rank;
             self.pos_rank += 1;
             if let Some(idx) = S::positional_at(rank) {
-                self.de.cur_is_option = false;
+                de.cur_is_option = false;
                 return Result::Ok(Option::Some(idx));
             }
-            return Result::Err(self.de.record(
+            return Result::Err(de.record(
                 ArgsErrorKind::TooManyPositionals,
                 DeserializeErrorKind::Custom,
                 `unexpected argument: ${tok}`,
@@ -377,59 +374,59 @@ impl DeserializeStruct for ArgvStructAccess {
         }
     }
 
-    fn value<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        return T::deserialize(self.de);
+    fn value<T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<T, DeserializeError> {
+        return T::deserialize(de);
     }
 
-    fn skip(&mut self) -> Result<(), DeserializeError> {
+    fn skip(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError> {
         // `next_field` only ever returns indices `lookup`/`positional_at`
         // resolved, so the generated loop never falls through to `skip`.
         return Result::Ok(());
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 }
 
-impl DeserializeSeq for ArgvSeqAccess {
-    fn next_element<affine T: Deserialize>(&mut self) -> Result<Option<T>, DeserializeError> {
+impl DeserializeSeq<ArgvDeserializer> for ArgvSeqAccess {
+    fn next_element<affine T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<Option<T>, DeserializeError> {
         if self.is_option_list {
             // Force each pre-gathered value through `T`'s scalar conversion.
             if self.cursor >= self.vals.len() {
                 return Result::Ok(null);
             }
             let [written, value] = self.vals[self.cursor];
-            self.de.cur_written = written;
-            self.de.forced = Option::Some(value);
+            de.cur_written = written;
+            de.forced = Option::Some(value);
             self.cursor += 1;
-            let v = T::deserialize(self.de)?;
+            let v = T::deserialize(de)?;
             return Result::Ok(Option::Some(move v));
         }
         // A variadic positional stops at the next `--option` or end of input.
-        self.de.skip_consumed();
-        if self.de.pos >= self.de.tokens.len() {
+        de.skip_consumed();
+        if de.pos >= de.tokens.len() {
             return Result::Ok(null);
         }
-        let tok = self.de.tokens[self.de.pos];
-        if !self.de.after_dd && tok.starts_with("--") {
+        let tok = de.tokens[de.pos];
+        if !de.after_dd && tok.starts_with("--") {
             return Result::Ok(null);
         }
-        let v = T::deserialize(self.de)?;
+        let v = T::deserialize(de)?;
         return Result::Ok(Option::Some(move v));
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
+    fn end(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError> {
         return Result::Ok(());
     }
 }
 
-impl DeserializeVariant for ArgvVariantAccess {
-    fn variant_name(&mut self) -> Result<String, DeserializeError> {
+impl DeserializeVariant<ArgvDeserializer> for ArgvVariantAccess {
+    fn variant_name(&mut self, de: &mut ArgvDeserializer) -> Result<String, DeserializeError> {
         return Result::Ok(self.tag);
     }
 
-    fn disc(&mut self) -> Result<i32, DeserializeError> {
+    fn disc(&mut self, de: &mut ArgvDeserializer) -> Result<i32, DeserializeError> {
         // argv selects the case by its name tag (externally tagged), never by a
         // numeric discriminant. Returning `Err` makes the generated variant
         // deserializer fall through to the `variant_name` path.
@@ -440,22 +437,22 @@ impl DeserializeVariant for ArgvVariantAccess {
         });
     }
 
-    fn payload<T: Deserialize>(&mut self) -> Result<T, DeserializeError> {
-        self.de.unknown_case = null;
+    fn payload<T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<T, DeserializeError> {
+        de.unknown_case = null;
         // The payload parses from the tokens after the tag, continuing from the
         // shared deserializer state.
-        return T::deserialize(self.de);
+        return T::deserialize(de);
     }
 
-    fn is_unit(&mut self) -> Result<bool, DeserializeError> {
+    fn is_unit(&mut self, de: &mut ArgvDeserializer) -> Result<bool, DeserializeError> {
         // The generated variant deserializer decides unit-ness statically, so it
         // never calls this. argv cannot answer it from the tag alone (it has no
         // case list), so fail loudly rather than return a guessed answer.
         return Result::Err(unsupported("unit-variant probing"));
     }
 
-    fn end(&mut self) -> Result<(), DeserializeError> {
-        self.de.unknown_case = null;
+    fn end(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError> {
+        de.unknown_case = null;
         return Result::Ok(());
     }
 }
@@ -549,19 +546,9 @@ impl Deserializer for ArgvDeserializer {
     fn begin_seq(&mut self) -> Result<ArgvSeqAccess, DeserializeError> {
         if self.cur_is_option {
             let vals = self.gather_option_values()?;
-            return Result::Ok(ArgvSeqAccess {
-                de: self,
-                is_option_list: true,
-                vals,
-                cursor: 0,
-            });
+            return Result::Ok(ArgvSeqAccess { is_option_list: true, vals, cursor: 0 });
         }
-        return Result::Ok(ArgvSeqAccess {
-            de: self,
-            is_option_list: false,
-            vals: [],
-            cursor: 0,
-        });
+        return Result::Ok(ArgvSeqAccess { is_option_list: false, vals: [], cursor: 0 });
     }
 
     fn begin_map(&mut self) -> Result<NoCompound, DeserializeError> {
@@ -569,10 +556,7 @@ impl Deserializer for ArgvDeserializer {
     }
 
     fn begin_struct<S: AsStrSlice>(&mut self, name: S, num_fields: i32) -> Result<ArgvStructAccess, DeserializeError> {
-        return Result::Ok(ArgvStructAccess {
-            de: self,
-            pos_rank: 0,
-        });
+        return Result::Ok(ArgvStructAccess { pos_rank: 0 });
     }
 
     fn begin_variant<S: AsStrSlice>(
@@ -587,7 +571,7 @@ impl Deserializer for ArgvDeserializer {
                 kind: ArgsErrorKind::InvalidValue,
                 message: `invalid value for option --${self.cur_written}: '${tag}'`,
             });
-            return Result::Ok(ArgvVariantAccess { de: self, tag });
+            return Result::Ok(ArgvVariantAccess { tag });
         }
         self.unknown_case = null;
         // Externally tagged: the next bare token is the case tag. A subcommand
@@ -603,7 +587,7 @@ impl Deserializer for ArgvDeserializer {
         }
         let tag = self.tokens[self.pos];
         self.pos += 1;
-        return Result::Ok(ArgvVariantAccess { de: self, tag });
+        return Result::Ok(ArgvVariantAccess { tag });
     }
 
     /// An argv token is always text, so a dynamic `Deserialize` gets it raw.

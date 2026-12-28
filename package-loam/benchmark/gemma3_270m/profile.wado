@@ -71,7 +71,7 @@ fn report(times: &List<KernelTime>) with Stdout {
     }
     let mut kinds: List<[String, i32, i64]> = [];
     for let [kernel, [dispatches, nanoseconds]] of by_kind.entries() {
-        kinds.push([*kernel, *dispatches, *nanoseconds]);
+        kinds.push([kernel, dispatches, nanoseconds]);
     }
     kinds.sort_by(&|a, b| b.2.cmp(&a.2));
     println(`device ${total / 1000} us`);

@@ -48,6 +48,7 @@ use crate::Span;
 use crate::ast;
 use crate::ast::AstId;
 use crate::compiler_host::CompilerHost;
+use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
 use crate::elaborator::expr::MemberOwner;
@@ -241,7 +242,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return info.return_type;
         }
-        if suffix == "from"
+        if self.tysys.names_method_of(suffix, CompilerItem::From)
             && !own_from
             && let [arg_type] = args[..]
             && let Some(converted) =
@@ -1280,7 +1281,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return flags_info.type_id;
         }
 
-        if static_call.method == "from"
+        if (self.tysys).names_method_of(&static_call.method, CompilerItem::From)
             && !own_from
             && let [arg_type] = args[..]
             && let Some(converted) =

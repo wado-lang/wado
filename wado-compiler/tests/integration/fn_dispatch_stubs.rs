@@ -19,9 +19,9 @@ fn describe<I: Iterator>(it: I, f: fn(I::Item) -> i32) -> String {
 
 export fn run() {
     let xs: List<i32> = [1, 2, 3];
-    let doubled: List<i32> = xs.iter_ref().map(|x| *x * 2).collect();
+    let doubled: List<i32> = xs.into_iter().map(|x| x * 2).collect();
     assert doubled.len() == 3;
-    assert describe(xs.iter_ref(), |x| *x * 2).len() > 0;
+    assert describe(xs.into_iter(), |x| x * 2).len() > 0;
 }
 "#;
 

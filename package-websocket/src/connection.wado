@@ -358,10 +358,12 @@ impl Connection {
     /// failure it causes: a message past `max_message`, or a payload that is
     /// not "consistent with the type of the message" (§7.4.1).
     fn decompress(&mut self, frame: &Frame) -> Result<ByteList, Event> {
-        let Some(deflate) = &mut self.deflate else {
-            unreachable();
+        let room = self.max_message - self.data.len();
+        let decompressed = match &mut self.deflate {
+            Some(deflate) => deflate.decompress(&frame.payload, frame.fin, room),
+            null => unreachable(),
         };
-        return match deflate.decompress(&frame.payload, frame.fin, self.max_message - self.data.len()) {
+        return match decompressed {
             Ok(data) => Ok(data),
             Err(DeflateError::OutputExceedsMax) => Err(self.fail(MESSAGE_TOO_BIG, TOO_BIG)),
             Err(error) => Err(self.fail(INVALID_PAYLOAD, `a message does not decompress: ${error}`)),

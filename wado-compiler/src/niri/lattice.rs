@@ -294,6 +294,9 @@ impl Interpreter<'_> {
                 let case = u32::try_from(value).expect("an enum case index fits a u32");
                 project(case, None).map_or(Lattice::Unevaluated, Lattice::Const)
             }
+            // A place moved out of holds `null`, and what drops the variant it
+            // held stands behind an `is_moved` test, so this read never runs.
+            Lattice::Const(Value::Null) => Lattice::Unevaluated,
             Lattice::Const(other) => unreachable!("a variant operand evaluated to {other:?}"),
             Lattice::Unevaluated => Lattice::Unevaluated,
             Lattice::NonConst => Lattice::NonConst,
