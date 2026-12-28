@@ -47,6 +47,8 @@ pub struct GuestCallback {
     /// The dispatch wrapper the binding calls, or the function lending it the
     /// lists it reads as views.
     pub wrapper: String,
+    /// The slot of the context that holds the handler.
+    pub slot: u32,
 }
 
 /// What a compiled component imports: the part of its world only the backend

@@ -42,7 +42,7 @@ theorem Outq.outp {o : Output} {pre : ByteArray} {s mx w : Nat} (oq : Outq o pre
     (hcap31 : cap < 2 ^ 31) (hFr : BlkFramed P pre.size cap Fr) : Outp (outWith o bytes n) P cap s mx w Fr :=
   ⟨by simp only [outWith, hb], hc, oq.hs, oq.hm, oq.hwin, oq.hw31, oq.hmx, hcap31, BlkFramed.mono hFr oq.hpre⟩
 
-/-- A step that ends where a second, from where the first left, yields in place
+/-- A step that ends where a second, from where the first left, returns in place
 leaves its continuation running from the same place. -/
 theorem bind_moved {m1 m2 : M α} {k : α → M β} {a : α} {mem1 mem2 : Mem} {F : Nat}
     (h1 : m1 mem1 F = .ok (a, mem2)) (h2 : m2 mem2 F = .ok (a, mem2)) : (m1 >>= k) mem1 F = (m2 >>= k) mem2 F := by
@@ -140,7 +140,7 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteAr
   obtain ⟨P, B, cap, hb, hc, hsc, hcB, hB31, hB4, hmv,
     ⟨hb1, hb2, hb3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩, hhold⟩ := hO
   by_cases hroom : s + out.size + n ≤ cap
-  · exact ⟨bytes, P, B, cap, mem, reserve_yields (outWith o bytes (s + out.size)) cap (s + out.size) n F
+  · exact ⟨bytes, P, B, cap, mem, reserve_returns (outWith o bytes (s + out.size)) cap (s + out.size) n F
       (fun _ => True) hc rfl
       hroom (by omega) mem trivial, hb, hc, hroom, hcB, hB31, .inr hB4, hmv,
       ⟨hb1, hb2, hb3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩, hhold⟩
@@ -237,7 +237,7 @@ theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Ar
   obtain ⟨bytes', P, B, cap, mem', hr, hb, hc, hroom, hcB, hB31, hB4, hmv, hO'⟩ :=
     reserve_step o bytes base s 273 F pre S Fr out mem rm.hFr hpre hO hmem rm.hF
   obtain ⟨a, mem'', e, hq⟩ := hpass bytes' P B cap hb hc hroom hcB hB31 mem' hO'
-  refine ⟨a, mem'', (moved _ mem mem' hr (reserve_yields _ cap (s + out.size) 273 F (fun _ => True) hc rfl hroom
+  refine ⟨a, mem'', (moved _ mem mem' hr (reserve_returns _ cap (s + out.size) 273 F (fun _ => True) hc rfl hroom
     (by omega) mem' trivial)).trans e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, by omega, hmv, hq⟩
 
 end TranslatedInflateGrow

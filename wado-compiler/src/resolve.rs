@@ -1207,11 +1207,12 @@ impl Resolver<'_> {
 
     /// Note each member `item` declares twice. A field and a method are looked
     /// up apart, and so is every other kind from the rest. An interface's
-    /// operations are symbols of the module, whose table reports them.
+    /// operations are symbols of the module, whose table reports them. A name
+    /// `#[unavailable]` reserves is no method, and may be one's of the other kind.
     fn note_duplicate_members(&mut self, item: &Item) {
         fn methods(all: &[ast::Function]) -> impl Iterator<Item = (&str, Span)> {
             all.iter()
-                .filter(|f| !f.is_contract_holder())
+                .filter(|f| !f.is_contract_holder() && f.unavailable().is_none())
                 .map(|f| (f.name.as_str(), f.name_span))
         }
         match item {

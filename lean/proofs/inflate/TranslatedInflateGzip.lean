@@ -19,29 +19,29 @@ namespace TranslatedInflateGzip
 
 /-- `List<u8>::internal_loaded` makes the list of the bytes memory holds, one
 at a time, and leaves memory as it was. -/
-theorem loaded_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded» (Int32.ofNat P)
+theorem loaded_returns (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
+    Returns F («core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded» (Int32.ofNat P)
       (Int32.ofNat out.size))
       ({ repr := out.data, used := Int32.ofNat out.size } : «core:prelude/list.wado/List<u8>»)
       (Holds P out 0 out.size) := by
   simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded», Builtin.size_of,
     array_new_pre out (by omega), pure_bind,
     «core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/IntoIterator::into_iter»]
-  refine Yields.bind (loop_yields _ _ (fun j => (pre out j, TranslatedAdler32.iter j out.size)) out.size F rfl hF
+  refine Returns.bind (loop_returns _ _ (fun j => (pre out j, TranslatedAdler32.iter j out.size)) out.size F rfl hF
     ?_ ?_) ?_
   · intro j hj
     simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded$loop_1»,
       TranslatedAdler32.next_some j out.size hj (by omega), pure_bind, show Bits.width UInt8 = 1 from rfl, i32_mul,
       Nat.mul_one]
-    refine Yields.bind (load_u8_yields P j out 0 out.size F (Nat.zero_le _) hj) ?_
+    refine Returns.bind (load_u8_returns P j out 0 out.size F (Nat.zero_le _) hj) ?_
     simp only [«core:prelude/array.wado/Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
       set_u8 (pre out j) j out[j]! (by rw [pre_size]; exact hj) (by omega), pure_bind, pre_set]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_loaded$loop_1»,
       TranslatedAdler32.next_none out.size (by omega), pure_bind]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · simp only [pre_full]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
 
 /-- The bytes from `a` to `b` of what memory holds at `P`, at `P + a`. -/
 theorem holds_extract {P a b : Nat} {data : ByteArray} {mem : Mem} (h : Holds P data 0 data.size mem) (hab : a ≤ b)
@@ -61,9 +61,9 @@ def Reads (F : Nat) (m : M α) (H : Mem → Prop) (P : α → Prop) : Prop :=
 theorem Reads.of_keeps {F : Nat} {m : M α} {H : Mem → Prop} {P : α → Prop} (h : Keeps F m P) : Reads F m H P :=
   fun m0 _ => h m0
 
-theorem Reads.of_yields {F : Nat} {m : M α} {a : α} {H : Mem → Prop} {P : α → Prop} (h : Yields F m a H)
+theorem Reads.of_returns {F : Nat} {m : M α} {a : α} {H : Mem → Prop} {P : α → Prop} (h : Returns F m a H)
     (hp : P a) : Reads F m H P :=
-  fun _ hm => Reaches.of_yields h (fun _ e => e ▸ hm) fun _ e => ⟨e, hp⟩
+  fun _ hm => Reaches.of_returns h (fun _ e => e ▸ hm) fun _ e => ⟨e, hp⟩
 
 theorem Reads.bind {F : Nat} {m : M α} {f : α → M β} {H : Mem → Prop} {P : α → Prop} {Q : β → Prop}
     (h1 : Reads F m H P) (h2 : ∀ a, P a → Reads F (f a) H Q) : Reads F (m >>= f) H Q := fun m0 hm =>
@@ -73,14 +73,14 @@ section
 variable {input : Input} {data : ByteArray} {Pi F : Nat}
 
 /-- `to_list_of` copies the input's bytes from `a` to `b` into a list. -/
-theorem to_list_of_yields (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size)
+theorem to_list_of_returns (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size)
     {a b : Nat} (hab : a ≤ b) (hb : b ≤ data.size) (hds : data.size < 2 ^ 30) (hF : data.size < F) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::to_list_of<u8>» input (Int32.ofNat a) (Int32.ofNat b))
+    Returns F («core:linear/core:linear/LinearArray<u8>::to_list_of<u8>» input (Int32.ofNat a) (Int32.ofNat b))
       ({ repr := (data.extract a b).data, used := Int32.ofNat (b - a) } : «core:prelude/list.wado/List<u8>»)
       (Holds Pi data 0 data.size) := by
   have hs : (data.extract a b).size = b - a := by simp; omega
   intro mem hm
-  have hl := loaded_yields (data.extract a b) (Pi + a) F (by omega) (by omega) mem (holds_extract hm hab hb)
+  have hl := loaded_returns (data.extract a b) (Pi + a) F (by omega) (by omega) mem (holds_extract hm hab hb)
   rw [hs] at hl
   wado_step [«core:linear/core:linear/LinearArray<u8>::to_list_of<u8>»,
     «core:linear/core:linear/LinearArray<u8>::to_list_of$unchecked<u8>», «core:linear/core:linear/LinearArray<u8>::len»,
@@ -92,18 +92,18 @@ theorem to_list_of_yields (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.
 def textOf (data : ByteArray) (a len : Nat) : «core:prelude/string.wado/String» :=
   { repr := (data.extract a (a + len)).data, used := Int32.ofNat len }
 
-theorem append_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
-    Yields F («core:prelude/string.wado/core:prelude/string.wado/String::internal_append_from_memory»
+theorem append_returns (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (hF : out.size < F) :
+    Returns F («core:prelude/string.wado/core:prelude/string.wado/String::internal_append_from_memory»
       { repr := pre out 0, used := 0 } (Int32.ofNat P) (Int32.ofNat out.size))
       ((), { repr := out.data, used := Int32.ofNat out.size }) (Holds P out 0 out.size) := by
   rw [«core:prelude/string.wado/core:prelude/string.wado/String::internal_append_from_memory»]
   by_cases h0 : out.size = 0
   · have e : pre out 0 = out.data := by rw [← pre_full, h0]
     simp only [h0, e]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · wado_step [h0, «core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit»,
       «core:prelude/array.wado/Array<u8>::len», Builtin.array_len, pre_size]
-    exact Yields.bind (into_gc_yields out P F hs hF) (Yields.pure _ _ _)
+    exact Returns.bind (into_gc_returns out P F hs hF) (Returns.pure _ _ _)
 
 theorem to_string_of_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size)
     {a len : Nat} (hb : a + len ≤ data.size) (hds : data.size < 2 ^ 30) (hF : data.size + 4 < F) :
@@ -113,7 +113,7 @@ theorem to_string_of_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input
           (Utf8.ValidAll (data.extract a (a + len)) → r = .Ok (textOf data a len)) := by
   have hs : (data.extract a (a + len)).size = len := by simp; omega
   have hn := array_new_pre (data.extract a (a + len)) (by omega)
-  have hy := append_yields (data.extract a (a + len)) (Pi + a) F (by omega) (by omega)
+  have hy := append_returns (data.extract a (a + len)) (Pi + a) F (by omega) (by omega)
   rw [hs] at hn hy
   rw [«core:linear/core:linear/LinearArray<u8>::to_string_of»,
     «core:linear/core:linear/LinearArray<u8>::to_string_of$unchecked»]
@@ -123,7 +123,7 @@ theorem to_string_of_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input
   have hH : ∀ mem, Holds Pi data 0 data.size mem → Holds (Pi + a) (data.extract a (a + len)) 0 len mem := fun _ h => by
     have := holds_extract h (Nat.le_add_right a len) hb
     rwa [hs] at this
-  refine Reads.bind (Reads.of_yields (P := (· = _)) (hy.mono hH) rfl) ?_
+  refine Reads.bind (Reads.of_returns (P := (· = _)) (hy.mono hH) rfl) ?_
   rintro _ rfl
   have hk : Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»
       (sl (data.extract a (a + len)).data 0 len)) fun p =>
@@ -144,10 +144,10 @@ theorem to_string_of_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input
     pure_bind] at hv ⊢
   by_cases he : p = Int32.ofNat len
   · simp only [he, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    exact Reads.of_yields (Yields.pure _ _ _) ⟨fun t e => by cases e; rfl, fun _ => rfl⟩
+    exact Reads.of_returns (Returns.pure _ _ _) ⟨fun t e => by cases e; rfl, fun _ => rfl⟩
   · simp only [beq_eq_false_iff_ne.mpr he, Bool.not_false, ↓reduceIte]
     refine Reads.bind (Reads.of_keeps (error_at_ok F _ 0 len hp (by simpa using he) (by omega) (Nat.zero_le _)))
-      fun _ _ => Reads.of_yields (Yields.pure _ _ _) ⟨fun _ e => (nomatch e), fun h => absurd (hv h) he⟩
+      fun _ _ => Reads.of_returns (Returns.pure _ _ _) ⟨fun _ e => (nomatch e), fun h => absurd (hv h) he⟩
 
 /-- `header_text` returns the header's bytes at `a` as they are, where they are
 valid UTF-8. -/
@@ -158,10 +158,10 @@ theorem header_text_reads (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.
   rw [«core:deflate/header_text», i32_add]
   refine Reads.bind (to_string_of_reads hpi hil hb (by omega) hF) fun r ⟨hok, hv⟩ => ?_
   cases r with
-  | Ok t => exact Reads.of_yields (Yields.pure _ _ _) fun _ => hok t rfl
+  | Ok t => exact Reads.of_returns (Returns.pure _ _ _) fun _ => hok t rfl
   | Err e =>
     have hr : a + len - a ≤ (data.extract a (a + len)).data.size := by simp; omega
-    refine Reads.bind (Reads.of_yields (P := (· = _)) (to_list_of_yields hpi hil (Nat.le_add_right a len) hb
+    refine Reads.bind (Reads.of_returns (P := (· = _)) (to_list_of_returns hpi hil (Nat.le_add_right a len) hb
       (by omega) (by omega)) rfl) ?_
     rintro _ rfl
     simp only [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
@@ -257,7 +257,7 @@ theorem read_header_gzip {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : 
     (hil : input.len = Int32.ofNat data.size) (z : IS) {t : Nat} (hf : z.format = .Gzip)
     (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size) (ht : t + 4 ≤ data.size)
     (hds : data.size < 2 ^ 31) :
-    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
+    ∃ r, Returns F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
       (MemberOk data t → r = (.Ok (.Counted (0, 6, data[t + 3]!)),
         { skip z 4 with header := withFlags z.header z.keeps_header data[t + 3]! })) ∧
       (¬ MemberOk data t → ∃ e, r = (.Err e, skip z 4) ∧ e ≠ .TruncatedDeflateData) := by
@@ -308,10 +308,10 @@ theorem keep_off (z : IS) (hk : z.keeps_header = false) (f : UInt8) (a l : Int32
 
 theorem keep_time (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {p : Nat} (hp : p + 6 ≤ data.size) (hds : data.size < 2 ^ 31) (l : Int32) :
-    Yields F («core:deflate/core:deflate/InflateStream::keep_field» z input 0 (Int32.ofNat p) l)
+    Returns F («core:deflate/core:deflate/InflateStream::keep_field» z input 0 (Int32.ofNat p) l)
       ((), kept z (withTime data z.header p)) (Holds Pi data 0 data.size) := by
   cases hk : z.keeps_header
-  · simp only [keep_off z hk, kept, hk, Bool.false_eq_true, ↓reduceIte]; exact Yields.pure _ _ _
+  · simp only [keep_off z hk, kept, hk, Bool.false_eq_true, ↓reduceIte]; exact Returns.pure _ _ _
   have e : «core:linear/core:linear/LinearArray<u8>::load_at<u32>» input (Int32.ofNat p) =
       Builtin.load (Int32.ofNat Pi + Int32.ofNat p) := by
     wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u32>»,
@@ -320,27 +320,27 @@ theorem keep_time (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = In
   simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, show ((0 : UInt8) == 0) = true from rfl, e,
     show Int32.ofNat p + 5 = Int32.ofNat (p + 5) from i32_add p 5]
-  refine Yields.bind (load_yields (α := UInt32) Pi p data 0 data.size F (Nat.zero_le _)
+  refine Returns.bind (load_returns (α := UInt32) Pi p data 0 data.size F (Nat.zero_le _)
     (by rw [show Bits.width UInt32 = 4 from rfl]; omega) (by decide)) ?_
-  refine Yields.bind (at_ok input Pi data (p + 5) F hpi hil hds (by omega)) ?_
+  refine Returns.bind (at_ok input Pi data (p + 5) F hpi hil hds (by omega)) ?_
   simp only [kept, hk, ↓reduceIte, withTime, cast_u8_i32]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 theorem keep_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {p len : Nat} (hp : p + len ≤ data.size) (hds : data.size < 2 ^ 30) (hF : data.size < F) :
-    Yields F («core:deflate/core:deflate/InflateStream::keep_field» z input 4 (Int32.ofNat p) (Int32.ofNat len))
+    Returns F («core:deflate/core:deflate/InflateStream::keep_field» z input 4 (Int32.ofNat p) (Int32.ofNat len))
       ((), kept z { z.header with extra := { repr := (data.extract p (p + len)).data, used := Int32.ofNat len } })
       (Holds Pi data 0 data.size) := by
   cases hk : z.keeps_header
-  · simp only [keep_off z hk, kept, hk, Bool.false_eq_true, ↓reduceIte]; exact Yields.pure _ _ _
+  · simp only [keep_off z hk, kept, hk, Bool.false_eq_true, ↓reduceIte]; exact Returns.pure _ _ _
   simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, show ((4 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», pure_bind,
     show ((4 : UInt8) == 4) = true from rfl, i32_add]
-  have h := to_list_of_yields (F := F) hpi hil (Nat.le_add_right p len) hp hds hF
+  have h := to_list_of_returns (F := F) hpi hil (Nat.le_add_right p len) hp hds hF
   rw [Nat.add_sub_cancel_left] at h
-  refine Yields.bind h ?_
+  refine Returns.bind h ?_
   simp only [kept, hk, ↓reduceIte]
-  exact Yields.pure _ _ _
+  exact Returns.pure _ _ _
 
 /-- FNAME or FCOMMENT kept: the header's text at `p` where it is UTF-8. -/
 def TextKept (data : ByteArray) (z : IS) (p len : Nat) (set : «core:prelude/string.wado/String» → IS) (z' : IS) :
@@ -355,13 +355,13 @@ theorem keep_name (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = In
       fun r => TextKept data z p len (fun s => { z with header := { z.header with name := s } }) r.2 := by
   cases hk : z.keeps_header
   · simp only [keep_off z hk, TextKept, hk, Bool.false_eq_true, ↓reduceIte]
-    exact Reads.of_yields (Yields.pure _ _ _) rfl
+    exact Reads.of_returns (Returns.pure _ _ _) rfl
   simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, show ((8 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
     pure_bind, show ((8 : UInt8) == 4) = false from rfl, show ((8 : UInt8) == 8) = true from rfl]
   refine Reads.bind (header_text_reads hpi hil hp hds hF) fun s hs => ?_
   simp only [TextKept, hk, ↓reduceIte]
-  exact Reads.of_yields (Yields.pure _ _ _) ⟨s, rfl, hs⟩
+  exact Reads.of_returns (Returns.pure _ _ _) ⟨s, rfl, hs⟩
 
 theorem keep_comment (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {p len : Nat} (hp : p + len ≤ data.size) (hds : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
@@ -370,14 +370,14 @@ theorem keep_comment (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len =
       fun r => TextKept data z p len (fun s => { z with header := { z.header with comment := s } }) r.2 := by
   cases hk : z.keeps_header
   · simp only [keep_off z hk, TextKept, hk, Bool.false_eq_true, ↓reduceIte]
-    exact Reads.of_yields (Yields.pure _ _ _) rfl
+    exact Reads.of_returns (Returns.pure _ _ _) rfl
   simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, show ((16 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», «core:deflate/GZIP_FNAME»,
     «core:deflate/GZIP_FCOMMENT», pure_bind, show ((16 : UInt8) == 4) = false from rfl,
     show ((16 : UInt8) == 8) = false from rfl, show ((16 : UInt8) == 16) = true from rfl]
   refine Reads.bind (header_text_reads hpi hil hp hds hF) fun s hs => ?_
   simp only [TextKept, hk, ↓reduceIte]
-  exact Reads.of_yields (Yields.pure _ _ _) ⟨s, rfl, hs⟩
+  exact Reads.of_returns (Returns.pure _ _ _) ⟨s, rfl, hs⟩
 
 theorem keep_crc (z : IS) (a l : Int32) :
     «core:deflate/core:deflate/InflateStream::keep_field» z input 2 a l = pure ((), z) := by
@@ -408,12 +408,12 @@ theorem u8_ne_zero (x : UInt8) : (x != 0) = !decide (x.toNat = 0) := u8_ne x 0
 
 /-- `decode_parts`'s scan from `p` stops at `k`, the first zero byte or the
 input's end. -/
-theorem scan_yields (hpi : input.block.ptr = Int32.ofNat Pi) (z : IS) (he : z.state.«end» = Int32.ofNat data.size)
+theorem scan_returns (hpi : input.block.ptr = Int32.ofNat Pi) (z : IS) (he : z.state.«end» = Int32.ofNat data.size)
     {p k : Nat} (hpk : p ≤ k) (hk : k ≤ data.size) (hz : ∀ i, p ≤ i → i < k → data[i]!.toNat ≠ 0)
     (hend : k < data.size → data[k]!.toNat = 0) (hds : data.size < 2 ^ 31) (hF : data.size < F) :
-    Yields F (Wado.loop (Int32.ofNat p) («core:deflate/core:deflate/InflateStream::decode_parts$loop_2» z input))
+    Returns F (Wado.loop (Int32.ofNat p) («core:deflate/core:deflate/InflateStream::decode_parts$loop_2» z input))
       (0, Int32.ofNat k) (Holds Pi data 0 data.size) := by
-  have h := loop_yields (H := Holds Pi data 0 data.size) (Int32.ofNat p)
+  have h := loop_returns (H := Holds Pi data 0 data.size) (Int32.ofNat p)
     («core:deflate/core:deflate/InflateStream::decode_parts$loop_2» z input) (fun i => Int32.ofNat (p + i)) (k - p) F
     (by simp) (by omega) ?_ ?_
   · rwa [show p + (k - p) = k by omega] at h
@@ -421,21 +421,21 @@ theorem scan_yields (hpi : input.block.ptr = Int32.ofNat Pi) (z : IS) (he : z.st
     simp only [«core:deflate/core:deflate/InflateStream::decode_parts$loop_2», he,
       i32_lt _ _ (show p + i < 2 ^ 31 by omega) hds, show p + i < data.size by omega, decide_true, ↓reduceIte,
       bind_assoc]
-    refine Yields.bind (input_at_yields data input Pi (p + i) F hpi (by omega)) ?_
+    refine Returns.bind (input_at_returns data input Pi (p + i) F hpi (by omega)) ?_
     simp only [u8_ne_zero, hz (p + i) (by omega) (by omega), decide_false, Bool.not_false, Bool.not_true,
       Bool.false_eq_true, ↓reduceIte, pure_bind, show (1 : Int32) = Int32.ofNat 1 from rfl, i32_add]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
   · rw [show p + (k - p) = k by omega]
     by_cases hks : k < data.size
     · simp only [«core:deflate/core:deflate/InflateStream::decode_parts$loop_2», he,
         i32_lt _ _ (show k < 2 ^ 31 by omega) hds, hks, decide_true, ↓reduceIte, bind_assoc]
-      refine Yields.bind (input_at_yields data input Pi k F hpi hks) ?_
+      refine Returns.bind (input_at_returns data input Pi k F hpi hks) ?_
       simp only [u8_ne_zero, hend hks, decide_true, Bool.not_true, Bool.not_false, ↓reduceIte, pure_bind]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
     · simp only [«core:deflate/core:deflate/InflateStream::decode_parts$loop_2», he,
         i32_lt _ _ (show k < 2 ^ 31 by omega) hds, hks, decide_false, Bool.false_eq_true, ↓reduceIte,
         Bool.not_false, pure_bind]
-      exact Yields.pure _ _ _
+      exact Returns.pure _ _ _
 
 /-! ## The header's passes -/
 
@@ -501,7 +501,7 @@ theorem parts_counted (z0 : IS) (he : z0.state.«end» = Int32.ofNat data.size) 
 theorem open_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {p : Nat} (hn : z.state.next = Int32.ofNat p) (he : z.state.«end» = Int32.ofNat data.size)
     (hp : p + 2 ≤ data.size) (hds : data.size < 2 ^ 31) {fl : UInt8} (h4 : fl.toNat &&& 4 ≠ 0) :
-    Yields F («core:deflate/core:deflate/InflateStream::open_field» z input fl)
+    Returns F («core:deflate/core:deflate/InflateStream::open_field» z input fl)
       (.Ok (.Counted (4, Int32.ofNat (lev data p 2), fl &&& ~~~4)), skip z 2) (Holds Pi data 0 data.size) := by
   intro mem hm
   have hv : lev data p 2 < 2 ^ 16 := by rw [lev_two]; have := data[p]!.toNat_lt; have := data[p + 1]!.toNat_lt; omega
@@ -562,20 +562,20 @@ theorem parts_terminated (hpi : input.block.ptr = Int32.ofNat Pi) (z0 : IS)
     Reads F (parts input (hz z0 p (.Terminated (f, fl)) w, r)) (Holds Pi data 0 data.size) fun res =>
       (k = data.size ∧ res = .done 1 (hz z0 data.size (.Terminated (f, fl)) w, .Err .TruncatedDeflateData)) ∨
       (k < data.size ∧ ∃ x, KP x ∧ res = .next ({ x.2 with part := .Fields fl }, r)) := by
-  have hs := scan_yields (F := F) hpi (hz z0 p (.Terminated (f, fl)) w) he hpk hk hnz hend hds hF
+  have hs := scan_returns (F := F) hpi (hz z0 p (.Terminated (f, fl)) w) he hpk hk hnz hend hds hF
   simp only [parts, «core:deflate/core:deflate/InflateStream::decode_parts$loop_1»]
-  refine Reads.bind (Reads.of_yields (P := (· = _)) (by simpa only [hz] using hs) rfl) ?_
+  refine Reads.bind (Reads.of_returns (P := (· = _)) (by simpa only [hz] using hs) rfl) ?_
   rintro _ rfl
   by_cases hks : k = data.size
   · subst hks
     simp only [hz, he, beq_self_eq_true, ↓reduceIte]
-    exact Reads.of_yields (Yields.pure _ _ _) (.inl ⟨trivial, rfl⟩)
+    exact Reads.of_returns (Returns.pure _ _ _) (.inl ⟨trivial, rfl⟩)
   · have hne : (Int32.ofNat k == Int32.ofNat data.size) = false := by
       rw [beq_eq_false_iff_ne]
       exact fun e => hks (i32_ofNat_inj e (by omega) (by omega))
     simp only [hz, he, hne, Bool.false_eq_true, ↓reduceIte, show (1 : Int32) = Int32.ofNat 1 from rfl, i32_add,
       i32_sub _ _ hpk]
-    refine Reads.bind (P := KP) ?_ fun x hx => Reads.of_yields (Yields.pure _ _ _) (.inr ⟨by omega, x, hx, rfl⟩)
+    refine Reads.bind (P := KP) ?_ fun x hx => Reads.of_returns (Returns.pure _ _ _) (.inr ⟨by omega, x, hx, rfl⟩)
     simpa only [hz, he] using hkf (by omega)
 
 /-! ## The header's stages -/
@@ -603,7 +603,7 @@ theorem stage_head (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = I
   have hpass : ∀ s, nextPart default r = pure s →
       Reads F (parts input (z0, default)) (Holds Pi data 0 data.size) (· = s) := fun s hs => by
     rw [parts_header input z0 default hpt]
-    exact Reads.bind (Reads.of_yields (P := (· = r)) hy rfl) fun _ e => e ▸ hs ▸ Reads.of_yields (Yields.pure _ _ _) rfl
+    exact Reads.bind (Reads.of_returns (P := (· = r)) hy rfl) fun _ e => e ▸ hs ▸ Reads.of_returns (Returns.pure _ _ _) rfl
   by_cases hmo : MemberOk data t
   · obtain rfl := hok1 hmo
     refine pass_reads (show 1 ≤ G by omega) hm (hpass _ rfl) fun _ e => ?_
@@ -621,8 +621,8 @@ theorem stage_head (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = I
             part := .Fields data[t + 3]! }, default)) := by
       rw [parts_counted z0 he (show t + 4 ≤ data.size by omega) (by decide) hds]
       simp only [show t + 4 + 6 ≤ data.size by omega, ↓reduceIte]
-      exact Reads.bind (Reads.of_yields (P := (· = _)) (keep_time hpi hil _ (by omega) hds _) rfl)
-        fun _ e => e ▸ Reads.of_yields (Yields.pure _ _ _) rfl
+      exact Reads.bind (Reads.of_returns (P := (· = _)) (keep_time hpi hil _ (by omega) hds _) rfl)
+        fun _ e => e ▸ Reads.of_returns (Returns.pure _ _ _) rfl
     refine pass_reads (show 1 ≤ G - 1 by omega) hm hc fun _ e => ?_
     subst e
     have e2 : ({ (kept (hz z0 (t + 4 + 6) (.Counted (0, Int32.ofNat 6, data[t + 3]!))
@@ -841,7 +841,7 @@ theorem stage_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = 
     have h1 : Reads F (parts input (hz z0 p (.Fields fl) w, default)) (Holds Pi data 0 data.size)
         (· = .next (hz z0 (p + 2) (.Counted (4, Int32.ofNat (lev data p 2), fl &&& ~~~4)) w, default)) := by
       rw [parts_fields input _ default fl rfl]
-      refine Reads.bind (Reads.of_yields (P := (· = _)) hy rfl) fun _ e => e ▸ Reads.of_yields (Yields.pure _ _ _) ?_
+      refine Reads.bind (Reads.of_returns (P := (· = _)) hy rfl) fun _ e => e ▸ Reads.of_returns (Returns.pure _ _ _) ?_
       simp only [show (2 : Int32) = Int32.ofNat 2 from rfl, skip_hz]
       rfl
     refine pass_reads (by omega) hm h1 fun _ e => ?_
@@ -857,8 +857,8 @@ theorem stage_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = 
             (withExtra z0.keeps_header w (some (data.extract (p + 2) (p + 2 + lev data p 2)))), default)) := by
         rw [parts_counted z0 he hp2 (by omega) (by omega)]
         simp only [hin, ↓reduceIte]
-        refine Reads.bind (Reads.of_yields (P := (· = _))
-          (keep_extra hpi hil _ hin (by omega) hF) rfl) fun _ e => e ▸ Reads.of_yields (Yields.pure _ _ _) ?_
+        refine Reads.bind (Reads.of_returns (P := (· = _))
+          (keep_extra hpi hil _ hin (by omega) hF) rfl) fun _ e => e ▸ Reads.of_returns (Returns.pure _ _ _) ?_
         simp only [kept_hz, withExtra, hs]
         cases z0.keeps_header <;> rfl
       refine pass_reads (by omega) hm h2 fun _ e => ?_
@@ -870,7 +870,7 @@ theorem stage_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = 
             fl &&& ~~~4)) w, .Err .TruncatedDeflateData)) := by
         rw [parts_counted z0 he hp2 (by omega) (by omega)]
         simp only [hin, ↓reduceIte]
-        exact Reads.of_yields (Yields.pure _ _ _) rfl
+        exact Reads.of_returns (Returns.pure _ _ _) rfl
       refine pass_reads (by omega) hm h2 fun _ e => ?_
       subst e
       refine herr _ _ _ _ (fun h => nomatch h) (fun h => nomatch h) fun x hx => ?_
@@ -882,7 +882,7 @@ theorem stage_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = 
         (· = .done 1 (hz z0 p (.Fields fl) w, .Err .TruncatedDeflateData)) := by
       rw [parts_fields input _ default fl rfl,
         open_extra_short (hz z0 p (.Fields fl) w) rfl he hp (by omega) (by omega) h4]
-      exact Reads.of_yields (Yields.pure _ _ _) rfl
+      exact Reads.of_returns (Returns.pure _ _ _) rfl
     refine pass_reads (by omega) hm h1 fun _ e => ?_
     subst e
     exact herr _ _ _ _ (fun h => nomatch h) (fun h => nomatch h) fun x hx => absurd hx (extra_short data p (by omega) x)
@@ -1018,7 +1018,7 @@ theorem stage_text (hpi : input.block.ptr = Int32.ofNat Pi) {z0 : IS}
   have h1 : Reads F (parts input (hz z0 p (.Fields fl) w, default)) (Holds Pi data 0 data.size)
       (· = .next (hz z0 p (.Terminated (f, fl &&& ~~~f)) w, default)) := by
     rw [parts_fields input _ default fl rfl, hopen hf]
-    exact Reads.of_yields (Yields.pure _ _ _) rfl
+    exact Reads.of_returns (Returns.pure _ _ _) rfl
   refine pass_reads (by omega) hm h1 fun _ e => ?_
   subst e
   obtain ⟨k, hpk, hk, hnz, hend⟩ := zero_scan data (data.size - p) p rfl hp
@@ -1064,7 +1064,7 @@ theorem stage_crc {z0 : IS} (he : z0.state.«end» = Int32.ofNat data.size) {m0 
       Reads F (parts input (hz z0 q (.Fields fl') w, default)) (Holds Pi data 0 data.size)
         (· = .next (hz z0 q .Body w, default)) := fun q fl' a b c d => by
     rw [parts_fields input _ default fl' rfl, open_body _ a b c d]
-    exact Reads.of_yields (Yields.pure _ _ _) rfl
+    exact Reads.of_returns (Returns.pure _ _ _) rfl
   by_cases h2 : fl.toNat &&& 2 = 0
   · have hc : (fl.toNat &&& 2 != 0) = false := by simpa using h2
     simp only [hc, Bool.false_eq_true, ↓reduceIte] at hok
@@ -1074,7 +1074,7 @@ theorem stage_crc {z0 : IS} (he : z0.state.«end» = Int32.ofNat data.size) {m0 
   have h1 : Reads F (parts input (hz z0 p (.Fields fl) w, default)) (Holds Pi data 0 data.size)
       (· = .next (hz z0 p (.Counted (2, 2, fl &&& ~~~2)) w, default)) := by
     rw [parts_fields input _ default fl rfl, open_crc _ h4 h8 h16 h2]
-    exact Reads.of_yields (Yields.pure _ _ _) rfl
+    exact Reads.of_returns (Returns.pure _ _ _) rfl
   refine pass_reads (by omega) hm h1 fun _ e => ?_
   subst e
   rw [show (2 : Int32) = Int32.ofNat 2 from rfl,
@@ -1084,7 +1084,7 @@ theorem stage_crc {z0 : IS} (he : z0.state.«end» = Int32.ofNat data.size) {m0 
         (Holds Pi data 0 data.size) (· = .next (hz z0 (p + 2) (.Fields (fl &&& ~~~2)) w, default)) := by
       rw [parts_counted z0 he hp (by decide) (by omega)]
       simp only [hin, ↓reduceIte, keep_crc, pure_bind]
-      exact Reads.of_yields (Yields.pure _ _ _) rfl
+      exact Reads.of_returns (Returns.pure _ _ _) rfl
     refine pass_reads (by omega) hm h2' fun _ e => ?_
     subst e
     have hb := hbody (p + 2) (fl &&& ~~~2) (by revert h4; generalize fl = x; revert x; decide)
@@ -1097,7 +1097,7 @@ theorem stage_crc {z0 : IS} (he : z0.state.«end» = Int32.ofNat data.size) {m0 
           .Err .TruncatedDeflateData)) := by
       rw [parts_counted z0 he hp (by decide) (by omega)]
       simp only [hin, ↓reduceIte]
-      exact Reads.of_yields (Yields.pure _ _ _) rfl
+      exact Reads.of_returns (Returns.pure _ _ _) rfl
     exact pass_reads (by omega) hm h2' fun _ e =>
       e ▸ herr _ _ _ _ (fun h => nomatch h) (fun h => nomatch h) (by omega)
 
@@ -1208,7 +1208,7 @@ variable {input : Input} {data : ByteArray} {Pi F : Nat}
 theorem check_trailer_gzip (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {q : Nat} (hf : z.format = .Gzip) (hn : z.state.next = Int32.ofNat q) (he : z.state.«end» = Int32.ofNat data.size)
     (hq : q ≤ data.size) (hds : data.size < 2 ^ 31) :
-    ∃ r, Yields F («core:deflate/core:deflate/InflateStream::check_trailer» z input) r (Holds Pi data 0 data.size) ∧
+    ∃ r, Returns F («core:deflate/core:deflate/InflateStream::check_trailer» z input) r (Holds Pi data 0 data.size) ∧
       (q + 8 ≤ data.size →
         r = (if z.checksum != UInt32.ofNat (lev data q 4) then .Err .Crc32Mismatch
           else if z.total != UInt32.ofNat (lev data (q + 4) 4) then .Err .IsizeMismatch else .Ok, skip z 8)) ∧
@@ -1428,7 +1428,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
           refine (loopN_step' (P := fun m => m = mem') (S' := fun _ _ => False) (by omega) ?_
             fun _ _ h => h.elim) mem' rfl
           rw [parts_trailer input Z2 default hpt]
-          refine Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ?_)
+          refine Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ?_)
           subst hm
           refine herr3 _ (fun r hr => ?_) _ hs1 hs2 hs4 hs5 hs6 hs7 hout2 hsk.1 hsk.2 fun h => (nomatch h)
           obtain ⟨h1, -, -⟩ := htail r hr
@@ -1441,7 +1441,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
             refine (loopN_step' (P := fun m => m = mem') (S' := fun _ _ => False) (by omega) ?_
               fun _ _ h => h.elim) mem' rfl
             rw [parts_trailer input Z2 default hpt]
-            refine Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ?_)
+            refine Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ?_)
             subst hm
             refine herr3 _ (fun r hr => ?_) _ hs1 hs2 hs4 hs5 hs6 hs7 hout2 hsk.1 hsk.2 fun h => (nomatch h)
             obtain ⟨-, h2, -⟩ := htail r hr
@@ -1453,7 +1453,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
             refine (loopN_step' (P := fun m => m = mem')
               (S' := fun s' m => s' = ({ skip Z2 8 with part := .End }, default) ∧ m = mem') (by omega) ?_ ?_) mem' rfl
             · rw [parts_trailer input Z2 default hpt]
-              exact Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ⟨rfl, hm⟩)
+              exact Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ⟨rfl, hm⟩)
             · rintro _ m ⟨rfl, rfl⟩
               refine loop_end (P := fun x => x = m) (by omega) rfl ?_ m rfl
               rintro _ rfl
@@ -1482,7 +1482,7 @@ theorem decode_whole_gzip (L : Loop input data Pi mi Q o base s mx Lc 32768 F pr
         refine (loopN_step' (P := fun m => m = mem') (S' := fun _ _ => False) (by omega) ?_
           fun _ _ h => h.elim) mem' rfl
         rw [parts_trailer input Z2 default hpt]
-        refine Reaches.bind_yields hy3 hP2 (reaches_pure fun m hm => ?_)
+        refine Reaches.bind_returns hy3 hP2 (reaches_pure fun m hm => ?_)
         subst hm
         refine herr3 _ (fun r hr => ?_) _ hs1 hs2 hs4 hs5 hs6 hs7 hout2 (by rw [hst2]; exact hB'.hc)
           (by rw [hst2]; exact hB'.hm) fun _ => ⟨by rw [hpt]; exact fun h => (nomatch h),
