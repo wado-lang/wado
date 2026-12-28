@@ -1,0 +1,38 @@
+// A loop that may drop its list on an early return reads the length and the array
+// once, where nothing moves the list.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+#[inline(never)]
+fn sum_until(toks: List<Tok>, stop: i32) -> i32 {
+    let mut sum = 0;
+    for let mut i = 0; i < toks.len(); i += 1 {
+        if toks[i].id == stop {
+            return sum;
+        }
+        sum += toks[i].id;
+    }
+    return sum;
+}
+
+export fn run() {
+    let mut toks: List<Tok> = [];
+    for let i of 1..=builtin::black_box(4) {
+        toks.push(Tok { id: i });
+    }
+    assert sum_until(move toks, 3) == 3;
+}
+
+__DATA__
+{
+    "wir_pass": {"O2": ["nir/licm"]},
+    "wir_scope": "/sum_until",
+    "wir_expect:O2": ["$licm_used_{n} = toks.used;"],
+    "wir_not_expect:O2": ["index$contract_report0"]
+}

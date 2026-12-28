@@ -98,9 +98,9 @@ struct ModifiedVars {
     /// reaches no later iteration. A hoist serves a read in one only ahead of
     /// such a write ([`replace_in_exit_block`]).
     spared: IndexSet<BlockId>,
-    /// The locals the loop asks `is_moved` of outside `spared`. One may be the
-    /// null a move leaves, and reading a field of that traps, so a field of one
-    /// stays behind the question. Folding answers it wherever the move is known.
+    /// The [`emptiable_locals`] the loop asks `is_moved` of outside `spared`. One
+    /// may be the null a move leaves, and reading a field of that traps, so a
+    /// field of one stays behind the question.
     maybe_moved: IndexSet<u32>,
 }
 
@@ -303,6 +303,7 @@ impl Rule for LicmRule<'_> {
         let mut ctx = LicmCtx::new(
             engine.type_table(),
             self.is_moved,
+            engine.body,
             self.effects,
             self.params,
             engine.locals(),
@@ -310,6 +311,58 @@ impl Rule for LicmRule<'_> {
         let mut outer_aliases: Vec<(u32, u32)> = Vec::new();
         licm_block(engine, root, &mut ctx, &mut outer_aliases)
     }
+}
+
+/// The locals that may hold the null a move leaves in the place it empties: one
+/// assigned whole, or bound to what may itself be empty. A parameter is handed
+/// an object, a literal builds one, and a local bound to a local holds what that
+/// one does.
+fn emptiable_locals(body: &Body) -> IndexSet<u32> {
+    let mut emptiable = IndexSet::default();
+    let mut copies: Vec<(u32, u32)> = Vec::new();
+    body.for_each_reachable_node(|node| match node {
+        NodeRef::Stmt(s) => {
+            if let StmtKind::Let {
+                local_index,
+                value: Some(value),
+                ..
+            } = &body.stmts[s].kind
+            {
+                let literal = value.as_expr().is_some_and(|e| {
+                    matches!(
+                        body.exprs[e].kind,
+                        ExprKind::StructLiteral { .. }
+                            | ExprKind::TupleLiteral { .. }
+                            | ExprKind::ArrayLiteral { .. }
+                    )
+                });
+                if let Some(source) = operand_local(body, *value) {
+                    copies.push((*local_index, source));
+                } else if !literal {
+                    emptiable.insert(*local_index);
+                }
+            }
+        }
+        NodeRef::Expr(e) => {
+            if let ExprKind::Assign { target, .. } = &body.exprs[e].kind {
+                emptiable.extend(operand_local(body, (*target).into()));
+            }
+        }
+        NodeRef::Pat(p) => {
+            if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
+                emptiable.insert(*local_index);
+            }
+        }
+        NodeRef::Block(_) => {}
+    });
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for &(copy, source) in &copies {
+            grew |= emptiable.contains(&source) && emptiable.insert(copy);
+        }
+    }
+    emptiable
 }
 
 /// What an invariant arithmetic hoist is minted under, beside a field hoist's
@@ -321,6 +374,8 @@ struct LicmCtx<'a> {
     type_table: &'a TypeTable,
     /// `None` in a program that moves nothing.
     is_moved: Option<FuncId>,
+    /// The [`emptiable_locals`], this session's hoists among them.
+    emptiable: IndexSet<u32>,
     /// A local minted after the first query has no heap class and is answered
     /// for conservatively.
     heap: LazyHeapFrame<'a, 'a>,
@@ -335,6 +390,7 @@ impl<'a> LicmCtx<'a> {
     fn new(
         type_table: &'a TypeTable,
         is_moved: Option<FuncId>,
+        body: &Body,
         effects: &'a HeapEffects<'a>,
         params: &'a [FrameParam],
         locals: &[NirLocal],
@@ -348,6 +404,7 @@ impl<'a> LicmCtx<'a> {
         Self {
             type_table,
             is_moved,
+            emptiable: is_moved.map_or_else(IndexSet::default, |_| emptiable_locals(body)),
             heap: LazyHeapFrame::new(effects, params.to_vec()),
             hoist_locals,
         }
@@ -358,6 +415,8 @@ impl<'a> LicmCtx<'a> {
     fn alloc_hoist(&mut self, engine: &mut Engine, what: &str, ty: TypeId, is_mut: bool) -> u32 {
         let index = engine.alloc_minted_local(&minted_what(LICM_HOIST, what), ty, is_mut);
         self.hoist_locals.insert(index);
+        // It holds a field, which a move may have emptied.
+        self.emptiable.insert(index);
         index
     }
 
@@ -1709,7 +1768,8 @@ fn modified_in(
                     && Some(*func_id) == ctx.is_moved
                 {
                     let asked = args.iter().filter_map(|arg| operand_local(body, arg.expr));
-                    modified.maybe_moved.extend(asked);
+                    let emptiable = asked.filter(|local| ctx.emptiable.contains(local));
+                    modified.maybe_moved.extend(emptiable);
                 }
             }
             NodeRef::Block(_) | NodeRef::Stmt(_) | NodeRef::Pat(_) => {}

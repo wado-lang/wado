@@ -753,14 +753,14 @@ two_steps(&mut s as StepperMut): "), used: 34 }), "core:rt/core:rt/inspect_slot_
 
 fn "./newtype_over_reference.wado/$cm_export__$test_11_a_loop_over_a_newtype_over_a_mutable_reference_writes_each_element"() {
     let $index_2: i32;
-    let elements_2: ref Array<i32>;
+    let $sroa_xs_repr_56: ref Array<i32>;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    elements_2 = array.new_fixed<i32>(1, 2);
+    $sroa_xs_repr_56 = array.new_fixed<i32>(1, 2);
     $index_2 = 0;
     b47: block {
         l48: loop {
             break_if b47 $index_2 >= 2;
-            builtin::array_set<i32>(elements_2, $index_2, builtin::array_get_value<i32>(elements_2, $index_2) * 2);
+            builtin::array_set<i32>($sroa_xs_repr_56, $index_2, builtin::array_get_value<i32>($sroa_xs_repr_56, $index_2) * 2);
             $index_2 = $index_2 + 1;
             continue l48;
         };
@@ -770,7 +770,7 @@ fn "./newtype_over_reference.wado/$cm_export__$test_11_a_loop_over_a_newtype_ove
         b50: block {
             l51: loop {
                 break_if b50 $index_2 >= 2;
-                if builtin::array_get_value<i32>(elements_2, $index_2) != builtin::array_get_value<i32>(global:./newtype_over_reference.wado::$const_obj_10, $index_2) {
+                if builtin::array_get_value<i32>($sroa_xs_repr_56, $index_2) != builtin::array_get_value<i32>(global:./newtype_over_reference.wado::$const_obj_10, $index_2) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 $index_2 = $index_2 + 1;
@@ -782,7 +782,7 @@ fn "./newtype_over_reference.wado/$cm_export__$test_11_a_loop_over_a_newtype_ove
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_loop_over_a_newtype_over_a_mutable_reference_writes_each_element at ./newtype_over_reference.wado:242
 condition: xs == [2, 4]
-xs: "), used: 161 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>$specialized1"(struct.new "core:prelude/list.wado//List<i32>" { repr: elements_2, used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+xs: "), used: 161 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>$specialized1"(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_xs_repr_56, used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     "wasi/task-return"(0);
