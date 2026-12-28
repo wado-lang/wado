@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798491092981,
+  "lastUpdate": 1798492087750,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104821,6 +104821,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5ad42bd9f9afa3f6e0a98b0a93439cf5008c7036"
         },
         "date": 1798491091986,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd0f9b0d585f842e4d1c90f623eff293ec3b6499",
+          "message": "Merge pull request #3359 from wado-lang/loam-image-decoder\n\nfeat(loam): build a model that takes its image as a BMP, PNG or Netpbm file",
+          "timestamp": "2026-12-29T05:48:00+09:00",
+          "tree_id": "7daeb5f5e4c858ef7a88edfaa787c979f5baa21e",
+          "url": "https://github.com/wado-lang/wado/commit/fd0f9b0d585f842e4d1c90f623eff293ec3b6499"
+        },
+        "date": 1798492087250,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
