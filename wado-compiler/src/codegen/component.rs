@@ -843,7 +843,7 @@ fn expose_self_owned_resources(
     for (_, resource_name) in needed_resources {
         let registry = &project.cm_interface_registry;
         let Some(cm_name) = registry
-            .get_resource_cm_name_by_source(&interface_info.path, resource_name)
+            .get_resource_cm_name_by_source(interface_info.path, resource_name)
             .map(str::to_string)
         else {
             continue;
@@ -852,10 +852,10 @@ fn expose_self_owned_resources(
             builder,
             ctx,
             project,
-            &interface_info.path,
+            interface_info.path,
             resource_name,
             &cm_name,
-            &interface_info.path,
+            interface_info.path,
         );
     }
 }
@@ -2030,7 +2030,7 @@ fn import_function_interface(
             .map(|(wado_name, _)| (interface_info.path.to_string(), wado_name.to_string())),
     );
 
-    let mut type_gen = import_type_gen(&interface_info.path, project, ctx);
+    let mut type_gen = import_type_gen(interface_info.path, project, ctx);
     let exported_error_code: Option<String>;
     let instance_type = {
         let mut instance_type = InstanceType::new();
@@ -2042,7 +2042,7 @@ fn import_function_interface(
             else {
                 continue;
             };
-            let resource_idx = if source == &interface_info.path {
+            let resource_idx = if source == interface_info.path {
                 export_resource(&mut instance_type, cm_name)
             } else {
                 let outer_idx = aliased_type_idx(ctx, project, source, resource_name, cm_name)
@@ -2066,7 +2066,7 @@ fn import_function_interface(
             &mut type_gen,
             project,
             &resource_exports,
-            &interface_info.path,
+            interface_info.path,
             provides,
         );
         for func in &cm_functions {
@@ -2083,7 +2083,7 @@ fn import_function_interface(
         // reached it, so the walk says whether it is there.
         exported_error_code = project
             .cm_interface_registry
-            .own_error_code_cm_name(&interface_info.path)
+            .own_error_code_cm_name(interface_info.path)
             .filter(|cm_name| type_gen.exported(cm_name))
             .map(str::to_string);
 
@@ -2092,19 +2092,19 @@ fn import_function_interface(
     import_instance(
         builder,
         ctx,
-        &interface_info.path,
+        interface_info.path,
         &instance_type,
         exported_error_code.as_deref(),
     );
 
     expose_self_owned_resources(builder, ctx, project, interface_info, &needed_resources);
-    alias_own_error_code(builder, ctx, project, &interface_info.path);
+    alias_own_error_code(builder, ctx, project, interface_info.path);
     alias_provided_types(
         builder,
         ctx,
         project,
         &type_gen,
-        &interface_info.path,
+        interface_info.path,
         provides,
     );
 
@@ -2459,7 +2459,7 @@ fn import_interface_with_resource(
 
         instance_type
     };
-    let instance = import_instance(builder, ctx, &interface_info.path, &instance_type, None);
+    let instance = import_instance(builder, ctx, interface_info.path, &instance_type, None);
 
     // Expose the resource at outer scope, keyed by the interface that declares
     // it: that is the coordinate every other reader asks for.
@@ -2471,7 +2471,7 @@ fn import_interface_with_resource(
             &resource.source,
             &resource.wado_name,
             &resource.cm_name,
-            &interface_info.path,
+            interface_info.path,
         );
     }
 
@@ -2554,7 +2554,7 @@ fn collect_component_asset(asset: &WasmAsset, project: &NirPackage) -> Vec<u8> {
             Some((exported.export.clone(), interface))
         })
         .flat_map(|(export, interface)| {
-            interface.functions.into_iter().filter_map(move |func| {
+            interface.functions.iter().filter_map(move |func| {
                 let used = project.used_wasi_functions.contains(&func.cm_identifier());
                 (!used).then(|| cm_function_path(&export, &func.wasi_func_name))
             })
@@ -2830,7 +2830,7 @@ fn alias_interface_func(
     func: &CmFunctionInfo,
 ) {
     let aliased = builder.alias_export(
-        ctx.instance_idx(&interface_info.path),
+        ctx.instance_idx(interface_info.path),
         &func.wasi_func_name,
         ComponentExportKind::Func,
     );

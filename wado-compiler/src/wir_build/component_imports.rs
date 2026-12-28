@@ -100,7 +100,7 @@ pub fn resolve_import_plan(
         // resource-definer without a getter (`wasi:sockets/types`) flows through
         // the function-interface path below.
         let defines_resources = registry
-            .resources_for_interface(&interface_info.path)
+            .resources_for_interface(interface_info.path)
             .next()
             .is_some();
         if defines_resources && interface_info.resource_type.is_some() {
@@ -133,9 +133,7 @@ pub fn resolve_import_plan(
             continue;
         }
         let here = registry.resources_in_signatures(&used);
-        let uses_external_resources = here
-            .iter()
-            .any(|(source, _)| source != &interface_info.path);
+        let uses_external_resources = here.iter().any(|(source, _)| source != interface_info.path);
         let kind = if uses_external_resources {
             ImportKind::ResourceUsingInterface
         } else {

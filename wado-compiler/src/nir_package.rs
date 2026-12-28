@@ -587,7 +587,7 @@ impl NirPackage {
                     (dependency.provides.iter()).any(|(_, import)| *import == interface.path)
                 })
                 .flat_map(|interface| interface.functions)
-                .any(|func| func.is_async && self.emits_cm_function(&func))
+                .any(|func| func.is_async && self.emits_cm_function(func))
         })
     }
 
@@ -1022,7 +1022,7 @@ impl NirPackage {
     ) -> Vec<&'a CmFunctionInfo> {
         let resources: IndexSet<&str> = self
             .cm_interface_registry
-            .resources_for_interface(&interface.path)
+            .resources_for_interface(interface.path)
             .map(|(wado_name, _)| wado_name)
             .collect();
         let of_resource = |func: &CmFunctionInfo| {

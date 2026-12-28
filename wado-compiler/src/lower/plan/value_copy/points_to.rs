@@ -1086,10 +1086,21 @@ impl Graph {
     }
 
     pub(super) fn solve(&mut self) {
-        self.number_locations_in_node_order();
         if self.pts.len() >= SUBSTITUTED_NODES {
-            self.substitute();
+            self.solve_substituted();
+        } else {
+            self.number_locations_in_node_order();
+            self.propagate();
         }
+    }
+
+    fn solve_substituted(&mut self) {
+        self.number_locations_in_node_order();
+        self.substitute();
+        self.propagate();
+    }
+
+    fn propagate(&mut self) {
         while let Some(node) = self.work.pop() {
             if self.find(node) != node {
                 continue;
@@ -2078,7 +2089,7 @@ mod tests {
         g.copy(z, a);
         g.load(q, z);
         g.add(q, b);
-        g.solve();
+        g.solve_substituted();
         let root = g.find(b);
         for node in [z, a] {
             assert_eq!(g.find(node), root);
@@ -2106,7 +2117,7 @@ mod tests {
             g.copy(t, node);
         }
         g.load(s, f);
-        g.solve();
+        g.solve_substituted();
         assert_eq!(g.find(x), g.find(y));
         for node in [z, f] {
             assert_ne!(g.find(node), g.find(x));
@@ -2123,7 +2134,7 @@ mod tests {
         let [s, n, l] = [(); 3].map(|()| g.node());
         g.add(s, l);
         g.copy(s, n);
-        g.solve();
+        g.solve_substituted();
         assert_eq!(g.find(n), g.find(s));
     }
 }

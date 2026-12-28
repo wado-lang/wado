@@ -217,12 +217,12 @@ fn holding_cm_calls<'a>(
         .collect()
 }
 
-/// Shared driver for the `synthesize_*` binding passes: walk every one of the
-/// `sites`' function bodies with `find` (an exhaustive [`TirRefVisitor`] traversal whose
-/// coverage matches the rewriter's, so a call nested in an `if`-expression
-/// branch still gets its helper generated), dedupe matches by helper name, and
-/// synthesize one function per key. The helpers belong to the entry module,
-/// which is where `rewrite_cm_resource_methods` points its `entry_call`s.
+/// Shared driver for the `synthesize_*` binding passes: walk each body of
+/// `sites` with `find` (an exhaustive [`TirRefVisitor`] traversal whose coverage
+/// matches the rewriter's, so a call nested in an `if`-expression branch still
+/// gets its helper generated), dedupe matches by helper name, and synthesize one
+/// function per key. The helpers belong to the entry module, which is where
+/// `rewrite_cm_resource_methods` points its `entry_call`s.
 fn synthesize_bindings<K>(
     sites: &BindingSites<'_>,
     find: impl Fn(&TypeTable, &TirExpr) -> Option<(String, K)>,
