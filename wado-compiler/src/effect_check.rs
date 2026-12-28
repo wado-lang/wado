@@ -743,11 +743,13 @@ fn run_effect_checks(
                         .and_then(|key| index.interfaces.get(&key))
                         .map(|(effect, _)| index.handler_held.implied(effect).cloned().collect());
                     for method in &impl_block.methods {
-                        let inherits_ambient = trait_key.is_some_and(|key| {
-                            index
-                                .ambient_trait_methods
-                                .contains(&(key, method.name.clone()))
-                        });
+                        let inherits_ambient = trait_key
+                            .and_then(|key| {
+                                (index.resolutions.defs()).declared_method(key, &method.name)
+                            })
+                            .is_some_and(|declared| {
+                                index.ambient_trait_methods.contains(&declared)
+                            });
                         let held = match &mentioned {
                             _ if inherits_ambient => Held::Every,
                             Some(mentioned) => Held::Mentioned(mentioned),
@@ -761,7 +763,15 @@ fn run_effect_checks(
                 Item::Trait(trait_decl) => {
                     let enclosing = allows(&trait_decl.attrs);
                     for method in &trait_decl.methods {
+<<<<<<< HEAD
                         let held = Held::Only(&[]);
+||||||| 5d5af8c3900
+                        let declared = &index.trait_method_effects[&(def, method.name.clone())];
+                        let held = Held::Only(declared);
+=======
+                        let declared = index.resolutions.defs().def_at(method.id);
+                        let held = Held::Only(&index.trait_method_effects[&declared]);
+>>>>>>> origin/main
                         check_function_effects_sem(
                             sem, src, method, index, held, enclosing, out, solved, log,
                         );
@@ -901,9 +911,6 @@ fn reach_summaries<'a>(log: &ReachLog, checked: &'a ReachedEffects) -> Summaries
         }
     }
 }
-
-/// A trait method, by the trait's declaration and the method name.
-type TraitMethodKey = (DefId, String);
 
 /// Every loaded module's syntax, by its source.
 type Modules = IndexMap<ModuleSource, ast::Module>;
@@ -1231,9 +1238,16 @@ pub(crate) struct OwnedEffectData {
     fn_returns: IndexMap<AstId, TypeId>,
     mangled_index: IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     mangled_params: IndexMap<(ModuleSource, String), Vec<TypeId>>,
+<<<<<<< HEAD
     trait_method_decls: IndexMap<TraitMethodKey, AstId>,
+||||||| 5d5af8c3900
+    trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>>,
+    trait_method_decls: IndexMap<TraitMethodKey, AstId>,
+=======
+    trait_method_effects: IndexMap<DefId, Vec<EffectRef>>,
+>>>>>>> origin/main
     /// The trait methods whose `#[ambient(_)]` every impl inherits.
-    ambient_trait_methods: IndexSet<TraitMethodKey>,
+    ambient_trait_methods: IndexSet<DefId>,
     /// The traits that leave their effects to the impl — a `with _` head, or a
     /// bare one, which reads as the same.
     open_traits: IndexSet<DefId>,
@@ -1261,7 +1275,7 @@ pub(crate) struct OwnedEffectData {
     /// the next handler out.
     forwarding_blocks: IndexSet<DefId>,
     resources: IndexSet<EffectRef>,
-    drop_is_an_operation: IndexSet<DefId>,
+    releases: IndexSet<DefId>,
     closure: Propagation,
     handler_held: Propagation,
     /// Each interface and resource declaration's effect and `#[cm]` FQ.
@@ -1322,10 +1336,10 @@ impl OwnedEffectData {
             .iter()
             .map(|resource| resource_effect(resolutions, defs.def_at(resource.id)))
             .collect();
-        let drop_is_an_operation: IndexSet<DefId> = resource_decls
+        let releases: IndexSet<DefId> = resource_decls
             .iter()
-            .filter(|resource| resource.release_operation().is_none())
-            .map(|resource| defs.def_at(resource.id))
+            .filter_map(|resource| resource.release_operation())
+            .map(|release| defs.def_at(release.id))
             .collect();
 
         // Effect / resource propagation closure: holding effect `E` admits the
@@ -1336,15 +1350,37 @@ impl OwnedEffectData {
         let handler_held =
             build_propagation_closure_sem(modules, types, state, &members, Holder::Handler);
 
+<<<<<<< HEAD
         let mut trait_method_decls: IndexMap<TraitMethodKey, AstId> = IndexMap::default();
+||||||| 5d5af8c3900
+        // An empty entry is meaningful: the method exists and grants nothing.
+        // A declaration has no body, so `fn_effects` holds nothing for it.
+        let mut trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>> =
+            IndexMap::default();
+        let mut trait_method_decls: IndexMap<TraitMethodKey, AstId> = IndexMap::default();
+=======
+        // An empty entry is meaningful: the method exists and grants nothing.
+        // A declaration has no body, so `fn_effects` holds nothing for it.
+        let mut trait_method_effects: IndexMap<DefId, Vec<EffectRef>> = IndexMap::default();
+>>>>>>> origin/main
         let mut open_traits: IndexSet<DefId> = IndexSet::default();
         let mut supertraits: IndexMap<DefId, Vec<DefId>> = IndexMap::default();
         // The trait methods that write no clause of their own, so the head's
         // effects are theirs. An impl of one of these alone brings what the
         // head resolves to; a method's own clause overrides the head.
+<<<<<<< HEAD
         let mut head_methods: IndexSet<TraitMethodKey> = IndexSet::default();
         let mut ambient_trait_methods: IndexSet<TraitMethodKey> = IndexSet::default();
         for module in modules.values() {
+||||||| 5d5af8c3900
+        let mut head_methods: IndexSet<TraitMethodKey> = IndexSet::default();
+        let mut ambient_trait_methods: IndexSet<TraitMethodKey> = IndexSet::default();
+        for (src, module) in modules {
+=======
+        let mut head_methods: IndexSet<DefId> = IndexSet::default();
+        let mut ambient_trait_methods: IndexSet<DefId> = IndexSet::default();
+        for (src, module) in modules {
+>>>>>>> origin/main
             for item in &module.items {
                 let Item::Trait(trait_decl) = item else {
                     continue;
@@ -1358,12 +1394,30 @@ impl OwnedEffectData {
                     supertraits.insert(def, supers);
                 }
                 for method in &trait_decl.methods {
+                    let declared = defs.def_at(method.id);
                     if ambient_admits_every(&method.attrs) {
-                        ambient_trait_methods.insert((def, method.name.clone()));
+                        ambient_trait_methods.insert(declared);
                     }
+<<<<<<< HEAD
                     trait_method_decls.insert((def, method.name.clone()), method.id);
+||||||| 5d5af8c3900
+                    let effects = method
+                        .effects
+                        .iter()
+                        .map(|effect| resolutions.effect_named(effect, src))
+                        .collect();
+                    trait_method_effects.insert((def, method.name.clone()), effects);
+                    trait_method_decls.insert((def, method.name.clone()), method.id);
+=======
+                    let effects = method
+                        .effects
+                        .iter()
+                        .map(|effect| resolutions.effect_named(effect, src))
+                        .collect();
+                    trait_method_effects.insert(declared, effects);
+>>>>>>> origin/main
                     if method.effects_source == ast::EffectsSource::Inherited {
-                        head_methods.insert((def, method.name.clone()));
+                        head_methods.insert(declared);
                     }
                 }
             }
@@ -1414,7 +1468,10 @@ impl OwnedEffectData {
                         let brought_to_head = |trait_key: DefId| -> Vec<EffectRef> {
                             let mut brought: Vec<EffectRef> = Vec::new();
                             for method in &block.methods {
-                                if !head_methods.contains(&(trait_key, method.name.clone())) {
+                                if !defs
+                                    .declared_method(trait_key, &method.name)
+                                    .is_some_and(|declared| head_methods.contains(&declared))
+                                {
                                     continue;
                                 }
                                 for effect in fn_effects.get(&method.id).into_iter().flatten() {
@@ -1521,7 +1578,14 @@ impl OwnedEffectData {
             fn_returns,
             mangled_index,
             mangled_params,
+<<<<<<< HEAD
             trait_method_decls,
+||||||| 5d5af8c3900
+            trait_method_effects,
+            trait_method_decls,
+=======
+            trait_method_effects,
+>>>>>>> origin/main
             ambient_trait_methods,
             open_traits,
             supertraits,
@@ -1533,7 +1597,7 @@ impl OwnedEffectData {
             block_effects,
             forwarding_blocks,
             resources,
-            drop_is_an_operation,
+            releases,
             closure,
             handler_held,
             interfaces,
@@ -1558,7 +1622,14 @@ impl OwnedEffectData {
             fn_returns: &self.fn_returns,
             mangled_index: &self.mangled_index,
             mangled_params: &self.mangled_params,
+<<<<<<< HEAD
             trait_method_decls: &self.trait_method_decls,
+||||||| 5d5af8c3900
+            trait_method_effects: &self.trait_method_effects,
+            trait_method_decls: &self.trait_method_decls,
+=======
+            trait_method_effects: &self.trait_method_effects,
+>>>>>>> origin/main
             ambient_trait_methods: &self.ambient_trait_methods,
             open_traits: &self.open_traits,
             supertraits: &self.supertraits,
@@ -1570,7 +1641,7 @@ impl OwnedEffectData {
             block_effects: &self.block_effects,
             forwarding_blocks: &self.forwarding_blocks,
             resources: &self.resources,
-            drop_is_an_operation: &self.drop_is_an_operation,
+            releases: &self.releases,
             closure: &self.closure,
             handler_held: &self.handler_held,
             interfaces: &self.interfaces,
@@ -1605,8 +1676,21 @@ struct EffectIndex<'a> {
     mangled_index: &'a IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     /// `(module, mangled name)` → parameter type ids.
     mangled_params: &'a IndexMap<(ModuleSource, String), Vec<TypeId>>,
+<<<<<<< HEAD
     trait_method_decls: &'a IndexMap<TraitMethodKey, AstId>,
     ambient_trait_methods: &'a IndexSet<TraitMethodKey>,
+||||||| 5d5af8c3900
+    /// Trait method → the effects it declares. A call through a type
+    /// parameter's bound selects no impl, so this is what it can demand.
+    trait_method_effects: &'a IndexMap<TraitMethodKey, Vec<EffectRef>>,
+    trait_method_decls: &'a IndexMap<TraitMethodKey, AstId>,
+    ambient_trait_methods: &'a IndexSet<TraitMethodKey>,
+=======
+    /// Trait method → the effects it declares. A call through a type
+    /// parameter's bound selects no impl, so this is what it can demand.
+    trait_method_effects: &'a IndexMap<DefId, Vec<EffectRef>>,
+    ambient_trait_methods: &'a IndexSet<DefId>,
+>>>>>>> origin/main
     /// The traits that leave their effects to the impl.
     open_traits: &'a IndexSet<DefId>,
     /// Each trait's transitive supertraits.
@@ -1627,9 +1711,8 @@ struct EffectIndex<'a> {
     forwarding_blocks: &'a IndexSet<DefId>,
     /// Declared resources, for classifying a missing effect.
     resources: &'a IndexSet<EffectRef>,
-    /// The resources declaring no release operation, so a `drop` one declares
-    /// is an ordinary operation.
-    drop_is_an_operation: &'a IndexSet<DefId>,
+    /// Every resource's release operation, where it declares one.
+    releases: &'a IndexSet<DefId>,
     /// Effect → implied resources propagation closure.
     closure: &'a Propagation,
     /// What a handler of each effect holds ([`Holder::Handler`]).
@@ -1833,8 +1916,13 @@ fn check_impl_effect_conformance(
     else {
         return;
     };
+    let defs = index.resolutions.defs();
     for method in &impl_block.methods {
-        let Some(declared_by_trait) = index.effects_declared_by(trait_name, &method.name) else {
+        let Some(declared_by_trait) = trait_name
+            .canonical()
+            .and_then(|trait_| defs.declared_method(trait_, &method.name))
+            .and_then(|declared| index.trait_method_effects.get(&declared))
+        else {
             continue;
         };
         let Some(declared) = index.fn_effects.get(&method.id) else {
@@ -2427,9 +2515,6 @@ fn admitted_effects(
 /// The `#[ambient]` argument admitting every effect.
 const AMBIENT_EVERY: &str = "_";
 
-/// The operation releasing a resource's handle.
-const RESOURCE_DROP: &str = "drop";
-
 /// Whether `#[ambient(_)]` waives every effect the item performs.
 fn ambient_admits_every(attrs: &[Attribute]) -> bool {
     ambient_names(attrs).any(|name| name.name == AMBIENT_EVERY)
@@ -2740,8 +2825,9 @@ impl EffectIndex<'_> {
             && method_info.trait_name.is_none()
             && let Some(declaring) = method_info.receiver().def()
             && self.resolutions.defs().kind(declaring) == DefKind::Resource
-            && (method_info.method_name != RESOURCE_DROP
-                || self.drop_is_an_operation.contains(&declaring))
+            && !(func_ref.template.as_ref())
+                .and_then(TemplateId::def)
+                .is_some_and(|operation| self.releases.contains(&operation))
         {
             assert!(
                 self.interfaces.contains_key(&declaring),
@@ -3164,6 +3250,7 @@ impl EffectIndex<'_> {
     /// The effects the trait method behind a dispatch declares. `None` where
     /// the dispatch names no trait, or names an `interface` or a `resource`.
     fn declared_by_trait(&self, func_ref: &FunctionRef) -> Option<&[EffectRef]> {
+<<<<<<< HEAD
         let method_info = func_ref.method_info.as_ref()?;
         self.effects_declared_by(
             method_info.trait_name.as_ref()?,
@@ -3178,6 +3265,26 @@ impl EffectIndex<'_> {
             .trait_method_decls
             .get(&(trait_name.canonical()?, method.to_string()))?;
         Some(&self.fn_effects[declaration])
+||||||| 5d5af8c3900
+        let method_info = func_ref.method_info.as_ref()?;
+        self.effects_declared_by(
+            method_info.trait_name.as_ref()?,
+            method_info.declared_method_name(),
+        )
+    }
+
+    /// The effects one trait method declares. `None` for a name no trait
+    /// declares, an `interface` operation, or a `resource` method.
+    fn effects_declared_by(&self, trait_name: &FqTraitName, method: &str) -> Option<&[EffectRef]> {
+        self.trait_method_effects
+            .get(&(trait_name.canonical()?, method.to_string()))
+            .map(Vec::as_slice)
+=======
+        let method = self
+            .types
+            .implemented_method(func_ref.method_info.as_ref()?)?;
+        self.trait_method_effects.get(&method).map(Vec::as_slice)
+>>>>>>> origin/main
     }
 
     /// Parameter type ids for a method / static dispatch target.
@@ -3207,12 +3314,10 @@ impl EffectIndex<'_> {
         if func_ref.template.is_some() {
             return None;
         }
-        let method_info = func_ref.method_info.as_ref()?;
-        let key = (
-            method_info.trait_name.as_ref()?.canonical()?,
-            method_info.declared_method_name().to_string(),
-        );
-        self.trait_method_decls.get(&key).copied()
+        let method = self
+            .types
+            .implemented_method(func_ref.method_info.as_ref()?)?;
+        Some(self.resolutions.defs().ast_id(method))
     }
 
     /// The declaration whose body a dispatch to `func_ref` runs.

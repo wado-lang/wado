@@ -1,8 +1,11 @@
 //! The cases of the operators on sequences and optionals. A case makes one from
 //! the tensors it is fed and reads tensors back out of it.
 
-use loam_oracle::model::{Attr, FLOAT, INT32, INT64, Node, node, sequence_type, tensor_type};
+use loam_oracle::model::{
+    Attr, Dim, FLOAT, INT32, INT64, Node, node, sequence_type, tensor_type, value_info,
+};
 
+use super::recurrence::region;
 use super::{Spec, T, float, i, int32, int64, to};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -11,6 +14,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     edits(add);
     empties(add);
     joins(add);
+    maps(add);
     optionals(add);
 }
 
@@ -246,6 +250,97 @@ fn joins(add: &mut impl FnMut(&str, Spec)) {
                 node("SequenceConstruct", &["A", "B"], &["S"], &[]),
                 node("SequenceErase", &["S", "P"], &["L"], &[]),
                 node("ConcatFromSequence", &["L"], &["Y"], &[("axis", i(1))]),
+            ],
+        ),
+    );
+}
+
+fn maps(add: &mut impl FnMut(&str, Spec)) {
+    // The body `nodes` over matrices of three columns, giving as many.
+    let body = |nodes: &[Node], inputs: &[&str], outputs: &[&str]| {
+        let named = |names: &[&str], rows: &'static str| -> Vec<_> {
+            let dims = [Dim::Param(rows), Dim::Value(3)];
+            names
+                .iter()
+                .map(|n| value_info(n, FLOAT, Some(&dims)))
+                .collect()
+        };
+        (
+            "body",
+            region("each", nodes, named(inputs, "N"), named(outputs, "M")),
+        )
+    };
+    let negated = node("Neg", &["x"], &["y"], &[]);
+    let once = body(&[negated], &["x"], &["y"]);
+    add(
+        "SequenceMap",
+        over(
+            &[],
+            vec![
+                listed(),
+                node("SequenceMap", &["S"], &["L"], &[once]),
+                whole("L"),
+            ],
+        )
+        .opset(17),
+    );
+    // A tensor beside the sequence is every sample's, and so is one the body
+    // reads around it.
+    let joined = |other| node("Concat", &["x", other], &["y"], &[("axis", i(0))]);
+    add(
+        "SequenceMapTensor",
+        over(
+            &[],
+            vec![
+                listed(),
+                node(
+                    "SequenceMap",
+                    &["S", "B"],
+                    &["L"],
+                    &[body(&[joined("b")], &["x", "b"], &["y"])],
+                ),
+                whole("L"),
+            ],
+        ),
+    );
+    add(
+        "SequenceMapAround",
+        over(
+            &[],
+            vec![
+                listed(),
+                node("Neg", &["B"], &["C"], &[]),
+                node(
+                    "SequenceMap",
+                    &["S"],
+                    &["L"],
+                    &[body(&[joined("C")], &["x"], &["y"])],
+                ),
+                whole("L"),
+            ],
+        ),
+    );
+    let paired = [
+        node("Mul", &["x", "w"], &["y"], &[]),
+        node("Sub", &["x", "y"], &["z"], &[]),
+    ];
+    add(
+        "SequenceMapPaired",
+        over(
+            &[],
+            vec![
+                listed(),
+                node("Neg", &["A"], &["C"], &[]),
+                node("SequenceConstruct", &["C", "B", "A"], &["T"], &[]),
+                node(
+                    "SequenceMap",
+                    &["S", "T"],
+                    &["L", "K"],
+                    &[body(&paired, &["x", "w"], &["y", "z"])],
+                ),
+                node("ConcatFromSequence", &["L"], &["P"], &[("axis", i(0))]),
+                node("ConcatFromSequence", &["K"], &["Q"], &[("axis", i(0))]),
+                node("Concat", &["P", "Q"], &["Y"], &[("axis", i(1))]),
             ],
         ),
     );

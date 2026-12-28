@@ -318,13 +318,6 @@ impl LocalMethodName {
         }
     }
 
-    /// The declaration of the trait this method implements; `None` for an
-    /// inherent method.
-    #[must_use]
-    pub fn trait_decl(&self) -> Option<DefId> {
-        self.trait_name.as_ref().map(FqTraitName::called_decl)
-    }
-
     /// The typed receiver shape — the query consumers use to reason about the
     /// receiver instead of parsing its mangled identity.
     #[must_use]

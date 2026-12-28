@@ -1029,6 +1029,133 @@ impl OperatorCase for ConcatFromSequenceRaggedCase {
     }
 }
 
+use SequenceMapGraph from "../SequenceMap.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceMapCase {
+}
+
+impl OperatorCase for SequenceMapCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceMap.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceMapGraph::Model::new(SequenceMapGraph::Params::embedded(backend));
+        return Computed::floats(SequenceMapGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceMapCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceMapTensorGraph from "../SequenceMapTensor.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceMapTensorCase {
+}
+
+impl OperatorCase for SequenceMapTensorCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceMapTensor.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceMapTensorGraph::Model::new(SequenceMapTensorGraph::Params::embedded(backend));
+        return Computed::floats(SequenceMapTensorGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceMapTensorCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceMapAroundGraph from "../SequenceMapAround.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceMapAroundCase {
+}
+
+impl OperatorCase for SequenceMapAroundCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceMapAround.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceMapAroundGraph::Model::new(SequenceMapAroundGraph::Params::embedded(backend));
+        return Computed::floats(SequenceMapAroundGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceMapAroundCase::computed(cpu, inputs);
+    }
+}
+
+use SequenceMapPairedGraph from "../SequenceMapPaired.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SequenceMapPairedCase {
+}
+
+impl OperatorCase for SequenceMapPairedCase {
+    fn oracle() -> String {
+        return #include_str("../SequenceMapPaired.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SequenceMapPairedGraph::Model::new(SequenceMapPairedGraph::Params::embedded(backend));
+        return Computed::floats(SequenceMapPairedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SequenceMapPairedCase::computed(cpu, inputs);
+    }
+}
+
 use OptionalHasElementGraph from "../OptionalHasElement.onnx"
     with {
         type: "onnx",

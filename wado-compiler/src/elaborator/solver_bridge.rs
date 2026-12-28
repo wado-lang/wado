@@ -285,6 +285,7 @@ impl Lowering {
                 | DefKind::FlagsMember
                 | DefKind::Impl
                 | DefKind::Method
+                | DefKind::ReservedMethod
                 | DefKind::Constant => {}
             }
         }
@@ -1061,6 +1062,7 @@ fn representative(
                 | DefKind::Trait
                 | DefKind::Impl
                 | DefKind::Method
+                | DefKind::ReservedMethod
                 | DefKind::Constant
                 | DefKind::World
                 | DefKind::Global

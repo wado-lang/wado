@@ -136,6 +136,22 @@ test "ConcatFromSequence along a new middle axis" {
     agrees_on_cpu::<cases::ConcatFromSequenceStackedMiddleCase>();
 }
 
+test "SequenceMap" {
+    agrees_on_cpu::<cases::SequenceMapCase>();
+}
+
+test "SequenceMap over a tensor beside the sequence" {
+    agrees_on_cpu::<cases::SequenceMapTensorCase>();
+}
+
+test "SequenceMap whose body reads a tensor around it" {
+    agrees_on_cpu::<cases::SequenceMapAroundCase>();
+}
+
+test "SequenceMap over two sequences, giving two" {
+    agrees_on_cpu::<cases::SequenceMapPairedCase>();
+}
+
 test "OptionalHasElement of an optional that holds one" {
     agrees_on_cpu::<cases::OptionalHasElementCase>();
 }

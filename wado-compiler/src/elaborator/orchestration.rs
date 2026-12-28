@@ -26,7 +26,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::pgo::{Applied, MarkMap};
 use crate::symbol::SymbolTable;
 use crate::tir::{TirModule, TypeId};
-use crate::type_table::TypeTable;
+use crate::type_table::{ResourceRelease, TypeTable};
 use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
@@ -46,17 +46,17 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::dependency_snapshot;
 use crate::elaborator::infer_hole::InferHoleTable;
 use crate::elaborator::item::{
-    register_enum_compiler_items, register_trait_compiler_item, register_tuple_compiler_item,
-    register_type_compiler_item, register_variant_compiler_items,
+    register_enum_compiler_items, register_struct_compiler_items, register_trait_compiler_item,
+    register_tuple_compiler_item, register_type_compiler_item, register_variant_compiler_items,
 };
 use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, References};
 use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, NamespaceImports, TraitEnv, impl_coherence_violations,
-    inherent_impl_overlaps, is_user_local, namespace_imports_of, written_arg_nodes,
-    written_type_source,
+    ImplHeader, ImplMethodHeader, ImplTargetKey, NamespaceImports, TraitEnv,
+    impl_coherence_violations, inherent_impl_overlaps, is_user_local, namespace_imports_of,
+    written_arg_nodes, written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -1076,14 +1076,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 Vec::new(),
                             ),
                         );
-                        register_type_compiler_item(
+                        register_struct_compiler_items(
                             type_table,
-                            CompilerItemKind::Struct,
-                            &struct_decl.attrs,
-                            struct_decl.id,
-                            &struct_decl.name,
+                            struct_decl,
                             module_source,
-                            struct_decl.span,
                             logger,
                         );
                     }
@@ -1127,15 +1123,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 declared_handle_classes(&resource_decl.attrs),
                             );
                         } else if !resource_decl.has_host() {
-                            type_table
-                                .borrow_mut()
-                                .mark_hostless_resource(def, resource_decl.droppable());
+                            type_table.borrow_mut().mark_hostless_resource(def);
                         }
-                        match resource_decl.drop_cm_name() {
-                            Ok(Some(cm_name)) => {
-                                type_table.borrow_mut().record_resource_drop(def, cm_name);
-                            }
-                            Ok(None) => {}
+                        let cm_name = match resource_decl.drop_cm_name() {
+                            Ok(cm_name) => cm_name,
                             Err(unknown) => {
                                 let _ = logger.error_in(
                                     module_source,
@@ -1149,7 +1140,17 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                         span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
                                     },
                                 );
+                                None
                             }
+                        };
+                        if let Some(release) = resource_decl.release_operation() {
+                            type_table.borrow_mut().record_resource_release(
+                                def,
+                                ResourceRelease {
+                                    operation: resolutions.defs().def_at(release.id),
+                                    cm_name,
+                                },
+                            );
                         }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
@@ -1163,7 +1164,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 .map(|m| ResourceMethodName {
                                     name: m.name.clone(),
                                     span: m.span,
-                                    unavailable: m.unavailable_attr().is_some(),
+                                    unavailable: (resolutions.defs())
+                                        .is_reserved(resolutions.defs().def_at(m.id)),
                                 })
                                 .collect(),
                         );
@@ -1542,9 +1544,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             };
             let defs = resolutions.defs();
             if defs.kind(decl_key).is_effect() {
-                let operations = defs.members(decl_key);
                 for method in &header.methods {
-                    if operations.iter().all(|&op| defs.name(op) != method.name) {
+                    if defs.declared_method(decl_key, &method.name).is_none() {
                         let _ = logger.error_in(
                             &header.module,
                             TypeError::HandlerMethodNotAnOperation {
@@ -1604,6 +1605,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 }
             }
             for required in decl.methods.iter().filter(|m| m.is_required()) {
+                // A name the impl reserves says the method is absent on purpose.
                 if header.methods.iter().all(|m| m.name != required.name) {
                     let _ = logger.error_in(
                         &header.module,
@@ -1618,7 +1620,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             for method in &header.methods {
                 // An impl may declare a method the trait does not: a helper its
                 // own bodies call on `self` (WEP 2026-09-01).
-                let Some(declared) = decl.methods.iter().find(|m| m.name == method.name) else {
+                let Some(declared) = ImplMethodHeader::declared(&decl.methods, &method.name) else {
                     continue;
                 };
                 if let Some(span) = method.contract {
@@ -3050,7 +3052,7 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
         // A call through a generic bound has its block picked by
         // monomorphization, so the trait's method stands for every impl's.
         for method in &header.methods {
-            if let Some(declared) = tysys.declared_method(trait_, &method.name) {
+            if let Some(declared) = defs.declared_method(trait_, &method.name) {
                 edge(declared, method.def);
             }
         }
@@ -3072,7 +3074,8 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
             });
             for specific in specifics {
                 for method in &generic.methods {
-                    let Some(yields_to) = specific.methods.iter().find(|m| m.name == method.name)
+                    let Some(yields_to) =
+                        ImplMethodHeader::declared(&specific.methods, &method.name)
                     else {
                         continue;
                     };

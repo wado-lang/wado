@@ -62,8 +62,9 @@ tensorValues   : LBRACE (tensorElem (COMMA tensorElem)*)? RBRACE ;
 tensorElem     : INT | FLOAT | STRING | ID ;
 
 // `ID (` is `seq(T)`, `optional(T)` or `map(K, V)`; the reader decides which and
-// refuses the rest, a map too. Nothing else in a type position is followed by `(`.
-type       : ID LPAREN type (COMMA type)? RPAREN | tensorType ;
+// refuses the rest. Nothing else in a type position is followed by `(`.
+type       : ID LPAREN (keyType COMMA)? type RPAREN | tensorType ;
+keyType    : ID ;
 tensorType : ID (LBRACK dims? RBRACK)? ;
 dims       : dim (COMMA dim)* ;
 
