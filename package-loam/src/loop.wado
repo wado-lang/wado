@@ -225,9 +225,10 @@ impl Run {
             }
             let is_settled = returned == self.carried;
             self.carried = returned;
-            // A run is asked for by a true condition, save where none is.
-            let unread = !is_unasked || self.reads_condition || is_true(&model.checked, &self.given.outputs[0].name);
-            if is_settled && unread {
+            // The body takes the condition as true. Where the loop asks for it,
+            // no run follows a false one.
+            let is_taken = !is_unasked || self.reads_condition || is_true(&model.checked, &self.given.outputs[0].name);
+            if is_settled && is_taken {
                 if has_lone {
                     return Result::Err(refusal(
                         self.node,
@@ -236,7 +237,7 @@ impl Run {
                 }
                 return Result::Ok(model);
             }
-            self.reads_condition = self.reads_condition || !unread;
+            self.reads_condition = self.reads_condition || !is_taken;
         }
     }
 

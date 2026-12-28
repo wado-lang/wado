@@ -570,6 +570,40 @@ impl OperatorCase for LoopUnaskedCase {
     }
 }
 
+use LoopUnaskedReadGraph from "../LoopUnaskedRead.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LoopUnaskedReadCase {
+}
+
+impl OperatorCase for LoopUnaskedReadCase {
+    fn oracle() -> String {
+        return #include_str("../LoopUnaskedRead.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LoopUnaskedReadGraph::Model::new(LoopUnaskedReadGraph::Params::embedded(backend));
+        return Computed::floats(LoopUnaskedReadGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LoopUnaskedReadCase::computed(cpu, inputs);
+    }
+}
+
 use LoopGrownGraph from "../LoopGrown.onnx"
     with {
         type: "onnx",

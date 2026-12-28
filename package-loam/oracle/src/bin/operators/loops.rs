@@ -44,6 +44,11 @@ fn kept() -> Node {
     node("Identity", &["c"], &["d"], &[])
 }
 
+/// A (2, 3) matrix, as `A` and `B` are.
+fn matrix(name: &str) -> ValueInfoProto {
+    value_info(name, FLOAT, Some(&[Dim::Value(2), Dim::Value(3)]))
+}
+
 /// A body that adds `A`, which it reads around it, to the matrix `s`, and gives
 /// the sum less the number of the run too.
 fn summing(condition: &[Node]) -> (&'static str, Attr) {
@@ -53,8 +58,6 @@ fn summing(condition: &[Node]) -> (&'static str, Attr) {
         node("Sub", &["t", "f"], &["p"], &[]),
     ];
     nodes.extend_from_slice(condition);
-    let rows = [Dim::Value(2), Dim::Value(3)];
-    let matrix = |name| value_info(name, FLOAT, Some(&rows));
     body(&nodes, vec![matrix("s")], vec![matrix("t"), matrix("p")])
 }
 
@@ -120,7 +123,7 @@ fn counted(add: &mut impl FnMut(&str, Spec)) {
         )
         .counted(),
     );
-    // Two of its values it carries are integers, and it ends after a count.
+    // Fibonacci numbers, each run handing on the last two.
     let next = [
         node("Add", &["a", "b"], &["e"], &[]),
         node("Identity", &["b"], &["g"], &[]),
@@ -148,8 +151,6 @@ fn counted(add: &mut impl FnMut(&str, Spec)) {
         node("Mul", &["u", "A"], &["v"], &[]),
         node("Identity", &["k"], &["l"], &[]),
     ];
-    let rows = [Dim::Value(2), Dim::Value(3)];
-    let matrix = |name| value_info(name, FLOAT, Some(&rows));
     let inner = region(
         "inner",
         &inner,
@@ -173,10 +174,10 @@ fn counted(add: &mut impl FnMut(&str, Spec)) {
 /// Loops that end by their condition.
 fn stopped(add: &mut impl FnMut(&str, Spec)) {
     // Until the number of the run reaches 2.
-    let two = ("T", int64(&[], &[2]));
+    let two = [("T", int64(&[], &[2]))];
     let until = || summing(&[node("Less", &["n", "T"], &["d"], &[])]);
     let named = |fed: &[(&str, T)], given: &[(&str, T)], inputs, outputs: &[&str]| {
-        let inits = [&[two.clone()], given].concat();
+        let inits = [&two, given].concat();
         over(fed, &inits, inputs, outputs, until()).counted()
     };
     add(
@@ -200,7 +201,7 @@ fn stopped(add: &mut impl FnMut(&str, Spec)) {
     // The condition comes from the run.
     let mut fed = over(
         &[("Q", int64(&[], &[1]))],
-        &[two.clone()],
+        &two,
         ["", "C"],
         &["F", "Y"],
         until(),
@@ -217,12 +218,40 @@ fn stopped(add: &mut impl FnMut(&str, Spec)) {
 fn unasked(add: &mut impl FnMut(&str, Spec)) {
     let always = |held| vec![node("Loop", &["M", "", "B"], &["F", "Y"], &[held])];
     let first = node("Less", &["n", "T"], &["d"], &[]);
-    let one = ("T", int64(&[], &[1]));
+    let one = [("T", int64(&[], &[1]))];
     add(
         "LoopUnasked",
-        over(&trips(3), &[one], ["M", ""], &["F", "Y"], summing(&[first]))
+        over(&trips(3), &one, ["M", ""], &["F", "Y"], summing(&[first]))
             .counted()
             .by(&[], always(summing(&[kept()]))),
+    );
+    // The body reads the condition the run before it gave, which the loop
+    // onnxruntime runs carries beside the one it asks for.
+    let read = |taken: &str, given: &str| {
+        vec![
+            node("Add", &["s", "A"], &["t"], &[]),
+            node("Where", &[taken, "t", "s"], &["p"], &[]),
+            node("Less", &["n", "T"], &[given], &[]),
+        ]
+    };
+    let mut carrying = read("e", "g");
+    carrying.push(kept());
+    let carrying = body(
+        &carrying,
+        vec![matrix("s"), scalar("e", BOOL)],
+        vec![matrix("t"), scalar("g", BOOL), matrix("p")],
+    );
+    let given = body(
+        &read("c", "d"),
+        vec![matrix("s")],
+        vec![matrix("t"), matrix("p")],
+    );
+    let carried = node("Loop", &["M", "", "B", "C"], &["F", "G", "Y"], &[carrying]);
+    add(
+        "LoopUnaskedRead",
+        over(&trips(4), &one, ["M", ""], &["F", "Y"], given)
+            .counted()
+            .by(&asked(true), vec![carried]),
     );
 }
 
@@ -253,7 +282,7 @@ fn changing(add: &mut impl FnMut(&str, Spec)) {
         r#type: Some(sequence_type(tensor_type(FLOAT, None))),
         ..ValueInfoProto::default()
     };
-    let gathering = body(
+    let gathering = [body(
         &[
             node("LessOrEqual", &["K", "n"], &["k"], &[]),
             node("Compress", &["A", "k"], &["r"], &[("axis", i(0))]),
@@ -262,13 +291,13 @@ fn changing(add: &mut impl FnMut(&str, Spec)) {
         ],
         vec![tensors("s")],
         vec![tensors("t")],
-    );
+    )];
     let gathered = |first: Node| {
         Spec::new(
             &[("A", float(&[4, 3])), ("M", int64(&[], &[3]))],
             vec![
                 first,
-                node("Loop", &["M", "", "E"], &["L"], &[gathering.clone()]),
+                node("Loop", &["M", "", "E"], &["L"], &gathering),
                 node("ConcatFromSequence", &["L"], &["Y"], &[("axis", i(0))]),
             ],
         )

@@ -206,6 +206,17 @@ impl BodyRun {
         return `${self.module}_${index}`;
     }
 
+    /// The argument that hands every run the operand `index`, which `spelled`
+    /// refers to. A tensor takes the axes of the body once, by a line of
+    /// `lines` ahead of the runs.
+    fn given_whole(&self, index: i32, spelled: &String, is_holder: bool, lines: &mut List<String>) -> String {
+        if is_holder {
+            return *spelled;
+        }
+        lines.push(`let ${self.shared(index)} = renamed(${*spelled});`);
+        return `&${self.shared(index)}`;
+    }
+
     /// What each run gave of the result `index`.
     fn slices(&self, index: i32) -> String {
         return `${self.module}_slices_${index}`;
@@ -413,11 +424,8 @@ fn mapped_lines(
                 lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
             }
             given.push(`&renamed(&(${held[operand]})[${run.number()}])`);
-        } else if is_holder {
-            given.push(held[operand]);
         } else {
-            lines.push(`let ${run.shared(i)} = renamed(${held[operand]});`);
-            given.push(`&${run.shared(i)}`);
+            given.push(run.given_whole(i, &held[operand], is_holder, &mut lines));
         }
     }
     for let result of operation.results {
@@ -535,12 +543,8 @@ impl Body {
         }
         for let i of first_shared..<operation.operands.len() {
             let operand = operation.operands[i];
-            if checked.holders.contains_key(operand) {
-                given.push(held[operand]);
-            } else {
-                self.lines.push(`let ${run.shared(i)} = renamed(${held[operand]});`);
-                given.push(`&${run.shared(i)}`);
-            }
+            let is_holder = checked.holders.contains_key(operand);
+            given.push(run.given_whole(i, &held[operand], is_holder, &mut self.lines));
         }
         for let i of looping.carried..<operation.results.len() {
             self.lines.push(`let mut ${run.slices(i)}: List<${host_type(checked, &operation.results[i])}> = [];`);
