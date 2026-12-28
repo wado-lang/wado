@@ -19,7 +19,8 @@ use cranelift_entity::EntityRef;
 use crate::nir::FuncId;
 use crate::nir_engine::EngineBuffers;
 use crate::nir_package::NirPackage;
-use crate::optimize::field_facts::BindingsMemo;
+use crate::nir_value_graph::builder::FieldFacts;
+use crate::optimize::field_facts::{BindingsMemo, field_writes};
 use crate::optimize::inline::body_callees;
 use crate::optimize::writes::EngineFacts;
 use crate::parallel::Executor;
@@ -133,6 +134,16 @@ impl FunctionGate {
         type_table: &'a TypeTable,
     ) -> EngineFacts<'a> {
         EngineFacts::new(project, type_table, &self.exec, &mut self.bindings)
+    }
+
+    /// Which fields some assignment writes, for a pass that builds its engines
+    /// without [`Self::engine_facts`].
+    pub(super) fn field_writes(
+        &mut self,
+        project: &NirPackage,
+        type_table: &TypeTable,
+    ) -> FieldFacts {
+        field_writes(project, type_table, &self.exec, &mut self.bindings)
     }
 
     /// Grow the side-tables to cover `len` functions. A pass may add functions
