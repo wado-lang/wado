@@ -141,7 +141,7 @@ the spec reads none, an error or the invalid entry. -/
 theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : DistOk R0 la lo n wa0)
     (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P Q a ts pos b F w : Nat) (out : ByteArray)
     (H : Mem → Prop)
-    (hH : ∀ mem, H mem → Holds P (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+    (hH : ∀ mem, H mem → Piece data a P mem ∧
       Words Q (distWords R0 ts la lo n wa0) mem)
     (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
     (he : st.«end» = Int32.ofNat (data.size - a)) (hlo : 8 * a ≤ pos + b) (hf : FitsIn data a pos b) (hF : 8 < F) :

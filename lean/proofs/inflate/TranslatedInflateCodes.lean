@@ -123,7 +123,7 @@ structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteA
   hlb : st.lenbits = Int32.ofNat lt.root
   hdo : st.distcode_off = Int32.ofNat dt.ts
   hdb : st.distbits = Int32.ofNat dt.droot
-  hW : ∀ mem, Fr mem → Holds Pi (data.extract a data.size) 0 (data.extract a data.size).size mem ∧
+  hW : ∀ mem, Fr mem → Piece data a Pi mem ∧
     Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem
   hpi : input.block.ptr = Int32.ofNat Pi
   he : st.«end» = Int32.ofNat (data.size - a)
@@ -133,17 +133,6 @@ theorem Codes.frame {st : TranslatedInflateBits.State} {input : Input} {data : B
     {Fr Fr' : Mem → Prop} (cc : Codes st input data a Pi Q lt dt Fr) (h : ∀ mem, Fr' mem → Fr mem) :
     Codes st input data a Pi Q lt dt Fr' :=
   { cc with hW := fun mem hm => cc.hW mem (h mem hm) }
-
-/-- `Codes` over all the input at once, as its piece from byte 0. -/
-theorem Codes.whole {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-    {Fr : Mem → Prop} (hlc : TranslatedInflateDecode.Complete 1 lt.R0 lt.la lt.lo lt.n lt.wa)
-    (hdc : DistOk dt.R0 dt.la dt.lo dt.n dt.wa) (hq : st.codes.block.ptr = Int32.ofNat Q)
-    (hlo : st.lencode_off = Int32.ofNat lt.ts) (hlb : st.lenbits = Int32.ofNat lt.root)
-    (hdo : st.distcode_off = Int32.ofNat dt.ts) (hdb : st.distbits = Int32.ofNat dt.droot)
-    (hW : ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem)
-    (hpi : input.block.ptr = Int32.ofNat Pi) (he : st.«end» = Int32.ofNat data.size) :
-    Codes st input data 0 Pi Q lt dt Fr :=
-  ⟨hlc, hdc, hq, hlo, hlb, hdo, hdb, by simpa only [ByteArray.extract_zero_size] using hW, hpi, he⟩
 
 /-- The output `o` and its array of `cap` bytes at `P`, with `max` far enough
 below `i32::MAX` for a symbol's room past it. -/
