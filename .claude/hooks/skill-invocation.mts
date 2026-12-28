@@ -7,7 +7,7 @@ export type HookPayload = {
   stop_hook_active?: boolean;
   prompt?: string;
   tool_name?: string;
-  tool_input?: { skill?: string };
+  tool_input?: { skill?: string; args?: string };
 };
 
 // A typed name runs to the end of its word, so `/distill/foo` names no skill.
@@ -25,10 +25,15 @@ export function invokesSkill(payload: HookPayload | null, skill: string): boolea
         typeof payload.prompt === "string" && named(TYPED.exec(payload.prompt)?.[1]) === skill
       );
     case "PostToolUse":
-      return payload.tool_name === "Skill" && named(payload.tool_input?.skill) === skill;
+      return callsSkill(payload, skill);
     default:
       return false;
   }
+}
+
+/** Whether the model's tool call is `skill`, before it runs or after. */
+export function callsSkill(payload: HookPayload, skill: string): boolean {
+  return payload.tool_name === "Skill" && named(payload.tool_input?.skill) === skill;
 }
 
 export async function readPayload(): Promise<HookPayload> {
