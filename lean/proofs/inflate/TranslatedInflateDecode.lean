@@ -291,8 +291,8 @@ theorem decode_pass_in (st : TranslatedInflateBits.State) (data : ByteArray) (in
     exact Returns.pure _ _ _
   · have hm : m < 15 := by omega
     simp (disch := omega) only [i32_le, hle, decide_false, Bool.false_eq_true, ↓reduceIte, i32_lit, i32_add]
-    refine Returns.bind ((need_bits_checked_in_returns st data input P a data.size pos m (m + 1) F hp
-      (Nat.le_refl _) hs ha hlo hw hm64 he (by omega) hF).mono hHi) ?_
+    refine Returns.bind ((need_bits_checked_in_returns st data input P a pos m (m + 1) F hp
+      ⟨hs, ha, hw, hm64⟩ hlo he (by omega) hF).mono hHi) ?_
     by_cases hin : pos + (m + 1) ≤ data.size * 8
     · simp only [hin, ↓reduceIte, show m + 8 * ((m + 1 - m + 7) / 8) = m + 8 by omega]
       exact Returns.pure _ _ _

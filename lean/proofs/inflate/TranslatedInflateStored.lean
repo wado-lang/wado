@@ -115,8 +115,8 @@ theorem length_in_returns {st : TranslatedInflateBits.State} {input : Input} {da
   refine Returns.bind (drop_to_byte_boundary_in_returns st data a pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
   obtain ⟨p, hp⟩ : ∃ p, p = (pos + 7) / 8 * 8 := ⟨_, rfl⟩
   rw [← hp]
-  refine Returns.bind (need_bits_checked_in_returns st data input Pi a data.size p _ 32 F hpi (Nat.le_refl _) hs31
-    (by omega) (by omega) (by omega) (by omega) he (by decide) hF) ?_
+  refine Returns.bind (need_bits_checked_in_returns st data input Pi a p _ 32 F hpi
+    ⟨hs31, by omega, by omega, by omega⟩ (by omega) he (by decide) hF) ?_
   by_cases h1 : data.size * 8 < p + 32
   · simp only [show ¬ p + 32 ≤ data.size * 8 by omega, h1, ↓reduceIte]
     exact Returns.pure _ _ _

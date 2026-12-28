@@ -81,8 +81,9 @@ def seek (st : State) (data : ByteArray) (pos b : Nat) : State :=
 @[simp] theorem seek_end (st : State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).«end» = st.«end» := rfl
 
-/-- A buffer of `b` bits from `pos` ends on a byte boundary within `data`, read
-from a piece from byte `a` that an `i32` counts. -/
+/-- A buffer of `b` bits from `pos` ends on a byte boundary within `data`, and
+the piece from byte `a` it is read from, which the decoder counts in `i32`, has
+fewer than `2 ^ 31` bytes. -/
 def FitsIn (data : ByteArray) (a pos b : Nat) : Prop :=
   data.size - a < 2 ^ 31 ∧ (pos + b) % 8 = 0 ∧ pos + b ≤ data.size * 8 ∧ b ≤ 64
 
@@ -184,55 +185,55 @@ theorem pull_hold_extract (data : ByteArray) (a e pos c : Nat) (hc : c ≤ 56) (
 
 abbrev Unit' := «core:prelude/option.wado/Result<(),core:deflate/DeflateError>»
 
-/-- `need_bits` on a piece of the input pulls a byte at a time until `n` bits
-are held, and fails where the piece ends first: where `data` has fewer than `n`
-bits from `pos` before byte `e`. -/
-theorem need_bits_in_returns (st : State) (data : ByteArray) (input : Input) (P a e pos b n F : Nat)
-    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : e - a < 2 ^ 31)
-    (ha : (pos + b) % 8 = 0) (hlo : 8 * a ≤ pos + b) (hw : pos + b ≤ e * 8) (hb : b ≤ 64)
-    (he : st.«end» = Int32.ofNat (e - a)) (hn : n ≤ 57) (hF : 8 < F) :
+/-- `need_bits` on a piece of the input from byte `a` pulls a byte at a time
+until `n` bits are held, and fails where the input ends first: where `data` has
+fewer than `n` bits from `pos`. -/
+theorem need_bits_in_returns (st : State) (data : ByteArray) (input : Input) (P a pos b n F : Nat)
+    (hp : input.block.ptr = Int32.ofNat P) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b)
+    (he : st.«end» = Int32.ofNat (data.size - a)) (hn : n ≤ 57) (hF : 8 < F) :
     Returns F («core:deflate/core:deflate/InflateState::need_bits$unchecked» (seekIn st data a pos b) input
         (Int32.ofNat n))
-      (if pos + n ≤ e * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
-       else (.Err .TruncatedDeflateData, seekIn st data a pos (e * 8 - pos)))
-      (Holds P (data.extract a e) 0 (data.extract a e).size) := by
-  have hsz : (data.extract a e).size = e - a := by simp; omega
+      (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
+       else (.Err .TruncatedDeflateData, seekIn st data a pos (data.size * 8 - pos)))
+      (Holds P (data.extract a data.size) 0 (data.extract a data.size).size) := by
+  obtain ⟨hs, ha, hw, hb⟩ := hf
+  have hsz : (data.extract a data.size).size = data.size - a := by simp
   simp only [«core:deflate/core:deflate/InflateState::need_bits$unchecked»,
     «core:deflate/core:deflate/InflateState::need_bits$unchecked$loop_1».eq_unfold]
-  let k := if pos + n ≤ e * 8 then (n - b + 7) / 8 else e - (pos + b) / 8
-  have hk : ∀ i, i < k → b + 8 * i < n ∧ (pos + b) / 8 + i < e := by
+  let k := if pos + n ≤ data.size * 8 then (n - b + 7) / 8 else data.size - (pos + b) / 8
+  have hk : ∀ i, i < k → b + 8 * i < n ∧ (pos + b) / 8 + i < data.size := by
     intro i hi; simp only [k] at hi; split at hi <;> omega
   refine Returns.bind (loop_leaves _ _ (fun i => (seekIn st data a pos (b + 8 * i), default)) k F
-    (if pos + n ≤ e * 8 then 0 else 1) (seekIn st data a pos (b + 8 * k),
-      if pos + n ≤ e * 8 then default else .Err .TruncatedDeflateData)
+    (if pos + n ≤ data.size * 8 then 0 else 1) (seekIn st data a pos (b + 8 * k),
+      if pos + n ≤ data.size * 8 then default else .Err .TruncatedDeflateData)
     (by simp [seekIn, seek]) (by simp only [k]; split <;> omega) ?_ ?_) ?_
   · intro i hi
     obtain ⟨hlt, hin⟩ := hk i hi
     simp (disch := omega) only [seekIn, seek, he, i32_lt, i32_beq, decide_true,
       Bool.not_true, Bool.false_eq_true, ↓reduceIte, hlt,
-      show ¬ (pos + (b + 8 * i)) / 8 - a = e - a by omega, decide_false]
-    refine Returns.bind (input_at_returns (data.extract a e) input P _ F hp (by rw [hsz]; omega)) ?_
+      show ¬ (pos + (b + 8 * i)) / 8 - a = data.size - a by omega, decide_false]
+    refine Returns.bind (input_at_returns (data.extract a data.size) input P _ F hp (by rw [hsz]; omega)) ?_
     refine Returns.pure_of_eq ?_
-    simp only [pull_hold_extract data a e pos (b + 8 * i) (by omega) (by omega) (by omega) (by rw [hsz]; omega),
-      i32_lit, i32_add]
+    simp only [pull_hold_extract data a data.size pos (b + 8 * i) (by omega) (by omega) (by omega)
+      (by rw [hsz]; omega), i32_lit, i32_add]
     congr 4
     omega
   · simp only [k]
-    by_cases hin : pos + n ≤ e * 8
+    by_cases hin : pos + n ≤ data.size * 8
     · simp (disch := omega) only [hin, ↓reduceIte, seekIn, seek, i32_lt,
         show ¬ b + 8 * ((n - b + 7) / 8) < n by omega, decide_false, Bool.not_false]
       exact Returns.pure _ _ _
     · simp (disch := omega) only [hin, ↓reduceIte, seekIn, seek, he, i32_lt, i32_beq,
-        show b + 8 * (e - (pos + b) / 8) < n by omega,
-        show (pos + (b + 8 * (e - (pos + b) / 8))) / 8 - a = e - a by omega,
+        show b + 8 * (data.size - (pos + b) / 8) < n by omega,
+        show (pos + (b + 8 * (data.size - (pos + b) / 8))) / 8 - a = data.size - a by omega,
         decide_true, Bool.not_true, Bool.false_eq_true]
       exact Returns.pure _ _ _
   · simp only [k]
-    by_cases hin : pos + n ≤ e * 8
+    by_cases hin : pos + n ≤ data.size * 8
     · simp only [hin, ↓reduceIte, show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true]
       exact Returns.pure _ _ _
     · simp only [hin, ↓reduceIte, show ((1 : Nat) == 1) = true from rfl,
-        show b + 8 * (e - (pos + b) / 8) = e * 8 - pos by omega]
+        show b + 8 * (data.size - (pos + b) / 8) = data.size * 8 - pos by omega]
       exact Returns.pure _ _ _
 
 /-- `need_bits` pulls a byte at a time until `n` bits are held, and fails
@@ -244,23 +245,20 @@ theorem need_bits_returns (st : State) (data : ByteArray) (input : Input) (P pos
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
-  obtain ⟨hs, ha, hw, hb⟩ := hf
-  have h := need_bits_in_returns st data input P 0 data.size pos b n F hp (Nat.le_refl _) hs ha (by omega) hw hb
-    (by rw [he, Nat.sub_zero]) hn hF
+  have h := need_bits_in_returns st data input P 0 pos b n F hp hf (by omega) (by rw [he, Nat.sub_zero]) hn hF
   simp only [seekIn_zero, ByteArray.extract_zero_size] at h
   exact h
 
-theorem need_bits_checked_in_returns (st : State) (data : ByteArray) (input : Input) (P a e pos b n F : Nat)
-    (hp : input.block.ptr = Int32.ofNat P) (he' : e ≤ data.size) (hs : e - a < 2 ^ 31)
-    (ha : (pos + b) % 8 = 0) (hlo : 8 * a ≤ pos + b) (hw : pos + b ≤ e * 8) (hb : b ≤ 64)
-    (he : st.«end» = Int32.ofNat (e - a)) (hn : n ≤ 57) (hF : 8 < F) :
+theorem need_bits_checked_in_returns (st : State) (data : ByteArray) (input : Input) (P a pos b n F : Nat)
+    (hp : input.block.ptr = Int32.ofNat P) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b)
+    (he : st.«end» = Int32.ofNat (data.size - a)) (hn : n ≤ 57) (hF : 8 < F) :
     Returns F («core:deflate/core:deflate/InflateState::need_bits» (seekIn st data a pos b) input (Int32.ofNat n))
-      (if pos + n ≤ e * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
-       else (.Err .TruncatedDeflateData, seekIn st data a pos (e * 8 - pos)))
-      (Holds P (data.extract a e) 0 (data.extract a e).size) := by
+      (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seekIn st data a pos (b + 8 * ((n - b + 7) / 8)))
+       else (.Err .TruncatedDeflateData, seekIn st data a pos (data.size * 8 - pos)))
+      (Holds P (data.extract a data.size) 0 (data.extract a data.size).size) := by
   simp (disch := omega) only [«core:deflate/core:deflate/InflateState::need_bits», i32_lit, i32_le, hn,
     decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  refine Returns.bind (need_bits_in_returns st data input P a e pos b n F hp he' hs ha hlo hw hb he hn hF) ?_
+  refine Returns.bind (need_bits_in_returns st data input P a pos b n F hp hf hlo he hn hF) ?_
   split <;> exact Returns.pure _ _ _
 
 theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input) (P pos b n F : Nat)
@@ -270,9 +268,7 @@ theorem need_bits_checked_returns (st : State) (data : ByteArray) (input : Input
       (if pos + n ≤ data.size * 8 then ((.Ok : Unit'), seek st data pos (b + 8 * ((n - b + 7) / 8)))
        else (.Err .TruncatedDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
-  obtain ⟨hs, ha, hw, hb⟩ := hf
-  have h := need_bits_checked_in_returns st data input P 0 data.size pos b n F hp (Nat.le_refl _) hs ha (by omega)
-    hw hb (by rw [he, Nat.sub_zero]) hn hF
+  have h := need_bits_checked_in_returns st data input P 0 pos b n F hp hf (by omega) (by rw [he, Nat.sub_zero]) hn hF
   simp only [seekIn_zero, ByteArray.extract_zero_size] at h
   exact h
 
