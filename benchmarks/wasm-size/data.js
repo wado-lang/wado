@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798476378040,
+  "lastUpdate": 1798478808955,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104469,6 +104469,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d2c1868a24aa941bbffd9fab1958b48b6c2b6beb"
         },
         "date": 1798476376978,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2073e860c20fda5950aa31ca3b3ea02c4a8ae35",
+          "message": "Merge pull request #3352 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): InflateStream decodes a compressed block's literals, lengths and distances from each piece of its input as the spec does",
+          "timestamp": "2026-12-29T02:02:19+09:00",
+          "tree_id": "984930d6193391530d9fee2ba4ceb60f5ee7c2c8",
+          "url": "https://github.com/wado-lang/wado/commit/b2073e860c20fda5950aa31ca3b3ea02c4a8ae35"
+        },
+        "date": 1798478807799,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
