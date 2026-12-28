@@ -53,15 +53,17 @@ internal fn looped(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Re
         .collect();
     // How many runs there are, where a condition ends none of them.
     let mut runs: Option<i32> = null;
-    if let Some({ elements: Ints(m), .. }) = scope.known.get(count) && m[0] <= i32::MAX as i64 && (condition == ""
-        || is_true(scope, &condition)) {
+    if let Some({ elements: Ints(m), .. }) = scope.known.get(count)
+        && m[0] <= i32::MAX as i64
+        && (condition == "" || is_true(scope, &condition)) {
         runs = Option::Some(i64::max(m[0], 0) as i32);
     }
     if let Some(n) = runs {
         let scan = Scan { node, given, results };
         // The numbers of the runs are as many as `n`, so the body is checked
         // ahead of them.
-        if scan.over(1, condition == "", scope) matches { Some(_) } && let Some([core, own]) = scan.over(n, condition == "", scope) {
+        if scan.over(1, condition == "", scope) matches { Some(_) }
+            && let Some([core, own]) = scan.over(n, condition == "", scope) {
             *scope = own;
             return Result::Ok(core);
         }
@@ -170,7 +172,11 @@ impl Scan {
             outputs: self.results,
             attrs: [
                 Attr { name: "body", values: [], is_list: false, graph: Option::Some(body) },
-                Attr { name: "num_scan_inputs", values: ["1"], is_list: false },
+                Attr {
+                    name: "num_scan_inputs",
+                    values: ["1"],
+                    is_list: false,
+                },
             ],
         };
         let mut own = *scope;
@@ -181,7 +187,10 @@ impl Scan {
         let Ok(Some(operation)) = scanned_where(&scan, &node.origin(), &mut own, &suits) else {
             return null;
         };
-        return Option::Some([[counted, operation], own]);
+        return Option::Some([
+            [counted, operation],
+            own,
+        ]);
     }
 }
 

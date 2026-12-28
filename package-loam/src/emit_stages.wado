@@ -111,7 +111,12 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
         if let Some(program) = &stage.program {
             let { graph, checked } = program;
             let [entry, names] = emit_stage(graph, checked, runtime)?;
-            let part = Part { module: stage_name(at), names, returns: graph.outputs.len(), checked: *checked };
+            let part = Part {
+                module: stage_name(at),
+                names,
+                returns: graph.outputs.len(),
+                checked: *checked,
+            };
             parts.add(part, stem, &Generated { entry });
         }
     }
