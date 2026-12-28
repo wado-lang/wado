@@ -121,8 +121,10 @@ beside the roadmap and holds no item up.
      output, or holds so many items that an int64 cannot number their n-grams.
      An operator that moves strings, as a `Gather` does, ends the device's
      program, so that the host can read the places it moved.
-   - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
-     `Bernoulli` and `Multinomial`. How a run draws them is undecided.
+   - Random numbers: a node that draws them in the body of a `SequenceMap` or in
+     the decoder of a search, whose runs nothing numbers, and one that states no
+     seed in a model with the `decode` option, whose steps are given none. Loam
+     refuses them.
    - Signal processing: a `DFT` whose length only the run knows, or is a
      prime, in less memory than the square of that length.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
@@ -234,10 +236,11 @@ beside the roadmap and holds no item up.
      on CUDA alone.
    - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
      defaults the documentation does not state.
-   - `GreedySearch`, only over a decoder alone, `model_type` 0, as onnxruntime
-     runs it. The host runs the loop over the tokens of this and of the searches
-     below, so the cache of each layer crosses to the device and back for each
-     token.
+   - `GreedySearch` and `Sampling`, only over a decoder alone, `model_type` 0, as
+     onnxruntime runs them. The host runs the loop over the tokens of these and
+     of the searches below, so the cache of each layer crosses to the device and
+     back for each token. `Sampling` is lowered only without its output
+     `filtered_logits`, which onnxruntime leaves null.
    - `BeamSearch` and `WhisperBeamSearch`, only without a `logits_processor`, whose
      values but 0 the documentation does not state. A decoder behind an
      encoder must read one token at a time, and one of `WhisperBeamSearch` not
@@ -247,7 +250,6 @@ beside the roadmap and holds no item up.
      `cross_qk_layer_head`, `extra_decoding_ids` and the output `cross_qk`) and
      without `non_speech_probs`, of which the documentation does not say which
      token's scores they come from.
-   - `Sampling`, which draws random numbers. Loam does not lower it.
    - The operators over a tensor no tensor of Loam holds, none of which it
      lowers: `SparseToDenseMatMul` over a sparse one and
      `MatMulBlockQuantizedFp8Weight` over a float 8.

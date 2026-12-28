@@ -3,7 +3,7 @@
 //! computes the same bits.
 
 use { ElementKind } from "../runtime/tensor.wado";
-use { DRAW, drawn_after } from "../random.wado";
+use { DRAW, SAMPLING_SEED, SEED, drawn_after } from "../random.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 
 /// SplitMix64's step from one state to the next.
@@ -50,17 +50,28 @@ impl Draw {
     /// alike. Any other draws by the seed of the run and by which node it is.
     internal fn of(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<Draw, String> {
         let node = decomposed.node;
-        let from = drawn_after(node.op).unwrap();
+        let from = drawn_after(&node).unwrap();
         let number = decomposed.int_attr(DRAW)?;
-        let mut key = if let Some(seed) = decomposed.float_given("seed")? {
+        let mut key = if node.inputs[from] == SEED {
+            split(body, &node.inputs[from], &body.whole(number));
+        } else if let Some(seed) = decomposed.float_given("seed")? {
             mixed(body, body.whole(seed.to_bits() as i64));
         } else {
-            split(body, &node.inputs[from], &body.whole(number));
+            mixed(body, body.element(&body.listed(node.inputs[SAMPLING_SEED]), 0));
         };
         for let run of node.inputs[from + 1..<node.inputs.len()] {
             key = split(body, &key, &run);
         }
         return Result::Ok(Draw { key });
+    }
+
+    /// The draw of the node's step `length`, an int64 scalar no less than 0:
+    /// each draws apart.
+    internal fn at(&self, body: &mut FunctionBody, length: &String) -> Draw {
+        // The mask changes no such number, and leaves a length no symbol of the
+        // build's, whose arithmetic never wraps as this does.
+        let number = body.binary(_::BitwiseAnd, length, &body.whole(i64::MAX));
+        return Draw { key: split(body, &self.key, &number) };
     }
 
     /// Random words, int64, one for each element of a tensor of `extents`, each

@@ -1,0 +1,105 @@
+//! `Sampling`: the law each token is drawn by, and what settles a draw.
+
+use { CpuBackend, Tensor } from "wado-lang:loam";
+use sampling from "./sampling.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
+
+global ROWS: i32 = 2048;
+
+fn drawn(seed: u64, own: i32) -> sampling::Outputs {
+    let mut cpu = CpuBackend {};
+    let mut model = sampling::Model::new(sampling::Params::embedded(&mut cpu));
+    let mut prompt: List<i32> = [];
+    let mut marked: List<i32> = [];
+    for let _ of 0..<ROWS {
+        prompt.push(1);
+        marked.extend(&[0, 0, 1, 0, 0, 0]);
+    }
+    return sampling::compute(
+        &mut cpu,
+        &Tensor::<i32, [sampling::N, sampling::Prompt1]> {
+            data: prompt,
+            extents: [ROWS, 1],
+        },
+        &Tensor::<i32, [sampling::N, sampling::Marked1]> {
+            data: marked,
+            extents: [ROWS, 6],
+        },
+        &Tensor::<i32, [sampling::Own0]> {
+            data: [own],
+            extents: [1],
+        },
+        &mut model,
+        seed,
+    );
+}
+
+/// How often each token stands at column `at` of the `width` of each row.
+fn shares(tokens: &List<i32>, width: i32, at: i32) -> List<f64> {
+    let mut counts: List<f64> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    for let row of 0..<ROWS {
+        counts[tokens[row * width + at]] += 1.0 / ROWS as f64;
+    }
+    return counts;
+}
+
+/// The end is written as the padding, token 0, so it counts there.
+fn assert_law(got: List<f64>, law: List<f64>) {
+    for let i of 0..<law.len() {
+        assert f64::abs(got[i] - law[i]) < 0.04, `token ${i} of ${got:?}, against ${law:?}`;
+    }
+}
+
+global WHOLE: List<f64> = [0.112, 0.050, 0.605, 0.223, 0.011, 0.0];
+
+test "a token is drawn by the softmax of the scores, whole where nothing cuts it" {
+    assert_law(shares(&drawn(1, 1).Whole.data, 4, 1), WHOLE);
+}
+
+test "top_p keeps the smallest set of tokens of that chance" {
+    let got = shares(&drawn(1, 1).Likely.data, 2, 1);
+    assert_law(got, [0.0, 0.0, 0.731, 0.269, 0.0, 0.0]);
+    assert got[0] == 0.0 && got[1] == 0.0 && got[4] == 0.0;
+}
+
+test "min_tokens_to_keep keeps as many as it says" {
+    let got = shares(&drawn(1, 1).Least.data, 2, 1);
+    assert_law(got, [0.0, 0.0, 0.731, 0.269, 0.0, 0.0]);
+}
+
+test "filter_value is the score of the tokens cut" {
+    assert_law(shares(&drawn(1, 1).Filled.data, 2, 1), [0.301, 0.150, 0.248, 0.150, 0.150, 0.0]);
+}
+
+test "presence_penalty weighs a token the mask marks, past the temperature" {
+    assert_law(shares(&drawn(1, 1).Weighed.data, 2, 1), [0.279, 0.135, 0.235, 0.287, 0.064, 0.0]);
+}
+
+test "a temperature of 0 picks the token of the greatest score" {
+    assert shares(&drawn(1, 1).Cold.data, 2, 1)[2] > 0.999;
+}
+
+test "each token of a row is drawn apart from the last" {
+    let tokens = drawn(1, 1).Whole.data;
+    let mut both = 0;
+    for let row of 0..<ROWS {
+        if tokens[row * 4 + 1] == 2 && tokens[row * 4 + 2] == 2 {
+            both += 1;
+        }
+    }
+    // As often as two draws of 0.605 each.
+    assert f64::abs(both as f64 / ROWS as f64 - 0.366) < 0.04;
+}
+
+test "a seed settles every token, the node's own before the run's" {
+    let once = drawn(1, 1);
+    let again = drawn(1, 1);
+    assert once.Whole.data == again.Whole.data;
+    let another = drawn(2, 1);
+    assert once.Whole.data != another.Whole.data;
+    assert once.Stated.data == another.Stated.data;
+    assert once.Stated.data != drawn(1, 2).Stated.data;
+}

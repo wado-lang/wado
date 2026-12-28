@@ -1,0 +1,91 @@
+# `Sampling` over a decoder whose scores are the same after every token, so each
+# token drawn is of one known law: drawn whole, cut in each way, by a seed of
+# its own, and at a temperature of 0. The first draws several tokens a row.
+<ir_version: 10, opset_import: [ "" : 20, "com.microsoft" : 1 ]>
+sampling (
+    int32[N, 1] Prompt,
+    int32[N, 6] Marked,
+    int32[1] Own
+) => (
+    int32[N, 4] Whole,
+    int32[N, 2] Likely,
+    int32[N, 2] Least,
+    int32[N, 2] Filled,
+    int32[N, 2] Weighed,
+    int32[N, 4] Stated,
+    int32[N, 2] Cold
+)
+<
+    float[6, 6] Table = {
+        1.0, 0.5, 3.0, 2.0, -1.0, 0.0, 1.0, 0.5, 3.0, 2.0, -1.0, 0.0, 1.0, 0.5, 3.0, 2.0, -1.0, 0.0,
+        1.0, 0.5, 3.0, 2.0, -1.0, 0.0, 1.0, 0.5, 3.0, 2.0, -1.0, 0.0, 1.0, 0.5, 3.0, 2.0, -1.0, 0.0
+    },
+    int64[3] Around = {0, 2, 4},
+    int32[1] Two = {2},
+    int32[1] Four = {4}
+>
+{
+    Whole = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Four)
+    Likely = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, top_p = 0.7, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Two)
+    Least = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, top_p = 0.1, min_tokens_to_keep = 2, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Two)
+    Filled = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, top_p = 0.5, filter_value = 2.5, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Two)
+    Weighed = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, temperature = 2.0, presence_penalty = 0.7, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Two, "", "", "", "", "", Marked)
+    Stated = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Four, "", "", "", "", "", "", Own)
+    Cold = com.microsoft.Sampling<eos_token_id = 5, pad_token_id = 0, temperature = 0.0, decoder = decoder (
+        int32[B, S] input_ids, int32[B, S] position_ids, int32[B, T] attention_mask, float[2, B, 1, P, 1] past_0
+    ) => (float[B, S, 6] logits, float[2, B, 1, T, 1] present_0) {
+        logits = Gather(Table, input_ids)
+        held = Cast<to = 1>(input_ids)
+        key = Unsqueeze(held, Around)
+        pair = Concat<axis = 0>(key, key)
+        present_0 = Concat<axis = 3>(past_0, pair)
+    }>(Prompt, Two)
+}

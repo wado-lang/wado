@@ -748,7 +748,7 @@ fn exactly(op: UnaryOp, x: &Known) -> Option<Known> {
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it, or
-/// `None` where the run spreads them or a number wraps.
+/// `None` where the run spreads them or `is_for_run` says so.
 fn arithmetic<Op>(
     op: Binary,
     a: &Known,
@@ -782,7 +782,7 @@ fn arithmetic<Op>(
         let site = operation.site();
         let mut out: List<Poly> = [];
         for let i of 0..<l.len() {
-            if wraps(op, &l[i], &r[i]) {
+            if is_for_run(op, &l[i], &r[i]) {
                 return Result::Ok(null);
             }
             out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
@@ -793,21 +793,21 @@ fn arithmetic<Op>(
     return Result::Ok(Option::Some(Known { extents, elements, stored: a.stored }));
 }
 
-/// Whether `op` of two numbers leaves int64, where ONNX's wraps. No length does,
-/// so what the build reckons is never one of these: the run computes it.
-fn wraps(op: Binary, l: &Poly, r: &Poly) -> bool {
-    if l.as_constant() matches { null } || r.as_constant() matches { null } {
-        return false;
-    }
+/// Whether `op` of two integers is one the run computes, as no length the build
+/// reckons with is: two numbers it takes past int64, where ONNX's wraps, or the
+/// bits of a symbol, which are not known.
+fn is_for_run(op: Binary, l: &Poly, r: &Poly) -> bool {
+    let are_numbers = l.as_constant() matches { Some(_) } && r.as_constant() matches { Some(_) };
     let exact = match op {
         _::Add => l.try_add(r),
         _::Subtract => l.try_sub(r),
         _::Multiply => l.try_mul(r),
-        _::Divide | _::Remainder | _::Power | _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic | _::Maximum | _::Minimum => Option::Some(
-            *l,
-        ),
+        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => {
+            return !are_numbers;
+        },
+        _::Divide | _::Remainder | _::Power | _::Maximum | _::Minimum => Option::Some(*l),
     };
-    return exact matches { null };
+    return are_numbers && exact matches { null };
 }
 
 /// `x` broadcast against the extents `shape` lists, as `Expand` does, or
@@ -847,20 +847,11 @@ fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String, counts: &List<Poly>) -
         _::Multiply => in_int64(l.try_mul(r), counts, overflow),
         _::Divide | _::Remainder => division(op, l, r, site, counts, overflow),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
-        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => bitwise(op, l, r),
+        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => Result::Ok(
+            Poly::constant(binary_i64(op, l.as_constant().unwrap(), r.as_constant().unwrap())),
+        ),
         _::Maximum | _::Minimum => unreachable(),
     };
-}
-
-/// `op` of two numbers. A symbol's bits are not known.
-fn bitwise(op: Binary, l: &Poly, r: &Poly) -> Result<Poly, String> {
-    let [Some(a), Some(b)] = [
-        l.as_constant(),
-        r.as_constant(),
-    ] else {
-        return Result::Err(`${op} of ${*l} and ${*r} is not evaluated where a symbol stands for either`);
-    };
-    return Result::Ok(Poly::constant(binary_i64(op, a, b)));
 }
 
 /// The quotient `l / r`, or for `Remainder` what is left of `l` past it, `l - r

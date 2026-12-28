@@ -2,42 +2,15 @@
 //! operator's numbers follow the law it names.
 
 use { CpuBackend, Tensor } from "wado-lang:loam";
+use { ROWS, chances, over_seed as drawn_on } from "./random_draws.wado";
 use random from "./random.onnxtext"
     with {
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
 
-global ROWS: i32 = 512;
-
-fn chances() -> Tensor<f32, [random::N, random::Seed1]> {
-    let mut data: List<f32> = [];
-    for let _ of 0..<ROWS {
-        data.extend(&[0.0, 0.25, 0.75, 1.0]);
-    }
-    return Tensor::<f32, [random::N, random::Seed1]> {
-        data,
-        extents: [ROWS, 4],
-    };
-}
-
 fn over_seed(seed: u64) -> random::Outputs {
-    let mut cpu = CpuBackend {};
-    let mut model = random::Model::new(random::Params::embedded(&mut cpu));
-    // The logarithms of 1, 2 and 5, a class never picked, and one row of one
-    // class alone.
-    let scores = Tensor::<f32, [random::R, random::Scores1]> {
-        data: [
-            0.0, 0.6931472, 1.609438, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY,
-            f32::NEG_INFINITY, 2.0, f32::NEG_INFINITY,
-        ],
-        extents: [2, 5],
-    };
-    let runs = Tensor::<i64, []> {
-        data: [2],
-        extents: [],
-    };
-    return random::compute(&mut cpu, &chances(), &scores, &runs, &mut model, seed);
+    return drawn_on(&mut CpuBackend {}, seed);
 }
 
 fn mean(data: &List<f64>) -> f64 {

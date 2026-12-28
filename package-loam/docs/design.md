@@ -279,12 +279,39 @@ Where the build knows the count, each run keeps every length, and the body needs
 no step of the host, the loop is a `Scan` over the numbers of its runs, which a
 device runs whole.
 
-`GreedySearch`, `BeamSearch` and `WhisperBeamSearch` are functions whose bodies
-hold such a loop. The decoder the model gives reads the prompt once ahead of the
-loop and one token in each run. An encoder before it runs once, ahead of the
-loop too. Their nodes are the model's own, so a body holds nodes of two
+`GreedySearch`, `Sampling`, `BeamSearch` and `WhisperBeamSearch` are functions
+whose bodies hold such a loop. The decoder the model gives reads the prompt once
+ahead of the loop and one token in each run. An encoder before it runs once,
+ahead of the loop too. Their nodes are the model's own, so a body holds nodes of two
 kinds: the core ones the function writes, and those of a graph of the model's,
 which are expanded in turn.
+
+## Random Numbers
+
+A random number is a function of a key and of its place in the tensor, so a
+draw keeps no state. The function is SplitMix64, whose stream of a key any
+place can be computed in alone. It is int64 arithmetic, so every backend draws
+the same words, and what follows, such as the logarithm of a normal number,
+differs by its rounding.
+
+The key of a node starts at the seed of the run and splits by which of the
+graph's drawing nodes it is, or starts at the seed the node states. Either way
+it then splits by the number of the run of each loop around the node. So nodes
+without a seed draw apart, two of one seed draw alike, and no run of a loop
+repeats another. `random.wado` gives each node these operands ahead of shape
+inference. The number of a `Loop`'s run is its body's first input, and a `Scan`
+is given a state that counts its own.
+
+The seed of the run is an input of the graph like any other, so stages and
+bodies hand it on as a tensor. Only the `compute` a program calls takes it as a
+number.
+
+`Multinomial` and `Sampling` pick a class by the greatest of its logarithmic
+chances, each with a number of Gumbel's distribution added. `Sampling` takes the
+documentation's reading in two places where onnxruntime does otherwise. Without
+a `top_p` it cuts no token, where onnxruntime cuts them all and draws each alike.
+Its `presence_penalty` weighs the tokens the mask marks, where onnxruntime weighs
+token 0 of the first row once for each mark.
 
 ## Weight Sources
 

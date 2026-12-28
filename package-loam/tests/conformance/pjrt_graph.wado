@@ -8,11 +8,15 @@ use { println, Stdout } from "core:cli";
 use { PjrtHost } from "wado-lang:pjrt";
 use { Backend, Holds, HostWeight, PjrtBackend, Tensor, Untyped } from "wado-lang:loam";
 use { programs, ragged_attention } from "./pjrt_programs.wado";
+use { draws_apart } from "./random_draws.wado";
 
 export fn run() with (Stdout, PjrtHost) {
     let mut device = PjrtBackend::new();
     programs(&mut device, &mut |name, apart| println(`${name} ${apart}`));
     ragged_attention(&mut device, &mut |name, apart| println(`${name} ${apart}`));
+    for let [kind, apart] of draws_apart(&mut device) {
+        println(`random numbers, ${kind} ${apart}`);
+    }
     assert device.donations() > 0, "a step updates the cache in place";
 
     let weight = Tensor::<f32, Untyped> {

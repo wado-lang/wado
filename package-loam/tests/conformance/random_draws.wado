@@ -1,0 +1,61 @@
+//! A run of `random.onnxtext` on any backend, and how far one device's draws sit
+//! from the host's.
+
+use { Backend, CpuBackend, Tensor } from "wado-lang:loam";
+use { deviation } from "wado-lang:loam/example/webgpu/compare.wado";
+use random from "./random.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
+
+/// How many rows `chances` has.
+pub global ROWS: i32 = 512;
+
+/// Rows of the chances 0, 1/4, 3/4 and 1.
+pub fn chances() -> Tensor<f32, [random::N, random::Seed1]> {
+    let mut data: List<f32> = [];
+    for let _ of 0..<ROWS {
+        data.extend(&[0.0, 0.25, 0.75, 1.0]);
+    }
+    return Tensor::<f32, [random::N, random::Seed1]> {
+        data,
+        extents: [ROWS, 4],
+    };
+}
+
+pub fn over_seed<affine Bk: Backend>(device: &mut Bk, seed: u64) -> random::Outputs with _ {
+    let mut model = random::Model::new(random::Params::embedded(device));
+    // The logarithms of 1, 2 and 5, a class never picked, and one row of one
+    // class alone.
+    let scores = Tensor::<f32, [random::R, random::Scores1]> {
+        data: [
+            0.0, 0.6931472, 1.609438, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY,
+            f32::NEG_INFINITY, 2.0, f32::NEG_INFINITY,
+        ],
+        extents: [2, 5],
+    };
+    let runs = Tensor::<i64, []> {
+        data: [2],
+        extents: [],
+    };
+    return random::compute(device, &chances(), &scores, &runs, &mut model, seed);
+}
+
+/// How far each kind of draw on `device` sits from the host's of the same seed.
+/// The words are the same, so a coin and a class are too.
+pub fn draws_apart<affine Bk: Backend>(device: &mut Bk) -> List<[String, f32]> with _ {
+    let got = over_seed(device, 1);
+    let want = over_seed(&mut CpuBackend {}, 1);
+    let coins = if got.Coins.data == want.Coins.data { 0.0 as f32 } else { f32::NAN };
+    let classes = if got.Classes.data == want.Classes.data { 0.0 as f32 } else { f32::NAN };
+    return [
+        ["normal", deviation(&got.Normal.data, &want.Normal.data)],
+        ["uniform", deviation(&got.Uniform.data, &want.Uniform.data)],
+        ["stated", deviation(&got.Stated.data, &want.Stated.data)],
+        ["in a loop's body", deviation(&got.Nested.data, &want.Nested.data)],
+        ["in a scan's body", deviation(&got.Scanned.data, &want.Scanned.data)],
+        ["coins", coins],
+        ["classes", classes],
+    ];
+}
