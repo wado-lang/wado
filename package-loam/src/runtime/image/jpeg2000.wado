@@ -1,0 +1,314 @@
+//! JPEG 2000 images, as ITU-T T.800 defines them: a codestream alone, or in a
+//! JP2 file, which says what its components are. An ICC profile and the opacity
+//! of a pixel are left out.
+
+use { Codestream, StreamComponent, decode_codestream } from "./jpeg2000_codestream.wado";
+use { Area, ByteOrder, Raster, rgb_of_ycbcr, to_sample, undecoded } from "./raster.wado";
+
+/// The image of `file`, which is a JP2 file, or null where it breaks its format.
+internal fn decode_jp2(file: &ByteSlice) -> Option<Raster> {
+    let mut header: Option<List<FileBox>> = null;
+    for let part of boxes_of(file)? {
+        if part.is(b"jp2h") && header matches { null } {
+            header = Option::Some(boxes_of(&part.content)?);
+        }
+        if part.is(b"jp2c") {
+            let boxes = header?;
+            let image = decode_codestream(&part.content)?;
+            return raster_of(&image, &boxes);
+        }
+    }
+    return null;
+}
+
+/// The image of the codestream `file`, of gray samples or of red, green and blue.
+internal fn decode_j2k(file: &ByteSlice) -> Option<Raster> {
+    return raster_of(&decode_codestream(file)?, &[]);
+}
+
+/// "I.4 Box definition".
+struct FileBox {
+    kind: ByteSlice,
+    content: ByteSlice,
+}
+
+impl FileBox {
+    fn is(&self, kind: ByteList) -> bool {
+        return self.kind == kind.as_byte_slice();
+    }
+}
+
+/// The boxes of `bytes`, one after another, or null where one ends beyond them.
+fn boxes_of(bytes: &ByteSlice) -> Option<List<FileBox>> {
+    let mut boxes: List<FileBox> = [];
+    let mut at = 0;
+    while at < bytes.len() {
+        let left = bytes.len() - at;
+        if left < 8 {
+            return null;
+        }
+        let kind = bytes.slice(at + 4, at + 8);
+        let [length, start] = match ByteOrder::MostFirst.number(bytes, at, 4) {
+            // "the length of the box was not known": it goes to the end.
+            0 => [left as i64, 8],
+            1 => if left < 16 {
+                return null;
+            } else {
+                [ByteOrder::MostFirst.number(bytes, at + 8, 8), 16];
+            },
+            length => [length, 8],
+        };
+        if length < start as i64 || length > left as i64 {
+            return null;
+        }
+        let end = at + length as i32;
+        boxes.push(FileBox { kind, content: bytes.slice(at + start, end) });
+        at = end;
+    }
+    return Option::Some(boxes);
+}
+
+/// What the samples of the colors are.
+enum ColorSpace {
+    /// Gray, or red, green and blue, by how many there are.
+    Counted,
+    Gray,
+    Rgb,
+    Ycc,
+}
+
+/// Samples of 8 bits, one for each pixel of the image.
+fn raster_of(image: &Codestream, boxes: &List<FileBox>) -> Option<Raster> {
+    let space = space_of(boxes)?;
+    let channels = Channels::read(image.components.len(), boxes)?;
+    let count = match space {
+        _::Counted => if channels.colors() < 3 { 1 } else { 3 },
+        _::Gray => 1,
+        _::Rgb | _::Ycc => 3,
+    };
+    // "M = gcd{XRsizc, YRsizc | for all c, 0 ≤ c < Csiz}".
+    let mut unit = 0 as i64;
+    for let component of &image.components {
+        unit = common_divisor(common_divisor(unit, component.steps.0), component.steps.1);
+    }
+    let rect = image.rect.over(unit, unit);
+    let area = Area::of(rect.right - rect.left, rect.bottom - rect.top)?;
+    let mut raster = Raster::black(area, count);
+    for let color of 0..<count {
+        let [component, column] = channels.of_color(color + 1)?;
+        if component >= image.components.len() {
+            return null;
+        }
+        let component = &image.components[component];
+        let samples = channels.samples(component, column)?;
+        let width = component.rect.width();
+        if samples.is_empty() {
+            return null;
+        }
+        // The sample at or before a pixel on the grid, or else the first.
+        let columns: List<i32> = (0..<area.width())
+            .into_iter()
+            .map(|x| nearest(rect.left + x as i64, unit, component.steps.0, component.rect.left))
+            .collect();
+        for let y of 0..<area.height() {
+            let row = nearest(rect.top + y as i64, unit, component.steps.1, component.rect.top) * width;
+            for let x of 0..<area.width() {
+                raster.put(x, y, color, samples[row + columns[x]]);
+            }
+        }
+    }
+    if space == ColorSpace::Ycc {
+        for let pixel of 0..<area.pixels() {
+            let at = |channel: i32| raster.samples[pixel * 3 + channel] as f64;
+            let [red, green, blue] = rgb_of_ycbcr(at(0), at(1), at(2));
+            raster.samples[pixel * 3] = red;
+            raster.samples[pixel * 3 + 1] = green;
+            raster.samples[pixel * 3 + 2] = blue;
+        }
+    }
+    return Option::Some(raster);
+}
+
+/// Which sample of a component whose first is at `start` has the pixel at
+/// `place`, where pixels are `unit` apart on the reference grid and the samples
+/// `step`.
+fn nearest(place: i64, unit: i64, step: i64, start: i64) -> i32 {
+    return i64::max(place * unit / step - start, 0) as i32;
+}
+
+fn common_divisor(a: i64, b: i64) -> i64 {
+    let mut [large, small] = [a, b];
+    while small != 0 {
+        [large, small] = [small, large % small];
+    }
+    return large;
+}
+
+/// The colors the first "Colour Specification box" of a known method states. "A
+/// conforming JP2 reader shall ignore all Colour Specification boxes after the
+/// first."
+fn space_of(boxes: &List<FileBox>) -> Option<ColorSpace> {
+    for let part of boxes {
+        if !part.is(b"colr") {
+            continue;
+        }
+        match part.content.get(0)? {
+            1 => {
+                if part.content.len() < 7 {
+                    return null;
+                }
+                return Option::Some(match ByteOrder::MostFirst.number(&part.content, 3, 4) {
+                    16 => ColorSpace::Rgb,
+                    17 => ColorSpace::Gray,
+                    18 => ColorSpace::Ycc,
+                    _ => undecoded("a JPEG 2000 of other colors than gray, sRGB and sYCC"),
+                });
+            },
+            // The profile is of one gray or of three colors.
+            2 => {
+                return Option::Some(ColorSpace::Counted);
+            },
+            _ => {
+            },
+        }
+    }
+    return Option::Some(ColorSpace::Counted);
+}
+
+/// How the channels of an image come from the components of its codestream.
+struct Channels {
+    /// The component of each, and the column of the palette it goes through.
+    sources: List<[i32, Option<i32>]>,
+    palette: Option<Palette>,
+    /// The channel of each color, where the file says.
+    definitions: Option<List<Definition>>,
+}
+
+struct Definition {
+    channel: i32,
+    /// "0: This channel is the colour image data for the associated colour."
+    kind: i32,
+    color: i32,
+}
+
+/// "I.5.3.4 Palette box", as samples of 8 bits.
+struct Palette {
+    columns: List<ByteList>,
+}
+
+impl Channels {
+    fn read(components: i32, boxes: &List<FileBox>) -> Option<Channels> {
+        let mut channels = Channels {
+            sources: (0..<components).into_iter().map(|c| [c, null] as [i32, Option<i32>]).collect(),
+            palette: null,
+            definitions: null,
+        };
+        for let part of boxes {
+            let content = part.content;
+            let short = |at: i32| ByteOrder::MostFirst.number(&content, at, 2) as i32;
+            if part.is(b"pclr") {
+                channels.palette = Option::Some(Palette::read(&content)?);
+            }
+            if part.is(b"cmap") {
+                if content.len() % 4 != 0 {
+                    return null;
+                }
+                channels.sources = [];
+                for let i of 0..<content.len() / 4 {
+                    let column: Option<i32> = match content[i * 4 + 2] {
+                        0 => null,
+                        1 => Option::Some(content[i * 4 + 3] as i32),
+                        _ => {
+                            return null;
+                        },
+                    };
+                    channels.sources.push([short(i * 4), column]);
+                }
+            }
+            if part.is(b"cdef") {
+                if content.len() < 2 || content.len() != 2 + short(0) * 6 {
+                    return null;
+                }
+                let read = |i: i32| Definition {
+                    channel: short(2 + i * 6),
+                    kind: short(4 + i * 6),
+                    color: short(6 + i * 6),
+                };
+                channels.definitions = Option::Some((0..<short(0)).into_iter().map(read).collect());
+            }
+        }
+        return Option::Some(channels);
+    }
+
+    /// How many channels are of a color.
+    fn colors(&self) -> i32 {
+        return match &self.definitions {
+            Some(definitions) => definitions.into_iter().filter(|d| d.kind == 0).count(),
+            null => self.sources.len(),
+        };
+    }
+
+    /// The source of color `color`, from 1.
+    fn of_color(&self, color: i32) -> Option<[i32, Option<i32>]> {
+        let channel = match &self.definitions {
+            Some(definitions) => definitions.into_iter().find(&|d| d.kind == 0 && d.color == color)?.channel,
+            null => color - 1,
+        };
+        return self.sources.get(channel);
+    }
+
+    /// The samples of `component`, or what column `column` of the palette has for
+    /// them.
+    fn samples(&self, component: &StreamComponent, column: Option<i32>) -> Option<ByteList> {
+        let mut samples = ByteList::with_capacity(component.samples.len());
+        let Some(column) = column else {
+            let most = (1 as i64 << component.depth as i64) - 1;
+            for let sample of &component.samples {
+                samples.push(to_sample(*sample as i64, most));
+            }
+            return Option::Some(samples);
+        };
+        let palette = self.palette?;
+        let values = palette.columns.get(column)?;
+        for let sample of &component.samples {
+            samples.push(values.get(*sample)?);
+        }
+        return Option::Some(samples);
+    }
+}
+
+impl Palette {
+    fn read(content: &ByteSlice) -> Option<Palette> {
+        if content.len() < 3 {
+            return null;
+        }
+        let entries = ByteOrder::MostFirst.number(content, 0, 2) as i32;
+        let count = content[2] as i32;
+        let mut at = 3 + count;
+        if at > content.len() {
+            return null;
+        }
+        let mut columns = List::<ByteList>::filled(count, b"");
+        for let _ of 0..<entries {
+            for let column of 0..<count {
+                let depth = content[3 + column] as i32 + 1;
+                if depth > 16 {
+                    undecoded("a JPEG 2000 of a palette that is signed or of more than 16 bits");
+                }
+                // "each Cji value is padded with zeros to a multiple of 8 bits".
+                let size = depth.div_ceil(8);
+                if at + size > content.len() {
+                    return null;
+                }
+                let most = (1 as i64 << depth as i64) - 1;
+                let value = ByteOrder::MostFirst.number(content, at, size);
+                if value > most {
+                    return null;
+                }
+                columns[column].push(to_sample(value, most));
+                at += size;
+            }
+        }
+        return Option::Some(Palette { columns });
+    }
+}
