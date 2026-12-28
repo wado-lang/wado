@@ -42,8 +42,7 @@ beside the roadmap and holds no item up.
    its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `u16`, `i16`, `u32`, `i64`, `i32` or `bool` (see Element types and
-   precision), or as strings
-   that the host alone computes over. Any other type stops the build naming it.
+   precision), or as strings that the host alone computes over. Any other type stops the build naming it.
    Finished when each operator computes over every type onnxruntime computes it
    over but `double` (see Later): every integer width, the f8 and 4-bit types,
    and strings. Quantization beyond int4 (see Element types and precision) says
@@ -69,6 +68,8 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
+   - Matrix products: the `Gemm` of opset 29 by an `A` of other than two axes,
+     which Loam refuses.
    - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
      each region is long, `MaxRoiPool` over an image whose height or width only
      the run knows, and `CausalConvWithState` over a sequence of no samples.
