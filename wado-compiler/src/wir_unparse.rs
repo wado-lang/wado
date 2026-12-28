@@ -1367,7 +1367,9 @@ impl<'a> WirUnparser<'a> {
             WirInstr::I31GetS(a) => self.write_unop("i31.get_s", a),
             WirInstr::I31GetU(a) => self.write_unop("i31.get_u", a),
             WirInstr::ExternInternalize(a) => self.write_unop("extern.internalize", a),
-            WirInstr::ExternExternalize(a) => self.write_unop("extern.externalize", a),
+            WirInstr::ExternExternalize { expr, .. } => {
+                self.write_unop("extern.externalize", expr);
+            }
 
             // Control Flow
             WirInstr::Block {
@@ -1508,7 +1510,7 @@ impl<'a> WirUnparser<'a> {
             }
             WirInstr::Unreachable => self.write("unreachable"),
             WirInstr::Nop => self.write("nop"),
-            WirInstr::Rare(mark) => self.write(mark.builtin()),
+            WirInstr::Rare(mark) => self.write(mark.intrinsic().name()),
             WirInstr::BlackBox(a) => self.write_unop("black_box", a),
             WirInstr::Drop(a) => self.write_unop("drop", a),
             WirInstr::Select {

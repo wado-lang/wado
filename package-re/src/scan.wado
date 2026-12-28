@@ -1,0 +1,277 @@
+//! How a lazy DFA reads a text: where a match ends, and where one starts.
+
+use { ACCEPT, BitSource, DEAD, Dfa, END, UNKNOWN } from "./dfa.wado";
+use { Oracle } from "./oracle.wado";
+use { Table } from "./table.wado";
+
+/// How many positions before a match's end a reverse scan has filled in its
+/// oracle to begin with.
+global FILLED_FIRST: i32 = 16;
+
+/// What a scan answers.
+internal variant Answer {
+    /// The position it asks for.
+    At(i32),
+    NoMatch,
+    /// The DFA needs more states than it may hold, so it does not know.
+    GaveUp,
+}
+
+impl Dfa {
+    /// Where the leftmost-first match at or after `start` ends, or the one at
+    /// `start` under `DfaScan::EndHere`; or, under `earliest`, where any match
+    /// does. The text, that of `oracle`, is not empty.
+    internal fn scan_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Answer
+        contract !oracle.table.text.is_empty()
+    {
+        let end = self.read_forward(oracle, start, earliest);
+        if self.gave_up {
+            return Answer::GaveUp;
+        }
+        return if let Some(end) = end {
+            Answer::At(end);
+        } else {
+            Answer::NoMatch;
+        };
+    }
+
+    /// `scan_forward`, whose answer means nothing once the DFA gave up.
+    fn read_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Option<i32> {
+        let text = oracle.text();
+        let len = text.len();
+        let shift = 8 + self.looks;
+        if self.idle == UNKNOWN {
+            self.find_idle();
+        }
+        let by_table = match self.reads {
+            _::Nothing => false,
+            _::Table => true,
+            _::NextByte => {
+                return self.scan_ahead(text, start, earliest);
+            },
+        };
+        if by_table {
+            oracle.fill(0, len);
+        }
+        let table = &oracle.table;
+        let mut state = self.start_forward(text, start, self.bits_at(table, start));
+        let mut end: Option<i32> = null;
+        let mut pos = start;
+        // The first position past `pos` where a lookaround's body may match,
+        // as of the last time the scan idled.
+        let mut marked = pos;
+        // Where the landmark the scan last found lies. The scan walks back from
+        // each one once, so it stays linear.
+        let mut landmark_at = -1;
+        loop {
+            if state & ACCEPT != 0 {
+                end = Some(pos);
+                if earliest {
+                    return end;
+                }
+            }
+            if state & DEAD != 0 {
+                return end;
+            }
+            if state == self.idle {
+                if by_table && marked <= pos {
+                    marked = table.next_marked(pos + 1);
+                }
+                // Every step short of here leads to a position where no
+                // body matches, so the byte alone tells whether it idles.
+                let unmarked = if !by_table || marked > len { len } else { marked - 1 };
+                // Up to the byte that leaves, so that the run below starts
+                // on it and does not hand back at once.
+                if self.window.len > 0 {
+                    pos = self.window.next(text, pos);
+                } else if !self.landmark.bytes.is_empty() {
+                    if landmark_at < pos {
+                        if let Some(at) = self.landmark.find(text, pos) {
+                            landmark_at = at;
+                            pos = self.landmark.reach(text, pos, at);
+                        } else {
+                            pos = len;
+                        }
+                    }
+                } else if self.exit >= 0 {
+                    let exit = self.exit as u8;
+                    while pos < unmarked && vouched text.byte_at(pos) != exit {
+                        pos += 1;
+                    }
+                } else {
+                    while pos < unmarked && vouched self.idles_on[vouched text.byte_at(pos) as i32] != 0 {
+                        pos += 1;
+                    }
+                }
+            }
+            // The run of transitions with nothing to report, `UNKNOWN`
+            // included: it sets both flags. It stops back in the idle state,
+            // for the skip above to take over.
+            let mut next = state;
+            let mut symbol = 0;
+            if !by_table {
+                while pos < len {
+                    symbol = vouched text.byte_at(pos) as i32;
+                    next = vouched self.transitions[(state >> 2 << 8) + symbol];
+                    if next & (ACCEPT | DEAD) != 0 {
+                        break;
+                    }
+                    state = next;
+                    pos += 1;
+                    if state == self.idle {
+                        break;
+                    }
+                }
+            } else {
+                while pos < len {
+                    symbol = (vouched table.matching(pos + 1) << 8) + vouched text.byte_at(pos) as i32;
+                    next = vouched self.transitions[(state >> 2 << shift) + symbol];
+                    if next & (ACCEPT | DEAD) != 0 {
+                        break;
+                    }
+                    state = next;
+                    pos += 1;
+                    if state == self.idle {
+                        break;
+                    }
+                }
+            }
+            if pos == len {
+                if self.accepts_end(state >> 2, self.bits_at(table, len)) {
+                    end = Some(len);
+                }
+                return end;
+            }
+            if next & (ACCEPT | DEAD) != 0 {
+                state = self.next(state, symbol);
+                pos += 1;
+            }
+        }
+    }
+
+    /// `read_forward` where the next byte tells the bits, once `idle` is
+    /// settled. It is a scan of its own since the loops above slow down with
+    /// each case they tell apart.
+    fn scan_ahead(&mut self, text: StrSlice, start: i32, earliest: bool) -> Option<i32> {
+        let len = text.len();
+        let shift = 8 + self.looks;
+        let mut pos = start;
+        let mut byte = if pos < len { text.byte_at(pos) as i32 } else { END };
+        let bits = self.ahead[byte] >> 8;
+        let mut state = self.start_forward(text, start, bits);
+        let mut end: Option<i32> = null;
+        loop {
+            if state & ACCEPT != 0 {
+                end = Some(pos);
+                if earliest {
+                    return end;
+                }
+            }
+            if state & DEAD != 0 {
+                return end;
+            }
+            if state == self.idle {
+                let from = pos;
+                while pos < len && vouched self.idles_on[vouched text.byte_at(pos) as i32] != 0 {
+                    pos += 1;
+                }
+                if from < pos < len && self.wakes_before[text.byte_at(pos) as i32] {
+                    pos -= 1;
+                }
+                byte = if pos < len { text.byte_at(pos) as i32 } else { END };
+            }
+            // The run of transitions with nothing to report, up to `idle`.
+            while byte != END {
+                let after = if pos + 1 < len { vouched text.byte_at(pos + 1) as i32 } else { END };
+                let symbol = vouched self.ahead[after] + byte;
+                let next = vouched self.transitions[(state >> 2 << shift) + symbol];
+                state = if next == UNKNOWN { self.step(state >> 2, symbol) } else { next };
+                pos += 1;
+                byte = after;
+                if state & (ACCEPT | DEAD) != 0 || state == self.idle {
+                    break;
+                }
+            }
+            if byte == END {
+                let accepts = state & ACCEPT != 0 || state & DEAD == 0 && self.accepts_end(state >> 2, 0);
+                return if accepts { Some(len) } else { end };
+            }
+        }
+    }
+
+    /// Which lookarounds' bodies match at `pos`, for a transition to read.
+    fn bits_at(&self, table: &Table, pos: i32) -> i32 {
+        return if self.reads == BitSource::Table { table.matching(pos) } else { 0 };
+    }
+
+    /// Where the match ending at `end` and starting leftmost, no further left
+    /// than `floor`, starts. The text, that of `oracle`, is not empty and holds
+    /// such a match.
+    internal fn scan_reverse(&mut self, oracle: &mut Oracle, floor: i32, end: i32) -> Answer
+        contract !oracle.table.text.is_empty()
+    {
+        assert self.reads != BitSource::NextByte;
+        let text = oracle.text();
+        let table = &oracle.table;
+        let by_table = self.reads == BitSource::Table;
+        let shift = 8 + self.looks;
+        let mut low = floor;
+        if by_table {
+            oracle.fill(i32::max(floor, end - FILLED_FIRST), end);
+            low = i32::max(floor, table.low);
+        }
+        let mut state = self.start(end == text.len(), self.bits_at(table, end));
+        let mut start = -1;
+        let mut pos = end;
+        loop {
+            if state & ACCEPT != 0 {
+                start = pos;
+            }
+            if state & DEAD != 0 {
+                break;
+            }
+            let mut symbol = 0;
+            if !by_table {
+                while pos > floor {
+                    symbol = vouched text.byte_at(pos - 1) as i32;
+                    let next = vouched self.transitions[(state >> 2 << 8) + symbol];
+                    if next & (ACCEPT | DEAD) != 0 {
+                        break;
+                    }
+                    state = next;
+                    pos -= 1;
+                }
+            } else {
+                while pos > low {
+                    symbol = (vouched table.matching(pos - 1) << 8) + vouched text.byte_at(pos - 1) as i32;
+                    let next = vouched self.transitions[(state >> 2 << shift) + symbol];
+                    if next & (ACCEPT | DEAD) != 0 {
+                        break;
+                    }
+                    state = next;
+                    pos -= 1;
+                }
+                if pos == low && low > floor {
+                    // Twice as far each time, so that what is read again
+                    // before each stretch stays in proportion.
+                    oracle.fill(i32::max(floor, 2 * low - end - FILLED_FIRST), low);
+                    low = i32::max(floor, table.low);
+                    continue;
+                }
+            }
+            if pos == floor {
+                if floor == 0 && self.accepts_end(state >> 2, self.bits_at(table, 0)) {
+                    start = 0;
+                }
+                break;
+            }
+            state = self.next(state, symbol);
+            pos -= 1;
+        }
+        if self.gave_up {
+            return Answer::GaveUp;
+        }
+        assert start >= 0;
+        return Answer::At(start);
+    }
+}

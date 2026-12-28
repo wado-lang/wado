@@ -19,6 +19,7 @@
 use std::rc::Rc;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::nir::{FunctionRef, NirBinaryOp};
 use crate::nir_arena::{BlockId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::{Beside, Engine};
@@ -685,7 +686,7 @@ impl Walk<'_, '_> {
     fn choice(&self, value: Operand) -> Option<(Operand, Operand, Operand)> {
         if let Some(e) = value.as_expr()
             && let ExprKind::Call { func_id, args, .. } = &self.engine.body.exprs[e].kind
-            && callee_descriptor(self.descriptors, *func_id).is_builtin_named("select")
+            && callee_descriptor(self.descriptors, *func_id).is_intrinsic(Intrinsic::Select)
             && let [c, t, f] = &args[..]
         {
             return Some((c.expr, t.expr, f.expr));
