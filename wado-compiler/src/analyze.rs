@@ -116,6 +116,17 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
 /// Each member a declaration of `module` declares again. An interface's and a
 /// resource's operations are symbols, which [`Analyzer::define_unique`] checks.
 fn members_declared_twice(module: &Module) -> Vec<AnalyzeError> {
+    /// The names `methods` take. An `#[unavailable]` one reserves an instance
+    /// name or a static one, two names on one type, and answers only where no
+    /// method does.
+    fn method_names(methods: &[Function]) -> impl Iterator<Item = (&str, Option<bool>, Span)> {
+        methods.iter().map(|m| {
+            let reserved = (m.unavailable_attr())
+                .map(|_| (m.params.first()).is_some_and(|p| p.self_kind != SelfKind::None));
+            (&*m.name, reserved, m.name_span)
+        })
+    }
+
     struct Twice(Vec<AnalyzeError>);
     impl Twice {
         /// `members` are the names of one kind, each with what else tells two
@@ -157,24 +168,14 @@ fn members_declared_twice(module: &Module) -> Vec<AnalyzeError> {
                     self.check(&d.name, d.flags.iter().map(|f| (&*f.name, (), f.name_span)));
                 }
                 Item::Trait(d) => {
-                    let methods = d.methods.iter();
-                    self.check(&d.name, methods.map(|m| (&*m.name, (), m.name_span)));
+                    self.check(&d.name, method_names(&d.methods));
                     let types = d.associated_types.iter();
                     self.check(&d.name, types.map(|t| (&*t.name, (), t.name_span)));
                 }
                 Item::Impl(d) => {
                     let mut owner = String::new();
                     unparse_type_into(&d.ty, &mut owner);
-                    // An `#[unavailable]` method reserves an instance name or a
-                    // static one, two names on one type, and answers only where
-                    // no method does.
-                    let methods = d.methods.iter().map(|m| {
-                        let reserved = (m.unavailable_attr()).map(|_| {
-                            (m.params.first()).is_some_and(|p| p.self_kind != SelfKind::None)
-                        });
-                        (&*m.name, reserved, m.name_span)
-                    });
-                    self.check(&owner, methods);
+                    self.check(&owner, method_names(&d.methods));
                     let types = d.associated_types.iter();
                     self.check(&owner, types.map(|t| (&*t.name, (), t.name_span)));
                     let constants = d.constants.iter();
