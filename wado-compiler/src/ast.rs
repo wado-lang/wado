@@ -608,6 +608,11 @@ pub trait AstVisitor<'ast>: Sized {
     fn visit_lendable_type(&mut self, ty: &'ast Type) {
         self.visit_type(ty);
     }
+
+    /// The value a struct literal gives a field.
+    fn visit_field_value(&mut self, field: &'ast StructLiteralField) {
+        self.visit_expr(&field.value);
+    }
 }
 
 /// The head name a type spells, or `None` for a shape with no nameable head.
@@ -1211,7 +1216,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             }
             for field in &s.fields {
                 v.visit_id(field.name_id, field.name_span);
-                v.visit_expr(&field.value);
+                v.visit_field_value(field);
             }
             for spread in &s.spreads {
                 v.visit_expr(&spread.expr);

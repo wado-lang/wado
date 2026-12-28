@@ -87,6 +87,7 @@ pub trait Sequence: Indexed with () {
 /// shrinks, the slice must not read past the list's new length.
 #[compiler_item("slice")]
 pub struct Slice<T> {
+    #[shared_storage]
     repr: &Array<T>,
     start: i32,
     end: i32,
@@ -263,6 +264,7 @@ impl<T> IntoIterator for Slice<T> {
 
 /// A by-value forward iterator over a backing `Array<T>` range `[index, end)`.
 pub struct SliceValueIter<T> {
+    #[shared_storage]
     repr: &Array<T>,
     index: i32,
     end: i32,
@@ -302,6 +304,7 @@ impl<T> SliceValueIter<T> {
 
 /// Each item is a `Slice<T>` viewing the backing array, not a copy of it.
 pub struct SliceWindows<T> {
+    #[shared_storage]
     repr: &Array<T>,
     index: i32,
     end: i32,
@@ -327,6 +330,7 @@ impl<T> Iterator for SliceWindows<T> {
 
 /// Each item is a `Slice<T>` viewing the backing array, not a copy of it.
 pub struct SliceChunks<T> {
+    #[shared_storage]
     repr: &Array<T>,
     index: i32,
     end: i32,

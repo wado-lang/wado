@@ -1,9 +1,14 @@
 //! Where a lend, `&` or `&mut`, may be written. What was lent cannot be kept,
 //! so it stands only where the syntax bounds it: [`AstVisitor`] names those
-//! places as its lendable ones, and a lend anywhere else is an error. See
-//! `docs/wep-2026-12-22-second-class-references.md`.
+//! places as its lendable ones, and a lend anywhere else is an error. The one
+//! exception is the standard library's own: a view's `#[shared_storage]` field.
+//! See `docs/wep-2026-12-22-second-class-references.md`.
 
-use crate::ast::{AstVisitor, Expr, Type, UnaryOp, walk_expr, walk_type};
+use crate::ast::{
+    AstId, AstVisitor, Attribute, Expr, Item, StructLiteralField, Type, UnaryOp, walk_expr,
+    walk_type,
+};
+use crate::attribute::SHARED_STORAGE;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::semantics::Semantics;
 use crate::token::Span;
@@ -11,11 +16,15 @@ use crate::token::Span;
 pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for (src, module) in sem.judged_modules() {
-        let mut walk = Misplaced(Vec::new());
+        let mut walk = Misplaced {
+            sem,
+            sharing: sharing_fields(&module.items),
+            found: Vec::new(),
+        };
         for item in &module.items {
             walk.visit_item(item);
         }
-        out.extend(walk.0.into_iter().map(|(what, span)| Diagnostic {
+        out.extend(walk.found.into_iter().map(|(what, span)| Diagnostic {
             severity: Severity::Warning,
             code: Code::MisplacedLend,
             message: match what {
@@ -45,7 +54,31 @@ enum What {
 }
 
 /// The lends of one module written where none goes.
-struct Misplaced(Vec<(What, Span)>);
+struct Misplaced<'a> {
+    sem: &'a Semantics,
+    /// The module's `#[shared_storage]` fields. A view's storage is private to
+    /// the module declaring it, so no other module gives one a value.
+    sharing: Vec<AstId>,
+    found: Vec<(What, Span)>,
+}
+
+fn sharing_fields(items: &[Item]) -> Vec<AstId> {
+    let mut out = Vec::new();
+    for item in items {
+        if let Item::Struct(decl) = item {
+            out.extend(
+                (decl.fields.iter())
+                    .filter(|field| shares_storage(&field.attrs))
+                    .map(|field| field.id),
+            );
+        }
+    }
+    out
+}
+
+fn shares_storage(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| attr.name == SHARED_STORAGE)
+}
 
 fn lent_type(ty: &Type) -> Option<(&'static str, &Type)> {
     match ty {
@@ -79,17 +112,33 @@ fn lent_place(expr: &Expr) -> Option<(&'static str, &Expr, Span)> {
     Some((op, &unary.expr, unary.span))
 }
 
-impl AstVisitor<'_> for Misplaced {
+impl<'ast> AstVisitor<'ast> for Misplaced<'_> {
+    fn visit_attributed(&mut self, attrs: &'ast [Attribute], body: impl FnOnce(&mut Self)) {
+        if !shares_storage(attrs) {
+            body(self);
+        }
+    }
+
+    fn visit_field_value(&mut self, field: &StructLiteralField) {
+        let shares = (self.sem.referenced_symbol(field.name_id))
+            .is_some_and(|declared| self.sharing.contains(&declared));
+        if shares {
+            self.visit_lendable_expr(&field.value);
+        } else {
+            self.visit_expr(&field.value);
+        }
+    }
+
     fn visit_expr(&mut self, expr: &Expr) {
         if let Some((op, _, span)) = lent_place(expr) {
-            self.0.push((What::Value(op), span));
+            self.found.push((What::Value(op), span));
         }
         walk_expr(self, expr);
     }
 
     fn visit_type(&mut self, ty: &Type) {
         if let Some((op, inner)) = lent_type(ty) {
-            self.0.push((What::Type(op), inner.span()));
+            self.found.push((What::Type(op), inner.span()));
         }
         walk_type(self, ty);
     }
