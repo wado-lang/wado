@@ -24,6 +24,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::parallel::Executor;
 use crate::tir;
@@ -37,7 +38,7 @@ use funcset::{FuncKeyMap, FuncKeySet};
 /// The `T` of a `builtin::copy_value::<T>` callee, which is the helper the fold
 /// rewrites the marker into. The seed and the rewrite must name the same one.
 pub fn copy_value_type_arg(func: &tir::FunctionRef) -> Option<TypeId> {
-    if !func.is_builtin_named("copy_value") {
+    if !func.is_intrinsic(Intrinsic::CopyValue) {
         return None;
     }
     let mono = func.monomorph_info.as_ref()?;
@@ -50,10 +51,13 @@ pub fn copy_value_type_arg(func: &tir::FunctionRef) -> Option<TypeId> {
 /// Whether the builtin `intrinsic` copies its array's elements as values, so
 /// WIR build calls the element type's `$value_copy$` helper with no call edge
 /// to it.
-pub fn copies_array_elements(intrinsic: Option<&str>) -> bool {
+pub fn copies_array_elements(intrinsic: Intrinsic) -> bool {
     matches!(
         intrinsic,
-        Some("array_clone" | "array_clone_prefix" | "array_copy" | "array_fill")
+        Intrinsic::ArrayClone
+            | Intrinsic::ArrayClonePrefix
+            | Intrinsic::ArrayCopy
+            | Intrinsic::ArrayFill
     )
 }
 
@@ -63,7 +67,7 @@ fn copied_element_type_arg(expr: &TirExpr) -> Option<TypeId> {
     let TirExprKind::Call { func, .. } = &expr.kind else {
         return None;
     };
-    if !copies_array_elements(func.intrinsic()) {
+    if !func.intrinsic().is_some_and(copies_array_elements) {
         return None;
     }
     func.monomorph_info

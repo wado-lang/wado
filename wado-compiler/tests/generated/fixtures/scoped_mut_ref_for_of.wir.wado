@@ -369,15 +369,15 @@ fn "./scoped_mut_ref_for_of.wado/$test_3_a_labeled_break_out_of_nested_walks"() 
     let $licm_repr_93: ref Array<i32>;
     let row: ref "core:prelude/list.wado//List<i32>";
     let other_76: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_grid_repr_95: ref "Array<core:prelude/list.wado/List<i32>>";
+    let elements_17: ref "Array<core:prelude/list.wado/List<i32>>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    $sroa_grid_repr_95 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 4), used: 2 });
+    elements_17 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 4), used: 2 });
     out: block {
         $index_2 = 0;
         b26: block {
             l27: loop {
                 break_if b26 $index_2 >= 2;
-                row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_grid_repr_95, $index_2);
+                row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_17, $index_2);
                 $index_6 = 0;
                 $licm_used_88 = row.used;
                 $licm_repr_89 = row.repr;
@@ -431,7 +431,7 @@ fn "./scoped_mut_ref_for_of.wado/$test_3_a_labeled_break_out_of_nested_walks"() 
             l39: loop {
                 break_if b38 $index_2 >= 2;
                 if $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_16: block -> bool {
-                    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_grid_repr_95, $index_2);
+                    row = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(elements_17, $index_2);
                     other_76 = builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(global:./scoped_mut_ref_for_of.wado::$const_obj_3, $index_2);
                     if local.tee $index_6(row.used) != other_76.used {
                         break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_16: 0;
@@ -481,7 +481,7 @@ fn "./scoped_mut_ref_for_of.wado/$test_3_a_labeled_break_out_of_nested_walks"() 
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_labeled_break_out_of_nested_walks at ./scoped_mut_ref_for_of.wado:80
 condition: grid == [ [11, 12], [13, 4], ]
-grid: "), used: 147 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>>$specialized0"(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_grid_repr_95, used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+grid: "), used: 147 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>>$specialized0"(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: elements_17, used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
 }

@@ -19,9 +19,10 @@ use crate::ast::{
 };
 use crate::attribute;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lexer::normalize_line_breaks;
 use crate::module_source::ModuleSource;
-use crate::name::{self, COLD_PATH_INTRINSIC};
+use crate::name;
 use crate::token::{Span, widen};
 use crate::unparse::unparse_impl_head;
 
@@ -844,7 +845,7 @@ impl Planner<'_> {
         let Expr::Call(call) = expr else {
             return false;
         };
-        is_builtin_call(call, "unreachable")
+        is_builtin_call(call, Intrinsic::Unreachable)
             || (call.args.is_empty()
                 && call.type_args.is_empty()
                 && matches!(&call.callee, Expr::Ident(ident) if self.rt_unreachable_calls.contains(&ident.name_id())))
@@ -1179,7 +1180,7 @@ impl AstVisitor<'_> for Planner<'_> {
                 self.sites.push((ProbeSite::TryExit, t.id, region));
                 self.markers.push((SourceMarker::Try(t.id), t.span, region));
             }
-            Expr::Call(call) if is_builtin_call(call, COLD_PATH_INTRINSIC) => {
+            Expr::Call(call) if is_builtin_call(call, Intrinsic::ColdPath) => {
                 if let Some(region) = self.region {
                     self.markers
                         .push((SourceMarker::ColdPath(call.id), call.span, region));
@@ -1227,14 +1228,14 @@ fn enters_choice(stmt: &Stmt) -> bool {
     }
 }
 
-/// Whether `call` is `builtin::<name>()`, with no argument and no turbofish.
-/// `builtin::` names `core:builtin` whatever the module declares, so the
-/// spelling identifies the callee.
-fn is_builtin_call(call: &ast::CallExpr, name: &str) -> bool {
+/// Whether `call` is `builtin::<intrinsic>()`, with no argument and no
+/// turbofish. `builtin::` names `core:builtin` whatever the module declares, so
+/// the spelling identifies the callee.
+fn is_builtin_call(call: &ast::CallExpr, intrinsic: Intrinsic) -> bool {
     call.args.is_empty()
         && call.type_args.is_empty()
         && matches!(&call.callee, Expr::Ident(ident)
-            if ident.name.strip_prefix("builtin::") == Some(name))
+            if ident.name.strip_prefix("builtin::") == Some(intrinsic.name()))
 }
 
 fn match_head_may_leave(m: &MatchExpr) -> bool {

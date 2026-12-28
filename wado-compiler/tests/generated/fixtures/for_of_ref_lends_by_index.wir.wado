@@ -868,9 +868,9 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
     let $index_2: i32;
     let value_25: i32;
     let $sroa_seen_repr_46: ref Array<i32>;
-    let $sroa_xs_repr_52: ref Array<i32>;
+    let elements_12: ref Array<i32>;
     let $sroa_write_back_50: ref "core:prelude/list.wado//List<i32>";
-    $sroa_xs_repr_52 = array.new_fixed<i32>(1, 2, 3, 4);
+    elements_12 = array.new_fixed<i32>(1, 2, 3, 4);
     $sroa_xs_used_53 = 4;
     $sroa_seen_repr_46 = array.new_fixed<i32>();
     $sroa_seen_used_47 = 0;
@@ -878,7 +878,7 @@ fn "./for_of_ref_lends_by_index.wado/$test_7_a_body_that_shrinks_the_list_ends_t
     b104: block {
         l105: loop {
             break_if b104 $index_2 >= $sroa_xs_used_53;
-            value_25 = builtin::array_get_value<i32>($sroa_xs_repr_52, $index_2);
+            value_25 = builtin::array_get_value<i32>(elements_12, $index_2);
             if @unlikely($sroa_seen_used_47 >= builtin::array_len($sroa_seen_repr_46)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_50(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_46, used: $sroa_seen_used_47 }));

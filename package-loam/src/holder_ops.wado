@@ -12,7 +12,7 @@ use { ElementKind } from "./runtime/tensor.wado";
 /// Whether `node` is an operator that reads a sequence, an optional or a map, as
 /// every other reads tensors alone.
 internal fn reads_holders(node: &Node) -> bool {
-    return node.op matches { _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap | _::SequenceMap | _::SequenceAt | _::SequenceInsert | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::Optional | _::OptionalHasElement | _::OptionalGetElement | _::Identity };
+    return node.op matches { _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap | _::SequenceMap | _::Loop | _::SequenceAt | _::SequenceInsert | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::Optional | _::OptionalHasElement | _::OptionalGetElement | _::Identity };
 }
 
 /// What `node` becomes, an operation and its operands, or `None` where it is no
