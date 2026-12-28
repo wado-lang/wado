@@ -1,0 +1,224 @@
+//! Selective state spaces, whose state each token decays and drives by amounts
+//! of its own.
+
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Asked, Recurrence, repeated } from "./linear_attention.wado";
+
+/// How many inputs of each channel the convolution of `Mamba2Verify` reads:
+/// "Convolution has four taps", the last of them the token's own.
+global TAPS: i64 = 4;
+
+/// What tells the snapshot a `Mamba2Verify` starts from.
+struct Start {
+    /// The row, held within the snapshots.
+    row: String,
+    /// Whether there is such a row.
+    is_held: String,
+}
+
+impl Start {
+    /// `x`, or "NaN" where "state_row is outside [0,slots)".
+    fn or_nan(&self, body: &mut FunctionBody, x: String) -> String {
+        return body.node(_::Where, [self.is_held, x, body.constant(f32::NAN)], []);
+    }
+
+    /// The snapshot of `states` it names, in the float the body computes in.
+    fn of(&self, body: &mut FunctionBody, states: &String) -> String {
+        return self.or_nan(body, body.cast(body.binary(_::Gather, states, &self.row)));
+    }
+}
+
+/// `Mamba2Verify`: "Fused causal convolution, selective state-space recurrence
+/// and gated grouped RMS normalization", whose recurrence is a linear
+/// attention's: "S=exp(A_negative*dt)*S+(dt*x)*B, readout=D*x+sum(C*S)".
+internal fn mamba2_verify(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let heads = decomposed.count_attr("heads")?;
+    let width = decomposed.count_attr("head_dim")?;
+    let depth = decomposed.count_attr("d_state")?;
+    let groups = decomposed.count_attr("n_groups")?;
+    if heads == 0 || groups == 0 || heads % groups != 0 {
+        return Result::Err(`${site}: ${groups} n_groups do not divide ${heads} heads`);
+    }
+    let [epsilon, least] = [
+        decomposed.float_attr("epsilon")?,
+        decomposed.float_attr("time_step_min")?,
+    ];
+    let inner = heads * width;
+    let driven = groups * depth;
+    let channels = inner + 2 * driven;
+    // An operand's shape, past the axis of its tokens or its snapshots.
+    let shapes: List<[i32, i32, List<i64>]> = [
+        [
+            0,
+            1,
+            [inner + channels + heads],
+        ],
+        [
+            1,
+            1,
+            [channels, TAPS - 1],
+        ],
+        [
+            2,
+            1,
+            [heads, depth, width],
+        ],
+        [
+            4,
+            0,
+            [channels],
+        ],
+        [
+            5,
+            0,
+            [heads],
+        ],
+        [
+            6,
+            0,
+            [heads],
+        ],
+        [
+            7,
+            0,
+            [heads],
+        ],
+        [
+            8,
+            0,
+            [inner],
+        ],
+        [
+            9,
+            0,
+            [1],
+        ],
+    ];
+    for let [index, lead, rest] of shapes {
+        decomposed.ranked(index, lead + rest.len())?;
+        for let [i, extent] of rest.into_iter().enumerate() {
+            decomposed.extent_is([index, lead + i], &Poly::constant(extent))?;
+        }
+    }
+    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
+    // "Depthwise weights [channels,4] or [channels,1,4]."
+    let last = decomposed.last_axis(3)?;
+    if last != 1 {
+        decomposed.ranked(3, 3)?;
+        decomposed.extent_is([3, 1], &Poly::constant(1))?;
+    }
+    decomposed.extent_is([3, 0], &Poly::constant(channels))?;
+    decomposed.extent_is([3, last], &Poly::constant(TAPS))?;
+    let [projection, conv_state, ssm_state] = [node.inputs[0], node.inputs[1], node.inputs[2]];
+
+    body.computes_in(ElementKind::F32);
+    let slots = body.extent(&conv_state, 0);
+    let row = body.element(&body.cast_to(node.inputs[9], ElementKind::I64), 0);
+    let start = Start {
+        row: body.held_within(&row, &slots),
+        is_held: body.binary(
+            _::And,
+            &body.binary(_::LessOrEqual, &body.whole(0), &row),
+            &body.binary(_::Less, &row, &slots),
+        ),
+    };
+    // "packs [gate, xBC, dt]".
+    let given = start.or_nan(body, body.cast(projection));
+    let gate = body.sliced(&given, 1, 0, inner);
+    let fed = body.sliced(&given, 1, inner, inner + channels);
+    let raw = body.sliced(&given, 1, inner + channels, i64::MAX);
+
+    let before = body.permuted(&start.of(body, &conv_state), [1, 0]);
+    let history = body.node(_::Concat, [before, fed], [int_holder("axis", 0)]);
+    let taps = body.permuted(&body.shaped(&body.cast(node.inputs[3]), [body.ints([channels, TAPS])]), [1, 0]);
+    let mut z = body.cast(node.inputs[4]);
+    for let tap of 0..<TAPS {
+        let read = body.sliced(&history, 0, tap, from_last(TAPS - 1 - tap));
+        z = body.binary(_::Add, &z, &body.binary(_::Mul, &read, &body.element(&taps, tap as i32)));
+    }
+    // "with BF16 SiLU output".
+    let xbc = body.binary(_::CastLike, &body.silu(&z), &projection);
+    let mixed = body.cast(xbc);
+
+    let tokens = body.extents(&projection, 0, Option::Some(1));
+    let x = body.shaped(&body.sliced(&mixed, 1, 0, inner), [tokens, body.ints([heads, width])]);
+    let mut by_head = |from: i64| -> String {
+        let apart = body.shaped(&body.sliced(&mixed, 1, from, from + driven), [tokens, body.ints([groups, depth])]);
+        return repeated(body, &apart, groups, heads / groups);
+    };
+    let [b, c] = [
+        by_head(inner),
+        by_head(inner + driven),
+    ];
+    // "dt=max(softplus(projection_dt+dt_bias),time_step_min)".
+    let opened = body.softplus(&body.binary(_::Add, &raw, &node.inputs[5]));
+    let steps = body.binary(_::Max, &opened, &body.constant(least));
+    let mut beside = |each: &String| body.binary(_::Unsqueeze, each, &body.ints([-1]));
+    let ran = Recurrence {
+        query: body.binary(_::Unsqueeze, &c, &body.ints([-2])),
+        key: b,
+        value: body.binary(_::Mul, &beside(&steps), &x),
+        kept: Option::Some(beside(&body.unary(_::Exp, &body.binary(_::Mul, &node.inputs[6], &steps)))),
+        rate: null,
+        row: null,
+    }.run(body, &start.of(body, &ssm_state), &Asked { states: node.has_output(2) });
+    let rows = [tokens, body.ints([inner])] as List<String>;
+    let skipped = body.binary(_::Mul, &beside(&node.inputs[7]), &x);
+    let sum = body.binary(_::Add, &skipped, &body.shaped(&ran.output, [tokens, body.ints([heads, width])]));
+    let readout = body.shaped(&sum, rows);
+    body.outputs_after(&node, [
+        if node.has_output(1) {
+            let mut held: List<String> = [];
+            for let tap of 1..<TAPS {
+                held.push(beside(&body.sliced(&history, 0, tap, from_last(TAPS - 1 - tap))));
+            }
+            let every = body.node(_::Concat, held, [int_holder("axis", 2)]);
+            latest(body, &every, &conv_state, 3);
+        } else {
+            "";
+        }, if let Some(every) = ran.states {
+            latest(body, &every, &ssm_state, 4);
+        } else {
+            "";
+        }, xbc, readout,
+    ]);
+    if node.has_output(0) {
+        // "Readout is gated by FP32 SiLU(gate), normalized per group, scaled by
+        // norm_weight and rounded to BF16."
+        let gated = body.binary(_::Mul, &readout, &body.silu(&gate));
+        let grouped = body.shaped(&gated, [tokens, body.ints([groups, inner / groups])]);
+        let normalized = body.shaped(&body.rms_normalized(&grouped, &body.ints([-1]), epsilon), rows);
+        let y = body.binary(_::Mul, &normalized, &node.inputs[8]);
+        body.output(body.binary(_::CastLike, &y, &projection), &node);
+    }
+    return Result::Ok(());
+}
+
+/// Where a slice ends that leaves `count` elements after it.
+fn from_last(count: i64) -> i64 {
+    return if count == 0 { i64::MAX } else { -count };
+}
+
+/// The snapshots `held`, of `rank` axes, with the last tokens' states of `every`
+/// from the first row on: "When R<=slots, every processed token writes its
+/// post-token [...] snapshot to row 0..R-1 and slots R..slots-1 are preserved.
+/// When R>slots, only the trailing slots tokens".
+fn latest(body: &mut FunctionBody, every: &String, held: &String, rank: i32) -> String {
+    let [tokens, zero] = [
+        body.extent(every, 0),
+        body.whole(0),
+    ];
+    let skipped = body.binary(_::Max, &body.binary(_::Sub, &tokens, &body.extent(held, 0)), &zero);
+    let token = body.binary(_::Add, &body.counted_to(0, &body.extents(held, 0, Option::Some(1))), &skipped);
+    let is_new = body.binary(_::Less, &token, &tokens);
+    let own = body.binary(_::Gather, every, &body.node(_::Where, [is_new, token, zero], []));
+    return body.node(_::Where, [
+        body.followed(&is_new, &body.ints([rank as i64])),
+        body.binary(_::CastLike, &own, held),
+        *held,
+    ], []);
+}

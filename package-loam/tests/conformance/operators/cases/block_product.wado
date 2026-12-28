@@ -1083,6 +1083,101 @@ impl OperatorCase for LatentAttentionPastPaddedPresentCase {
     }
 }
 
+use Fp4WeightGraph from "../Fp4Weight.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp4WeightCase {
+}
+
+impl OperatorCase for Fp4WeightCase {
+    fn oracle() -> String {
+        return #include_str("../Fp4Weight.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp4WeightGraph::Model::new(Fp4WeightGraph::Params::embedded(backend));
+        return Computed::floats(Fp4WeightGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp4WeightGraph::Params::embedded(cpu);
+        let output = Fp4WeightGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Fp4WeightBiasGraph from "../Fp4WeightBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp4WeightBiasCase {
+}
+
+impl OperatorCase for Fp4WeightBiasCase {
+    fn oracle() -> String {
+        return #include_str("../Fp4WeightBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp4WeightBiasGraph::Model::new(Fp4WeightBiasGraph::Params::embedded(backend));
+        return Computed::floats(Fp4WeightBiasGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp4WeightBiasGraph::Params::embedded(cpu);
+        let output = Fp4WeightBiasGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Fp4WeightDefaultBlockGraph from "../Fp4WeightDefaultBlock.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp4WeightDefaultBlockCase {
+}
+
+impl OperatorCase for Fp4WeightDefaultBlockCase {
+    fn oracle() -> String {
+        return #include_str("../Fp4WeightDefaultBlock.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp4WeightDefaultBlockGraph::Model::new(Fp4WeightDefaultBlockGraph::Params::embedded(backend));
+        return Computed::floats(Fp4WeightDefaultBlockGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp4WeightDefaultBlockGraph::Params::embedded(cpu);
+        let output = Fp4WeightDefaultBlockGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use MoEGraph from "../MoE.onnx"
     with {
         type: "onnx",

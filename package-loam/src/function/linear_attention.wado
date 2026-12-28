@@ -37,28 +37,28 @@ impl Rule {
 
 /// What each token gives the recurrence, in f32. The tokens are the first axis
 /// of each, and the batch the second where every row has as many.
-struct Tokens {
+internal struct Recurrence {
     /// `[.., states, queries, width]`: the queries that read each state.
-    query: String,
+    internal query: String,
     /// `[.., states, width]`.
-    key: String,
+    internal key: String,
     /// `[.., states, depth]`.
-    value: String,
+    internal value: String,
     /// What the state is multiplied by first, `[.., states, width]`, or 1 for
     /// the width.
-    kept: Option<String>,
+    internal kept: Option<String>,
     /// How much of the difference from what the state held is added, `[..,
     /// states]`, or 1 for the states.
-    rate: Option<String>,
+    internal rate: Option<String>,
     /// Which row of the states each token's is, where the rows' tokens lie one
     /// after another.
-    row: Option<String>,
+    internal row: Option<String>,
 }
 
-/// What `Tokens::run` gives beside the outputs and the last states.
-struct Asked {
+/// What `Recurrence::run` gives beside the outputs and the last states.
+internal struct Asked {
     /// Every token's state.
-    states: bool = false,
+    internal states: bool = false,
     /// What every token added to its state, less the key.
     deltas: bool = false,
     /// The states after this many of the last tokens, zeros for those before the
@@ -66,24 +66,24 @@ struct Asked {
     window: i64 = 0,
 }
 
-struct Ran {
+internal struct Ran {
     /// `[.., states, queries, depth]`, unscaled.
-    output: String,
-    /// `[batch, states, width, depth]`.
+    internal output: String,
+    /// `[.., states, width, depth]`.
     last: String,
-    states: Option<String>,
+    internal states: Option<String>,
     deltas: Option<String>,
     window: Option<String>,
 }
 
-impl Tokens {
-    /// The recurrence from the states `initial`, `[batch, states, width, depth]`:
+impl Recurrence {
+    /// The recurrence from the states `initial`, `[.., states, width, depth]`:
     ///
     /// - "D = exp(decay) * S"
     /// - "u = beta * (v - D^T k)"
     /// - "S_new = D + k outer u"
     /// - "o = scale * q^T S_new"
-    fn run(&self, body: &mut FunctionBody, initial: &String, asked: &Asked) -> Ran {
+    internal fn run(&self, body: &mut FunctionBody, initial: &String, asked: &Asked) -> Ran {
         let mut sequences: List<String> = [self.query, self.key, self.value];
         let mut given = |sequence: &Option<String>| -> Option<i32> {
             let Some(s) = sequence else {
@@ -168,7 +168,7 @@ impl Tokens {
 }
 
 /// `x`, `[.., heads, width]`, with each head `times` over, beside itself.
-fn repeated(body: &mut FunctionBody, x: &String, count: i64, times: i64) -> String {
+internal fn repeated(body: &mut FunctionBody, x: &String, count: i64, times: i64) -> String {
     if times == 1 {
         return *x;
     }
@@ -269,7 +269,7 @@ internal fn linear_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     };
     let query = heads_by_token(decomposed, body, 0, [queries, width]);
     let key = heads_by_token(decomposed, body, 1, [keys, width]);
-    let tokens = Tokens {
+    let tokens = Recurrence {
         query: by_state(body, &query, queries, states),
         key: repeated(body, &key, keys, states / keys),
         value: heads_by_token(decomposed, body, 2, [states, depth]),
@@ -461,8 +461,8 @@ impl Net {
     }
 
     /// What each token of `qkv` gives, as `by_head` lays them out.
-    fn tokens(&self, body: &mut FunctionBody, qkv: &[String, String, String]) -> Tokens {
-        return Tokens {
+    fn tokens(&self, body: &mut FunctionBody, qkv: &[String, String, String]) -> Recurrence {
+        return Recurrence {
             query: by_state(body, &qkv.0, self.shared, self.states),
             key: repeated(body, &qkv.1, self.shared, self.states / self.shared),
             value: qkv.2,

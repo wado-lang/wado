@@ -25,6 +25,7 @@ use {
     rank_apart,
 } from "./graph.wado";
 use { WrittenBody, function_body, stretched_operands } from "./function.wado";
+use { BodyStep, InlinedGraph } from "./function/body.wado";
 use {
     ATTENTION_FACTS,
     AttentionOperands,
@@ -732,19 +733,24 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
 /// `scope` given the outputs `graph` declares, once its nodes are checked.
 fn closed(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), InferError> {
     for let vi of &graph.outputs {
-        if let Some(h) = scope.holders.get(vi.name) {
-            scope.holders[vi.name] = declared_over(vi, &h)?;
-            continue;
-        }
-        materialize(&vi.name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
-        let Some(produced) = scope.shapes.get(vi.name) else {
-            builtin::cold_path();
-            return Result::Err(InferError::Undefined(vi.name));
-        };
-        hold_declared(vi, &produced, scope)?;
+        close_declared(vi, scope)?;
     }
     scope.owed = distinct(scope.owed);
     return Result::Ok(());
+}
+
+/// The value `vi` names, computed in `scope`, as `vi` declares it too.
+fn close_declared(vi: &ValueInfo, scope: &mut Checked) -> Result<(), InferError> {
+    if let Some(h) = scope.holders.get(vi.name) {
+        scope.holders[vi.name] = declared_over(vi, &h)?;
+        return Result::Ok(());
+    }
+    materialize(&vi.name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    let Some(produced) = scope.shapes.get(vi.name) else {
+        builtin::cold_path();
+        return Result::Err(InferError::Undefined(vi.name));
+    };
+    return hold_declared(vi, &produced, scope);
 }
 
 /// Refused where `vi` declares another type than the computed value has: its form,
@@ -847,16 +853,22 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
         )?;
     };
     let stretched = match &body {
-        Some(b) => stretched_operands(node, &b.nodes),
+        Some(b) => stretched_operands(node, &b.steps),
         null => [] as List<i32>,
     };
-    let { nodes, owed: mut owed } = body.unwrap_or(WrittenBody {
-        nodes: [*node],
+    let { steps, owed: mut owed } = body.unwrap_or(WrittenBody {
+        steps: [BodyStep::Core(*node)],
     });
     let mut core: List<CoreNode<CoreOp>> = [];
-    // A body is written in core operators, so its nodes are not expanded
-    // again.
-    for let written of nodes {
+    for let step of steps {
+        let written = match step {
+            Inlined(inlined) => {
+                core.extend(&checked_inline(node, &inlined, scope, graph)?);
+                continue;
+            },
+            // It is not expanded again.
+            Core(written) => written,
+        };
         admitted(&written, scope)?;
         if written.op == OnnxOp::If {
             core.push(branched(&written, scope)?);
@@ -894,6 +906,72 @@ fn checked_node(node: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result
         core[core.len() - 1].owed.extend(&owed);
     }
     return Result::Ok(core);
+}
+
+/// The core operations of `inlined`, which the body of `node` runs among its own,
+/// `around` being the graph that holds the node.
+fn checked_inline(
+    node: &Node,
+    inlined: &InlinedGraph,
+    scope: &mut Checked,
+    around: &Graph<Node>,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let { graph, operands, is_alike } = inlined;
+    assert graph.initializers.is_empty();
+    let origin = node.origin();
+    let mut core: List<CoreNode<CoreOp>> = [];
+    for let [name, k] of graph.constants.entries() {
+        let constant = CoreNode {
+            op: CoreOp::Constant(*k),
+            operands: [],
+            results: [*name],
+            origin,
+        };
+        interpret(&constant, scope)?;
+        core.push(constant);
+    }
+    for let [i, vi] of graph.inputs.into_iter().enumerate() {
+        let handed = Node {
+            op: _::Identity,
+            outputs: [vi.name],
+            inputs: [operands[i]],
+            attrs: [],
+        };
+        core.extend(&checked_node(&handed, scope, around)?);
+        let before = scope.owed.len();
+        close_declared(&vi, scope)?;
+        owed_with_last(&mut core, before, scope);
+    }
+    for let own of &graph.nodes {
+        core.extend(&checked_node(own, scope, around)?);
+    }
+    let before = scope.owed.len();
+    for let vi of &graph.outputs {
+        close_declared(vi, scope)?;
+    }
+    if *is_alike {
+        let [x, y] = [operands[0], graph.outputs[0].name];
+        let [given, returned] = [scope.shapes[x], scope.shapes[y]];
+        if given.rank() != returned.rank() || scope.elements.get(x) != scope.elements.get(y) {
+            return Result::Err(refusal(
+                node,
+                `${y} is ${held_name(&scope.elements.get(y))} of rank ${returned.rank()}, and must be ${held_name(
+                    &scope.elements.get(x),
+                )} of rank ${given.rank()}`,
+            ));
+        }
+        for let [i, axis] of given.axes.into_iter().enumerate() {
+            agree_at(node, &axis, &returned.axes[i], &mut scope.owed, &mut scope.axes)?;
+        }
+    }
+    owed_with_last(&mut core, before, scope);
+    return Result::Ok(core);
+}
+
+/// Hands the last of `core` what `scope` came to owe past its first `before`
+/// conditions, which every later check then owes again.
+fn owed_with_last(core: &mut List<CoreNode<CoreOp>>, before: i32, scope: &Checked) {
+    core[core.len() - 1].owed.extend(&scope.owed[before..<scope.owed.len()].to_list());
 }
 
 /// Whether `results` are new to `scope` and `operands` defined in it, so the

@@ -229,11 +229,7 @@ impl Layer {
         } else {
             decomposed.known_extent(2, if kind.reading matches { _::Quantized } { 1 } else { 2 })?;
         };
-        let clip = if decomposed.attr("clip") matches { Some(_) } {
-            Option::Some(decomposed.float_attr("clip")?);
-        } else {
-            null;
-        };
+        let clip = decomposed.float_given("clip")?;
         let batchwise = decomposed.since >= 14 && decomposed.int_attr("layout")? != 0;
         // It says whether `Y` may be left out, which its name says too.
         decomposed.attr("output_sequence");

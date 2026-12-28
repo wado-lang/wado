@@ -144,15 +144,9 @@ internal fn gemm_float8(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
 
 /// The activation's parameters, where the node gives them by name.
 fn named_parameters(decomposed: &mut Decomposed) -> Result<[Option<f32>, Option<f32>], String> {
-    let mut stated = |name: String| -> Result<Option<f32>, String> {
-        if decomposed.attr(name) matches { null } {
-            return Result::Ok(null);
-        }
-        return Result::Ok(Option::Some(decomposed.float_attr(name)?));
-    };
     return Result::Ok([
-        stated("activation_alpha")?,
-        stated("activation_beta")?,
+        decomposed.float_given("activation_alpha")?,
+        decomposed.float_given("activation_beta")?,
     ]);
 }
 

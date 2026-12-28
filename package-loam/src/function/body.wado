@@ -5,7 +5,7 @@ use { HashMap } from "core:collections";
 use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
-use { Attr, AttrError, Graph, Known, Node, Rank, ValueInfo, at_node, rank_apart } from "../graph.wado";
+use { Applied, Attr, AttrError, Graph, Known, Node, Rank, ValueInfo, at_node, rank_apart } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Condition, Poly, owe, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -321,6 +321,14 @@ impl Decomposed {
         return self.noted(name, self.node.int_attr(name));
     }
 
+    /// The attribute `name`, where the node carries it.
+    internal fn float_given(&mut self, name: String) -> Result<Option<f32>, String> {
+        if self.attr(name) matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(Option::Some(self.float_attr(name)?));
+    }
+
     internal fn float_attr(&mut self, name: String) -> Result<f32, String> {
         return self.noted(name, self.node.float_attr(name));
     }
@@ -428,6 +436,45 @@ internal fn strings_holder(name: String, values: &List<String>) -> Attr {
     return Attr { name, values: *values, is_list: true, is_string: true };
 }
 
+/// One step of a function's body.
+internal variant BodyStep {
+    /// A core operator.
+    Core(Node),
+    /// A graph of the model's, which the function computes within it.
+    Inlined(InlinedGraph),
+}
+
+/// A graph an attribute holds, written out where its function runs it, its
+/// tensors named so that none is another's.
+internal struct InlinedGraph {
+    internal graph: Graph<Node>,
+    /// What each of the graph's inputs is given.
+    internal operands: List<String>,
+    /// Whether its one output must be of the shape and the element its one input
+    /// is given.
+    internal is_alike: bool,
+}
+
+impl Applied for BodyStep {
+    fn reads(&self) -> List<String> {
+        return match self {
+            Core(node) => node.reads(),
+            Inlined({ graph, operands, .. }) => {
+                let mut read = *operands;
+                read.extend(&graph.outer_reads());
+                read;
+            },
+        };
+    }
+
+    fn writes(&self) -> List<String> {
+        return match self {
+            Core(node) => node.outputs,
+            Inlined({ graph, .. }) => graph.outputs.into_iter().map(|vi| vi.name).collect(),
+        };
+    }
+}
+
 /// A function's body as it is written out, each tensor named under `prefix`.
 internal struct FunctionBody {
     internal prefix: String,
@@ -436,7 +483,7 @@ internal struct FunctionBody {
     operand: String,
     /// The element the body computes in, once `computes_in` sets it.
     element: Option<ElementKind> = null,
-    internal nodes: List<Node> = [],
+    internal steps: List<BodyStep> = [],
 }
 
 impl FunctionBody {
@@ -449,14 +496,31 @@ impl FunctionBody {
 
     /// A node of the body, and the tensor it computes.
     internal fn node(&mut self, op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> String {
-        let out = `${self.prefix}/${op}_${self.nodes.len()}`;
-        self.nodes.push(Node {
+        let out = `${self.prefix}/${op}_${self.steps.len()}`;
+        self.push(Node {
             op,
             outputs: [out],
             inputs,
             attrs,
         });
         return out;
+    }
+
+    internal fn push(&mut self, node: Node) {
+        self.steps.push(BodyStep::Core(node));
+    }
+
+    /// What `graph`, which the attribute `name` holds, makes of `x`: a tensor of
+    /// its shape and element.
+    internal fn modified(&mut self, name: String, graph: &Graph<Node>, x: &String) -> String {
+        let graph = graph.named_under(&`${self.prefix}/${name}`);
+        let y = graph.outputs[0].name;
+        self.steps.push(BodyStep::Inlined(InlinedGraph {
+            graph,
+            operands: [*x],
+            is_alike: true,
+        }));
+        return y;
     }
 
     /// `value` in the element the body computes in, as ONNX's function bodies
@@ -1190,7 +1254,7 @@ impl FunctionBody {
         stacks: i32,
         step: &fn(&mut FunctionBody, List<String>, List<String>) -> List<String>,
     ) -> List<String> {
-        let prefix = `${self.prefix}/Scan_${self.nodes.len()}`;
+        let prefix = `${self.prefix}/Scan_${self.steps.len()}`;
         let named = |what: String, count: i32| -> List<String> {
             return (0..<count).into_iter().map(|i| `${prefix}/${what}_${i}`).collect();
         };
@@ -1212,7 +1276,12 @@ impl FunctionBody {
             outputs: unranked(returned),
             initializers: [],
             constants: HashMap::new(),
-            nodes: inner.nodes,
+            nodes: inner.steps.into_iter().map(|step| {
+                let Core(node) = step else {
+                    unreachable();
+                };
+                return node;
+            }).collect(),
             opsets: Opsets::new([]),
             in_place: null,
             is_core: true,
@@ -1221,7 +1290,7 @@ impl FunctionBody {
         inputs.extend(&sequences);
         let mut outputs = named("last", initial.len());
         outputs.extend(&named("stack", stacks));
-        self.nodes.push(Node {
+        self.push(Node {
             op: _::Scan,
             inputs,
             outputs,
@@ -1238,9 +1307,12 @@ impl FunctionBody {
     /// handed through.
     internal fn output(&mut self, y: String, function: &Node) {
         let name = function.outputs[0];
-        let last = self.nodes.len() - 1;
-        if last >= 0 && self.nodes[last].outputs[0] == y {
-            self.nodes[last].outputs = [name];
+        let last = self.steps.len() - 1;
+        if last >= 0 && let Core(node) = self.steps[last] && node.outputs[0] == y {
+            self.steps[last] = BodyStep::Core(Node {
+                ..node,
+                outputs: [name],
+            });
             return;
         }
         self.output_to(_::Identity, [y], name);
@@ -1258,7 +1330,7 @@ impl FunctionBody {
 
     /// A node computing the function's output `name`.
     internal fn output_to(&mut self, op: OnnxOp, inputs: List<String>, name: String) {
-        self.nodes.push(Node {
+        self.push(Node {
             op,
             outputs: [name],
             inputs,

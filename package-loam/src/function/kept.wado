@@ -491,3 +491,99 @@ impl Sides {
         return body.binary(_::Div, &shared, &body.binary(_::Sub, &both, &shared));
     }
 }
+
+/// `BifurcationDetector`: the current tokens followed by the predicted ones up to
+/// the first that parts from the source, and where the source goes on from the
+/// last tokens. "Return the index of the start of the n-gram in source tokens"
+/// says its documentation, and `prev_suffix_match_idx`, which takes it, is where
+/// the predicted tokens are compared from, which is past the n-gram.
+/// onnxruntime returns the end, and so does this.
+internal fn bifurcation_detector(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let [least, most] = [
+        decomposed.int_attr("min_ngram_size")?,
+        decomposed.int_attr("max_ngram_size")?,
+    ];
+    if !(1 <= least <= most) {
+        return Result::Err(`${node.site()}: n-grams of ${least} to ${most} tokens are none`);
+    }
+    for let index of 0..<4 {
+        if node.has_operand(index) {
+            decomposed.ranked(index, 1)?;
+        }
+    }
+    decomposed.lists(2, 1)?;
+    let [source, current] = [node.inputs[0], node.inputs[1]];
+    let [zero, one] = [
+        body.whole(0),
+        body.whole(1),
+    ];
+    let mut tokens = current;
+    if node.has_operand(3) {
+        let predicted = node.inputs[3];
+        let at = body.binary(_::Add, &places_of(body, &predicted), &node.inputs[2]);
+        let follows = matching(body, [&source, &predicted], [&at, &places_of(body, &predicted)]);
+        let parts = body.binary(_::Sub, &one, &body.cast_to(follows, ElementKind::I64));
+        // How many tokens before each part from the source.
+        let parted = body.node(_::CumSum, [parts, zero], [int_holder("exclusive", 1)]);
+        let taken = kept(body, &predicted, &body.binary(_::Equal, &parted, &zero), 0);
+        tokens = body.joined([current, taken]);
+    }
+    if node.has_output(1) {
+        let places = places_of(body, &source);
+        let last = body.binary(_::Sub, &body.extent(&tokens, 0), &one);
+        let every = body.binary(_::Expand, &body.truth(true), &body.unary(_::Shape, &source));
+        let none = body.ints([-1]);
+        let back = body.counted_to(0, &body.ints([most]));
+        let found = body.scanned([every, none], [back], 0, &|step, states, slices| {
+            let mut from = |x: &String| step.binary(_::Sub, x, &slices[0]);
+            let own = matching(step, [&source, &tokens], [
+                &from(&places),
+                &from(&last),
+            ]);
+            // Whether the n-gram ends at each token of the source.
+            let ends = step.binary(_::And, &states[0], &own);
+            let ones = step.cast_to(ends, ElementKind::I64);
+            let mut total = |x: &String| step.node(_::ReduceSum, [*x, step.ints([0])], [int_holder("keepdims", 1)]);
+            // "A match is considered found if source tokens contain a single
+            // matching n-gram", and the fewest tokens that find one do.
+            let is_first = step.binary(_::Less, &states[1], &step.whole(0));
+            let is_single = step.binary(_::Equal, &total(&ones), &step.whole(1));
+            let is_asked = step.binary(_::LessOrEqual, &step.whole(least - 1), &slices[0]);
+            let place = total(&step.binary(_::Mul, &ones, &step.binary(_::Add, &places, &step.whole(1))));
+            return [
+                ends,
+                step.node(_::Where, [step.folded(_::And, [is_first, is_single, is_asked]), place, states[1]], []),
+            ];
+        });
+        body.output_to(_::Identity, [found[1]], node.outputs[1]);
+    }
+    if node.has_output(0) {
+        body.output(tokens, &node);
+    }
+    return Result::Ok(());
+}
+
+/// Whether the elements of the two `lists` at `places` are equal, where both
+/// lists have them.
+fn matching(body: &mut FunctionBody, lists: [&String, &String], places: [&String, &String]) -> String {
+    let zero = body.whole(0);
+    let mut conditions: List<String> = [];
+    let mut read: List<String> = [];
+    for let [list, at] of [
+        [lists.0, places.0],
+        [lists.1, places.1],
+    ] {
+        let is_held = body.binary(
+            _::And,
+            &body.binary(_::LessOrEqual, &zero, at),
+            &body.binary(_::Less, at, &body.extent(list, 0)),
+        );
+        // One more element, for a list that has none to read.
+        let padded = body.joined([*list, body.ints([0])]);
+        read.push(body.binary(_::Gather, &padded, &body.node(_::Where, [is_held, *at, zero], [])));
+        conditions.push(is_held);
+    }
+    conditions.push(body.binary(_::Equal, &read[0], &read[1]));
+    return body.folded(_::And, conditions);
+}

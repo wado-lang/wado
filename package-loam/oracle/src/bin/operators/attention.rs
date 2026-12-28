@@ -1,9 +1,11 @@
 //! The cases of attention and of the rotation its queries and keys take.
 
-use loam_oracle::model::{Attr, BOOL, FLOAT16, node};
+use loam_oracle::model::{Attr, BOOL, Dim, FLOAT, FLOAT16, Node, node, value_info};
 
+use super::recurrence::region;
 use super::{
-    Oracle, Spec, T, f, float, floated, floats, i, int64, integers, named, one, over_halves, to,
+    Oracle, Spec, T, f, float, floated, floats, held_in, i, int64, integers, ints, named, one,
+    over_halves, to,
 };
 
 /// How far an attention rounded once to halves may sit from onnxruntime's, which
@@ -16,6 +18,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     caches(add);
     rotations(add);
     contrib_rotations(add);
+    flexible_attentions(add);
 }
 
 /// `Attention` of 2 batches and 2 heads, 3 queries over 5 keys, given the
@@ -302,5 +305,161 @@ fn rotations(add: &mut impl FnMut(&str, Spec)) {
         )
         .inits(&[("P", int64(&[2, 3], &[0, 1, 2, 3, 1, 5]))])
         .opset(23),
+    );
+}
+
+/// A graph that modifies the `x` it takes into the `y` it gives, each of the
+/// element `held`: `nodes`, written over the names they are given.
+#[derive(Clone, Copy)]
+struct Modifier {
+    held: i32,
+    nodes: fn(x: &str, y: &str) -> Vec<Node>,
+}
+
+impl Modifier {
+    fn attr(&self) -> Attr {
+        let named = |name: &str| {
+            let dims = [2, 4, 3, 5].map(Dim::Value);
+            vec![value_info(name, self.held, Some(&dims))]
+        };
+        region("modifier", &(self.nodes)("x", "y"), named("x"), named("y"))
+    }
+}
+
+/// `FlexAttention` of 4 query heads over `groups` key heads, 3 queries over 5
+/// keys, over floats held in `element`. No onnxruntime runs it, so this one runs
+/// its definition: `Scores = (Q @ K^T) * scale`, `score_mod(Scores)`,
+/// `Softmax(Scores, axis=-1)`, `prob_mod(Probs)` and `Y = Probs @ V`.
+fn flexible(
+    groups: i64,
+    element: i32,
+    attrs: &[(&'static str, Attr)],
+    mods: [Option<Modifier>; 2],
+) -> Spec {
+    let mut all = attrs.to_vec();
+    let mut factor = 0.5;
+    let mut precision = FLOAT;
+    for (name, value) in attrs {
+        match (*name, value) {
+            ("scale", Attr::Float(v)) => factor = *v,
+            ("softmax_precision", Attr::Int(v)) => precision = *v as i32,
+            _ => {}
+        }
+    }
+    let names = ["score_mod", "prob_mod"];
+    for (name, held) in names.into_iter().zip(&mods) {
+        all.extend(held.iter().map(|m| (name, m.attr())));
+    }
+    let seen = [("M", seen())];
+    let mut case = Spec::new(
+        &[
+            ("A", float(&[2, 4, 3, 4])),
+            ("K", float(&[2, groups, 5, 4])),
+            ("V", float(&[2, groups, 5, 3])),
+        ],
+        one("ai.onnx.preview.FlexAttention", &["A", "K", "V"], &all),
+    )
+    .inits(&seen);
+    case.domains = vec![("ai.onnx.preview", 1)];
+    // "query head `h` uses K/V head `floor(h / group_size)`".
+    let shared: Vec<i64> = (0..4).map(|h| h * groups / 4).collect();
+    let heads = [("axis", i(1))];
+    let mut nodes = vec![
+        node("Gather", &["WK", "G"], &["KG"], &heads),
+        node("Gather", &["WV", "G"], &["VG"], &heads),
+        node(
+            "Transpose",
+            &["KG"],
+            &["KT"],
+            &[("perm", ints(&[0, 1, 3, 2]))],
+        ),
+        node("MatMul", &["WA", "KT"], &["P"], &[]),
+        node("Mul", &["P", "S"], &["Q"], &[]),
+        node("Cast", &["Q"], &["scores"], &[to(precision)]),
+    ];
+    let modified = |nodes: &mut Vec<Node>, at: usize, x: &'static str, y: &'static str| {
+        let Some(m) = &mods[at] else {
+            return x;
+        };
+        nodes.extend((m.nodes)(x, y));
+        y
+    };
+    let scores = modified(&mut nodes, 0, "scores", "modified_scores");
+    nodes.push(node("Softmax", &[scores], &["probs"], &[("axis", i(-1))]));
+    let probs = modified(&mut nodes, 1, "probs", "modified_probs");
+    nodes.push(node("Cast", &[probs], &["read"], &[to(FLOAT)]));
+    nodes.push(node("MatMul", &["read", "VG"], &["R"], &[]));
+    nodes.push(node("Cast", &["R"], &["RH"], &[to(element)]));
+    nodes.push(node("Cast", &["RH"], &["Y"], &[to(FLOAT)]));
+    held_in(
+        case,
+        |_| element,
+        &[
+            ("G", int64(&[4], &shared)),
+            ("S", floats(&[], &[factor])),
+            seen[0].clone(),
+        ],
+        &nodes,
+    )
+}
+
+fn flexible_attentions(add: &mut impl FnMut(&str, Spec)) {
+    // "writing masked positions as -inf (or a large negative value ...)", by a
+    // mask of the graph around it.
+    let masked = || Modifier {
+        held: FLOAT,
+        nodes: |x, y| {
+            let [low, kept] = ["low", "kept"].map(|n| format!("{x}_{n}"));
+            vec![
+                node("Constant", &[], &[&low], &[("value_float", f(-1e9))]),
+                node("Where", &["M", x, &low], &[&kept], &[]),
+                node("Identity", &[&kept], &[y], &[]),
+            ]
+        },
+    };
+    let rooted = |held: i32| Modifier {
+        held,
+        nodes: |x, y| {
+            let kept = format!("{x}_kept");
+            vec![
+                node("Abs", &[x], &[&kept], &[]),
+                node("Sqrt", &[&kept], &[y], &[]),
+            ]
+        },
+    };
+    add("FlexAttention", flexible(4, FLOAT, &[], [None, None]));
+    add(
+        "FlexAttentionScaled",
+        flexible(4, FLOAT, &[("scale", f(0.25))], [None, None]),
+    );
+    add(
+        "FlexAttentionGrouped",
+        flexible(2, FLOAT, &[], [None, None]),
+    );
+    add(
+        "FlexAttentionScores",
+        flexible(2, FLOAT, &[], [Some(masked()), None]),
+    );
+    add(
+        "FlexAttentionProbs",
+        flexible(4, FLOAT, &[], [None, Some(rooted(FLOAT))]),
+    );
+    // Both name their tensors alike.
+    add(
+        "FlexAttentionBoth",
+        flexible(4, FLOAT, &[], [Some(masked()), Some(rooted(FLOAT))]),
+    );
+    add(
+        "FlexAttentionHalf",
+        flexible(4, FLOAT16, &[], [Some(masked()), None]),
+    );
+    add(
+        "FlexAttentionPrecision",
+        flexible(
+            4,
+            FLOAT,
+            &[("softmax_precision", i(i64::from(FLOAT16)))],
+            [Some(rooted(FLOAT16)), None],
+        ),
     );
 }

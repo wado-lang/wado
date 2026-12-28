@@ -884,6 +884,55 @@ impl Graph<Node> {
         }
         return names;
     }
+
+    /// The graph with every tensor it defines named under `prefix`, so that it
+    /// may be written out within another. One it reads from around it keeps its
+    /// name.
+    internal fn named_under(&self, prefix: &String) -> Graph<Node> {
+        let mut names: HashMap<String, String> = HashMap::new();
+        for let name of self.names_defined() {
+            if name != "" {
+                names[name] = `${*prefix}/${name}`;
+            }
+        }
+        return self.renamed(&names);
+    }
+
+    /// The graph with each tensor `names` holds named as it says.
+    fn renamed(&self, names: &HashMap<String, String>) -> Graph<Node> {
+        let named = |all: &List<String>| -> List<String> {
+            return all.into_iter().map(|name| names.get(name).unwrap_or(name)).collect();
+        };
+        let declared = |all: &List<ValueInfo>| -> List<ValueInfo> {
+            return all.into_iter().map(|vi| ValueInfo { ..vi, name: names.get(vi.name).unwrap_or(vi.name) }).collect();
+        };
+        let mut constants: HashMap<String, Known> = HashMap::new();
+        for let [name, k] of self.constants.entries() {
+            constants[names.get(*name).unwrap_or(*name)] = *k;
+        }
+        let nodes = self.nodes
+            .into_iter()
+            .map(
+                |node| Node {
+                    ..node,
+                    inputs: named(&node.inputs),
+                    outputs: named(&node.outputs),
+                    attrs: node.attrs
+                        .into_iter()
+                        .map(|a| Attr { ..a, graph: a.graph.map(&|g| g.renamed(names)) })
+                        .collect(),
+                },
+            )
+            .collect();
+        return Graph {
+            ..*self,
+            inputs: declared(&self.inputs),
+            outputs: declared(&self.outputs),
+            initializers: declared(&self.initializers),
+            constants,
+            nodes,
+        };
+    }
 }
 
 /// The tensors `nodes` read that neither `defined` nor an earlier node of them

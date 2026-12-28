@@ -4,8 +4,10 @@
 use { is_block } from "../core.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
+use { e2m1, e4m3 } from "./block_format.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { residual, rms_scaled } from "./normalization.wado";
+use { single } from "./quantization.wado";
 
 /// The 4-bit floats a code of `MatMulBnb4` numbers. The documentation names the
 /// two types alone; the values are what onnxruntime gives each code.
@@ -258,5 +260,54 @@ internal fn mat_mul_qkv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
             body.output_to(_::Identity, [y], node.outputs[at]);
         }
     }
+    return Result::Ok(());
+}
+
+/// `MatMulBlockQuantizedFp4Weight`: the product by a weight of rows of E2M1
+/// codes, "two E2M1 values per byte (low nibble first)", each `e2m1(B) *
+/// weight_scale_2 * e4m3(weight_scale[n, k / block_size])` "dequantized to the
+/// activation type".
+internal fn mat_mul_fp4(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let block = decomposed.count_attr("block_size")?;
+    if block == 0 {
+        return Result::Err(`${node.site()}: block_size is 0`);
+    }
+    decomposed.ranked(1, 2)?;
+    decomposed.ranked(2, 2)?;
+    let columns = 2 * decomposed.known_extent(1, 1)?;
+    decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(columns))?;
+    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
+    decomposed.extent_is([2, 1], &Poly::constant(columns.div_ceil(block)))?;
+    // "Accepted for parity with quantized checkpoints; it is a no-op".
+    if node.has_operand(4) {
+        single(decomposed, body, 4)?;
+    }
+    body.computes_in(ElementKind::F32);
+    let mut whole = |x: &String| body.cast_to(*x, ElementKind::I64);
+    let bytes = body.binary(_::Unsqueeze, &whole(&node.inputs[1]), &body.ints([-1]));
+    let codes = body.shaped(&body.digits(&bytes, &body.powers_of(16, 2), 16), [
+        body.extents(&bytes, 0, Option::Some(1)),
+        body.ints([columns]),
+    ]);
+    let given = body.binary(
+        _::Mul,
+        &body.binary(_::Gather, &body.floats(e2m1()), &codes),
+        &single(decomposed, body, 3)?,
+    );
+    let of_block = body.binary(_::Div, &body.counted_to(0, &body.ints([columns])), &body.whole(block));
+    let scales = body.node(
+        _::Gather,
+        [body.binary(_::Gather, &body.floats(e4m3()), &whole(&node.inputs[2])), of_block],
+        [int_holder("axis", 1)],
+    );
+    let weight = body.binary(_::CastLike, &body.binary(_::Mul, &given, &scales), &node.inputs[0]);
+    let mut y = body.binary(_::MatMul, &body.cast(node.inputs[0]), &body.permuted(&body.cast(weight), [1, 0]));
+    if node.has_operand(5) {
+        decomposed.ranked(5, 1)?;
+        decomposed.fitted([5, 0], [1, 0], _::Equal)?;
+        y = body.binary(_::Add, &y, &body.cast(node.inputs[5]));
+    }
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
