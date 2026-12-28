@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798464350906,
+  "lastUpdate": 1798468834322,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -104293,6 +104293,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4a7292d0f480a0843e10c1f71b5a3506f7792741"
         },
         "date": 1798464349762,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7551,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 29808,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340179,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e1b65f33f9d480e711115519a53aa795fe871672",
+          "message": "Merge pull request #3345 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): InflateStream's decoder reads codes and stored blocks from any piece of its input as from the whole",
+          "timestamp": "2026-12-28T23:15:15+09:00",
+          "tree_id": "8bbec7fc9dc222e1bf4c661ddce317d63d7b5aa5",
+          "url": "https://github.com/wado-lang/wado/commit/e1b65f33f9d480e711115519a53aa795fe871672"
+        },
+        "date": 1798468833431,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
