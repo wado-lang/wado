@@ -195,8 +195,8 @@ struct AtHand {
 /// A graph with the stage each node runs in. A stage's host computes before its
 /// program, so what a program makes is at the next host's hand.
 struct Placed {
-    graph: &Graph<CoreNode>,
-    checked: &Checked,
+    graph: Graph<CoreNode>,
+    checked: Checked,
     /// `open_shapes` of the graph.
     shapes: HashMap<String, Shape>,
     /// The stage of each node, by its position.
@@ -209,7 +209,14 @@ struct Placed {
 impl Placed {
     fn of(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Placed, String> {
         let shapes = open_shapes(graph, checked);
-        let mut placed = Placed { graph, checked, shapes, nodes: [], symbols: HashMap::new(), count: 1 };
+        let mut placed = Placed {
+            graph: *graph,
+            checked: *checked,
+            shapes,
+            nodes: [],
+            symbols: HashMap::new(),
+            count: 1,
+        };
         let mut made = HashMap::<String, AtHand>::new();
         for let operation of &graph.nodes {
             for let region of operation.regions {
@@ -246,7 +253,7 @@ impl Placed {
 
     /// Where a tensor no node makes is at hand.
     fn given(&self, tensor: &String) -> AtHand {
-        if !self.is_held(tensor) || is_literal(self.graph, tensor) {
+        if !self.is_held(tensor) || is_literal(&self.graph, tensor) {
             return AtHand {};
         }
         let device = match self.graph.constants.get(*tensor) {
@@ -277,7 +284,6 @@ impl Placed {
 
     /// The graph stage `at`'s program runs.
     fn graph_at(&self, at: i32) -> Graph<CoreNode> {
-        let graph = self.graph;
         let nodes = self.those(&|stage, o| stage == at && !is_host(o));
         let outputs = self.returned(at, &nodes);
         let mut read = undefined_reads(&nodes, &mut HashSet::new());
@@ -287,21 +293,21 @@ impl Placed {
 
         let mut needed: List<String> = [];
         for let node of &nodes {
-            needed.extend(&symbols_read(node, self.checked));
+            needed.extend(&symbols_read(node, &self.checked));
         }
         let mut constants = HashMap::<String, Known>::new();
         for let tensor of &read {
-            if let Some(k) = graph.constants.get(*tensor) && constants.try_insert(*tensor, k) {
+            if let Some(k) = self.graph.constants.get(*tensor) && constants.try_insert(*tensor, k) {
                 needed.extend(&symbols_in(&k));
             }
         }
-        let initializers: List<ValueInfo> = graph.initializers
+        let initializers: List<ValueInfo> = self.graph.initializers
             .into_iter()
             .filter(|vi| read.contains(&vi.name))
             .collect();
 
         let mut inputs: List<ValueInfo> = [];
-        let part = Graph { ..graph.with_nodes(nodes), inputs, outputs, initializers, constants };
+        let part = Graph { ..self.graph.with_nodes(nodes), inputs, outputs, initializers, constants };
         for let tensor of part.outer_reads() {
             if !inputs.into_iter().any(&|vi| vi.name == tensor) {
                 inputs.push(self.crossing(&tensor));
@@ -333,7 +339,7 @@ impl Placed {
             }
         }
         for let tensor of held {
-            let is_returned = self.is_held(&tensor) && !is_literal(self.graph, &tensor);
+            let is_returned = self.is_held(&tensor) && !is_literal(&self.graph, &tensor);
             if is_returned && self.given(&tensor).device == at && seen.insert(tensor) {
                 returned.push(self.crossing(&tensor));
             }

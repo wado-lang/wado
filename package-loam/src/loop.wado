@@ -59,7 +59,7 @@ internal fn looped(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Re
         runs = Option::Some(i64::max(m[0], 0) as i32);
     }
     if let Some(n) = runs {
-        let scan = Scan { node, given, results };
+        let scan = Scan { node: *node, given, results };
         // The numbers of the runs are as many as `n`, so the body is checked
         // ahead of them.
         if scan.over(1, condition == "", scope) matches { Some(_) }
@@ -69,7 +69,7 @@ internal fn looped(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Re
         }
     }
     let around_it = HostBody::of(node, &given, &[], scope, around)?;
-    let mut run = Run { node, given, around_it, carried: [], reads_condition: false };
+    let mut run = Run { node: *node, given, around_it, carried: [], reads_condition: false };
     for let i of 0..<carried {
         run.carried.push(first_value(node, i, &given.inputs[i + 2], scope)?);
     }
@@ -122,7 +122,7 @@ internal fn looped(node: &Node, scope: &mut Checked, around: &Graph<Node>) -> Re
 
 /// A loop as a scan over the numbers of its runs.
 struct Scan {
-    node: &Node,
+    node: Node,
     given: Graph<Node>,
     results: List<String>,
 }
@@ -313,7 +313,7 @@ fn joined(node: &Node, name: &String, a: &Holder, b: &Holder, lengths: &HashSet<
 
 /// The body of a loop, as far as the build knows what it carries.
 struct Run {
-    node: &Node,
+    node: Node,
     given: Graph<Node>,
     /// The body with what it reads around it.
     around_it: HostBody,
@@ -331,12 +331,12 @@ impl Run {
     fn settled(&mut self, is_unasked: bool) -> Result<CheckedGraph, InferError> {
         loop {
             let has_lone = self.carried.into_iter().any(&|h| h.extents matches { null });
-            let model = infer(self.graph()).map_err(&|e| refusal(self.node, `in its body, ${e}`))?;
-            expect_single(self.node, &self.given.outputs[0].name, ElementKind::Bool, &model.checked)?;
+            let model = infer(self.graph()).map_err(&|e| refusal(&self.node, `in its body, ${e}`))?;
+            expect_single(&self.node, &self.given.outputs[0].name, ElementKind::Bool, &model.checked)?;
             let mut returned: List<Holder> = [];
             for let [i, own] of self.carried.into_iter().enumerate() {
-                let next = value_of(self.node, &self.given.outputs[i + 1].name, &model.checked)?;
-                returned.push(joined(self.node, &self.given.inputs[i + 2].name, &own, &next, &self.lengths_around())?);
+                let next = value_of(&self.node, &self.given.outputs[i + 1].name, &model.checked)?;
+                returned.push(joined(&self.node, &self.given.inputs[i + 2].name, &own, &next, &self.lengths_around())?);
             }
             let is_settled = returned == self.carried;
             self.carried = returned;
@@ -349,7 +349,7 @@ impl Run {
             if is_settled && is_taken {
                 if has_lone {
                     return Result::Err(refusal(
-                        self.node,
+                        &self.node,
                         "carries a sequence whose tensors have no rank the build knows",
                     ));
                 }

@@ -676,34 +676,32 @@ pub fn ragged_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, Pos, 
     g: &mut G,
     inputs: &AttentionInputs<G, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
     options: &Attention,
-    sequence: Option<&G::Tensor<i64, [Slots]>>,
+    sequence: Option<G::Tensor<i64, [Slots]>>,
 ) -> [G::Tensor<E, [B, S, Q]>, G::Tensor<E, [B, H, T, D]>, G::Tensor<E, [B, H, T, D]>] with _
     contract inputs.reach matches { Some(_) }, "each row's length is given"
     contract options.causal, "a row's padding is masked causally"
 {
     let [batch, s] = [
-        g.extents_of(inputs.q)[0],
-        g.extents_of(inputs.q)[1],
+        g.extents_of(&inputs.q)[0],
+        g.extents_of(&inputs.q)[1],
     ];
-    let past = g.extents_of(inputs.past_k)[2];
+    let past = g.extents_of(&inputs.past_k)[2];
     if past == 0 {
         return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(inputs, options);
     }
     let new = match sequence {
-        Some(n) => *n,
+        Some(n) => n,
         null => full::<G, i64, [Slots]>(g, s as i64, [batch]),
     };
     let none = full::<G, i64, [Slots]>(g, 0, [batch]);
-    let before = g.binary(Binary::Subtract, inputs.reach.unwrap(), &new);
+    let before = g.binary(Binary::Subtract, &inputs.reach.unwrap(), &new);
     let first = g.binary(Binary::Maximum, &before, &none);
     let room = if inputs.past_length matches { null } { past + s } else { past };
-    let past_k = fitted::<G, E, [B, H, P, D]>(g, inputs.past_k, 2, room);
-    let past_v = fitted::<G, E, [B, H, P, D]>(g, inputs.past_v, 2, room);
     let own = AttentionInputs {
         ..*inputs,
-        past_k: &past_k,
-        past_v: &past_v,
-        past_length: Option::Some(&first),
+        past_k: fitted::<G, E, [B, H, P, D]>(g, &inputs.past_k, 2, room),
+        past_v: fitted::<G, E, [B, H, P, D]>(g, &inputs.past_v, 2, room),
+        past_length: Option::Some(first),
     };
     return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(&own, options);
 }
