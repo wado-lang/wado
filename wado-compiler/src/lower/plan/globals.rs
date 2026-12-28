@@ -82,9 +82,9 @@ fn held_value(value: &TirExpr) -> Option<Held> {
     }
 }
 
-/// Reject a cycle among the initializers monomorphization kept, the entry
-/// module's whether read or not. Runs ahead of the prune of what no root
-/// reaches, so [`extract`] sorts the survivors knowing they have an order.
+/// Reject a cycle among the initializers `prelower_reach::before_check` kept,
+/// the entry module's whether read or not. [`extract`] sorts what the prune
+/// after this leaves of them, knowing they have an order.
 pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bail> {
     let sites: Vec<InitSite> = flat
         .functions

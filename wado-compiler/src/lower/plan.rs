@@ -26,8 +26,8 @@ pub struct LowerPlan {
     pub value_copy: value_copy::ValueCopyPlan,
 }
 
-/// The sub-passes that can refuse the program, run over everything
-/// monomorphization kept, ahead of the prune of what no root reaches.
+/// The sub-passes that can refuse the program, run over what
+/// `prelower_reach::before_check` kept.
 pub fn check(
     flat: &mut FlatPackage,
     errors: &dyn ErrorSink,
