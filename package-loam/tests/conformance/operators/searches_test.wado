@@ -120,3 +120,32 @@ test "BeamSearch takes a first token its prefix mask admits" {
 test "BeamSearch hides what its attention mask bars" {
     agrees_on_cpu::<cases::BeamSearchMaskCase>();
 }
+
+test "BeamSearch over what an encoder gives" {
+    agrees_on_cpu::<cases::BeamSearchEncodedCase>();
+    agrees_on_cpu::<cases::BeamSearchEncodedScoresCase>();
+}
+
+test "BeamSearch of a decoder that reads the encoder's states" {
+    agrees_on_cpu::<cases::BeamSearchEncodedStatesCase>();
+}
+
+test "BeamSearch reads the first token by the decoder of an encoder that scores none" {
+    agrees_on_cpu::<cases::BeamSearchEncodedApartCase>();
+}
+
+test "BeamSearch hides from both what the mask of an encoder's prompt bars" {
+    agrees_on_cpu::<cases::BeamSearchEncodedMaskCase>();
+}
+
+test "WhisperBeamSearch over what an encoder hears" {
+    agrees_on_cpu::<cases::WhisperBeamSearchCase>();
+}
+
+test "WhisperBeamSearch goes on from the tokens it is given" {
+    agrees_on_cpu::<cases::WhisperBeamSearchStartsCase>();
+}
+
+test "WhisperBeamSearch divides the log chances by its temperature" {
+    agrees_on_cpu::<cases::WhisperBeamSearchCoolCase>();
+}

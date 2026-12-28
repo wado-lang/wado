@@ -67,13 +67,16 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
-   - Convolution, pooling and images: `ImageDecoder`, `MaxRoiPool` over an image
-     whose height or width only the run knows, and `CausalConvWithState` over a sequence of no samples.
-     Loam refuses the last two. `MaxPool`'s indices list every element of every
+   - Images: `ImageDecoder` over a JPEG 2000, a TIFF or a WebP, and over a JPEG
+     that is lossless, hierarchical or in arithmetic codes, of 12-bit samples, of
+     the colors CMYK, or that states its height after its first scan. The run
+     stops where the file is one.
+   - Convolution and pooling: `MaxRoiPool` over an image whose height or width
+     only the run knows, and `CausalConvWithState` over a sequence of no
+     samples. Loam refuses both. `MaxPool`'s indices list every element of every
      window, so their memory grows with the kernel.
-   - Quantization: `DequantizePacked` of the formats that read a codebook,
-     `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
-     into a double, which it refuses. A `DequantizeLinear` with a `block_size`
+   - Quantization: `DequantizePacked` into a double, which Loam refuses. A
+     `DequantizeLinear` with a `block_size`
      before the `MatMul` it feeds is a quantized product, as `MatMulNBits` is,
      and an int4 checkpoint from GPTQ or AWQ then produces the f16 checkpoint's
      output within the tolerance. Loam computes it as the dequantized weight and
@@ -104,13 +107,15 @@ beside the roadmap and holds no item up.
      Every operator on a sequence ends the program before it, though the build
      may know the tensor it picks. An `Optional` with a `type` has no text form,
      so only a binary model carries one.
-   - Strings: a tensor of strings the model holds, as a `Constant`, an
-     initializer or a tensor attribute, and the operators that move elements
-     without reading them, such as `Gather`, `Concat`, `Where` and `Reshape`,
-     over strings. Loam refuses both. It also refuses a
+   - Strings: a `NonZero`, a `Resize`, an `Upsample`, a `GridSample` or a
+     `Col2Im` over strings, and strings that the branch of an `If` or the body
+     of a `Scan` gives. Loam refuses them, and a
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.
+     An operator that moves strings, as a `Gather` does, moves their places on
+     the device and ends the program to read them, though the host could move
+     the strings themselves.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
@@ -120,10 +125,6 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
-   - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
-     `default_tensor` holds.
-   - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
-     list fails the run.
    - The models, without the double tensors an attribute may hold, and only of a
      number of features the build knows.
    - The classifiers, without `PROBIT` where two labels share one score, which
@@ -210,8 +211,8 @@ beside the roadmap and holds no item up.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
-   - `MurmurHash3`, only of float, uint32, int32 and int64: not of uint64,
-     double or strings.
+   - `MurmurHash3`, only of float, uint32, int32, int64 and strings: not of
+     uint64 or double.
    - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
      states `capture_count` asks for, and the convolution without a kernel that
      changes by token or a state several convolutions share.
@@ -227,14 +228,20 @@ beside the roadmap and holds no item up.
      on CUDA alone.
    - `Mamba2Verify`, only with its `epsilon` and `time_step_min` given, whose
      defaults the documentation does not state.
-   - `BeamSearch` and `GreedySearch`, only over a decoder alone, `model_type`
-     0, and `BeamSearch` only without a `logits_processor` and without its
-     output `scores`, the scores of every step. The host runs the loop over the
-     tokens, so the cache of each layer crosses to the device and back for each
+   - `GreedySearch`, only over a decoder alone, `model_type` 0, as onnxruntime
+     runs it. The host runs the loop over the tokens of this and of the searches
+     below, so the cache of each layer crosses to the device and back for each
      token.
-   - `Sampling`, which draws random numbers, and `WhisperBeamSearch`, whose
-     decoder reads an encoder's output, as those of a `BeamSearch` of another
-     `model_type` do. Loam lowers neither.
+   - `BeamSearch` and `WhisperBeamSearch`, only without a `logits_processor` and
+     without the output `scores`, the scores of every step. A decoder behind an
+     encoder must read one token at a time, and one of `WhisperBeamSearch` not
+     the encoder's last states: onnxruntime gives it zeros.
+     `WhisperBeamSearch` is lowered only without an `attention_mask`, without
+     the scores of its attention (`decoder_output_cross_qk`,
+     `cross_qk_layer_head`, `extra_decoding_ids` and the output `cross_qk`) and
+     without `non_speech_probs`, of which the documentation does not say which
+     token's scores they come from.
+   - `Sampling`, which draws random numbers. Loam does not lower it.
    - The operators over a tensor no tensor of Loam holds, none of which it
      lowers: `SparseToDenseMatMul` over a sparse one and
      `MatMulBlockQuantizedFp8Weight` over a float 8.

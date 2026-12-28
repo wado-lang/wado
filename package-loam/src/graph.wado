@@ -359,6 +359,41 @@ impl Known {
     }
 }
 
+/// A tensor of strings the model holds.
+pub struct TextTensor {
+    pub extents: List<i32>,
+    pub texts: List<String>,
+}
+
+impl TextTensor {
+    /// `texts` under `extents`, which `tensor` states.
+    pub fn of(tensor: &String, extents: List<i32>, texts: List<String>) -> Result<TextTensor, String> {
+        check_element_count(tensor, texts.len(), &extents)?;
+        return Result::Ok(TextTensor { extents, texts });
+    }
+
+    /// The attribute `name` that holds it.
+    pub fn attr(&self, name: String) -> Attr {
+        return Attr {
+            name,
+            values: [],
+            is_list: false,
+            text_tensor: Option::Some(*self),
+        };
+    }
+
+    /// The `Constant` that gives it as `output`: how a graph holds an
+    /// initializer of strings, which is no weight of a device.
+    pub fn node(&self, output: String) -> Node {
+        return Node {
+            op: _::Constant,
+            outputs: [output],
+            inputs: [],
+            attrs: [self.attr("value")],
+        };
+    }
+}
+
 /// An attribute's values as written, each number or string as its text. A
 /// tensor or a graph has no text form and travels in `tensor` or `graph`.
 pub struct Attr {
@@ -369,6 +404,8 @@ pub struct Attr {
     /// alone does not tell where a string reads as `3` or `inf`.
     pub is_string: bool = false,
     pub tensor: Option<Known> = null,
+    /// A tensor of strings.
+    pub text_tensor: Option<TextTensor> = null,
     /// A subgraph, as `If` carries its branches.
     pub graph: Option<Graph<Node>> = null,
     /// The type of a value, under the attribute's name.
@@ -438,7 +475,7 @@ impl Attr {
     /// The values, which the operator `reads` as strings or as numbers. An
     /// empty list is either.
     fn texts(&self, strings: bool, reads: String) -> Result<List<String>, AttrError> {
-        if self.tensor matches { Some(_) } {
+        if self.tensor matches { Some(_) } || self.text_tensor matches { Some(_) } {
             return Result::Err(self.error(`holds a tensor, and the operator reads ${reads}`));
         }
         if self.graph matches { Some(_) } {
@@ -1022,18 +1059,16 @@ pub fn parameters(
     inputs: List<ValueInfo>,
     initializers: &List<ValueInfo>,
     constants: &HashMap<String, Known>,
+    texts: &List<Node>,
 ) -> List<ValueInfo> {
-    let mut named: List<String> = [];
+    let mut named: List<String> = constants.keys().collect();
     for let vi of *initializers {
         named.push(vi.name);
     }
-    let mut kept: List<ValueInfo> = [];
-    for let vi of inputs {
-        if !named.contains_str(&vi.name) && !constants.contains_key(vi.name) {
-            kept.push(vi);
-        }
+    for let constant of *texts {
+        named.extend(&constant.outputs);
     }
-    return kept;
+    return inputs.into_iter().filter(|vi| !named.contains_str(&vi.name)).collect();
 }
 
 impl Display for Dim {

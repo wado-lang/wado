@@ -1,0 +1,60 @@
+//! Writes the codebooks of the IQ formats, as ONNX's `docs/DequantizePacked.md`
+//! lists them in "IQ codebooks", and the license they come under. The first
+//! argument is the document, and the second the directory to write into.
+//!
+//! Each codebook becomes a file of its name, without `_grid`: its hex digits.
+
+use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { Command } from "wasi:cli";
+
+/// The codebooks `src/function/codebook.wado` reads.
+global CODEBOOKS: List<String> = ["iq1s", "iq2s", "iq2xs", "iq2xxs", "iq3s", "iq3xxs"];
+
+export(Command::run) fn main() with (Environment, Exit, Stderr, Preopens) {
+    let given: List<String> = args().into_iter().collect();
+    if given.len() != 2 {
+        eprintln("usage: onnx_codebooks <DequantizePacked.md> <directory>");
+        exit(2);
+    }
+    if let Err(reason) = written(&given[0], &given[1]) {
+        eprintln(`onnx_codebooks: ${reason}`);
+        exit(1);
+    }
+}
+
+fn written(document: &String, directory: &String) -> Result<(), String> with Preopens {
+    let text = fs::read_to_string(document).map_err(&|e| `${e}`)?;
+    let listed = codebooks(&text);
+    for let name of CODEBOOKS {
+        let mut found = listed.into_iter().filter(|c| c.0 == name && c.1 != "");
+        let Some([_, hex]) = found.next() else {
+            return Result::Err(`the document lists no codebook ${name}_grid`);
+        };
+        fs::write(`${*directory}/${name}.txt`, &hex).map_err(&|e| `${e}`)?;
+    }
+    let notice = text.find("MIT License\n").ok_or("the document holds no license notice")?;
+    let license = `${text.substr_bytes(notice, text.len()).trim()}\n`;
+    return fs::write(`${*directory}/LICENSE`, &license).map_err(&|e| `${e}`);
+}
+
+/// The name of each codebook and its lines of hex digits.
+fn codebooks(text: &String) -> List<[String, String]> {
+    let mut all: List<[String, String]> = [];
+    let mut name = "";
+    let mut hex = "";
+    for let line of text.split("\n") {
+        let entry = line.trim();
+        if let Some(opened) = entry.strip_suffix("_grid\": (") {
+            name = opened.trim_prefix("\"").to_string();
+            hex = "";
+        } else if name != "" && entry == ")," {
+            all.push([name, hex]);
+            name = "";
+        } else if name != "" && let Some(quoted) = entry.strip_prefix("\"") {
+            hex += `${quoted.trim_suffix("\"")}\n`;
+        }
+    }
+    return all;
+}

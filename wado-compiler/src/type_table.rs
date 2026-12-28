@@ -130,6 +130,8 @@ pub struct TypeTable {
     /// Where a function value whose row holds a variable moved into a slot,
     /// which the type check admits unbounded and the effect check bounds.
     row_flows: IndexSet<RowFlow>,
+    /// Each variable → the [`Self::row_flows`] whose either row holds it.
+    row_flows_by_var: IndexMap<RowVar, Vec<usize>>,
     /// Registry of stdlib items the compiler is allowed to reference
     /// (Box, Option, Default, `push_str`, …). Populated during the
     /// annotate pass from `#[compiler_item("...")]` attributes; see
@@ -155,6 +157,8 @@ pub struct TypeTable {
     /// The solver, once elaboration builds it: what picks the impl answering
     /// an associated type, as it picks every impl.
     solver: Option<Arc<SolverBridge>>,
+    /// [`Self::asked_before_solver`]'s answer.
+    asked_before_solver: bool,
     /// What [`Self::solver`] answered each associated-type question it could,
     /// as [`Self::answer`] keeps them: by the trait asked, or by name alone
     /// (`None`). Decides nothing of its own, is cleared with each solver and
@@ -349,6 +353,7 @@ impl TypeTable {
             early_effect_sites: IndexMap::default(),
             effect_row_closings: IndexMap::default(),
             row_flows: IndexSet::default(),
+            row_flows_by_var: IndexMap::default(),
             compiler_items: CompilerItems::new(),
             reflected_generics: IndexSet::default(),
             assoc_type_sigs: IndexMap::default(),
@@ -357,6 +362,7 @@ impl TypeTable {
             erasures: TypeMap::default(),
             erased: false,
             solver: None,
+            asked_before_solver: false,
             member_answers: IndexMap::default(),
             cells_erased: false,
             context: None,
@@ -3820,11 +3826,30 @@ impl TypeTable {
     }
 
     pub fn record_row_flow(&mut self, flow: RowFlow) {
-        self.row_flows.insert(flow);
+        let (at, new) = self.row_flows.insert_full(flow);
+        if !new {
+            return;
+        }
+        let flow = &self.row_flows[at];
+        for var in flow
+            .from
+            .iter()
+            .chain(&flow.into)
+            .filter_map(EffectRef::as_var)
+        {
+            self.row_flows_by_var.entry(var).or_default().push(at);
+        }
     }
 
-    pub fn row_flows(&self) -> &IndexSet<RowFlow> {
-        &self.row_flows
+    /// The flows whose value's or slot's row holds one of `vars`, each once.
+    pub fn row_flows_of<'v>(&self, vars: impl IntoIterator<Item = &'v RowVar>) -> Vec<&RowFlow> {
+        let at: IndexSet<usize> = vars
+            .into_iter()
+            .filter_map(|var| self.row_flows_by_var.get(var))
+            .flatten()
+            .copied()
+            .collect();
+        at.into_iter().map(|at| &self.row_flows[at]).collect()
     }
 
     /// A fresh effect row for the effect check to solve. Ids are unique across
@@ -4573,7 +4598,10 @@ impl TypeTable {
         if let Some(&answer) = self.member_answers.get(&question) {
             return Some(answer);
         }
-        let solver = self.solver.clone()?;
+        let Some(solver) = self.solver.clone() else {
+            self.asked_before_solver = true;
+            return None;
+        };
         let answer = ask(self, &solver)?;
         let lasting = (std::iter::once(&question.base))
             .chain(question.trait_args.iter().flatten())
@@ -4677,6 +4705,21 @@ impl TypeTable {
             }
             unerased => InstanceKey::Other(self.intern_map.get(unerased).copied().unwrap_or(id)),
         }
+    }
+
+    /// A copy with no solver, nor any question asked of one yet.
+    pub(crate) fn before_solver(&self) -> Self {
+        assert!(self.solver.is_none(), "no solver stands yet");
+        Self {
+            asked_before_solver: false,
+            ..self.clone()
+        }
+    }
+
+    /// Whether an associated type was asked for that only a solver could
+    /// answer, before one stood.
+    pub(crate) fn asked_before_solver(&self) -> bool {
+        self.asked_before_solver
     }
 
     /// Install the solver elaboration built, or one a body's declarations

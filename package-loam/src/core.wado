@@ -2,13 +2,14 @@
 //! after it reads. See The Core IR in `docs/design.md`.
 
 use { Named, TEXT_DTYPE } from "./element.wado";
-use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin } from "./graph.wado";
+use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin, TextTensor } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
 use { Geometry } from "./window.wado";
 use { Accumulation, Binary, Comparison, Fold, Sorting } from "./runtime/hlo.wado";
+use { PixelFormat } from "./runtime/image.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 use { Casing, TokenRows, TokenRule } from "./runtime/text.wado";
 
@@ -55,6 +56,9 @@ pub variant HostOp {
     /// one: scalars of the element, an i64 or an f32, which its values are of
     /// too.
     Ranged(ElementKind),
+    /// The image a file holds, `[height, width, channels]`, from the file's
+    /// bytes.
+    Image(PixelFormat),
     Texts(TextOp),
     Holders(HolderOp),
     Maps(MapOp),
@@ -69,6 +73,7 @@ impl HostOp {
         let of_first: List<i32> = match self {
             Kept(axis) => [*axis],
             Length(_) | Ranged(_) => [0],
+            Image(_) => [0, 1],
             Texts(op) => match op.counted_axis() {
                 Some(axis) => [axis],
                 null => [],
@@ -89,7 +94,7 @@ impl HostOp {
         return match self {
             Mapped(mapping) => Option::Some(mapping.body),
             Looped(looping) => Option::Some(looping.body),
-            Kept(_) | Length(_) | Ranged(_) | Texts(_) | Holders(_) | Maps(_) => null,
+            Kept(_) | Length(_) | Ranged(_) | Image(_) | Texts(_) | Holders(_) | Maps(_) => null,
         };
     }
 }
@@ -244,9 +249,17 @@ pub struct Holder {
 
 /// An operation on tensors of strings.
 pub variant TextOp {
+    /// The texts of a tensor the model holds, of no operand.
+    Held(TextTensor),
     /// Each text of the first operand before that of the second, broadcast as
     /// `Binary` is.
     Join,
+    /// Whether each text of the first operand is that of the second, broadcast
+    /// as `Binary` is.
+    Equal,
+    /// Where each element stands among the keys. One that is none of them ends
+    /// the run.
+    Place(MapKeys),
     /// The number the table gives each text.
     Number(TextTable),
     /// The text the table gives each number.
@@ -259,6 +272,18 @@ pub variant TextOp {
     /// text.
     Match(String),
     Tokenize(Tokenizing),
+    /// The text at each place the first operand holds, in the others laid flat
+    /// one after another, the first at 1. An empty text stands at 0.
+    At,
+    /// How many distinct texts of the operand come before each, in the order of
+    /// their bytes.
+    Rank,
+    /// `MurmurHash3` of the bytes of each text, by a seed.
+    Hash(u32),
+    /// Each number, an i64 or an f32, as a text.
+    Write(ElementKind),
+    /// The number, an i64 or an f32, each text writes.
+    Read(ElementKind),
 }
 
 /// Texts and the number of each, in pairs.
@@ -304,24 +329,28 @@ impl TextOp {
             Normalize(n) => if n.stop.is_empty() { null } else { Option::Some(n.axis) },
             Split(s) => Option::Some(s.axis),
             Tokenize(t) => Option::Some(t.axis),
-            _::Join | Number(_) | Spell(_) | SplitCount(_) | Match(_) => null,
+            Held(_) | _::Join | _::Equal | Place(_) | Number(_) | Spell(_) | SplitCount(_) | Match(_) | _::At | _::Rank | Hash(_) | Write(_) | Read(_) => null,
         };
     }
 
-    /// What each operand holds.
-    pub fn reads(&self) -> TextElement {
+    /// What operand `index` holds.
+    pub fn reads(&self, index: i32) -> TextElement {
         return match self {
-            Spell(_) => TextElement::Of(ElementKind::I64),
-            _::Join | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) => TextElement::Text,
+            Held(_) => unreachable(),
+            Spell(_) | Place(Numbers(_)) => TextElement::Of(ElementKind::I64),
+            _::At && index == 0 => TextElement::Of(ElementKind::I64),
+            Write(from) => TextElement::Of(*from),
+            _::Join | _::Equal | Place(Texts(_)) | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) | _::At | _::Rank | Hash(_) | Read(_) => TextElement::Text,
         };
     }
 
     /// What the result holds.
     pub fn gives(&self) -> TextElement {
         return match self {
-            Number(_) | SplitCount(_) => TextElement::Of(ElementKind::I64),
-            Match(_) => TextElement::Of(ElementKind::Bool),
-            _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) => TextElement::Text,
+            Place(_) | Number(_) | SplitCount(_) | _::Rank | Hash(_) => TextElement::Of(ElementKind::I64),
+            _::Equal | Match(_) => TextElement::Of(ElementKind::Bool),
+            Read(to) => TextElement::Of(*to),
+            Held(_) | _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) | _::At | Write(_) => TextElement::Text,
         };
     }
 }
@@ -825,6 +854,7 @@ impl Display for HostOp {
             Kept(_) => f.write_str("Kept"),
             Length(_) => f.write_str("Length"),
             Ranged(_) => f.write_str("Ranged"),
+            Image(_) => f.write_str("Image"),
             Texts(op) => op.fmt(f),
             Holders(op) => op.fmt(f),
             Maps(op) => op.fmt(f),
@@ -867,7 +897,10 @@ impl Display for HolderOp {
 impl Display for TextOp {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(match self {
+            Held(_) => "Held",
             _::Join => "Join",
+            _::Equal => "Equal",
+            Place(_) => "Place",
             Number(_) => "Number",
             Spell(_) => "Spell",
             Normalize(_) => "Normalize",
@@ -875,6 +908,11 @@ impl Display for TextOp {
             SplitCount(_) => "SplitCount",
             Match(_) => "Match",
             Tokenize(_) => "Tokenize",
+            _::At => "At",
+            _::Rank => "Rank",
+            Hash(_) => "Hash",
+            Write(_) => "Write",
+            Read(_) => "Read",
         });
     }
 }

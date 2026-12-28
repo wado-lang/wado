@@ -1,0 +1,68 @@
+//! The codebooks of the GGUF formats that store each run of elements as the
+//! number of a row, in `assets/codebooks/` as ONNX's `docs/DequantizePacked.md`
+//! lists them.
+
+/// Rows of `width` entries, each an index into `values`.
+internal struct Codebook {
+    internal width: i64,
+    internal values: List<f32>,
+    /// The indices of each row as one number, the first in the lowest bits.
+    internal rows: List<i64>,
+}
+
+/// How many bits a row takes, whichever codebook it is of.
+global ROW_BITS: i64 = 16;
+
+impl Codebook {
+    internal fn iq2_xxs() -> Codebook {
+        return Codebook::of(8, [8.0, 25.0, 43.0], #include_str("../../assets/codebooks/iq2xxs.txt"));
+    }
+
+    internal fn iq2_xs() -> Codebook {
+        return Codebook::of(8, [8.0, 25.0, 43.0], #include_str("../../assets/codebooks/iq2xs.txt"));
+    }
+
+    internal fn iq2_s() -> Codebook {
+        return Codebook::of(8, [8.0, 25.0, 43.0], #include_str("../../assets/codebooks/iq2s.txt"));
+    }
+
+    internal fn iq3_xxs() -> Codebook {
+        return Codebook::of(
+            4,
+            [4.0, 12.0, 20.0, 28.0, 36.0, 44.0, 52.0, 62.0],
+            #include_str("../../assets/codebooks/iq3xxs.txt"),
+        );
+    }
+
+    internal fn iq3_s() -> Codebook {
+        return Codebook::of(
+            4,
+            [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0],
+            #include_str("../../assets/codebooks/iq3s.txt"),
+        );
+    }
+
+    internal fn iq1_s() -> Codebook {
+        return Codebook::of(8, [0.0, 1.0, -1.0], #include_str("../../assets/codebooks/iq1s.txt"));
+    }
+
+    fn of(width: i64, values: List<f32>, text: String) -> Codebook {
+        let hex: List<i64> = text
+            .chars()
+            .filter(|c| c.is_hexdigit())
+            .map(|c| c.hex_digit_value() as i64)
+            .collect();
+        // A row is two bytes, the lower first, and each byte writes its higher
+        // digit first.
+        let rows = (0..<hex.len() / 4)
+            .into_iter()
+            .map(|r| hex[4 * r + 1] | hex[4 * r] << 4 | hex[4 * r + 3] << 8 | hex[4 * r + 2] << 12)
+            .collect();
+        return Codebook { width, values, rows };
+    }
+
+    /// How many bits an entry takes.
+    internal fn entry_bits(&self) -> i64 {
+        return ROW_BITS / self.width;
+    }
+}

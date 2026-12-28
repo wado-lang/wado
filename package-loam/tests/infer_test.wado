@@ -3315,7 +3315,7 @@ test "a search refuses a decoder, a model and operands it does not lower" {
             Y = com.microsoft.GreedySearch <eos_token_id = 5, pad_token_id = 0, ${whole}> (X, Three)
         }`,
     );
-    assert short.contains("max_length is 3, and must be more than the prompt's length"), short;
+    assert short.contains("max_length is 3, and must be more than the length its sequences start at"), short;
     let narrow = searched("GreedySearch", `vocab_size = 4, ${whole}`, "", "Y");
     assert narrow == "Y = com.microsoft.GreedySearch: vocab_size is 4, and its decoder gives logits of 6 tokens", narrow;
     let layers = searched(
@@ -3333,6 +3333,135 @@ test "a search refuses a decoder, a model and operands it does not lower" {
     assert scores == "Y = com.microsoft.BeamSearch: gives the scores of every token of every step, which is not lowered", scores;
     let started = searched("BeamSearch", whole, `, L, N, One, P, "", "", "", "", X`, "Y");
     assert started == "Y = com.microsoft.BeamSearch: decoder_input_ids is given, which only a decoder with an encoder reads", started;
+}
+
+test "a search refuses an encoder, a decoder behind it and operands it does not lower" {
+    let searched = |op: String, attrs: String, operands: String, outputs: String| refused(
+        `g (int32[2, 3] X, int32[1] N, int32[1, 2] S) => (int32[?, ?, ?] Y) <int32[1] Two = {2}, int32[1] Nine = {9}> {
+            ${outputs} = com.microsoft.${op} <eos_token_id = 5, pad_token_id = 0, ${attrs}> (X, Nine, N, Two, Two${operands})
+        }`,
+    );
+    let encoder = |mask: String| `encoder = read (int32[?, ?] ids${mask}, int32[?, ?] own) => (
+        float[?, ?, 6] logits, float[?, ?, 1] states, float[?] a, float[?] b, float[?] c, float[?] d
+    ) {
+        logits = Identity(ids)
+        states = Identity(ids)
+        a = Identity(ids)
+        b = Identity(ids)
+        c = Identity(ids)
+        d = Identity(ids)
+    }`;
+    let decoder = |length: String, before: String| `decoder = step (
+        int32[?, ${length}] ids${before}, float[?] k, float[?] v, float[?] p, float[?] q
+    ) => (float[?, ?, 6] logits, float[?] e, float[?] f) {
+        logits = Identity(ids)
+        e = Identity(k)
+        f = Identity(v)
+    }`;
+    let started = "decoder_start_token_id = 2";
+    let masked = `model_type = 1, ${encoder(", int32[?, ?] seen")}`;
+    let whole = `${masked}, ${decoder("1", ", int32[?, ?] seen")}`;
+    let model = searched("BeamSearch", `model_type = 2, ${whole.substr_bytes(16, whole.len())}`, "", "Y");
+    assert model == "Y = com.microsoft.BeamSearch: model_type is 2, and must be 0 or 1", model;
+    let start = searched("BeamSearch", whole, "", "Y");
+    assert start.contains("Y = com.microsoft.BeamSearch: ") && start.contains("decoder_start_token_id"), start;
+    let batch = searched("BeamSearch", whole, `, "", "", "", "", "", S`, "Y");
+    assert batch == "Y = com.microsoft.BeamSearch: axis 0 of S must be 2, and it is not", batch;
+    let first = searched(
+        "BeamSearch",
+        `${whole}, ${started}, init_decoder = first () => (float[1] e) { e = Constant <value_floats = [1.0]> () }`,
+        "",
+        "Y",
+    );
+    assert first == "Y = com.microsoft.BeamSearch: init_decoder is given, which only a decoder alone runs", first;
+    let every = searched("BeamSearch", `${masked}, ${decoder("?", ", int32[?, ?] seen")}, ${started}`, "", "Y");
+    assert every == "Y = com.microsoft.BeamSearch: its decoder declares ids of no single token for each row, and must read one at a time", every;
+    let unmasked = searched("BeamSearch", `${masked}, ${decoder("1", "")}, ${started}`, "", "Y");
+    assert unmasked.contains(
+        "its decoder takes 5 tensors and gives 3, and must take the tokens, the encoder's mask, its last states or not, and the keys",
+    ), unmasked;
+    let encodes = searched(
+        "BeamSearch",
+        `model_type = 1, ${encoder("")}, ${decoder("1", ", int32[?, ?] seen")}, ${started}`,
+        "",
+        "Y",
+    );
+    assert encodes == "Y = com.microsoft.BeamSearch: its encoder takes 2 tensors and gives 6, for a decoder of 1 layers", encodes;
+
+    let heard = `${encoder("")}, ${decoder("1", "")}, ${started}`;
+    let whisper = |attrs: String, operands: String, outputs: String| searched(
+        "WhisperBeamSearch",
+        `${attrs}, ${heard}`,
+        operands,
+        outputs,
+    );
+    let other = whisper("model_type = 1", "", "Y");
+    assert other == "Y = com.microsoft.WhisperBeamSearch: model_type is 1, and must be 2", other;
+    let attention = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
+    assert attention == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", attention;
+    let mask = whisper("model_type = 2", `, "", "", "", "", X`, "Y");
+    assert mask == "Y = com.microsoft.WhisperBeamSearch: attention_mask is not compiled", mask;
+    let speech = whisper("model_type = 2, no_speech_token_id = 1", "", `Y, "", "", "", Q`);
+    assert speech == "Y = com.microsoft.WhisperBeamSearch: gives non_speech_probs, which is not lowered", speech;
+    let shown = searched(
+        "WhisperBeamSearch",
+        `model_type = 2, ${encoder("")}, ${decoder("1", ", float[?, ?, 1] states")}, ${started}`,
+        "",
+        "Y",
+    );
+    assert shown.contains("its decoder takes 6 tensors and gives 3, and must take the tokens, and the keys"), shown;
+
+    let apart = `encoder = read (int32[?, ?] ids, int32[?, ?] seen) => (float[?] c, float[?] d) {
+        c = Identity(ids)
+        d = Identity(ids)
+    }`;
+    let step = `decoder = step (
+        int32[b, 1] ids, int32[b, r] seen, float[b, 1, o, 1] k, float[b, 1, o, 1] v, float[?] p, float[?] q
+    ) => (float[?, ?, 6] logits, float[?] e, float[?] f) {
+        logits = Identity(ids)
+        e = Identity(k)
+        f = Identity(v)
+    }`;
+    let many = refused(
+        `g (int32[2, 3] X, int32[1] N, int32[2, 2] S) => (int32[?, ?, ?] Y) <int32[1] Two = {2}, int32[1] Nine = {9}> {
+            Y = com.microsoft.BeamSearch <eos_token_id = 5, pad_token_id = 0, model_type = 1, ${apart}, ${step}> (X, Nine, N, Two, Two, "", "", "", "", "", S)
+        }`,
+    );
+    assert many == "Y = com.microsoft.BeamSearch: axis 1 of S must be 1, and it is not", many;
+}
+
+test "a WhisperBeamSearch gives its scores in the type of its temperature" {
+    let axes = y_axes(
+        `<ir_version: 8, opset_import: ["" : 17, "com.microsoft" : 1]>
+        g (float[2, 1, 3] X, int32[2, 2] S, float16[1] T) => (int32[?, ?, ?] Y, float16[?, ?] Q) <int32[1] Two = {2}, int32[1] Nine = {9}> {
+            Y, Q = com.microsoft.WhisperBeamSearch <eos_token_id = 5, pad_token_id = 0, model_type = 2, encoder = read (float[b, 1, r] heard, int32[b, s] own) => (
+                float[b, s, 6] logits, float[b, r, 1] states, float[b, 1, s, 1] k, float[b, 1, s, 1] v, float[b, 1, r, 1] p, float[b, 1, r, 1] q
+            ) {
+                states = Transpose <perm = [0, 2, 1]> (heard)
+                sides = Constant <value = int64[2] {1, 3}> ()
+                last = Constant <value = int64[1] {2}> ()
+                held = Cast <to = 1> (own)
+                k = Unsqueeze(held, sides)
+                v = Identity(k)
+                p = Unsqueeze(states, last)
+                q = Identity(p)
+                one = Unsqueeze(held, last)
+                logits = Concat <axis = 2> (one, one, one, one, one, one)
+            }, decoder = step (
+                int32[b, 1] ids, float[b, 1, o, 1] k, float[b, 1, o, 1] v, float[b, 1, r, 1] p, float[b, 1, r, 1] q
+            ) => (float[b, 1, 6] logits, float[b, 1, n, 1] e, float[b, 1, n, 1] f) {
+                sides = Constant <value = int64[2] {1, 3}> ()
+                last = Constant <value = int64[1] {2}> ()
+                held = Cast <to = 1> (ids)
+                next = Unsqueeze(held, sides)
+                e = Concat <axis = 2> (k, next)
+                f = Concat <axis = 2> (v, next)
+                one = Unsqueeze(held, last)
+                logits = Concat <axis = 2> (one, one, one, one, one, one)
+            }> (X, Nine, "", Two, Two, "", "", "", "", "", S, "", "", "", T)
+        }`,
+    );
+    assert axes matches { Ok(_) }, `${axes.unwrap_err()}`;
 }
 
 /// Of a prompt of `N` tokens and a decoder over `element`, a `BeamSearch` of the
@@ -3420,7 +3549,7 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
 
 test "a hash is of 32-bit words" {
     let half = refused("g (float16[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 <positive = 0> (X) }");
-    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32 and int64", half;
+    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32, int64 and strings", half;
 }
 
 test "a MatMulInteger16 multiplies 16-bit integers" {
@@ -3758,8 +3887,8 @@ test "a packed weight is whole blocks of a format Loam reads" {
     let decoded = |attrs: String| refused(
         `g (uint8[36] X) => (float[?, ?] Y) { Y = DequantizePacked <${attrs}> (X) }`,
     );
-    let codebook = decoded("format = \"gguf:iq2_s\", shape = [1, 256]");
-    assert codebook == "Y = DequantizePacked: format gguf:iq2_s is not compiled", codebook;
+    let unlisted = decoded("format = \"gguf:Q4_0\", shape = [1, 32]");
+    assert unlisted == "Y = DequantizePacked: format gguf:Q4_0 is not one ONNX defines", unlisted;
     let split = decoded("format = \"gguf:q4_0\", shape = [2, 33]");
     assert split == "Y = DequantizePacked: 33 elements are not whole blocks of 32", split;
     let more = decoded("format = \"gguf:q4_0\", shape = [3, 32]");
@@ -4157,12 +4286,40 @@ fn text_refusal(call: String) -> String {
 }
 
 test "an operator refuses the strings it does not read, and numbers for the ones it does" {
-    let device = text_refusal("Concat <axis = 0> (S, S)");
-    assert device == "Y = Concat: S holds strings, and a device computes the operator", device;
+    let device = text_refusal("Relu(S)");
+    assert device == "Y = Relu: S holds strings, and a device computes the operator", device;
     let numbers = text_refusal("StringConcat(S, I)");
     assert numbers == "Y = StringConcat: operand I is int64, and the operator reads string", numbers;
     let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
     assert keys.contains("default_int64 is given, and A holds no string"), keys;
+}
+
+test "an operator that moves strings gives the shape it gives numbers" {
+    let of = |declared: String, node: String| y_axes(
+        `<ir_version: 8, opset_import: ["" : 20]>
+        g (string[N, 3] S, string[M, 3] T, int64[K] I, bool[N, 1] C) => (string[${declared}] Y) { Y = ${node} }`,
+    ).unwrap();
+    assert of("?, 3", "Concat <axis = 0> (S, T)") == "Y0=M + N,Y1=3";
+    assert of("K, 3", "Gather(S, I)") == "K=K,Y1=3";
+    assert of("3, N", "Transpose(S)") == "Y0=3,N=N";
+    assert of("N, 3", "Where(C, S, S)") == "N=N,Y1=3";
+}
+
+test "strings are not reduced, and are moved among strings alone" {
+    let added = text_refusal("ScatterElements <reduction = \"add\"> (S, I, S)");
+    assert added == "Y = ScatterElements: a reduction computes over numbers, and its data are strings", added;
+    let mixed = text_refusal("Concat <axis = 0> (S, I)");
+    assert mixed == "Y = Concat: I holds numbers, and the operator reads strings there", mixed;
+    let index = text_refusal("Gather(I, S)");
+    assert index == "Y = Gather: S holds strings, and the operator reads numbers there", index;
+}
+
+test "a tensor of strings holds as many as its shape says" {
+    let held = |tensor: String| read(`g () => (string[2] Y) { Y = Constant <value = ${tensor}> () }`).unwrap_err().reason;
+    let short = held("string[2] {\"a\"}");
+    assert short == "value: 1 elements for a shape of 2", short;
+    let number = held("string[2] {\"a\", 3}");
+    assert number == "value: 3 is no string, and the tensor holds strings", number;
 }
 
 /// Why the graph of the nodes `body`, which gives `Y`, is refused over the maps
@@ -4562,8 +4719,6 @@ test "a linear model refuses coefficients its models do not share" {
 test "the operators of ai.onnx.ml refuse a mode they do not compile" {
     let norm = classical_refusal("Normalizer", "norm = \"L3\"");
     assert norm == "norm L3 is not MAX, L1 or L2", norm;
-    let zeros = classical_refusal("OneHotEncoder", "cats_int64s = [1], zeros = 0");
-    assert zeros == "zeros is 0, so a category it does not list fails the run, which Loam does not check", zeros;
 }
 
 /// As `classical_refusal`, of `version` of `ai.onnx.ml` rather than 4.
@@ -4843,4 +4998,24 @@ test "a graph FlexAttention runs may declare a length its operands leave open" {
     // The last node folds, so the run computes nothing there to check it with.
     let idle = "m (float[?, ?, ?, ?] s) => (float[?, ?, S, ?] t) { t = Neg(s) u = Constant<value_int = 1>() }";
     assert y_axes(flexing(`score_mod = ${idle}`)) matches { Ok(_) };
+}
+
+/// `ImageDecoder` over `file`, what its axes are or why it is refused.
+fn decoding(file: String, attrs: String = "") -> Result<String, String> {
+    return y_axes(`g (${file} F) => (uint8[?, ?, ?] Y) { Y = ImageDecoder ${attrs} (F) }`);
+}
+
+test "ImageDecoder gives an image whose height and width the run counts" {
+    let color = decoding("uint8[N]").unwrap();
+    assert color.ends_with("=3"), color;
+    let gray = decoding("uint8[N]", "<pixel_format = \"Grayscale\">").unwrap();
+    assert gray.ends_with("=1"), gray;
+}
+
+test "ImageDecoder refuses what is no list of bytes and no pixel format" {
+    let node = "Y = ImageDecoder";
+    assert decoding("uint8[N, 4]").unwrap_err() == `${node}: F has rank 2, and an encoded stream is a list of bytes`;
+    assert decoding("int8[N]").unwrap_err() == `${node}: operand F is int8, and the operator reads uint8`;
+    let format = decoding("uint8[N]", "<pixel_format = \"RGBA\">").unwrap_err();
+    assert format == `${node}: attribute pixel_format is RGBA, and not RGB, BGR or Grayscale`;
 }

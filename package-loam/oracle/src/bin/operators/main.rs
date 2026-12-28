@@ -28,11 +28,14 @@ mod attention;
 mod block_format;
 mod block_product;
 mod classical;
+mod codebook;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod decoded_images;
 mod definition;
 mod dynamic_sparse_attention;
+mod encoded_searches;
 mod experts;
 mod fused_activation;
 mod gate;
@@ -45,6 +48,7 @@ mod layout;
 mod linear_attention;
 mod loops;
 mod low_rank;
+mod moved_texts;
 mod normalization;
 mod packed;
 mod packed_indexer;
@@ -1639,6 +1643,7 @@ fn families() -> Vec<Family> {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
         }),
+        Family::new("moved_texts", |mut add| moved_texts::cases(&mut add)),
         Family::new("recurrence", |mut add| recurrence::cases(&mut add)),
         Family::new("reduction", |mut add| {
             reductions(&mut add);

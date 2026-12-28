@@ -221,6 +221,8 @@ the extent of one. A counted length that must equal a number owes that it does,
 since no caller's `dims` could bind it.
 
 `Kept` is one of the host operations, `HostOp`, which no device computes.
+`Image` is another: the host decodes a file into an image, and counts its height
+and its width.
 `stages.wado` cuts the graph at them. A stage is the host operations whose
 operands are held, and then a program of every device operation that can run
 after them, so cuts that do not read one another share a stage. A cut no output
@@ -243,9 +245,12 @@ The operators on strings are host operations too, since no device holds a
 string. A program may still read how long a tensor of strings is, so it takes a
 bool tensor of the same extents in its place, `outline`. A function over strings
 or labels computes over their places in a list: a `CategoryMapper` turns a string
-into a place ahead of the body, or a place into a string after it. Their patterns
-are RE2's, which `re2.wado` writes in the syntax `wado-lang:re` matches at build
-time.
+into a place ahead of the body, or a place into a string after it. An operator
+that moves elements without reading them, as a `Gather` does, moves the places
+of its strings the same way, and place 0 is the empty string a `Pad` fills with.
+
+The patterns of the operators on strings are RE2's, which `re2.wado` writes in
+the syntax `wado-lang:re` matches at build time.
 
 So are the operators on sequences and optionals. A sequence is a list of tensors
 of one element type and rank, and an optional is an `Option`, in `compute`'s
@@ -273,9 +278,10 @@ Where the build knows the count, each run keeps every length, and the body needs
 no step of the host, the loop is a `Scan` over the numbers of its runs, which a
 device runs whole.
 
-`GreedySearch` and `BeamSearch` are functions whose bodies hold such a loop.
-The decoder the model gives reads the prompt once ahead of the loop and one
-token in each run. Its nodes are the model's own, so a body holds nodes of two
+`GreedySearch`, `BeamSearch` and `WhisperBeamSearch` are functions whose bodies
+hold such a loop. The decoder the model gives reads the prompt once ahead of the
+loop and one token in each run. An encoder before it runs once, ahead of the
+loop too. Their nodes are the model's own, so a body holds nodes of two
 kinds: the core ones the function writes, and those of a graph of the model's,
 which are expanded in turn.
 

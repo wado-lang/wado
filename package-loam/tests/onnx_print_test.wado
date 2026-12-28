@@ -46,6 +46,18 @@ test "a string attribute that reads as a number prints quoted" {
     assert round_trip(&g) == g;
 }
 
+test "tensors of strings print as themselves" {
+    let g = read(
+        `<ir_version: 8, opset_import: ["" : 18]>
+        g (int64[1] X) => (string[1] Y) <string[2] W = {"a", "3"}, string One = {""}> {
+            V = Constant <value = string[1, 2] {"b", "c d"}> ()
+            Y = Gather(W, X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].outputs == ["W"] && g.nodes.len() == 4;
+    assert round_trip(&g) == g;
+}
+
 test "a subgraph attribute prints as the graph it holds" {
     let g = read(
         `<ir_version: 8, opset_import: ["" : 14]>

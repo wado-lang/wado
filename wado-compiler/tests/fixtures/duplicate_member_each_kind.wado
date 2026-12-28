@@ -34,6 +34,12 @@ export fn run() {
     struct Local { y: i32, y: i32 }
 }
 
+impl Named for S {
+    type Key = i32;
+    type Key = i64;
+    fn name(&self) -> String { return "s"; }
+}
+
 __DATA__
 {
     "compile_error": ":4:24: analysis error: duplicate field 'x' (first written at 4:16)",
@@ -46,6 +52,7 @@ __DATA__
         ":23:11: analysis error: duplicate associated constant 'C'",
         ":25:8: analysis error: duplicate method 'f'",
         ":30:8: analysis error: duplicate method 'default'",
-        ":34:28: analysis error: duplicate field 'y'"
+        ":34:28: analysis error: duplicate field 'y'",
+        ":39:10: analysis error: duplicate associated type 'Key'"
     ]
 }

@@ -48,15 +48,7 @@ use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
-use crate::tir::{EffectRef, ResolvedType, StructDef, TirTypeParam, TypeArgMap, TypeParamId};
-
-/// A trait default body's signature in the trait's frame.
-struct TraitBodyFrame {
-    param_types: Vec<TypeId>,
-    return_type: TypeId,
-    effects: Vec<EffectRef>,
-    type_params: Vec<TirTypeParam>,
-}
+use crate::tir::{ResolvedType, StructDef, TirTypeParam, TypeArgMap, TypeParamId};
 
 /// Extract the [`CompilerItem`] marker — if any — from a declaration's
 /// `#[compiler_item("...")]` attributes, emitting a diagnostic for
@@ -2306,10 +2298,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.restoring_decls(|this| {
             for func in bodies {
                 this.annotate_ctx.abstract_selections = Some(hashmap::IndexMap::default());
-                let frame = this.as_body(Some(BodyKey::Own(func.id)), |this| {
+                let type_params = this.as_body(Some(BodyKey::Own(func.id)), |this| {
                     this.walk_trait_body(def, func)
                 });
-                this.record_trait_body(func, frame);
+                // The declaration's own, checked here once for every impl and
+                // outside the body, whose faults they are not.
+                let types = &this.sem.types;
+                let param_types = types.fn_param_types[&func.id].clone();
+                let return_type = types.fn_return_types[&func.id];
+                this.record_declared_attrs(func, &param_types, return_type);
+                (this.sem.types.decl_type_params).insert(func.id, type_params);
                 let selections = this
                     .annotate_ctx
                     .abstract_selections
@@ -2347,9 +2345,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Walk `func`, a body `trait_decl` declares, in the frame
     /// [`Self::resolve_trait_decl`] gives the trait's signatures, within
-    /// [`Self::restoring_decls`]. Returns the signature in that frame, which
-    /// [`Self::record_trait_body`] records for reify.
-    fn walk_trait_body(&mut self, trait_decl: DefId, func: &Function) -> TraitBodyFrame {
+    /// [`Self::restoring_decls`]. Returns `func`'s type parameters in that frame.
+    fn walk_trait_body(&mut self, trait_decl: DefId, func: &Function) -> Vec<TirTypeParam> {
         let header = self
             .tysys
             .trait_env
@@ -2366,44 +2363,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .clone();
         let trait_id = self.tysys.resolutions.defs().ast_id(trait_decl);
         let return_type = sig.written_return(&self.tysys.type_table);
-        let (effects, type_params) = {
-            let (mut scope, _) = self.enter_trait_frame(trait_id, &name, &type_params);
-            let method = scope.tysys.def_at(func.id);
-            scope.register_generic_params(method, &func.type_params, 0);
-            scope.sem.decls.clear_fn_local_items();
-            let mut ctx = FunctionContext::new(return_type, func.name.clone());
-            assert_eq!(sig.param_types.len(), func.params.len());
-            // [`Self::resolve_trait_param_defaults`] walks the defaults.
-            for (param, &ty) in func.params.iter().zip(&sig.param_types) {
-                scope.bind_body_param(param, ty, &mut ctx);
-            }
-            scope.walk_fn_body(func, return_type, &mut ctx);
-            (
-                scope.resolve_effects(&func.effects),
-                scope.project_type_params(&func.type_params),
-            )
-        };
-        self.sem
-            .types
-            .fn_param_types
-            .insert(func.id, sig.param_types.clone());
-        TraitBodyFrame {
-            param_types: sig.param_types,
-            return_type,
-            effects,
-            type_params,
+        let (mut scope, _) = self.enter_trait_frame(trait_id, &name, &type_params);
+        let method = scope.tysys.def_at(func.id);
+        scope.register_generic_params(method, &func.type_params, 0);
+        scope.sem.decls.clear_fn_local_items();
+        let mut ctx = FunctionContext::new(return_type, func.name.clone());
+        assert_eq!(sig.param_types.len(), func.params.len());
+        // [`Self::resolve_trait_param_defaults`] walks the defaults.
+        for (param, &ty) in func.params.iter().zip(&sig.param_types) {
+            scope.bind_body_param(param, ty, &mut ctx);
         }
-    }
-
-    /// Record what reify reads to emit `func`, a trait's default body, in the
-    /// trait's frame. Its declaration attributes are checked here, once for
-    /// every impl and outside the body, whose faults they are not.
-    fn record_trait_body(&mut self, func: &Function, frame: TraitBodyFrame) {
-        self.record_declared_attrs(func, &frame.param_types, frame.return_type);
-        let types = &mut self.sem.types;
-        types.function_effects.insert(func.id, frame.effects);
-        types.fn_return_types.insert(func.id, frame.return_type);
-        types.decl_type_params.insert(func.id, frame.type_params);
+        scope.walk_fn_body(func, return_type, &mut ctx);
+        scope.project_type_params(&func.type_params)
     }
 
     /// [`Self::resolve_operation_param_defaults`] for a `trait`'s methods, whose

@@ -669,22 +669,27 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
             let of = if element == ElementKind::I64 { "ranged_i64" } else { "ranged_f32" };
             `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;
         },
-        Texts(text) => text_call(&text, operand),
+        Image(format) => `image_decoded(${operand(0)}, PixelFormat::${format})`,
+        Texts(text) => text_call(&text, operation.operands.len(), operand),
         Holders(on) => holder_call(operation, &on, checked, held),
         Maps(on) => map_call(&on, &operand(0)),
         Mapped(_) | Looped(_) => unreachable(),
     };
 }
 
-/// The call that computes `op` over the operand `x` spells.
-fn map_call(op: &MapOp, x: &String) -> String {
-    let listed = |keys: &MapKeys| match keys {
+/// The keys as the generated code lists them.
+fn key_list(keys: &MapKeys) -> String {
+    return match keys {
         Numbers(v) => `[${v.join(", ")}]`,
         Texts(v) => texts(v),
     };
+}
+
+/// The call that computes `op` over the operand `x` spells.
+fn map_call(op: &MapOp, x: &String) -> String {
     return match op {
-        Zipped(keys) => `rows_zipped(${*x}, ${listed(keys)})`,
-        Vectorized(keys) => `map_vectorized(${*x}, ${listed(keys)})`,
+        Zipped(keys) => `rows_zipped(${*x}, ${key_list(keys)})`,
+        Vectorized(keys) => `map_vectorized(${*x}, ${key_list(keys)})`,
         Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})`,
         Values({ length: null, .. }) => `map_values(${*x})`,
     };
@@ -732,11 +737,17 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
     };
 }
 
-/// The call that computes `op` over the operands `operand` spells.
-fn text_call(op: &TextOp, operand: fn(i32) -> String) -> String {
+/// The call that computes `op` over the `count` operands `operand` spells.
+fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
+    if let Held(held) = op {
+        return `Tensor { data: ${texts(&held.texts)}, extents: [${held.extents.join(", ")}] }`;
+    }
     let x = operand(0);
     return match op {
+        Held(_) => unreachable(),
         _::Join => `texts_joined(${x}, ${operand(1)})`,
+        _::Equal => `texts_equal(${x}, ${operand(1)})`,
+        Place(keys) => `places_among(${x}, ${key_list(keys)})`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
         Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(
@@ -754,6 +765,14 @@ fn text_call(op: &TextOp, operand: fn(i32) -> String) -> String {
             let rows = `TokenRows { marks: ${t.rows.marks}, pad: ${quoted(&t.rows.pad)}, fewest: ${t.rows.fewest} }`;
             `texts_tokenized(${x}, TokenRule::${tokens}, ${rows})`;
         },
+        _::At => {
+            let held: List<String> = (1..<count).into_iter().map(|i| `(${operand(i)}).data`).collect();
+            `texts_at(${x}, [${held.join(", ")}])`;
+        },
+        _::Rank => `texts_ranked(${x})`,
+        Hash(seed) => `texts_hashed(${x}, ${seed})`,
+        Write(from) => if from.is_float() { `floats_written(${x})` } else { `integers_written(${x})` },
+        Read(to) => if to.is_float() { `floats_read(${x})` } else { `integers_read(${x})` },
     };
 }
 

@@ -1,0 +1,25 @@
+use { Tensor, places_among } from "../../src/lib.wado";
+
+struct X {
+}
+
+struct Y {
+}
+
+fn placed(texts: List<String>) -> List<i64> {
+    let count = texts.len();
+    let places: Tensor<i64, Y> = places_among(&Tensor::<String, X> {
+        data: texts,
+        extents: [count],
+    }, ["dog", "cat"]);
+    return places.data;
+}
+
+test "a category is placed where the model lists it" {
+    assert placed(["cat", "dog", "cat"]) == [1, 0, 1] as List<i64>;
+}
+
+#[expect_trap]
+test "a category the model does not list ends the run" {
+    placed(["cat", "ox"]);
+}
