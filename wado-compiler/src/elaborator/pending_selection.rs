@@ -558,7 +558,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (receiver, method, span) = match &selection {
             PendingSelection::Call(_, call) => (call.receiver, call.method_name.clone(), call.span),
             PendingSelection::Operator(op) => {
-                (op.left, self.tysys.operator_method_name(op.item), op.span)
+                (op.left, self.tysys.trait_method_name(op.item), op.span)
             }
             PendingSelection::Static(call) => (call.instance, call.method_name.clone(), call.span),
         };
