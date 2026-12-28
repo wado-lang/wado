@@ -873,8 +873,7 @@ fn drop_impls<'f>(
 /// The type `func` implements `Drop` for, where `func` is that impl's `drop`.
 fn drop_impl_of(func: &TirFunction, tt: &TypeTable) -> Option<DefId> {
     let info = func.method_info.as_ref()?;
-    let implemented = info.trait_name.as_ref()?.canonical()?;
-    if !tt.is_compiler_item(implemented, CompilerItem::Drop) {
+    if tt.implemented_item(info) != Some(CompilerItem::Drop) {
         return None;
     }
     let Receiver::Type(implementor) = info.receiver() else {

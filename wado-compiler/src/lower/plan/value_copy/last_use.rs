@@ -161,6 +161,7 @@ pub fn analyze_ownership(
         reach,
         returns_owned: &plan.returns_owned,
         list_element_assigns: &plan.list_element_assigns,
+        capacity_reads: &plan.capacity_reads,
     };
     let mut live = IndexSet::default();
     a.walk_block(body, &mut live, true);
@@ -617,7 +618,7 @@ impl<'a> Analyzer<'a> {
             at_write: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             landed: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             at_opaque_write: self.opaque_writes.iter().map(|_| OnceCell::new()).collect(),
-            capacity_observed: capacity_observed_locals(body, self.type_table),
+            capacity_observed: capacity_observed_locals(body, self.capacity_reads),
             // What each consumed root's storage reaches, computed once per root
             // rather than once per `share_sources` entry rooted there.
             consumed_reach: self
@@ -1710,6 +1711,7 @@ struct Analyzer<'a> {
     reach: &'a StorageReach<'a>,
     returns_owned: &'a FuncKeySet,
     list_element_assigns: &'a FuncKeySet,
+    capacity_reads: &'a FuncKeySet,
 }
 
 /// What goes on from a call to the form that reads it.
@@ -3892,19 +3894,18 @@ fn referenced_place(expr: &TirExpr) -> Option<(TirUnaryOp, &TirExpr)> {
 /// Locals `.capacity()` is called on directly: a `List` / `String` copy
 /// right-sizes its backing storage, so only a binding whose own capacity is
 /// read needs that right-sizing — one that is not can safely alias instead.
-fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet<u32> {
+fn capacity_observed_locals(body: &TirBlock, capacity_reads: &FuncKeySet) -> IndexSet<u32> {
     struct Scan<'a> {
-        type_table: &'a TypeTable,
+        capacity_reads: &'a FuncKeySet,
         found: IndexSet<u32>,
     }
     impl TirRefVisitor for Scan<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Call { func, args, .. } = &expr.kind
-                && func.name.ends_with("::capacity")
-                && let Some(receiver) = args.first()
-                && (self.type_table.is_list(receiver.expr.type_id)
-                    || self.type_table.is_string(receiver.expr.type_id))
-                && let Some(index) = root_local(&receiver.expr)
+                && self
+                    .capacity_reads
+                    .contains(&func.module_source, &func.name)
+                && let Some(index) = root_local(&args[0].expr)
             {
                 self.found.insert(index);
             }
@@ -3912,7 +3913,7 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
         }
     }
     let mut scan = Scan {
-        type_table,
+        capacity_reads,
         found: IndexSet::default(),
     };
     scan.visit_block(body);

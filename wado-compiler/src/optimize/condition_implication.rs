@@ -12,7 +12,6 @@ use super::arena_query::{BodyView, local_written_by, promoted_reads_at};
 use super::field_facts::{Bindings, MaskMemo};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
-use crate::defs::DefKind;
 use crate::nir::{FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
@@ -585,16 +584,11 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
     if types.is_seq_container(receiver) {
         return field_index == SeqField::Len.index();
     }
-    // By its declared name, so a reordered struct loses the fact rather than
-    // lending it to another field.
-    types.is_compiler_item_type(receiver, CompilerItem::LinearArray)
-        && types.nominal_def(receiver).is_some_and(|def| {
-            let defs = types.defs();
-            defs.members(def)
-                .iter()
-                .filter(|&&m| defs.kind(m) == DefKind::Field)
-                .nth(field_index as usize)
-                .is_some_and(|&m| defs.name(m) == "len")
+    types
+        .try_peel_spelled_refs(receiver)
+        .and_then(|head| types.nominal_def(head))
+        .is_some_and(|owner| {
+            (types.compiler_items()).is_field(CompilerItem::LinearArrayLen, owner, field_index)
         })
 }
 

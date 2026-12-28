@@ -47,7 +47,8 @@ use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, sna
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
 use crate::tir::{
-    EffectRows, FunctionRef, ResolvedType, TemplateId, TirFunction, TirModule, TypeId,
+    EffectRows, FunctionRef, ResolvedType, StructDef, TemplateId, TirFunction, TirModule,
+    TirStruct, TypeId,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
@@ -922,6 +923,13 @@ impl Semantics {
         }
     }
 
+    /// The struct `def` declares, or `None` where no loaded module's TIR does.
+    pub(crate) fn declared_struct(&self, def: StructDef) -> Option<&TirStruct> {
+        self.tir_modules
+            .get(self.types.struct_head_module(def))?
+            .struct_of(def)
+    }
+
     /// Every function reify made of the module `source`, `module` in
     /// `tir_modules`, emitted or not.
     pub(crate) fn reified_functions<'s>(
@@ -942,13 +950,7 @@ impl Semantics {
         if let Some(def) = func.template.as_ref().and_then(TemplateId::def) {
             return Some(def);
         }
-        let method = func.method_info.as_ref()?;
-        let trait_ = method.trait_name.as_ref()?.canonical()?;
-        let defs = self.types.defs();
-        defs.members(trait_)
-            .iter()
-            .copied()
-            .find(|&member| defs.name(member) == method.declared_method_name())
+        self.types.implemented_method(func.method_info.as_ref()?)
     }
 
     /// Whether the method call at `id` takes its receiver as `&mut self`, in
