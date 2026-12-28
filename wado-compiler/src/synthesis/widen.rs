@@ -10,6 +10,7 @@ use std::rc::Rc;
 use crate::compiler_item::SeqField;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::name::widen_helper_name;
 use crate::tir::{
     ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirStmt,
@@ -132,7 +133,7 @@ impl Widener<'_> {
         {
             let from_ref = self.tt.borrow_mut().make_ref(from);
             let slots = || ref_expr(v(), from_ref, synth_span());
-            let len = builtin_call("array_len", vec![slots()], TypeTable::I32);
+            let len = builtin_call(Intrinsic::ArrayLen, vec![slots()], TypeTable::I32);
             let (mut stmts, out) =
                 self.rebuild_slots(slots, len, to, from_elem, to_elem, &mut locals);
             stmts.push(return_stmt(Some(out)));
@@ -270,9 +271,9 @@ impl Widener<'_> {
         let len = || local_ref(1, "len", TypeTable::I32);
         let out = || local_ref(2, "out", to);
         let index = || local_ref(3, "index", TypeTable::I32);
-        let slot = builtin_call("array_get_value", vec![slots(), index()], from_elem);
+        let slot = builtin_call(Intrinsic::ArrayGetValue, vec![slots(), index()], from_elem);
         let set = builtin_call(
-            "array_set",
+            Intrinsic::ArraySet,
             vec![
                 mut_ref_expr(out(), to_mut_ref, span),
                 index(),
@@ -294,7 +295,12 @@ impl Widener<'_> {
         );
         let stmts = vec![
             let_stmt("len", 1, TypeTable::I32, count),
-            let_mut_stmt("out", 2, to, builtin_call("array_new", vec![len()], to)),
+            let_mut_stmt(
+                "out",
+                2,
+                to,
+                builtin_call(Intrinsic::ArrayNew, vec![len()], to),
+            ),
             let_mut_stmt("index", 3, TypeTable::I32, i32_const(0)),
             loop_stmt(body),
         ];

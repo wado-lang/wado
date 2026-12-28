@@ -17,6 +17,11 @@ the answer from a table. A DFA reads that table beside each byte, or answers
 short lookarounds itself. The `re` and `rex` tags build a pattern from a
 template.
 
+The modules that search stand in layers, and each uses only those before it:
+`program`, then `table` and `dfa`, which know nothing of each other, then `fill`,
+`oracle`, the engines `scan`, `pike` and `backtrack`, and `regex`. What reads an
+oracle asks it to fill the positions first.
+
 ## Sources
 
 The rules come from the specification, `vendor/ecma262/spec.html`: the chapter

@@ -29,8 +29,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wado_compiler::ast::{
-    AstVisitor, Block, Condition, ConditionElement, Expr, Function, Item, MatchExpr, Module, Param,
-    Pattern, SelfKind, Stmt, walk_block, walk_expr, walk_function, walk_item, walk_stmt,
+    AssignTarget, AstVisitor, Block, Condition, ConditionElement, Expr, Function, Item, MatchExpr,
+    Module, Param, Pattern, SelfKind, Stmt, walk_block, walk_expr, walk_function, walk_item,
+    walk_stmt,
 };
 use wado_compiler::coverage::{Coverage, CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
@@ -565,16 +566,23 @@ impl Excluded {
 // ---------------------------------------------------------------------------
 
 /// A position a guard may be inserted at, and what stands there.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Site {
     offset: usize,
     kind: &'static str,
     /// The bindings in scope here a payload may write to.
     mutables: Vec<String>,
-    /// The bindings in scope here, all of them. A payload may read any.
+    /// The bindings in scope here a payload may read: all of them, but for a
+    /// [`Self::swapped`] name a closure would capture.
     readables: Vec<String>,
+    /// The names the body's element swaps read. `[c[i], c[j]] = [c[j], c[i]]`
+    /// is `c.index_swap(i, j)` only where the body references and captures none
+    /// of them, so a payload doing either would select another program.
+    swapped: IndexSet<String>,
     /// Whether `self` names a method's receiver here.
     receiver: bool,
+    /// The bindings in scope here a closure would capture, empty outside one.
+    captures: Vec<String>,
 }
 
 /// A binding a payload may name, and whether it may be assigned to.
@@ -622,6 +630,20 @@ struct SiteCollector {
     capture_floor: usize,
     /// Whether the innermost function body is a method's. A closure keeps it.
     receiver: bool,
+    /// [`Site::swapped`] of the innermost function body, so far.
+    swapped: IndexSet<String>,
+}
+
+/// The names an expression reads.
+struct Names<'a>(&'a mut IndexSet<String>);
+
+impl AstVisitor<'_> for Names<'_> {
+    fn visit_expr(&mut self, expr: &Expr) {
+        if let Expr::Ident(ident) = expr {
+            self.0.insert(ident.name.clone());
+        }
+        walk_expr(self, expr);
+    }
 }
 
 impl SiteCollector {
@@ -632,6 +654,7 @@ impl SiteCollector {
             scopes: Vec::new(),
             capture_floor: 0,
             receiver: false,
+            swapped: IndexSet::default(),
         };
         for item in &module.items {
             collector.visit_item(item);
@@ -662,6 +685,14 @@ impl SiteCollector {
             .collect()
     }
 
+    fn visible_captures(&self) -> Vec<String> {
+        self.visible()
+            .iter()
+            .filter(|(_, (depth, _))| *depth < self.capture_floor)
+            .map(|(name, _)| (*name).to_string())
+            .collect()
+    }
+
     fn visible_readables(&self) -> Vec<String> {
         self.visible()
             .keys()
@@ -677,8 +708,17 @@ impl SiteCollector {
         let outer = std::mem::take(&mut self.scopes);
         let floor = std::mem::replace(&mut self.capture_floor, 0);
         let outer_receiver = std::mem::replace(&mut self.receiver, receiver);
+        let outer_swapped = std::mem::take(&mut self.swapped);
+        let first_site = self.sites.len();
         self.scopes.push(params);
         walk(self);
+        let swapped = std::mem::replace(&mut self.swapped, outer_swapped);
+        for site in &mut self.sites[first_site..] {
+            let captures = &site.captures;
+            site.readables
+                .retain(|name| !(swapped.contains(name) && captures.contains(name)));
+            site.swapped.extend(swapped.iter().cloned());
+        }
         self.scopes = outer;
         self.capture_floor = floor;
         self.receiver = outer_receiver;
@@ -822,6 +862,16 @@ impl AstVisitor<'_> for SiteCollector {
     /// one assigning to a variable is lent it, so a closure called through a
     /// plain `let` or kept would stop compiling.
     fn visit_expr(&mut self, expr: &Expr) {
+        if let Expr::Assign(assign) = expr
+            && let AssignTarget::Destructuring { places, .. } = &assign.target
+            && let [Expr::Index(_), Expr::Index(_)] = places.as_slice()
+            && let Expr::TupleLiteral(value) = &assign.value
+            && let [Expr::Index(_), Expr::Index(_)] = value.elements.as_slice()
+        {
+            for place in places {
+                Names(&mut self.swapped).visit_expr(place);
+            }
+        }
         let Expr::Closure(closure) = expr else {
             walk_expr(self, expr);
             return;
@@ -914,7 +964,9 @@ impl AstVisitor<'_> for SiteCollector {
                     kind: stmt_kind(stmt),
                     mutables: self.visible_mutables(),
                     readables: self.visible_readables(),
+                    swapped: IndexSet::default(),
                     receiver: self.receiver,
+                    captures: self.visible_captures(),
                 });
             }
             self.visit_stmt(stmt);
@@ -1049,12 +1101,14 @@ fn opaque_reads(site: &Site) -> String {
 /// An opaque reference to every binding the dead region can name, which makes
 /// each a referenced place. Unlike a read, taking a reference moves nothing, so
 /// it reaches the resources the read payload is refused at. A receiver takes
-/// `&`, the one reference every receiver kind admits.
+/// `&`, the one reference every receiver kind admits. A [`Site::swapped`] name
+/// takes none.
 fn opaque_references(site: &Site) -> String {
-    let receiver = site
-        .receiver
-        .then(|| "builtin::black_box(&self);".to_string());
-    let bindings = site.readables.iter().map(|name| {
+    let referable = |name: &str| !site.swapped.contains(name);
+    let receiver =
+        (site.receiver && referable("self")).then(|| "builtin::black_box(&self);".to_string());
+    let bindings = site.readables.iter().filter(|name| referable(name));
+    let bindings = bindings.map(|name| {
         let reference = if site.mutables.contains(name) {
             "&mut "
         } else {
@@ -3076,6 +3130,48 @@ fn the_reference_payload_takes_a_mutable_reference_to_an_assignable_binding() {
     );
 }
 
+/// Referencing or capturing a name an element swap reads would turn the swap
+/// back into its desugaring, before the swap and after it.
+#[test]
+fn no_payload_references_or_captures_a_swapped_name() {
+    let source = r#"fn f(mut xs: List<i32>, n: i32) {
+    let i = 0;
+    [xs[i], xs[1]] = [xs[1], xs[i]];
+    let g = || {
+        return n;
+    };
+    let h = |i: i32| {
+        return i;
+    };
+    [n, xs[n]] = [1, 9];
+}
+"#;
+    let sites = injection_sites(source);
+    let seen: Vec<(String, String)> = sites
+        .iter()
+        .map(|site| (opaque_reads(site), opaque_references(site)))
+        .collect();
+    let read = |names: &str| {
+        names
+            .split(' ')
+            .map(|name| format!("builtin::black_box({name});"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(
+        seen,
+        [
+            (read("xs n"), read("&n")),
+            (read("xs n i"), read("&n")),
+            (read("xs n i"), read("&n")),
+            (read("n"), read("&n")),
+            (read("xs n i g"), read("&n &g")),
+            (read("n i g"), read("&n &g")),
+            (read("xs n i g h"), read("&n &g &h")),
+        ]
+    );
+}
+
 /// A receiver is a reference parameter like any other to the reference
 /// payload, inside the method and the closures it holds, and taken by `&`
 /// whatever its kind. The read and write payloads leave it alone.
@@ -3224,9 +3320,7 @@ fn reduction_keeps_only_the_sites_that_matter() {
         .map(|offset| Site {
             offset,
             kind: "let",
-            mutables: Vec::new(),
-            readables: Vec::new(),
-            receiver: false,
+            ..Site::default()
         })
         .collect();
     let culprits = [3, 11];
@@ -3263,9 +3357,7 @@ fn narrowing_names_the_guards_that_carry_a_finding() {
         .map(|offset| Site {
             offset,
             kind: "let",
-            mutables: Vec::new(),
-            readables: Vec::new(),
-            receiver: false,
+            ..Site::default()
         })
         .collect();
 
