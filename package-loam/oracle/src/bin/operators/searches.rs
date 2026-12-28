@@ -87,7 +87,7 @@ fn drawn(seed: i64) -> T {
     let mut state = seed * 7919 + 13;
     let scores: Vec<f64> = (0..VOCABULARY * VOCABULARY)
         .map(|at| {
-            state = state * 48271 % 2147483647;
+            state = state * 48271 % 2_147_483_647;
             let drawn = (state % 1000) as f64 / 250.0;
             if at % VOCABULARY == PAD {
                 drawn - 9.0
@@ -189,7 +189,7 @@ fn padded(spec: Spec) -> Spec {
 fn greedy_searches(add: &mut impl FnMut(&str, Spec)) {
     let most = ("most", whole(&[1], &[9]));
     let asked = |seed, rest: &str, more: &[(&'static str, T)], attrs: &[(&'static str, Attr)]| {
-        let held = [&[most.clone()], more].concat();
+        let held = [std::slice::from_ref(&most), more].concat();
         let op = "com.microsoft.GreedySearch";
         let search = Asked {
             op,
