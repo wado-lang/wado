@@ -5,6 +5,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::{CompilerItem, FormatterField};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lexer::WILDCARD;
 
 use crate::ast::Visibility;
@@ -2129,7 +2130,7 @@ struct CallbackSignatures<'a> {
 impl TirRefVisitor for CallbackSignatures<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if let TirExprKind::Call { func, args, .. } = &expr.kind
-            && func.is_builtin_named("closure_as_extern")
+            && func.is_intrinsic(Intrinsic::ClosureAsExtern)
             // A diverging argument has no signature, and hands nothing over.
             && let Some((params, ret)) = self.type_table.function_signature(args[0].expr.type_id)
         {
