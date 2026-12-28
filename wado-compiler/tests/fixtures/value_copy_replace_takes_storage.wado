@@ -1,0 +1,70 @@
+// `builtin::replace` hands out what the place held. The place is written over
+// at once, so nothing else reads that storage and no copy is made, whether the
+// value is a field, a whole struct or a parameter of its own.
+
+struct Bag { label: String, items: List<i32> }
+
+#[inline(never)]
+fn take(bag: &mut Bag) -> List<i32> {
+    return builtin::replace(&mut bag.items, []);
+}
+
+#[inline(never)]
+fn swap_out(bag: &mut Bag) -> Bag {
+    return builtin::replace(bag, Bag { label: "new", items: [0] });
+}
+
+#[inline(never)]
+fn drain(mut bag: Bag) -> List<i32> {
+    return builtin::replace(&mut bag.items, []);
+}
+
+#[inline(never)]
+fn exchanged() -> bool {
+    let mut bag = Bag { label: "old", items: builtin::black_box([1, 2]) };
+    let mut taken = take(&mut bag);
+    taken[0] = 9;
+    bag.items.push(3);
+    let mut ok = taken == [9, 2] && bag.items == [3];
+
+    let mut old = swap_out(&mut bag);
+    old.items.push(4);
+    old.label.push('!');
+    bag.items.push(5);
+    ok &= old == Bag { label: "old!", items: [3, 4] };
+    ok &= bag == Bag { label: "new", items: [0, 5] };
+
+    let mut drained = drain(bag);
+    drained.push(6);
+    return ok && drained == [0, 5, 6];
+}
+
+// What was read before keeps its value.
+#[inline(never)]
+fn read_before() {
+    let mut bag = Bag { label: "old", items: [1, 2] };
+    let before = bag.items;
+    let mut taken = take(&mut bag);
+    taken[0] = 9;
+    bag.items.push(3);
+    assert before == [1, 2] && taken == [9, 2] && bag.items == [3];
+
+    let mut drained = drain(bag);
+    drained[0] = 7;
+    assert bag.items == [3] && drained == [7];
+}
+
+export fn run() {
+    assert exchanged();
+    read_before();
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_scope": "/exchanged\"",
+    "wir_not_expect:O2": ["$array_clone"],
+    "wir_contrast": {"O2": [
+        {"    let mut drained = drain(bag);\n    drained.push(6);": "    let mut drained = bag.items;\n    bag.items.push(6);\n    drained.push(bag.items.len());"}
+    ]}
+}

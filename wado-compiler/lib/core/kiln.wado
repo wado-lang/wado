@@ -206,9 +206,8 @@ impl Origin {
 
 /// `text` as a string literal: its `Inspect`, uncapped.
 fn quoted(text: &String) -> String {
-    let mut out = String::new();
-    let mut f = Formatter::new(&mut out);
+    let mut f = Formatter::new();
     f.precision = Formatter::PRECISION_INFINITE;
     text.inspect(&mut f);
-    return out;
+    return f.buf;
 }

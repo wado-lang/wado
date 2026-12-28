@@ -393,10 +393,9 @@ impl u128 {
 
     /// Convert u128 to String (for template string interpolation)
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(40);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(40));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
@@ -1122,10 +1121,9 @@ impl i128 {
 
     /// Convert i128 to String (for template string interpolation)
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(41);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(41));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {

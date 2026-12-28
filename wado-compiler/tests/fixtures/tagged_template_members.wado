@@ -11,7 +11,9 @@ use { ReflectTemplate, TemplateHole } from "core:prelude";
 
 fn show<T, V>(h: &TemplateHole<T, V>, t: &T, out: &mut String) {
     out.push_str(&`[${h.index()} lit=${h.lit(t):?} raw=${h.raw(t):?} spec=${h.has_spec()} ${h.spec():?} value=`);
-    h.fmt(t, &mut Formatter::new(out));
+    let mut f = Formatter::new();
+    h.fmt(t, &mut f);
+    out.push_str(&f.buf);
     out.push_str(&"]");
 }
 

@@ -876,12 +876,12 @@ width, so `${"a":>5?}` renders `"a"`.
 ### The Formatter
 
 Every format trait writes into a `Formatter`, which carries the parsed spec and
-the string being built. It is in the prelude:
+owns the string being built. It is in the prelude:
 
 <!-- {"source": "wado-compiler/lib/core/prelude/format.wado"} -->
 
 ```wado
-pub affine struct Formatter {
+pub struct Formatter {
     /// Fill character for padding (default: ' ')
     pub fill: char,
     /// Text alignment mode
@@ -900,8 +900,8 @@ pub affine struct Formatter {
     pub precision: i32,
     /// Current indentation level for the alternate (`#`) `Inspect`
     pub indent: i32,
-    /// Reference to the output buffer
-    pub buf: &mut String,
+    /// The text written so far
+    pub buf: String,
 }
 ```
 
@@ -925,7 +925,7 @@ A spec that sets nothing gives what `Formatter::new` gives:
 <!-- {"source": "wado-compiler/lib/core/prelude/format.wado"} -->
 
 ```wado
-pub fn new(buf: &mut String) -> Formatter {
+pub fn new(buf: String = String::new()) -> Formatter {
     return Formatter {
         fill: ' ',
         align: Alignment::Right,
@@ -958,10 +958,11 @@ Each method is named after its trait (`inspect`, `fmt_binary`, `fmt_octal`,
 implementing several declares no overloads. Every format trait is `with ()`, so
 rendering a value performs no effect.
 
-An interpolation builds one `Formatter` from its spec and calls the one method
-its type character selects. It writes nothing around that call. Padding, sign
-and truncation belong to the implementation, which reads the public fields and
-writes through `f`. An implementation that writes its text with `f.write_str`
+An interpolation calls the one method its type character selects, on a
+`Formatter` carrying its spec, and writes nothing around that call. A spec
+reaches its own hole alone, and so does what an implementation changes on the
+formatter. Padding, sign and truncation belong to the implementation, which
+reads the public fields and writes through `f`. An implementation that writes its text with `f.write_str`
 ignores the spec; one that hands its rendered text to `f.pad` honours width,
 fill, alignment and zero padding.
 
@@ -981,7 +982,8 @@ test {
 }
 ```
 
-`Formatter::new(buf)` builds a formatter with the default spec, and
+`Formatter::new()` builds a formatter with the default spec and no text, and
+`Formatter::new(text)` one that writes after `text`. Its `buf` is the result.
 `String::push_display(&value)` renders one `Display` value into a string in
 place. The full method set is in [`core:prelude`](./stdlib-core-prelude.md).
 

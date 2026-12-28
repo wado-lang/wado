@@ -30,10 +30,14 @@ global GREET: String = "hi";
 global BANNER: String = "welcome to wado";
 
 export fn run() with Stdout {
-    // A scalar field read folds and leaves nothing behind, so `ORIGIN` is
-    // inspected as a whole value to keep the global these expectations are
-    // about alive.
-    println(`${ORIGIN.x},${ORIGIN.y},${ORIGIN:?},${NUMS:?},${GREET},${BANNER}`);
+    // A read of a global folds and leaves nothing behind, so each is handed
+    // whole to a call the optimizer cannot see through, to keep the globals
+    // these expectations are about alive.
+    let origin = builtin::black_box(ORIGIN);
+    let nums = builtin::black_box(NUMS);
+    let greet = builtin::black_box(GREET);
+    let banner = builtin::black_box(BANNER);
+    println(`${origin.x},${origin.y},${origin:?},${nums:?},${greet},${banner}`);
 }
 
 __DATA__

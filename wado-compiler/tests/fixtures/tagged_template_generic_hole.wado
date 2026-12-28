@@ -4,13 +4,13 @@
 use { println, Stdout } from "core:cli";
 
 fn count<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
-    let mut out = "";
+    let mut f = Formatter::new();
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(h.lit(&t));
-        h.fmt(&t, &mut Formatter::new(&mut out));
-        out.push_str(&"|");
+        f.write_str(h.lit(&t));
+        h.fmt(&t, &mut f);
+        f.write_str(&"|");
     }
-    return out;
+    return f.buf;
 }
 
 // Reads each hole's value through `get`, which groups the holes by type: `X`

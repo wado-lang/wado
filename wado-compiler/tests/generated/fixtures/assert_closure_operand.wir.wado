@@ -86,11 +86,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(30)
 
-type "functype//./assert_closure_operand.wado/fn(i32)->i32^core:prelude/traits.wado/Inspect::inspect" = fn(ref "core:prelude//$Cell<fn(i32)->i32>", ref null "core:prelude/format.wado//Formatter");  // TypeId(31)
+type "functype//./assert_closure_operand.wado/fn(i32)->i32^core:prelude/traits.wado/Inspect::inspect" = fn(ref "core:prelude//$Cell<fn(i32)->i32>", ref "core:prelude/format.wado//Formatter");  // TypeId(31)
 
 type "functype//./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0::$call$dae[self]" = fn(i32) -> i32;  // TypeId(32)
 
-type "functype//./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(33)
+type "functype//./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref "core:prelude/format.wado//Formatter");  // TypeId(33)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(34)
 
@@ -137,6 +137,7 @@ fn "./assert_closure_operand.wado/$cm_export__run"() {
     let $sroa_write_back_272: ref "core:prelude/string.wado//String";
     let $sroa_out_repr_266: ref Array<u8>;
     let $v_0: ref "canonical//CanonicalClosure_0";
+    let f_89: ref "core:prelude/format.wado//Formatter";
     $v_0 = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
     if ref.is_null(global:./assert_closure_operand.wado::$const_obj_5) {
         global:./assert_closure_operand.wado::$const_obj_5 = array.new_data<u8>("Assertion failed in run at ./assert_closure_operand.wado:11
@@ -147,7 +148,8 @@ condition: apply(|x: i32| -> i32 { return x * 2; }, n) == 99
     $inline_core_prelude_string_wado_String__internal_push_view_12: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_12;
     };
-    "./assert_closure_operand.wado/fn(i32)->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: $v_0 }, struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_87 });
+    "./assert_closure_operand.wado/fn(i32)->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: $v_0 }, local.tee f_89(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_87 }));
+    out_87 = f_89.buf;
     $inline_core_prelude_string_wado_String__internal_push_view_18: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_18;
     };
@@ -391,24 +393,26 @@ fn "./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0::$cal
     return x * 2;
 }
 
-fn "./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
+fn "./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
+    let out_6: ref "core:prelude/string.wado//String";
+    let new_used_13: i32;
     let start_14: i32;
-    if $mv$f$alternate {
-        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 32) > builtin::array_len($mv$f$buf.repr)) {
+    if f.alternate {
+        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 32) > builtin::array_len(out_6.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_13);
         }
-        start_14 = $mv$f$buf.used;
-        $mv$f$buf.used = $mv$f$alternate;
-        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:./assert_closure_operand.wado::$const_obj_7, 0, 32);
+        start_14 = out_6.used;
+        out_6.used = new_used_13;
+        builtin::array_copy<u8>(out_6.repr, start_14, global:./assert_closure_operand.wado::$const_obj_7, 0, 32);
     } else {
-        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 12) > builtin::array_len($mv$f$buf.repr)) {
+        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 12) > builtin::array_len(out_6.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_13);
         }
-        start_14 = $mv$f$buf.used;
-        $mv$f$buf.used = $mv$f$alternate;
-        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:./assert_closure_operand.wado::$const_obj_6, 0, 12);
+        start_14 = out_6.used;
+        out_6.used = new_used_13;
+        builtin::array_copy<u8>(out_6.repr, start_14, global:./assert_closure_operand.wado::$const_obj_6, 0, 12);
     }
 }
 
@@ -427,8 +431,7 @@ fn "closure/./assert_closure_operand.wado/$closure_wrapper_0"($env, $p_0) {
 }
 
 fn "closure/./assert_closure_operand.wado/$closure_inspect_wrapper_0"($env, $formatter) {
-    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
-    "./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
+    "./assert_closure_operand.wado/./assert_closure_operand.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
 }
 
 export fn "./assert_closure_operand.wado/$cm_export__run" as "run"

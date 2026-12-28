@@ -217,12 +217,12 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let self_12: ref null "core:prelude/list.wado//List<./affine_matrix_read_after_accepted.wado/Tok>";
     let $licm_repr_37: ref null "Array<./affine_matrix_read_after_accepted.wado/Tok>";
-    let $iter_0: ref null "core:prelude/list.wado//ListCursor<./affine_matrix_read_after_accepted.wado/Tok>";
+    let $drop_spill_2: ref null "core:prelude/list.wado//ListCursor<./affine_matrix_read_after_accepted.wado/Tok>";
     "core:rt/debug_println$specialized0"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_2).repr, $mv_arg_1.used);
     t = struct.new "./affine_matrix_read_after_accepted.wado//Tok" { id: 13 };
     "core:rt/debug_println$specialized1"(local.tee $mv_arg_1(global:./affine_matrix_read_after_accepted.wado::$const_obj_1).repr, $mv_arg_1.used);
     if flag {
-        $iter_0 = struct.new "core:prelude/list.wado//ListCursor<./affine_matrix_read_after_accepted.wado/Tok>" { list: local.tee self_12(struct.new "core:prelude/list.wado//List<./affine_matrix_read_after_accepted.wado/Tok>" { repr: array.new_fixed<ref null "./affine_matrix_read_after_accepted.wado//Tok">(t), used: 1 }), at: 0 };
+        $drop_spill_2 = struct.new "core:prelude/list.wado//ListCursor<./affine_matrix_read_after_accepted.wado/Tok>" { list: local.tee self_12(struct.new "core:prelude/list.wado//List<./affine_matrix_read_after_accepted.wado/Tok>" { repr: array.new_fixed<ref null "./affine_matrix_read_after_accepted.wado//Tok">(t), used: 1 }), at: 0 };
         $licm_repr_37 = self_12.repr;
         flag = 0;
         b1: block {
@@ -243,7 +243,7 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
                         "core:rt/debug_println"($mv_repr_3, $mv_used_4);
                     }
                 } else {
-                    break b1: $iter_0.at = flag;
+                    break b1: $drop_spill_2.at = flag;
                 }
                 if ref.is_null($temp_8) == 0 {
                     if $temp_8.discriminant == 0 {
@@ -255,7 +255,7 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
                 continue l2;
             };
         };
-        if ref.is_null($iter_0) == 0 {
+        if ref.is_null($drop_spill_2) == 0 {
             if ref.is_null(self_12) == 0 {
                 $licm_repr_37 = self_12.repr;
                 flag = self_12.used;
@@ -272,7 +272,7 @@ fn "./affine_matrix_read_after_accepted.wado/case_13"(flag) {
                     };
                 };
             }
-            $iter_0.list = ref.null none;
+            $drop_spill_2.list = ref.null none;
         }
         return;
     }
@@ -1103,7 +1103,7 @@ fn "./affine_matrix_read_after_accepted.wado/./affine_matrix_read_after_accepted
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_matrix_read_after_accepted.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
-    let is_negative_65: bool;
+    let is_negative_99: bool;
     let $sroa_out_used_310: i32;
     let start_163: i32;
     let tens: i32;
@@ -1112,7 +1112,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_ma
     $sroa_out_repr_309 = builtin::array_new<u8>(21);
     $sroa_out_used_310 = 5;
     builtin::array_copy<u8>($sroa_out_repr_309, 0, global:core:prelude/string.wado::$const_obj_70, 0, 5);
-    is_negative_65 = t < 0;
+    is_negative_99 = t < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(t)), x);
     t = $inline_count_digits_u64_0: block -> i32 {
         if x <u 100000_i64 {
@@ -1174,24 +1174,24 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_ma
         }
         break $inline_count_digits_u64_0: 20;
     };
-    if is_negative_65 {
+    if is_negative_99 {
         $sroa_out_used_310 = 6;
         builtin::array_set<u8>($sroa_out_repr_309, 5, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_310 + t) > 21) {
+    if @unlikely(local.tee is_negative_99($sroa_out_used_310 + t) > 21) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_313(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_309, used: $sroa_out_used_310 }), is_negative_65);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_313(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_309, used: $sroa_out_used_310 }), is_negative_99);
         $sroa_out_repr_309 = $sroa_write_back_313.repr;
     }
     start_163 = $sroa_out_used_310;
-    $sroa_out_used_310 = is_negative_65;
+    $sroa_out_used_310 = is_negative_99;
     t = start_163 + t;
     b146: block {
         l147: loop {
             break_if b146 (t - start_163) < 2;
-            tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_out_repr_309, t - 1, (48 + is_negative_65) - (tens * 10));
+            tens = local.tee is_negative_99(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>($sroa_out_repr_309, t - 1, (48 + is_negative_99) - (tens * 10));
             builtin::array_set<u8>($sroa_out_repr_309, t - 2, 48 + tens);
             t = t - 2;
             x = q;
@@ -1201,8 +1201,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_ma
     if t > start_163 {
         builtin::array_set<u8>($sroa_out_repr_309, start_163, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__internal_push_view_32: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_32;
     };
     return $sroa_out_repr_309, $sroa_out_used_310;
 }

@@ -13,13 +13,13 @@ fn pick<T>(first: bool, a: T, b: T) -> T {
 }
 
 fn as_written<T: ReflectTemplate<Holes = [..V]>, ..V>(t: T) -> String {
-    let mut out = "";
+    let mut f = Formatter::new();
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&h.raw(&t));
-        h.fmt(&t, &mut Formatter::new(&mut out));
+        f.write_str(&h.raw(&t));
+        h.fmt(&t, &mut f);
     }
-    out.push_str(&ReflectTemplate::<T>::raw_tail(&t));
-    return out;
+    f.write_str(&ReflectTemplate::<T>::raw_tail(&t));
+    return f.buf;
 }
 
 export fn run() with Stdout {

@@ -4,14 +4,14 @@
 use { println, Stdout } from "core:cli";
 
 fn marked<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T, mark: String = "#") -> String {
-    let mut out = "";
+    let mut f = Formatter::new();
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&h.lit(&t));
-        h.fmt(&t, &mut Formatter::new(&mut out));
+        f.write_str(&h.lit(&t));
+        h.fmt(&t, &mut f);
     }
-    out.push_str(&ReflectTemplate::<T>::tail(&t));
-    out.push_str(&mark);
-    return out;
+    f.write_str(&ReflectTemplate::<T>::tail(&t));
+    f.write_str(&mark);
+    return f.buf;
 }
 
 struct Wrap {}

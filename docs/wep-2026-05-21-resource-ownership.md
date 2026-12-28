@@ -425,6 +425,11 @@ written through, so each owes its copy though `a` shares. Only a move exempts
 them, and a move is proved of the binding itself, never inherited from what the
 binding was read out of.
 
+A `let` that names what an arm bound takes nothing from the arm's binding.
+`let Some(x) = opt else { … };` is that shape: its arm binds the payload and
+yields it, and the `let` names it `x`. The binding shares when `x` does, so a
+write or a second owner is judged at `x`, where it happens.
+
 A `match` over a writable place is hoisted into a temp, and the fold decides that
 temp's copy for every binding under it. One wrap site answers for the whole arm:
 the bindings read the temp, so each is as defended as the temp is. A place nothing

@@ -374,10 +374,9 @@ impl i8 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(5);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(5));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<i8, ParseIntError> {
@@ -499,10 +498,9 @@ impl u8 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(4);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(4));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<u8, ParseIntError> {
@@ -577,10 +575,9 @@ impl i16 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(7);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(7));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<i16, ParseIntError> {
@@ -650,10 +647,9 @@ impl u16 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(6);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(6));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<u16, ParseIntError> {
@@ -751,10 +747,9 @@ impl i32 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(12);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(12));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<i32, ParseIntError> {
@@ -831,10 +826,9 @@ impl u32 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(11);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(11));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<u32, ParseIntError> {
@@ -933,10 +927,9 @@ impl i64 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(21);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(21));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<i64, ParseIntError> {
@@ -1035,10 +1028,9 @@ impl u64 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(21);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(21));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     pub fn from_str_hex<S: AsStrSlice>(s: S) -> Result<u64, ParseIntError> {
@@ -1141,7 +1133,7 @@ impl f32 {
         let n_digits = result.n_digits;
         let mark = f.mark();
         fmt_float_sign(f, is_neg);
-        write_decimal(f.buf, d, p, n_digits);
+        write_decimal(&mut f.buf, d, p, n_digits);
         f.apply_padding(mark);
     }
 
@@ -1164,12 +1156,12 @@ impl f32 {
         let mark = f.mark();
         fmt_float_sign(f, is_neg);
         if exp < -4 || exp >= 16 {
-            write_exp(f.buf, d, p, n_digits, false);
+            write_exp(&mut f.buf, d, p, n_digits, false);
         } else if p >= 0 {
-            write_decimal(f.buf, d, p, n_digits);
+            write_decimal(&mut f.buf, d, p, n_digits);
             f.buf.push_str(".0");
         } else {
-            write_decimal(f.buf, d, p, n_digits);
+            write_decimal(&mut f.buf, d, p, n_digits);
         }
         f.apply_padding(mark);
     }
@@ -1185,10 +1177,9 @@ impl f32 {
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(16);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(16));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     /// Absolute value
@@ -1544,7 +1535,7 @@ impl f64 {
         let n_digits = result.n_digits;
         let mark = f.mark();
         fmt_float_sign(f, is_neg);
-        write_decimal(f.buf, d, p, n_digits);
+        write_decimal(&mut f.buf, d, p, n_digits);
         f.apply_padding(mark);
     }
 
@@ -1568,12 +1559,12 @@ impl f64 {
         let mark = f.mark();
         fmt_float_sign(f, is_neg);
         if exp < -4 || exp >= 16 {
-            write_exp(f.buf, d, p, n_digits, false);
+            write_exp(&mut f.buf, d, p, n_digits, false);
         } else if p >= 0 {
-            write_decimal(f.buf, d, p, n_digits);
+            write_decimal(&mut f.buf, d, p, n_digits);
             f.buf.push_str(".0");
         } else {
-            write_decimal(f.buf, d, p, n_digits);
+            write_decimal(&mut f.buf, d, p, n_digits);
         }
         f.apply_padding(mark);
     }
@@ -1603,7 +1594,7 @@ impl f64 {
         let n_digits = result.n_digits;
         let mark = f.mark();
         fmt_float_sign(f, is_neg);
-        write_decimal_prec(f.buf, d, p, n_digits, precision);
+        write_decimal_prec(&mut f.buf, d, p, n_digits, precision);
         f.apply_padding(mark);
     }
 
@@ -1644,22 +1635,21 @@ impl f64 {
             let d = result.digits;
             let p = result.exponent;
             let n_digits = result.n_digits;
-            write_exp_prec(f.buf, d, p, n_digits, precision, upper_bool);
+            write_exp_prec(&mut f.buf, d, p, n_digits, precision, upper_bool);
         } else {
             let result = short(abs_f);
             let d = result.digits;
             let p = result.exponent;
             let n_digits = result.n_digits;
-            write_exp(f.buf, d, p, n_digits, upper_bool);
+            write_exp(&mut f.buf, d, p, n_digits, upper_bool);
         }
         f.apply_padding(mark);
     }
 
     pub fn to_string(&self) -> String {
-        let mut buf = String::with_capacity(24);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(24));
         self.fmt_into(&mut f);
-        return buf;
+        return f.buf;
     }
 
     /// Absolute value

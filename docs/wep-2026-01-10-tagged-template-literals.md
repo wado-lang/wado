@@ -333,7 +333,9 @@ impl String {
         let mut out = "";
         for let h of ReflectTemplate::<T>::members() {
             out.push_str(h.lit(&t));
-            h.fmt(&t, &mut Formatter::new(&mut out));
+            let mut f = Formatter::new(out);
+            h.fmt(&t, &mut f);
+            out = f.buf;
         }
         out.push_str(ReflectTemplate::<T>::tail(&t));
         return out;
@@ -602,9 +604,9 @@ serial advances on read, so a template nested inside a hole mints its own
   `$hole_ref$<shape>$<V>`, `$template_segment$<shape>`
   (`match key` over the segment fields) and `$hole_fmt$<shape>`
   (`match index`, each arm rendering its hole:
-  `trait_fmt_call` on the hole's value with the `Formatter`
-  `build_formatter_literal` builds over `f.buf`, or `f` itself when the
-  specifier sets no field). `$hole_fmt` is minted inline-always: its index is
+  `trait_fmt_call` on the hole's value with `f`, or, when the specifier sets a
+  field, with the `Formatter` that `build_formatter_literal` builds over the
+  text of `f`, which gets it back after). `$hole_fmt` is minted inline-always: its index is
   a constant at every site `TemplateHole::fmt` reaches once `members()` folds, so the
   splice keeps one arm where a call would keep the whole dispatch, which the
   threshold refuses.

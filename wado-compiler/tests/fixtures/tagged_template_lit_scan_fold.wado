@@ -154,7 +154,9 @@ fn marked<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
         if in_scan matches { Lex::Chr } {
             out.push('#');
         }
-        h.fmt(&t, &mut Formatter::new(&mut out));
+        let mut f = Formatter::new();
+        h.fmt(&t, &mut f);
+        out.push_str(&f.buf);
     }
     out.push_str(&ReflectTemplate::<T>::tail(&t));
     return out;

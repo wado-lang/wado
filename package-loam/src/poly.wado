@@ -334,11 +334,10 @@ fn quoted(name: &String) -> String {
     if identifier {
         return *name;
     }
-    let mut out = String::with_capacity(name.len() + 2);
-    let mut f = Formatter::new(&mut out);
+    let mut f = Formatter::new(String::with_capacity(name.len() + 2));
     f.precision = Formatter::PRECISION_INFINITE;
     name.inspect(&mut f);
-    return out;
+    return f.buf;
 }
 
 /// `text`, spelling `p`, as a factor: in parentheses where it has more than one term.

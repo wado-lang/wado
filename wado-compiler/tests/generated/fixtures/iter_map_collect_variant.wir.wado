@@ -242,7 +242,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<./iter_map_collect_variant.wado/Color>,fn(./iter_map_collect_variant.wado/Color)->core:prelude/string.wado/String>>with()"(iter) {
     let $sroa_result_used_19: i32;
-    let $load_22: i32;
+    let $hfs_index_27: i32;
     let $licm_end_25: i32;
     let $sroa_result_repr_18: ref "Array<core:prelude/string.wado/String>";
     let $licm_inner_23: ref "core:prelude/slice.wado//SliceValueIter<./iter_map_collect_variant.wado/Color>";
@@ -257,13 +257,14 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/
     $licm_f_24 = iter.f;
     $licm_end_25 = $licm_inner_23.end;
     $licm_repr_26 = $licm_inner_23.repr;
+    $hfs_index_27 = $licm_inner_23.index;
     b16: block {
         l17: loop {
             $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter___iter_map_collect_variant_wado_Color__fn___iter_map_collect_variant_wado_Color___core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__next_1: block {
                 $fused_$inline_core_prelude_slice_wado_SliceValueIter___iter_map_collect_variant_wado_Color__core_prelude_iter_wado_Iterator__next_2: block {
-                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter___iter_map_collect_variant_wado_Color__core_prelude_iter_wado_Iterator__next_2 local.tee $load_22($licm_inner_23.index) >= $licm_end_25;
-                    item_10 = builtin::array_get_value<ref "./iter_map_collect_variant.wado//Color">($licm_repr_26, $load_22);
-                    $licm_inner_23.index = $load_22 + 1;
+                    break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter___iter_map_collect_variant_wado_Color__core_prelude_iter_wado_Iterator__next_2 $hfs_index_27 >= $licm_end_25;
+                    item_10 = builtin::array_get_value<ref "./iter_map_collect_variant.wado//Color">($licm_repr_26, $hfs_index_27);
+                    $hfs_index_27 = $hfs_index_27 + 1;
                     item_2 = call_ref "functype/$canonical_closure_fn_0"($licm_f_24.func, $licm_f_24.env, item_10);
                     if @unlikely($sroa_result_used_19 >= builtin::array_len($sroa_result_repr_18)) {
                         cold_path;
@@ -274,6 +275,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/
                     $sroa_result_used_19 = $sroa_result_used_19 + 1;
                     break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter___iter_map_collect_variant_wado_Color__fn___iter_map_collect_variant_wado_Color___core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__next_1;
                 };
+                $licm_inner_23.index = $hfs_index_27;
                 break b16;
             };
             continue l17;
@@ -302,9 +304,9 @@ fn "./iter_map_collect_variant.wado/./iter_map_collect_variant.wado/$Closure_0::
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::join$specialized0$sroa[separator.repr]"($mv$self$repr, $mv$self$used, separator) {
     let $sroa_buf_used_459: i32;
     let i: i32;
-    let new_used_22: i32;
-    let start_23: i32;
-    let start_91: i32;
+    let new_used_21: i32;
+    let start_22: i32;
+    let start_90: i32;
     let $sroa_buf_repr_458: ref Array<u8>;
     let $sroa_write_back_460: ref "core:prelude/string.wado//String";
     let $sroa_write_back_461: ref "core:prelude/string.wado//String";
@@ -315,29 +317,29 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/
         l22: loop {
             break_if b21 i >= $mv$self$used;
             if i > 0 {
-                if @unlikely(local.tee new_used_22($sroa_buf_used_459 + 2) > builtin::array_len($sroa_buf_repr_458)) {
+                if @unlikely(local.tee new_used_21($sroa_buf_used_459 + 2) > builtin::array_len($sroa_buf_repr_458)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_460(struct.new "core:prelude/string.wado//String" { repr: $sroa_buf_repr_458, used: $sroa_buf_used_459 }), new_used_22);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_460(struct.new "core:prelude/string.wado//String" { repr: $sroa_buf_repr_458, used: $sroa_buf_used_459 }), new_used_21);
                     $sroa_buf_repr_458 = $sroa_write_back_460.repr;
                 }
-                start_23 = $sroa_buf_used_459;
-                $sroa_buf_used_459 = new_used_22;
-                builtin::array_copy<u8>($sroa_buf_repr_458, start_23, separator, 0, 2);
+                start_22 = $sroa_buf_used_459;
+                $sroa_buf_used_459 = new_used_21;
+                builtin::array_copy<u8>($sroa_buf_repr_458, start_22, separator, 0, 2);
             }
             $sroa_write_back_460 = builtin::array_get_value<ref "core:prelude/string.wado//String">($mv$self$repr, i);
-            $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee new_used_22($sroa_write_back_460.used) == 0;
-                if @unlikely(local.tee start_23($sroa_buf_used_459 + new_used_22) > builtin::array_len($sroa_buf_repr_458)) {
+            $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
+                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee new_used_21($sroa_write_back_460.used) == 0;
+                if @unlikely(local.tee start_22($sroa_buf_used_459 + new_used_21) > builtin::array_len($sroa_buf_repr_458)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_461(struct.new "core:prelude/string.wado//String" { repr: $sroa_buf_repr_458, used: $sroa_buf_used_459 }), start_23);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_461(struct.new "core:prelude/string.wado//String" { repr: $sroa_buf_repr_458, used: $sroa_buf_used_459 }), start_22);
                     $sroa_buf_repr_458 = $sroa_write_back_461.repr;
                 }
-                start_91 = $sroa_buf_used_459;
-                $sroa_buf_used_459 = start_23;
-                builtin::array_copy<u8>($sroa_buf_repr_458, start_91, $sroa_write_back_460.repr, 0, new_used_22);
+                start_90 = $sroa_buf_used_459;
+                $sroa_buf_used_459 = start_22;
+                builtin::array_copy<u8>($sroa_buf_repr_458, start_90, $sroa_write_back_460.repr, 0, new_used_21);
             };
-            $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
-                break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
+            $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___0: block {
+                break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___0;
             };
             $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__11: block {
                 break $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__11;

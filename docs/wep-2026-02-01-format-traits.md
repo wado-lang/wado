@@ -11,10 +11,10 @@ which impl.
 
 ### Formatter
 
-A format trait writes into a `Formatter`, which carries the parsed spec and a
-reference to the caller's buffer. It does not own the buffer, and the spec
-fields are embedded rather than boxed, so formatting one value allocates no GC
-struct of its own.
+A format trait writes into a `Formatter`, which carries the parsed spec and owns
+the text written so far. A template moves its text into a `Formatter` for each
+hole and takes it back after, so what one value leaves in the spec never reaches
+the next. The spec fields are embedded rather than boxed.
 
 ```wado
 enum Alignment {
@@ -32,7 +32,7 @@ struct Formatter {
     width: i32,        // NO_WIDTH (-1) when the spec set none
     precision: i32,    // PRECISION_DEFAULT (-2) when the spec set none
     indent: i32,       // nesting depth of the alternate `Inspect`
-    buf: &mut String,
+    buf: String,
 }
 ```
 
@@ -40,7 +40,7 @@ The fields are public and read directly; there are no accessors.
 
 ```wado
 impl Formatter {
-    fn new(buf: &mut String) -> Formatter;
+    fn new(buf: String = String::new()) -> Formatter;
 
     // Writing
     fn write_str(&mut self, s: &String);
@@ -81,8 +81,9 @@ copy behind that no pass removes.
 Width counts characters, so `pad` and `apply_padding` count them rather than
 subtracting byte offsets.
 
-`synthesis::template` writes `Formatter` literals directly instead of calling
-`new`, so it repeats the sentinel constants; the e2e fixture
+A hole with a specifier writes through a `Formatter` of its own, over the text
+of the one it was given. `synthesis::template` writes that literal directly
+instead of calling `new`, so it repeats the sentinel constants; the e2e fixture
 `template_format_spec.wado` fails if the two copies drift.
 
 `String::push_display` (the `PushDisplay` trait) writes one `Display` value into

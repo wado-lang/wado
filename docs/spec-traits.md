@@ -376,9 +376,9 @@ fn name_of<T: Left + Right>(x: T) -> String {
 test {
     let f = true;
     assert Take::<B>::take(&f, B { v: 1 }) == 10; // one trait's argument list, pinned
-    let mut buf = "";
-    show(P { v: 1 }, &mut Formatter::new(&mut buf));
-    assert buf == "display" && name_of(P { v: 2 }) == "base";
+    let mut out = Formatter::new();
+    show(P { v: 1 }, &mut out);
+    assert out.buf == "display" && name_of(P { v: 2 }) == "base";
 }
 ```
 

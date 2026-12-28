@@ -24,15 +24,7 @@ use { String, AsStrSlice } from "core:prelude/string.wado";
 use { Formatter } from "core:prelude/format.wado";
 use { write_seq_inspect, seq_eq, seq_cmp, grown_capacity } from "core:prelude/array.wado";
 use { RangeExclusive, RangeInclusive } from "core:prelude/range.wado";
-use {
-    AsSlice,
-    Indexed,
-    Sequence,
-    Slice,
-    SliceValueIter,
-    SliceWindows,
-    SliceChunks,
-} from "core:prelude/slice.wado";
+use { AsSlice, Indexed, Sequence, Slice, SliceValueIter, SliceWindows, SliceChunks } from "core:prelude/slice.wado";
 use { panic } from "core:rt";
 use { AsByteSlice, FromLeBytes } from "core:prelude/bytes.wado";
 
@@ -623,8 +615,7 @@ impl<T: Ord> List<T> {
 impl<T: Display> List<T> {
     /// Joins elements into a string with the given separator.
     pub fn join(&self, separator: String) -> String {
-        let mut buf = String::with_capacity(self.used * 8);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(self.used * 8));
         for let mut i = 0; i < self.used; i += 1 {
             if i > 0 {
                 f.write_str(&separator);
@@ -632,7 +623,7 @@ impl<T: Display> List<T> {
             let item = self.repr[i];
             item.fmt(&mut f);
         }
-        return buf;
+        return f.buf;
     }
 }
 

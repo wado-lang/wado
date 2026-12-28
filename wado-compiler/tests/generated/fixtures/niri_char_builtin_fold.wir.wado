@@ -196,25 +196,32 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./niri_char_builtin_fold.wado/$tmpl$107f7edb16424b97,[char,i32]>$specialized0$specialized0$sroa[t.h1]"(t) {
+    let new_used_74: i32;
+    let $sroa_out_used_643: i32;
+    let start_75: i32;
+    let tens: i32;
     let x_94: i64;
     let q: u64;
-    let is_negative_90: bool;
-    let $sroa_out_used_653: i32;
-    let start_369: i32;
-    let tens: i32;
-    let $sroa_out_repr_652: ref Array<u8>;
-    let $sroa_write_back_658: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_652 = builtin::array_new<u8>(33);
+    let $sroa_out_repr_642: ref Array<u8>;
+    let $sroa_write_back_653: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_642 = builtin::array_new<u8>(33);
     $inline_core_prelude_string_wado_String__internal_push_view_13: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_13;
     };
-    builtin::array_set<u8>($sroa_out_repr_652, 0, 107);
-    $inline_char_core_prelude_traits_wado_Display__fmt_sroa_self_value__specialized0_sroa_f_buf__6__$inline_core_prelude_string_wado_String__push_1: block {
-        break $inline_char_core_prelude_traits_wado_Display__fmt_sroa_self_value__specialized0_sroa_f_buf__6__$inline_core_prelude_string_wado_String__push_1;
+    $inline_char_core_prelude_traits_wado_Display__fmt_sroa_self_value__specialized0_sroa__mut_f_buf___6__$inline_core_prelude_string_wado_String__push_1: block {
+        $sroa_out_used_643 = 1;
+        builtin::array_set<u8>($sroa_out_repr_642, 0, 107);
+        break $inline_char_core_prelude_traits_wado_Display__fmt_sroa_self_value__specialized0_sroa__mut_f_buf___6__$inline_core_prelude_string_wado_String__push_1;
     };
-    $sroa_out_used_653 = 2;
-    builtin::array_copy<u8>($sroa_out_repr_652, 1, global:core:prelude/string.wado::$const_obj_0, 0, 1);
-    is_negative_90 = t < 0;
+    if @unlikely(local.tee new_used_74($sroa_out_used_643 + 1) > 33) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_653(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_642, used: $sroa_out_used_643 }), new_used_74);
+        $sroa_out_repr_642 = $sroa_write_back_653.repr;
+    }
+    start_75 = $sroa_out_used_643;
+    $sroa_out_used_643 = new_used_74;
+    builtin::array_copy<u8>($sroa_out_repr_642, start_75, global:core:prelude/string.wado::$const_obj_0, 0, 1);
+    new_used_74 = t < 0;
     x_94 = select i64(x_94 < 0_i64, 0_i64 - local.tee x_94(builtin::i64_extend_i32_s(t)), x_94);
     t = $inline_count_digits_u64_9: block -> i32 {
         if x_94 <u 100000_i64 {
@@ -276,37 +283,39 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./niri_char
         }
         break $inline_count_digits_u64_9: 20;
     };
-    if is_negative_90 {
-        $sroa_out_used_653 = 3;
-        builtin::array_set<u8>($sroa_out_repr_652, 2, 45);
+    t = local.tee new_used_74(if new_used_74 {
+        if @unlikely(local.tee new_used_74($sroa_out_used_643 + 1) > builtin::array_len($sroa_out_repr_642)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_653(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_642, used: $sroa_out_used_643 }), new_used_74);
+            $sroa_out_repr_642 = $sroa_write_back_653.repr;
+        }
+        start_75 = $sroa_out_used_643;
+        $sroa_out_used_643 = new_used_74;
+        builtin::array_set<u8>($sroa_out_repr_642, start_75, 45);
     } else {
-    }
-    if @unlikely(local.tee is_negative_90($sroa_out_used_653 + t) > 33) {
+    }; if @unlikely(local.tee new_used_74($sroa_out_used_643 + t) > builtin::array_len($sroa_out_repr_642)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_658(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_652, used: $sroa_out_used_653 }), is_negative_90);
-        $sroa_out_repr_652 = $sroa_write_back_658.repr;
-    }
-    start_369 = $sroa_out_used_653;
-    $sroa_out_used_653 = is_negative_90;
-    t = start_369 + t;
-    b37: block {
-        l38: loop {
-            break_if b37 (t - start_369) < 2;
-            tens = local.tee is_negative_90(builtin::i32_wrap_i64(x_94 - (local.tee q(x_94 /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_out_repr_652, t - 1, (48 + is_negative_90) - (tens * 10));
-            builtin::array_set<u8>($sroa_out_repr_652, t - 2, 48 + tens);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_653(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_642, used: $sroa_out_used_643 }), new_used_74);
+        $sroa_out_repr_642 = $sroa_write_back_653.repr;
+    }; start_75 = $sroa_out_used_643; $sroa_out_used_643 = new_used_74; start_75) + t;
+    b39: block {
+        l40: loop {
+            break_if b39 (t - new_used_74) < 2;
+            tens = local.tee start_75(builtin::i32_wrap_i64(x_94 - (local.tee q(x_94 /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>($sroa_out_repr_642, t - 1, (48 + start_75) - (tens * 10));
+            builtin::array_set<u8>($sroa_out_repr_642, t - 2, 48 + tens);
             t = t - 2;
             x_94 = q;
-            continue l38;
+            continue l40;
         };
     };
-    if t > start_369 {
-        builtin::array_set<u8>($sroa_out_repr_652, start_369, 48 + builtin::i32_wrap_i64(x_94 %u 10_i64));
+    if t > new_used_74 {
+        builtin::array_set<u8>($sroa_out_repr_642, new_used_74, 48 + builtin::i32_wrap_i64(x_94 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_48: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_48;
     };
-    return $sroa_out_repr_652, $sroa_out_used_653;
+    return $sroa_out_repr_642, $sroa_out_used_643;
 }
 
 export fn "./niri_char_builtin_fold.wado/$cm_export__run" as "run"

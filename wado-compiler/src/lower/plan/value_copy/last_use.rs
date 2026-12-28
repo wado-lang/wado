@@ -14,6 +14,7 @@ use super::reach::StorageReach;
 use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
 use crate::call_args::CallArgs;
+use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::field_owner;
 use crate::lower::plan::value_copy::{ValueCopyPlan, analyze, modref, place};
@@ -45,9 +46,9 @@ pub struct MoveEligible {
 /// ([`tir::ExprMarks`]):
 ///
 /// - `moves` on a field or whole-value materialization that aliases a dead
-///   aggregate out at a literal, and on a whole-local value read no path reads
-///   again after, of a local no kept reference pins, and not reaching storage
-///   the same call writes;
+///   aggregate out where a place or a new value takes it, and on a whole-local
+///   value read no path reads again after, of a local no kept reference pins,
+///   and not reaching storage the same call writes;
 /// - `written` on a by-value argument whose storage the call's evaluation may
 ///   write before the callee is done with it;
 /// - `in_place` on an assignment that writes into the storage its place holds.
@@ -155,6 +156,9 @@ pub fn analyze_ownership(
         consumed: IndexMap::default(),
         taken_unreturned: IndexSet::default(),
         returned_reads: IndexSet::default(),
+        taken: IndexSet::default(),
+        renamed: Vec::new(),
+        renaming_reads: IndexSet::default(),
         final_reads: Vec::new(),
         mutations: Vec::new(),
         assign_sites: Vec::new(),
@@ -656,7 +660,7 @@ impl<'a> Analyzer<'a> {
         let taken = if referent {
             self.taken_unreturned.contains(&local)
         } else {
-            self.consumed.contains_key(&local)
+            self.taken.contains(&local)
         };
         let moved_out = taken || inputs.place_move_bases.contains(&local);
         let unwritten_elsewhere = path.root != local
@@ -670,7 +674,22 @@ impl<'a> Analyzer<'a> {
             && !inputs.capacity_observed.contains(&local)
             && !moved_out
             && !self.is_mutated_root(local)
-            && !root_given_away;
+            && !root_given_away
+            && self
+                .renamed
+                .iter()
+                .all(|&(binding, name)| binding != local || self.share_verdict(name, inputs));
+        compiler_trace!(
+            "value_share",
+            "local {local} of {}: free={unwritten_elsewhere} taken={taken} moved_out={moved_out} \
+             given_away={root_given_away} mutated={} escaped={} capacity={} renamed={:?}",
+            path.root,
+            self.is_mutated_root(local),
+            self.ref_escaped.contains_key(&local)
+                || self.written_through_escape.contains(&path.root),
+            inputs.capacity_observed.contains(&local),
+            self.renamed,
+        );
         if !unwritten_elsewhere {
             return false;
         }
@@ -1708,7 +1727,7 @@ struct Analyzer<'a> {
     mutable_locals: IndexSet<u32>,
     all_locals: IndexSet<u32>,
     field_slots: FieldSlots,
-    /// Place-level move sites found at literals, filtered after the walk.
+    /// Place-level move sites, filtered after the walk.
     place_cands: Vec<PlaceMove<'a>>,
     /// Locals bound by a `LetStorage::Taken` `let` — storage handed over by the
     /// binding's producer, so owned without a source to prove it.
@@ -1718,11 +1737,20 @@ struct Analyzer<'a> {
     /// Locals read in a value position, each with the locals live where that
     /// happens. A projection base and a reference's referent consume nothing.
     consumed: IndexMap<u32, IndexSet<u32>>,
-    /// The locals of `consumed` taken somewhere other than as the value a
+    /// The locals of `consumed` that a read outside `renamed` takes.
+    taken: IndexSet<u32>,
+    /// The locals of `taken` taken somewhere other than as the value a
     /// `return` hands back, which the return conventions copy if they must.
     taken_unreturned: IndexSet<u32>,
     /// The reads that are the value a `return` hands back, past its casts.
     returned_reads: IndexSet<*const TirExpr>,
+    /// Each `(binding, local)` where a control form binds `local` to what an
+    /// arm of it bound, as `let Some(x) = opt else { … };` does. A local that
+    /// shares its source only renames the binding, which nothing else takes
+    /// there.
+    renamed: Vec<(u32, u32)>,
+    /// The reads `renamed` holds, past their casts.
+    renaming_reads: IndexSet<*const TirExpr>,
     /// Those reads no path reads the local again after, with the local.
     final_reads: Vec<(&'a TirExpr, u32)>,
     /// Every write this body makes, with the locals live where it runs.
@@ -1832,8 +1860,12 @@ impl<'a> Analyzer<'a> {
             if takes {
                 let at = self.consumed.entry(index).or_default();
                 at.extend(live.iter().copied());
-                if !self.returned_reads.contains(&std::ptr::from_ref(read)) {
-                    self.taken_unreturned.insert(index);
+                let read = std::ptr::from_ref(read);
+                if !self.renaming_reads.contains(&read) {
+                    self.taken.insert(index);
+                    if !self.returned_reads.contains(&read) {
+                        self.taken_unreturned.insert(index);
+                    }
                 }
             }
             if !live.contains(&index) {
@@ -2904,9 +2936,9 @@ impl<'a> Analyzer<'a> {
         self.field_slots.kill(local, live);
     }
 
-    /// Record place-level move candidates at a literal or `let`: a child
-    /// materializing an aggregate root, or fields of it, that no read after it
-    /// takes and nothing disturbs.
+    /// Record place-level move candidates among the values a literal, a payload,
+    /// a `let` or an assignment takes: one materializing an aggregate root, or
+    /// fields of it, that no read after it takes and nothing disturbs.
     fn collect_place_moves(&mut self, children: &[&'a TirExpr], live_out: &IndexSet<u32>) {
         let mut mats: IndexMap<u32, Vec<(Option<u32>, &'a TirExpr)>> = IndexMap::default();
         let mut conflict: IndexSet<u32> = IndexSet::default();
@@ -2915,7 +2947,10 @@ impl<'a> Analyzer<'a> {
             if let Some((base, top)) =
                 as_materialize(child).or_else(|| self.accessor_materialize(child, &mut conflict))
             {
-                mats.entry(base).or_default().push((top, child));
+                // Reading a scalar moves no storage out.
+                if !is_scalar_type(child.type_id, self.type_table) {
+                    mats.entry(base).or_default().push((top, child));
+                }
             } else {
                 self.scan_place_uses(child, &mut conflict);
             }
@@ -3202,6 +3237,14 @@ impl<'a> Analyzer<'a> {
                             .push(value.clone());
                     }
                     if let Some(path) = self.source_path(value) {
+                        if root_local(value).is_none() {
+                            yielded_leaves(value, self.type_table, &mut |leaf| {
+                                if let Some((binding, _)) = local_read(leaf) {
+                                    self.renamed.push((binding, *local_index));
+                                    self.renaming_reads.insert(std::ptr::from_ref(leaf));
+                                }
+                            });
+                        }
                         self.share_sources.insert(
                             *local_index,
                             ShareSource {
@@ -3216,7 +3259,10 @@ impl<'a> Analyzer<'a> {
                     let mut tails = Vec::new();
                     result_tails(value, &mut tails);
                     for tail in tails {
-                        self.collect_place_moves(&[tail], live);
+                        let read = std::ptr::from_ref(strip_casts(tail));
+                        if !self.renaming_reads.contains(&read) {
+                            self.collect_place_moves(&[tail], live);
+                        }
                     }
                 }
                 self.walk_stored_value(*local_index, value, live, record);
@@ -3609,6 +3655,9 @@ impl<'a> Analyzer<'a> {
                         self.note_assign_site(expr, target, start, live);
                     }
                     self.kill_local(*index, live);
+                    if record {
+                        self.collect_place_moves(&[value], live);
+                    }
                     self.walk_stored_value(*index, value, live, record);
                 } else {
                     if record {
@@ -3620,6 +3669,11 @@ impl<'a> Analyzer<'a> {
                     if let Some((root, field, owner)) = overwritten {
                         let count = self.reach.field_count(field_owner(owner, self.type_table));
                         self.field_slots.overwrite(root, field, count, live);
+                    }
+                    if record
+                        && root_local(target).is_none_or(|root| root_local(value) != Some(root))
+                    {
+                        self.collect_place_moves(&[value], live);
                     }
                     self.walk_persisting(value, live, record);
                     // The place is written, not read: only its root is.
@@ -3731,6 +3785,9 @@ impl<'a> Analyzer<'a> {
             TirExprKind::VariantConstruct {
                 payload: Some(p), ..
             } => {
+                if record {
+                    self.collect_place_moves(&[p], live);
+                }
                 self.walk_persisting(p, live, record);
             }
             TirExprKind::GlobalVarSet { value, .. } => {
@@ -3753,6 +3810,7 @@ impl<'a> Analyzer<'a> {
                         self.mark_local_mutated(index, false, live);
                         let at = self.consumed.entry(index).or_default();
                         at.extend(live.iter().copied());
+                        self.taken.insert(index);
                         self.taken_unreturned.insert(index);
                     } else {
                         // The closure holds an immutable binding's storage, or
@@ -3873,8 +3931,9 @@ fn yielded_leaves(expr: &TirExpr, type_table: &TypeTable, leaf: &mut dyn FnMut(&
             for_each_block_result(expr, &mut |result| yielded_leaves(result, type_table, leaf));
         }
         TirExprKind::TupleSpread { expr: inner } => yielded_leaves(inner, type_table, leaf),
-        // A scalar read out of a local carries none of its storage.
-        _ if is_scalar_type(expr.type_id, type_table) => {}
+        // A scalar read out of a local carries none of its storage, and an arm
+        // that diverges yields nothing.
+        _ if expr.type_id == TypeTable::NEVER || is_scalar_type(expr.type_id, type_table) => {}
         _ => leaf(expr),
     }
 }

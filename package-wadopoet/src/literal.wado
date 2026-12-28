@@ -171,27 +171,27 @@ fn escape_in_place(out: &mut String, at: i32, quote: u8) {
 /// Build a fragment of Wado source (WEP: Tagged Template Literals), escaping
 /// each hole for the lexical context the template's own text put it in.
 pub fn wado<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
-    let mut out = String::with_capacity(64);
+    let mut f = Formatter::new(String::with_capacity(64));
     let mut ctx = Ctx::Code;
     for let h of ReflectTemplate::<T>::members() {
         let lit = h.lit(&t);
-        out.push_str(&lit);
+        f.write_str(&lit);
         ctx = advance(ctx, &lit);
         // A backslash left pending at a hole binds the hole's first byte, and
         // which state that lands in depends on the value: `z` stays in the
         // string, an escaped `"` closes it. The scan reads literals only, so it
         // cannot answer for the rest of the template. The template is malformed.
         assert !ctx matches { Ctx::StrEscape | Ctx::ChrEscape | Ctx::TplEscape }, "a `wado` hole cannot follow a dangling backslash";
-        let at = out.len();
-        h.fmt(&t, &mut Formatter::new(&mut out));
+        let at = f.mark();
+        h.fmt(&t, &mut f);
         if let Some(quote) = hole_quote(ctx) {
-            escape_in_place(&mut out, at, quote);
+            escape_in_place(&mut f.buf, at, quote);
         } else if is_comment(ctx) {
-            assert keeps_comment(ctx, vouched out.slice(at, out.len())), "a comment has no escapes, so a `wado` hole in one cannot hold what ends it";
+            assert keeps_comment(ctx, vouched f.buf.slice(at, f.buf.len())), "a comment has no escapes, so a `wado` hole in one cannot hold what ends it";
         }
     }
-    out.push_str(&ReflectTemplate::<T>::tail(&t));
-    return out;
+    f.write_str(&ReflectTemplate::<T>::tail(&t));
+    return f.buf;
 }
 
 /// `bytes` as a byte string literal. Printable ASCII other than `"` and `\`

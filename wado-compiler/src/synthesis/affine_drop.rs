@@ -28,7 +28,7 @@ use crate::synthesis::cm_binding::resource_drop_call;
 use crate::synthesis::common;
 use crate::synthesis::common::{
     assign, binary, block_arm, builtin_call, case_arm, deref_expr, expr_stmt, if_stmt,
-    let_mut_stmt, let_stmt, local_ref, match_stmt, not_expr, synth_span,
+    let_mut_stmt, let_stmt, let_taken_stmt, local_ref, match_stmt, not_expr, synth_span,
 };
 use crate::tir;
 use crate::tir::{
@@ -2217,12 +2217,7 @@ fn replace_through(
     let type_id = value.type_id;
     let span = synth_span();
     let place = common::deref_expr(reference.clone(), type_id, span);
-    let layout = if cx.carries_affine(type_id) {
-        cx.affine_types.layout(type_id)
-    } else {
-        Layout::Opaque
-    };
-    match layout {
+    match cx.affine_types.layout(type_id) {
         Layout::Resource => {
             stmts.push(expr_stmt(builtin_call(
                 "swap_handles",
@@ -2248,7 +2243,8 @@ fn replace_through(
                     )
                 };
                 let (local, local_name) = cx.alloc_local(field_ty, "exchanged");
-                stmts.push(let_stmt(&local_name, local, field_ty, project(&place)));
+                let held = project(&place);
+                stmts.push(let_taken_stmt(&local_name, local, field_ty, held));
                 stmts.push(expr_stmt(assign(project(&place), project(value))));
                 stmts.push(expr_stmt(assign(
                     project(value),
@@ -2256,7 +2252,12 @@ fn replace_through(
                 )));
             }
         }
-        Layout::Array { .. } | Layout::Holder { .. } | Layout::Opaque => {
+        Layout::Array { .. }
+        | Layout::Holder {
+            parts: Parts::Cases(_),
+            ..
+        }
+        | Layout::Opaque => {
             let (local, name) = cx.alloc_local(type_id, "replaced");
             stmts.push(let_stmt(&name, local, type_id, place.clone()));
             stmts.push(expr_stmt(assign(place, value.clone())));

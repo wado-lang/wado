@@ -82,7 +82,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3::$call$dae[self]" = fn(i32) -> i32;  // TypeId(29)
 
-type "functype//./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(30)
+type "functype//./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref "core:prelude/format.wado//Formatter");  // TypeId(30)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(31)
 
@@ -460,30 +460,32 @@ fn "./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure
     return x * 7;
 }
 
-fn "./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
+fn "./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
+    let out_6: ref "core:prelude/string.wado//String";
+    let new_used_13: i32;
     let start_14: i32;
-    if $mv$f$alternate {
+    if f.alternate {
         if ref.is_null(global:./fn_type_impl_through_bound.wado::$const_obj_1) {
             global:./fn_type_impl_through_bound.wado::$const_obj_1 = array.new_data<u8>("|x: i32| {
     println(\"core:prelude/string.wado/String::format<./fn_type_impl_through_bound.wado/$tmpl$fb51c04d54491732,[i32]>\"($tmpl$fb51c04d54491732 { h0: x, s0: \"\", r0: \"\", s1: \"\", r1: \"\" }));
     return (x * 7);
 }");
         }
-        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 218) > builtin::array_len($mv$f$buf.repr)) {
+        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 218) > builtin::array_len(out_6.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_13);
         }
-        start_14 = $mv$f$buf.used;
-        $mv$f$buf.used = $mv$f$alternate;
-        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:./fn_type_impl_through_bound.wado::$const_obj_1, 0, 218);
+        start_14 = out_6.used;
+        out_6.used = new_used_13;
+        builtin::array_copy<u8>(out_6.repr, start_14, global:./fn_type_impl_through_bound.wado::$const_obj_1, 0, 218);
     } else {
-        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 12) > builtin::array_len($mv$f$buf.repr)) {
+        if @unlikely(local.tee new_used_13(local.tee out_6(f.buf).used + 12) > builtin::array_len(out_6.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_13);
         }
-        start_14 = $mv$f$buf.used;
-        $mv$f$buf.used = $mv$f$alternate;
-        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:./fn_type_impl_through_bound.wado::$const_obj_0, 0, 12);
+        start_14 = out_6.used;
+        out_6.used = new_used_13;
+        builtin::array_copy<u8>(out_6.repr, start_14, global:./fn_type_impl_through_bound.wado::$const_obj_0, 0, 12);
     }
 }
 
@@ -492,8 +494,7 @@ fn "closure/./fn_type_impl_through_bound.wado/$closure_wrapper_0"($env, $p_0) {
 }
 
 fn "closure/./fn_type_impl_through_bound.wado/$closure_inspect_wrapper_0"($env, $formatter) {
-    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
-    "./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
+    "./fn_type_impl_through_bound.wado/./fn_type_impl_through_bound.wado/$Closure_3^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
 }
 
 export fn "./fn_type_impl_through_bound.wado/$cm_export__$test_0_a_closure_through_a_bound" as "$test_0_a_closure_through_a_bound"

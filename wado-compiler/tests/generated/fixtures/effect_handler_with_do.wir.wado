@@ -101,19 +101,18 @@ fn "./effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-s
 }
 
 fn "./effect_handler_with_do.wado/$cm_export__run"() {
+    let digit_count_137: i32;
+    let start_209: i32;
+    let new_used_208: i32;
+    let tens: i32;
     let $local_2: u64;
     let q: u64;
-    let digit_count_103: i32;
-    let new_used_208: i32;
-    let pair: i32;
-    let tens: i32;
-    let $sroa_out_repr_309: ref Array<u8>;
-    let line_26: ref Array<u8>;
+    let out_41: ref "core:prelude/string.wado//String";
+    let arr: ref Array<u8>;
     let $local_0: ref null "./effect_handler_with_do.wado//$Dispatch_wasi:clocks/monotonic_clock.wado/MonotonicClock";
     let $save_wasi:clocks/monotonic_clock.wado/MonotonicClock: ref null "./effect_handler_with_do.wado//$Dispatch_wasi:clocks/monotonic_clock.wado/MonotonicClock";
     let clock: ref "./effect_handler_with_do.wado//FixedClock";
     let $local_1: ref "./effect_handler_with_do.wado//$Dispatch_wasi:clocks/monotonic_clock.wado/MonotonicClock";
-    let $sroa_write_back_312: ref "core:prelude/string.wado//String";
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     clock = struct.new "./effect_handler_with_do.wado//FixedClock" { mark: 12345_i64 };
     global:./effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock = struct.new "./effect_handler_with_do.wado//$Dispatch_wasi:clocks/monotonic_clock.wado/MonotonicClock" { outer: local.tee $save_wasi:clocks/monotonic_clock.wado/MonotonicClock(global:./effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock), op_now: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_handler_with_do.wado//$Closure_0" { $capture_0: clock }, func: ref.func "closure/./effect_handler_with_do.wado/$closure_wrapper_0" } };
@@ -128,8 +127,9 @@ fn "./effect_handler_with_do.wado/$cm_export__run"() {
         }
         unreachable;
     };
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_309(builtin::array_new<u8>(22)), 0, global:./effect_handler_with_do.wado::$const_obj_0, 0, 6);
-    if @unlikely(local.tee new_used_208(6 + local.tee digit_count_103($inline_count_digits_u64_0: block -> i32 {
+    local.tee out_41(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(22), used: 0 }).used = 6;
+    builtin::array_copy<u8>(out_41.repr, 0, global:./effect_handler_with_do.wado::$const_obj_0, 0, 6);
+    if @unlikely(local.tee new_used_208(out_41.used + local.tee digit_count_137($inline_count_digits_u64_0: block -> i32 {
         if $local_2 <u 100000_i64 {
             if $local_2 <u 100_i64 {
                 if $local_2 <u 10_i64 {
@@ -188,37 +188,39 @@ fn "./effect_handler_with_do.wado/$cm_export__run"() {
             break $inline_count_digits_u64_0: 19;
         }
         break $inline_count_digits_u64_0: 20;
-    })) > 22) {
+    })) > builtin::array_len(out_41.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_312(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_309, used: 6 }), new_used_208);
-        $sroa_out_repr_309 = $sroa_write_back_312.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_41, new_used_208);
     }
-    digit_count_103 = 6 + digit_count_103;
+    start_209 = out_41.used;
+    out_41.used = new_used_208;
+    arr = out_41.repr;
+    digit_count_137 = start_209 + digit_count_137;
     b21: block {
         l22: loop {
-            break_if b21 (digit_count_103 - 6) < 2;
-            tens = local.tee pair(builtin::i32_wrap_i64($local_2 - (local.tee q($local_2 /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_out_repr_309, digit_count_103 - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>($sroa_out_repr_309, digit_count_103 - 2, 48 + tens);
-            digit_count_103 = digit_count_103 - 2;
+            break_if b21 (digit_count_137 - start_209) < 2;
+            tens = local.tee new_used_208(builtin::i32_wrap_i64($local_2 - (local.tee q($local_2 /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>(arr, digit_count_137 - 1, (48 + new_used_208) - (tens * 10));
+            builtin::array_set<u8>(arr, digit_count_137 - 2, 48 + tens);
+            digit_count_137 = digit_count_137 - 2;
             $local_2 = q;
             continue l22;
         };
     };
-    if digit_count_103 > 6 {
-        builtin::array_set<u8>($sroa_out_repr_309, 6, 48 + builtin::i32_wrap_i64($local_2 %u 10_i64));
+    if digit_count_137 > start_209 {
+        builtin::array_set<u8>(arr, start_209, 48 + builtin::i32_wrap_i64($local_2 %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__format___effect_handler_with_do_wado__tmpl_199b353374482c91__wasi_clocks_monotonic_clock_wado_Mark___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_38: block {
-        break $inline_core_prelude_string_wado_String__format___effect_handler_with_do_wado__tmpl_199b353374482c91__wasi_clocks_monotonic_clock_wado_Mark___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_38;
+    $inline_core_prelude_string_wado_String__format___effect_handler_with_do_wado__tmpl_199b353374482c91__wasi_clocks_monotonic_clock_wado_Mark___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_32: block {
+        break $inline_core_prelude_string_wado_String__format___effect_handler_with_do_wado__tmpl_199b353374482c91__wasi_clocks_monotonic_clock_wado_Mark___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_32;
     };
-    digit_count_103 = builtin::i32_wrap_i64(local.tee $local_2("wasi/stream-new"()));
-    pair = builtin::i32_wrap_i64($local_2 >> 32_i64);
-    digit_count_103 = "./effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(digit_count_103);
-    builtin::array_copy<u8>(local.tee line_26(builtin::array_new<u8>(new_used_208 + 1)), 0, $sroa_out_repr_309, 0, new_used_208);
-    builtin::array_set<u8>(line_26, new_used_208, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(pair, line_26, new_used_208 + 1);
-    "wasi/stream-drop-writable"(pair);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(digit_count_103);
+    digit_count_137 = builtin::i32_wrap_i64(local.tee $local_2("wasi/stream-new"()));
+    new_used_208 = builtin::i32_wrap_i64($local_2 >> 32_i64);
+    digit_count_137 = "./effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(digit_count_137);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_209(out_41.used) + 1)), 0, out_41.repr, 0, start_209);
+    builtin::array_set<u8>(arr, start_209, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(new_used_208, arr, start_209 + 1);
+    "wasi/stream-drop-writable"(new_used_208);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(digit_count_137);
     global:./effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock = $save_wasi:clocks/monotonic_clock.wado/MonotonicClock;
     "wasi/task-return"(0);
 }

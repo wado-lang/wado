@@ -462,6 +462,22 @@ pub fn let_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -
     )
 }
 
+/// Create a let statement taking its value's storage over without a copy, for
+/// the caller to write the place it was read from before anything reads it.
+pub fn let_taken_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -> TirStmt {
+    TirStmt::new(
+        TirStmtKind::Let {
+            name: name.to_string(),
+            local_index,
+            is_mut: false,
+            type_id,
+            value: Some(value),
+            storage: LetStorage::Taken,
+        },
+        synth_span(),
+    )
+}
+
 /// Create a mutable let statement.
 pub fn let_mut_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -> TirStmt {
     TirStmt::new(

@@ -110,14 +110,14 @@ fn "./codegen_flag_no_cold_paths.wado/checked"(id) {
     let $v_3: bool;
     let out_32: ref "core:prelude/string.wado//String";
     let $v_2_text: ref "core:prelude/string.wado//String";
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
     let out_20: ref "core:prelude/string.wado//String";
+    let out_24: ref "core:prelude/string.wado//String";
     let $v_3_text: ref "core:prelude/string.wado//String";
     let x: i64;
     let low_154: i64;
     let new_repr_148: ref Array<u8>;
     let new_repr_186: ref Array<u8>;
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_fb51c04d54491732_i32___fmt_38_0: ref null "core:prelude/format.wado//Formatter";
+    let f_34: ref "core:prelude/format.wado//Formatter";
     $v_1 = id >= 0;
     $v_2_seen = 0;
     $v_3_seen = 0;
@@ -143,12 +143,12 @@ fn "./codegen_flag_no_cold_paths.wado/checked"(id) {
         }
         local.tee out_32(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(32), used: 0 }).used = 3;
         builtin::array_copy<u8>(out_32.repr, 0, global:./codegen_flag_no_cold_paths.wado::$const_obj_7, 0, 3);
-        $temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_fb51c04d54491732_i32___fmt_38_0 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: out_32 };
+        f_34 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: out_32 };
         $v_2_seen = id < 0;
         $v_3_seen = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(id)), x)));
-        $v_2_seen = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(32, 2, 0, 0, 0, -1, $temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_fb51c04d54491732_i32___fmt_38_0.buf, $v_2_seen, local.tee $mv_arg_3(global:./codegen_flag_no_cold_paths.wado::$const_obj_5).repr, $mv_arg_3.used, $v_3_seen);
-        "core:prelude/numeric.wado/write_decimal_digits"($temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_fb51c04d54491732_i32___fmt_38_0.buf.repr, $v_2_seen, x, $v_3_seen);
-        if local.tee $v_2_seen(out_32.used + 13) > builtin::array_len(out_32.repr) {
+        $v_2_seen = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(32, 2, 0, 0, 0, -1, f_34.buf, $v_2_seen, local.tee out_32(global:./codegen_flag_no_cold_paths.wado::$const_obj_5).repr, out_32.used, $v_3_seen);
+        "core:prelude/numeric.wado/write_decimal_digits"(f_34.buf.repr, $v_2_seen, x, $v_3_seen);
+        if local.tee $v_2_seen(local.tee out_32(f_34.buf).used + 13) > builtin::array_len(out_32.repr) {
             $inline_core_prelude_string_wado_String__grow_57: block {
                 break_if $inline_core_prelude_string_wado_String__grow_57 $v_2_seen <= local.tee $v_3_seen(builtin::array_len(out_32.repr));
                 $v_2 = select i32($v_2_seen > 8, $v_2_seen, 8);
@@ -191,20 +191,20 @@ fn "./codegen_flag_no_cold_paths.wado/checked"(id) {
         $v_2 = $v_2_seen;
         $v_2_seen = $v_3_seen;
         builtin::array_copy<u8>(new_repr_148, $v_2, global:./codegen_flag_no_cold_paths.wado::$const_obj_4, 0, 36);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: new_repr_148, used: $v_2_seen }, local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($v_2_seen + local.tee out_32("core:prelude/string.wado/core:prelude/string.wado/String::format<./codegen_flag_no_cold_paths.wado/$tmpl$ebaa20f4a908b504,[i32]>$specialized0$specialized0$sroa[t.h0]"(id)).used) + 10), used: 0 }));
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_32, $mv_arg_3);
-        if local.tee $v_2_seen(local.tee id($mv_arg_3.used) + 10) > builtin::array_len($mv_arg_3.repr) {
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: new_repr_148, used: $v_2_seen }, local.tee out_24(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($v_2_seen + local.tee out_32("core:prelude/string.wado/core:prelude/string.wado/String::format<./codegen_flag_no_cold_paths.wado/$tmpl$ebaa20f4a908b504,[i32]>$specialized0$specialized0$sroa[t.h0]"(id)).used) + 10), used: 0 }));
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_32, out_24);
+        if local.tee $v_2_seen(local.tee id(out_24.used) + 10) > builtin::array_len(out_24.repr) {
             $inline_core_prelude_string_wado_String_core_prelude_string_wado_AsStrSlice__internal_append_to_specialized1_1__$inline_core_prelude_string_wado_String__grow_3: block {
-                break_if $inline_core_prelude_string_wado_String_core_prelude_string_wado_AsStrSlice__internal_append_to_specialized1_1__$inline_core_prelude_string_wado_String__grow_3 $v_2_seen <= local.tee $v_3_seen(builtin::array_len($mv_arg_3.repr));
+                break_if $inline_core_prelude_string_wado_String_core_prelude_string_wado_AsStrSlice__internal_append_to_specialized1_1__$inline_core_prelude_string_wado_String__grow_3 $v_2_seen <= local.tee $v_3_seen(builtin::array_len(out_24.repr));
                 $v_2 = select i32($v_2_seen > 8, $v_2_seen, 8);
-                builtin::array_copy<u8>(local.tee new_repr_148(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(x < 2147483647_i64, local.tee x(select i64(x > low_154, local.tee x(builtin::i64_extend_i32_s($v_3_seen) * 2_i64), local.tee low_154(builtin::i64_extend_i32_s($v_2)))), 2147483647_i64)))), 0, $mv_arg_3.repr, 0, id);
-                $mv_arg_3.repr = new_repr_148;
+                builtin::array_copy<u8>(local.tee new_repr_148(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(x < 2147483647_i64, local.tee x(select i64(x > low_154, local.tee x(builtin::i64_extend_i32_s($v_3_seen) * 2_i64), local.tee low_154(builtin::i64_extend_i32_s($v_2)))), 2147483647_i64)))), 0, out_24.repr, 0, id);
+                out_24.repr = new_repr_148;
             };
         }
-        id = $mv_arg_3.used;
-        $mv_arg_3.used = $v_2_seen;
-        builtin::array_copy<u8>($mv_arg_3.repr, id, global:./codegen_flag_no_cold_paths.wado::$const_obj_3, 0, 10);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($mv_arg_3, local.tee out_20(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($v_2_seen + local.tee out_32("core:prelude/string.wado/core:prelude/string.wado/String::format<./codegen_flag_no_cold_paths.wado/$tmpl$ce9bda9252f81986,[bool]>$specialized0$specialized0$sroa[t.h0]"($v_1)).used) + 5), used: 0 }));
+        id = out_24.used;
+        out_24.used = $v_2_seen;
+        builtin::array_copy<u8>(out_24.repr, id, global:./codegen_flag_no_cold_paths.wado::$const_obj_3, 0, 10);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_24, local.tee out_20(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($v_2_seen + local.tee out_32("core:prelude/string.wado/core:prelude/string.wado/String::format<./codegen_flag_no_cold_paths.wado/$tmpl$ce9bda9252f81986,[bool]>$specialized0$specialized0$sroa[t.h0]"($v_1)).used) + 5), used: 0 }));
         "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_32, out_20);
         if local.tee $v_1(local.tee id(out_20.used) + 5) > builtin::array_len(out_20.repr) {
             $inline_core_prelude_string_wado_String_core_prelude_string_wado_AsStrSlice__internal_append_to_specialized2_2__$inline_core_prelude_string_wado_String__grow_3: block {
@@ -217,7 +217,7 @@ fn "./codegen_flag_no_cold_paths.wado/checked"(id) {
         id = out_20.used;
         out_20.used = $v_1;
         builtin::array_copy<u8>(out_20.repr, id, global:./codegen_flag_no_cold_paths.wado::$const_obj_2, 0, 5);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_20, local.tee out_32(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((out_20.used + $v_2_text.used) + 11), used: 0 }));
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_20, local.tee out_32(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($v_1 + $v_2_text.used) + 11), used: 0 }));
         "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($v_2_text, out_32);
         if local.tee $v_1(local.tee id(out_32.used) + 11) > builtin::array_len(out_32.repr) {
             $inline_core_prelude_string_wado_String_core_prelude_string_wado_AsStrSlice__internal_append_to_specialized3_3__$inline_core_prelude_string_wado_String__grow_3: block {
@@ -230,7 +230,7 @@ fn "./codegen_flag_no_cold_paths.wado/checked"(id) {
         id = out_32.used;
         out_32.used = $v_1;
         builtin::array_copy<u8>(out_32.repr, id, global:./codegen_flag_no_cold_paths.wado::$const_obj_1, 0, 11);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_32, local.tee $v_2_text(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($v_1 + $v_3_text.used) + 1), used: 0 }));
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out_32, local.tee $v_2_text(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((out_32.used + $v_3_text.used) + 1), used: 0 }));
         "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($v_3_text, $v_2_text);
         if local.tee $v_1(local.tee id($v_2_text.used) + 1) > builtin::array_len($v_2_text.repr) {
             $inline_core_prelude_string_wado_String_core_prelude_string_wado_AsStrSlice__internal_append_to_specialized4_4__$inline_core_prelude_string_wado_String__grow_3: block {
@@ -720,99 +720,99 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     let sign_len: i32;
     if ($mv$self$width <= 0) | (local.tee sign_len((select i32(select i32(is_negative, 1, $mv$self$sign_plus), 1, 0) + local.tee $mv$self$alternate(select i32($mv$self$alternate, $mv$alt_prefix$used, 0))) + digit_count) >= $mv$self$width) {
         if is_negative {
-            if local.tee $mv$self$fill($mv$self$buf.used + 1) > builtin::array_len($mv$self$buf.repr) {
+            if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + 1) > builtin::array_len($mv$self$buf.repr) {
                 $inline_core_prelude_string_wado_String__grow_8: block {
-                    break_if $inline_core_prelude_string_wado_String__grow_8 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                    $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                    break_if $inline_core_prelude_string_wado_String__grow_8 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                    $mv$self$zero_pad = select i32($mv$self$align > 8, $mv$self$align, 8);
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                     $mv$self$buf.repr = new_repr_36;
                 };
             }
-            $mv$self$align = $mv$self$buf.used;
-            $mv$self$buf.used = $mv$self$fill;
-            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$align, 45);
+            $mv$self$fill = $mv$self$buf.used;
+            $mv$self$buf.used = $mv$self$align;
+            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$fill, 45);
         } else if $mv$self$sign_plus {
-            if local.tee $mv$self$fill($mv$self$buf.used + 1) > builtin::array_len($mv$self$buf.repr) {
+            if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + 1) > builtin::array_len($mv$self$buf.repr) {
                 $inline_core_prelude_string_wado_String__grow_22: block {
-                    break_if $inline_core_prelude_string_wado_String__grow_22 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                    $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                    break_if $inline_core_prelude_string_wado_String__grow_22 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                    $mv$self$zero_pad = select i32($mv$self$align > 8, $mv$self$align, 8);
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                     $mv$self$buf.repr = new_repr_36;
                 };
             }
-            $mv$self$align = $mv$self$buf.used;
-            $mv$self$buf.used = $mv$self$fill;
-            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$align, 43);
+            $mv$self$fill = $mv$self$buf.used;
+            $mv$self$buf.used = $mv$self$align;
+            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$fill, 43);
         }
         if $mv$self$alternate > 0 {
             $inline_core_prelude_string_wado_String__internal_push_view_36: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_view_36 $mv$alt_prefix$used == 0;
-                if local.tee $mv$self$fill($mv$self$buf.used + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
+                if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
                     $inline_core_prelude_string_wado_String__grow_40: block {
-                        break_if $inline_core_prelude_string_wado_String__grow_40 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                        $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                        break_if $inline_core_prelude_string_wado_String__grow_40 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                        $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
+                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                         $mv$self$buf.repr = new_repr_36;
                     };
                 }
-                $mv$self$align = $mv$self$buf.used;
-                $mv$self$buf.used = $mv$self$fill;
-                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$align, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
+                $mv$self$fill = $mv$self$buf.used;
+                $mv$self$buf.used = $mv$self$align;
+                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$fill, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
             };
         }
-        if local.tee $mv$self$fill($mv$self$buf.used + digit_count) > builtin::array_len($mv$self$buf.repr) {
+        if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + digit_count) > builtin::array_len($mv$self$buf.repr) {
             $inline_core_prelude_string_wado_String__grow_50: block {
-                break_if $inline_core_prelude_string_wado_String__grow_50 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                break_if $inline_core_prelude_string_wado_String__grow_50 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
+                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                 $mv$self$buf.repr = $mv$alt_prefix$repr;
             };
         }
-        $mv$self$align = $mv$self$buf.used;
-        $mv$self$buf.used = $mv$self$fill;
-        return $mv$self$align;
+        $mv$self$fill = $mv$self$buf.used;
+        $mv$self$buf.used = $mv$self$align;
+        return $mv$self$fill;
     }
     $mv$self$width = $mv$self$width - sign_len;
     if $mv$self$zero_pad {
         if is_negative {
-            if local.tee $mv$self$fill($mv$self$buf.used + 1) > builtin::array_len($mv$self$buf.repr) {
+            if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + 1) > builtin::array_len($mv$self$buf.repr) {
                 $inline_core_prelude_string_wado_String__grow_62: block {
-                    break_if $inline_core_prelude_string_wado_String__grow_62 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                    $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                    break_if $inline_core_prelude_string_wado_String__grow_62 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                    $mv$self$zero_pad = select i32($mv$self$align > 8, $mv$self$align, 8);
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                     $mv$self$buf.repr = new_repr_36;
                 };
             }
-            $mv$self$align = $mv$self$buf.used;
-            $mv$self$buf.used = $mv$self$fill;
-            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$align, 45);
+            $mv$self$fill = $mv$self$buf.used;
+            $mv$self$buf.used = $mv$self$align;
+            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$fill, 45);
         } else if $mv$self$sign_plus {
-            if local.tee $mv$self$fill($mv$self$buf.used + 1) > builtin::array_len($mv$self$buf.repr) {
+            if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + 1) > builtin::array_len($mv$self$buf.repr) {
                 $inline_core_prelude_string_wado_String__grow_76: block {
-                    break_if $inline_core_prelude_string_wado_String__grow_76 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                    $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                    break_if $inline_core_prelude_string_wado_String__grow_76 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                    $mv$self$zero_pad = select i32($mv$self$align > 8, $mv$self$align, 8);
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                     $mv$self$buf.repr = new_repr_36;
                 };
             }
-            $mv$self$align = $mv$self$buf.used;
-            $mv$self$buf.used = $mv$self$fill;
-            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$align, 43);
+            $mv$self$fill = $mv$self$buf.used;
+            $mv$self$buf.used = $mv$self$align;
+            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$fill, 43);
         }
         if $mv$self$alternate > 0 {
             $inline_core_prelude_string_wado_String__internal_push_view_90: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_view_90 $mv$alt_prefix$used == 0;
-                if local.tee $mv$self$fill($mv$self$buf.used + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
+                if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
                     $inline_core_prelude_string_wado_String__grow_94: block {
-                        break_if $inline_core_prelude_string_wado_String__grow_94 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                        $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                        break_if $inline_core_prelude_string_wado_String__grow_94 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                        $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
+                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                         $mv$self$buf.repr = new_repr_36;
                     };
                 }
-                $mv$self$align = $mv$self$buf.used;
-                $mv$self$buf.used = $mv$self$fill;
-                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$align, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
+                $mv$self$fill = $mv$self$buf.used;
+                $mv$self$buf.used = $mv$self$align;
+                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$fill, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
             };
         }
         $mv$self$fill = 0;
@@ -838,66 +838,66 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
     if $mv$self$align == 0 {
         if is_negative {
-            if local.tee $mv$self$align($mv$self$buf.used + 1) > builtin::array_len($mv$self$buf.repr) {
+            if local.tee $mv$self$sign_plus(local.tee $mv$self$align($mv$self$buf.used) + 1) > builtin::array_len($mv$self$buf.repr) {
                 $inline_core_prelude_string_wado_String__grow_116: block {
-                    break_if $inline_core_prelude_string_wado_String__grow_116 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
-                    $mv$self$zero_pad = select i32($mv$self$align > 8, $mv$self$align, 8);
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                    break_if $inline_core_prelude_string_wado_String__grow_116 $mv$self$sign_plus <= local.tee $mv$self$zero_pad(builtin::array_len($mv$self$buf.repr));
+                    is_negative = select i32($mv$self$sign_plus > 8, $mv$self$sign_plus, 8);
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$zero_pad) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s(is_negative)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$align);
                     $mv$self$buf.repr = new_repr_36;
                 };
             }
-            $mv$self$sign_plus = $mv$self$buf.used;
-            $mv$self$buf.used = $mv$self$align;
-            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$sign_plus, 45);
+            $mv$self$align = $mv$self$buf.used;
+            $mv$self$buf.used = $mv$self$sign_plus;
+            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$align, 45);
         } else if $mv$self$sign_plus {
-            if local.tee $mv$self$align($mv$self$buf.used + 1) > builtin::array_len($mv$self$buf.repr) {
+            if local.tee $mv$self$sign_plus(local.tee $mv$self$align($mv$self$buf.used) + 1) > builtin::array_len($mv$self$buf.repr) {
                 $inline_core_prelude_string_wado_String__grow_130: block {
-                    break_if $inline_core_prelude_string_wado_String__grow_130 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
-                    $mv$self$zero_pad = select i32($mv$self$align > 8, $mv$self$align, 8);
-                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                    break_if $inline_core_prelude_string_wado_String__grow_130 $mv$self$sign_plus <= local.tee $mv$self$zero_pad(builtin::array_len($mv$self$buf.repr));
+                    is_negative = select i32($mv$self$sign_plus > 8, $mv$self$sign_plus, 8);
+                    builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$zero_pad) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s(is_negative)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$align);
                     $mv$self$buf.repr = new_repr_36;
                 };
             }
-            $mv$self$sign_plus = $mv$self$buf.used;
-            $mv$self$buf.used = $mv$self$align;
-            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$sign_plus, 43);
+            $mv$self$align = $mv$self$buf.used;
+            $mv$self$buf.used = $mv$self$sign_plus;
+            builtin::array_set<u8>($mv$self$buf.repr, $mv$self$align, 43);
         }
         if $mv$self$alternate > 0 {
             $inline_core_prelude_string_wado_String__internal_push_view_144: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_view_144 $mv$alt_prefix$used == 0;
-                if local.tee $mv$self$align($mv$self$buf.used + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
+                if local.tee $mv$self$sign_plus(local.tee $mv$self$align($mv$self$buf.used) + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
                     $inline_core_prelude_string_wado_String__grow_148: block {
-                        break_if $inline_core_prelude_string_wado_String__grow_148 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
-                        $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
-                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                        break_if $inline_core_prelude_string_wado_String__grow_148 $mv$self$sign_plus <= local.tee $mv$self$alternate(builtin::array_len($mv$self$buf.repr));
+                        $mv$self$zero_pad = select i32($mv$self$sign_plus > 8, $mv$self$sign_plus, 8);
+                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$alternate) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$align);
                         $mv$self$buf.repr = new_repr_36;
                     };
                 }
-                $mv$self$sign_plus = $mv$self$buf.used;
-                $mv$self$buf.used = $mv$self$align;
-                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$sign_plus, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
+                $mv$self$align = $mv$self$buf.used;
+                $mv$self$buf.used = $mv$self$sign_plus;
+                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$align, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
             };
         }
-        if local.tee $mv$self$align($mv$self$buf.used + digit_count) > builtin::array_len($mv$self$buf.repr) {
+        if local.tee $mv$self$sign_plus(local.tee $mv$self$align($mv$self$buf.used) + digit_count) > builtin::array_len($mv$self$buf.repr) {
             $inline_core_prelude_string_wado_String__grow_158: block {
-                break_if $inline_core_prelude_string_wado_String__grow_158 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
-                $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
-                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                break_if $inline_core_prelude_string_wado_String__grow_158 $mv$self$sign_plus <= local.tee $mv$self$alternate(builtin::array_len($mv$self$buf.repr));
+                $mv$self$zero_pad = select i32($mv$self$sign_plus > 8, $mv$self$sign_plus, 8);
+                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$alternate) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$zero_pad)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$align);
                 $mv$self$buf.repr = $mv$alt_prefix$repr;
             };
         }
-        $mv$self$sign_plus = $mv$self$buf.used;
-        $mv$self$buf.used = $mv$self$align;
-        $mv$self$align = 0;
+        $mv$self$align = $mv$self$buf.used;
+        $mv$self$buf.used = $mv$self$sign_plus;
+        $mv$self$sign_plus = 0;
         b99: block {
             l100: loop {
-                break_if b99 $mv$self$align >= $mv$self$width;
+                break_if b99 $mv$self$sign_plus >= $mv$self$width;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$self$buf, $mv$self$fill);
-                $mv$self$align = $mv$self$align + 1;
+                $mv$self$sign_plus = $mv$self$sign_plus + 1;
                 continue l100;
             };
         };
-        return $mv$self$sign_plus;
+        return $mv$self$align;
     } else if $mv$self$align == 1 {
         $mv$self$zero_pad = $mv$self$width - local.tee $mv$self$align($mv$self$width / 2);
         $mv$self$width = 0;
@@ -937,39 +937,39 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         if $mv$self$alternate > 0 {
             $inline_core_prelude_string_wado_String__internal_push_view_198: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_view_198 $mv$alt_prefix$used == 0;
-                if local.tee $mv$self$align($mv$self$buf.used + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
+                if local.tee $mv$self$sign_plus(local.tee $mv$self$align($mv$self$buf.used) + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
                     $inline_core_prelude_string_wado_String__grow_202: block {
-                        break_if $inline_core_prelude_string_wado_String__grow_202 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
-                        $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
-                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                        break_if $inline_core_prelude_string_wado_String__grow_202 $mv$self$sign_plus <= local.tee $mv$self$alternate(builtin::array_len($mv$self$buf.repr));
+                        $mv$self$width = select i32($mv$self$sign_plus > 8, $mv$self$sign_plus, 8);
+                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$alternate) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$width)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$align);
                         $mv$self$buf.repr = new_repr_36;
                     };
                 }
-                $mv$self$sign_plus = $mv$self$buf.used;
-                $mv$self$buf.used = $mv$self$align;
-                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$sign_plus, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
+                $mv$self$align = $mv$self$buf.used;
+                $mv$self$buf.used = $mv$self$sign_plus;
+                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$align, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
             };
         }
-        if local.tee $mv$self$align($mv$self$buf.used + digit_count) > builtin::array_len($mv$self$buf.repr) {
+        if local.tee $mv$self$sign_plus(local.tee $mv$self$align($mv$self$buf.used) + digit_count) > builtin::array_len($mv$self$buf.repr) {
             $inline_core_prelude_string_wado_String__grow_212: block {
-                break_if $inline_core_prelude_string_wado_String__grow_212 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
-                $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
-                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                break_if $inline_core_prelude_string_wado_String__grow_212 $mv$self$sign_plus <= local.tee $mv$self$alternate(builtin::array_len($mv$self$buf.repr));
+                $mv$self$width = select i32($mv$self$sign_plus > 8, $mv$self$sign_plus, 8);
+                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$alternate) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$width)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$align);
                 $mv$self$buf.repr = $mv$alt_prefix$repr;
             };
         }
-        $mv$self$sign_plus = $mv$self$buf.used;
-        $mv$self$buf.used = $mv$self$align;
-        $mv$self$align = 0;
+        $mv$self$align = $mv$self$buf.used;
+        $mv$self$buf.used = $mv$self$sign_plus;
+        $mv$self$sign_plus = 0;
         b111: block {
             l112: loop {
-                break_if b111 $mv$self$align >= $mv$self$zero_pad;
+                break_if b111 $mv$self$sign_plus >= $mv$self$zero_pad;
                 "core:prelude/string.wado/core:prelude/string.wado/String::push"($mv$self$buf, $mv$self$fill);
-                $mv$self$align = $mv$self$align + 1;
+                $mv$self$sign_plus = $mv$self$sign_plus + 1;
                 continue l112;
             };
         };
-        return $mv$self$sign_plus;
+        return $mv$self$align;
     } else {
         $mv$self$align = 0;
         b113: block {
@@ -1008,86 +1008,86 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         if $mv$self$alternate > 0 {
             $inline_core_prelude_string_wado_String__internal_push_view_252: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_view_252 $mv$alt_prefix$used == 0;
-                if local.tee $mv$self$fill($mv$self$buf.used + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
+                if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + $mv$alt_prefix$used) > builtin::array_len($mv$self$buf.repr) {
                     $inline_core_prelude_string_wado_String__grow_256: block {
-                        break_if $inline_core_prelude_string_wado_String__grow_256 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                        $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                        break_if $inline_core_prelude_string_wado_String__grow_256 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                        $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
+                        builtin::array_copy<u8>(local.tee new_repr_36(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                         $mv$self$buf.repr = new_repr_36;
                     };
                 }
-                $mv$self$align = $mv$self$buf.used;
-                $mv$self$buf.used = $mv$self$fill;
-                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$align, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
+                $mv$self$fill = $mv$self$buf.used;
+                $mv$self$buf.used = $mv$self$align;
+                builtin::array_copy<u8>($mv$self$buf.repr, $mv$self$fill, $mv$alt_prefix$repr, 0, $mv$alt_prefix$used);
             };
         }
-        if local.tee $mv$self$fill($mv$self$buf.used + digit_count) > builtin::array_len($mv$self$buf.repr) {
+        if local.tee $mv$self$align(local.tee $mv$self$fill($mv$self$buf.used) + digit_count) > builtin::array_len($mv$self$buf.repr) {
             $inline_core_prelude_string_wado_String__grow_266: block {
-                break_if $inline_core_prelude_string_wado_String__grow_266 $mv$self$fill <= local.tee $mv$self$align(builtin::array_len($mv$self$buf.repr));
-                $mv$self$sign_plus = select i32($mv$self$fill > 8, $mv$self$fill, 8);
-                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$align) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$sign_plus)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$buf.used);
+                break_if $inline_core_prelude_string_wado_String__grow_266 $mv$self$align <= local.tee $mv$self$sign_plus(builtin::array_len($mv$self$buf.repr));
+                $mv$self$alternate = select i32($mv$self$align > 8, $mv$self$align, 8);
+                builtin::array_copy<u8>(local.tee $mv$alt_prefix$repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value_41 < 2147483647_i64, local.tee value_41(select i64(value_41 > low_42, local.tee value_41(builtin::i64_extend_i32_s($mv$self$sign_plus) * 2_i64), local.tee low_42(builtin::i64_extend_i32_s($mv$self$alternate)))), 2147483647_i64)))), 0, $mv$self$buf.repr, 0, $mv$self$fill);
                 $mv$self$buf.repr = $mv$alt_prefix$repr;
             };
         }
-        $mv$self$align = $mv$self$buf.used;
-        $mv$self$buf.used = $mv$self$fill;
-        return $mv$self$align;
+        $mv$self$fill = $mv$self$buf.used;
+        $mv$self$buf.used = $mv$self$align;
+        return $mv$self$fill;
     }
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./codegen_flag_no_cold_paths.wado/$tmpl$ce9bda9252f81986,[bool]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let $sroa_out_repr_479: ref Array<u8>;
+    let $sroa_out_repr_487: ref Array<u8>;
     let new_repr_164: ref Array<u8>;
-    let $sroa_out_used_480: i32;
+    let $sroa_out_used_488: i32;
     let low_170: i64;
-    let $sroa_slot_475: ref null Array<u8>;
-    $sroa_out_repr_479 = builtin::array_new<u8>(16);
-    $sroa_out_used_480 = 0;
+    let $sroa_slot_483: ref null Array<u8>;
+    $sroa_out_repr_487 = builtin::array_new<u8>(16);
+    $sroa_out_used_488 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     if t {
-        $sroa_slot_475 = array.new_fixed<u8>(116, 114, 117, 101);
+        $sroa_slot_483 = array.new_fixed<u8>(116, 114, 117, 101);
         t = 4;
     } else {
-        $sroa_slot_475 = array.new_data<u8>("false");
+        $sroa_slot_483 = array.new_data<u8>("false");
         t = 5;
     }
-    $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 t == 0;
-        if local.tee $sroa_out_used_480(t) > 16 {
-            $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__grow_5: block {
-                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__grow_5 $sroa_out_used_480 <= 16;
-                builtin::array_copy<u8>(local.tee new_repr_164(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(low_170 < 2147483647_i64, local.tee low_170(select i64(32_i64 > low_170, 32_i64, local.tee low_170(builtin::i64_extend_i32_s(select i32($sroa_out_used_480 > 8, $sroa_out_used_480, 8))))), 2147483647_i64)))), 0, $sroa_out_repr_479, 0, 0);
-                $sroa_out_repr_479 = new_repr_164;
+    $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_0__$inline_core_prelude_string_wado_String__internal_push_string_2 t == 0;
+        if local.tee $sroa_out_used_488(t) > 16 {
+            $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_0__$inline_core_prelude_string_wado_String__grow_5: block {
+                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_0__$inline_core_prelude_string_wado_String__grow_5 $sroa_out_used_488 <= 16;
+                builtin::array_copy<u8>(local.tee new_repr_164(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(low_170 < 2147483647_i64, local.tee low_170(select i64(32_i64 > low_170, 32_i64, local.tee low_170(builtin::i64_extend_i32_s(select i32($sroa_out_used_488 > 8, $sroa_out_used_488, 8))))), 2147483647_i64)))), 0, $sroa_out_repr_487, 0, 0);
+                $sroa_out_repr_487 = new_repr_164;
             };
         }
-        builtin::array_copy<u8>($sroa_out_repr_479, 0, $sroa_slot_475, 0, t);
+        builtin::array_copy<u8>($sroa_out_repr_487, 0, $sroa_slot_483, 0, t);
     };
-    $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
-        break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
+    $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_0: block {
+        break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_0;
     };
     $inline_core_prelude_string_wado_String__internal_push_view_44: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_44;
     };
-    return struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_479, used: $sroa_out_used_480 };
+    return struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_487, used: $sroa_out_used_488 };
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./codegen_flag_no_cold_paths.wado/$tmpl$ebaa20f4a908b504,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let out_3: ref "core:prelude/string.wado//String";
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
     let x: i64;
+    let f_5: ref "core:prelude/format.wado//Formatter";
     let is_negative: bool;
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_ebaa20f4a908b504_i32___fmt_32_0: ref null "core:prelude/format.wado//Formatter";
     out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    $temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_ebaa20f4a908b504_i32___fmt_32_0 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: out_3 };
+    f_5 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: out_3 };
     is_negative = t < 0;
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(t)), x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(32, 2, 0, 0, 0, -1, $temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_ebaa20f4a908b504_i32___fmt_32_0.buf, is_negative, local.tee $mv_arg_3(global:./codegen_flag_no_cold_paths.wado::$const_obj_5).repr, $mv_arg_3.used, t);
-    "core:prelude/numeric.wado/write_decimal_digits"($temp_inline_core_prelude_reflect_wado_TemplateHole___codegen_flag_no_cold_paths_wado__tmpl_ebaa20f4a908b504_i32___fmt_32_0.buf.repr, is_negative, x, t);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(32, 2, 0, 0, 0, -1, f_5.buf, is_negative, local.tee out_3(global:./codegen_flag_no_cold_paths.wado::$const_obj_5).repr, out_3.used, t);
+    "core:prelude/numeric.wado/write_decimal_digits"(f_5.buf.repr, is_negative, x, t);
+    out_3 = f_5.buf;
     $inline_core_prelude_string_wado_String__internal_push_view_47: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_47;
     };

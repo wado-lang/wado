@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use cranelift_entity::EntityRef;
 
 use crate::compiler_trace;
+use crate::graph::DisjointSets;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{FuncId, FuncParts, NirLocal, NirUnaryOp};
 use crate::nir_arena::{
@@ -704,19 +705,97 @@ fn names_one_value(
     let CopySource::Local { index, .. } = &binding.source else {
         return false;
     };
-    let writes_show = matches!(
-        type_table.get(binding.type_id),
-        ResolvedType::Struct { .. } | ResolvedType::Tuple(_) | ResolvedType::BuiltinArray(_)
-    );
     let declared_immutable = |local: u32| !locals[local as usize].is_mut;
-    (writes_show || declared_immutable(binding.target_local) && declared_immutable(*index))
+    (writes_show(binding.type_id, type_table)
+        || declared_immutable(binding.target_local) && declared_immutable(*index))
         && target_usage.never_written()
         && usage.get(index).is_none_or(LocalUsage::never_written)
+}
+
+/// The locals grouped by the copies between them, `let x = y` and `x = y`, with
+/// how many of a group's values come from elsewhere. Where one does, every local
+/// of the group names that object from its first write on: all of them are in
+/// scope of the write that brings it, so a loop bringing the next one renews
+/// them too.
+struct Handings {
+    groups: DisjointSets,
+    /// By the local standing for the group.
+    origins: Vec<u32>,
+}
+
+impl Handings {
+    fn of(body: &Body, local_count: usize, param_count: usize) -> Self {
+        let mut groups = DisjointSets::new(local_count);
+        let mut origins = vec![0; local_count];
+        origins[..param_count].fill(1);
+        let mut write = |to: u32, value: Option<Operand>| match value
+            .and_then(|value| body.local_read(value))
+        {
+            Some((from, _)) => {
+                groups.union(to, from);
+            }
+            None => origins[to as usize] += 1,
+        };
+        body.for_each_reachable_node(|node| match node {
+            NodeRef::Stmt(stmt) => {
+                if let StmtKind::Let {
+                    local_index, value, ..
+                } = &body.stmts[stmt].kind
+                {
+                    write(*local_index, *value);
+                }
+            }
+            NodeRef::Expr(expr) => {
+                if let ExprKind::Assign { target, value } = &body.exprs[expr].kind
+                    && let Some(to) = assigned_local(body, *target)
+                {
+                    write(to, Some(*value));
+                }
+            }
+            NodeRef::Pat(pat) => {
+                if let PatKind::Binding { local_index, .. } = &body.pats[pat].kind {
+                    write(*local_index, None);
+                }
+            }
+            NodeRef::Block(_) => {}
+        });
+        groups.flatten();
+        for local in 0..local_count {
+            let group = groups.root(local as u32) as usize;
+            if group != local {
+                origins[group] += origins[local];
+            }
+        }
+        Self { groups, origins }
+    }
+
+    /// Whether `target` and the local `binding` copies always name one object,
+    /// which a write through either then reaches. It must be of a type whose
+    /// writes all show, as [`writes_show`] says.
+    fn one_object(&self, binding: &CopyBinding, type_table: &TypeTable) -> bool {
+        let CopySource::Local { index, .. } = &binding.source else {
+            return false;
+        };
+        let group = self.groups.root(binding.target_local);
+        writes_show(binding.type_id, type_table)
+            && group == self.groups.root(*index)
+            && self.origins[group as usize] == 1
+    }
+}
+
+/// Whether a local of the type is only ever written by an assignment naming it
+/// or through the object it holds.
+fn writes_show(type_id: TypeId, type_table: &TypeTable) -> bool {
+    matches!(
+        type_table.get(type_id),
+        ResolvedType::Struct { .. } | ResolvedType::Tuple(_) | ResolvedType::BuiltinArray(_)
+    )
 }
 
 fn can_propagate_copy(
     binding: &CopyBinding,
     usage: &IndexMap<u32, LocalUsage>,
+    handings: &Handings,
     type_table: &TypeTable,
     promoted_reads: &IndexSet<u32>,
     locals: &[NirLocal],
@@ -734,6 +813,9 @@ fn can_propagate_copy(
     }
     if target_usage.is_assigned {
         return false;
+    }
+    if handings.one_object(binding, type_table) {
+        return true;
     }
     if target_usage.has_field_mutation && needs_value_copy(binding.type_id, type_table) {
         return false;
@@ -1040,6 +1122,7 @@ fn propagate_at_root(
         if analysis.bindings.is_empty() {
             break;
         }
+        let handings = Handings::of(engine.body, engine.locals().len(), param_count);
         let promoted_reads = analysis.promoted_reads;
         let eliminable: Vec<CopyBinding> = analysis
             .bindings
@@ -1048,6 +1131,7 @@ fn propagate_at_root(
                 can_propagate_copy(
                     b,
                     &analysis.usage,
+                    &handings,
                     type_table,
                     &promoted_reads,
                     engine.locals(),

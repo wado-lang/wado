@@ -305,7 +305,9 @@ highest-impact WasmGC pass.
 
 #### `copy_prop`
 
-Propagate a trivial copy and drop the binding.
+Propagate a trivial copy and drop the binding. Locals that only hand one struct,
+tuple or array around, `let x = y` and `y = x`, fold into one whatever writes
+it on the way.
 
 #### `dae`
 
