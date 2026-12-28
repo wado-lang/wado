@@ -802,9 +802,49 @@ test "the DFAs run a pattern of few lookarounds, and the Pike VM one of more" {
     assert by_table.lazy.value.trailing_forward matches { null };
     assert by_table.lazy.value.forward matches { Some(_) };
 
-    let many = Regex::new(#"(?<=a)(?=b)(?!c)(?<!d)|x"#).unwrap();
-    assert many.lazy.value.off;
-    assert many.find("cab").unwrap().start() == 2;
+    // The seventh asks nothing the others do not, so the engines must agree.
+    let text = "the cat, and_the 1dog are not-for you: butter was theirs é ".repeat(20);
+    for let six of [
+        #"(?!the)(?!and)(?!was)(?!for)(?!not)(?!you)"#, #"(?<!\d)(?<!-)(?<!_)(?<![a-z])(?![yb])(?=[a-z])"#,
+        #"(?=.*\d)(?=.*é)(?<!t)(?<=[ -])(?!you)(?!c)"#,
+    ] as List<String> {
+        let dfa = Regex::new(#`${six}(\p{L}+)`#).unwrap();
+        let vm = Regex::new(#`${six}(?=\p{L})(\p{L}+)`#).unwrap();
+        assert !dfa.lazy.value.off;
+        assert vm.lazy.value.off;
+        let mut found = 0;
+        let mut others = vm.find_iter(&text);
+        for let m of dfa.find_iter(&text) {
+            let other = others.next().unwrap();
+            assert m.start() == other.start() && m.end() == other.end();
+            found += 1;
+        }
+        assert others.next() matches { null };
+        assert found > 20;
+        assert !dfa.lazy.value.off;
+    }
+}
+
+test "a window serves a shorter match where more than one byte may start it" {
+    for let [pattern, len] of [
+        ["[Ss]herl", 0],
+        ["[Ss]herlo", 6],
+        ["Sherloc", 0],
+        ["Sherlock", 8],
+    ] as List<[String, i32]> {
+        let r = Regex::new(pattern).unwrap();
+        assert r.is_match("Sherlock");
+        let Some(dfa) = &r.lazy.value.forward else {
+            unreachable();
+        };
+        assert dfa.window.len == len;
+    }
+}
+
+test "the backtracker reads the groups of a span of many bytes" {
+    let r = Regex::new("(a*)(é|b)").unwrap();
+    assert fits(&r.program, 0, 100_000);
+    assert !fits(&r.program, 0, 1_000_000);
 }
 
 test "a lookaround whose DFA gives up is read by the oracle's own scan" {
