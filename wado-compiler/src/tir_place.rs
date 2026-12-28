@@ -2,7 +2,7 @@
 //! time. A walk built on [`step`] asks its question by which roots and steps it
 //! accepts.
 
-use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::compiler_item::CompilerItem;
 use crate::name::RefKind;
 use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
 use crate::type_table::TypeTable;
@@ -156,9 +156,9 @@ fn unary_step(op: TirUnaryOp) -> Option<Step> {
 /// [`step`] over the source's wider grammar, where `a[i]` reads as a call to
 /// the indexing accessor, an [`Step::Index`] over the container it takes first.
 #[must_use]
-fn source_step<'e>(expr: &'e TirExpr, items: &CompilerItems) -> Option<(Step, &'e TirExpr)> {
+fn source_step<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Option<(Step, &'e TirExpr)> {
     match &expr.kind {
-        TirExprKind::Call { func, args, .. } if is_index_accessor(func, items) => Some((
+        TirExprKind::Call { func, args, .. } if is_index_accessor(func, type_table) => Some((
             Step::Index,
             &args
                 .first()
@@ -197,9 +197,9 @@ pub fn root(expr: &TirExpr) -> &TirExpr {
 
 /// [`root`] through the steps of [`source_step`].
 #[must_use]
-pub fn source_root<'e>(expr: &'e TirExpr, items: &CompilerItems) -> &'e TirExpr {
+pub fn source_root<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> &'e TirExpr {
     let mut at = expr;
-    while let Some((_, base)) = source_step(at, items) {
+    while let Some((_, base)) = source_step(at, type_table) {
         at = base;
     }
     at
@@ -269,29 +269,19 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
 /// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,
 /// or the `array_get_*` builtin under it. Both take the container as `args[0]`.
 #[must_use]
-pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
+pub fn is_index_accessor(func: &FunctionRef, type_table: &TypeTable) -> bool {
     if let Some(intrinsic) = func.intrinsic() {
         return matches!(
             intrinsic,
             "array_get_value" | "array_get_ref" | "array_get_ref_mut"
         );
     }
-    let Some(method) = func.method_info.as_ref() else {
-        return false;
-    };
-    let Some(declared) = method.trait_decl() else {
-        return false;
-    };
-    // An impl may hold a method its trait does not declare, so the trait alone
-    // does not make a call `a[i]`.
-    let accessor = match items.trait_among(declared, &[CompilerItem::Index, CompilerItem::IndexMut])
-    {
-        Some(CompilerItem::Index) => "index",
-        Some(CompilerItem::IndexMut) => "index_mut",
-        Some(other) => unreachable!("`trait_among` answered `{other}`, not one it was given"),
-        None => return false,
-    };
-    method.declared_method_name() == accessor
+    let implemented =
+        (func.method_info.as_ref()).and_then(|method| type_table.implemented_item(method));
+    matches!(
+        implemented,
+        Some(CompilerItem::Index | CompilerItem::IndexMut)
+    )
 }
 
 /// Whether a `&mut` to `place` is a detached box: a replace type's. Only a
@@ -380,9 +370,7 @@ fn hoist_steps(
             hoist_base(type_table, slots_mut, expr, bind);
             hoist_subscript(slots_mut, index, bind);
         }
-        TirExprKind::Call { func, args, .. }
-            if is_index_accessor(func, type_table.compiler_items()) =>
-        {
+        TirExprKind::Call { func, args, .. } if is_index_accessor(func, type_table) => {
             let mut args = args.iter_mut();
             let container = args
                 .next()
@@ -439,7 +427,7 @@ fn read_once(type_table: &TypeTable, slots_mut: &[bool], base: &TirExpr) -> bool
     }
     match &base.kind {
         TirExprKind::Call { func, .. } => {
-            !is_index_accessor(func, type_table.compiler_items()) || lends_element(type_table, base)
+            !is_index_accessor(func, type_table) || lends_element(type_table, base)
         }
         _ => match step(base) {
             Some((Step::Ref | Step::MutRef, _)) => reborrowed(base)
@@ -507,13 +495,12 @@ pub fn is_literal(expr: &TirExpr) -> bool {
 }
 
 /// Whether `expr` is a call handing out an element of its container.
-pub fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
-    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
+pub fn is_accessor_call(expr: &TirExpr, type_table: &TypeTable) -> bool {
+    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, type_table))
 }
 
 /// Whether `expr` is a call lending an element of its container mutably: a
 /// reference like any `&mut`, read once.
 pub fn lends_element(type_table: &TypeTable, expr: &TirExpr) -> bool {
-    is_accessor_call(expr, type_table.compiler_items())
-        && type_table.ref_kind(expr.type_id) == Some(RefKind::Mut)
+    is_accessor_call(expr, type_table) && type_table.ref_kind(expr.type_id) == Some(RefKind::Mut)
 }

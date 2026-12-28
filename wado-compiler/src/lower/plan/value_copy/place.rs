@@ -4,7 +4,6 @@
 
 use super::funcset::{FuncKeyMap, FuncKeySet};
 use super::needs_value_copy;
-use crate::compiler_item::CompilerItems;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexMap;
 use crate::lower::plan::value_copy::analyze::{carries_no_storage, returned_value};
@@ -539,9 +538,9 @@ pub fn is_place(expr: &TirExpr) -> bool {
 /// `GlobalVarGet`, `a[i]` as a call to the indexing accessor. What a `&mut self`
 /// receiver is asked, since only a place may write through to the caller.
 #[must_use]
-pub fn is_source_place(expr: &TirExpr, items: &CompilerItems) -> bool {
+pub fn is_source_place(expr: &TirExpr, type_table: &TypeTable) -> bool {
     matches!(
-        source_root(expr, items).kind,
+        source_root(expr, type_table).kind,
         TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
     )
 }
@@ -625,7 +624,7 @@ pub fn borrowed_own_value<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Opti
 /// unless that result is a reference the projection reads through.
 #[must_use]
 pub fn names_storage(value: &TirExpr, type_table: &TypeTable) -> bool {
-    if is_source_place(value, type_table.compiler_items()) {
+    if is_source_place(value, type_table) {
         return true;
     }
     match &value.kind {

@@ -2410,7 +2410,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .get(&index)
             .and_then(|read| read.function_ref.method_info.as_ref())
             .is_some_and(|info| {
-                info.method_name == self.tysys.operator_method_name(CompilerItem::Index)
+                self.tysys.type_table.borrow().implemented_item(info) == Some(CompilerItem::Index)
             })
     }
 

@@ -40,3 +40,74 @@ test "the helper reaches no other impl of the trait" {
     let r = Robot { id: 7 };
     assert r.greet() == "unit 7";
 }
+
+// The compiler finds a trait's own method by its declaration, so a helper
+// beside it, `self` or none, is never taken for it.
+
+struct Version {
+    major: i32,
+    minor: i32,
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> Ordering {
+        if self.major == other.major {
+            return Self::tie();
+        }
+        return self.major.cmp(&other.major);
+    }
+
+    fn tie() -> Ordering {
+        return Ordering::Equal;
+    }
+}
+
+test "a helper beside `cmp` leaves the derived `==` to `cmp`" {
+    assert Version { major: 1, minor: 2 } == Version { major: 1, minor: 9 };
+    assert Version { major: 1, minor: 2 } < Version { major: 2, minor: 0 };
+}
+
+struct Token {
+    text: String,
+}
+
+impl Inspect for Token {
+    fn inspect(&self, f: &mut Formatter) {
+        f.write_str(Self::mark());
+    }
+
+    fn mark() -> String {
+        return "<token>";
+    }
+}
+
+test "a helper beside `inspect` is an ordinary call" {
+    assert `${Token { text: "a" }:?}` == "<token>";
+}
+
+global mut LOG: String = "";
+
+affine struct Conn {
+    id: i32,
+}
+
+impl Drop for Conn {
+    fn drop(self) {
+        LOG = `${LOG}drop ${self.id};`;
+        self.note();
+    }
+
+    fn note(&self) {
+        LOG = `${LOG}note;`;
+    }
+}
+
+fn open_and_leave() {
+    let conn = Conn { id: 1 };
+    assert conn.id == 1;
+}
+
+test "scope exit runs `drop`, not the helper after it" {
+    open_and_leave();
+    assert LOG == "drop 1;note;";
+}

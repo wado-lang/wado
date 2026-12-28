@@ -671,6 +671,15 @@ impl DefTable {
         &self.get(def).members
     }
 
+    /// The method `owner` declares as `name`.
+    #[must_use]
+    pub fn declared_method(&self, owner: DefId, name: &str) -> Option<DefId> {
+        self.members(owner)
+            .iter()
+            .copied()
+            .find(|&member| self.kind(member) == DefKind::Method && self.name(member) == name)
+    }
+
     /// The declaration the declaring node `id` declares. Panics on a node
     /// declaring nothing: the collect pass identified every one.
     #[must_use]

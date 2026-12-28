@@ -10623,15 +10623,12 @@ impl TypeSystem {
     }
 
     fn is_source_place(&self, expr: &TirExpr) -> bool {
-        is_source_place(expr, self.type_table.borrow().compiler_items())
+        is_source_place(expr, &self.type_table.borrow())
     }
 
     /// The local a held binding is rooted at, past its casts.
     fn scoped_temp(&self, arg: &TirExpr) -> Option<u32> {
-        local_index(source_root(
-            strip_casts(arg),
-            self.type_table.borrow().compiler_items(),
-        ))
+        local_index(source_root(strip_casts(arg), &self.type_table.borrow()))
     }
 
     /// The format of `ty` when it is a half, whose value is carried as bits.

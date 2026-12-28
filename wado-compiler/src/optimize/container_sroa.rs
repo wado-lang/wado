@@ -105,8 +105,7 @@ fn classify_array_method_sig(func: &NirFunction, type_table: &TypeTable) -> Opti
     let is_unit = |ty: TypeId| ty == TypeTable::UNIT;
     // Names the impl exactly, the receiver being `List<T>` already: a second
     // `From<Array<T>>` for it would overlap.
-    let from = type_table.compiler_items().trait_def(CompilerItem::From);
-    let is_from_impl = from.is_some() && info.trait_decl() == from;
+    let is_from_impl = type_table.implemented_item(info) == Some(CompilerItem::From);
     // Length-invariant query return types: i32 (len, capacity) or bool (is_empty).
     let is_query_return = |ty: TypeId| is_i32(ty) || ty == TypeTable::BOOL;
 

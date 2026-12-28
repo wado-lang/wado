@@ -680,8 +680,6 @@ struct DceWalker<'a> {
     type_table: &'a TypeTable,
     descriptors: &'a [FunctionRef],
     functors: &'a FunctorMethods,
-    /// The `Inspect` trait, whose calls on a function value record a signature.
-    inspect: Option<DefId>,
     analysis: FunctionAnalysis,
 }
 
@@ -710,7 +708,6 @@ impl<'a> DceWalker<'a> {
             type_table,
             descriptors,
             functors,
-            inspect: type_table.compiler_items().trait_def(CompilerItem::Inspect),
             analysis: FunctionAnalysis::default(),
         }
     }
@@ -803,9 +800,8 @@ impl DceWalker<'_> {
         let Some(info) = &callee.method_info else {
             return;
         };
-        if self.inspect.is_none()
-            || info.trait_decl() != self.inspect
-            || !info.receiver().is_function()
+        if !info.receiver().is_function()
+            || self.type_table.implemented_item(info) != Some(CompilerItem::Inspect)
         {
             return;
         }

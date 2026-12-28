@@ -3422,7 +3422,6 @@ struct WrittenCmp {
 
 /// Every written `cmp` in `module`.
 fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
-    let ord = tt.require_compiler_item_def(CompilerItem::Ord);
     module
         .functions
         .iter()
@@ -3430,7 +3429,7 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
             let func = func.borrow();
             let block = func.impl_origin?;
             let method = func.method_info.as_ref()?;
-            if method.trait_decl() != Some(ord) {
+            if tt.implemented_item(method) != Some(CompilerItem::Ord) {
                 return None;
             }
             // A reference reads no row of the comparison table, so it gets no `eq`.
@@ -4158,7 +4157,6 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     struct CalledStubs<'a> {
         tt: &'a TypeTable,
         names: &'a TraitsStdlibNames,
-        inspect: DefId,
         /// `(module, stub name)` per call, and the signature each name stands for.
         called: hashmap::IndexMap<(ModuleSource, String), FnSignature>,
     }
@@ -4168,9 +4166,9 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
                 return;
             };
-            let is_inspect = (func.method_info.as_ref())
-                .is_some_and(|info| info.trait_decl() == Some(self.inspect));
-            if !is_inspect {
+            let implemented =
+                (func.method_info.as_ref()).and_then(|info| self.tt.implemented_item(info));
+            if implemented != Some(CompilerItem::Inspect) {
                 return;
             }
             // `inspect` takes `&self`: the call is the fn type's only where
@@ -4214,7 +4212,6 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     let mut calls = CalledStubs {
         tt: &tt,
         names: &names,
-        inspect: names.inspect_fq.called_decl(),
         called: hashmap::IndexMap::default(),
     };
     for func_rc in &flat.functions {

@@ -17,7 +17,6 @@ use std::ptr::from_ref;
 use crate::affine_move_check::{judged_bodies, sort_in_source_order};
 use crate::ast::Item;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::compiler_item::CompilerItems;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
@@ -31,6 +30,7 @@ use crate::tir_place::{
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
+use crate::type_table::TypeTable;
 
 /// A write the check refuses, and where its target is.
 #[derive(Debug, Clone)]
@@ -309,10 +309,10 @@ impl Checker<'_, '_> {
     /// refused. Reached through, an accessor is never the place the write
     /// replaces whole.
     fn through(&self, at: &TirExpr, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
-        let kind = self.sem.types.ref_kind(base.type_id);
-        let items = self.sem.types.compiler_items();
-        if is_accessor_call(base, items) || self.holds_subscript(base) {
-            let settled = !matches!(reach, Reach::Whole) && subscript_accessor(at, items).is_some();
+        let types = &self.sem.types;
+        let kind = types.ref_kind(base.type_id);
+        if is_accessor_call(base, types) || self.holds_subscript(base) {
+            let settled = !matches!(reach, Reach::Whole) && subscript_accessor(at, types).is_some();
             return match kind {
                 Some(RefKind::ImmutableReference) if !settled => {
                     Err(Refusal::ThroughSharedReference)
@@ -334,10 +334,10 @@ impl Checker<'_, '_> {
     /// of its container. Any other lend on the way is judged on its own, so
     /// the walk stops there.
     fn refusal(&self, mut at: &TirExpr, mut reach: Reach) -> Option<Refusal> {
-        let items = self.sem.types.compiler_items();
+        let types = &self.sem.types;
         loop {
             let base = if let TirExprKind::Call { func, args, .. } = &at.kind
-                && is_index_accessor(func, items)
+                && is_index_accessor(func, types)
             {
                 // What an accessor returns is a temporary: the reference
                 // replaced whole, or the element handed out by value.
@@ -362,7 +362,7 @@ impl Checker<'_, '_> {
             } else {
                 break;
             };
-            if lends_element(&self.sem.types, base) && subscript_accessor(at, items).is_none() {
+            if lends_element(types, base) && subscript_accessor(at, types).is_none() {
                 return None;
             }
             reach = match self.through(at, base, reach) {
@@ -442,12 +442,12 @@ impl Checker<'_, '_> {
 /// The accessor a subscript reads its element through, where `expr` is that
 /// element: no lend the source wrote, but the subscript's, which a write
 /// reaching it judges.
-fn subscript_accessor<'t>(expr: &'t TirExpr, items: &CompilerItems) -> Option<&'t TirExpr> {
+fn subscript_accessor<'t>(expr: &'t TirExpr, types: &TypeTable) -> Option<&'t TirExpr> {
     match &expr.kind {
         TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr: accessor,
-        } if expr.marks().element && is_accessor_call(accessor, items) => Some(accessor),
+        } if expr.marks().element && is_accessor_call(accessor, types) => Some(accessor),
         _ => None,
     }
 }
@@ -539,8 +539,7 @@ impl TirRefVisitor for Checker<'_, '_> {
                 }
             }
             TirExprKind::Unary { .. }
-                if let Some(accessor) =
-                    subscript_accessor(expr, self.sem.types.compiler_items()) =>
+                if let Some(accessor) = subscript_accessor(expr, &self.sem.types) =>
             {
                 self.visit_subscript(accessor);
                 return;

@@ -11,7 +11,7 @@ use crate::defs::DefId;
 use crate::divergence::{tir_expr_always_exits, tir_stmt_always_exits};
 use crate::elaborator::sem::types::DestructuringFallback;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::{LocalMethodName, global_init_target, is_compiler_minted, unchecked_twin_name};
+use crate::name::{global_init_target, is_compiler_minted, unchecked_twin_name};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal,
@@ -234,12 +234,8 @@ fn check_function(
 
 /// The `self` of a `Drop::drop` body, taken by value.
 fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
-    let drop_trait = sem.types.compiler_item_def(CompilerItem::Drop)?;
-    let implements_drop = function
-        .method_info
-        .as_ref()
-        .and_then(LocalMethodName::trait_decl)
-        == Some(drop_trait);
+    let implements_drop =
+        sem.types.implemented_item(function.method_info.as_ref()?) == Some(CompilerItem::Drop);
     let receiver = function.params.first()?;
     (implements_drop && receiver.is_self() && !sem.types.is_spelled_reference(receiver.type_id))
         .then_some(Var::Local {

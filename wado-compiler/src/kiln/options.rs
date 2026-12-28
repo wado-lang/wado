@@ -589,8 +589,7 @@ fn coerced_array<'e>(expr: &'e TirExpr, types: &TypeTable) -> Option<&'e [TirExp
     let TirExprKind::Call { func, args, .. } = &expr.kind else {
         return None;
     };
-    let trait_ = func.method_info.as_ref()?.trait_decl()?;
-    if !types.is_compiler_item(trait_, CompilerItem::From) {
+    if types.implemented_item(func.method_info.as_ref()?) != Some(CompilerItem::From) {
         return None;
     }
     match args.split() {

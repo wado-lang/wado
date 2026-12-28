@@ -928,13 +928,7 @@ impl Semantics {
         if let Some(def) = func.template.as_ref().and_then(TemplateId::def) {
             return Some(def);
         }
-        let method = func.method_info.as_ref()?;
-        let trait_ = method.trait_name.as_ref()?.canonical()?;
-        let defs = self.types.defs();
-        defs.members(trait_)
-            .iter()
-            .copied()
-            .find(|&member| defs.name(member) == method.declared_method_name())
+        self.types.implemented_method(func.method_info.as_ref()?)
     }
 
     /// Whether the method call at `id` takes its receiver as `&mut self`, in

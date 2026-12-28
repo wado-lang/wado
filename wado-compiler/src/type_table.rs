@@ -20,12 +20,12 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, NEVER_TYPE_NAME, Receiver, RefKind, TUPLE_TYPE_NAME,
-    TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name, assoc_type_projection_name,
-    display_assoc_type_projection, display_generic_name, display_tuple_type, format_type_name,
-    mangle_declared, mangle_generic_name, mangle_local_item_name, mangle_tuple_type, minted_name,
-    pack_element_key, pack_element_name, ref_type_name, template_shape_name, type_pack_name,
-    written_param_name,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, LocalMethodName, NEVER_TYPE_NAME, Receiver, RefKind,
+    TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
+    assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
+    display_tuple_type, format_type_name, mangle_declared, mangle_generic_name,
+    mangle_local_item_name, mangle_tuple_type, minted_name, pack_element_key, pack_element_name,
+    ref_type_name, template_shape_name, type_pack_name, written_param_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
@@ -1649,6 +1649,24 @@ impl TypeTable {
     #[must_use]
     pub fn is_compiler_item(&self, def: DefId, item: CompilerItem) -> bool {
         self.compiler_item_def(item) == Some(def)
+    }
+
+    /// The trait's own declaration of `method`. `None` for an inherent method,
+    /// and for a helper an impl declares beside its trait's methods, which
+    /// names that trait as they do.
+    #[must_use]
+    pub fn implemented_method(&self, method: &LocalMethodName) -> Option<DefId> {
+        let trait_ = method.trait_name.as_ref()?.canonical()?;
+        self.defs
+            .declared_method(trait_, method.declared_method_name())
+    }
+
+    /// The compiler item whose trait declares [`Self::implemented_method`].
+    #[must_use]
+    pub fn implemented_item(&self, method: &LocalMethodName) -> Option<CompilerItem> {
+        let trait_ = self.defs.parent(self.implemented_method(method)?)?;
+        self.compiler_items
+            .trait_item_of_decl(self.defs.ast_id(trait_))
     }
 
     /// The resource `ty` itself is a handle to, generic or not.

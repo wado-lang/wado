@@ -1844,9 +1844,9 @@ fn fn_inspect_method<'f>(
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    let inspect = type_table.compiler_items().trait_def(CompilerItem::Inspect);
-    (info.receiver().is_function() && info.trait_decl().is_some_and(|t| Some(t) == inspect))
-        .then_some(info)
+    (info.receiver().is_function()
+        && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
+    .then_some(info)
 }
 
 /// Walk through `Ref` / `MutRef` wrappers to find an inner `Local` and

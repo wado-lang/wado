@@ -877,17 +877,16 @@ impl Monomorphizer {
         // inherits too.
         if type_table.reflect_kind(tid) == Some(CompilerItem::ReflectNewtype)
             && let Some(declared) = trait_name.canonical()
-            && let Some(reflect_trait) = type_table.compiler_items().trait_among(
-                declared,
-                &[CompilerItem::Reflect, CompilerItem::ReflectNewtype],
-            )
+            && (type_table.compiler_items())
+                .trait_among(
+                    declared,
+                    &[CompilerItem::Reflect, CompilerItem::ReflectNewtype],
+                )
+                .is_some()
         {
-            let asks_policy = reflect_trait == CompilerItem::Reflect
-                && info.method_name
-                    == type_table
-                        .compiler_items()
-                        .method_name(CompilerItem::ReflectWireNamePolicy);
-            return if asks_policy {
+            let policy =
+                (type_table.compiler_items()).method_def(CompilerItem::ReflectWireNamePolicy);
+            return if type_table.implemented_method(info) == Some(policy) {
                 type_table.wire_policy_subject(tid)
             } else {
                 tid
@@ -968,18 +967,14 @@ impl Monomorphizer {
             return None;
         }
         let info = func.method_info.as_ref()?;
-        let trait_name = info.trait_name.as_ref()?;
-        let item = type_table
-            .compiler_items()
-            .trait_item_of_decl(type_table.defs().ast_id(trait_name.canonical()?));
-        if item != Some(CompilerItem::Ord) {
+        if type_table.implemented_item(info) != Some(CompilerItem::Ord) {
             return None;
         }
         let (Some(receiver), [other]) = args.split() else {
             return None;
         };
         let receiver_type = type_table.peel_spelled_refs(receiver.expr.type_id);
-        if !self.operator_lowers_to_scalar(type_table, receiver_type, Some(trait_name)) {
+        if !self.operator_lowers_to_scalar(type_table, receiver_type, info.trait_name.as_ref()) {
             return None;
         }
         let items = type_table.compiler_items();
@@ -1396,7 +1391,7 @@ impl Monomorphizer {
         };
         let info = func.method_info.as_ref()?;
         if !info.is_type_param_receiver
-            || info.trait_decl() != type_table.compiler_items().trait_def(CompilerItem::From)
+            || type_table.implemented_item(info) != Some(CompilerItem::From)
         {
             return None;
         }
@@ -1665,16 +1660,12 @@ impl Monomorphizer {
                     );
                 }
 
-                // Capture trait info before substitution clears is_type_param_receiver
-                let type_param_trait_info = method_func.method_info.as_ref().and_then(|i| {
-                    if i.is_type_param_receiver {
-                        let at_instance =
-                            self.trait_named_at_instance(i.clone(), substitution, type_table);
-                        Some((at_instance.trait_name, i.method_name.clone()))
-                    } else {
-                        None
-                    }
-                });
+                // Read before substitution clears `is_type_param_receiver`.
+                let type_param_method = (method_func.method_info.as_ref())
+                    .filter(|info| info.is_type_param_receiver)
+                    .map(|info| {
+                        self.trait_named_at_instance(info.clone(), substitution, type_table)
+                    });
 
                 let checked_against = self.checked_blanket(method_func);
                 self.resolve_method_call_substitution(
@@ -1694,7 +1685,7 @@ impl Monomorphizer {
                 // pointee's impl, which takes the receiver with the layers the
                 // generic body wrote over the parameter, not the reference's too.
                 // A cell is a `Self` of its own, so its layers stay.
-                if type_param_trait_info.is_some()
+                if type_param_method.is_some()
                     && method_func
                         .method_info
                         .as_ref()
@@ -1708,26 +1699,19 @@ impl Monomorphizer {
 
                 // Primitives use direct Wasm instructions, not trait methods.
                 // Convert back to a binary op when monomorphization concretized to a primitive.
-                if let Some((trait_name_before, method_name_before)) = type_param_trait_info {
+                if let Some(method) = type_param_method {
                     let recv_inner = type_table.peel_spelled_refs(receiver.type_id);
-                    let trait_decl = trait_name_before.as_ref().and_then(FqTraitName::canonical);
-                    // Which operator this is, by declaration: a user trait
-                    // spelled `Neg` supplies no instruction of its own.
-                    let item = trait_decl.and_then(|decl| {
-                        type_table
-                            .compiler_items()
-                            .trait_item_of_decl(type_table.defs().ast_id(decl))
-                    });
                     // The op decides first: a trait method that is no operator
                     // — `Display::to_string`, `Iterator::next` — must not pay
                     // for the receiver's impl-index query.
-                    let unary = trait_method_to_unary_op(item, &method_name_before);
-                    let binary = trait_method_to_binary_op(item, &method_name_before);
+                    let item = type_table.implemented_item(&method);
+                    let unary = item.and_then(unary_op_of_trait);
+                    let binary = item.and_then(binary_op_of_trait);
                     let lowers_to_scalar = (unary.is_some() || binary.is_some())
                         && self.operator_lowers_to_scalar(
                             type_table,
                             recv_inner,
-                            trait_name_before.as_ref(),
+                            method.trait_name.as_ref(),
                         );
                     if let Some(unary_op) = unary
                         && lowers_to_scalar
@@ -3516,30 +3500,30 @@ impl TirMutVisitor for HoleHolder<'_> {
     }
 }
 
-/// The instruction a monomorphized operator call lowers to, named by the
-/// compiler item its trait is.
-fn trait_method_to_unary_op(item: Option<CompilerItem>, method_name: &str) -> Option<TirUnaryOp> {
-    match (item?, method_name) {
-        (CompilerItem::Neg, "neg") => Some(TirUnaryOp::Neg),
-        (CompilerItem::BitNot, "bitnot") => Some(TirUnaryOp::BitNot),
+/// The instruction a monomorphized call of the method `trait_` declares lowers
+/// to.
+fn unary_op_of_trait(trait_: CompilerItem) -> Option<TirUnaryOp> {
+    match trait_ {
+        CompilerItem::Neg => Some(TirUnaryOp::Neg),
+        CompilerItem::BitNot => Some(TirUnaryOp::BitNot),
         _ => None,
     }
 }
 
-/// [`trait_method_to_unary_op`] for the binary operators.
-fn trait_method_to_binary_op(item: Option<CompilerItem>, method_name: &str) -> Option<TirBinaryOp> {
-    match (item?, method_name) {
-        (CompilerItem::Add, "add") => Some(TirBinaryOp::Add),
-        (CompilerItem::Sub, "sub") => Some(TirBinaryOp::Sub),
-        (CompilerItem::Mul, "mul") => Some(TirBinaryOp::Mul),
-        (CompilerItem::Div, "div") => Some(TirBinaryOp::Div),
-        (CompilerItem::Rem, "rem") => Some(TirBinaryOp::Mod),
-        (CompilerItem::BitAnd, "bitand") => Some(TirBinaryOp::BitAnd),
-        (CompilerItem::BitOr, "bitor") => Some(TirBinaryOp::BitOr),
-        (CompilerItem::BitXor, "bitxor") => Some(TirBinaryOp::BitXor),
-        (CompilerItem::Shl, "shl") => Some(TirBinaryOp::Shl),
-        (CompilerItem::Shr, "shr") => Some(TirBinaryOp::Shr),
-        (CompilerItem::Eq, "eq") => Some(TirBinaryOp::Eq),
+/// [`unary_op_of_trait`] for the binary operators.
+fn binary_op_of_trait(trait_: CompilerItem) -> Option<TirBinaryOp> {
+    match trait_ {
+        CompilerItem::Add => Some(TirBinaryOp::Add),
+        CompilerItem::Sub => Some(TirBinaryOp::Sub),
+        CompilerItem::Mul => Some(TirBinaryOp::Mul),
+        CompilerItem::Div => Some(TirBinaryOp::Div),
+        CompilerItem::Rem => Some(TirBinaryOp::Mod),
+        CompilerItem::BitAnd => Some(TirBinaryOp::BitAnd),
+        CompilerItem::BitOr => Some(TirBinaryOp::BitOr),
+        CompilerItem::BitXor => Some(TirBinaryOp::BitXor),
+        CompilerItem::Shl => Some(TirBinaryOp::Shl),
+        CompilerItem::Shr => Some(TirBinaryOp::Shr),
+        CompilerItem::Eq => Some(TirBinaryOp::Eq),
         _ => None,
     }
 }

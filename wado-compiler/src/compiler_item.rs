@@ -2798,6 +2798,15 @@ impl CompilerItems {
         self.require_method(item).2
     }
 
+    /// The declaration of a [`CompilerItemKind::Method`] item.
+    pub fn method_def(&self, item: CompilerItem) -> DefId {
+        match self.require(item) {
+            Resolved::Method { def: Some(def), .. } => *def,
+            Resolved::Method { .. } => panic!("compiler item `{item}` records no declaration"),
+            other => kind_mismatch_ice(item, "Method", other),
+        }
+    }
+
     /// The template a synthesised call to a [`CompilerItemKind::Method`] or
     /// [`CompilerItemKind::Function`] item instantiates.
     pub fn require_template(&self, item: CompilerItem) -> TemplateId {
