@@ -1037,6 +1037,10 @@ test {
 }
 ```
 
+A struct declares each field once, and a literal gives each field once.
+Repeating a name in either is a compile error. So is repeating a case, a flag, a
+method, an associated type or an associated constant in one declaration.
+
 In a struct's field types, `Self` names the struct being declared, so
 `next: Option<Self>` says what `next: Option<Node>` says. This holds for a
 struct declared in a function body too. Inside an `impl` or `trait` method, a

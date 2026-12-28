@@ -1,0 +1,51 @@
+// A declaration names each of its members once, whatever the member is, and
+// one in a function body does as well.
+
+struct Point { x: i32, x: String }
+
+enum Color { Red, Red }
+
+variant Shape { Dot, Dot(i32) }
+
+flags Perms { Read, Read }
+
+trait Named with () {
+    type Key;
+    type Key;
+    fn name(&self) -> String;
+    fn name(&self) -> String;
+}
+
+struct S { x: i32 }
+
+impl S {
+    const C: i32 = 1;
+    const C: i32 = 2;
+    fn f(&self) -> i32 { return 1; }
+    fn f(&self) -> i32 { return 2; }
+}
+
+impl Default for S {
+    fn default() -> S { return S { x: 1 }; }
+    fn default() -> S { return S { x: 2 }; }
+}
+
+export fn run() {
+    struct Local { y: i32, y: i32 }
+}
+
+__DATA__
+{
+    "compile_error": ":4:24: error: duplicate field 'x' (first written at 4:16)",
+    "compile_errors_contains": [
+        ":6:19: error: duplicate case 'Red'",
+        ":8:22: error: duplicate case 'Dot'",
+        ":10:21: error: duplicate flag 'Read'",
+        ":14:10: error: duplicate associated type 'Key'",
+        ":16:8: error: duplicate method 'name'",
+        ":23:11: error: duplicate associated constant 'C'",
+        ":25:8: error: duplicate method 'f'",
+        ":30:8: error: duplicate method 'default'",
+        ":34:28: error: duplicate field 'y'"
+    ]
+}

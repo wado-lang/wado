@@ -100,6 +100,33 @@ impl From<&Redeclaration> for Diagnostic {
     }
 }
 
+/// A member that a declaration already has, or a field that a literal already
+/// gives.
+#[derive(Debug)]
+pub struct DuplicateMember {
+    /// The module that wrote it.
+    pub module: ModuleSource,
+    /// What the member is, as a diagnostic words it.
+    kind: &'static str,
+    name: String,
+    first: Span,
+    second: Span,
+}
+
+impl From<&DuplicateMember> for Diagnostic {
+    fn from(d: &DuplicateMember) -> Self {
+        Diagnostic {
+            severity: Severity::Error,
+            code: Code::DuplicateDefinition,
+            message: format!(
+                "duplicate {} '{}' (first written at {}:{})",
+                d.kind, d.name, d.first.line, d.first.column
+            ),
+            span: Some(DiagnosticSpan::from_span(&d.second, None)),
+        }
+    }
+}
+
 /// Every reference site's answer, keyed by the site's own [`AstId`].
 #[derive(Debug)]
 pub struct Resolutions {
@@ -134,6 +161,8 @@ struct Walked {
     shadowings: Vec<Shadowing>,
     /// Every same-scope redeclaration, collected for the same reason.
     redeclarations: Vec<Redeclaration>,
+    /// Every member written twice, collected for the same reason.
+    duplicate_members: Vec<DuplicateMember>,
     /// The binders declared `effect`, the only ones that stand for an effect,
     /// each with its name.
     effect_binders: IndexMap<AstId, String>,
@@ -582,6 +611,13 @@ impl Resolutions {
     #[must_use]
     pub fn redeclarations(&self) -> &[Redeclaration] {
         &self.walked[0].redeclarations
+    }
+
+    /// Every member written twice in the modules this compile walked, an error
+    /// as [`Self::redeclarations`] are.
+    #[must_use]
+    pub fn duplicate_members(&self) -> &[DuplicateMember] {
+        &self.walked[0].duplicate_members
     }
 
     /// Every declaration in the program.
@@ -1169,6 +1205,88 @@ impl Resolver<'_> {
         }
     }
 
+    /// Note each member `item` declares twice. A field and a method are looked
+    /// up apart, and so is every other kind from the rest. An interface's
+    /// operations are symbols of the module, whose table reports them.
+    fn note_duplicate_members(&mut self, item: &Item) {
+        fn methods(all: &[ast::Function]) -> impl Iterator<Item = (&str, Span)> {
+            all.iter()
+                .filter(|f| !f.is_contract_holder())
+                .map(|f| (f.name.as_str(), f.name_span))
+        }
+        match item {
+            Item::Struct(s) => {
+                let fields = s.fields.iter().map(|f| (f.name.as_str(), f.name_span));
+                self.note_duplicates("field", fields);
+            }
+            Item::Enum(e) => {
+                let cases = e.cases.iter().map(|c| (c.name.as_str(), c.name_span));
+                self.note_duplicates("case", cases);
+            }
+            Item::Variant(v) => {
+                let cases = v.cases.iter().map(|c| (c.name.as_str(), c.name_span));
+                self.note_duplicates("case", cases);
+            }
+            Item::Flags(f) => {
+                let flags = f.flags.iter().map(|f| (f.name.as_str(), f.name_span));
+                self.note_duplicates("flag", flags);
+            }
+            Item::Resource(r) => self.note_duplicates("method", methods(&r.methods)),
+            Item::Trait(t) => {
+                let types = t.associated_types.iter();
+                self.note_duplicates(
+                    "associated type",
+                    types.map(|a| (a.name.as_str(), a.name_span)),
+                );
+                self.note_duplicates("method", methods(&t.methods));
+            }
+            Item::Impl(i) => {
+                let types = i.associated_types.iter();
+                self.note_duplicates(
+                    "associated type",
+                    types.map(|a| (a.name.as_str(), a.name_span)),
+                );
+                let constants = i.constants.iter();
+                self.note_duplicates(
+                    "associated constant",
+                    constants.map(|c| (c.name.as_str(), c.name_span)),
+                );
+                self.note_duplicates("method", methods(&i.methods));
+            }
+            Item::Function(_)
+            | Item::Interface(_)
+            | Item::Newtype(_)
+            | Item::BuiltinTypeDecl(_)
+            | Item::TupleTypeDecl(_)
+            | Item::World(_)
+            | Item::Test(_)
+            | Item::Global(_)
+            | Item::Use(_)
+            | Item::Error(_) => {}
+        }
+    }
+
+    /// Note each of `members`, all of one `kind`, whose name an earlier one has.
+    fn note_duplicates<'m>(
+        &mut self,
+        kind: &'static str,
+        members: impl Iterator<Item = (&'m str, Span)>,
+    ) {
+        let mut written: IndexMap<&str, Span> = IndexMap::default();
+        for (name, span) in members {
+            let first = *written.entry(name).or_insert(span);
+            if first != span {
+                self.walked.duplicate_members.push(DuplicateMember {
+                    module: self.module.clone(),
+                    kind,
+                    name: name.to_string(),
+                    first,
+                    second: span,
+                });
+            }
+        }
+    }
+
     fn note_family(&mut self, family: FamilyTrait, assoc: &str, params: &[GenericParam]) {
         for (index, param) in params.iter().enumerate() {
             self.walked.family_binders.insert(
@@ -1499,6 +1617,7 @@ impl AstVisitor<'_> for Resolver<'_> {
     }
 
     fn visit_item(&mut self, item: &Item) {
+        self.note_duplicate_members(item);
         if let Item::Use(decl) = item {
             let given = decl.items.iter().flat_map(ast::UseItem::given_names);
             self.walked
@@ -1849,10 +1968,12 @@ impl AstVisitor<'_> for Resolver<'_> {
             self.derived_names = derived;
             return;
         }
-        if let ast::Expr::StructLiteral(lit) = expr
-            && let Some(path) = &lit.path
-        {
-            self.record_path(&path.segments);
+        if let ast::Expr::StructLiteral(lit) = expr {
+            if let Some(path) = &lit.path {
+                self.record_path(&path.segments);
+            }
+            let fields = lit.fields.iter().map(|f| (f.name.as_str(), f.name_span));
+            self.note_duplicates("field", fields);
         }
         // `_::Case` names no declaration in scope: its case is the expected
         // type's, which only the elaborator knows.

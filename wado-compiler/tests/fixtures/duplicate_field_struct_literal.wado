@@ -1,0 +1,22 @@
+// A struct literal gives each field once, named, unnamed or over a base.
+
+struct P {
+    a: i32,
+    b: i32,
+}
+
+export fn run() {
+    let named = P { a: 1, b: 2, a: 3 };
+    let unnamed: P = { a: 1, b: 2, b: 3 };
+    let updated = P { ..named, a: 1, a: 3 };
+    assert unnamed.a == updated.a;
+}
+
+__DATA__
+{
+    "compile_error": ":9:33: error: duplicate field 'a' (first written at 9:21)",
+    "compile_errors_contains": [
+        ":10:36: error: duplicate field 'b' (first written at 10:30)",
+        ":11:38: error: duplicate field 'a' (first written at 11:32)"
+    ]
+}

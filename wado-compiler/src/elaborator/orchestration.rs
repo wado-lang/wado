@@ -1746,6 +1746,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for redeclaration in resolutions.redeclarations() {
             let _ = logger.error_in(&redeclaration.module, redeclaration);
         }
+        for duplicate in resolutions.duplicate_members() {
+            let _ = logger.error_in(&duplicate.module, duplicate);
+        }
 
         // Ahead of the collection passes, which resolve `T::Assoc` in a
         // declaration and need the trait declaring it to name the projection.
