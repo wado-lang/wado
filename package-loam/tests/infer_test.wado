@@ -59,7 +59,7 @@ fn shapes_of(source: String) -> HashMap<String, List<String>> {
     let graph = read(&source).unwrap();
     let mut names = HashMap::<String, List<String>>::new();
     for let [tensor, shape] of infer(graph).unwrap().checked.shapes.entries() {
-        names[*tensor] = shape.names();
+        names[tensor] = shape.names();
     }
     return names;
 }
@@ -295,13 +295,16 @@ test "a folded tensor of one element keeps its rank" {
     assert y_axes(source).unwrap() == "Y0=1,X0=3";
 }
 
-test "a node naming several outputs stops the build rather than trapping" {
-    let source = `agraph (float[1, 1, 2, 2] X) => (float[1, 1, 1, 1] Y) {
-        Y, I = MaxPool <kernel_shape = [2, 2]> (X)
-    }`;
-    assert refused(source) == "Y = MaxPool: produces one output and names 2";
+test "a node of more or fewer outputs than its operator gives stops the build rather than trapping" {
     let past_form = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y, Z = Relu(X) }`).unwrap_err().reason;
     assert past_form == "Y = Relu: Relu-14 takes at most 1 output and was given 2";
+    let given = |outputs: List<String>| {
+        let mut graph = read(`agraph (float[2] X) => (float[2] Y) { Y = Relu(X) }`).unwrap();
+        graph.nodes[0].outputs = outputs;
+        return infer(graph).unwrap_err() matches { OutputCount(_) };
+    };
+    assert given(["Y", "Z"]);
+    assert given([]);
 }
 
 test "a weight's axis contracts with a regrouped activation's merged axis" {
@@ -359,23 +362,31 @@ fn attention(heads: String, seqlens: String) -> String {
     }`;
 }
 
-test "a GroupQueryAttention that names no present stops the build" {
+test "a GroupQueryAttention may name no present" {
     let source = `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV)
         => (float[1, 1, 8] Y) {
         L = Constant<value_ints = [3]>()
         T = Constant<value_ints = [4]>()
         Y = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
     }`;
-    assert y_axes(source).unwrap_err() == "Y = com.microsoft.GroupQueryAttention: neither present output is named, and the kernel's call spells their positions";
+    assert y_axes(source) == Result::Ok("Q0=1,Q1=1,Q2=8");
 }
 
-test "a GroupQueryAttention hands on no scores" {
-    let scored = refused(
-        `g (float[1, 1, 8] Q, float[1, 1, 3, 8] P, int32[1] L, int32 T) => (float[1, 1, 8] Y) {
-        Y, PK, PV, S = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, Q, Q, P, P, L, T)
+test "a GroupQueryAttention refuses what its definition does not give" {
+    let refused = |attrs: String, rest: String, outputs: String| refused(
+        `g (float[1, 1, 8] Q, float[1, 1, 3, 8] P, float[8] W, int32[1] L, int32[1] N) => (float[1, 1, 8] Y) {
+        T = Constant<value_ints = [4]>()
+        Y, PK, PV${outputs} = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1${attrs}>(Q, Q, Q, ${rest})
     }`,
     );
-    assert scored == "Y = com.microsoft.GroupQueryAttention: the scores it attends by, its fourth output, are not supported", scored;
+    let site = "Y = com.microsoft.GroupQueryAttention";
+    assert refused("", "P, P, L, T", ", S") == `${site}: names output_qk, which qk_output 0 does not give`;
+    assert refused(", sliding_window_cache = 1", "P, P, L, T", "") == `${site}: a windowed cache (sliding_window_cache) is not supported`;
+    assert refused(`, k_quant_type = "PER_TENSOR"`, "P, P, L, T", "") == `${site}: a quantized cache (k_quant_type) is not supported`;
+    assert refused(", smooth_softmax = 1, causal = 0, local_window_size = 2", "P, P, L, T", "") == `${site}: local_window_size 2 is no window of a causal attention`;
+    assert refused("", `P, "", L, T`, "") == `${site}: is given one of past_key and past_value, which go together`;
+    assert refused("", `P, P, L, T, "", "", "", "", "", "", "", W`, "") == `${site}: is given one of q_norm_weight and k_norm_weight, which go together`;
+    assert refused(", causal = 0", `P, P, L, T, "", "", "", "", "", "", "", "", "", N`, "") == `${site}: query_seqlens needs a cache and a causal attention`;
 }
 
 test "a GroupQueryAttention may stop at its first present" {
@@ -456,7 +467,6 @@ test "a GroupQueryAttention rotates by its caches only where do_rotary asks" {
 }
 
 test "a GroupQueryAttention names its own inputs where it refuses one" {
-    assert refused(grouped_attention(`PK, PV, L, T, "", "", P`)) == "Y = com.microsoft.GroupQueryAttention: position ids, cache scales and norm weights are not supported";
     assert refused(grouped_attention(`PK, PV, L, T, "", "", "", B3`)) == "Y = com.microsoft.GroupQueryAttention: operand 10 has rank 3 and the operator reads rank 4";
 }
 
@@ -568,9 +578,11 @@ test "MatMulNBits's input is K long in its last axis, which no symbol is" {
     assert refused(source) == "Y = com.microsoft.MatMulNBits: the input's last axis is L long, and K is 40";
 }
 
-test "MatMulNBits's zero points in the input's element stop the build" {
-    let e = refused(quantized_product("uint8[3, 2, 16] B, float[3, 2] S, float[3, 1] Z", ""));
-    assert e == "Y = com.microsoft.MatMulNBits: operand Z is f32, and zero points are packed in u8";
+test "MatMulNBits's zero points are packed in bytes, or one for each block" {
+    let bytes = refused(quantized_product("uint8[3, 2, 16] B, float[3, 2] S, int8[3, 1] Z", ""));
+    assert bytes == "Y = com.microsoft.MatMulNBits: operand Z is i8, and zero points are packed in u8";
+    let floats = refused(quantized_product("uint8[3, 2, 16] B, float[3, 2] S, float[3, 1] Z", ""));
+    assert floats == "Y = com.microsoft.MatMulNBits: axis 1 of Z must be axis 1 of S, and it is not";
 }
 
 /// A `GatherBlockQuantized` of a table of 5 rows of 40 values in blocks of 32.
@@ -786,8 +798,8 @@ test "an operand broadcast to an extent of 1 owes being 1 where the run derives 
     assert y_axes(source).is_ok();
 }
 
-test "a Gemm operand that is not a matrix stops the build" {
-    let source = `agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
+test "a Gemm operand that is not a matrix stops the build before opset 29" {
+    let source = `<ir_version: 9, opset_import: ["" : 13]> agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)
     }`;
     assert refused(source) == "Y = Gemm: operand 0 has rank 1 and the operator reads rank 2";
@@ -974,10 +986,24 @@ test "a fused activation Loam does not compute, or a parameter none reads, names
     assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
 }
 
-test "a FusedGemm over integers is refused as a Gemm is, not rounded through f32" {
-    let source = |op: String, attrs: String| `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = ${op} ${attrs} (A, B) }`;
-    assert infer(read(&source("Gemm", "")).unwrap()).is_err();
-    assert infer(read(&source("com.microsoft.FusedGemm", `<activation = "Relu">`)).unwrap()).is_err();
+test "a FusedGemm over integers, which it does not take, is refused and not rounded through f32" {
+    let source = `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = com.microsoft.FusedGemm <activation = "Relu"> (A, B) }`;
+    assert infer(read(&source).unwrap()).is_err();
+}
+
+test "an operator over integers names what it does not compute" {
+    let source = |inputs: String, node: String| `agraph (${inputs}) => (int32[?, ?] Y) { Y = ${node} }`;
+    let matrices = "int32[2, 3] A, int32[3, 4] B, int32[1, 4] C, int32[2, 1, 4] D, float[1] E";
+    for let [node, reason] of [
+        ["Gemm <alpha = 0.5> (A, B)", "Gemm: alpha 0.5 of integers is not a whole number"],
+        ["Gemm (A, C)", "Gemm: axis 0 of C must be axis 1 of A, and it is not"],
+        ["Gemm (A, B, A)", "Gemm: axis 1 of A must be axis 1 of B, and it is not"],
+        ["Gemm (A, B, D)", "Gemm: D has rank 3, and the product 2"],
+        ["MatMul (A, C)", "MatMul: axis 0 of C must be axis 1 of A, and it is not"],
+        ["Pow (A, E)", "Pow: A is an integer, whose exponent E is a float"],
+    ] as List<[String, String]> {
+        assert refused(source(matrices, node)) == `Y = ${reason}`;
+    }
 }
 
 test "a decomposition reads an attribute that only an absent output would use" {
@@ -1478,9 +1504,9 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
     let float_only = `g (int64[4] M) => (int64[4] Y) {
-        Y = Pow(M, M)
+        Y = Exp(M)
     }`;
-    assert y_axes(float_only).unwrap_err() == "Y = Pow: operand M is i64, and Pow computes in a float";
+    assert y_axes(float_only).unwrap_err() == "Y = Exp: operand M is i64, and Exp computes in a float";
     let mixed = `g (int64[4] M, int32[4] N) => (int64[4] Y) {
         Y = Add(M, N)
     }`;
@@ -2057,7 +2083,7 @@ test "a RoiAlign refuses regions the build cannot lay out" {
     let refused = |rois: String, attrs: String| refused(
         `g (float[2, 3, H, W] X, float[${rois}] R, int64[5] B) =>(float[?, ?, ?, ?] Y) { Y = RoiAlign <${attrs}> (X, R, B) }`,
     );
-    assert refused("5, 4", "output_height = 7") == "Y = RoiAlign: sampling_ratio 0 takes as many samples as each region is long, which only the run knows";
+    assert refused("5, 4", "sampling_ratio = -1") == "Y = RoiAlign: sampling_ratio -1 is negative";
     assert refused("5, 5", "sampling_ratio = 2") == "Y = RoiAlign: axis 1 of R must be 4, and it is not";
     assert refused("3, 4", "sampling_ratio = 2") == "Y = RoiAlign: axis 0 of B must be axis 0 of R, and it is not";
     assert refused("5, 4", `sampling_ratio = 2, mode = "min"`) == "Y = RoiAlign: mode min is neither avg nor max";
@@ -2802,8 +2828,8 @@ test "a QuantizeLinear refuses a scale that does not fit its operand" {
     assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
     assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
     assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
-    assert refused("5", "<output_dtype = 5>") == "Y = QuantizeLinear: output_dtype 5 is not an element type Loam holds";
-    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8 or i8";
+    assert refused("5", "<output_dtype = 21>") == "Y = QuantizeLinear: output_dtype 21 is not an element type Loam holds";
+    assert refused("5", "<output_dtype = 7>") == "Y = QuantizeLinear: output_dtype is i64, and Loam quantizes to u8, i8, u16, i16";
 }
 
 test "a QuantizeLinear and a DequantizeLinear hold the default axis to no scale of the whole" {
@@ -3392,14 +3418,21 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
     assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
 }
 
-test "a hash of integers gives an int32 of integers" {
-    let hashed = |element: String, attrs: String| refused(
-        `g (${element}[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 ${attrs} (X) }`,
+test "a hash is of 32-bit words" {
+    let half = refused("g (float16[2] X) => (int32[2] Y) { Y = com.microsoft.MurmurHash3 <positive = 0> (X) }");
+    assert half == "Y = com.microsoft.MurmurHash3: hashes f16, and Loam hashes float, uint32, int32, int64 and strings", half;
+}
+
+test "a MatMulInteger16 multiplies 16-bit integers" {
+    let multiplied = |a: String, b: String, y: String| refused(
+        `g (${a}[2, 3] A, ${b}[3, 2] B) => (${y}[2, 2] Y) { Y = com.microsoft.MatMulInteger16 (A, B) }`,
     );
-    let unsigned = hashed("int32", "");
-    assert unsigned == "Y = com.microsoft.MurmurHash3: positive asks for a uint32, which is not compiled", unsigned;
-    let float = hashed("float", "<positive = 0>");
-    assert float == "Y = com.microsoft.MurmurHash3: hashes f32, and Loam hashes int32 and int64", float;
+    let bytes = multiplied("uint8", "uint16", "uint32");
+    assert bytes == "Y = com.microsoft.MatMulInteger16: operand A is u8, where Loam takes u16, i16", bytes;
+    let mixed = multiplied("uint16", "int16", "uint32");
+    assert mixed == "Y: declared uint32 and computed in int32", mixed;
+    let unsigned = multiplied("uint16", "uint16", "int32");
+    assert unsigned == "Y: declared int32 and computed in uint32", unsigned;
 }
 
 test "an operator over a layout of cublasLt keeps it" {
@@ -3442,15 +3475,11 @@ test "an operand read along its last axis is no scalar" {
     assert dropout == "Y = com.microsoft.BiasDropout: X has no axis to hold its elements", dropout;
 }
 
-test "a check for finite elements and a sum of bytes refuse what they do not compute" {
+test "a check for finite elements looks for one kind or both" {
     let both = refused(
         "g (float[2] X) => (bool Y) { Y = com.microsoft.IsAllFinite <isinf_only = 1, isnan_only = 1> (X) }",
     );
     assert both == "Y = com.microsoft.IsAllFinite: checks only for an infinity and only for a NaN", both;
-    let sum = refused(
-        "g (uint8[2] X) => (uint32[?] Y) { Y = com.microsoft.ReduceSumInteger <axes = [0], keepdims = 1> (X) }",
-    );
-    assert sum == "Y = com.microsoft.ReduceSumInteger: sums uint8 as uint32, which is not compiled", sum;
 }
 
 test "MatMulBnb4 refuses a packing it does not hold" {
@@ -3702,8 +3731,8 @@ test "a BitCast keeps the width of an element" {
     let cast = |from: String, to: i32| refused(`g (${from}[N] X) => (float[N] Y) { Y = BitCast <to = ${to}> (X) }`);
     let wider = cast("float", 7);
     assert wider == "Y = BitCast: reads the bits of f32 as i64, which is not as wide", wider;
-    let unheld = cast("float", 12);
-    assert unheld == "Y = BitCast: `to` is element type 12, which no kernel holds", unheld;
+    let unheld = cast("float", 21);
+    assert unheld == "Y = BitCast: `to` is element type 21, which no kernel holds", unheld;
 }
 
 test "Pack and Unpack take one spelling of a code, over an axis the build knows" {
@@ -4128,12 +4157,40 @@ fn text_refusal(call: String) -> String {
 }
 
 test "an operator refuses the strings it does not read, and numbers for the ones it does" {
-    let device = text_refusal("Concat <axis = 0> (S, S)");
-    assert device == "Y = Concat: S holds strings, and a device computes the operator", device;
+    let device = text_refusal("Relu(S)");
+    assert device == "Y = Relu: S holds strings, and a device computes the operator", device;
     let numbers = text_refusal("StringConcat(S, I)");
     assert numbers == "Y = StringConcat: operand I is int64, and the operator reads string", numbers;
     let keys = classical_refusal("LabelEncoder", "keys_strings = [\"a\"], values_int64s = [1]");
     assert keys.contains("default_int64 is given, and A holds no string"), keys;
+}
+
+test "an operator that moves strings gives the shape it gives numbers" {
+    let of = |declared: String, node: String| y_axes(
+        `<ir_version: 8, opset_import: ["" : 20]>
+        g (string[N, 3] S, string[M, 3] T, int64[K] I, bool[N, 1] C) => (string[${declared}] Y) { Y = ${node} }`,
+    ).unwrap();
+    assert of("?, 3", "Concat <axis = 0> (S, T)") == "Y0=M + N,Y1=3";
+    assert of("K, 3", "Gather(S, I)") == "K=K,Y1=3";
+    assert of("3, N", "Transpose(S)") == "Y0=3,N=N";
+    assert of("N, 3", "Where(C, S, S)") == "N=N,Y1=3";
+}
+
+test "strings are not reduced, and are moved among strings alone" {
+    let added = text_refusal("ScatterElements <reduction = \"add\"> (S, I, S)");
+    assert added == "Y = ScatterElements: a reduction computes over numbers, and its data are strings", added;
+    let mixed = text_refusal("Concat <axis = 0> (S, I)");
+    assert mixed == "Y = Concat: I holds numbers, and the operator reads strings there", mixed;
+    let index = text_refusal("Gather(I, S)");
+    assert index == "Y = Gather: S holds strings, and the operator reads numbers there", index;
+}
+
+test "a tensor of strings holds as many as its shape says" {
+    let held = |tensor: String| read(`g () => (string[2] Y) { Y = Constant <value = ${tensor}> () }`).unwrap_err().reason;
+    let short = held("string[2] {\"a\"}");
+    assert short == "value: 1 elements for a shape of 2", short;
+    let number = held("string[2] {\"a\", 3}");
+    assert number == "value: 3 is no string, and the tensor holds strings", number;
 }
 
 /// Why the graph of the nodes `body`, which gives `Y`, is refused over the maps

@@ -5,6 +5,126 @@ use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
+use NBitsFloatZerosGraph from "../NBitsFloatZeros.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsFloatZerosCase {
+}
+
+impl OperatorCase for NBitsFloatZerosCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsFloatZeros.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsFloatZerosGraph::Model::new(NBitsFloatZerosGraph::Params::embedded(backend));
+        return Computed::floats(NBitsFloatZerosGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsFloatZerosGraph::Params::embedded(cpu);
+        let output = NBitsFloatZerosGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBits2FloatZerosBiasGraph from "../NBits2FloatZerosBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBits2FloatZerosBiasCase {
+}
+
+impl OperatorCase for NBits2FloatZerosBiasCase {
+    fn oracle() -> String {
+        return #include_str("../NBits2FloatZerosBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBits2FloatZerosBiasGraph::Model::new(NBits2FloatZerosBiasGraph::Params::embedded(backend));
+        return Computed::floats(NBits2FloatZerosBiasGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBits2FloatZerosBiasGraph::Params::embedded(cpu);
+        let output = NBits2FloatZerosBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsOmittedGraph from "../NBitsOmitted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsOmittedCase {
+}
+
+impl OperatorCase for NBitsOmittedCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsOmitted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsOmittedGraph::Model::new(NBitsOmittedGraph::Params::embedded(backend));
+        return Computed::floats(NBitsOmittedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsOmittedGraph::Params::embedded(cpu);
+        let output = NBitsOmittedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsOmittedBiasGraph from "../NBitsOmittedBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsOmittedBiasCase {
+}
+
+impl OperatorCase for NBitsOmittedBiasCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsOmittedBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = NBitsOmittedBiasGraph::Model::new(NBitsOmittedBiasGraph::Params::embedded(backend));
+        return Computed::floats(NBitsOmittedBiasGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsOmittedBiasGraph::Params::embedded(cpu);
+        let output = NBitsOmittedBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use Bnb4Fp4CodesGraph from "../Bnb4Fp4Codes.onnx"
     with {
         type: "onnx",

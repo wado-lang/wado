@@ -66,20 +66,19 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 fn "./opt_string_push_one_byte_literal.wado/bracket"(buf, n) {
     let new_used_8: i32;
-    let start_9: i32;
+    let is_negative_41: bool;
+    let start_124: i32;
     let tens: i32;
-    let pair: i32;
     let x: i64;
     let q: u64;
-    let arr: ref Array<u8>;
+    let $load_450: ref Array<u8>;
+    let $sroa_write_back_448: ref "core:prelude/string.wado//String";
     if @unlikely(local.tee new_used_8(buf.used + 1) > builtin::array_len(buf.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, new_used_8);
     }
-    start_9 = buf.used;
-    buf.used = new_used_8;
-    builtin::array_set<u8>(buf.repr, start_9, 91);
-    new_used_8 = n < 0;
+    builtin::array_set<u8>(local.tee $load_450(buf.repr), buf.used, 91);
+    is_negative_41 = n < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(n)), x);
     n = $inline_count_digits_u64_0: block -> i32 {
         if x <u 100000_i64 {
@@ -141,46 +140,45 @@ fn "./opt_string_push_one_byte_literal.wado/bracket"(buf, n) {
         }
         break $inline_count_digits_u64_0: 20;
     };
-    if new_used_8 {
-        if @unlikely(local.tee new_used_8(buf.used + 1) > builtin::array_len(buf.repr)) {
+    n = local.tee is_negative_41(if is_negative_41 {
+        if @unlikely(local.tee is_negative_41(new_used_8 + 1) > builtin::array_len($load_450)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, new_used_8);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_448(struct.new "core:prelude/string.wado//String" { repr: $load_450, used: new_used_8 }), is_negative_41);
+            $load_450 = $sroa_write_back_448.repr;
         }
-        start_9 = buf.used;
-        buf.used = new_used_8;
-        builtin::array_set<u8>(buf.repr, start_9, 45);
+        start_124 = new_used_8;
+        new_used_8 = is_negative_41;
+        builtin::array_set<u8>($load_450, start_124, 45);
     } else {
-    }
-    if @unlikely(local.tee new_used_8(buf.used + n) > builtin::array_len(buf.repr)) {
+    }; if @unlikely(local.tee is_negative_41(new_used_8 + n) > builtin::array_len($load_450)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, new_used_8);
-    }
-    start_9 = buf.used;
-    buf.used = new_used_8;
-    arr = buf.repr;
-    n = start_9 + n;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_448(struct.new "core:prelude/string.wado//String" { repr: $load_450, used: new_used_8 }), is_negative_41);
+        $load_450 = $sroa_write_back_448.repr;
+    }; start_124 = new_used_8; new_used_8 = is_negative_41; start_124) + n;
     b23: block {
         l24: loop {
-            break_if b23 (n - start_9) < 2;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, n - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>(arr, n - 2, 48 + tens);
+            break_if b23 (n - is_negative_41) < 2;
+            tens = local.tee start_124(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>($load_450, n - 1, (48 + start_124) - (tens * 10));
+            builtin::array_set<u8>($load_450, n - 2, 48 + tens);
             n = n - 2;
             x = q;
             continue l24;
         };
     };
-    if n > start_9 {
-        builtin::array_set<u8>(arr, start_9, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if n > is_negative_41 {
+        builtin::array_set<u8>($load_450, is_negative_41, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
+    buf.repr = $load_450;
+    buf.used = new_used_8;
     if @unlikely(local.tee n(new_used_8 + 2) > builtin::array_len(buf.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, n);
     }
     new_used_8 = buf.used;
     buf.used = n;
-    builtin::array_set<u8>(local.tee arr(buf.repr), new_used_8, 44);
-    builtin::array_set<u8>(arr, new_used_8 + 1, 93);
+    builtin::array_set<u8>(local.tee $load_450(buf.repr), new_used_8, 44);
+    builtin::array_set<u8>($load_450, new_used_8 + 1, 93);
 }
 
 fn "./opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {

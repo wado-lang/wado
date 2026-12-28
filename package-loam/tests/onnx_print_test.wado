@@ -46,6 +46,18 @@ test "a string attribute that reads as a number prints quoted" {
     assert round_trip(&g) == g;
 }
 
+test "tensors of strings print as themselves" {
+    let g = read(
+        `<ir_version: 8, opset_import: ["" : 18]>
+        g (int64[1] X) => (string[1] Y) <string[2] W = {"a", "3"}, string One = {""}> {
+            V = Constant <value = string[1, 2] {"b", "c d"}> ()
+            Y = Gather(W, X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].outputs == ["W"] && g.nodes.len() == 4;
+    assert round_trip(&g) == g;
+}
+
 test "a subgraph attribute prints as the graph it holds" {
     let g = read(
         `<ir_version: 8, opset_import: ["" : 14]>
@@ -109,10 +121,10 @@ test "an attribute with no text form stops the print, naming it" {
     assert `${print(&broken).unwrap_err()}` == "Y = Identity: attribute body has no text form";
 }
 
-test "a byte tensor prints each element, signed where its type is" {
+test "a narrow integer tensor prints each element, signed where its type is" {
     let g = read(
         `g (float[3] X) => (int8[3] Y)
-        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}>
+        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}, int16[2] S = {-32768, 5}, uint16[2] T = {0, 65535}>
         {
             S = Constant <value = float {0.5}> ()
             Z = Constant <value = int8 {-3}> ()

@@ -233,3 +233,18 @@ test "ConvStateReplay writes a history into a view of an allocation" {
 test "MaxUnpool into an output_shape the run is given" {
     agrees_on_cpu::<cases::MaxUnpoolFedCase>();
 }
+
+test "MaxPool gives where the greatest of each window lies" {
+    agrees_on_cpu::<cases::MaxPoolIndicesCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesDilatedCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesCeilCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesSameUpperCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesSameLowerCase>();
+}
+
+test "MaxPool numbers the elements of a row or a volume, and by columns" {
+    agrees_on_cpu::<cases::MaxPoolIndicesOfRowCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesByColumnsCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesOfVolumeCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesOfVolumeByColumnsCase>();
+}

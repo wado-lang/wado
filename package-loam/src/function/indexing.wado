@@ -44,9 +44,7 @@ internal fn top_k(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resul
         descending = decomposed.int_attr("largest")? != 0;
         decomposed.int_attr("sorted")?;
     }
-    // No kernel compares a uint8 but for equality.
-    let ranked = if decomposed.element_of(0)? == ElementKind::U8 { body.cast_to(x, ElementKind::I32) } else { x };
-    let indices = body.first_sorted(&ranked, &count, axis, descending);
+    let indices = body.first_sorted(&x, &count, axis, descending);
     body.outputs_after(&node, [indices]);
     if node.has_output(0) {
         let mut coordinates: List<String> = [];

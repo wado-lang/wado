@@ -10,12 +10,16 @@ use crate::onnx::{
 };
 
 pub const FLOAT: i32 = 1;
+pub const STRING: i32 = 8;
 pub const UINT8: i32 = 2;
 pub const INT8: i32 = 3;
+pub const UINT16: i32 = 4;
+pub const INT16: i32 = 5;
 pub const INT32: i32 = 6;
 pub const INT64: i32 = 7;
 pub const BOOL: i32 = 9;
 pub const FLOAT16: i32 = 10;
+pub const UINT32: i32 = 12;
 pub const BFLOAT16: i32 = 16;
 
 /// An attribute's value, by the field `AttributeProto` holds it in. A float is
@@ -78,6 +82,18 @@ pub fn tensor_proto(name: &str, data_type: i32, dims: &[i64], raw: Vec<u8>) -> T
 #[must_use]
 pub fn tensor_attr(name: &str, data_type: i32, dims: &[i64], raw: Vec<u8>) -> Attr {
     Attr::Tensor(Box::new(tensor_proto(name, data_type, dims, raw)))
+}
+
+/// A tensor attribute of strings.
+#[must_use]
+pub fn text_tensor(name: &str, dims: &[i64], texts: &[&str]) -> Attr {
+    Attr::Tensor(Box::new(TensorProto {
+        dims: dims.to_vec(),
+        data_type: Some(STRING),
+        name: Some(name.to_string()),
+        string_data: texts.iter().map(|t| t.as_bytes().to_vec()).collect(),
+        ..TensorProto::default()
+    }))
 }
 
 /// A float tensor attribute.

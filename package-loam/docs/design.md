@@ -243,9 +243,12 @@ The operators on strings are host operations too, since no device holds a
 string. A program may still read how long a tensor of strings is, so it takes a
 bool tensor of the same extents in its place, `outline`. A function over strings
 or labels computes over their places in a list: a `CategoryMapper` turns a string
-into a place ahead of the body, or a place into a string after it. Their patterns
-are RE2's, which `re2.wado` writes in the syntax `wado-lang:re` matches at build
-time.
+into a place ahead of the body, or a place into a string after it. An operator
+that moves elements without reading them, as a `Gather` does, moves the places
+of its strings the same way, and place 0 is the empty string a `Pad` fills with.
+
+The patterns of the operators on strings are RE2's, which `re2.wado` writes in
+the syntax `wado-lang:re` matches at build time.
 
 So are the operators on sequences and optionals. A sequence is a list of tensors
 of one element type and rank, and an optional is an `Option`, in `compute`'s

@@ -12,10 +12,6 @@ global MAX_WINDOW: i32 = 32;
 /// How many slots pairs of bytes hash to.
 global SLOTS: i32 = 1024;
 
-/// How many bytes the window must move on average, over the slots, for it to
-/// beat a scan that reads each byte.
-global MIN_MEAN_SKIP: i32 = 6;
-
 internal struct Window {
     /// How many bytes the window spans, or 0 for no window. No match is
     /// shorter.
@@ -35,8 +31,9 @@ impl Window {
         return Window { len: 0, skips: [] };
     }
 
-    /// The window of `program`, where one skips far enough to be worth it.
-    internal fn of(program: &Program) -> Window
+    /// The window of `program` that moves furthest, where one moves more than
+    /// `min_skip` bytes on average over the slots.
+    internal fn of(program: &Program, min_skip: i32) -> Window
         contract program.direction == Direction::Forward
     {
         let sets = first_bytes(program);
@@ -46,7 +43,7 @@ impl Window {
         let mut skips: List<u8> = List::filled(SLOTS, 0);
         let mut total = 0;
         let mut best = Window::none();
-        let mut best_total = SLOTS * MIN_MEAN_SKIP;
+        let mut best_total = SLOTS * min_skip;
         for let i of 1..<sets.len() {
             for let s of 0..<SLOTS {
                 skips[s] += 1;
@@ -110,7 +107,7 @@ fn slots_of(first: &List<bool>, second: &List<bool>) -> List<i32> {
 /// For each place from a match's start, the bytes a match may have there, up to
 /// where the shortest match ends. An assertion is taken to pass.
 fn first_bytes(program: &Program) -> List<List<bool>> {
-    let insts = &program.insts;
+    let insts = program.insts;
     let mut sets: List<List<bool>> = [];
     let mut seen: List<i32> = List::filled(insts.len(), -1);
     let mut from: List<i32> = [0];

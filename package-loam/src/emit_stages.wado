@@ -90,15 +90,15 @@ pub fn emit_stages(model: &Model, runtime: &String, stem: &String) -> Result<Gen
 
 /// The modules of `model`, and the identifiers the entry gives its tensors.
 fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generated, Names], EmitError> {
-    let { graph, checked, stages, .. } = model;
+    let { graph, checked, stages, .. } = *model;
     if stages.is_empty() {
-        let [entry, names] = emit_stage(graph, checked, runtime)?;
+        let [entry, names] = emit_stage(&graph, &checked, runtime)?;
         return Result::Ok([
             Generated { entry },
             names,
         ]);
     }
-    refuse_unmapped_dtype(graph, true)?;
+    refuse_unmapped_dtype(&graph, true)?;
     let mut parts = Parts {};
     for let [at, stage] of stages.into_iter().enumerate() {
         for let [i, operation] of stage.host.into_iter().enumerate() {
@@ -110,13 +110,12 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
             }
         }
         if let Some(program) = &stage.program {
-            let { graph, checked } = program;
-            let [entry, names] = emit_stage(graph, checked, runtime)?;
+            let [entry, names] = emit_stage(&program.graph, &program.checked, runtime)?;
             let part = Part {
                 module: stage_name(at),
                 names,
-                returns: graph.outputs.len(),
-                checked: *checked,
+                returns: program.graph.outputs.len(),
+                checked: program.checked,
             };
             parts.add(part, stem, &Generated { entry });
         }
@@ -125,7 +124,7 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     let returned: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
     let mut named: List<String> = graph.inputs.into_iter().map(|vi| vi.name).collect();
     named.extend(&returned);
-    named.extend(&literals_on_host(graph, stages));
+    named.extend(&literals_on_host(&graph, &stages));
     for let stage of stages {
         for let operation of stage.host {
             named.extend(&operation.results);
@@ -138,7 +137,7 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
             push_markers(&mut axes, &mut seen, &shape.axes);
         }
     }
-    for let c of length_carriers(graph, checked, stages) {
+    for let c of length_carriers(&graph, &checked, &stages) {
         named.push(symbol_key(&c.solved.symbol));
     }
     let mut minted = module_names();
@@ -182,9 +181,9 @@ fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generat
     }
     emit_held(&mut w, &parts.modules.into_iter().map(|m| m.0).collect());
     if returned.len() > 1 {
-        emit_outputs(&mut w, &returned, false, checked, &names);
+        emit_outputs(&mut w, &returned, false, &checked, &names);
     }
-    emit_run(&mut w, graph, checked, stages, &names, &parts.by_name)?;
+    emit_run(&mut w, &graph, &checked, &stages, &names, &parts.by_name)?;
     return Result::Ok([
         Generated { entry: w.to_string(), others: parts.files },
         names,
@@ -354,8 +353,8 @@ fn emit_run(
     for let [at, stage] of stages.into_iter().enumerate() {
         for let [i, operation] of stage.host.into_iter().enumerate() {
             if let Host(Mapped(mapping)) = operation.op {
-                let part = &parts[body_name(at, i)];
-                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, part));
+                let part = parts[body_name(at, i)];
+                body.lines.extend(&mapped_lines(&operation, &mapping, checked, &held, names, &part));
                 for let result of operation.results {
                     held[result] = `&${names.get(&result)}`;
                 }
@@ -376,7 +375,7 @@ fn emit_run(
             held[result] = `&${ident}`;
             body.holds(&result)?;
         }
-        let Some(program) = &stage.program else {
+        let Some(program) = stage.program else {
             continue;
         };
         let mut given: List<String> = ["backend"];
@@ -384,7 +383,7 @@ fn emit_run(
             let passed = if checked.texts.contains(vi.name) { "outline" } else { "renamed" };
             given.push(`&${passed}(${held[vi.name]})`);
         }
-        let part = &parts[stage_name(at)];
+        let part = parts[stage_name(at)];
         body.lines.push(`let ${passed_name(at)} = ${part.call(&given)};`);
         for let vi of &program.graph.outputs {
             held[vi.name] = part.returned(&passed_name(at), &vi.name);
@@ -392,8 +391,8 @@ fn emit_run(
     }
     body.settled()?;
     let output = |value: &String| copied(checked, value, &held[*value]);
-    let returned = &graph.outputs;
-    for let vi of returned {
+    let returned = graph.outputs;
+    for let vi of &returned {
         if let Some(h) = checked.holders.get(vi.name)
             && h.extents.unwrap_or([]).into_iter().any(&|e| e matches { Some(Static(_)) }) {
             body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name]));
@@ -670,7 +669,7 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
             let of = if element == ElementKind::I64 { "ranged_i64" } else { "ranged_f32" };
             `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;
         },
-        Texts(text) => text_call(&text, operand),
+        Texts(text) => text_call(&text, operation.operands.len(), operand),
         Holders(on) => holder_call(operation, &on, checked, held),
         Maps(on) => map_call(&on, &operand(0)),
         Mapped(_) | Looped(_) => unreachable(),
@@ -733,11 +732,16 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
     };
 }
 
-/// The call that computes `op` over the operands `operand` spells.
-fn text_call(op: &TextOp, operand: fn(i32) -> String) -> String {
+/// The call that computes `op` over the `count` operands `operand` spells.
+fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
+    if let Held(held) = op {
+        return `Tensor { data: ${texts(&held.texts)}, extents: [${held.extents.join(", ")}] }`;
+    }
     let x = operand(0);
     return match op {
+        Held(_) => unreachable(),
         _::Join => `texts_joined(${x}, ${operand(1)})`,
+        _::Equal => `texts_equal(${x}, ${operand(1)})`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
         Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(
@@ -755,6 +759,14 @@ fn text_call(op: &TextOp, operand: fn(i32) -> String) -> String {
             let rows = `TokenRows { marks: ${t.rows.marks}, pad: ${quoted(&t.rows.pad)}, fewest: ${t.rows.fewest} }`;
             `texts_tokenized(${x}, TokenRule::${tokens}, ${rows})`;
         },
+        _::At => {
+            let held: List<String> = (1..<count).into_iter().map(|i| `(${operand(i)}).data`).collect();
+            `texts_at(${x}, [${held.join(", ")}])`;
+        },
+        _::Rank => `texts_ranked(${x})`,
+        Hash(seed) => `texts_hashed(${x}, ${seed})`,
+        Write(from) => if from.is_float() { `floats_written(${x})` } else { `integers_written(${x})` },
+        Read(to) => if to.is_float() { `floats_read(${x})` } else { `integers_read(${x})` },
     };
 }
 

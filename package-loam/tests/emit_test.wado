@@ -103,7 +103,7 @@ g (${dtype}[N, 2] X) => (${dtype}[N, 2] Y)
 }
 
 test "an element type the kernels cannot compute in names itself" {
-    assert refused_dtype("int16") == "X: no kernel holds int16";
+    assert refused_dtype("uint64") == "X: no kernel holds uint64";
     assert refused_dtype("double") == "X: no kernel holds double";
 }
 
@@ -143,10 +143,10 @@ test "the rows share their lengths where a node combines them while another axis
 
 /// How `build` writes each node `scope` and its regions plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
-    let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
+    let mut lowered: List<RowLowering> = scope.lowered.values().collect();
     for let plans of scope.regions.values() {
         for let plan of plans {
-            lowered.extend(&every_lowering(plan));
+            lowered.extend(&every_lowering(&plan));
         }
     }
     return lowered;

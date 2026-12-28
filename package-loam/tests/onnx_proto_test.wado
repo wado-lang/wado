@@ -733,7 +733,7 @@ test "an element type outside the mapping names itself" {
     assert read(grog::encode(&model)) matches { Err(e) && e.reason == "X: element type 21" };
 }
 
-test "a byte tensor's elements come out of int32_data, a negative one signed" {
+test "a narrow integer tensor's elements come out of int32_data, a negative one signed" {
     let stored = |ty: onnx::TensorProtoDataType, values: List<i32>| read_initializer_of(onnx::TensorProto {
         dims: [2],
         data_type: typed(ty),
@@ -744,6 +744,28 @@ test "a byte tensor's elements come out of int32_data, a negative one signed" {
     assert stored(Uint8, [3, 200]).unwrap().initializers[0].data == Option::Some(b"\x03\xc8");
     assert stored(Int8, [128, 0]).unwrap_err().reason == "Z: 128 is not a int8 bit pattern";
     assert stored(Uint8, [-1, 0]).unwrap_err().reason == "Z: -1 is not a uint8 bit pattern";
+    assert stored(Int16, [-3, 32767]).unwrap().initializers[0].data == Option::Some(b"\xfd\xff\xff\x7f");
+    assert stored(Uint16, [3, 65535]).unwrap().initializers[0].data == Option::Some(b"\x03\x00\xff\xff");
+    assert stored(Uint16, [65536, 0]).unwrap_err().reason == "Z: 65536 is not a uint16 bit pattern";
+}
+
+test "the build reads a uint32 tensor from either field" {
+    for let t of [
+        onnx::TensorProto {
+            dims: [2],
+            data_type: typed(Uint32),
+            uint64_data: [4_294_967_295, 4],
+        },
+        onnx::TensorProto {
+            dims: [2],
+            data_type: typed(Uint32),
+            raw_data: Option::Some(b"\xff\xff\xff\xff\x04\x00\x00\x00"),
+        },
+    ] as List<onnx::TensorProto> {
+        let known = known_tensor(&t).unwrap().unwrap();
+        assert known.elements == Elements::Ints([4_294_967_295, 4]);
+        assert known.element() == ElementKind::U32;
+    }
 }
 
 test "the build reads a byte tensor from either field" {
@@ -763,4 +785,21 @@ test "the build reads a byte tensor from either field" {
         assert known.elements == Elements::Ints([-3, 4]);
         assert known.element() == ElementKind::I8;
     }
+}
+
+test "an initializer of strings is a Constant ahead of the nodes" {
+    let texts = onnx::TensorProto {
+        dims: [2],
+        data_type: typed(String),
+        name: Option::Some("W"),
+        string_data: [b"a b", b"\xe9\xb3\xa5"],
+    };
+    let g = read_initializer_of(texts).unwrap();
+    assert g.initializers.is_empty();
+    assert g.nodes == read_text(`g () => () <string[2] W = {"a b", "鳥"}> {}`).unwrap().nodes;
+    let short = read_initializer_of(onnx::TensorProto {
+        ..texts,
+        dims: [3],
+    }).unwrap_err().reason;
+    assert short.starts_with("W: "), short;
 }

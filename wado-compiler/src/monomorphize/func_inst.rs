@@ -2645,15 +2645,14 @@ impl Monomorphizer {
             return;
         }
 
-        let new_func_name = new_info.to_mangled_name();
-        if new_func_name == method_func.name {
-            // A slot the trait reference sets shows in no name, only in the
-            // arguments the call recorded.
-            if let Some(mi) = &mut method_func.monomorph_info {
-                for arg in &mut mi.impl_type_args {
-                    *arg = self.substitute_type(*arg, substitution, type_table);
-                }
+        // A slot the trait reference sets shows in no name, only in the
+        // arguments the call recorded.
+        if let Some(mi) = &mut method_func.monomorph_info {
+            for arg in &mut mi.impl_type_args {
+                *arg = self.substitute_type(*arg, substitution, type_table);
             }
+        }
+        if new_info.to_mangled_name() == method_func.name {
             return;
         }
         self.resolve_generic_dispatch(

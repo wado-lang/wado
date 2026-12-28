@@ -112,6 +112,9 @@ fn element_type(kind: ElementKind) -> ElementType {
         _::BF16 => ElementType::Bfloat16,
         _::U8 => ElementType::Uint8,
         _::I8 => ElementType::Int8,
+        _::U16 => ElementType::Uint16,
+        _::I16 => ElementType::Int16,
+        _::U32 => ElementType::Uint32,
         _::I64 => ElementType::Int64,
         _::I32 => ElementType::Int32,
         _::Bool => ElementType::Pred,
@@ -125,18 +128,12 @@ fn buffer_extents(extents: &List<i32>) -> List<i64> {
 
 /// The `E`s `bytes` holds, as `le_bytes` lays them out.
 fn elements_of<E: Element>(bytes: ByteList) -> List<E> {
-    return match E::kind() {
-        _::F32 => List::<f32>::from_le_bytes(bytes).into_iter().map(|v| E::from_f32(v)).collect(),
-        _::F16 => List::<u16>::from_le_bytes(bytes)
-            .into_iter()
-            .map(|bits| f16::from_bits(bits).cast_to::<E>())
-            .collect(),
-        _::BF16 => widened(bytes),
-        _::U8 => bytes.into_iter().map(|b| b.cast_to::<E>()).collect(),
-        _::I8 => bytes.into_iter().map(|b| (b as i8).cast_to::<E>()).collect(),
-        _::I64 => List::<i64>::from_le_bytes(bytes).into_iter().map(|v| E::from_i64(v)).collect(),
-        _::I32 => List::<i32>::from_le_bytes(bytes).into_iter().map(|v| E::from_i64(v as i64)).collect(),
-        _::Bool => bytes.into_iter().map(|b| E::from_bool(b != 0)).collect(),
+    return match E::kind().width() {
+        1 => bytes.into_iter().map(|b| E::of_bits(b as i64)).collect(),
+        2 => List::<u16>::from_le_bytes(bytes).into_iter().map(|b| E::of_bits(b as i64)).collect(),
+        4 => List::<u32>::from_le_bytes(bytes).into_iter().map(|b| E::of_bits(b as i64)).collect(),
+        8 => List::<i64>::from_le_bytes(bytes).into_iter().map(|b| E::of_bits(b)).collect(),
+        _ => unreachable(),
     };
 }
 
@@ -168,6 +165,9 @@ fn returned_at(kind: ElementKind, on: DeviceBuffer) -> Any<PjrtBackend> {
         _::BF16 => Any::BF16(Located::Device(on)),
         _::U8 => Any::U8(Located::Device(on)),
         _::I8 => Any::I8(Located::Device(on)),
+        _::U16 => Any::U16(Located::Device(on)),
+        _::I16 => Any::I16(Located::Device(on)),
+        _::U32 => Any::U32(Located::Device(on)),
         _::I64 => Any::I64(Located::Device(on)),
         _::I32 => Any::I32(Located::Device(on)),
         _::Bool => Any::Bool(Located::Device(on)),
@@ -316,22 +316,13 @@ impl PjrtBackend {
         }
         let buffer = done(PjrtHost::upload(element_type(w.kind), buffer_extents(&w.extents), &w.bytes()));
         let d = self.device_buffer(self.stored(move buffer), w.extents, false);
-        return match w.kind {
-            _::F32 => Any::F32(Located::Device(d)),
-            _::F16 => Any::F16(Located::Device(d)),
-            _::BF16 => Any::BF16(Located::Device(d)),
-            _::U8 => Any::U8(Located::Device(d)),
-            _::I8 => Any::I8(Located::Device(d)),
-            _::I64 => Any::I64(Located::Device(d)),
-            _::I32 => Any::I32(Located::Device(d)),
-            _::Bool => Any::Bool(Located::Device(d)),
-        };
+        return returned_at(w.kind, d);
     }
 
     /// The slot of `value`, sent to the device for this pass if it is on the host.
     fn on_device(&mut self, value: &Any<PjrtBackend>) -> i32 with PjrtHost {
         let host = match value {
-            F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) => {
+            F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | U16(Device(d)) | I16(Device(d)) | U32(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) => {
                 return self.slot_of(d);
             },
             F32(Host(t)) => self.sent(t),
@@ -339,6 +330,9 @@ impl PjrtBackend {
             BF16(Host(t)) => self.sent(t),
             U8(Host(t)) => self.sent(t),
             I8(Host(t)) => self.sent(t),
+            U16(Host(t)) => self.sent(t),
+            I16(Host(t)) => self.sent(t),
+            U32(Host(t)) => self.sent(t),
             I64(Host(t)) => self.sent(t),
             I32(Host(t)) => self.sent(t),
             Bool(Host(t)) => self.sent(t),
@@ -357,10 +351,12 @@ impl PjrtBackend {
     }
 
     fn buffer_at(&self, slot: i32) -> &Buffer {
-        let Some(buffer) = &self.buffers[self.current(slot)] else {
-            unreachable();
-        };
-        yield buffer;
+        match &self.buffers[self.current(slot)] {
+            Some(buffer) => {
+                yield buffer;
+            },
+            null => unreachable(),
+        }
     }
 
     fn host<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> Tensor<E, Axes> with PjrtHost {
@@ -456,10 +452,10 @@ impl Backend for PjrtBackend {
         &mut self,
         recorded: Recorded,
         weights: &List<Any<PjrtBackend>>,
-        earlier: &List<&PjrtProgram>,
+        earlier: &List<PjrtProgram>,
     ) -> PjrtProgram with PjrtHost {
         let returned: List<Returned> = recorded.body.results.into_iter().map(|id| {
-            let node = &recorded.nodes[id];
+            let node = recorded.nodes[id];
             return Returned { kind: node.kind, extents: node.extents };
         }).collect();
         let first = recorded.parameters - weights.len();
@@ -520,8 +516,8 @@ impl Backend for PjrtBackend {
         }
         let mut slots: List<i32> = [];
         let mut currents: List<i32> = [];
-        for let a of arguments.iter_ref().chain(weights.iter_ref()) {
-            let slot = self.on_device(a);
+        for let a of arguments.into_iter().chain(weights.into_iter()) {
+            let slot = self.on_device(&a);
             slots.push(slot);
         }
         for let slot of slots {
@@ -549,7 +545,7 @@ impl Backend for PjrtBackend {
             let slot = self.stored(move result);
             self.pass.push(slot);
             result_slots.push(slot);
-            let returned = &program.returned[values.len()];
+            let returned = program.returned[values.len()];
             let on = self.device_buffer(slot, returned.extents, false);
             values.push(returned_at(returned.kind, on));
         }
@@ -577,7 +573,7 @@ impl Backend for PjrtBackend {
         if self.topology matches { Some(_) } {
             return;
         }
-        let F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) = pool else {
+        let F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | U16(Device(d)) | I16(Device(d)) | U32(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) = pool else {
             unreachable();
         };
         let kind = kind_of(pool);
@@ -600,6 +596,9 @@ fn zeros_pass(kind: ElementKind, extents: List<i32>) -> Recorded {
         _::BF16 => zeros_of::<bf16>(extents),
         _::U8 => zeros_of::<u8>(extents),
         _::I8 => zeros_of::<i8>(extents),
+        _::U16 => zeros_of::<u16>(extents),
+        _::I16 => zeros_of::<i16>(extents),
+        _::U32 => zeros_of::<u32>(extents),
         _::I64 => zeros_of::<i64>(extents),
         _::I32 => zeros_of::<i32>(extents),
         _::Bool => zeros_of::<bool>(extents),
@@ -622,6 +621,9 @@ fn slot_pass(kind: ElementKind, extents: List<i32>) -> Recorded {
         _::BF16 => slot_of::<bf16>(extents),
         _::U8 => slot_of::<u8>(extents),
         _::I8 => slot_of::<i8>(extents),
+        _::U16 => slot_of::<u16>(extents),
+        _::I16 => slot_of::<i16>(extents),
+        _::U32 => slot_of::<u32>(extents),
         _::I64 => slot_of::<i64>(extents),
         _::I32 => slot_of::<i32>(extents),
         _::Bool => slot_of::<bool>(extents),

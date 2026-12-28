@@ -258,12 +258,16 @@ toolchain that the libraries the task builds import, those included.
   `drop_to_byte_boundary_returns`: taking bits returns the next `n` and moves
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
   `Zlib.bits` returns the same `n` bits. The translations leave memory as it
-  was.
+  was. A theorem on a piece decodes, as `InflateStream::update` does each
+  piece, from a buffer of the input from byte `a` to its end (`seekIn`,
+  `FitsIn`), with the bits held reaching byte `a` (`8 * a ≤ pos + b`), so the
+  next byte pulled is the piece's. `need_bits_checked_in_returns` and the
+  other `_in_` theorems are those on a piece.
 - `TranslatedInflateTable.run_decode`: for a complete code whose shortest
   length fits the root, the model's table, after the main loop's last pass,
   holds, for any bits, the entry of the code they start with. A short code's
   entry is in the root table. A long code's root entry points to a sub-table,
-  which holds the code's entry. `TranslatedInflateDecode.decode_returns`, below,
+  which holds the code's entry. `TranslatedInflateDecode.decode_in_returns`, below,
   states how the decoder reads the entries. `Codes.enough_lens` and
   `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
   and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:deflate`.
@@ -306,7 +310,7 @@ toolchain that the libraries the task builds import, those included.
   builds a table for, under the bounds `inflate_table_runs` assumes. The check
   refuses lengths all zero, for which `inflate_table` builds the invalid-code
   table.
-- `TranslatedInflateDecode.decode_returns`: over the table of a complete code
+- `TranslatedInflateDecode.decode_in_returns`: over the table of a complete code
   (`Complete`, the assumptions of `inflate_table_runs`), the translated
   `InflateState::decode` does what `Huffman.decode` does. Where the spec reads
   a symbol, `decode` returns its entry (`decEnt`), with the bit position past
@@ -315,7 +319,7 @@ toolchain that the libraries the task builds import, those included.
   `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
-- `TranslatedInflateDecode.ddecode_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
+- `TranslatedInflateDecode.ddecode_in_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
   that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
   the spec's symbol where the spec reads one. Where the spec reads none, it
   fails or returns the invalid-code entry, which `inflate_codes` refuses.
@@ -343,7 +347,8 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
   and a distance code that is complete, empty or of one length-1 code
   (`Codes`, `DistOk`), from a bit buffer of under 8 bits and an output
-  in a block of the heap (`OutG`), the translated `inflate_codes` ends where
+  in a block of the heap (`OutG`), on a piece (`TranslatedInflateBits`, above),
+  the translated `inflate_codes` ends where
   the spec's `codes` does (`CodesPost`): with its bit position and output,
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
@@ -368,8 +373,9 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateDynamic.dyn_reaches`: from a fitting bit buffer of under
   8 bits, a lengths array of 320 entries and a work array of 288, an empty
   table area of 1450 entries whose frame keeps the input in memory, and fuel
-  past `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as
-  the spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails,
+  past `data.size * 8 + 2 ^ 16`, on a piece (`TranslatedInflateBits`, above),
+  the translated `read_dynamic_tables` ends as the spec's `dynamicTables` does
+  (`DynPost`). Where the spec errs, it fails,
   at a cursor not stated, with the state's table and the frame kept.
   Otherwise it reaches the spec's bit position, under 8 bits held, and leaves
   the spec's two codes: the literal/length table complete at the area's

@@ -36,13 +36,16 @@ mod dynamic_sparse_attention;
 mod experts;
 mod fused_activation;
 mod gate;
+mod group_attention;
 mod image;
 mod indexing;
+mod integer;
 mod kept;
 mod layout;
 mod linear_attention;
 mod loops;
 mod low_rank;
+mod moved_texts;
 mod normalization;
 mod packed;
 mod packed_indexer;
@@ -70,8 +73,8 @@ use std::path::PathBuf;
 use half::f16;
 use loam_oracle::generated::Generated;
 use loam_oracle::model::{
-    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, INT64, Node, UINT8, f32_tensor,
-    model_proto, node, tensor_attr, tensor_proto, value_info,
+    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT16, INT32, INT64, Node, UINT8,
+    UINT16, UINT32, f32_tensor, model_proto, node, tensor_attr, tensor_proto, value_info,
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
@@ -1604,8 +1607,12 @@ fn families() -> Vec<Family> {
             image::cases(&mut add);
             region::cases(&mut add);
         }),
+        Family::new("integer", |mut add| integer::cases(&mut add)),
         Family::new("kept", |mut add| kept::cases(&mut add)),
-        Family::new("language", |mut add| language(&mut add)),
+        Family::new("language", |mut add| {
+            language(&mut add);
+            group_attention::cases(&mut add);
+        }),
         Family::new("layout", |mut add| {
             layouts(&mut add);
             layout::cases(&mut add);
@@ -1633,6 +1640,7 @@ fn families() -> Vec<Family> {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
         }),
+        Family::new("moved_texts", |mut add| moved_texts::cases(&mut add)),
         Family::new("recurrence", |mut add| recurrence::cases(&mut add)),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
@@ -2617,6 +2625,18 @@ fn language(add: &mut impl FnMut(&str, Spec)) {
         "GqaMaskedPadding",
         masked(gqa(g(4, 0, 2, 1)), &[1, 1, 1, 0]),
     );
+    // A token after such a prompt, whose cache ends in padding, and by an option
+    // no kernel computes, whose lengths are `[batch, 1]` too.
+    let after_padding = [1, 1, 1, 0, 1];
+    add(
+        "GqaMaskedPast",
+        masked(gqa(rotary(g(1, 4, 2, 1))), &after_padding),
+    );
+    let smooth = Gqa {
+        attrs: vec![("smooth_softmax", i(1)), ("qk_norm_epsilon", f(1e-6))],
+        ..g(1, 4, 2, 1)
+    };
+    add("GqaMaskedPastSmooth", masked(gqa(smooth), &after_padding));
     add("GqaPast", gqa(g(1, 3, 4, 2)));
     add("GqaPastPrompt", gqa(g(2, 3, 2, 2)));
     add("GqaRotary", gqa(rotary(g(3, 2, 2, 1))));
@@ -3916,6 +3936,21 @@ fn raw(ty: i32, values: &Elements) -> Vec<u8> {
             .ints()
             .iter()
             .flat_map(|v| i8::try_from(*v).expect("an int8 element").to_le_bytes())
+            .collect(),
+        UINT16 => values
+            .ints()
+            .iter()
+            .flat_map(|v| u16::try_from(*v).expect("a uint16 element").to_le_bytes())
+            .collect(),
+        INT16 => values
+            .ints()
+            .iter()
+            .flat_map(|v| i16::try_from(*v).expect("an int16 element").to_le_bytes())
+            .collect(),
+        UINT32 => values
+            .ints()
+            .iter()
+            .flat_map(|v| u32::try_from(*v).expect("a uint32 element").to_le_bytes())
             .collect(),
         BOOL => values.ints().iter().map(|v| u8::from(*v != 0)).collect(),
         INT64 => values.ints().iter().flat_map(|v| v.to_le_bytes()).collect(),

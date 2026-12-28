@@ -1070,6 +1070,96 @@ impl OperatorCase for MurmurHash3Int64Case {
     }
 }
 
+use MurmurHash3UnsignedGraph from "../MurmurHash3Unsigned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MurmurHash3UnsignedCase {
+}
+
+impl OperatorCase for MurmurHash3UnsignedCase {
+    fn oracle() -> String {
+        return #include_str("../MurmurHash3Unsigned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MurmurHash3UnsignedGraph::Model::new(MurmurHash3UnsignedGraph::Params::embedded(backend));
+        return Computed::ints(MurmurHash3UnsignedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MurmurHash3UnsignedGraph::Params::embedded(cpu);
+        let output = MurmurHash3UnsignedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MurmurHash3Uint32Graph from "../MurmurHash3Uint32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MurmurHash3Uint32Case {
+}
+
+impl OperatorCase for MurmurHash3Uint32Case {
+    fn oracle() -> String {
+        return #include_str("../MurmurHash3Uint32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MurmurHash3Uint32Graph::Model::new(MurmurHash3Uint32Graph::Params::embedded(backend));
+        return Computed::ints(MurmurHash3Uint32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MurmurHash3Uint32Graph::Params::embedded(cpu);
+        let output = MurmurHash3Uint32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MurmurHash3FloatGraph from "../MurmurHash3Float.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MurmurHash3FloatCase {
+}
+
+impl OperatorCase for MurmurHash3FloatCase {
+    fn oracle() -> String {
+        return #include_str("../MurmurHash3Float.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MurmurHash3FloatGraph::Model::new(MurmurHash3FloatGraph::Params::embedded(backend));
+        return Computed::ints(MurmurHash3FloatGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MurmurHash3FloatGraph::Params::embedded(cpu);
+        let output = MurmurHash3FloatGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use RestorePaddingGraph from "../RestorePadding.onnx"
     with {
         type: "onnx",

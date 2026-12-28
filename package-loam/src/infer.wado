@@ -35,6 +35,7 @@ use {
     CoreOp,
     CoreNode,
     Holder,
+    HostOp,
     RunOp,
     TextOp,
     Cut,
@@ -393,7 +394,7 @@ pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     for let vi of core.outputs {
         returned.try_insert(vi.name, vi);
     }
-    core.outputs = returned.values().map(|vi| *vi).collect();
+    core.outputs = returned.values().collect();
     return Result::Ok(closed_check(core, scope));
 }
 
@@ -414,33 +415,32 @@ fn holding_weights(graph: Graph<Node>) -> Graph<Node> {
 /// `named`. One whose name is taken is named after its node and attribute.
 fn take_weights(whole: &mut Graph<Node>, nodes: &mut List<Node>, named: &mut HashSet<String>) {
     for let n of nodes {
-        let under = n.outputs[0];
+        let under = n.name();
         for let a of &mut n.attrs {
-            let Some(graph) = &mut a.graph else {
-                continue;
-            };
-            let mut apart: HashMap<String, String> = HashMap::new();
-            for let vi of graph.initializers {
-                let mut name = vi.name;
-                while !named.insert(name) {
-                    name = `${under}/${a.name}/${name}`;
-                    apart[vi.name] = name;
+            if let Some(graph) = &mut a.graph {
+                let mut apart: HashMap<String, String> = HashMap::new();
+                for let vi of graph.initializers {
+                    let mut name = vi.name;
+                    while !named.insert(name) {
+                        name = `${under}/${a.name}/${name}`;
+                        apart[vi.name] = name;
+                    }
                 }
-            }
-            if !apart.is_empty() {
-                *graph = graph.renamed(&apart);
-            }
-            whole.initializers.extend(&graph.initializers);
-            graph.initializers = [];
-            if let Some(left) = graph.in_place {
-                let mut all = whole.in_place.unwrap_or(InPlace { ranges: HashMap::<String, WeightRange>::new() });
-                for let [name, range] of left.ranges.entries() {
-                    all.ranges[*name] = *range;
+                if !apart.is_empty() {
+                    *graph = graph.renamed(&apart);
                 }
-                whole.in_place = Option::Some(all);
-                graph.in_place = null;
+                whole.initializers.extend(&graph.initializers);
+                graph.initializers = [];
+                if let Some(left) = graph.in_place {
+                    let mut all = whole.in_place.unwrap_or(InPlace { ranges: HashMap::<String, WeightRange>::new() });
+                    for let [name, range] of left.ranges.entries() {
+                        all.ranges[name] = range;
+                    }
+                    whole.in_place = Option::Some(all);
+                    graph.in_place = null;
+                }
+                take_weights(whole, &mut graph.nodes, named);
             }
-            take_weights(whole, &mut graph.nodes, named);
         }
     }
 }
@@ -619,7 +619,7 @@ fn name_axes(
         for let a of &shape.axes {
             named.push(in_names(&axes.read(a), &naming.names));
         }
-        scope.shapes[*tensor] = Shape { axes: named };
+        scope.shapes[tensor] = Shape { axes: named };
     }
     scope.axes = Axes {};
     let mut named = AxisSources { named: sources };
@@ -709,8 +709,8 @@ fn rechecked_nodes(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Resu
 /// `scope` given `graph`'s constants.
 fn hold_constants<N>(graph: &Graph<N>, scope: &mut Checked) {
     for let [name, k] of graph.constants.entries() {
-        scope.known[*name] = *k;
-        scope.elements[*name] = k.element();
+        scope.known[name] = k;
+        scope.elements[name] = k.element();
     }
 }
 
@@ -860,12 +860,11 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// written: its function's body where its operator is a function, and its own
 /// otherwise.
 fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let opsets = &graph.opsets;
+    let opsets = graph.opsets;
     if !reads_holders(given) {
         no_holders(given, &given.inputs, scope)?;
     }
-    let [numbered, mut core] = with_lengths(given, scope)?;
-    let node = &numbered;
+    let [node, mut core] = with_lengths(given, scope)?;
     let mut extents: HashMap<String, List<Extent>> = HashMap::new();
     for let input of node.inputs {
         if scope.shapes.contains_key(input) || scope.known.contains_key(input) {
@@ -875,25 +874,41 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
     let body = if node.is_core {
         null;
     } else {
-        function_body(node, opsets.of(node.op), &scope.elements, &scope.known, &extents).map_err(
-            &|e| InferError::Decomposition(e),
-        )?;
+        function_body(
+            &node,
+            opsets.of(node.op),
+            &scope.elements,
+            &scope.texts,
+            &scope.known,
+            &extents,
+        ).map_err(&|e| InferError::Decomposition(e))?;
     };
     let stretched = match &body {
-        Some(b) => stretched_operands(node, &b.steps),
+        Some(b) => stretched_operands(&node, &b.steps),
         null => [] as List<i32>,
     };
     let { steps, owed: mut owed } = body.unwrap_or(WrittenBody {
-        steps: [BodyStep::One(Node { ..*node, is_core: true })],
+        steps: [BodyStep::One(Node { ..node, is_core: true })],
     });
     for let step of steps {
         let written = match step {
             Inlined(inlined) => {
-                core.extend(&checked_inline(node, &inlined, scope, graph)?);
+                core.extend(&checked_inline(&node, &inlined, scope, graph)?);
                 continue;
             },
             Held([name, k]) => {
                 core.push(held_constant(name, k, &node.origin(), scope)?);
+                continue;
+            },
+            Text({ op, operands, result }) => {
+                let operation = CoreNode {
+                    op: CoreOp::Host(HostOp::Texts(op)),
+                    operands,
+                    results: [result],
+                    origin: node.origin(),
+                };
+                interpret(&operation, scope)?;
+                core.push(operation);
                 continue;
             },
             One(written) => written,
@@ -935,7 +950,7 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
         let target = scope.shapes[node.inputs[0]];
         for let index of stretched {
             materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
-            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
+            unidirectional(&node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
         }
     }
     scope.owed.extend(&owed);
@@ -968,7 +983,7 @@ fn checked_inline(
     let origin = node.origin();
     let mut core: List<CoreNode<CoreOp>> = [];
     for let [name, k] of graph.constants.entries() {
-        core.push(held_constant(*name, *k, &origin, scope)?);
+        core.push(held_constant(name, k, &origin, scope)?);
     }
     let [x, y] = [graph.inputs[0], graph.outputs[0]];
     let handed = Node {
@@ -1190,27 +1205,30 @@ fn no_texts<L: Located>(site: &L, tensors: &List<String>, scope: &Checked) -> Re
     return Result::Ok(());
 }
 
-/// Refused where one of `tensors` is not of the element `dtype` names.
-fn holding<L: Located>(site: &L, tensors: &List<String>, dtype: String, scope: &Checked) -> Result<(), InferError> {
-    for let tensor of *tensors {
-        let own = scope.dtype(&tensor).unwrap_or("of no element type the build knows");
-        if own != dtype {
-            return Result::Err(refusal(site, `operand ${tensor} is ${own}, and the operator reads ${dtype}`));
-        }
+/// Refused where `tensor` is not of the element `dtype` names.
+fn holding<L: Located>(site: &L, tensor: &String, dtype: String, scope: &Checked) -> Result<(), InferError> {
+    let own = scope.dtype(tensor).unwrap_or("of no element type the build knows");
+    if own != dtype {
+        return Result::Err(refusal(site, `operand ${*tensor} is ${own}, and the operator reads ${dtype}`));
     }
     return Result::Ok(());
 }
 
 /// The shape of what `op`, `operation`'s, gives, before the axis it counts.
 fn text_result(operation: &CoreNode<CoreOp>, op: &TextOp, scope: &mut Checked) -> Result<Shape, InferError> {
-    let site = &operation.origin;
-    holding(site, &operation.operands, op.reads().dtype(), scope)?;
+    let site = operation.origin;
+    for let [i, operand] of operation.operands.into_iter().enumerate() {
+        holding(&site, &operand, op.reads(i).dtype(), scope)?;
+    }
+    if let Held({ extents, .. }) = op {
+        return static_shape(&operation.results[0], extents, &mut scope.axes);
+    }
     let shape = scope.shapes[operation.operands[0]];
-    if !op matches { _::Join } {
+    if !op matches { _::Join | _::Equal } {
         return Result::Ok(shape);
     }
     let other = scope.shapes[operation.operands[1]];
-    return at_node(site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes));
+    return at_node(&site, shape.elementwise(&other, `${site.op}`, &mut scope.owed, &mut scope.axes));
 }
 
 /// Hold `k` as the tensor `operation` produces.
@@ -1290,12 +1308,12 @@ fn typed_results(
     op: &ComputedOp,
     scope: &mut Checked,
 ) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
-    let origin = &operation.origin;
+    let origin = operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
-    let computed_in = |computes: Computes| shared_element(origin, &operation.operands, &scope.elements, computes);
+    let computed_in = |computes: Computes| shared_element(&origin, &operation.operands, &scope.elements, computes);
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
-        origin,
+        &origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
     );
     let one: Result<[Shape, Option<ElementKind>], InferError> = match *op {
@@ -1317,7 +1335,7 @@ fn typed_results(
         _::Select => {
             let [cond, x, y] = [operation.operands[0], operation.operands[1], operation.operands[2]];
             if let Some(p) = element(0) && p != ElementKind::Bool {
-                return Result::Err(refusal(origin, `operand ${cond} is ${p}, and Where selects with bool`));
+                return Result::Err(refusal(&origin, `operand ${cond} is ${p}, and Where selects with bool`));
             }
             let [px, py] = [
                 element(1),
@@ -1325,7 +1343,7 @@ fn typed_results(
             ];
             if let Some(a) = px && let Some(b) = py && a != b {
                 return Result::Err(refusal(
-                    origin,
+                    &origin,
                     `operand ${x} is ${a} and ${y} is ${b}, and Where returns one of them`,
                 ));
             }
@@ -1343,7 +1361,7 @@ fn typed_results(
         ArgMax(r) => {
             if let Some(p) = element(0) && !p.is_float() {
                 return Result::Err(refusal(
-                    origin,
+                    &origin,
                     `operand ${operation.operands[0]} is ${p}, and ArgMax ranks a float`,
                 ));
             }
@@ -1378,7 +1396,7 @@ fn typed_results(
         // Only an integer range reaches the run: `range_count` reads its
         // bounds as integers, and a float one folds.
         _::Range => {
-            let count = range_count(origin, &operation.operands, &scope.known, &mut scope.owed)?;
+            let count = range_count(&origin, &operation.operands, &scope.known, &mut scope.owed)?;
             Result::Ok([
                 Shape {
                     axes: [new_axis(&operation.results[0], 0, count, &mut scope.axes)],
@@ -1387,7 +1405,7 @@ fn typed_results(
             ]);
         },
         Fill(value) => Result::Ok([
-            filled(origin, &operation.operands[0], &operation.results[0], scope)?,
+            filled(&origin, &operation.operands[0], &operation.results[0], scope)?,
             Option::Some(value.element()),
         ]),
         Reshape(targets) => Result::Ok([
@@ -1417,7 +1435,7 @@ fn typed_results(
             element(0),
         ]),
         Concat(axis) => {
-            let e = joined_element(origin, &operation.operands, &scope.elements)?;
+            let e = joined_element(&origin, &operation.operands, &scope.elements)?;
             Result::Ok([joined(operation, axis, scope)?, e]);
         },
         Gather(axis) => {
@@ -1442,14 +1460,14 @@ fn typed_results(
             let mut written = indices.axes[0..<indices.rank() - 1].to_list();
             written.extend(&data.axes[1..<data.rank()].to_list());
             if updates.rank() != written.len() {
-                return Result::Err(operand_rank(origin, 2, updates.rank(), written.len()));
+                return Result::Err(operand_rank(&origin, 2, updates.rank(), written.len()));
             }
             for let [i, axis] of written.into_iter().enumerate() {
-                agree_at(origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
+                agree_at(&origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
             }
             let combined = [operation.operands[0], operation.operands[2]] as List<String>;
             let computes = if by matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
-            Result::Ok([data, shared_element(origin, &combined, &scope.elements, computes)?]);
+            Result::Ok([data, shared_element(&origin, &combined, &scope.elements, computes)?]);
         },
         Running(along) => Result::Ok([
             operand(0),
@@ -1465,7 +1483,7 @@ fn typed_results(
                 axes[run.axis] = new_axis(
                     &operation.results[0],
                     run.axis,
-                    counted(origin, run.length)?,
+                    counted(&origin, run.length)?,
                     &mut scope.axes,
                 );
             }
@@ -1478,21 +1496,21 @@ fn typed_results(
             let a = operand(0);
             let b = match right {
                 _::AsGiven => operand(1),
-                _::Transposed => gemm_matrix(origin, operand(1), 1, true)?,
+                _::Transposed => gemm_matrix(&origin, operand(1), 1, true)?,
             };
             if a.rank() == 0 || b.rank() == 0 {
                 builtin::cold_path();
                 return Result::Err(InferError::ScalarOperand(origin.name));
             }
-            let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            let product = at_node(&origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
             Result::Ok([product, computed_in(_::Floats)?]);
         },
         Gemm(g) => {
-            let a = gemm_matrix(origin, operand(0), 0, g.trans_a)?;
-            let b = gemm_matrix(origin, operand(1), 1, g.trans_b)?;
-            let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            let a = gemm_matrix(&origin, operand(0), 0, g.trans_a)?;
+            let b = gemm_matrix(&origin, operand(1), 1, g.trans_b)?;
+            let product = at_node(&origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
             if operation.operands.len() == 3 {
-                unidirectional(origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
+                unidirectional(&origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
             }
             Result::Ok([product, computed_in(_::Floats)?]);
         },
@@ -1508,14 +1526,14 @@ fn typed_results(
                 operand(0),
                 operand(1),
             ];
-            let grouped = grouped_inputs(origin, &x.axes[1], &w.axes[1], c.group)?;
-            agree_at(origin, &x.axes[1], &grouped, &mut scope.owed, &mut scope.axes)?;
+            let grouped = grouped_inputs(&origin, &x.axes[1], &w.axes[1], c.group)?;
+            agree_at(&origin, &x.axes[1], &grouped, &mut scope.owed, &mut scope.axes)?;
             if operation.operands.len() == 3 {
                 let b = operand(2);
                 if b.rank() != 1 {
-                    return Result::Err(operand_rank(origin, 2, b.rank(), 1));
+                    return Result::Err(operand_rank(&origin, 2, b.rank(), 1));
                 }
-                agree_at(origin, &w.axes[0], &b.axes[0], &mut scope.owed, &mut scope.axes)?;
+                agree_at(&origin, &w.axes[0], &b.axes[0], &mut scope.owed, &mut scope.axes)?;
             }
             Result::Ok([
                 windowed(operation, [x.axes[0], w.axes[0]], &c.window, &mut scope.axes)?,
@@ -1600,15 +1618,15 @@ fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferE
 
 /// `branched` for an `If` already in core operations.
 fn rebranched(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
-    let origin = &operation.origin;
-    let condition = &operation.operands[0];
-    materialize(condition, &scope.known, &mut scope.shapes, &mut scope.axes)?;
-    branch_condition(origin, condition, scope)?;
+    let origin = operation.origin;
+    let condition = operation.operands[0];
+    materialize(&condition, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    branch_condition(&origin, &condition, scope)?;
     let then_scope = rechecked_region(&operation.regions[0], scope)?;
     scope.axes = then_scope.axes;
     let else_scope = rechecked_region(&operation.regions[1], scope)?;
     scope.axes = else_scope.axes;
-    return joined_branches(origin, &operation.results, &operation.regions, [then_scope, else_scope], scope);
+    return joined_branches(&origin, &operation.results, &operation.regions, [then_scope, else_scope], scope);
 }
 
 /// Each of an `If`'s `results` the axes both branches give it. An axis the two
@@ -1625,10 +1643,10 @@ fn joined_branches<L: Located>(
     for let branch of [&then_scope, &else_scope] {
         hoist_constants(node, scope, branch)?;
     }
-    let [then_graph, else_graph] = [&branches[0], &branches[1]];
+    let [then_graph, else_graph] = [branches[0], branches[1]];
     for let [branch, own] of [
-        [then_graph, &then_scope],
-        [else_graph, &else_scope],
+        [&then_graph, &then_scope],
+        [&else_graph, &else_scope],
     ] {
         no_texts(node, &branch.outputs.into_iter().map(|vi| vi.name).collect(), own)?;
     }
@@ -1719,14 +1737,14 @@ fn owed_equal(a: &Poly, b: &Poly, ties: &List<Poly>) -> bool {
 /// `scope` holds it already, the two shapes meet.
 fn hoist_constants<L: Located>(node: &L, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
     for let [name, shape] of branch.shapes.entries() {
-        if !scope.known.contains_key(*name) {
+        if !scope.known.contains_key(name) {
             continue;
         }
-        let Some(outer) = scope.shapes.get(*name) else {
-            scope.shapes[*name] = *shape;
+        let Some(outer) = scope.shapes.get(name) else {
+            scope.shapes[name] = shape;
             continue;
         };
-        agree_all(node, &outer, shape, &mut scope.owed, &mut scope.axes)?;
+        agree_all(node, &outer, &shape, &mut scope.owed, &mut scope.axes)?;
     }
     return Result::Ok(());
 }
@@ -1818,7 +1836,7 @@ internal fn scanned_where(
     if !suits(&region, &inner) {
         return Result::Ok(null);
     }
-    joined_scan(origin, states, [&node.inputs, &node.outputs], &region, inner, scope)?;
+    joined_scan(origin, states, &node.inputs, &node.outputs, &region, inner, scope)?;
     let scan = CoreNode {
         op: CoreOp::Scan(states),
         operands: node.inputs,
@@ -1832,11 +1850,11 @@ internal fn scanned_where(
 
 /// `scanned` for a scan of `states` already in core operations.
 fn rescanned(operation: &CoreNode<CoreOp>, states: i32, scope: &mut Checked) -> Result<(), InferError> {
-    let origin = &operation.origin;
-    let region = &operation.regions[0];
-    let mut inner = scan_scope(origin, states, &operation.operands, region, scope)?;
-    rechecked_nodes(region, &mut inner)?;
-    return joined_scan(origin, states, [&operation.operands, &operation.results], region, inner, scope);
+    let origin = operation.origin;
+    let region = operation.regions[0];
+    let mut inner = scan_scope(&origin, states, &operation.operands, &region, scope)?;
+    rechecked_nodes(&region, &mut inner)?;
+    return joined_scan(&origin, states, &operation.operands, &operation.results, &region, inner, scope);
 }
 
 /// The scope a scan's `body` is checked in: its first inputs the `states`
@@ -1884,12 +1902,12 @@ fn scan_scope<N>(
 fn joined_scan(
     origin: &Origin,
     states: i32,
-    tensors: [&List<String>, &List<String>],
+    operands: &List<String>,
+    results: &List<String>,
     body: &Graph<CoreNode<CoreOp>>,
     checked: Checked,
     scope: &mut Checked,
 ) -> Result<(), InferError> {
-    let [operands, results] = tensors;
     no_texts(origin, operands, scope)?;
     no_texts(origin, &body.outputs.into_iter().map(|vi| vi.name).collect(), &checked)?;
     let mut inner = checked;
@@ -1898,7 +1916,7 @@ fn joined_scan(
     scope.owed.extend(&inner.owed);
     inner.owed = [];
     hoist_constants(origin, scope, &inner)?;
-    for let [i, output] of (*results).into_iter().enumerate() {
+    for let [i, output] of results.into_iter().enumerate() {
         let returned = body.outputs[i].name;
         let element = inner.elements.get(returned);
         let mut shape = inner.shapes[returned];
@@ -2014,12 +2032,14 @@ fn materialize(
     let Some(k) = known.get(*tensor) else {
         return Result::Ok(());
     };
-    let mut dims: List<Dim> = [];
-    for let e of k.extents {
-        dims.push(Dim::Static(e));
-    }
-    shapes[*tensor] = declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes)?;
+    shapes[*tensor] = static_shape(tensor, &k.extents, axes)?;
     return Result::Ok(());
+}
+
+/// The shape of `tensor`, of `extents`, over axes of its own.
+fn static_shape(tensor: &String, extents: &List<i32>, axes: &mut Axes) -> Result<Shape, InferError> {
+    let dims = extents.into_iter().map(|e| Dim::Static(e)).collect();
+    return declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes);
 }
 
 /// The graph's output declaration merged into what the nodes produced, as ONNX's
@@ -2046,7 +2066,7 @@ fn merge_declared(
     declare_dims(vi, produced, owed, axes)?;
     let mut merged = *produced;
     for let mut i = 0; i < dims.len(); i += 1 {
-        let axis = &merged.axes[i];
+        let axis = merged.axes[i];
         let Some(declared) = dims[i].as_static() else {
             continue;
         };
@@ -2055,7 +2075,7 @@ fn merge_declared(
             // The graph states a length the nodes only carried a polynomial
             // for, and a consumer of the shape table is owed the constant.
             Symbolic(p) => {
-                let condition = `axis ${axes.label(axis)} must be ${declared}, as the graph declares`;
+                let condition = `axis ${axes.label(&axis)} must be ${declared}, as the graph declares`;
                 owe_equal_at(owed, &vi.name, &p, &Poly::constant(declared as i64), condition).is_ok();
             },
         };
@@ -2063,7 +2083,7 @@ fn merge_declared(
             builtin::cold_path();
             return Result::Err(InferError::Declared(DeclaredConflict {
                 tensor: vi.name,
-                axis: axes.label(axis),
+                axis: axes.label(&axis),
                 declared: Extent::Static(declared),
                 produced: axis.extent,
             }));
@@ -2088,15 +2108,15 @@ fn declare_dims(vi: &ValueInfo, shape: &Shape, owed: &mut List<Condition>, axes:
         if word.chars().any(&|c| c.is_whitespace()) {
             continue;
         }
-        let axis = &shape.axes[i];
-        let Some(first) = axes.declare(axis, &word, &vi.name) else {
+        let axis = shape.axes[i];
+        let Some(first) = axes.declare(&axis, &word, &vi.name) else {
             continue;
         };
-        if Shape::agree(&first, axis, &vi.name, owed, axes).is_err() {
+        if Shape::agree(&first, &axis, &vi.name, owed, axes).is_err() {
             builtin::cold_path();
             return Result::Err(InferError::Declared(DeclaredConflict {
                 tensor: vi.name,
-                axis: axes.label(axis),
+                axis: axes.label(&axis),
                 declared: first.extent,
                 produced: axis.extent,
             }));
@@ -2164,7 +2184,7 @@ fn param_of(dim: &Dim) -> Option<String> {
 /// operands meet on every other axis, and the joined axis, as long as their
 /// parts together, is new.
 fn joined(operation: &CoreNode<CoreOp>, axis: i32, scope: &mut Checked) -> Result<Shape, InferError> {
-    let origin = &operation.origin;
+    let origin = operation.origin;
     let first = scope.shapes[operation.operands[0]];
     if operation.operands.len() == 1 {
         return Result::Ok(first);
@@ -2173,19 +2193,19 @@ fn joined(operation: &CoreNode<CoreOp>, axis: i32, scope: &mut Checked) -> Resul
     for let [index, input] of operation.operands.into_iter().enumerate() {
         let x = scope.shapes[input];
         if x.rank() != first.rank() {
-            return Result::Err(operand_rank(origin, index, x.rank(), first.rank()));
+            return Result::Err(operand_rank(&origin, index, x.rank(), first.rank()));
         }
         for let i of 0..<x.rank() {
             if i == axis {
                 continue;
             }
-            agree_at(origin, &first.axes[i], &x.axes[i], &mut scope.owed, &mut scope.axes)?;
+            agree_at(&origin, &first.axes[i], &x.axes[i], &mut scope.owed, &mut scope.axes)?;
         }
         let part = x.axes[axis].extent.poly();
-        sum = sum.try_add(&part).ok_or(refusal(origin, `${sum} + ${part} leaves i64`))?;
+        sum = sum.try_add(&part).ok_or(refusal(&origin, `${sum} + ${part} leaves i64`))?;
     }
     let mut axes = first.axes;
-    axes[axis] = new_axis(&operation.results[0], axis, counted(origin, sum)?, &mut scope.axes);
+    axes[axis] = new_axis(&operation.results[0], axis, counted(&origin, sum)?, &mut scope.axes);
     return Result::Ok(Shape { axes });
 }
 
@@ -2323,15 +2343,15 @@ fn filled(origin: &Origin, shape: &String, output: &String, scope: &mut Checked)
 /// from 1, or lacks, is new; one it keeps owes that the target's extent is 1 or
 /// its own.
 fn expanded(operation: &CoreNode<CoreOp>, x: &Shape, scope: &mut Checked) -> Result<Shape, InferError> {
-    let node = &operation.origin;
-    let target = known_polys(&operation.operands[1], &scope.known).map_err(&|reason| refusal(node, reason))?;
+    let node = operation.origin;
+    let target = known_polys(&operation.operands[1], &scope.known).map_err(&|reason| refusal(&node, reason))?;
     let rank = i32::max(x.rank(), target.len());
     let mut axes: List<Axis> = [];
     for let i of 0..<rank {
         let at_target = i - (rank - target.len());
         let extent = if at_target >= 0 {
-            owe(node, &mut scope.owed, target[at_target], `the target's ${target[at_target]} must not be negative`)?;
-            counted(node, target[at_target])?;
+            owe(&node, &mut scope.owed, target[at_target], `the target's ${target[at_target]} must not be negative`)?;
+            counted(&node, target[at_target])?;
         } else {
             Extent::Static(1);
         };
@@ -2343,7 +2363,7 @@ fn expanded(operation: &CoreNode<CoreOp>, x: &Shape, scope: &mut Checked) -> Res
         }
         let kept = x.axes[at_x];
         if !extent matches { Static(1) } {
-            agree_at(node, &kept, &Axis { ..kept, extent }, &mut scope.owed, &mut scope.axes)?;
+            agree_at(&node, &kept, &Axis { ..kept, extent }, &mut scope.owed, &mut scope.axes)?;
         }
         axes.push(kept);
     }
@@ -2595,12 +2615,7 @@ fn attention(
     agree_all(node, &k, &v, owed, classes)?;
     agree_at(node, &q.axes[0], &k.axes[0], owed, classes)?;
     agree_at(node, &q.axes[1], &k.axes[1], owed, classes)?;
-    let Some(present) = named_present(node) else {
-        return Result::Err(refusal(
-            node,
-            "neither present output is named, and the kernel's call spells their positions",
-        ));
-    };
+    let present = named_present(node).expect("an attention names a present");
     let sequence = q.axes[1].extent.poly();
     let [total, cache] = if let Some([key_past, value_past]) = &operands.past {
         let [past_k, past_v] = [
@@ -2900,7 +2915,7 @@ fn unidirectional<L: Located>(
         if axis.extent.is_one() {
             continue;
         }
-        let onto = &target.axes[lead + i];
+        let onto = target.axes[lead + i];
         if onto.extent.is_one() {
             // A length only the run settles may be 1, which the inputs then owe.
             if axis.extent matches { Symbolic(_) } {
@@ -2918,7 +2933,7 @@ fn unidirectional<L: Located>(
                 `operand ${index} would widen what it is broadcast to, which takes its shape`,
             ));
         }
-        agree_at(node, onto, &axis, owed, classes)?;
+        agree_at(node, &onto, &axis, owed, classes)?;
     }
     return Result::Ok(());
 }

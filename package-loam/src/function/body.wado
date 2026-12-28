@@ -2,10 +2,23 @@
 //! writer reads it, and the nodes written so far.
 
 use { HashMap } from "core:collections";
+use { TextOp } from "../core.wado";
 use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
-use { Applied, Attr, AttrError, Graph, Known, Node, Rank, ValueInfo, at_node, rank_apart } from "../graph.wado";
+use {
+    Applied,
+    Attr,
+    AttrError,
+    Graph,
+    Known,
+    Node,
+    Rank,
+    TextTensor,
+    ValueInfo,
+    at_node,
+    rank_apart,
+} from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Condition, Poly, owe, owe_equal } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -27,6 +40,8 @@ internal struct Decomposed {
     internal since: i64,
     /// Each operand's element, where it has one.
     internal elements: List<Option<ElementKind>> = [],
+    /// Whether each operand holds strings.
+    internal texts: List<bool> = [],
     /// Each operand's value, where the build folded it.
     internal known: List<Option<Known>> = [],
     /// Each operand's extents, where stage 0 has read them.
@@ -45,6 +60,29 @@ impl Decomposed {
     /// itself where a float may be computed in f32.
     internal fn is_integer_operand(&self, index: i32) -> bool {
         return self.elements[index] matches { Some(e) && !e.is_float() };
+    }
+
+    /// Whether operand `index` holds strings.
+    internal fn is_text(&self, index: i32) -> bool {
+        return self.texts[index];
+    }
+
+    /// The strings a `Constant` holds.
+    internal fn held_texts(&mut self) -> Result<TextTensor, String> {
+        if let Some(a) = self.attr("value") && let Some(held) = a.text_tensor {
+            return Result::Ok(held);
+        }
+        if self.attr("value_string") matches { Some(_) } {
+            return Result::Ok(TextTensor {
+                extents: [],
+                texts: [self.string_attr("value_string")?],
+            });
+        }
+        let texts = self.strings_attr("value_strings")?;
+        return Result::Ok(TextTensor {
+            extents: [texts.len()],
+            texts,
+        });
     }
 
     /// Operand `index`, which the node cannot do without. It comes after one the
@@ -203,6 +241,24 @@ impl Decomposed {
         self.ranked(index, axes.len())?;
         for let [own, axis] of axes.into_iter().enumerate() {
             self.fitted([index, own], [whole, axis], _::Equal)?;
+        }
+        return Result::Ok(());
+    }
+
+    /// Owes that operand `index` is unidirectionally broadcastable to a tensor
+    /// whose axes are `into`, each an operand and an axis of it.
+    internal fn stretches(&mut self, index: i32, into: List<[i32, i32]>) -> Result<(), String> {
+        let shape = self.extents_of(index)?;
+        let missing = into.len() - shape.len();
+        if missing < 0 {
+            return Result::Err(
+                `${self.node.site()}: ${self.node.inputs[index]} has rank ${shape.len()}, and the product ${into.len()}`,
+            );
+        }
+        for let [axis, extent] of shape.into_iter().enumerate() {
+            if !extent.is_one() {
+                self.fitted([index, axis], into[axis + missing], _::Equal)?;
+            }
         }
         return Result::Ok(());
     }
@@ -444,6 +500,14 @@ internal variant BodyStep {
     Held([String, Known]),
     /// A graph of the model's, which the function computes within it.
     Inlined(InlinedGraph),
+    Text(TextStep),
+}
+
+/// An operation of the host's on strings.
+internal struct TextStep {
+    internal op: TextOp,
+    internal operands: List<String>,
+    internal result: String,
 }
 
 /// A graph an attribute holds, written out where its function runs it, its
@@ -465,6 +529,7 @@ impl Applied for BodyStep {
                 read.push(*operand);
                 read;
             },
+            Text(step) => step.operands,
         };
     }
 
@@ -473,6 +538,7 @@ impl Applied for BodyStep {
             One(node) => node.outputs,
             Held([name, _]) => [*name],
             Inlined({ graph, .. }) => graph.outputs.into_iter().map(|vi| vi.name).collect(),
+            Text(step) => [step.result],
         };
     }
 }
@@ -481,7 +547,7 @@ impl Applied for BodyStep {
 internal struct FunctionBody {
     internal prefix: String,
     /// The function's first operand, whose element its constants take unless
-    /// the body computes in another.
+    /// the body computes in another, or `""` where it has none.
     operand: String,
     /// The element the body computes in, once `computes_in` sets it.
     element: Option<ElementKind> = null,
@@ -493,7 +559,10 @@ impl FunctionBody {
     /// the first output the node names, which no other node of the graph does.
     internal fn of(node: &Node) -> FunctionBody {
         let named = node.outputs.into_iter().find(&|o| o != "");
-        return FunctionBody { prefix: named.unwrap_or(node.op.name()), operand: node.inputs[0] };
+        return FunctionBody {
+            prefix: named.unwrap_or(node.op.name()),
+            operand: if node.inputs.is_empty() { "" } else { node.inputs[0] },
+        };
     }
 
     /// A node of the body, and the tensor it computes.
@@ -512,6 +581,30 @@ impl FunctionBody {
         self.steps.push(BodyStep::One(Node { ..node, is_core: true }));
     }
 
+    /// The operator of `node`, as a node of the graph's own, over `inputs`
+    /// instead: what it gives for each output the node names, or `""`.
+    internal fn applied(&mut self, node: &Node, inputs: List<String>) -> List<String> {
+        let under = `${self.prefix}/${node.op}_${self.steps.len()}`;
+        let mut outputs: List<String> = [];
+        for let [i, output] of node.outputs.into_iter().enumerate() {
+            outputs.push(if output == "" { "" } else { `${under}_${i}` });
+        }
+        self.steps.push(BodyStep::One(Node { ..*node, inputs, outputs }));
+        return outputs;
+    }
+
+    /// What the host's operation `op` on strings gives of `operands`.
+    internal fn text(&mut self, op: TextOp, operands: List<String>) -> String {
+        let result = `${self.prefix}/${op}_${self.steps.len()}`;
+        self.text_to(op, operands, result);
+        return result;
+    }
+
+    /// `text`, named `result`.
+    internal fn text_to(&mut self, op: TextOp, operands: List<String>, result: String) {
+        self.steps.push(BodyStep::Text(TextStep { op, operands, result }));
+    }
+
     /// What `graph`, which the attribute `name` holds, gives of `operands`, one
     /// for each of its inputs.
     internal fn run(&mut self, name: String, graph: &Graph<Node>, operands: List<String>) -> List<String> {
@@ -522,7 +615,7 @@ impl FunctionBody {
             self.output_to(_::Identity, [operands[i]], vi.name);
         }
         for let [held, k] of graph.constants.entries() {
-            self.steps.push(BodyStep::Held([*held, *k]));
+            self.steps.push(BodyStep::Held([held, k]));
         }
         for let node of graph.nodes {
             self.steps.push(BodyStep::One(node));
@@ -678,6 +771,12 @@ impl FunctionBody {
         return self.node(_::Where, [self.binary(_::Less, x, &self.constant(0.0)), *below, *x], []);
     }
 
+    /// The magnitude of `x`, an integer, whose least number wraps to itself.
+    internal fn integer_magnitude(&mut self, x: &String) -> String {
+        let zero = self.constant(0.0);
+        return self.below_zero(x, &self.binary(_::Sub, &zero, x));
+    }
+
     /// The square root of `sum`, an i64, truncated: one Newton step from f32's
     /// root lands on it or one past it.
     internal fn integer_root(&mut self, sum: &String) -> String {
@@ -740,6 +839,15 @@ impl FunctionBody {
             attrs.push(int_holder("end", e));
         }
         return self.node(_::Shape, [*x], attrs);
+    }
+
+    /// How many elements `x`, of `rank` axes, holds, a list of one.
+    internal fn count(&mut self, x: &String, rank: i32) -> String {
+        let mut count = self.ints([1]);
+        for let axis of 0..<rank as i64 {
+            count = self.binary(_::Mul, &count, &self.extents(x, axis, Option::Some(axis + 1)));
+        }
+        return count;
     }
 
     /// `x` in the shape `extents` give one after another. A 0 is an empty axis.
@@ -806,7 +914,7 @@ impl FunctionBody {
     }
 
     /// The indices along `axis` of the first `count` elements of `x`, a float or
-    /// a signed integer, its lanes sorted from the greatest or from the least. Of
+    /// an integer, its lanes sorted from the greatest or from the least. Of
     /// equal elements the one with the lower index comes first. The body owes
     /// that the axis holds `count`, which the build must know.
     internal fn first_sorted(&mut self, x: &String, count: &String, axis: i32, descending: bool) -> String {
@@ -1357,7 +1465,7 @@ impl FunctionBody {
             match step {
                 One(node) => nodes.push(node),
                 Held([name, k]) => constants[name] = k,
-                Inlined(_) => unreachable(),
+                Inlined(_) | Text(_) => unreachable(),
             }
         }
         return Graph::<Node> {

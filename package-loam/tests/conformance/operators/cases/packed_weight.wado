@@ -35,6 +35,96 @@ impl OperatorCase for BitCastToFloatCase {
     }
 }
 
+use BitCastUint32ToFloatGraph from "../BitCastUint32ToFloat.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitCastUint32ToFloatCase {
+}
+
+impl OperatorCase for BitCastUint32ToFloatCase {
+    fn oracle() -> String {
+        return #include_str("../BitCastUint32ToFloat.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitCastUint32ToFloatGraph::Model::new(BitCastUint32ToFloatGraph::Params::embedded(backend));
+        return Computed::floats(BitCastUint32ToFloatGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitCastUint32ToFloatGraph::Params::embedded(cpu);
+        let output = BitCastUint32ToFloatGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use BitCastFloatToUint32Graph from "../BitCastFloatToUint32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitCastFloatToUint32Case {
+}
+
+impl OperatorCase for BitCastFloatToUint32Case {
+    fn oracle() -> String {
+        return #include_str("../BitCastFloatToUint32.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitCastFloatToUint32Graph::Model::new(BitCastFloatToUint32Graph::Params::embedded(backend));
+        return Computed::ints(BitCastFloatToUint32Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitCastFloatToUint32Graph::Params::embedded(cpu);
+        let output = BitCastFloatToUint32Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use BitCastHalfToUint16Graph from "../BitCastHalfToUint16.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BitCastHalfToUint16Case {
+}
+
+impl OperatorCase for BitCastHalfToUint16Case {
+    fn oracle() -> String {
+        return #include_str("../BitCastHalfToUint16.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BitCastHalfToUint16Graph::Model::new(BitCastHalfToUint16Graph::Params::embedded(backend));
+        return Computed::ints(BitCastHalfToUint16Graph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = BitCastHalfToUint16Graph::Params::embedded(cpu);
+        let output = BitCastHalfToUint16Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use BitCastOfFloatGraph from "../BitCastOfFloat.onnx"
     with {
         type: "onnx",
@@ -421,6 +511,96 @@ impl OperatorCase for UnpackPaddedCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = UnpackPaddedGraph::Params::embedded(cpu);
         let output = UnpackPaddedGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use PackUint32Graph from "../PackUint32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackUint32Case {
+}
+
+impl OperatorCase for PackUint32Case {
+    fn oracle() -> String {
+        return #include_str("../PackUint32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackUint32Graph::Model::new(PackUint32Graph::Params::embedded(backend));
+        return Computed::ints(PackUint32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackUint32Graph::Params::embedded(cpu);
+        let output = PackUint32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use PackUint32ShortGraph from "../PackUint32Short.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PackUint32ShortCase {
+}
+
+impl OperatorCase for PackUint32ShortCase {
+    fn oracle() -> String {
+        return #include_str("../PackUint32Short.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PackUint32ShortGraph::Model::new(PackUint32ShortGraph::Params::embedded(backend));
+        return Computed::ints(PackUint32ShortGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PackUint32ShortGraph::Params::embedded(cpu);
+        let output = PackUint32ShortGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use UnpackUint32Graph from "../UnpackUint32.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct UnpackUint32Case {
+}
+
+impl OperatorCase for UnpackUint32Case {
+    fn oracle() -> String {
+        return #include_str("../UnpackUint32.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = UnpackUint32Graph::Model::new(UnpackUint32Graph::Params::embedded(backend));
+        return Computed::ints(UnpackUint32Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = UnpackUint32Graph::Params::embedded(cpu);
+        let output = UnpackUint32Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }

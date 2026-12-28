@@ -37,12 +37,11 @@ beside the roadmap and holds no item up.
    and every oracle holds Loam to it.
 2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
    and `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. `MaxPool`'s indices
-   are not given yet. Finished when a node of any operator produces each output
-   its definition gives.
+   function of them gives each output its definition names. Finished when a node
+   of any operator produces each output its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i8`, `i64`, `i32` or `bool` (see Element types and precision), or as strings
-   that the host alone computes over. Any other type stops the build naming it.
+   `i8`, `u16`, `i16`, `u32`, `i64`, `i32` or `bool` (see Element types and
+   precision), or as strings that the host alone computes over. Any other type stops the build naming it.
    Finished when each operator computes over every type onnxruntime computes it
    over but `double` (see Later): every integer width, the f8 and 4-bit types,
    and strings. Quantization beyond int4 (see Element types and precision) says
@@ -66,13 +65,12 @@ beside the roadmap and holds no item up.
      `-1` and the `0` of a `Reshape`, the negative count of a `Pad`, and the `1`
      by which an `Expand` keeps a longer axis. A `CenterCropPad` that only the
      run finds to pad needs an element to pad beside.
-   - Indexing and layout: `Pack` and
-     `Unpack` of uint32 words, which no tensor of Loam holds, or along an axis
-     whose length only the run knows. Loam refuses both.
-   - Convolution, pooling and images: `ImageDecoder`, `RoiAlign` with a `sampling_ratio` of 0, which takes as many samples as
-     each region is long, `MaxRoiPool` over an image whose height or width only
-     the run knows, and `CausalConvWithState` over a sequence of no samples.
-     Loam refuses the last three.
+   - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
+     the run knows. Loam refuses both.
+   - Convolution, pooling and images: `ImageDecoder`, `MaxRoiPool` over an image
+     whose height or width only the run knows, and `CausalConvWithState` over a sequence of no samples.
+     Loam refuses the last two. `MaxPool`'s indices list every element of every
+     window, so their memory grows with the kernel.
    - Quantization: `DequantizePacked` of the formats that read a codebook,
      `IQ1_S`, `IQ1_M`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS` and `IQ3_S`, or
      into a double, which it refuses. A `DequantizeLinear` with a `block_size`
@@ -106,13 +104,15 @@ beside the roadmap and holds no item up.
      Every operator on a sequence ends the program before it, though the build
      may know the tensor it picks. An `Optional` with a `type` has no text form,
      so only a binary model carries one.
-   - Strings: a tensor of strings the model holds, as a `Constant`, an
-     initializer or a tensor attribute, and the operators that move elements
-     without reading them, such as `Gather`, `Concat`, `Where` and `Reshape`,
-     over strings. Loam refuses both. It also refuses a
+   - Strings: a `NonZero`, a `Resize`, an `Upsample`, a `GridSample` or a
+     `Col2Im` over strings, and strings that the branch of an `If` or the body
+     of a `Scan` gives. Loam refuses them, and a
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.
+     An operator that moves strings, as a `Gather` does, moves their places on
+     the device and ends the program to read them, though the host could move
+     the strings themselves.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
@@ -122,8 +122,6 @@ beside the roadmap and holds no item up.
 5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
-   - `LabelEncoder`, without strings that `keys_tensor`, `values_tensor` or
-     `default_tensor` holds.
    - `OneHotEncoder`, without a `zeros` of 0, under which a category it does not
      list fails the run.
    - The models, without the double tensors an attribute may hold, and only of a
@@ -136,16 +134,13 @@ beside the roadmap and holds no item up.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
-   - `GroupQueryAttention`, without position ids, interleaved rotation, a
-     quantized or windowed cache, a smooth softmax, the scores as an output,
-     query and key norm weights, or query lengths. A `seqlens_k` computed at
-     run time, as from a mask's values, bounds each row's keys, which matches
-     onnxruntime for a mask padded on the right; a mask with a zero before a
-     one is held to nothing. The new rows go after the whole past in every
-     entry, so a batch of unequal lengths that goes on from a cache computes
-     wrong values.
-   - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
-     input's float.
+   - `GroupQueryAttention`, without a quantized or windowed cache. A
+     `seqlens_k` computed at run time, as from a mask's values, bounds each
+     row's keys, which matches onnxruntime for a mask padded on the right; a
+     mask with a zero before a one is held to nothing. Without causality, the
+     new rows go after the whole past in every entry, so a batch of unequal
+     lengths that goes on from a cache computes wrong values.
+   - `MatMulNBits`, without `g_idx` or a prepacked weight.
    - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
      through `silu`, and without a flattened list of scales. The
      documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
@@ -212,13 +207,11 @@ beside the roadmap and holds no item up.
      length only the run knows.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
-   - `ReduceSumInteger`, only of int8, since a sum of uint8 is a uint32, which
-     no tensor of Loam holds.
    - `RMSNormRotary`, without a base position for more than one batch that
      `flatten_batch` makes one sequence: the documentation does not say how it
      counts on.
-   - `MurmurHash3`, only of int32 and int64 into int32: its default output is a
-     uint32.
+   - `MurmurHash3`, only of float, uint32, int32, int64 and strings: not of
+     uint64 or double.
    - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
      states `capture_count` asks for, and the convolution without a kernel that
      changes by token or a state several convolutions share.
@@ -243,8 +236,8 @@ beside the roadmap and holds no item up.
      decoder reads an encoder's output, as those of a `BeamSearch` of another
      `model_type` do. Loam lowers neither.
    - The operators over a tensor no tensor of Loam holds, none of which it
-     lowers: `SparseToDenseMatMul` over a sparse one, `MatMulInteger16` over
-     int16 and `MatMulBlockQuantizedFp8Weight` over a float 8.
+     lowers: `SparseToDenseMatMul` over a sparse one and
+     `MatMulBlockQuantizedFp8Weight` over a float 8.
 
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.
@@ -517,14 +510,16 @@ products take most of the device time (`benchmark/gemma3_270m/profile.wado`).
 A norm runs apart from the product it feeds. The `q4f16` export's products
 are slower still: each weight rounds to f16 through an emulated conversion.
 
-A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `i64`, `i32` or `bool`,
-and every other element type stops the build naming it. `i64`, `i32` and `i8`
-compute `ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the
-bitwise operators, `u8` computes `Equal` and the bitwise operators, and every other
-operator over an integer stops the build. Arithmetic in `double` and the
-other integer types is a second instantiation of the same kernels. Wado has a
+A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i8`, `u16`, `i16`, `u32`, `i64`,
+`i32` or `bool`, and every other element type stops the build naming it. `Pow`
+of an integer takes an integer exponent, and a `Gemm` of integers whole
+factors; onnxruntime truncates a power by a float. Arithmetic in `double`
+and `uint64` is a second instantiation of the same kernels. Wado has a
 primitive for nearly every ONNX element type, so what a step adds is kernels
 that compute in one, never the mapping.
+
+A `MatMul` or a `Gemm` of integers holds every product before it sums them, so
+an `[m, k]` matrix by a `[k, n]` one takes the memory of `m * k * n` elements.
 
 A half graph computes at the precision its exporter chose, and a caller cannot
 keep a node's output in f32 instead. An exporter that keeps a softmax or a norm

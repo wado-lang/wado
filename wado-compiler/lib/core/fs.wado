@@ -220,11 +220,7 @@ pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u
         streams.push(move stream);
         ends.push(move done);
     }
-    let mut reading: List<&Stream<u8>> = [];
-    for let i of 0..<streams.len() {
-        reading.push(&streams[i]);
-    }
-    let arrays = LinearArray::read_streams_prefix(&reading, &ranges.into_iter().map(|r| r.len).collect());
+    let arrays = LinearArray::read_streams_prefix(&streams, &ranges.into_iter().map(|r| r.len).collect());
     for let stream of move streams {
         (move stream).drop();
     }

@@ -317,6 +317,36 @@ impl OperatorCase for LabelEncoderRespelledCase {
     }
 }
 
+use LabelEncoderTextTensorsGraph from "../LabelEncoderTextTensors.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LabelEncoderTextTensorsCase {
+}
+
+impl OperatorCase for LabelEncoderTextTensorsCase {
+    fn oracle() -> String {
+        return #include_str("../LabelEncoderTextTensors.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LabelEncoderTextTensorsGraph::Model::new(
+            LabelEncoderTextTensorsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(LabelEncoderTextTensorsGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return LabelEncoderTextTensorsCase::computed(cpu, inputs);
+    }
+}
+
 use OneHotEncoderTextsGraph from "../OneHotEncoderTexts.onnx"
     with {
         type: "onnx",
