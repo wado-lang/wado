@@ -7,20 +7,20 @@ struct ./global_init_namespaced_operation.wado//Tally {  // TypeId(0)
 }
 
 struct ./global_init_namespaced_operation.wado//$Dispatch_./sub/ns_counter.wado/Counter {  // TypeId(1)
-    mut op_next: ref "canonical//CanonicalClosure_0",
+    op_next: ref "canonical//CanonicalClosure_0",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(2)
     mut repr: ref Array<u8>,
-    mut used: i32,
+    used: i32,
 }
 
 struct ./global_init_namespaced_operation.wado//$Context {  // TypeId(3)
-    mut ./sub/ns_counter.wado/Counter: ref null "./global_init_namespaced_operation.wado//$Dispatch_./sub/ns_counter.wado/Counter",
+    ./sub/ns_counter.wado/Counter: ref null "./global_init_namespaced_operation.wado//$Dispatch_./sub/ns_counter.wado/Counter",
 }
 
 struct ./global_init_namespaced_operation.wado//$Closure_1 {  // TypeId(4)
-    mut $capture_0: ref "./global_init_namespaced_operation.wado//Tally",
+    $capture_0: ref "./global_init_namespaced_operation.wado//Tally",
 }
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(5)
@@ -107,12 +107,13 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 global mut global:./global_init_namespaced_operation.wado::COUNTED: i32 = 0;
 global mut global:./global_init_namespaced_operation.wado::$modules_initialized: bool = 0;
 global global:./global_init_namespaced_operation.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:core:builtin::$shared$./global_init_namespaced_operation.wado//$Context$0: ref "./global_init_namespaced_operation.wado//$Context" = struct.new "./global_init_namespaced_operation.wado//$Context" { ./sub/ns_counter.wado/Counter: ref.null none };
 
 fn "./global_init_namespaced_operation.wado/$effect_dispatch__./sub/ns_counter.wado/Counter__next"($context) {
     let $match_scrut_0: ref null "./global_init_namespaced_operation.wado//$Dispatch_./sub/ns_counter.wado/Counter";
     let $indirect_call_3: ref null "canonical//CanonicalClosure_0";
     if @likely(ref.is_null(local.tee $match_scrut_0($context../sub/ns_counter.wado/Counter)) == 0) {
-        return call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3($match_scrut_0.op_next).env, struct.new "./global_init_namespaced_operation.wado//$Context" { ./sub/ns_counter.wado/Counter: ref.null none });
+        return call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3($match_scrut_0.op_next).env, global:core:builtin::$shared$./global_init_namespaced_operation.wado//$Context$0);
     } else {
         "core:rt/panic"(array.new_data<u8>("no handler installed for `Counter::next`"), 40);
         unreachable;

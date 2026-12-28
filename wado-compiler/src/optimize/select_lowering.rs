@@ -2,9 +2,9 @@
 //! into the branchless `builtin::select(c, a, b)` where both arms are pure leaves.
 
 use crate::call_args::CallArgs;
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::needs_value_copy;
-use crate::module_source::ModuleSource;
-use crate::nir::{FuncId, FunctionRef, NirUnaryOp};
+use crate::nir::{FuncId, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, BlockId, Body, ExprId, ExprKind, Operand, StmtKind};
 use crate::nir_engine::{Engine, Rule, visit_every_body};
 use crate::nir_package::NirPackage;
@@ -23,15 +23,9 @@ pub fn select_lowering(project: &mut NirPackage, exec: &Executor) -> bool {
 }
 
 /// Intern the `select` builtin once so every synthesized call is born
-/// resolved. Its `FuncId` keys on `Free(builtin, "select")` (type args ride
-/// the node), so one id serves all instantiations.
+/// resolved.
 pub(super) fn intern_select(project: &mut NirPackage) -> FuncId {
-    project.intern_extern(&FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "select".to_string(),
-        monomorph_info: None,
-        method_info: None,
-    })
+    project.intern_intrinsic(Intrinsic::Select)
 }
 
 struct SelectLoweringRule {

@@ -16,6 +16,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::name::{
     CONTEXT_LOCAL, CONTEXT_STRUCT, FunctionId, global_init_target, is_cm_callback_func_name,
 };
@@ -429,7 +430,7 @@ impl TirRefVisitor for Edges<'_> {
                 }
                 // The callback names one of the closure types it serves, and
                 // the host may hand it a closure of any.
-                if func.is_builtin_named("closure_as_extern")
+                if func.is_intrinsic(Intrinsic::ClosureAsExtern)
                     && let ty = args[0].expr.type_id
                     && !self.table.is_never(ty)
                 {
