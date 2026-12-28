@@ -16,9 +16,10 @@ read.
 
 A graph whose pass takes several stages ([design.md](./design.md#lengths-the-run-counts))
 becomes several files, so `loam gen` then takes `--output <file>` and writes the
-stages beside it: `--output a.wado` writes `a.stage_0.wado` too. `loam dump`
-lists what the host computes in each stage and what its program makes, with the
-padding and the rows of each program.
+stages beside it: `--output a.wado` writes `a.stage_0.wado` too, and
+`a.body_0_1.wado` for the body of a `SequenceMap`. `loam dump` lists what the
+host computes in each stage, a body as the graph is, and what the stage's
+program makes, with the padding and the rows of each program.
 
 ```sh
 wado run package-loam gen --type onnx --options options.json --checkpoint model.safetensors model.onnx

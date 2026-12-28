@@ -328,15 +328,27 @@ jobs:
           mise run playground-web-test-node
 
   # Every Wado program the repository runs as a tool or a test, outside the
-  # stdlib, Gale and benchmark/, which have jobs of their own.
+  # stdlib, Gale and benchmark/, which have jobs of their own. Loam's compiles
+  # take most of the time, so its operator cases and the rest of it each have a
+  # machine.
   test-wado:
-    name: Test (packages)
+    name: Test (${{ matrix.name }})
     needs: build-wado
     if: needs.build-wado.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: packages
+            files: --exclude 'benchmark/**' --exclude 'package-loam/**'
+          - name: loam
+            files: package-loam --exclude 'package-loam/tests/conformance/**'
+          - name: loam-operators
+            files: package-loam/tests/conformance
     steps:
       - uses: actions/checkout@v7
         with:
@@ -352,14 +364,14 @@ jobs:
       - uses: ./.github/actions/test-cache
         with:
           mode: restore
-          name: packages
+          name: ${{ matrix.name }}
 
-      - run: mise run test-wado --exclude 'benchmark/**'
+      - run: mise run test-wado ${{ matrix.files }}
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/test-cache
         with:
           mode: save
-          name: packages
+          name: ${{ matrix.name }}
 
   test-gale:
     name: Test (Gale)
@@ -571,8 +583,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node .github/scripts/release_pr.ts check "$BASE_SHA"
       # Every job named in `needs` must have succeeded, `build-wado` included,
-      # so adding one there is the only edit needed. A matrix (`test-level`,
-      # `test-sandbox`) counts as one job, successful only if every entry was.
+      # so adding one there is the only edit needed. A matrix (`test-wado`,
+      # `test-level`, `test-sandbox`) counts as one job, successful only if
+      # every entry was.
       # `test-sandbox` alone may be skipped, where the filter left it out.
       - name: Check all jobs passed
         env:

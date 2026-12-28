@@ -51,9 +51,11 @@ mod quantization;
 mod recurrence;
 mod reduction;
 mod region;
+mod sequences;
 mod signal;
 mod sparse_attention;
 mod sparse_indexer;
+mod state_space;
 mod support_vector;
 mod texts;
 mod tokens;
@@ -502,6 +504,10 @@ fn narrowed(c: Spec, held: &[(&str, i32)]) -> Spec {
     let [only] = c.nodes.as_slice() else {
         panic!("a case over halves must hold one node")
     };
+    assert!(
+        !only.inputs.iter().any(|i| i == "S"),
+        "the node's own output is S"
+    );
     let writing = |output: &str| {
         let mut n = only.clone();
         n.inputs = n
@@ -1605,6 +1611,7 @@ fn families() -> Vec<Family> {
         }),
         Family::new("linear_attention", |mut add| {
             linear_attention::cases(&mut add);
+            state_space::cases(&mut add);
         }),
         Family::new("logic", |mut add| logic(&mut add)),
         Family::new("normalization", |mut add| {
@@ -1627,6 +1634,7 @@ fn families() -> Vec<Family> {
             reductions(&mut add);
             reduction::cases(&mut add);
         }),
+        Family::new("sequences", |mut add| sequences::cases(&mut add)),
         Family::new("signal", |mut add| signal::cases(&mut add)),
         Family::new("sparse_attention", |mut add| {
             sparse_attention::cases(&mut add);

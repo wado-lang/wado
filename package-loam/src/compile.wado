@@ -96,6 +96,9 @@ pub struct Model {
     pub cache: Option<HashMap<String, String>> = null,
     /// What `stages` cuts the pass into, empty where it is one program.
     pub stages: List<Stage> = [],
+    /// The model each `Mapped` operation of the stages runs, by its first
+    /// result.
+    pub bodies: HashMap<String, Model> = HashMap::new(),
 }
 
 /// The graph at `path`, specialized by `options` and checked.
@@ -115,18 +118,26 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     for let [output, axis] of options.arg_max.entries() {
         core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(&|_| true))?;
     }
-    core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
+    return Result::Ok(Model { ..cut(core, path)?, decode: options.decode, cache: options.cache });
+}
+
+/// The model of `given`, from the file at `path`: in the operations a backend
+/// takes, and cut where the host computes.
+fn cut(given: CheckedGraph, path: &String) -> Result<Model, String> {
+    let mut core = rewritten(given, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(drop_unread(g, c)))?;
-    let cut = stages(&core.graph, &core.checked).map_err(&|e| at(path, &e))?;
-    return Result::Ok(Model {
-        graph: core.graph,
-        checked: core.checked,
-        sources: core.sources,
-        decode: options.decode,
-        cache: options.cache,
-        stages: cut,
-    });
+    let found = stages(&core.graph, &core.checked).map_err(&|e| at(path, &e))?;
+    let mut bodies = HashMap::<String, Model>::new();
+    for let stage of &found {
+        for let operation of stage.host {
+            if let Host(Mapped(mapping)) = operation.op {
+                let body = infer(mapping.body).map_err(&|e| at(path, &e))?;
+                bodies[operation.results[0]] = cut(body, path)?;
+            }
+        }
+    }
+    return Result::Ok(Model { graph: core.graph, checked: core.checked, sources: core.sources, stages: found, bodies });
 }
 
 /// `core` with `pass` run over it, checked again where the pass says it
@@ -248,7 +259,7 @@ pub fn generate_model(
     if !weights matches { _::Unchecked } || model.graph.initializers.into_iter().any(&|vi| vi.data matches { null }) {
         return Result::Err(refused(&"each compiles in the weights it reads, so none is left to a file"));
     }
-    return emit_stages(&model.graph, &model.checked, &model.stages, runtime, stem).map_err(&|e| at(path, &e));
+    return emit_stages(model, runtime, stem).map_err(&|e| at(path, &e));
 }
 
 /// `generate_model` for a pass of one stage.
