@@ -284,4 +284,184 @@ theorem Keeps.prepend {m : Dec α} (hm : Keeps m) (input D out : ByteArray) (w p
     rintro ⟨rfl, hp, ho, -⟩
     rw [state_eq hp ho]
 
+/-! ## A run only appends
+
+Every step writes past the output it finds, so a run from an output ends with
+that output and more. -/
+
+/-- `m` ends, failing or not, with the output it started from and more. -/
+def Grows (m : Dec α) : Prop := ∀ e s, ∃ x, (Zlib.Result.state (m e s)).out = s.out ++ x
+
+theorem Grows.bind {m : Dec α} {f : α → Dec β} (hm : Grows m) (hf : ∀ a, Grows (f a)) : Grows (m >>= f) := by
+  intro e s
+  obtain ⟨x, hx⟩ := hm e s
+  rw [Dec.bind_run]
+  revert hx
+  cases m e s with
+  | ok a s' =>
+    intro hx
+    obtain ⟨y, hy⟩ := hf a e s'
+    exact ⟨x ++ y, by simp only [Zlib.Result.state] at hx hy ⊢; rw [hy, hx, ByteArray.append_assoc]⟩
+  | error err s' => exact fun hx => ⟨x, hx⟩
+
+theorem Grows.ite {c : Prop} [Decidable c] {m n : Dec α} (h1 : Grows m) (h2 : Grows n) :
+    Grows (if c then m else n) := by
+  by_cases hc : c
+  · simp only [hc, ↓reduceIte]; exact h1
+  · simp only [hc, ↓reduceIte]; exact h2
+
+theorem Grows.dite {c : Prop} [Decidable c] {m : c → Dec α} {n : ¬c → Dec α} (h1 : ∀ h, Grows (m h))
+    (h2 : ∀ h, Grows (n h)) : Grows (dite c m n) := by
+  by_cases hc : c
+  · simp only [hc, ↓reduceDIte]; exact h1 hc
+  · simp only [hc, ↓reduceDIte]; exact h2 hc
+
+/-- What keeps the output keeps it from where it starts. -/
+theorem Grows.of_out {m : Dec α} (h : ∀ e s, (Zlib.Result.state (m e s)).out = s.out) : Grows m :=
+  fun e s => ⟨.empty, by rw [h, ByteArray.append_empty]⟩
+
+theorem pure_grows (a : α) : Grows (pure a : Dec α) := .of_out fun _ _ => rfl
+
+theorem throw_grows (err : Error) : Grows (throw err : Dec α) := .of_out fun _ _ => rfl
+
+theorem modify_pos_grows (g : Nat → Nat) : Grows (modify fun s : State => { s with pos := g s.pos }) :=
+  .of_out fun _ _ => rfl
+
+theorem bitsLeft_grows : Grows bitsLeft := .of_out fun _ _ => rfl
+
+theorem bit_grows : Grows bit := .of_out fun e s => by
+  simp only [bit, Dec.bind_run, Dec.read_run, Dec.modifyGet_run]
+  split <;> rfl
+
+theorem bits_grows : ∀ n, Grows (bits n)
+  | 0 => pure_grows 0
+  | n + 1 => bit_grows.bind fun _ => (bits_grows n).bind fun _ => pure_grows _
+
+theorem emit_grows (b : UInt8) : Grows (emit b) := fun _ s =>
+  ⟨⟨#[b]⟩, by apply ByteArray.ext; simp [emit, ByteArray.data_append, ByteArray.data_push]⟩
+
+theorem foldl_push_grows (dist : Nat) : ∀ (l : List Nat) (x : ByteArray),
+    ∃ y, l.foldl (fun out _ => out.push out[out.size - dist]!) x = x ++ y
+  | [], _ => ⟨.empty, ByteArray.append_empty.symm⟩
+  | _ :: l, x => by
+    obtain ⟨y, hy⟩ := foldl_push_grows dist l (x.push x[x.size - dist]!)
+    refine ⟨⟨#[x[x.size - dist]!]⟩ ++ y, ?_⟩
+    rw [List.foldl_cons, hy, ← ByteArray.append_assoc]
+    congr 1
+    apply ByteArray.ext; simp [ByteArray.data_append, ByteArray.data_push]
+
+theorem copyBack_grows (dist len : Nat) : Grows (copyBack dist len) := fun ⟨input, w⟩ s => by
+  unfold copyBack
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind, Dec.bind_run,
+    Dec.get_run, Dec.read_run]
+  split
+  · exact ⟨.empty, ByteArray.append_empty.symm⟩
+  · simp only [Dec.bind_run, Dec.set_run, Dec.modify_run, Result.state]
+    exact foldl_push_grows dist _ _
+
+syntax "grow_step" : tactic
+
+macro_rules | `(tactic| grow_step) => `(tactic| exact pure_grows _)
+macro_rules | `(tactic| grow_step) => `(tactic| exact throw_grows _)
+macro_rules | `(tactic| grow_step) => `(tactic| exact modify_pos_grows _)
+macro_rules | `(tactic| grow_step) => `(tactic| exact bitsLeft_grows)
+macro_rules | `(tactic| grow_step) => `(tactic| exact bit_grows)
+macro_rules | `(tactic| grow_step) => `(tactic| exact bits_grows _)
+macro_rules | `(tactic| grow_step) => `(tactic| exact emit_grows _)
+macro_rules | `(tactic| grow_step) => `(tactic| exact copyBack_grows _ _)
+
+/-- Proves a `Grows` goal by walking binds and branches down to steps proved to
+grow the output. -/
+macro "grow_steps" : tactic => `(tactic| repeat' first
+  | with_reducible grow_step
+  | with_reducible refine Grows.bind ?_ fun _ => ?_
+  | with_reducible refine Grows.ite ?_ ?_
+  | with_reducible refine Grows.dite (fun _ => ?_) fun _ => ?_
+  | split
+  | dsimp only)
+
+theorem go_grows (h : Huffman) (len code first index : Nat) : Grows (Huffman.decode.go h len code first index) := by
+  induction hk : maxBits + 1 - len generalizing len code first index with
+  | zero =>
+    rw [Huffman.decode.go]
+    simp only [show ¬ len ≤ maxBits by omega, ↓reduceIte]
+    exact throw_grows _
+  | succ k ih =>
+    rw [Huffman.decode.go]
+    simp only [show len ≤ maxBits by omega, ↓reduceIte]
+    refine bit_grows.bind fun _ => ?_
+    grow_steps
+    exact ih _ _ _ _ (by omega)
+
+theorem decode_grows (h : Huffman) : Grows h.decode := go_grows h 1 0 0 0
+
+macro_rules | `(tactic| grow_step) => `(tactic| exact decode_grows _)
+
+theorem value_grows (r : Row) : Grows r.value := by unfold Row.value; grow_steps
+
+macro_rules | `(tactic| grow_step) => `(tactic| exact value_grows _)
+
+theorem check_grows (h : Huffman) (b : Bool) : Grows (h.check b) := by unfold Huffman.check; grow_steps
+
+macro_rules | `(tactic| grow_step) => `(tactic| exact check_grows _ _)
+
+theorem forIn_grows (l : List Nat) (init : β) (f : Nat → β → Dec (ForInStep β)) (hf : ∀ a b, Grows (f a b)) :
+    Grows (forIn l init f) := by
+  induction l generalizing init with
+  | nil => exact pure_grows init
+  | cons a as ih =>
+    rw [List.forIn_cons]
+    refine (hf a init).bind fun r => ?_
+    split
+    · exact pure_grows _
+    · exact ih _
+
+theorem copy_grows (len : Nat) : Grows (copy len) := fun ⟨input, w⟩ s => by
+  unfold copy
+  simp only [Dec.bind_run, Dec.read_run, Dec.get_run]
+  split
+  · simp only [Dec.bind_run, Dec.set_run, Dec.throw_run, Result.state]; exact ⟨_, rfl⟩
+  · simp only [Dec.set_run, Result.state]; exact ⟨_, rfl⟩
+
+theorem stored_grows : Grows stored := by
+  rw [stored_eq]
+  refine Grows.bind ?_ copy_grows
+  unfold storedHead
+  refine (modify_pos_grows fun p => (p + 7) / 8 * 8).bind fun _ => ?_
+  grow_steps
+
+macro_rules | `(tactic| grow_step) => `(tactic| exact stored_grows)
+
+theorem codes_grows (lit dist : Huffman) : ∀ n, Grows (codes lit dist n)
+  | 0 => by unfold codes; exact throw_grows _
+  | n + 1 => by
+    unfold codes
+    grow_steps
+    all_goals exact codes_grows lit dist n
+
+theorem readLengths_grows (cl : Huffman) (total : Nat) : ∀ n acc, Grows (readLengths cl total n acc)
+  | 0, _ => by unfold readLengths; exact throw_grows _
+  | n + 1, acc => by
+    unfold readLengths
+    grow_steps
+    all_goals exact readLengths_grows cl total n _
+
+theorem dynamicTables_grows : Grows dynamicTables := by
+  unfold dynamicTables
+  grow_steps
+  all_goals first
+    | exact (by rw [Std.Legacy.Range.forIn_eq_forIn_range']; exact forIn_grows _ _ _ fun _ _ => by grow_steps)
+    | exact readLengths_grows _ _ _ _
+
+macro_rules | `(tactic| grow_step) => `(tactic| exact dynamicTables_grows)
+
+theorem blocks_grows : ∀ n, Grows (blocks n)
+  | 0 => by unfold blocks; exact throw_grows _
+  | n + 1 => by
+    unfold blocks
+    grow_steps
+    all_goals first
+      | exact codes_grows _ _ _
+      | exact blocks_grows n
+
 end Zlib.Window
