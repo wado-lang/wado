@@ -2348,14 +2348,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 field_index,
             } => {
                 let target = self.expr(inner)?;
-                match self.tr.tt.get(self.tr.tt.peel_spelled_refs(inner.type_id)) {
-                    ResolvedType::Tuple(elems) => {
-                        tuple_field(&target, *field_index as usize, elems.len())
-                    }
-                    _ => {
-                        let name = self.tr.tt.field_name(inner.type_id, *field_index);
-                        format!("{target}.{}", ident(&name))
-                    }
+                let object = self.tr.tt.peel_spelled_refs(inner.type_id);
+                if let ResolvedType::Tuple(elems) = self.tr.tt.get(object) {
+                    tuple_field(&target, *field_index as usize, elems.len())
+                } else {
+                    let name = self.tr.tt.field_name(object, *field_index);
+                    format!("{target}.{}", ident(&name))
                 }
             }
             TirExprKind::ArrayLiteral { elements } => {
