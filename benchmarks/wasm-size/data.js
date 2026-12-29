@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798557445542,
+  "lastUpdate": 1798559089987,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105965,6 +105965,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7938a045485338ed260bc37817d3d184b9966210"
         },
         "date": 1798557444664,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2946493d9d2430d64df8543ee86e5b9c9adff265",
+          "message": "Merge pull request #3389 from wado-lang/gfx/amazing-cray-0k5p00\n\nfeat(packages)!: wado.toml names every package a package's code reads",
+          "timestamp": "2026-12-29T12:25:40Z",
+          "tree_id": "e222281d52c91aa2a344f9470e9867ba4792005e",
+          "url": "https://github.com/wado-lang/wado/commit/2946493d9d2430d64df8543ee86e5b9c9adff265"
+        },
+        "date": 1798559089367,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
