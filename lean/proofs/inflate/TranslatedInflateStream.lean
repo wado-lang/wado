@@ -55,8 +55,8 @@ theorem holds_placed {P s : Nat} {out : ByteArray} {mem : Mem} (h : Holds (P + s
   exact this
 
 /-- What memory holds of the bytes past `out`, where it holds `out` and them. -/
-theorem holds_suffix {P s : Nat} {out y : ByteArray} {mem : Mem} (h : Holds (P + s) (out ++ y) 0 (out ++ y).size mem) :
-    Holds (P + (s + out.size)) y 0 y.size mem := by
+theorem holds_suffix {P s : Nat} {out y : ByteArray} {mem : Mem}
+    (h : Holds (P + s) (out ++ y) 0 (out ++ y).size mem) : Holds (P + (s + out.size)) y 0 y.size mem := by
   obtain ⟨h1, h2, h3⟩ := h
   rw [ByteArray.size_append] at h1 h2
   refine ⟨by omega, by omega, fun k _ hk => ?_⟩
@@ -118,15 +118,18 @@ theorem extend_from (fmt : Fmt) (X : ByteArray) (bytes : Lin) (P s : Nat) (out :
 
 theorem chkOf_empty (fmt : Fmt) : chkOf fmt .empty = initChk fmt := by cases fmt <;> rfl
 
-/-- `extend_checksum` over the `out` a member wrote at `s`, from the checksum
-the member started from: the member's checksum, the cells aside. -/
-theorem extend_eq (fmt : Fmt) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : Nat)
-    (hp : bytes.block.ptr = Int32.ofNat P) (hs : s + out.size < 2 ^ 31) (hF1 : max out.size 256 < F)
-    (hF2 : out.size / 16 + 2049 ≤ F) (mem : Mem) (hm : Holds (P + s) out 0 out.size mem) :
-    ∃ c, «core:deflate/extend_checksum» fmt (initChk fmt) bytes (Int32.ofNat s) (Int32.ofNat out.size) mem F =
-      .ok (chkOf fmt out, { mem with cells := c }) := by
-  have h := extend_from fmt .empty bytes P s out F hp hs hF1 hF2 mem hm
-  rwa [chkOf_empty, ByteArray.empty_append] at h
+/-- Of an output that holds `out` and then `y`: `y` is under 2^31 bytes, and
+`extend_checksum` over it, from the checksum of `X`, is the checksum of `X`
+then `y`, the cells aside. -/
+theorem OutG.extend {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
+    {out y : ByteArray} {mem : Mem} {F : Nat} (fmt : Fmt) (X : ByteArray)
+    (h : OutG base s pre S E Fr bytes (out ++ y) mem) (hF : 2 ^ 31 < F) :
+    y.size < 2 ^ 31 ∧ ∃ c, «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat (s + out.size))
+      (Int32.ofNat y.size) mem F = .ok (chkOf fmt (X ++ y), { mem with cells := c }) := by
+  obtain ⟨P, B, cap, hp, -, hcap, hcB, hB31, -, -, -, hH⟩ := h
+  have hy : (out ++ y).size = out.size + y.size := ByteArray.size_append
+  exact ⟨by omega, extend_from fmt X bytes P (s + out.size) y F (by rw [hp]) (by omega) (by omega) (by omega) mem
+    (holds_suffix hH)⟩
 
 /-- The output and the heap around it read no cell. -/
 theorem OutG.recells {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
@@ -202,7 +205,6 @@ theorem decode_body_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F pr
       (fun mem => OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out mem ∧
         Cont st Q mem pos b z.block z.last_block k)
       (BodyFrom data a Pi mi Q z o base s mx w pre E R (fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩) out X t) := by
-  have hmx := L.oq.hmx
   simp only [«core:deflate/core:deflate/InflateStream::decode_body»]
   refine Reaches.bind (decode_blocks_resumes L R hc z hst hout hseek hB hf hlo hb hs hR) ?_
   rintro ⟨r, z'⟩ mem hD
@@ -211,25 +213,19 @@ theorem decode_body_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F pr
     rw [ByteArray.size_append, i32_sub _ _ (by omega), show s + (out.size + y.size) - (s + out.size) = y.size by omega]
   rcases r with _ | e
   · obtain ⟨st', pos', b', out', bytes', hRo, hs', hB', hf', hlo', hb', rfl, hO, y, rfl⟩ := hD
-    obtain ⟨P, B, cap, hp, -, -, -, -, -, -, -, hH⟩ := id hO
-    have hy : (out ++ y).size = out.size + y.size := ByteArray.size_append
-    obtain ⟨c, hx⟩ := extend_from z.format X bytes' P (s + out.size) y F (by rw [hp]) (by omega) (by omega)
-      (by omega) mem (holds_suffix hH)
+    obtain ⟨hy, c, hx⟩ := OutG.extend z.format X hO hFo
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
     refine ⟨_, _, rfl, st', pos', b', bytes', y, hRo, hs', hB', hf', hlo', hb', ?_,
       OutG.recells (fun _ _ h => h) hO c⟩
-    simp only [withB, outWith, htot, cast_i32_u32 _ (show y.size < 2 ^ 31 by omega)]
+    simp only [withB, outWith, htot, cast_i32_u32 _ hy]
   · obtain ⟨he, st', o', blk, lb, bytes', out', rfl, hc', hm', rfl, hO, hS, y, rfl⟩ := hD
-    obtain ⟨P, B, cap, hp, -, hcap, hcB, hB31, -, -, -, hH⟩ := id hO
-    have hy : (out ++ y).size = out.size + y.size := ByteArray.size_append
-    obtain ⟨c, hx⟩ := extend_from z.format X bytes' P (s + out.size) y F (by rw [hp]) (by omega) (by omega)
-      (by omega) mem (holds_suffix hH)
+    obtain ⟨hy, c, hx⟩ := OutG.extend z.format X hO hFo
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
     refine ⟨_, _, rfl, he, st', _, blk, lb, bytes', y, ?_, hc', hm', rfl,
       OutG.recells (fun _ _ h => h) hO c, fun h => (hS h).recells c⟩
-    simp only [withB, outWith, htot, cast_i32_u32 _ (show y.size < 2 ^ 31 by omega)]
+    simp only [withB, outWith, htot, cast_i32_u32 _ hy]
 
 /-- `decode_body`, on a member's stream `z` whose blocks start at `pos` in the
 piece of the input from byte `a`, decodes them as the spec's `blocks` does, and
@@ -244,8 +240,8 @@ theorem decode_body_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) 
       (OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes .empty)
       (BodyDone data a Pi mi Q z o base s mx w pre E R (restFrom data w ⟨pos, .empty⟩)) := by
   have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
-  refine (decode_body_resumes (out := .empty) (k := Zlib.Resume.rest) L R hc z .empty 0 hst (by rw [hout]; simp) rfl (hB.of rfl rfl rfl rfl rfl) hf hlo
-    hb (by simpa using hs) ?_ (by rw [hck, chkOf_empty]) htot hFo).mono
+  refine (decode_body_resumes (out := .empty) (k := Zlib.Resume.rest) L R hc z .empty 0 hst (by rw [hout]; simp) rfl
+    (hB.of rfl rfl rfl rfl rfl) hf hlo hb (by simpa using hs) ?_ (by rw [hck, chkOf_empty]) htot hFo).mono
     (fun _ h => ⟨OutG.imp h fun h => ⟨h.1, fun e => fixedTabs_seekIn data a pos b (h.2 e)⟩, by rw [hblk]; rfl⟩)
     (fun _ _ h => BodyFrom.whole h)
   rw [← hR]; exact rest_blocks (by omega)
