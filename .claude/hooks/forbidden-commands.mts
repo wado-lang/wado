@@ -6,16 +6,9 @@ import { commandNames, denial, payloadCommand, readStdin } from "./shell-command
 
 const FORBIDDEN = [
   {
-    pattern: /^(sed|awk|perl|python(3(\.\d+)?)?)$/,
-    reason:
-      "sed, awk, perl, python and python3 are forbidden (AGENTS.md > Tooling): a rewrite keeps" +
-      " matching where it was not aimed. Edit with the editing tools, one call per change" +
-      " site; script anything else in Wado.",
-  },
-  {
     pattern: /^(nohup|setsid|disown)$/,
     reason:
-      "nohup, setsid and disown are forbidden (AGENTS.md > Tooling): a detached job notifies" +
+      "nohup, setsid and disown are forbidden: a detached job notifies" +
       " nobody when it exits. Run a long job through the harness's background mechanism.",
   },
   {
