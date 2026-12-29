@@ -372,11 +372,14 @@ toolchain that the libraries the task builds import, those included.
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
   Where the spec runs out of input, it fails with `TruncatedDeflateData` or
-  `OutputExceedsMax`, never as if the data were invalid.
-  It fails with the state's table and an output in a block of the heap as they
-  were (`Kept`), for the drops that follow. It needs the spec's fuel past the
-  bits left, which `blocks` gives `codes`. Each symbol's `reserve` may move
-  the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
+  `OutputExceedsMax`, never as if the data were invalid. Where it fails with
+  `TruncatedDeflateData`, its bit position and output are a point from which
+  the spec's `codesRest`, on that input followed by any more, ends as it does
+  from where the call started (`Rel`). It fails with the state as it was but
+  for its input position and bit buffer, and with an output in a block of the
+  heap as it was (`Kept`). It needs the spec's fuel past the bits left, which
+  `blocks` gives `codes`. Each symbol's `reserve` may move the output to a
+  bigger block (`TranslatedInflateGrow.pass_grows`), given
   room under 4 GiB for the block `SYMBOL_ROOM` past an output of `M` bytes
   grows to (`Room`: `base + 8 * (M + 273) + 1024`, with `M = min max Lc`),
   and a frame that reads
