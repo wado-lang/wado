@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798509255765,
+  "lastUpdate": 1798510421329,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105173,6 +105173,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d028bf952821131ba78d245fec65b9c058dd2ee2"
         },
         "date": 1798509254752,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8fae15824d51ef93217d79e1b4eea623a549a8e",
+          "message": "Merge pull request #3365 from wado-lang/gfx/handler-operations-by-declaration\n\nrefactor(compiler): find handler methods and dispatchers by declaration",
+          "timestamp": "2026-12-29T10:32:36+09:00",
+          "tree_id": "fba79364bfa44a34e04fa9c6c40456985c8be62f",
+          "url": "https://github.com/wado-lang/wado/commit/d8fae15824d51ef93217d79e1b4eea623a549a8e"
+        },
+        "date": 1798510420447,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
