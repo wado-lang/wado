@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798525280910,
+  "lastUpdate": 1798526463254,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105437,6 +105437,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b829a751bc1eae8e1ea99c22c867b5981998f7c4"
         },
         "date": 1798525279858,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3f5b7c6d6e20882a08fb1e56a314807e048366b3",
+          "message": "Merge pull request #3375 from wado-lang/claude/emi-fix-20261229\n\nfix(EMI): breaking out of a returned block with a branching value no longer crashes the compiler",
+          "timestamp": "2026-12-29T15:11:01+09:00",
+          "tree_id": "a09437b9068be65fdb6e0d008757cc4c63a84b55",
+          "url": "https://github.com/wado-lang/wado/commit/3f5b7c6d6e20882a08fb1e56a314807e048366b3"
+        },
+        "date": 1798526462063,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
