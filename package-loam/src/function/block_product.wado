@@ -1,7 +1,6 @@
 //! onnxruntime's products by a weight quantized in blocks and the operators that
 //! fuse them, as `ContribOperators.md` defines each.
 
-use { is_block } from "../core.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { e2m1, e4m3 } from "./block_format.wado";
@@ -30,10 +29,7 @@ internal fn mat_mul_bnb4(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     let site = node.site();
     let columns = decomposed.count_attr("K")?;
     let rows = decomposed.count_attr("N")?;
-    let block = decomposed.int_attr("block_size")?;
-    if !is_block(block) {
-        return Result::Err(`${site}: block_size ${block} is not a power of 2 from 16`);
-    }
+    let block = decomposed.block_attr()?;
     let floats = match decomposed.int_attr("quant_type")? {
         0 => FP4,
         1 => NF4,
@@ -109,10 +105,7 @@ internal fn mat_mul_n_bits(decomposed: &mut Decomposed, body: &mut FunctionBody)
     // the elements the block multiplies.
     decomposed.ranked(3, 2)?;
     decomposed.shaped_as(3, 2)?;
-    let block = decomposed.int_attr("block_size")?;
-    if !is_block(block) {
-        return Result::Err(`${site}: block_size ${block} is not a power of 2 from 16`);
-    }
+    let block = decomposed.block_attr()?;
     let middle = 1 as i64 << decomposed.int_attr("bits")? - 1;
     operands[3] = "";
     for let at of [0, 2, 5] {

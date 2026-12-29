@@ -7,7 +7,8 @@ use std::slice::from_ref;
 use loam_oracle::model::{Attr, BFLOAT16, BOOL, FLOAT, FLOAT16, INT32, Node, UINT8, node};
 
 use super::{
-    Spec, T, bytes, f, float, floats, held_in, i, int64, integers, ints, one, s, scales, to,
+    Spec, T, bytes, f, float, floats, held_in, i, int64, integers, ints, one, over_halves, s,
+    scales, to,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -19,6 +20,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     routed(add);
     latent(add);
     fp4_weights(add);
+    gathered_tables(add);
 }
 
 /// `MatMulNBits` of 40 columns into 3 rows by blocks of 32, whose operands after
@@ -744,4 +746,41 @@ fn fp4_weights(add: &mut impl FnMut(&str, Spec)) {
         "Fp4WeightDefaultBlock",
         fp4(float(&[1, 20]), [20, 2, 16], FLOAT16, false, &[]),
     );
+}
+
+/// `GatherBlockQuantized` of a table of the bytes `table`, codes of `bits` in
+/// blocks of `block`, by the scales `steps` and the packed zero points `zeros`,
+/// an empty shape for none, at indices counting from the end and past it. The
+/// node takes the attributes `more` too.
+pub(super) fn gathered(
+    table: &[i64],
+    [bits, block]: [i64; 2],
+    steps: &[i64],
+    zeros: &[i64],
+    more: &[(&str, Attr)],
+) -> Spec {
+    let mut inits = vec![("D", bytes(table, 3)), ("W", scales(steps))];
+    let mut operands = vec!["D", "I", "W"];
+    if !zeros.is_empty() {
+        inits.push(("Z", bytes(zeros, 4)));
+        operands.push("Z");
+    }
+    let mut attrs = vec![("bits", i(bits)), ("block_size", i(block))];
+    attrs.extend(more.iter().cloned());
+    Spec::new(
+        &[("I", int64(&[2, 2], &[4, -1, 0, 7]))],
+        one("com.microsoft.GatherBlockQuantized", &operands, &attrs),
+    )
+    .inits(&inits)
+    .microsoft()
+}
+
+fn gathered_tables(add: &mut impl FnMut(&str, Spec)) {
+    let last = [("quantize_axis", i(-1))];
+    let nibbles = gathered(&[5, 3, 20], [4, 32], &[5, 3, 2], &[5, 3, 1], &last);
+    add("GatherBlocksOfThreeAxes", nibbles);
+    let crumbs = gathered(&[5, 2, 2, 5], [2, 16], &[5, 2, 2, 2], &[], &last);
+    add("GatherBlocksOfFourAxes", crumbs);
+    let bytes = gathered(&[5, 2, 20], [8, 16], &[5, 2, 2], &[5, 2, 2], &last);
+    add("GatherBlocksOfHalfScales", over_halves(bytes, &["W"]));
 }

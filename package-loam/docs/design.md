@@ -127,7 +127,8 @@ decomposition does not read is an error in the decomposition.
 ### Where a Failure Is Reported
 
 A core operation keeps the ONNX node it came from. Every refusal names that
-node and its operator, never the core operation alone.
+node and its operator, never the core operation alone. So does a run that stops
+in a step of the host, such as one given a category the model does not list.
 
 ## The Probe
 
