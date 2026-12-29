@@ -195,63 +195,25 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(29)
 
-array Array<u8> (mut u8);  // TypeId(30)
+array Array<[i32,i32,i32]> (mut ref "tuple//[i32, i32, i32]");  // TypeId(30)
 
-struct tuple//[i32, i32, i32] {  // TypeId(31)
-    mut 0: i32,
-    mut 1: i32,
-    mut 2: i32,
-}
+array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(31)
 
 array Array<i32> (mut i32);  // TypeId(32)
 
-array Array<u32> (mut u32);  // TypeId(33)
+array Array<u16> (mut u16);  // TypeId(33)
 
-struct tuple//[i32, i32] {  // TypeId(34)
-    0: i32,
-    1: i32,
-}
+array Array<u32> (mut u32);  // TypeId(34)
 
-struct tuple//[u8, i32, u8] {  // TypeId(35)
-    0: u8,
-    1: i32,
-    2: u8,
-}
+array Array<u8> (mut u8);  // TypeId(35)
 
-struct tuple//[u8, u8] {  // TypeId(36)
-    0: u8,
-    1: u8,
-}
-
-struct tuple//[bool, core:prelude/option.wado/Option<i32>] {  // TypeId(37)
-    0: bool,
-    1: ref "core:prelude/option.wado//Option<i32>",
-}
-
-array Array<u16> (mut u16);  // TypeId(38)
-
-array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(39)
-
-array Array<[i32,i32,i32]> (mut ref "tuple//[i32, i32, i32]");  // TypeId(40)
-
-struct tuple//[i32, i32, core:deflate/DeflateError] {  // TypeId(41)
-    0: i32,
-    1: i32,
-    2: "core:deflate//enum:DeflateError",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError] {  // TypeId(42)
-    0: i32,
-    1: ref null "core:prelude/list.wado//List<u8>",
-    2: "core:deflate//enum:DeflateError",
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(43)
+variant core:deflate//OpenBlock {  // TypeId(36)
     None,
-    Some(i32),
+    Stored(i32),
+    Coded,
 }
 
-variant core:deflate//Part {  // TypeId(44)
+variant core:deflate//Part {  // TypeId(37)
     Header,
     Fields(u8),
     Counted(ref "tuple//[u8, i32, u8]"),
@@ -261,17 +223,55 @@ variant core:deflate//Part {  // TypeId(44)
     End,
 }
 
-variant core:deflate//OpenBlock {  // TypeId(45)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(38)
     None,
-    Stored(i32),
-    Coded,
+    Some(i32),
+}
+
+struct tuple//[bool, core:prelude/option.wado/Option<i32>] {  // TypeId(39)
+    0: bool,
+    1: ref "core:prelude/option.wado//Option<i32>",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError] {  // TypeId(40)
+    0: i32,
+    1: ref null "core:prelude/list.wado//List<u8>",
+    2: "core:deflate//enum:DeflateError",
+}
+
+struct tuple//[i32, i32, core:deflate/DeflateError] {  // TypeId(41)
+    0: i32,
+    1: i32,
+    2: "core:deflate//enum:DeflateError",
+}
+
+struct tuple//[i32, i32, i32] {  // TypeId(42)
+    mut 0: i32,
+    mut 1: i32,
+    mut 2: i32,
+}
+
+struct tuple//[i32, i32] {  // TypeId(43)
+    0: i32,
+    1: i32,
+}
+
+struct tuple//[u8, i32, u8] {  // TypeId(44)
+    0: u8,
+    1: i32,
+    2: u8,
+}
+
+struct tuple//[u8, u8] {  // TypeId(45)
+    0: u8,
+    1: u8,
 }
 
 struct core:prelude//$Cell<bool> {  // TypeId(46)
     mut value: bool,
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(47)
+struct core:deflate//OpenBlock::Stored {  // TypeId(47)
     discriminant: i32,
     payload_0: i32,
 }
@@ -291,7 +291,7 @@ struct core:deflate//Part::Terminated {  // TypeId(50)
     payload_0: ref "tuple//[u8, u8]",
 }
 
-struct core:deflate//OpenBlock::Stored {  // TypeId(51)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(51)
     discriminant: i32,
     payload_0: i32,
 }

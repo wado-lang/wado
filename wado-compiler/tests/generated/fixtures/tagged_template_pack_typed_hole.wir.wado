@@ -23,20 +23,20 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(3)
 
-array Array<u8> (mut u8);  // TypeId(4)
-
-variant ./tagged_template_pack_typed_hole.wado//Shape {  // TypeId(5)
+variant ./tagged_template_pack_typed_hole.wado//Shape {  // TypeId(4)
     Circle(i32),
     Named(ref "core:prelude/string.wado//String"),
     Empty,
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(6)
-    value: i32,
+array Array<u8> (mut u8);  // TypeId(5)
+
+struct core:prelude//$Cell<./tagged_template_pack_typed_hole.wado/Shape> {  // TypeId(6)
+    value: ref "./tagged_template_pack_typed_hole.wado//Shape",
 }
 
-struct core:prelude//$Cell<./tagged_template_pack_typed_hole.wado/Shape> {  // TypeId(7)
-    value: ref "./tagged_template_pack_typed_hole.wado//Shape",
+struct core:prelude//$Cell<i32> {  // TypeId(7)
+    value: i32,
 }
 
 struct ./tagged_template_pack_typed_hole.wado//Shape::Circle {  // TypeId(8)

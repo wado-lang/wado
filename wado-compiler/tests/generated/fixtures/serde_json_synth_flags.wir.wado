@@ -102,66 +102,66 @@ enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 
 
 array Array<u8> (mut u8);  // TypeId(16)
 
-variant core:prelude/option.wado//Result<u32,core:serde/DeserializeError> {  // TypeId(17)
-    Ok(u32),
-    Err(ref "core:serde//DeserializeError"),
-}
-
-variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(18)
+variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(17)
     Ok(ref "core:prelude/string.wado//String"),
     Err(ref "core:serde//SerializeError"),
 }
 
-struct core:prelude//$Cell<u32> {  // TypeId(19)
-    value: u32,
+variant core:prelude/option.wado//Result<u32,core:serde/DeserializeError> {  // TypeId(18)
+    Ok(u32),
+    Err(ref "core:serde//DeserializeError"),
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(20)
-    value: i64,
-}
-
-struct core:prelude//$Cell<char> {  // TypeId(21)
+struct core:prelude//$Cell<char> {  // TypeId(19)
     value: char,
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>> {  // TypeId(20)
+    value: ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<u32,core:serde/DeserializeError>> {  // TypeId(21)
+    value: ref "core:prelude/option.wado//Result<u32,core:serde/DeserializeError>",
 }
 
 struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(22)
     value: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>> {  // TypeId(23)
-    value: ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>",
+struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(23)
+    value: "core:serde//enum:DeserializeErrorKind",
 }
 
 struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(24)
     value: "core:serde//enum:SerializeErrorKind",
 }
 
-struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(25)
-    value: "core:serde//enum:DeserializeErrorKind",
+struct core:prelude//$Cell<i64> {  // TypeId(25)
+    value: i64,
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<u32,core:serde/DeserializeError>> {  // TypeId(26)
-    value: ref "core:prelude/option.wado//Result<u32,core:serde/DeserializeError>",
+struct core:prelude//$Cell<u32> {  // TypeId(26)
+    value: u32,
 }
 
-struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Ok {  // TypeId(27)
-    discriminant: i32,
-    payload_0: u32,
-}
-
-struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Err {  // TypeId(28)
-    discriminant: i32,
-    payload_0: ref "core:serde//DeserializeError",
-}
-
-struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok {  // TypeId(29)
+struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok {  // TypeId(27)
     discriminant: i32,
     payload_0: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Err {  // TypeId(30)
+struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Err {  // TypeId(28)
     discriminant: i32,
     payload_0: ref "core:serde//SerializeError",
+}
+
+struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Ok {  // TypeId(29)
+    discriminant: i32,
+    payload_0: u32,
+}
+
+struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Err {  // TypeId(30)
+    discriminant: i32,
+    payload_0: ref "core:serde//DeserializeError",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(31)

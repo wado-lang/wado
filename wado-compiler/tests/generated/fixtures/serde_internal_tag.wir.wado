@@ -326,65 +326,39 @@ enum core:serde//enum:SerializeErrorKind { UnsupportedValue = 0, Custom = 1 };  
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(52)
 
-array Array<u8> (mut u8);  // TypeId(53)
-
-struct tuple//[u64, u64] {  // TypeId(54)
-    0: u64,
-    1: u64,
+variant ./serde_internal_tag.wado//PreTokenizer {  // TypeId(53)
+    ByteLevel(ref "./serde_internal_tag.wado//ByteLevel"),
+    Whitespace,
+    Split(ref "./serde_internal_tag.wado//Split"),
 }
 
-struct tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128] {  // TypeId(55)
-    0: ref "core:prelude/int128.wado//u128",
-    1: ref "core:prelude/int128.wado//u128",
-}
+array Array<./serde_internal_tag.wado/PreTokenizer> (mut ref "./serde_internal_tag.wado//PreTokenizer");  // TypeId(54)
 
-array Array<i32> (mut i32);  // TypeId(56)
+array Array<bool> (mut bool);  // TypeId(55)
 
-array Array<u64> (mut u64);  // TypeId(57)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(56)
 
-array Array<u32> (mut u32);  // TypeId(58)
+array Array<core:value/Value> (mut ref "core:value//Value");  // TypeId(57)
 
-struct tuple//[i32, i32] {  // TypeId(59)
-    0: i32,
-    1: i32,
-}
+array Array<i32> (mut i32);  // TypeId(58)
 
-array Array<bool> (mut bool);  // TypeId(60)
+array Array<u32> (mut u32);  // TypeId(59)
 
-struct tuple//[u8, u8, u64, bool] {  // TypeId(61)
-    0: u8,
-    1: u8,
-    2: u64,
-    3: bool,
-}
+array Array<u64> (mut u64);  // TypeId(60)
 
-struct tuple//[i64, bool, i32] {  // TypeId(62)
-    0: i64,
-    1: bool,
-    2: i32,
-}
+array Array<u8> (mut u8);  // TypeId(61)
 
-array Array<core:value/Value> (mut ref "core:value//Value");  // TypeId(63)
-
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(64)
-
-struct tuple//[core:prelude/string.wado/String, core:value/Value] {  // TypeId(65)
-    0: ref "core:prelude/string.wado//String",
-    1: ref "core:value//Value",
-}
-
-struct tuple//[./serde_internal_tag.wado/PreTokenizer] {  // TypeId(66)
-    0: ref "./serde_internal_tag.wado//PreTokenizer",
-}
-
-array Array<./serde_internal_tag.wado/PreTokenizer> (mut ref "./serde_internal_tag.wado//PreTokenizer");  // TypeId(67)
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(68)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(62)
     None,
     Some(i32),
 }
 
-variant core:value//Value {  // TypeId(69)
+variant core:prelude/option.wado//Result<core:prelude/list.wado/List<./serde_internal_tag.wado/PreTokenizer>,core:serde/DeserializeError> {  // TypeId(63)
+    Ok(ref "core:prelude/list.wado//List<./serde_internal_tag.wado/PreTokenizer>"),
+    Err(ref "core:serde//DeserializeError"),
+}
+
+variant core:value//Value {  // TypeId(64)
     Null,
     Bool(bool),
     Int(i64),
@@ -400,19 +374,45 @@ variant core:value//Value {  // TypeId(69)
     Unknown(ref "core:prelude/list.wado//List<u8>"),
 }
 
-variant ./serde_internal_tag.wado//PreTokenizer {  // TypeId(70)
-    ByteLevel(ref "./serde_internal_tag.wado//ByteLevel"),
-    Whitespace,
-    Split(ref "./serde_internal_tag.wado//Split"),
+struct tuple//[./serde_internal_tag.wado/PreTokenizer] {  // TypeId(65)
+    0: ref "./serde_internal_tag.wado//PreTokenizer",
 }
 
-variant core:prelude/option.wado//Result<core:prelude/list.wado/List<./serde_internal_tag.wado/PreTokenizer>,core:serde/DeserializeError> {  // TypeId(71)
-    Ok(ref "core:prelude/list.wado//List<./serde_internal_tag.wado/PreTokenizer>"),
-    Err(ref "core:serde//DeserializeError"),
+struct tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128] {  // TypeId(66)
+    0: ref "core:prelude/int128.wado//u128",
+    1: ref "core:prelude/int128.wado//u128",
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(72)
-    value: i64,
+struct tuple//[core:prelude/string.wado/String, core:value/Value] {  // TypeId(67)
+    0: ref "core:prelude/string.wado//String",
+    1: ref "core:value//Value",
+}
+
+struct tuple//[i32, i32] {  // TypeId(68)
+    0: i32,
+    1: i32,
+}
+
+struct tuple//[i64, bool, i32] {  // TypeId(69)
+    0: i64,
+    1: bool,
+    2: i32,
+}
+
+struct tuple//[u64, u64] {  // TypeId(70)
+    0: u64,
+    1: u64,
+}
+
+struct tuple//[u8, u8, u64, bool] {  // TypeId(71)
+    0: u8,
+    1: u8,
+    2: u64,
+    3: bool,
+}
+
+struct core:prelude//$Cell<./serde_internal_tag.wado/PreTokenizer> {  // TypeId(72)
+    value: ref "./serde_internal_tag.wado//PreTokenizer",
 }
 
 struct core:prelude//$Cell<bool> {  // TypeId(73)
@@ -427,100 +427,100 @@ struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(75)
     value: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude//$Cell<core:value/Value> {  // TypeId(76)
-    value: ref "core:value//Value",
-}
-
-struct core:prelude//$Cell<./serde_internal_tag.wado/PreTokenizer> {  // TypeId(77)
-    value: ref "./serde_internal_tag.wado//PreTokenizer",
-}
-
-struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(78)
-    value: "core:serde//enum:SerializeErrorKind",
-}
-
-struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(79)
+struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(76)
     value: "core:serde//enum:DeserializeErrorKind",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(80)
-    discriminant: i32,
-    payload_0: i32,
+struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(77)
+    value: "core:serde//enum:SerializeErrorKind",
 }
 
-struct core:value//Value::Bool {  // TypeId(81)
-    discriminant: i32,
-    payload_0: bool,
+struct core:prelude//$Cell<core:value/Value> {  // TypeId(78)
+    value: ref "core:value//Value",
 }
 
-struct core:value//Value::Int {  // TypeId(82)
-    discriminant: i32,
-    payload_0: i64,
+struct core:prelude//$Cell<i64> {  // TypeId(79)
+    value: i64,
 }
 
-struct core:value//Value::UInt {  // TypeId(83)
-    discriminant: i32,
-    payload_0: u64,
-}
-
-struct core:value//Value::Int128 {  // TypeId(84)
-    discriminant: i32,
-    payload_0: ref "core:prelude/int128.wado//i128",
-}
-
-struct core:value//Value::UInt128 {  // TypeId(85)
-    discriminant: i32,
-    payload_0: ref "core:prelude/int128.wado//u128",
-}
-
-struct core:value//Value::Float {  // TypeId(86)
-    discriminant: i32,
-    payload_0: f64,
-}
-
-struct core:value//Value::String {  // TypeId(87)
-    discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//String",
-}
-
-struct core:value//Value::Bytes {  // TypeId(88)
-    discriminant: i32,
-    payload_0: ref "core:prelude/list.wado//List<u8>",
-}
-
-struct core:value//Value::List {  // TypeId(89)
-    discriminant: i32,
-    payload_0: ref "core:prelude/list.wado//List<core:value/Value>",
-}
-
-struct core:value//Value::Object {  // TypeId(90)
-    discriminant: i32,
-    payload_0: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>",
-}
-
-struct core:value//Value::Unknown {  // TypeId(91)
-    discriminant: i32,
-    payload_0: ref "core:prelude/list.wado//List<u8>",
-}
-
-struct ./serde_internal_tag.wado//PreTokenizer::ByteLevel {  // TypeId(92)
+struct ./serde_internal_tag.wado//PreTokenizer::ByteLevel {  // TypeId(80)
     discriminant: i32,
     payload_0: ref "./serde_internal_tag.wado//ByteLevel",
 }
 
-struct ./serde_internal_tag.wado//PreTokenizer::Split {  // TypeId(93)
+struct ./serde_internal_tag.wado//PreTokenizer::Split {  // TypeId(81)
     discriminant: i32,
     payload_0: ref "./serde_internal_tag.wado//Split",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/list.wado/List<./serde_internal_tag.wado/PreTokenizer>,core:serde/DeserializeError>::Ok {  // TypeId(94)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(82)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct core:prelude/option.wado//Result<core:prelude/list.wado/List<./serde_internal_tag.wado/PreTokenizer>,core:serde/DeserializeError>::Ok {  // TypeId(83)
     discriminant: i32,
     payload_0: ref "core:prelude/list.wado//List<./serde_internal_tag.wado/PreTokenizer>",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/list.wado/List<./serde_internal_tag.wado/PreTokenizer>,core:serde/DeserializeError>::Err {  // TypeId(95)
+struct core:prelude/option.wado//Result<core:prelude/list.wado/List<./serde_internal_tag.wado/PreTokenizer>,core:serde/DeserializeError>::Err {  // TypeId(84)
     discriminant: i32,
     payload_0: ref "core:serde//DeserializeError",
+}
+
+struct core:value//Value::Bool {  // TypeId(85)
+    discriminant: i32,
+    payload_0: bool,
+}
+
+struct core:value//Value::Int {  // TypeId(86)
+    discriminant: i32,
+    payload_0: i64,
+}
+
+struct core:value//Value::UInt {  // TypeId(87)
+    discriminant: i32,
+    payload_0: u64,
+}
+
+struct core:value//Value::Int128 {  // TypeId(88)
+    discriminant: i32,
+    payload_0: ref "core:prelude/int128.wado//i128",
+}
+
+struct core:value//Value::UInt128 {  // TypeId(89)
+    discriminant: i32,
+    payload_0: ref "core:prelude/int128.wado//u128",
+}
+
+struct core:value//Value::Float {  // TypeId(90)
+    discriminant: i32,
+    payload_0: f64,
+}
+
+struct core:value//Value::String {  // TypeId(91)
+    discriminant: i32,
+    payload_0: ref "core:prelude/string.wado//String",
+}
+
+struct core:value//Value::Bytes {  // TypeId(92)
+    discriminant: i32,
+    payload_0: ref "core:prelude/list.wado//List<u8>",
+}
+
+struct core:value//Value::List {  // TypeId(93)
+    discriminant: i32,
+    payload_0: ref "core:prelude/list.wado//List<core:value/Value>",
+}
+
+struct core:value//Value::Object {  // TypeId(94)
+    discriminant: i32,
+    payload_0: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>",
+}
+
+struct core:value//Value::Unknown {  // TypeId(95)
+    discriminant: i32,
+    payload_0: ref "core:prelude/list.wado//List<u8>",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(96)

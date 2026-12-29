@@ -73,18 +73,44 @@ enum core:prelude/async.wado//enum:CallState { Starting = 0, Started = 1, Return
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(14)
 
-array Array<u8> (mut u8);  // TypeId(15)
+array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(15)
 
-array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(16)
+array Array<u8> (mut u8);  // TypeId(16)
 
-struct tuple//[u8, u8, u8, u8] {  // TypeId(17)
-    0: u8,
-    1: u8,
-    2: u8,
-    3: u8,
+array Array<wasi:sockets/types.wado/IpAddress> (mut ref "wasi:sockets/types.wado//IpAddress");  // TypeId(17)
+
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(18)
+    Unreported,
+    Call("core:prelude/async.wado//enum:CallState"),
+    Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-struct tuple//[u16, u16, u16, u16, u16, u16, u16, u16] {  // TypeId(18)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(19)
+    None,
+    Some(ref null "core:prelude/async.wado//ArgBuffer"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(20)
+    None,
+    Some(ref null "core:prelude/async.wado//ResultBuffer"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(21)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(22)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode> {  // TypeId(23)
+    Ok(ref "core:prelude/list.wado//List<wasi:sockets/types.wado/IpAddress>"),
+    Err(ref "wasi:sockets/ip_name_lookup.wado//ErrorCode"),
+}
+
+struct tuple//[u16, u16, u16, u16, u16, u16, u16, u16] {  // TypeId(24)
     0: u16,
     1: u16,
     2: u16,
@@ -95,37 +121,11 @@ struct tuple//[u16, u16, u16, u16, u16, u16, u16, u16] {  // TypeId(18)
     7: u16,
 }
 
-array Array<wasi:sockets/types.wado/IpAddress> (mut ref "wasi:sockets/types.wado//IpAddress");  // TypeId(19)
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(20)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(21)
-    Unreported,
-    Call("core:prelude/async.wado//enum:CallState"),
-    Copied("core:prelude/async.wado//enum:CopyResult"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(22)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(23)
-    None,
-    Some(ref null "core:prelude/async.wado//ResultBuffer"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(24)
-    None,
-    Some(ref null "core:prelude/async.wado//ArgBuffer"),
-}
-
-variant wasi:sockets/types.wado//IpAddress {  // TypeId(25)
-    Ipv4(ref "tuple//[u8, u8, u8, u8]"),
-    Ipv6(ref "tuple//[u16, u16, u16, u16, u16, u16, u16, u16]"),
+struct tuple//[u8, u8, u8, u8] {  // TypeId(25)
+    0: u8,
+    1: u8,
+    2: u8,
+    3: u8,
 }
 
 variant wasi:sockets/ip_name_lookup.wado//ErrorCode {  // TypeId(26)
@@ -137,25 +137,25 @@ variant wasi:sockets/ip_name_lookup.wado//ErrorCode {  // TypeId(26)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode> {  // TypeId(27)
-    Ok(ref "core:prelude/list.wado//List<wasi:sockets/types.wado/IpAddress>"),
-    Err(ref "wasi:sockets/ip_name_lookup.wado//ErrorCode"),
+variant wasi:sockets/types.wado//IpAddress {  // TypeId(27)
+    Ipv4(ref "tuple//[u8, u8, u8, u8]"),
+    Ipv6(ref "tuple//[u16, u16, u16, u16, u16, u16, u16, u16]"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(28)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>> {  // TypeId(28)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>> {  // TypeId(29)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>> {  // TypeId(30)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>> {  // TypeId(29)
     mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>> {  // TypeId(31)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>> {  // TypeId(30)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(31)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
 type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32);  // TypeId(32)
@@ -172,44 +172,44 @@ struct canonical//CanonicalClosure_1 {  // TypeId(35)
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(36)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(37)
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(36)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CallState",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(38)
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(37)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some {  // TypeId(39)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some {  // TypeId(40)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/async.wado//ResultBuffer",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some {  // TypeId(41)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some {  // TypeId(38)
     discriminant: i32,
     payload_0: ref null "core:prelude/async.wado//ArgBuffer",
 }
 
-struct wasi:sockets/types.wado//IpAddress::Ipv4 {  // TypeId(42)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some {  // TypeId(39)
     discriminant: i32,
-    payload_0: ref "tuple//[u8, u8, u8, u8]",
+    payload_0: ref null "core:prelude/async.wado//ResultBuffer",
 }
 
-struct wasi:sockets/types.wado//IpAddress::Ipv6 {  // TypeId(43)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some {  // TypeId(40)
     discriminant: i32,
-    payload_0: ref "tuple//[u16, u16, u16, u16, u16, u16, u16, u16]",
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(41)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>::Ok {  // TypeId(42)
+    discriminant: i32,
+    payload_0: ref "core:prelude/list.wado//List<wasi:sockets/types.wado/IpAddress>",
+}
+
+struct core:prelude/option.wado//Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>::Err {  // TypeId(43)
+    discriminant: i32,
+    payload_0: ref "wasi:sockets/ip_name_lookup.wado//ErrorCode",
 }
 
 struct wasi:sockets/ip_name_lookup.wado//ErrorCode::Other {  // TypeId(44)
@@ -217,14 +217,14 @@ struct wasi:sockets/ip_name_lookup.wado//ErrorCode::Other {  // TypeId(44)
     payload_0: ref null "core:prelude/string.wado//String",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>::Ok {  // TypeId(45)
+struct wasi:sockets/types.wado//IpAddress::Ipv4 {  // TypeId(45)
     discriminant: i32,
-    payload_0: ref "core:prelude/list.wado//List<wasi:sockets/types.wado/IpAddress>",
+    payload_0: ref "tuple//[u8, u8, u8, u8]",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>::Err {  // TypeId(46)
+struct wasi:sockets/types.wado//IpAddress::Ipv6 {  // TypeId(46)
     discriminant: i32,
-    payload_0: ref "wasi:sockets/ip_name_lookup.wado//ErrorCode",
+    payload_0: ref "tuple//[u16, u16, u16, u16, u16, u16, u16, u16]",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(47)

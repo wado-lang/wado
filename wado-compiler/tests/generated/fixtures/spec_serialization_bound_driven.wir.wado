@@ -71,15 +71,15 @@ enum core:serde//enum:SerializeErrorKind { UnsupportedValue = 0, Custom = 1 };  
 
 array Array<u8> (mut u8);  // TypeId(12)
 
-struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(13)
+variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(13)
+    Ok(ref "core:prelude/string.wado//String"),
+    Err(ref "core:serde//SerializeError"),
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(14)
     0: i32,
     1: ref null "core:json//JsonStructSerializer",
     2: ref null "core:serde//SerializeError",
-}
-
-variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(14)
-    Ok(ref "core:prelude/string.wado//String"),
-    Err(ref "core:serde//SerializeError"),
 }
 
 struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(15)

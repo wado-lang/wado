@@ -75,57 +75,57 @@ enum core:prelude/async.wado//enum:CallState { Starting = 0, Started = 1, Return
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(14)
 
-array Array<u8> (mut u8);  // TypeId(15)
+array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(15)
 
-array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(16)
+array Array<u8> (mut u8);  // TypeId(16)
 
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>] {  // TypeId(17)
-    mut 0: ref null "core:prelude//$Resource",
-    mut 1: ref null "core:prelude/async.wado//StartedRead<u8>",
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(18)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(19)
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(17)
     Unreported,
     Call("core:prelude/async.wado//enum:CallState"),
     Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]> {  // TypeId(20)
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]> {  // TypeId(18)
     None,
     Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(21)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(19)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>> {  // TypeId(22)
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>] {  // TypeId(20)
+    mut 0: ref null "core:prelude//$Resource",
+    mut 1: ref null "core:prelude/async.wado//StartedRead<u8>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>> {  // TypeId(21)
     mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(23)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(22)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(24)
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(23)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CallState",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(25)
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(24)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some {  // TypeId(26)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some {  // TypeId(25)
     discriminant: i32,
     payload_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(26)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(27)

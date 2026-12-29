@@ -163,30 +163,30 @@ enum core:prelude/numparse.wado//enum:IntErrorKind { Empty = 0, InvalidDigit = 1
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(26)
 
-array Array<u8> (mut u8);  // TypeId(27)
-
-struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(28)
-    0: bool,
-    1: ref "core:prelude/string.wado//StrSlice",
-}
-
-array Array<u64> (mut u64);  // TypeId(29)
-
-array Array<u32> (mut u32);  // TypeId(30)
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(31)
-    None,
-    Some(i32),
-}
-
-variant ./serde_bound_driven.wado//Shape {  // TypeId(32)
+variant ./serde_bound_driven.wado//Shape {  // TypeId(27)
     Circle(f64),
     Point,
 }
 
-variant core:prelude/option.wado//Option<f64> {  // TypeId(33)
+array Array<u32> (mut u32);  // TypeId(28)
+
+array Array<u64> (mut u64);  // TypeId(29)
+
+array Array<u8> (mut u8);  // TypeId(30)
+
+variant core:prelude/option.wado//Option<f64> {  // TypeId(31)
     None,
     Some(f64),
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(32)
+    None,
+    Some(i32),
+}
+
+struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(33)
+    0: bool,
+    1: ref "core:prelude/string.wado//StrSlice",
 }
 
 struct core:prelude//$Cell<char> {  // TypeId(34)
@@ -197,19 +197,19 @@ struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(35)
     value: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(36)
+struct ./serde_bound_driven.wado//Shape::Circle {  // TypeId(36)
+    discriminant: i32,
+    payload_0: f64,
+}
+
+struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(37)
+    discriminant: i32,
+    payload_0: f64,
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(38)
     discriminant: i32,
     payload_0: i32,
-}
-
-struct ./serde_bound_driven.wado//Shape::Circle {  // TypeId(37)
-    discriminant: i32,
-    payload_0: f64,
-}
-
-struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(38)
-    discriminant: i32,
-    payload_0: f64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(39)

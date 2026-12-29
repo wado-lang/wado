@@ -33,12 +33,12 @@ struct core:prelude/iter.wado//IterZip<./affine_for_of_iterator.wado/Counter,cor
 
 struct core:prelude/iter.wado//IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32> {  // TypeId(6)
     mut inner: ref null "./affine_for_of_iterator.wado//Counter",
-    f: ref "canonical//CanonicalClosure_0",
+    f: ref "canonical//CanonicalClosure_1",
 }
 
 struct core:prelude/iter.wado//IterFilter<core:prelude/iter.wado/IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>,fn(i32)->bool> {  // TypeId(7)
     mut inner: ref null "core:prelude/iter.wado//IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>",
-    pred: ref "canonical//CanonicalClosure_1",
+    pred: ref "canonical//CanonicalClosure_0",
 }
 
 struct core:prelude/iter.wado//IterEnumerate<core:prelude/iter.wado/IterFilter<core:prelude/iter.wado/IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>,fn(i32)->bool>> {  // TypeId(8)
@@ -54,24 +54,24 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(12)
 
-struct tuple//[i32, i32] {  // TypeId(13)
-    0: i32,
-    1: i32,
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(14)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(13)
     None,
     Some(i32),
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> i32;  // TypeId(15)
+struct tuple//[i32, i32] {  // TypeId(14)
+    0: i32,
+    1: i32,
+}
+
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> bool;  // TypeId(15)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(16)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> bool;  // TypeId(17)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> i32;  // TypeId(17)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(18)
     env: ref null struct,
@@ -192,8 +192,8 @@ fn "./affine_for_of_iterator.wado/run"() with Stdout {
     let $match_17: ref null "tuple//[i32, i32]";
     let $licm_second_642: ref null "core:prelude/iter.wado//IterStepBy<core:prelude/iter.wado/IterChain<./affine_for_of_iterator.wado/Counter,./affine_for_of_iterator.wado/Counter>>";
     let $variant_payload_5: ref "tuple//[i32, i32]";
-    let $licm_pred_1553: ref "canonical//CanonicalClosure_1";
-    let $licm_f_1559: ref "canonical//CanonicalClosure_0";
+    let $licm_pred_1553: ref "canonical//CanonicalClosure_0";
+    let $licm_f_1559: ref "canonical//CanonicalClosure_1";
     let $sroa_t_h0_247: ref "core:prelude/option.wado//Option<i32>";
     $iter_0 = struct.new "./affine_for_of_iterator.wado//Counter" { n: 0, token: global:core:builtin::$shared$./affine_for_of_iterator.wado//Token$0 };
     $hfs_n_1562 = 0;
@@ -214,7 +214,7 @@ fn "./affine_for_of_iterator.wado/run"() with Stdout {
         }
         $iter_0.token = ref.null none;
     }
-    $iter_2 = struct.new "core:prelude/iter.wado//IterEnumerate<core:prelude/iter.wado/IterFilter<core:prelude/iter.wado/IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>,fn(i32)->bool>>" { inner: local.tee $drop_spill_3_25(struct.new "core:prelude/iter.wado//IterFilter<core:prelude/iter.wado/IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>,fn(i32)->bool>" { inner: struct.new "core:prelude/iter.wado//IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>" { inner: struct.new "./affine_for_of_iterator.wado//Counter" { n: 0, token: global:core:builtin::$shared$./affine_for_of_iterator.wado//Token$0 }, f: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./affine_for_of_iterator.wado//$Closure_0$1, func: ref.func "closure/./affine_for_of_iterator.wado/$closure_wrapper_0" } }, pred: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./affine_for_of_iterator.wado//$Closure_1$2, func: ref.func "closure/./affine_for_of_iterator.wado/$closure_wrapper_1" } }), count: 0 };
+    $iter_2 = struct.new "core:prelude/iter.wado//IterEnumerate<core:prelude/iter.wado/IterFilter<core:prelude/iter.wado/IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>,fn(i32)->bool>>" { inner: local.tee $drop_spill_3_25(struct.new "core:prelude/iter.wado//IterFilter<core:prelude/iter.wado/IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>,fn(i32)->bool>" { inner: struct.new "core:prelude/iter.wado//IterMap<./affine_for_of_iterator.wado/Counter,fn(i32)->i32>" { inner: struct.new "./affine_for_of_iterator.wado//Counter" { n: 0, token: global:core:builtin::$shared$./affine_for_of_iterator.wado//Token$0 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./affine_for_of_iterator.wado//$Closure_0$1, func: ref.func "closure/./affine_for_of_iterator.wado/$closure_wrapper_0" } }, pred: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./affine_for_of_iterator.wado//$Closure_1$2, func: ref.func "closure/./affine_for_of_iterator.wado/$closure_wrapper_1" } }), count: 0 };
     $licm_inner_1552 = $drop_spill_3_25.inner;
     $licm_pred_1553 = $drop_spill_3_25.pred;
     $iter_0 = $licm_inner_1552.inner;
@@ -228,8 +228,8 @@ fn "./affine_for_of_iterator.wado/run"() with Stdout {
                             $inline_core_prelude_iter_wado_IterEnumerate_core_prelude_iter_wado_IterFilter_core_prelude_iter_wado_IterMap___affine_for_of_iterator_wado_Counter_fn_i32___i32__fn_i32___bool___core_prelude_iter_wado_Iterator__nextwith___0__$inline_core_prelude_iter_wado_IterFilter_core_prelude_iter_wado_IterMap___affine_for_of_iterator_wado_Counter_fn_i32___i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline___affine_for_of_iterator_wado_Counter_core_prelude_iter_wado_Iterator__next_1: block {
                                 break_if $inline_core_prelude_iter_wado_IterEnumerate_core_prelude_iter_wado_IterFilter_core_prelude_iter_wado_IterMap___affine_for_of_iterator_wado_Counter_fn_i32___i32__fn_i32___bool___core_prelude_iter_wado_Iterator__nextwith___0__$inline_core_prelude_iter_wado_IterFilter_core_prelude_iter_wado_IterMap___affine_for_of_iterator_wado_Counter_fn_i32___i32__fn_i32___bool__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline___affine_for_of_iterator_wado_Counter_core_prelude_iter_wado_Iterator__next_1 local.tee $hfs_n_1562($iter_0.n) >= 3;
                                 $iter_0.n = local.tee $hfs_n_1562($hfs_n_1562 + 1);
-                                $hfs_n_1562 = call_ref "functype/$canonical_closure_fn_0"($licm_f_1559.func, $licm_f_1559.env, $hfs_n_1562);
-                                if call_ref "functype/$canonical_closure_fn_1"($licm_pred_1553.func, $licm_pred_1553.env, $hfs_n_1562) {
+                                $hfs_n_1562 = call_ref "functype/$canonical_closure_fn_1"($licm_f_1559.func, $licm_f_1559.env, $hfs_n_1562);
+                                if call_ref "functype/$canonical_closure_fn_0"($licm_pred_1553.func, $licm_pred_1553.env, $hfs_n_1562) {
                                     $iter_2.count = local.tee $mv_used_2($iter_2.count) + 1;
                                     break $inline_core_prelude_iter_wado_IterEnumerate_core_prelude_iter_wado_IterFilter_core_prelude_iter_wado_IterMap___affine_for_of_iterator_wado_Counter_fn_i32___i32__fn_i32___bool___core_prelude_iter_wado_Iterator__nextwith___0: struct.new "tuple//[i32, i32]" { 0: $mv_used_2, 1: $hfs_n_1562 };
                                 }

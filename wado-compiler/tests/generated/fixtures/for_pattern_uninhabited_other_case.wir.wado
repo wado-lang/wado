@@ -27,24 +27,24 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
+array Array<core:prelude/option.wado/Result<i32,!>> (mut ref "core:prelude/option.wado//Result<i32,!>");  // TypeId(5)
 
-array Array<core:prelude/option.wado/Result<i32,!>> (mut ref "core:prelude/option.wado//Result<i32,!>");  // TypeId(6)
+array Array<core:prelude/option.wado/Result<i32,[bool,!]>> (mut ref "core:prelude/option.wado//Result<i32,[bool,!]>");  // TypeId(6)
 
-struct tuple//[bool, !] {  // TypeId(7)
-    0: bool,
-}
+array Array<u8> (mut u8);  // TypeId(7)
 
-array Array<core:prelude/option.wado/Result<i32,[bool,!]>> (mut ref "core:prelude/option.wado//Result<i32,[bool,!]>");  // TypeId(8)
-
-variant core:prelude/option.wado//Result<i32,!> {  // TypeId(9)
+variant core:prelude/option.wado//Result<i32,!> {  // TypeId(8)
     Ok(i32),
     Err(()),
 }
 
-variant core:prelude/option.wado//Result<i32,[bool,!]> {  // TypeId(10)
+variant core:prelude/option.wado//Result<i32,[bool,!]> {  // TypeId(9)
     Ok(i32),
     Err(ref "tuple//[bool, !]"),
+}
+
+struct tuple//[bool, !] {  // TypeId(10)
+    0: bool,
 }
 
 struct core:prelude/option.wado//Result<i32,!>::Ok {  // TypeId(11)

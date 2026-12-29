@@ -40,19 +40,19 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(7)
 
-struct tuple//[i32, core:prelude/string.wado/String, bool] {  // TypeId(8)
+array Array<u8> (mut u8);  // TypeId(8)
+
+variant core:prelude/option.wado//Result<[i32,core:prelude/string.wado/String,bool],core:prelude/string.wado/String> {  // TypeId(9)
+    Ok(ref "tuple//[i32, core:prelude/string.wado/String, bool]"),
+    Err(ref "core:prelude/string.wado//String"),
+}
+
+struct tuple//[i32, core:prelude/string.wado/String, bool] {  // TypeId(10)
     0: i32,
     1: ref "core:prelude/string.wado//String",
     2: bool,
-}
-
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(9)
-
-variant core:prelude/option.wado//Result<[i32,core:prelude/string.wado/String,bool],core:prelude/string.wado/String> {  // TypeId(10)
-    Ok(ref "tuple//[i32, core:prelude/string.wado/String, bool]"),
-    Err(ref "core:prelude/string.wado//String"),
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Result<[i32,core:prelude/string.wado/String,bool],core:prelude/string.wado/String>> {  // TypeId(11)

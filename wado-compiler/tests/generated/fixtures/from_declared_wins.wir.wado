@@ -28,19 +28,19 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
-
-variant ./from_declared_wins.wado//Slot<i32> {  // TypeId(6)
+variant ./from_declared_wins.wado//Slot<i32> {  // TypeId(5)
     Full(i32),
     Empty,
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(7)
-    value: i32,
+array Array<u8> (mut u8);  // TypeId(6)
+
+struct core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>> {  // TypeId(7)
+    value: ref "./from_declared_wins.wado//Slot<i32>",
 }
 
-struct core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>> {  // TypeId(8)
-    value: ref "./from_declared_wins.wado//Slot<i32>",
+struct core:prelude//$Cell<i32> {  // TypeId(8)
+    value: i32,
 }
 
 struct ./from_declared_wins.wado//Slot<i32>::Full {  // TypeId(9)

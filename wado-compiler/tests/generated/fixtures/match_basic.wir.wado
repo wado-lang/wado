@@ -28,43 +28,43 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
-
-struct tuple//[i32, i32] {  // TypeId(6)
-    0: i32,
-    1: i32,
+variant ./match_basic.wado//Tree {  // TypeId(5)
+    Leaf(i32),
+    Node(ref "tuple//[i32, i32]"),
+    Empty,
 }
 
-array Array<./match_basic.wado/Tree> (mut ref "./match_basic.wado//Tree");  // TypeId(7)
+array Array<./match_basic.wado/Tree> (mut ref "./match_basic.wado//Tree");  // TypeId(6)
+
+array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(7)
 
 array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(8)
 
-array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(9)
+array Array<u8> (mut u8);  // TypeId(9)
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(10)
     None,
     Some(i32),
 }
 
-variant ./match_basic.wado//Tree {  // TypeId(11)
-    Leaf(i32),
-    Node(ref "tuple//[i32, i32]"),
-    Empty,
+struct tuple//[i32, i32] {  // TypeId(11)
+    0: i32,
+    1: i32,
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(12)
+struct ./match_basic.wado//Tree::Leaf {  // TypeId(12)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./match_basic.wado//Tree::Leaf {  // TypeId(13)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./match_basic.wado//Tree::Node {  // TypeId(14)
+struct ./match_basic.wado//Tree::Node {  // TypeId(13)
     discriminant: i32,
     payload_0: ref "tuple//[i32, i32]",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(14)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(15)

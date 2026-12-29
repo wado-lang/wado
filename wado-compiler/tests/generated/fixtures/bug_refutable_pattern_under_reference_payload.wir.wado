@@ -37,16 +37,16 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
-
-struct tuple//[i32, core:prelude/option.wado/Option<i64>] {  // TypeId(8)
-    0: i32,
-    1: ref "core:prelude/option.wado//Option<i64>",
+variant ./bug_refutable_pattern_under_reference_payload.wado//Shade {  // TypeId(7)
+    Dark(i32),
+    Light,
 }
 
-struct tuple//[i32, i64] {  // TypeId(9)
-    0: i32,
-    1: i64,
+array Array<u8> (mut u8);  // TypeId(8)
+
+variant core:prelude/option.wado//Option<i64> {  // TypeId(9)
+    None,
+    Some(i64),
 }
 
 struct tuple//[./bug_refutable_pattern_under_reference_payload.wado/Shade, i64] {  // TypeId(10)
@@ -54,91 +54,91 @@ struct tuple//[./bug_refutable_pattern_under_reference_payload.wado/Shade, i64] 
     1: i64,
 }
 
-struct tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]] {  // TypeId(11)
-    0: i32,
-    1: ref "tuple//[i32, core:prelude/option.wado/Option<i64>]",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<./bug_refutable_pattern_under_reference_payload.wado/Pair>] {  // TypeId(12)
-    0: i32,
-    1: ref null "./bug_refutable_pattern_under_reference_payload.wado//Pair",
-}
-
-struct tuple//[i32, [i32,core:prelude/option.wado/Option<./bug_refutable_pattern_under_reference_payload.wado/Pair>]] {  // TypeId(13)
+struct tuple//[i32, [i32,core:prelude/option.wado/Option<./bug_refutable_pattern_under_reference_payload.wado/Pair>]] {  // TypeId(11)
     0: i32,
     1: ref "tuple//[i32, core:prelude/option.wado/Option<./bug_refutable_pattern_under_reference_payload.wado/Pair>]",
 }
 
-variant core:prelude/option.wado//Option<i64> {  // TypeId(14)
-    None,
-    Some(i64),
+struct tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]] {  // TypeId(12)
+    0: i32,
+    1: ref "tuple//[i32, core:prelude/option.wado/Option<i64>]",
 }
 
-variant ./bug_refutable_pattern_under_reference_payload.wado//Shade {  // TypeId(15)
-    Dark(i32),
-    Light,
+struct tuple//[i32, core:prelude/option.wado/Option<./bug_refutable_pattern_under_reference_payload.wado/Pair>] {  // TypeId(13)
+    0: i32,
+    1: ref null "./bug_refutable_pattern_under_reference_payload.wado//Pair",
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(16)
-    value: i32,
+struct tuple//[i32, core:prelude/option.wado/Option<i64>] {  // TypeId(14)
+    0: i32,
+    1: ref "core:prelude/option.wado//Option<i64>",
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(17)
-    value: i64,
+struct tuple//[i32, i64] {  // TypeId(15)
+    0: i32,
+    1: i64,
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<i64>> {  // TypeId(18)
-    value: ref "core:prelude/option.wado//Option<i64>",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<&[i32,[i32,core:prelude/option.wado/Option<i64>]]>> {  // TypeId(19)
-    value: ref null "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]",
-}
-
-struct core:prelude//$Cell<[i32,[i32,core:prelude/option.wado/Option<i64>]]> {  // TypeId(20)
-    value: ref "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<&[./bug_refutable_pattern_under_reference_payload.wado/Shade,i64]>> {  // TypeId(21)
-    value: ref null "tuple//[./bug_refutable_pattern_under_reference_payload.wado/Shade, i64]",
-}
-
-struct core:prelude//$Cell<[./bug_refutable_pattern_under_reference_payload.wado/Shade,i64]> {  // TypeId(22)
-    value: ref "tuple//[./bug_refutable_pattern_under_reference_payload.wado/Shade, i64]",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<&[i32,i64]>> {  // TypeId(23)
-    value: ref null "tuple//[i32, i64]",
-}
-
-struct core:prelude//$Cell<[i32,i64]> {  // TypeId(24)
-    value: ref "tuple//[i32, i64]",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<&./bug_refutable_pattern_under_reference_payload.wado/Pair>> {  // TypeId(25)
-    value: ref null "./bug_refutable_pattern_under_reference_payload.wado//Pair",
-}
-
-struct core:prelude//$Cell<./bug_refutable_pattern_under_reference_payload.wado/Pair> {  // TypeId(26)
+struct core:prelude//$Cell<./bug_refutable_pattern_under_reference_payload.wado/Pair> {  // TypeId(16)
     value: ref "./bug_refutable_pattern_under_reference_payload.wado//Pair",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<&[i32,core:prelude/option.wado/Option<i64>]>> {  // TypeId(27)
-    value: ref null "tuple//[i32, core:prelude/option.wado/Option<i64>]",
+struct core:prelude//$Cell<[./bug_refutable_pattern_under_reference_payload.wado/Shade,i64]> {  // TypeId(17)
+    value: ref "tuple//[./bug_refutable_pattern_under_reference_payload.wado/Shade, i64]",
 }
 
-struct core:prelude//$Cell<[i32,core:prelude/option.wado/Option<i64>]> {  // TypeId(28)
+struct core:prelude//$Cell<[i32,[i32,core:prelude/option.wado/Option<i64>]]> {  // TypeId(18)
+    value: ref "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]",
+}
+
+struct core:prelude//$Cell<[i32,core:prelude/option.wado/Option<i64>]> {  // TypeId(19)
     value: ref "tuple//[i32, core:prelude/option.wado/Option<i64>]",
 }
 
-struct core:prelude/option.wado//Option<i64>::Some {  // TypeId(29)
-    discriminant: i32,
-    payload_0: i64,
+struct core:prelude//$Cell<[i32,i64]> {  // TypeId(20)
+    value: ref "tuple//[i32, i64]",
 }
 
-struct ./bug_refutable_pattern_under_reference_payload.wado//Shade::Dark {  // TypeId(30)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<&./bug_refutable_pattern_under_reference_payload.wado/Pair>> {  // TypeId(21)
+    value: ref null "./bug_refutable_pattern_under_reference_payload.wado//Pair",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<&[./bug_refutable_pattern_under_reference_payload.wado/Shade,i64]>> {  // TypeId(22)
+    value: ref null "tuple//[./bug_refutable_pattern_under_reference_payload.wado/Shade, i64]",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<&[i32,[i32,core:prelude/option.wado/Option<i64>]]>> {  // TypeId(23)
+    value: ref null "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<&[i32,core:prelude/option.wado/Option<i64>]>> {  // TypeId(24)
+    value: ref null "tuple//[i32, core:prelude/option.wado/Option<i64>]",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<&[i32,i64]>> {  // TypeId(25)
+    value: ref null "tuple//[i32, i64]",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<i64>> {  // TypeId(26)
+    value: ref "core:prelude/option.wado//Option<i64>",
+}
+
+struct core:prelude//$Cell<i32> {  // TypeId(27)
+    value: i32,
+}
+
+struct core:prelude//$Cell<i64> {  // TypeId(28)
+    value: i64,
+}
+
+struct ./bug_refutable_pattern_under_reference_payload.wado//Shade::Dark {  // TypeId(29)
     discriminant: i32,
     payload_0: i32,
+}
+
+struct core:prelude/option.wado//Option<i64>::Some {  // TypeId(30)
+    discriminant: i32,
+    payload_0: i64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(31)

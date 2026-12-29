@@ -107,25 +107,26 @@ enum core:prelude/async.wado//enum:CallState { Starting = 0, Started = 1, Return
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(22)
 
-array Array<u8> (mut u8);  // TypeId(23)
+array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(23)
 
-array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(24)
+array Array<core:prelude/list.wado/List<u8>> (mut ref "core:prelude/list.wado//List<u8>");  // TypeId(24)
 
-struct tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>] {  // TypeId(25)
-    0: ref null "core:prelude//$Resource",
-    1: ref null "core:prelude//$Resource",
+array Array<u8> (mut u8);  // TypeId(25)
+
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(26)
+    Unreported,
+    Call("core:prelude/async.wado//enum:CallState"),
+    Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-array Array<core:prelude/list.wado/List<u8>> (mut ref "core:prelude/list.wado//List<u8>");  // TypeId(26)
-
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>] {  // TypeId(27)
-    0: ref null "core:prelude//$Resource",
-    1: ref null "core:prelude//$Resource",
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]> {  // TypeId(27)
+    None,
+    Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]"),
 }
 
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>] {  // TypeId(28)
-    mut 0: ref null "core:prelude//$Resource",
-    mut 1: ref null "core:prelude/async.wado//StartedRead<u8>",
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  // TypeId(28)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
 variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(29)
@@ -133,33 +134,57 @@ variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> { 
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(30)
-    Unreported,
-    Call("core:prelude/async.wado//enum:CallState"),
-    Copied("core:prelude/async.wado//enum:CopyResult"),
-}
-
-variant core:prelude/option.wado//Option<u64> {  // TypeId(31)
-    None,
-    Some(u64),
-}
-
-variant core:prelude/option.wado//Option<u8> {  // TypeId(32)
-    None,
-    Some(u8),
-}
-
-variant core:prelude/option.wado//Option<u16> {  // TypeId(33)
+variant core:prelude/option.wado//Option<u16> {  // TypeId(30)
     None,
     Some(u16),
 }
 
-variant core:prelude/option.wado//Option<u32> {  // TypeId(34)
+variant core:prelude/option.wado//Option<u32> {  // TypeId(31)
     None,
     Some(u32),
 }
 
-variant wasi:http/types.wado//ErrorCode {  // TypeId(35)
+variant core:prelude/option.wado//Option<u64> {  // TypeId(32)
+    None,
+    Some(u64),
+}
+
+variant core:prelude/option.wado//Option<u8> {  // TypeId(33)
+    None,
+    Some(u8),
+}
+
+variant core:prelude/option.wado//Option<wasi:http/types.wado/Fields> {  // TypeId(34)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Option<wasi:http/types.wado/Response> {  // TypeId(35)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode> {  // TypeId(36)
+    Ok(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>"),
+    Err(ref "wasi:http/types.wado//ErrorCode"),
+}
+
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>] {  // TypeId(37)
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
+}
+
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>] {  // TypeId(38)
+    mut 0: ref null "core:prelude//$Resource",
+    mut 1: ref null "core:prelude/async.wado//StartedRead<u8>",
+}
+
+struct tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>] {  // TypeId(39)
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
+}
+
+variant wasi:http/types.wado//ErrorCode {  // TypeId(40)
     DnsTimeout,
     DnsError(ref "wasi:http/types.wado//DnsErrorPayload"),
     DestinationNotFound,
@@ -201,66 +226,41 @@ variant wasi:http/types.wado//ErrorCode {  // TypeId(35)
     InternalError(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  // TypeId(36)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Option<wasi:http/types.wado/Fields> {  // TypeId(37)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode> {  // TypeId(38)
-    Ok(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>"),
-    Err(ref "wasi:http/types.wado//ErrorCode"),
-}
-
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]> {  // TypeId(39)
-    None,
-    Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]"),
-}
-
-variant core:prelude/option.wado//Option<wasi:http/types.wado/Response> {  // TypeId(40)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(41)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>> {  // TypeId(42)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>> {  // TypeId(41)
     mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(42)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>> {  // TypeId(43)
     value: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(44)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(45)
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(44)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CallState",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(46)
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(45)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct core:prelude/option.wado//Option<u64>::Some {  // TypeId(47)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some {  // TypeId(46)
     discriminant: i32,
-    payload_0: u64,
+    payload_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]",
 }
 
-struct core:prelude/option.wado//Option<u8>::Some {  // TypeId(48)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some {  // TypeId(47)
     discriminant: i32,
-    payload_0: u8,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(48)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
 }
 
 struct core:prelude/option.wado//Option<u16>::Some {  // TypeId(49)
@@ -273,109 +273,109 @@ struct core:prelude/option.wado//Option<u32>::Some {  // TypeId(50)
     payload_0: u32,
 }
 
-struct wasi:http/types.wado//ErrorCode::DnsError {  // TypeId(51)
+struct core:prelude/option.wado//Option<u64>::Some {  // TypeId(51)
     discriminant: i32,
-    payload_0: ref "wasi:http/types.wado//DnsErrorPayload",
+    payload_0: u64,
 }
 
-struct wasi:http/types.wado//ErrorCode::TlsAlertReceived {  // TypeId(52)
+struct core:prelude/option.wado//Option<u8>::Some {  // TypeId(52)
     discriminant: i32,
-    payload_0: ref "wasi:http/types.wado//TlsAlertReceivedPayload",
+    payload_0: u8,
 }
 
-struct wasi:http/types.wado//ErrorCode::HttpRequestBodySize {  // TypeId(53)
-    discriminant: i32,
-    payload_0: ref "core:prelude/option.wado//Option<u64>",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpRequestHeaderSectionSize {  // TypeId(54)
-    discriminant: i32,
-    payload_0: ref "core:prelude/option.wado//Option<u32>",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpRequestHeaderSize {  // TypeId(55)
-    discriminant: i32,
-    payload_0: ref null "wasi:http/types.wado//FieldSizePayload",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpRequestTrailerSectionSize {  // TypeId(56)
-    discriminant: i32,
-    payload_0: ref "core:prelude/option.wado//Option<u32>",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpRequestTrailerSize {  // TypeId(57)
-    discriminant: i32,
-    payload_0: ref "wasi:http/types.wado//FieldSizePayload",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseHeaderSectionSize {  // TypeId(58)
-    discriminant: i32,
-    payload_0: ref "core:prelude/option.wado//Option<u32>",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseHeaderSize {  // TypeId(59)
-    discriminant: i32,
-    payload_0: ref "wasi:http/types.wado//FieldSizePayload",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseBodySize {  // TypeId(60)
-    discriminant: i32,
-    payload_0: ref "core:prelude/option.wado//Option<u64>",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseTrailerSectionSize {  // TypeId(61)
-    discriminant: i32,
-    payload_0: ref "core:prelude/option.wado//Option<u32>",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseTrailerSize {  // TypeId(62)
-    discriminant: i32,
-    payload_0: ref "wasi:http/types.wado//FieldSizePayload",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseTransferCoding {  // TypeId(63)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct wasi:http/types.wado//ErrorCode::HttpResponseContentCoding {  // TypeId(64)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct wasi:http/types.wado//ErrorCode::InternalError {  // TypeId(65)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some {  // TypeId(66)
+struct core:prelude/option.wado//Option<wasi:http/types.wado/Fields>::Some {  // TypeId(53)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Option<wasi:http/types.wado/Fields>::Some {  // TypeId(67)
+struct core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some {  // TypeId(54)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok {  // TypeId(68)
+struct core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok {  // TypeId(55)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Err {  // TypeId(69)
+struct core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Err {  // TypeId(56)
     discriminant: i32,
     payload_0: ref "wasi:http/types.wado//ErrorCode",
 }
 
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some {  // TypeId(70)
+struct wasi:http/types.wado//ErrorCode::DnsError {  // TypeId(57)
     discriminant: i32,
-    payload_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]",
+    payload_0: ref "wasi:http/types.wado//DnsErrorPayload",
 }
 
-struct core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some {  // TypeId(71)
+struct wasi:http/types.wado//ErrorCode::TlsAlertReceived {  // TypeId(58)
     discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
+    payload_0: ref "wasi:http/types.wado//TlsAlertReceivedPayload",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpRequestBodySize {  // TypeId(59)
+    discriminant: i32,
+    payload_0: ref "core:prelude/option.wado//Option<u64>",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpRequestHeaderSectionSize {  // TypeId(60)
+    discriminant: i32,
+    payload_0: ref "core:prelude/option.wado//Option<u32>",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpRequestHeaderSize {  // TypeId(61)
+    discriminant: i32,
+    payload_0: ref null "wasi:http/types.wado//FieldSizePayload",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpRequestTrailerSectionSize {  // TypeId(62)
+    discriminant: i32,
+    payload_0: ref "core:prelude/option.wado//Option<u32>",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpRequestTrailerSize {  // TypeId(63)
+    discriminant: i32,
+    payload_0: ref "wasi:http/types.wado//FieldSizePayload",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseHeaderSectionSize {  // TypeId(64)
+    discriminant: i32,
+    payload_0: ref "core:prelude/option.wado//Option<u32>",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseHeaderSize {  // TypeId(65)
+    discriminant: i32,
+    payload_0: ref "wasi:http/types.wado//FieldSizePayload",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseBodySize {  // TypeId(66)
+    discriminant: i32,
+    payload_0: ref "core:prelude/option.wado//Option<u64>",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseTrailerSectionSize {  // TypeId(67)
+    discriminant: i32,
+    payload_0: ref "core:prelude/option.wado//Option<u32>",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseTrailerSize {  // TypeId(68)
+    discriminant: i32,
+    payload_0: ref "wasi:http/types.wado//FieldSizePayload",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseTransferCoding {  // TypeId(69)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
+}
+
+struct wasi:http/types.wado//ErrorCode::HttpResponseContentCoding {  // TypeId(70)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
+}
+
+struct wasi:http/types.wado//ErrorCode::InternalError {  // TypeId(71)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(72)

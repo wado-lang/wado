@@ -129,74 +129,74 @@ enum core:prelude/async.wado//enum:CallState { Starting = 0, Started = 1, Return
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(25)
 
-array Array<u8> (mut u8);  // TypeId(26)
-
-array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(27)
-
-array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(28)
-
-array Array<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>> (mut ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/AsyncCall<()>>");  // TypeId(29)
-
-array Array<core:prelude/async.wado/AsyncCall<()>> (mut ref null "core:prelude/async.wado//AsyncCall<()>");  // TypeId(30)
-
-array Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>> (mut ref null "core:prelude/async.wado//Ready<./selector_delivered_call.wado/Timer>");  // TypeId(31)
-
-array Array<./selector_delivered_call.wado/Timer> (mut ref null "core:prelude//$Cell<./selector_delivered_call.wado/Timer>");  // TypeId(32)
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/ResourceId>, core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>] {  // TypeId(33)
-    0: i32,
-    1: ref null "core:prelude/async.wado//ResourceId",
-    2: ref null "core:prelude/async.wado//ReadyEvent",
+variant ./selector_delivered_call.wado//Timer {  // TypeId(26)
+    Only(ref null "core:prelude/async.wado//AsyncCall<()>"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(34)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
+array Array<./selector_delivered_call.wado/Timer> (mut ref null "core:prelude//$Cell<./selector_delivered_call.wado/Timer>");  // TypeId(27)
 
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(35)
+array Array<core:prelude/async.wado/AsyncCall<()>> (mut ref null "core:prelude/async.wado//AsyncCall<()>");  // TypeId(28)
+
+array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(29)
+
+array Array<core:prelude/async.wado/Ready<./selector_delivered_call.wado/Timer>> (mut ref null "core:prelude/async.wado//Ready<./selector_delivered_call.wado/Timer>");  // TypeId(30)
+
+array Array<core:prelude/async.wado/Ready<core:prelude/async.wado/AsyncCall<()>>> (mut ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/AsyncCall<()>>");  // TypeId(31)
+
+array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(32)
+
+array Array<u8> (mut u8);  // TypeId(33)
+
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(34)
     Unreported,
     Call("core:prelude/async.wado//enum:CallState"),
     Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(36)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(37)
-    None,
-    Some(ref null "core:prelude/async.wado//ResultBuffer"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(38)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(35)
     None,
     Some(ref null "core:prelude/async.wado//ArgBuffer"),
 }
 
-variant ./selector_delivered_call.wado//Timer {  // TypeId(39)
-    Only(ref null "core:prelude/async.wado//AsyncCall<()>"),
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(36)
+    None,
+    Some(ref null "core:prelude/async.wado//ResultBuffer"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(40)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(37)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>> {  // TypeId(41)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>",
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(38)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/ResourceId>, core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>] {  // TypeId(39)
+    0: i32,
+    1: ref null "core:prelude/async.wado//ResourceId",
+    2: ref null "core:prelude/async.wado//ReadyEvent",
+}
+
+struct core:prelude//$Cell<./selector_delivered_call.wado/Timer> {  // TypeId(40)
+    mut value: ref null "./selector_delivered_call.wado//Timer",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>> {  // TypeId(41)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>> {  // TypeId(42)
     mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>",
 }
 
-struct core:prelude//$Cell<./selector_delivered_call.wado/Timer> {  // TypeId(43)
-    mut value: ref null "./selector_delivered_call.wado//Timer",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>> {  // TypeId(43)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>> {  // TypeId(44)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(44)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
 type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32);  // TypeId(45)
@@ -206,9 +206,9 @@ struct canonical//CanonicalClosure_0 {  // TypeId(46)
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(47)
+struct ./selector_delivered_call.wado//Timer::Only {  // TypeId(47)
     discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
+    payload_0: ref null "core:prelude/async.wado//AsyncCall<()>",
 }
 
 struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(48)
@@ -221,9 +221,9 @@ struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(49)
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some {  // TypeId(50)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some {  // TypeId(50)
     discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
+    payload_0: ref null "core:prelude/async.wado//ArgBuffer",
 }
 
 struct core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some {  // TypeId(51)
@@ -231,14 +231,14 @@ struct core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::S
     payload_0: ref null "core:prelude/async.wado//ResultBuffer",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some {  // TypeId(52)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some {  // TypeId(52)
     discriminant: i32,
-    payload_0: ref null "core:prelude/async.wado//ArgBuffer",
+    payload_0: ref null "core:prelude//$Resource",
 }
 
-struct ./selector_delivered_call.wado//Timer::Only {  // TypeId(53)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(53)
     discriminant: i32,
-    payload_0: ref null "core:prelude/async.wado//AsyncCall<()>",
+    payload_0: ref null "core:prelude//$Resource",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(54)

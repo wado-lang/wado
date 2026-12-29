@@ -81,40 +81,45 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(15)
 
-array Array<u8> (mut u8);  // TypeId(16)
+array Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]> (mut ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]");  // TypeId(16)
 
 array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(17)
 
-struct tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String] {  // TypeId(18)
-    mut 0: ref null "core:prelude//$Resource",
-    1: ref "core:prelude/string.wado//String",
+array Array<u8> (mut u8);  // TypeId(18)
+
+array Array<wasi:filesystem/types.wado/DirectoryEntry> (mut ref "wasi:filesystem/types.wado//DirectoryEntry");  // TypeId(19)
+
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]> {  // TypeId(20)
+    None,
+    Some(ref null "tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]"),
 }
 
-struct tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>] {  // TypeId(19)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(21)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+struct tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>] {  // TypeId(22)
     0: ref null "core:prelude//$Resource",
     1: ref null "core:prelude//$Resource",
 }
-
-struct tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/StreamChunk<wasi:filesystem/types.wado/DirectoryEntry>] {  // TypeId(20)
-    0: ref null "core:prelude//$Resource",
-    1: ref "core:prelude/async.wado//StreamChunk<wasi:filesystem/types.wado/DirectoryEntry>",
-}
-
-array Array<wasi:filesystem/types.wado/DirectoryEntry> (mut ref "wasi:filesystem/types.wado//DirectoryEntry");  // TypeId(21)
-
-array Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]> (mut ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]");  // TypeId(22)
 
 struct tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>] {  // TypeId(23)
     mut 0: ref null "core:prelude//$Resource",
     mut 1: ref null "core:prelude/async.wado//StartedRead<wasi:filesystem/types.wado/DirectoryEntry>",
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(24)
-    None,
-    Some(ref null "core:prelude//$Resource"),
+struct tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/StreamChunk<wasi:filesystem/types.wado/DirectoryEntry>] {  // TypeId(24)
+    0: ref null "core:prelude//$Resource",
+    1: ref "core:prelude/async.wado//StreamChunk<wasi:filesystem/types.wado/DirectoryEntry>",
 }
 
-variant wasi:filesystem/types.wado//DescriptorType {  // TypeId(25)
+struct tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String] {  // TypeId(25)
+    mut 0: ref null "core:prelude//$Resource",
+    1: ref "core:prelude/string.wado//String",
+}
+
+variant wasi:filesystem/types.wado//DescriptorType {  // TypeId(26)
     BlockDevice,
     CharacterDevice,
     Directory,
@@ -125,37 +130,32 @@ variant wasi:filesystem/types.wado//DescriptorType {  // TypeId(25)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]> {  // TypeId(26)
-    None,
-    Some(ref null "tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]"),
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(27)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]>> {  // TypeId(28)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]>> {  // TypeId(27)
     mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]>",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(29)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(28)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(30)
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(29)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct wasi:filesystem/types.wado//DescriptorType::Other {  // TypeId(31)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]>::Some {  // TypeId(32)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>,core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]>::Some {  // TypeId(30)
     discriminant: i32,
     payload_0: ref null "tuple//[core:prelude/async.wado/Stream<wasi:filesystem/types.wado/DirectoryEntry>, core:prelude/async.wado/StartedRead<wasi:filesystem/types.wado/DirectoryEntry>]",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(31)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct wasi:filesystem/types.wado//DescriptorType::Other {  // TypeId(32)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(33)

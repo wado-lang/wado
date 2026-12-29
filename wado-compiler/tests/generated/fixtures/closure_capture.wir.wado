@@ -38,25 +38,25 @@ struct ./closure_capture.wado//$Closure_0 {  // TypeId(6)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(7)
 
-array Array<u8> (mut u8);  // TypeId(8)
+array Array<./closure_capture.wado/S> (mut ref "./closure_capture.wado//S");  // TypeId(8)
 
-array Array<i32> (mut i32);  // TypeId(9)
+array Array<core:prelude/list.wado/List<./closure_capture.wado/S>> (mut ref "core:prelude/list.wado//List<./closure_capture.wado/S>");  // TypeId(9)
 
-array Array<./closure_capture.wado/S> (mut ref "./closure_capture.wado//S");  // TypeId(10)
+array Array<core:prelude/list.wado/List<i32>> (mut ref "core:prelude/list.wado//List<i32>");  // TypeId(10)
 
-array Array<core:prelude/list.wado/List<./closure_capture.wado/S>> (mut ref "core:prelude/list.wado//List<./closure_capture.wado/S>");  // TypeId(11)
+array Array<i32> (mut i32);  // TypeId(11)
 
-array Array<core:prelude/list.wado/List<i32>> (mut ref "core:prelude/list.wado//List<i32>");  // TypeId(12)
+array Array<u8> (mut u8);  // TypeId(12)
 
 struct core:prelude//$Cell<i32> {  // TypeId(13)
     mut value: i32,
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct);  // TypeId(14)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct);  // TypeId(14)
 
-struct canonical//CanonicalClosure_1 {  // TypeId(15)
+struct canonical//CanonicalClosure_0 {  // TypeId(15)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_1",
+    func: ref "functype/$canonical_closure_fn_0",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(16)
@@ -465,8 +465,8 @@ fn "./closure_capture.wado/$cm_export__$test_16_mutation_beside_an_index_read_an
 fn "./closure_capture.wado/$cm_export__$test_17_a_kept_closure_is_called_through_a_call_result"() {
     let count_0: ref "core:prelude//$Cell<i32>";
     let $v_0: i32;
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
-    call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_capture.wado//$Closure_0" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_capture.wado//$Closure_0" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
     if @unlikely(local.tee $v_0(count_0.value) != 1) {
         cold_path;
         "./closure_capture.wado/$test_17_a_kept_closure_is_called_through_a_call_result$cold0"($v_0);
@@ -482,8 +482,8 @@ fn "./closure_capture.wado/$cm_export__$test_18_a_kept_closure_is_called_through
 fn "./closure_capture.wado/$cm_export__$test_19_a_kept_closure_is_called_down_a_nested_field_path"() {
     let count_0: ref "core:prelude//$Cell<i32>";
     let $v_0: i32;
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
-    call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_capture.wado//$Closure_0" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_capture.wado//$Closure_0" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
     if @unlikely(local.tee $v_0(count_0.value) != 1) {
         cold_path;
         "./closure_capture.wado/$test_19_a_kept_closure_is_called_down_a_nested_field_path$cold0"($v_0);

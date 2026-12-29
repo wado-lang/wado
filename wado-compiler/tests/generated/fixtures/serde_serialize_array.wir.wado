@@ -20,21 +20,21 @@ struct core:prelude/string.wado//String {  // TypeId(3)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(5)
 
 array Array<i32> (mut i32);  // TypeId(6)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(7)
+array Array<u8> (mut u8);  // TypeId(7)
 
-struct tuple//[i32, core:prelude/option.wado/Option<./serde_serialize_array.wado/JsonSeqSerializer>, core:prelude/option.wado/Option<./serde_serialize_array.wado/SerializeError>] {  // TypeId(8)
+variant core:prelude/option.wado//Option<./serde_serialize_array.wado/JsonSeqSerializer> {  // TypeId(8)
+    None,
+    Some(ref null "./serde_serialize_array.wado//JsonSeqSerializer"),
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<./serde_serialize_array.wado/JsonSeqSerializer>, core:prelude/option.wado/Option<./serde_serialize_array.wado/SerializeError>] {  // TypeId(9)
     0: i32,
     1: ref null "core:prelude/option.wado//Option<./serde_serialize_array.wado/JsonSeqSerializer>",
     2: ref null "./serde_serialize_array.wado//SerializeError",
-}
-
-variant core:prelude/option.wado//Option<./serde_serialize_array.wado/JsonSeqSerializer> {  // TypeId(9)
-    None,
-    Some(ref null "./serde_serialize_array.wado//JsonSeqSerializer"),
 }
 
 struct core:prelude/option.wado//Option<./serde_serialize_array.wado/JsonSeqSerializer>::Some {  // TypeId(10)

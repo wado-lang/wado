@@ -32,28 +32,28 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/traits.wado//enum:Ordering { Less = 0, Equal = 1, Greater = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<i32> (mut i32);  // TypeId(7)
 
-array Array<i32> (mut i32);  // TypeId(8)
+array Array<u8> (mut u8);  // TypeId(8)
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(9)
     None,
     Some(i32),
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(10)
+struct core:prelude//$Cell<fn(&i32,&i32)->core:prelude/traits.wado/Ordering> {  // TypeId(10)
+    value: ref "canonical//CanonicalClosure_0",
+}
+
+struct core:prelude//$Cell<i32> {  // TypeId(11)
     value: i32,
 }
 
-struct core:prelude//$Cell<fn(&i32,&i32)->core:prelude/traits.wado/Ordering> {  // TypeId(11)
-    value: ref "canonical//CanonicalClosure_1",
-}
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "core:prelude//$Cell<i32>", ref "core:prelude//$Cell<i32>") -> "core:prelude/traits.wado//enum:Ordering";  // TypeId(12)
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "core:prelude//$Cell<i32>", ref "core:prelude//$Cell<i32>") -> "core:prelude/traits.wado//enum:Ordering";  // TypeId(12)
-
-struct canonical//CanonicalClosure_1 {  // TypeId(13)
+struct canonical//CanonicalClosure_0 {  // TypeId(13)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_1",
+    func: ref "functype/$canonical_closure_fn_0",
 }
 
 struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(14)
@@ -141,7 +141,7 @@ global global:core:prelude/traits.wado::$const_obj_11: ref Array<u8> = array.new
 global global:core:prelude/array.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(44, 32, 46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(44, 32);
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$0: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./effect_param_eager_closure_methods.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./effect_param_eager_closure_methods.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_param_eager_closure_methods.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./effect_param_eager_closure_methods.wado/$closure_wrapper_0") };
 
 fn "./effect_param_eager_closure_methods.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -270,7 +270,7 @@ fn "./effect_param_eager_closure_methods.wado/$cm_export__run"() {
             continue l1;
         };
     };
-    cmp = struct.new "core:prelude//$Cell<fn(&i32,&i32)->core:prelude/traits.wado/Ordering>" { value: global:core:builtin::$shared$canonical//CanonicalClosure_1$0 };
+    cmp = struct.new "core:prelude//$Cell<fn(&i32,&i32)->core:prelude/traits.wado/Ordering>" { value: global:core:builtin::$shared$canonical//CanonicalClosure_0$0 };
     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::sort_bywith(wasi:cli/stdout.wado/Stdout)$specialized0"(local.tee copy(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 1, 2), used: 3 }), cmp);
     out_38 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format___effect_param_eager_closure_methods_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_5__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
@@ -895,7 +895,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::sort_bywith(wasi:cl
     let $licm_repr_18: ref Array<i32>;
     let a_11: ref "core:prelude//$Cell<i32>";
     let b_12: ref "core:prelude//$Cell<i32>";
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     buf = builtin::array_new<i32>(3);
     width = 1;
     $licm_repr_18 = self.repr;
@@ -917,7 +917,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::sort_bywith(wasi:cl
                                 if j < b_15 {
                                     a_11 = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($licm_repr_16, i) };
                                     b_12 = struct.new "core:prelude//$Cell<i32>" { value: builtin::array_get_value<i32>($licm_repr_16, j) };
-                                    $match_13 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(cmp.value).env, a_11, b_12);
+                                    $match_13 = call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(cmp.value).env, a_11, b_12);
                                     $licm_repr_16 = local.tee $licm_repr_18(self.repr);
                                     if $match_13 == 2 {
                                         builtin::array_copy<i32>(buf, k, $licm_repr_16, j, 1);

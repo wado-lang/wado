@@ -17,14 +17,14 @@ enum core:prelude/async.wado//enum:FutureWriteResult { Completed = 0, Dropped = 
 
 array Array<u8> (mut u8);  // TypeId(4)
 
-variant core:prelude/option.wado//Option<wasi:tls/types.wado/Error> {  // TypeId(5)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>> {  // TypeId(6)
+variant core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>> {  // TypeId(5)
     None,
     Some(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>"),
+}
+
+variant core:prelude/option.wado//Option<wasi:tls/types.wado/Error> {  // TypeId(6)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>> {  // TypeId(7)
@@ -35,14 +35,14 @@ struct core:prelude//$Cell<core:prelude/option.wado/Option<wasi:tls/types.wado/E
     value: ref null "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>",
 }
 
-struct core:prelude/option.wado//Option<wasi:tls/types.wado/Error>::Some {  // TypeId(9)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>::Some {  // TypeId(10)
+struct core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>::Some {  // TypeId(9)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>",
+}
+
+struct core:prelude/option.wado//Option<wasi:tls/types.wado/Error>::Some {  // TypeId(10)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(11)

@@ -37,27 +37,27 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>> (mut ref null extern);  // TypeId(7)
 
 array Array<i32> (mut i32);  // TypeId(8)
 
-array Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>> (mut ref null extern);  // TypeId(9)
+array Array<u8> (mut u8);  // TypeId(9)
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref extern);  // TypeId(10)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct);  // TypeId(10)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(11)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref extern) -> u16;  // TypeId(12)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref extern);  // TypeId(12)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(13)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct);  // TypeId(14)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref extern) -> u16;  // TypeId(14)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(15)
     env: ref null struct,
@@ -201,13 +201,13 @@ global mut global:core:rt::FREE_EXTERN_SLOTS: ref null "core:prelude/list.wado//
 global mut global:./type_pattern_nested_payload_narrow.wado::$modules_initialized: bool = 0;
 
 fn "./type_pattern_nested_payload_narrow.wado/$cm_callback__call"(closure) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./type_pattern_nested_payload_narrow.wado::$modules_initialized);
         cold_path;
         "./type_pattern_nested_payload_narrow.wado/$initialize_modules$cold0"();
     };
-    call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_2"(extern.internalize(closure))).env);
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env);
 }
 
 fn "./type_pattern_nested_payload_narrow.wado/$cm_callback__call-f64"(closure, a0) {
@@ -221,23 +221,23 @@ fn "./type_pattern_nested_payload_narrow.wado/$cm_callback__call-f64"(closure, a
 }
 
 fn "./type_pattern_nested_payload_narrow.wado/$cm_callback__call-handle"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:./type_pattern_nested_payload_narrow.wado::$modules_initialized);
-        cold_path;
-        "./type_pattern_nested_payload_narrow.wado/$initialize_modules$cold0"();
-    };
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0);
-}
-
-fn "./type_pattern_nested_payload_narrow.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./type_pattern_nested_payload_narrow.wado::$modules_initialized);
         cold_path;
         "./type_pattern_nested_payload_narrow.wado/$initialize_modules$cold0"();
     };
-    return call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_1"(extern.internalize(closure))).env, a0);
+    call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_1"(extern.internalize(closure))).env, a0);
+}
+
+fn "./type_pattern_nested_payload_narrow.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:./type_pattern_nested_payload_narrow.wado::$modules_initialized);
+        cold_path;
+        "./type_pattern_nested_payload_narrow.wado/$initialize_modules$cold0"();
+    };
+    return call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_2"(extern.internalize(closure))).env, a0);
 }
 
 fn "./type_pattern_nested_payload_narrow.wado/$cm_extern_slot_put"(a0) {

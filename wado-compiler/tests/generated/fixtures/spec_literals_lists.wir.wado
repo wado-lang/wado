@@ -128,29 +128,19 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/traits.wado//enum:Ordering { Less = 0, Equal = 1, Greater = 2 };  // TypeId(22)
 
-array Array<u8> (mut u8);  // TypeId(23)
+array Array<[core:prelude/string.wado/String,i32]> (mut ref "tuple//[core:prelude/string.wado/String, i32]");  // TypeId(23)
 
-struct tuple//[u64, u64] {  // TypeId(24)
-    0: u64,
-    1: u64,
-}
+array Array<bool> (mut bool);  // TypeId(24)
 
-array Array<i32> (mut i32);  // TypeId(25)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(25)
 
-array Array<bool> (mut bool);  // TypeId(26)
+array Array<core:value/Value> (mut ref "core:value//Value");  // TypeId(26)
 
-array Array<core:value/Value> (mut ref "core:value//Value");  // TypeId(27)
+array Array<i32> (mut i32);  // TypeId(27)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(28)
+array Array<u8> (mut u8);  // TypeId(28)
 
-struct tuple//[core:prelude/string.wado/String, i32] {  // TypeId(29)
-    0: ref "core:prelude/string.wado//String",
-    1: i32,
-}
-
-array Array<[core:prelude/string.wado/String,i32]> (mut ref "tuple//[core:prelude/string.wado/String, i32]");  // TypeId(30)
-
-variant core:value//Value {  // TypeId(31)
+variant core:value//Value {  // TypeId(29)
     Null,
     Bool(bool),
     Int(i64),
@@ -164,6 +154,16 @@ variant core:value//Value {  // TypeId(31)
     Object(ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>"),
     Undefined,
     Unknown(ref "core:prelude/list.wado//List<u8>"),
+}
+
+struct tuple//[core:prelude/string.wado/String, i32] {  // TypeId(30)
+    0: ref "core:prelude/string.wado//String",
+    1: i32,
+}
+
+struct tuple//[u64, u64] {  // TypeId(31)
+    0: u64,
+    1: u64,
 }
 
 struct core:value//Value::Bool {  // TypeId(32)

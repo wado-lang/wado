@@ -35,7 +35,10 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
+variant ./variant_qualified_pattern.wado//Maybe<i32> {  // TypeId(6)
+    Some(i32),
+    None,
+}
 
 variant ./variant_qualified_pattern.wado//Op {  // TypeId(7)
     Wildcard,
@@ -43,21 +46,18 @@ variant ./variant_qualified_pattern.wado//Op {  // TypeId(7)
     Token(i32),
 }
 
-variant ./variant_qualified_pattern.wado//Maybe<i32> {  // TypeId(8)
-    Some(i32),
-    None,
-}
+array Array<u8> (mut u8);  // TypeId(8)
 
 struct core:prelude//$Cell<i32> {  // TypeId(9)
     value: i32,
 }
 
-struct ./variant_qualified_pattern.wado//Op::Token {  // TypeId(10)
+struct ./variant_qualified_pattern.wado//Maybe<i32>::Some {  // TypeId(10)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./variant_qualified_pattern.wado//Maybe<i32>::Some {  // TypeId(11)
+struct ./variant_qualified_pattern.wado//Op::Token {  // TypeId(11)
     discriminant: i32,
     payload_0: i32,
 }

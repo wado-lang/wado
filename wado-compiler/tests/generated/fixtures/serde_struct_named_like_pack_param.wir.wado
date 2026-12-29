@@ -148,41 +148,41 @@ enum core:prelude/numparse.wado//enum:IntErrorKind { Empty = 0, InvalidDigit = 1
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(22)
 
-array Array<u8> (mut u8);  // TypeId(23)
+array Array<i32> (mut i32);  // TypeId(23)
 
-array Array<i32> (mut i32);  // TypeId(24)
+array Array<u8> (mut u8);  // TypeId(24)
 
-struct tuple//[i32, core:prelude/string.wado/String, bool] {  // TypeId(25)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(25)
+    None,
+    Some(i32),
+}
+
+variant core:prelude/option.wado//Result<./serde_struct_named_like_pack_param.wado/T,core:serde/DeserializeError> {  // TypeId(26)
+    Ok(ref "./serde_struct_named_like_pack_param.wado//T"),
+    Err(ref "core:serde//DeserializeError"),
+}
+
+variant core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,core:serde/DeserializeError> {  // TypeId(27)
+    Ok(ref "core:prelude/list.wado//List<i32>"),
+    Err(ref "core:serde//DeserializeError"),
+}
+
+struct tuple//[i32, core:prelude/string.wado/String, bool] {  // TypeId(28)
     0: i32,
     1: ref "core:prelude/string.wado//String",
     2: bool,
 }
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(26)
-    None,
-    Some(i32),
-}
-
-variant core:prelude/option.wado//Result<./serde_struct_named_like_pack_param.wado/T,core:serde/DeserializeError> {  // TypeId(27)
-    Ok(ref "./serde_struct_named_like_pack_param.wado//T"),
-    Err(ref "core:serde//DeserializeError"),
-}
-
-variant core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,core:serde/DeserializeError> {  // TypeId(28)
-    Ok(ref "core:prelude/list.wado//List<i32>"),
-    Err(ref "core:serde//DeserializeError"),
-}
-
-struct core:prelude//$Cell<i32> {  // TypeId(29)
-    value: i32,
-}
-
-struct core:prelude//$Cell<i64> {  // TypeId(30)
-    value: i64,
-}
-
-struct core:prelude//$Cell<char> {  // TypeId(31)
+struct core:prelude//$Cell<char> {  // TypeId(29)
     value: char,
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<./serde_struct_named_like_pack_param.wado/T,core:serde/DeserializeError>> {  // TypeId(30)
+    value: ref "core:prelude/option.wado//Result<./serde_struct_named_like_pack_param.wado/T,core:serde/DeserializeError>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/list.wado/List<i32>,core:serde/DeserializeError>> {  // TypeId(31)
+    value: ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,core:serde/DeserializeError>",
 }
 
 struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(32)
@@ -193,12 +193,12 @@ struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(33)
     value: "core:serde//enum:DeserializeErrorKind",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/list.wado/List<i32>,core:serde/DeserializeError>> {  // TypeId(34)
-    value: ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,core:serde/DeserializeError>",
+struct core:prelude//$Cell<i32> {  // TypeId(34)
+    value: i32,
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<./serde_struct_named_like_pack_param.wado/T,core:serde/DeserializeError>> {  // TypeId(35)
-    value: ref "core:prelude/option.wado//Result<./serde_struct_named_like_pack_param.wado/T,core:serde/DeserializeError>",
+struct core:prelude//$Cell<i64> {  // TypeId(35)
+    value: i64,
 }
 
 struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(36)

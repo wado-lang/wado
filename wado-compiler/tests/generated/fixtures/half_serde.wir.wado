@@ -221,61 +221,61 @@ enum core:serde//enum:SerializeErrorKind { UnsupportedValue = 0, Custom = 1 };  
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(31)
 
-array Array<u8> (mut u8);  // TypeId(32)
+array Array<u32> (mut u32);  // TypeId(32)
 
 array Array<u64> (mut u64);  // TypeId(33)
 
-array Array<u32> (mut u32);  // TypeId(34)
+array Array<u8> (mut u8);  // TypeId(34)
 
-struct tuple//[u8, u8, u64, bool] {  // TypeId(35)
+variant core:prelude/option.wado//Option<bf16> {  // TypeId(35)
+    None,
+    Some(u16),
+}
+
+variant core:prelude/option.wado//Option<f16> {  // TypeId(36)
+    None,
+    Some(u16),
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(37)
+    None,
+    Some(i32),
+}
+
+struct tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(38)
+    0: i32,
+    1: u64,
+    2: ref null "core:serde//DeserializeError",
+}
+
+struct tuple//[i64, bool, i32] {  // TypeId(39)
+    0: i64,
+    1: bool,
+    2: i32,
+}
+
+struct tuple//[u8, u8, u64, bool] {  // TypeId(40)
     0: u8,
     1: u8,
     2: u64,
     3: bool,
 }
 
-struct tuple//[i64, bool, i32] {  // TypeId(36)
-    0: i64,
-    1: bool,
-    2: i32,
-}
-
-struct tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(37)
-    0: i32,
-    1: u64,
-    2: ref null "core:serde//DeserializeError",
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(38)
-    None,
-    Some(i32),
-}
-
-variant core:prelude/option.wado//Option<f16> {  // TypeId(39)
-    None,
-    Some(u16),
-}
-
-variant core:prelude/option.wado//Option<bf16> {  // TypeId(40)
-    None,
-    Some(u16),
-}
-
-struct core:prelude//$Cell<i64> {  // TypeId(41)
-    value: i64,
+struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(41)
+    value: "core:serde//enum:DeserializeErrorKind",
 }
 
 struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(42)
     value: "core:serde//enum:SerializeErrorKind",
 }
 
-struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(43)
-    value: "core:serde//enum:DeserializeErrorKind",
+struct core:prelude//$Cell<i64> {  // TypeId(43)
+    value: i64,
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(44)
+struct core:prelude/option.wado//Option<bf16>::Some {  // TypeId(44)
     discriminant: i32,
-    payload_0: i32,
+    payload_0: u16,
 }
 
 struct core:prelude/option.wado//Option<f16>::Some {  // TypeId(45)
@@ -283,9 +283,9 @@ struct core:prelude/option.wado//Option<f16>::Some {  // TypeId(45)
     payload_0: u16,
 }
 
-struct core:prelude/option.wado//Option<bf16>::Some {  // TypeId(46)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(46)
     discriminant: i32,
-    payload_0: u16,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(47)

@@ -89,9 +89,9 @@ enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 
 
 array Array<u8> (mut u8);  // TypeId(16)
 
-struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(17)
-    0: bool,
-    1: ref "core:prelude/string.wado//StrSlice",
+variant core:prelude/option.wado//Option<i64> {  // TypeId(17)
+    None,
+    Some(i64),
 }
 
 variant core:prelude/option.wado//Option<u64> {  // TypeId(18)
@@ -99,23 +99,23 @@ variant core:prelude/option.wado//Option<u64> {  // TypeId(18)
     Some(u64),
 }
 
-variant core:prelude/option.wado//Option<i64> {  // TypeId(19)
-    None,
-    Some(i64),
+struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(19)
+    0: bool,
+    1: ref "core:prelude/string.wado//StrSlice",
 }
 
 struct core:prelude//$Cell<char> {  // TypeId(20)
     value: char,
 }
 
-struct core:prelude/option.wado//Option<u64>::Some {  // TypeId(21)
-    discriminant: i32,
-    payload_0: u64,
-}
-
-struct core:prelude/option.wado//Option<i64>::Some {  // TypeId(22)
+struct core:prelude/option.wado//Option<i64>::Some {  // TypeId(21)
     discriminant: i32,
     payload_0: i64,
+}
+
+struct core:prelude/option.wado//Option<u64>::Some {  // TypeId(22)
+    discriminant: i32,
+    payload_0: u64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(23)

@@ -140,25 +140,25 @@ enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 
 
 array Array<u8> (mut u8);  // TypeId(23)
 
-struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(24)
-    0: bool,
-    1: ref "core:prelude/string.wado//StrSlice",
+variant core:prelude/option.wado//Option<./serde_internal_tag_newtype_payload.wado/Mark> {  // TypeId(24)
+    None,
+    Some(ref null "./serde_internal_tag_newtype_payload.wado//Point"),
 }
 
-struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(25)
-    0: i32,
-    1: ref null "core:json//JsonStructSerializer",
-    2: ref null "core:serde//SerializeError",
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(26)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(25)
     None,
     Some(i32),
 }
 
-variant core:prelude/option.wado//Option<./serde_internal_tag_newtype_payload.wado/Mark> {  // TypeId(27)
-    None,
-    Some(ref null "./serde_internal_tag_newtype_payload.wado//Point"),
+struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(26)
+    0: bool,
+    1: ref "core:prelude/string.wado//StrSlice",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(27)
+    0: i32,
+    1: ref null "core:json//JsonStructSerializer",
+    2: ref null "core:serde//SerializeError",
 }
 
 struct core:prelude//$Cell<char> {  // TypeId(28)
@@ -173,14 +173,14 @@ struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(30)
     value: "core:serde//enum:SerializeErrorKind",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(31)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct core:prelude/option.wado//Option<./serde_internal_tag_newtype_payload.wado/Mark>::Some {  // TypeId(32)
+struct core:prelude/option.wado//Option<./serde_internal_tag_newtype_payload.wado/Mark>::Some {  // TypeId(31)
     discriminant: i32,
     payload_0: ref null "./serde_internal_tag_newtype_payload.wado//Point",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(32)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(33)

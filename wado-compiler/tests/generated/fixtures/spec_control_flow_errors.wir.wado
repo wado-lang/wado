@@ -111,7 +111,7 @@ struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:f
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
-    lift: ref "canonical//CanonicalClosure_3",
+    lift: ref "canonical//CanonicalClosure_1",
     mut args: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>",
     mut promise: ref null extern,
 }
@@ -120,7 +120,7 @@ struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:f
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
-    lift: ref "canonical//CanonicalClosure_2",
+    lift: ref "canonical//CanonicalClosure_3",
     mut args: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>",
     mut promise: ref null extern,
 }
@@ -129,7 +129,7 @@ struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:f
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
-    lift: ref "canonical//CanonicalClosure_1",
+    lift: ref "canonical//CanonicalClosure_2",
     mut args: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>",
     mut promise: ref null extern,
 }
@@ -170,87 +170,22 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/numparse.wado//enum:IntErrorKind { Empty = 0, InvalidDigit = 1, PosOverflow = 2, NegOverflow = 3 };  // TypeId(33)
 
-array Array<u8> (mut u8);  // TypeId(34)
-
-struct tuple//[u32, i32] {  // TypeId(35)
-    0: u32,
-    1: i32,
+variant ./spec_control_flow_errors.wado//ConfigError {  // TypeId(34)
+    Io(ref "core:fs//FsError"),
+    Parse(ref "core:prelude/numparse.wado//ParseIntError"),
 }
+
+array Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]> (mut ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]");  // TypeId(35)
 
 array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(36)
 
 array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(37)
 
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32] {  // TypeId(38)
-    0: ref null "core:prelude//$Resource",
-    1: ref null "core:prelude//$Resource",
-    2: i32,
-}
+array Array<core:prelude/string.wado/StrSlice> (mut ref "core:prelude/string.wado//StrSlice");  // TypeId(38)
 
-struct tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String] {  // TypeId(39)
-    mut 0: ref null "core:prelude//$Resource",
-    1: ref "core:prelude/string.wado//String",
-}
+array Array<u8> (mut u8);  // TypeId(39)
 
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>] {  // TypeId(40)
-    0: ref null "core:prelude//$Resource",
-    1: ref null "core:prelude//$Resource",
-}
-
-array Array<core:prelude/string.wado/StrSlice> (mut ref "core:prelude/string.wado//StrSlice");  // TypeId(41)
-
-array Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]> (mut ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]");  // TypeId(42)
-
-struct tuple//[i32, core:prelude/option.wado/Option<wasi:filesystem/types.wado/Descriptor>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(43)
-    0: i32,
-    1: ref null "core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor>",
-    2: ref null "core:fs//FsError",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(44)
-    0: i32,
-    1: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>",
-    2: ref null "core:fs//FsError",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(45)
-    0: i32,
-    1: ref null "core:prelude/list.wado//List<u8>",
-    2: ref null "core:fs//FsError",
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(46)
-    None,
-    Some(i32),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(47)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(48)
-    Unreported,
-    Call("core:prelude/async.wado//enum:CallState"),
-    Copied("core:prelude/async.wado//enum:CopyResult"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(49)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(50)
-    None,
-    Some(ref null "core:prelude/async.wado//ResultBuffer"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(51)
-    None,
-    Some(ref null "core:prelude/async.wado//ArgBuffer"),
-}
-
-variant core:fs//FsErrorKind {  // TypeId(52)
+variant core:fs//FsErrorKind {  // TypeId(40)
     NoPreopen,
     NotFound,
     NotUtf8(ref "core:prelude/string.wado//Utf8Error"),
@@ -259,7 +194,7 @@ variant core:fs//FsErrorKind {  // TypeId(52)
     Io(ref "wasi:filesystem/types.wado//ErrorCode"),
 }
 
-variant core:fs//PathPatternError {  // TypeId(53)
+variant core:fs//PathPatternError {  // TypeId(41)
     Empty,
     EmptyComponent,
     DoubleStarInComponent(ref "core:prelude/string.wado//String"),
@@ -268,7 +203,123 @@ variant core:fs//PathPatternError {  // TypeId(53)
     InvalidEscape(ref "core:prelude/string.wado//String"),
 }
 
-variant wasi:filesystem/types.wado//ErrorCode {  // TypeId(54)
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(42)
+    Unreported,
+    Call("core:prelude/async.wado//enum:CallState"),
+    Copied("core:prelude/async.wado//enum:CopyResult"),
+}
+
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]> {  // TypeId(43)
+    None,
+    Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32]"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(44)
+    None,
+    Some(ref null "core:prelude/async.wado//ArgBuffer"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(45)
+    None,
+    Some(ref null "core:prelude/async.wado//ResultBuffer"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(46)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(47)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(48)
+    None,
+    Some(ref null "wasi:filesystem/types.wado//ErrorCode"),
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(49)
+    None,
+    Some(i32),
+}
+
+variant core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor> {  // TypeId(50)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError> {  // TypeId(51)
+    Ok(ref null "core:prelude//$Resource"),
+    Err(ref "core:fs//FsError"),
+}
+
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(52)
+    Ok(ref null "core:prelude//$Resource"),
+    Err(ref "wasi:filesystem/types.wado//ErrorCode"),
+}
+
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(53)
+    Ok(ref "wasi:filesystem/types.wado//DescriptorStat"),
+    Err(ref "wasi:filesystem/types.wado//ErrorCode"),
+}
+
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(54)
+    Ok(ref "wasi:filesystem/types.wado//DescriptorType"),
+    Err(ref "wasi:filesystem/types.wado//ErrorCode"),
+}
+
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32] {  // TypeId(55)
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
+    2: i32,
+}
+
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>] {  // TypeId(56)
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(57)
+    0: i32,
+    1: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>",
+    2: ref null "core:fs//FsError",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(58)
+    0: i32,
+    1: ref null "core:prelude/list.wado//List<u8>",
+    2: ref null "core:fs//FsError",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<wasi:filesystem/types.wado/Descriptor>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(59)
+    0: i32,
+    1: ref null "core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor>",
+    2: ref null "core:fs//FsError",
+}
+
+struct tuple//[u32, i32] {  // TypeId(60)
+    0: u32,
+    1: i32,
+}
+
+struct tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String] {  // TypeId(61)
+    mut 0: ref null "core:prelude//$Resource",
+    1: ref "core:prelude/string.wado//String",
+}
+
+variant wasi:filesystem/types.wado//DescriptorType {  // TypeId(62)
+    BlockDevice,
+    CharacterDevice,
+    Directory,
+    Fifo,
+    SymbolicLink,
+    RegularFile,
+    Socket,
+    Other(ref null "core:prelude/string.wado//String"),
+}
+
+variant wasi:filesystem/types.wado//ErrorCode {  // TypeId(63)
     Access,
     Already,
     BadDescriptor,
@@ -308,75 +359,24 @@ variant wasi:filesystem/types.wado//ErrorCode {  // TypeId(54)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant wasi:filesystem/types.wado//DescriptorType {  // TypeId(55)
-    BlockDevice,
-    CharacterDevice,
-    Directory,
-    Fifo,
-    SymbolicLink,
-    RegularFile,
-    Socket,
-    Other(ref null "core:prelude/string.wado//String"),
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>> {  // TypeId(64)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>",
 }
 
-variant ./spec_control_flow_errors.wado//ConfigError {  // TypeId(56)
-    Io(ref "core:fs//FsError"),
-    Parse(ref "core:prelude/numparse.wado//ParseIntError"),
-}
-
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError> {  // TypeId(57)
-    Ok(ref null "core:prelude//$Resource"),
-    Err(ref "core:fs//FsError"),
-}
-
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(58)
-    Ok(ref "wasi:filesystem/types.wado//DescriptorType"),
-    Err(ref "wasi:filesystem/types.wado//ErrorCode"),
-}
-
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(59)
-    Ok(ref "wasi:filesystem/types.wado//DescriptorStat"),
-    Err(ref "wasi:filesystem/types.wado//ErrorCode"),
-}
-
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(60)
-    Ok(ref null "core:prelude//$Resource"),
-    Err(ref "wasi:filesystem/types.wado//ErrorCode"),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(61)
-    None,
-    Some(ref null "wasi:filesystem/types.wado//ErrorCode"),
-}
-
-variant core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor> {  // TypeId(62)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]> {  // TypeId(63)
-    None,
-    Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32]"),
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(64)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(65)
-    value: ref null "core:prelude/string.wado//String",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>> {  // TypeId(65)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>> {  // TypeId(66)
     mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>> {  // TypeId(67)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(67)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>> {  // TypeId(68)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(68)
+    value: ref null "core:prelude/string.wado//String",
 }
 
 type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32);  // TypeId(69)
@@ -386,165 +386,165 @@ struct canonical//CanonicalClosure_0 {  // TypeId(70)
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(71)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(71)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(72)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(73)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(73)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(74)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-type "functype/$canonical_closure_fn_3" = fn(ref null struct, i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(75)
+type "functype/$canonical_closure_fn_3" = fn(ref null struct, i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(75)
 
 struct canonical//CanonicalClosure_3 {  // TypeId(76)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_3",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(77)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(78)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(79)
-    discriminant: i32,
-    payload_0: "core:prelude/async.wado//enum:CallState",
-}
-
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(80)
-    discriminant: i32,
-    payload_0: "core:prelude/async.wado//enum:CopyResult",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some {  // TypeId(81)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some {  // TypeId(82)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/async.wado//ResultBuffer",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some {  // TypeId(83)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/async.wado//ArgBuffer",
-}
-
-struct core:fs//FsErrorKind::NotUtf8 {  // TypeId(84)
-    discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//Utf8Error",
-}
-
-struct core:fs//FsErrorKind::InvalidPattern {  // TypeId(85)
-    discriminant: i32,
-    payload_0: ref "core:fs//PathPatternError",
-}
-
-struct core:fs//FsErrorKind::Io {  // TypeId(86)
-    discriminant: i32,
-    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
-}
-
-struct core:fs//PathPatternError::DoubleStarInComponent {  // TypeId(87)
-    discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//String",
-}
-
-struct core:fs//PathPatternError::Reserved {  // TypeId(88)
-    discriminant: i32,
-    payload_0: char,
-}
-
-struct core:fs//PathPatternError::InvalidEscape {  // TypeId(89)
-    discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//String",
-}
-
-struct wasi:filesystem/types.wado//ErrorCode::Other {  // TypeId(90)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct wasi:filesystem/types.wado//DescriptorType::Other {  // TypeId(91)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct ./spec_control_flow_errors.wado//ConfigError::Io {  // TypeId(92)
+struct ./spec_control_flow_errors.wado//ConfigError::Io {  // TypeId(77)
     discriminant: i32,
     payload_0: ref "core:fs//FsError",
 }
 
-struct ./spec_control_flow_errors.wado//ConfigError::Parse {  // TypeId(93)
+struct ./spec_control_flow_errors.wado//ConfigError::Parse {  // TypeId(78)
     discriminant: i32,
     payload_0: ref "core:prelude/numparse.wado//ParseIntError",
 }
 
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError>::Ok {  // TypeId(94)
+struct core:fs//FsErrorKind::NotUtf8 {  // TypeId(79)
+    discriminant: i32,
+    payload_0: ref "core:prelude/string.wado//Utf8Error",
+}
+
+struct core:fs//FsErrorKind::InvalidPattern {  // TypeId(80)
+    discriminant: i32,
+    payload_0: ref "core:fs//PathPatternError",
+}
+
+struct core:fs//FsErrorKind::Io {  // TypeId(81)
+    discriminant: i32,
+    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
+}
+
+struct core:fs//PathPatternError::DoubleStarInComponent {  // TypeId(82)
+    discriminant: i32,
+    payload_0: ref "core:prelude/string.wado//String",
+}
+
+struct core:fs//PathPatternError::Reserved {  // TypeId(83)
+    discriminant: i32,
+    payload_0: char,
+}
+
+struct core:fs//PathPatternError::InvalidEscape {  // TypeId(84)
+    discriminant: i32,
+    payload_0: ref "core:prelude/string.wado//String",
+}
+
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(85)
+    discriminant: i32,
+    payload_0: "core:prelude/async.wado//enum:CallState",
+}
+
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(86)
+    discriminant: i32,
+    payload_0: "core:prelude/async.wado//enum:CopyResult",
+}
+
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>::Some {  // TypeId(87)
+    discriminant: i32,
+    payload_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32]",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some {  // TypeId(88)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/async.wado//ArgBuffer",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some {  // TypeId(89)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/async.wado//ResultBuffer",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some {  // TypeId(90)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError>::Err {  // TypeId(95)
-    discriminant: i32,
-    payload_0: ref "core:fs//FsError",
-}
-
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>::Ok {  // TypeId(96)
-    discriminant: i32,
-    payload_0: ref "wasi:filesystem/types.wado//DescriptorType",
-}
-
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>::Err {  // TypeId(97)
-    discriminant: i32,
-    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
-}
-
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>::Ok {  // TypeId(98)
-    discriminant: i32,
-    payload_0: ref "wasi:filesystem/types.wado//DescriptorStat",
-}
-
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>::Err {  // TypeId(99)
-    discriminant: i32,
-    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
-}
-
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok {  // TypeId(100)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(91)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Err {  // TypeId(101)
-    discriminant: i32,
-    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
-}
-
-struct core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::Some {  // TypeId(102)
+struct core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::Some {  // TypeId(92)
     discriminant: i32,
     payload_0: ref null "wasi:filesystem/types.wado//ErrorCode",
 }
 
-struct core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor>::Some {  // TypeId(103)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(93)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor>::Some {  // TypeId(94)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>::Some {  // TypeId(104)
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError>::Ok {  // TypeId(95)
     discriminant: i32,
-    payload_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32]",
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError>::Err {  // TypeId(96)
+    discriminant: i32,
+    payload_0: ref "core:fs//FsError",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok {  // TypeId(97)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Err {  // TypeId(98)
+    discriminant: i32,
+    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>::Ok {  // TypeId(99)
+    discriminant: i32,
+    payload_0: ref "wasi:filesystem/types.wado//DescriptorStat",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>::Err {  // TypeId(100)
+    discriminant: i32,
+    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>::Ok {  // TypeId(101)
+    discriminant: i32,
+    payload_0: ref "wasi:filesystem/types.wado//DescriptorType",
+}
+
+struct core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>::Err {  // TypeId(102)
+    discriminant: i32,
+    payload_0: ref "wasi:filesystem/types.wado//ErrorCode",
+}
+
+struct wasi:filesystem/types.wado//DescriptorType::Other {  // TypeId(103)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
+}
+
+struct wasi:filesystem/types.wado//ErrorCode::Other {  // TypeId(104)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(105)
@@ -909,10 +909,10 @@ global global:core:prelude/traits.wado::$const_obj_154: ref Array<u8> = array.ne
 global global:core:prelude/traits.wado::$const_obj_155: ref Array<u8> = array.new_fixed<u8>(65, 99, 99, 101, 115, 115);
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$2: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./spec_control_flow_errors.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_2$2: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./spec_control_flow_errors.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_0") };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$3: ref "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>" { 0 };
-global global:core:builtin::$shared$canonical//CanonicalClosure_2$4: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./spec_control_flow_errors.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_1") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_3$5: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./spec_control_flow_errors.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_2") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_3$4: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./spec_control_flow_errors.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$5: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./spec_control_flow_errors.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_2") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$6: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./spec_control_flow_errors.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/./spec_control_flow_errors.wado/$closure_wrapper_3") };
 global global:core:builtin::$shared$wasi:filesystem/types.wado//DescriptorType$7: ref "wasi:filesystem/types.wado//DescriptorType" = struct.new "wasi:filesystem/types.wado//DescriptorType" { 0 };
 global global:core:builtin::$shared$wasi:filesystem/types.wado//DescriptorType$8: ref "wasi:filesystem/types.wado//DescriptorType" = struct.new "wasi:filesystem/types.wado//DescriptorType" { 1 };
@@ -1050,7 +1050,7 @@ fn "./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/types@0.3.0#[me
             break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
         }
         break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
-    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 112, align: 8 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_1$2, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$3 }, promise: ref.null noextern };
+    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 112, align: 8 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$2, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$3 }, promise: ref.null noextern };
 }
 
 fn "./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.read-via-stream"(self, offset) with Descriptor {
@@ -1083,7 +1083,7 @@ fn "./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/types@0.3.0#[me
             break $inline_cm_call_set_0: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
         }
         break $inline_cm_call_set_0: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
-    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$4, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$3 }, promise: ref.null noextern };
+    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$4, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$3 }, promise: ref.null noextern };
 }
 
 fn "./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"(self, path_flags, path, open_flags, flags) with Descriptor {
@@ -1113,7 +1113,7 @@ fn "./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/types@0.3.0#[me
             break $inline_cm_call_set_4: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
         }
         break $inline_cm_call_set_4: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
-    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: self_14, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$5, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ArgBuffer" { ptr: ptr_13, release: global:core:builtin::$shared$canonical//CanonicalClosure_0$6 } } }, promise: ref.null noextern };
+    } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: self_14, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_1$5, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ArgBuffer" { ptr: ptr_13, release: global:core:builtin::$shared$canonical//CanonicalClosure_0$6 } } }, promise: ref.null noextern };
 }
 
 fn "./spec_control_flow_errors.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat"($outptr) {
@@ -2205,8 +2205,8 @@ fn "core:fs/open_regular$sroa[return]"(path) with Preopens {
     let self_102: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>";
     let self_115: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>";
     let $match_scrut_3: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>";
-    let $indirect_call_8: ref null "canonical//CanonicalClosure_3";
-    let $indirect_call_17: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_8: ref null "canonical//CanonicalClosure_1";
+    let $indirect_call_17: ref null "canonical//CanonicalClosure_3";
     $inline_open_sroa_return__0: block {
         $replaced_3_105 = local.tee self_102(local.tee self_80("./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"(local.tee $load_5_73((if @likely(local.tee self_66(local.tee $drop_spill_4($inline_root_sroa_return__0: block -> ref null "tuple//[i32, core:prelude/option.wado/Option<wasi:filesystem/types.wado/Descriptor>, core:prelude/option.wado/Option<core:fs/FsError>]" {
             if local.tee self_66(local.tee dirs("./spec_control_flow_errors.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories"()).used) == 0 {
@@ -2328,13 +2328,13 @@ fn "core:fs/open_regular$sroa[return]"(path) with Preopens {
         self_115.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$53;
         $block_v_13_93 = (if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>" {
             buffer_88 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7).payload_0;
-            $block_v_13_93 = call_ref "functype/$canonical_closure_fn_3"($indirect_call_8.func, local.tee $indirect_call_8(self_80.lift).env, buffer_88.ptr);
+            $block_v_13_93 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_8.func, local.tee $indirect_call_8(self_80.lift).env, buffer_88.ptr);
             if ref.is_null(buffer_88) == 0 {
                 drop("mem/realloc"(buffer_88.ptr, buffer_88.size, buffer_88.align, 0));
             }
             $block_v_13_93;
         } else {
-            call_ref "functype/$canonical_closure_fn_3"($indirect_call_8.func, local.tee $indirect_call_8(self_80.lift).env, 0);
+            call_ref "functype/$canonical_closure_fn_1"($indirect_call_8.func, local.tee $indirect_call_8(self_80.lift).env, 0);
         });
         if ref.is_null(self_80) == 0 {
             "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>^core:prelude/traits.wado/Drop::drop"(self_80);
@@ -2426,13 +2426,13 @@ fn "core:fs/open_regular$sroa[return]"(path) with Preopens {
     self_115.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$53;
     $block_v_13_144 = (if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>" {
         buffer_88 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_7).payload_0;
-        $block_v_13_144 = call_ref "functype/$canonical_closure_fn_2"($indirect_call_17.func, local.tee $indirect_call_17(self_131.lift).env, buffer_88.ptr);
+        $block_v_13_144 = call_ref "functype/$canonical_closure_fn_3"($indirect_call_17.func, local.tee $indirect_call_17(self_131.lift).env, buffer_88.ptr);
         if ref.is_null(buffer_88) == 0 {
             drop("mem/realloc"(buffer_88.ptr, buffer_88.size, buffer_88.align, 0));
         }
         $block_v_13_144;
     } else {
-        call_ref "functype/$canonical_closure_fn_2"($indirect_call_17.func, local.tee $indirect_call_17(self_131.lift).env, 0);
+        call_ref "functype/$canonical_closure_fn_3"($indirect_call_17.func, local.tee $indirect_call_17(self_131.lift).env, 0);
     });
     if ref.is_null(self_131) == 0 {
         "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode>>^core:prelude/traits.wado/Drop::drop"(self_131);
@@ -3364,7 +3364,7 @@ fn "core:fs/core:fs/read<&core:fs/Path>$sroa[return]"(path) with Preopens {
     let $block_v_13_67: ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";
     let $match_scrut_8: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    let $indirect_call_5: ref null "canonical//CanonicalClosure_1";
+    let $indirect_call_5: ref null "canonical//CanonicalClosure_2";
     let $pattern_temp_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32]";
     let $vr_14: ref null "tuple//[i32, core:prelude/option.wado/Option<wasi:filesystem/types.wado/Descriptor>, core:prelude/option.wado/Option<core:fs/FsError>]";
     let $sroa_$write_back_15_value_43: ref null extern;
@@ -3448,13 +3448,13 @@ fn "core:fs/core:fs/read<&core:fs/Path>$sroa[return]"(path) with Preopens {
         self_89.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$53;
         $block_v_13_67 = (if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_8) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>" {
             buffer_62 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some"($match_scrut_8).payload_0;
-            $block_v_13_67 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_5.func, local.tee $indirect_call_5(self_54.lift).env, buffer_62.ptr);
+            $block_v_13_67 = call_ref "functype/$canonical_closure_fn_2"($indirect_call_5.func, local.tee $indirect_call_5(self_54.lift).env, buffer_62.ptr);
             if ref.is_null(buffer_62) == 0 {
                 drop("mem/realloc"(buffer_62.ptr, buffer_62.size, buffer_62.align, 0));
             }
             $block_v_13_67;
         } else {
-            call_ref "functype/$canonical_closure_fn_1"($indirect_call_5.func, local.tee $indirect_call_5(self_54.lift).env, 0);
+            call_ref "functype/$canonical_closure_fn_2"($indirect_call_5.func, local.tee $indirect_call_5(self_54.lift).env, 0);
         });
         if ref.is_null(self_54) == 0 {
             "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>>^core:prelude/traits.wado/Drop::drop"(self_54);
@@ -5044,7 +5044,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
     let $slot_box_34: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>";
     let $discarded_8: ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";
     let $drop_v_13: ref null "core:prelude/async.wado//ArgBuffer";
-    let $indirect_call_15: ref null "canonical//CanonicalClosure_3";
+    let $indirect_call_15: ref null "canonical//CanonicalClosure_1";
     let $indirect_call_35: ref null "canonical//CanonicalClosure_0";
     returned = 1;
     if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"(local.tee $match_scrut_0((if ref.is_null(local.tee $slot_box_1(self.subtask)) -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" {
@@ -5107,7 +5107,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
                 } else {
                     $slot_box_8.value = $match_scrut_4;
                 }
-                if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee $discarded_8(call_ref "functype/$canonical_closure_fn_3"($indirect_call_15.func, local.tee $indirect_call_15(self.lift).env, buffer.ptr))) {
+                if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee $discarded_8(call_ref "functype/$canonical_closure_fn_1"($indirect_call_15.func, local.tee $indirect_call_15(self.lift).env, buffer.ptr))) {
                     if ref.is_null(local.tee subtask(ref.cast "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"($discarded_8).payload_0).backing) == 0 {
                     } else {
                         returned = subtask.value;
@@ -5221,7 +5221,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
     let $slot_box_22: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>";
     let $slot_box_32: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>";
     let $drop_v_12: ref null "core:prelude/async.wado//ArgBuffer";
-    let $indirect_call_15: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_15: ref null "canonical//CanonicalClosure_3";
     let $indirect_call_33: ref null "canonical//CanonicalClosure_0";
     returned = 1;
     if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"(local.tee $match_scrut_0((if ref.is_null(local.tee $slot_box_1(self.subtask)) -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" {
@@ -5284,7 +5284,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
                 } else {
                     $slot_box_8.value = $match_scrut_4;
                 }
-                drop(call_ref "functype/$canonical_closure_fn_2"($indirect_call_15.func, local.tee $indirect_call_15(self.lift).env, buffer.ptr));
+                drop(call_ref "functype/$canonical_closure_fn_3"($indirect_call_15.func, local.tee $indirect_call_15(self.lift).env, buffer.ptr));
                 if ref.is_null(buffer) == 0 {
                     drop("mem/realloc"(buffer.ptr, buffer.size, buffer.align, 0));
                 }
@@ -5389,7 +5389,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
     let $slot_box_22: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>";
     let $slot_box_32: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>";
     let $drop_v_12: ref null "core:prelude/async.wado//ArgBuffer";
-    let $indirect_call_15: ref null "canonical//CanonicalClosure_1";
+    let $indirect_call_15: ref null "canonical//CanonicalClosure_2";
     let $indirect_call_33: ref null "canonical//CanonicalClosure_0";
     returned = 1;
     if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"(local.tee $match_scrut_0((if ref.is_null(local.tee $slot_box_1(self.subtask)) -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" {
@@ -5452,7 +5452,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/optio
                 } else {
                     $slot_box_8.value = $match_scrut_4;
                 }
-                drop(call_ref "functype/$canonical_closure_fn_1"($indirect_call_15.func, local.tee $indirect_call_15(self.lift).env, buffer.ptr));
+                drop(call_ref "functype/$canonical_closure_fn_2"($indirect_call_15.func, local.tee $indirect_call_15(self.lift).env, buffer.ptr));
                 if ref.is_null(buffer) == 0 {
                     drop("mem/realloc"(buffer.ptr, buffer.size, buffer.align, 0));
                 }

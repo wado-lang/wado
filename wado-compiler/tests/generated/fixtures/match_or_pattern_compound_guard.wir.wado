@@ -14,47 +14,47 @@ struct core:prelude/string.wado//String {  // TypeId(1)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(2)
 
-array Array<u8> (mut u8);  // TypeId(3)
-
-struct tuple//[i32, i32] {  // TypeId(4)
-    0: i32,
-    1: i32,
-}
-
-array Array<./match_or_pattern_compound_guard.wado/Shape> (mut ref "./match_or_pattern_compound_guard.wado//Shape");  // TypeId(5)
-
-array Array<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>> (mut ref null "core:prelude/option.wado//Option<i32>");  // TypeId(6)
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(7)
-    None,
-    Some(i32),
-}
-
-variant ./match_or_pattern_compound_guard.wado//Shape {  // TypeId(8)
+variant ./match_or_pattern_compound_guard.wado//Shape {  // TypeId(3)
     Circle(i32),
     Square(i32),
     Line(ref "tuple//[i32, i32]"),
     Point,
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(9)
+array Array<./match_or_pattern_compound_guard.wado/Shape> (mut ref "./match_or_pattern_compound_guard.wado//Shape");  // TypeId(4)
+
+array Array<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>> (mut ref null "core:prelude/option.wado//Option<i32>");  // TypeId(5)
+
+array Array<u8> (mut u8);  // TypeId(6)
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(7)
+    None,
+    Some(i32),
+}
+
+struct tuple//[i32, i32] {  // TypeId(8)
+    0: i32,
+    1: i32,
+}
+
+struct ./match_or_pattern_compound_guard.wado//Shape::Circle {  // TypeId(9)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./match_or_pattern_compound_guard.wado//Shape::Circle {  // TypeId(10)
+struct ./match_or_pattern_compound_guard.wado//Shape::Square {  // TypeId(10)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./match_or_pattern_compound_guard.wado//Shape::Square {  // TypeId(11)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./match_or_pattern_compound_guard.wado//Shape::Line {  // TypeId(12)
+struct ./match_or_pattern_compound_guard.wado//Shape::Line {  // TypeId(11)
     discriminant: i32,
     payload_0: ref "tuple//[i32, i32]",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(12)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(13)

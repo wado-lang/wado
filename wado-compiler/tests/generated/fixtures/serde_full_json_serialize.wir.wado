@@ -63,32 +63,32 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(12)
 
-array Array<u8> (mut u8);  // TypeId(13)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(13)
 
 array Array<u64> (mut u64);  // TypeId(14)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(15)
+array Array<u8> (mut u8);  // TypeId(15)
 
-struct tuple//[i32, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/JsonSeqSerializer>, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/SerializeError>] {  // TypeId(16)
+variant core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonSeqSerializer> {  // TypeId(16)
+    None,
+    Some(ref null "./serde_full_json_serialize.wado//JsonSeqSerializer"),
+}
+
+variant core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonStructSerializer> {  // TypeId(17)
+    None,
+    Some(ref null "./serde_full_json_serialize.wado//JsonStructSerializer"),
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/JsonSeqSerializer>, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/SerializeError>] {  // TypeId(18)
     0: i32,
     1: ref null "core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonSeqSerializer>",
     2: ref null "./serde_full_json_serialize.wado//SerializeError",
 }
 
-struct tuple//[i32, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/JsonStructSerializer>, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/SerializeError>] {  // TypeId(17)
+struct tuple//[i32, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/JsonStructSerializer>, core:prelude/option.wado/Option<./serde_full_json_serialize.wado/SerializeError>] {  // TypeId(19)
     0: i32,
     1: ref null "core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonStructSerializer>",
     2: ref null "./serde_full_json_serialize.wado//SerializeError",
-}
-
-variant core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonSeqSerializer> {  // TypeId(18)
-    None,
-    Some(ref null "./serde_full_json_serialize.wado//JsonSeqSerializer"),
-}
-
-variant core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonStructSerializer> {  // TypeId(19)
-    None,
-    Some(ref null "./serde_full_json_serialize.wado//JsonStructSerializer"),
 }
 
 struct core:prelude/option.wado//Option<./serde_full_json_serialize.wado/JsonSeqSerializer>::Some {  // TypeId(20)
