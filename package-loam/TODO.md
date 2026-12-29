@@ -20,6 +20,21 @@ it runs.
   hand-written file in the package by far. Finding where a change goes takes longer than
   writing it.
 
+## Traps over an Input
+
+A generated model traps over some inputs, which
+[`AGENTS.md`](./AGENTS.md#traps) forbids. Finished when each gives the caller an
+error instead, and tests feed the operators damaged input. ONNX leaves how an
+error reaches the caller to the implementation.
+
+- Every call of `stopped` in `src/runtime/` that an input can reach. Among them
+  are a `Cast` of a string that is no number, a `OneHotEncoder` whose `zeros` is
+  0 over a category the model does not list, and a `SequenceAt` past the ends of
+  its sequence.
+- A contract or an assertion of a kernel that states something of the input. No
+  one has listed these yet. Nor has anyone tested what the operators after an
+  `ImageDecoder` do with its empty image.
+
 ## Roadmap
 
 The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
